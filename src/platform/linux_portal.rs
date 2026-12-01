@@ -87,6 +87,8 @@ struct Places {
     built_in: [PathBuf; 2],
     /// `XDG_CURRENT_DESKTOP`, lowercased as the portal names its files.
     desktops: Vec<String>,
+    /// The only folder of portals the portal reads when the system names one (NixOS).
+    portal_dir: Option<PathBuf>,
 }
 
 fn search_path(variable: &str, default: &str) -> Vec<PathBuf> {
@@ -105,6 +107,9 @@ impl Places {
             built_in: ["/etc".into(), "/usr/share".into()],
             desktops: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':')
                 .filter(|desktop| !desktop.is_empty()).map(str::to_ascii_lowercase).collect(),
+            // NixOS renames the variable its patched portal reads.
+            portal_dir: ["XDG_DESKTOP_PORTAL_DIR", "NIX_XDG_DESKTOP_PORTAL_DIR"].into_iter()
+                .filter_map(std::env::var_os).map(PathBuf::from).find(|path| path.is_absolute()),
         })
     }
 
@@ -141,12 +146,28 @@ impl Places {
     }
 
     fn portal_folders(&self) -> Vec<PathBuf> {
+        if let Some(folder) = &self.portal_dir {
+            return vec![folder.clone()];
+        }
         std::iter::once(&self.data_home).chain(&self.data_dirs).chain([&self.built_in[1]])
             .map(|folder| folder.join(FOLDER).join("portals")).collect()
     }
 
     fn portal_file(&self) -> PathBuf {
         self.data_home.join(FOLDER).join("portals").join(format!("{ID}.portal"))
+    }
+
+    /// Whether the portal finds Oxyde's `.portal` file: the one Oxyde writes, unless the
+    /// system confines the portal to a folder of its own, where only a package puts one.
+    fn portal_found(&self) -> bool {
+        self.portal_folders().iter().any(|folder| folder.join(format!("{ID}.portal")).is_file())
+    }
+
+    /// Whether Oxyde can become the file chooser: the portal reads the folder Oxyde
+    /// writes in, or already lists Oxyde.
+    fn portal_reachable(&self) -> bool {
+        self.portal_folders().iter().any(|folder| self.portal_file().parent() == Some(folder.as_path()))
+            || self.portal_found()
     }
 
     /// Whether the portal would ask Oxyde first for a file.
@@ -177,11 +198,11 @@ fn service_name() -> String {
 /// Whether Oxyde chooses files; None without a portal, or a program to start for it.
 pub(super) fn state() -> Option<bool> {
     let places = Places::session()?;
-    if !places.portal_folders().iter().any(|folder| folder.is_dir()) {
+    if !places.portal_folders().iter().any(|folder| folder.is_dir()) || !places.portal_reachable() {
         return None;
     }
     executable()?;
-    Some(places.named() && places.portal_file().is_file())
+    Some(places.named() && places.portal_found())
 }
 
 /// The portal after Oxyde's for FileChooser, by its bus name.

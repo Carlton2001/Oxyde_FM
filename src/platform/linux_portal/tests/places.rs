@@ -10,6 +10,7 @@ fn places(root: &Path) -> Places {
         data_dirs: vec![root.join("usr/local/share")],
         built_in: [root.join("etc"), root.join("usr/share")],
         desktops: vec!["ubuntu".into(), "gnome".into()],
+        portal_dir: None,
     }
 }
 
@@ -127,4 +128,21 @@ fn portal_objects_in_use_are_the_children_introspection_lists() {
     let empty = r#"<node><interface name="org.freedesktop.DBus.Introspectable"/></node>"#;
     assert!(!has_children(empty));
     assert!(has_children(r#"<node><node name="1_42"/></node>"#));
+}
+
+#[test]
+fn a_portal_confined_to_the_systems_folder_cannot_find_the_users_portal() {
+    let root = tempfile::tempdir().unwrap();
+    let mut places = places(root.path());
+    assert!(places.portal_reachable() && !places.portal_found());
+    put(&places.portal_file(), &portal_file());
+    assert!(places.portal_found());
+    // NixOS: the portal reads one folder of the store, and ignores the user's file.
+    let system = root.path().join("run/current-system/sw/share/xdg-desktop-portal/portals");
+    places.portal_dir = Some(system.clone());
+    assert_eq!(places.portal_folders(), std::slice::from_ref(&system));
+    assert!(!places.portal_reachable() && !places.portal_found());
+    // A package that installs Oxyde's portal there makes it the file chooser.
+    put(&system.join(format!("{ID}.portal")), &portal_file());
+    assert!(places.portal_reachable() && places.portal_found());
 }
