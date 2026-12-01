@@ -1,6 +1,6 @@
 # Retained dependencies and audit
 
-User decision: keep `paste 1.0.15`, `rustybuzz 0.20.1`, `ttf-parser 0.25.1`, `bincode 1.3.3`, `yaml-rust 0.4.5`, `zvariant 5.15.0`, `zvariant_derive 5.15.0` and `zbus_names 4.3.4` until a concrete reason justifies migrating. A maintenance advisory does not prove a vulnerability; it stays visible.
+User decision: keep `paste 1.0.15`, `rustybuzz 0.20.1`, `ttf-parser 0.25.1`, `bincode 1.3.3`, `yaml-rust 0.4.5`, `zvariant 5.15.0`, `zvariant_derive 5.15.0`, `zbus_names 4.3.4` and `chrono 0.4.45` until a concrete reason justifies migrating. A maintenance advisory does not prove a vulnerability; it stays visible.
 
 | Dependency | Use | Migration path |
 | --- | --- | --- |
@@ -10,10 +10,11 @@ User decision: keep `paste 1.0.15`, `rustybuzz 0.20.1`, `ttf-parser 0.25.1`, `bi
 | `bincode` | Syntect's bundled syntax and theme dumps (`default-syntaxes`) | A Syntect release that drops it; Oxyde does not call it directly |
 | `yaml-rust` | Syntect's `yaml-load`, which compiles the vendored Sass, SCSS and PowerShell grammars at run time (`ui/app/viewer/text/syntax.rs`) | Precompile these grammars into a dump at build time and drop `yaml-load`, or a Syntect release on a maintained YAML parser |
 | `zvariant`, `zvariant_derive`, `zbus_names` | zbus 5 on Linux only: Oxyde's D-Bus calls (UDisks2, single instance, FileManager1, the portal's file chooser) and GPUI's Linux backend (ashpd, AccessKit, oo7) | zbus 6, which merges them as its `wire` module, once GPUI's Linux backend adopts it; moving Oxyde alone would add a second zbus |
+| `chrono` | Oxyde's dates: file times, date groups, advanced search filters and calendar, ZIP times, Linux trash; also GPUI, Zed crates, `zip` and `trash` | `jiff`, already in the graph through `env_logger`, once GPUI, `zip` and `trash` drop `chrono`; migrating Oxyde alone would keep both |
 
 Adding an alternative to the manifest does not replace an indirect dependency. Do not implicitly introduce a GPUI fork or Git source to clear advisories. The lockfile may contain packages absent from the active graph: do not confuse the two inventories.
 
-The decision rests on the RustSec report of 2026-10-09: three maintenance advisories, no published vulnerability for the Windows x86_64 filters. That report stays in Git history (`docs/security/rustsec-windows-2026-10-09.json`, removed after commit `afa2999f`); the audit workflow keeps the current one as an artifact.
+The decision rests on the RustSec report of 2026-10-09: three maintenance advisories, no published vulnerability for the Windows x86_64 filters. `chrono` was added after the RustSec audit of 2026-12-01: nine maintenance advisories, no published vulnerability for the Windows and Linux x86_64 filters. That report stays in Git history (`docs/security/rustsec-windows-2026-10-09.json`, removed after commit `afa2999f`); the audit workflow keeps the current one as an artifact.
 
 ## When to reconsider
 
