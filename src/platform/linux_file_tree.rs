@@ -100,7 +100,7 @@ fn next_child(folder: &mut Frame, boundary: Place, checkpoint: Checkpoint) -> io
     checkpoint()?;
     let path = folder.path.join(&name);
     let fd = folder.fd()?;
-    let item = match status(&fd, name.as_os_str()) {
+    let item = match status(fd, name.as_os_str()) {
         Ok(item) => item,
         Err(Errno::NOENT) => return Ok(Step::Skipped),
         Err(error) => return Err(located(&path, error)),
@@ -160,12 +160,12 @@ pub(super) fn remove(parent: &File, path: &Path, workers: usize, checkpoint: Che
     let parent = parent.as_fd();
     let name = path.file_name().ok_or_else(|| io::Error::other("Deletion path has no file name"))?;
     checkpoint()?;
-    let item = status(&parent, name).map_err(|error| located(path, error))?;
+    let item = status(parent, name).map_err(|error| located(path, error))?;
     if item.kind != FileType::Directory {
         return rustix::fs::unlinkat(parent, name, AtFlags::empty()).map_err(|error| located(path, error));
     }
     // A selected mount point would be emptied before its own removal fails.
-    let holder = status_of(&parent).map_err(|error| located(path, error))?;
+    let holder = status_of(parent).map_err(|error| located(path, error))?;
     if item.place.mounted_on(holder.place) {
         return Err(not_entered(path));
     }

@@ -62,10 +62,12 @@ pub(crate) fn trash_properties_metadata(path: &Path) -> Option<(String, Option<i
     let stamp = RecordStamp::of(Path::new(&record))?;
     // The properties of a selection ask once per item: one listing serves them all
     // while each record stays the one it was read from.
-    static LISTED: Mutex<Option<HashMap<PathBuf, (RecordStamp, String, Option<i64>)>>> = Mutex::new(None);
+    /// Each item's record stamp, original path and deletion date.
+    type Listing = HashMap<PathBuf, (RecordStamp, String, Option<i64>)>;
+    static LISTED: Mutex<Option<Listing>> = Mutex::new(None);
     let mut listed = LISTED.lock().unwrap_or_else(PoisonError::into_inner);
-    let known = |listed: &Option<HashMap<_, _>>| listed.as_ref()
-        .and_then(|items: &HashMap<PathBuf, (RecordStamp, String, Option<i64>)>| items.get(path))
+    let known = |listed: &Option<Listing>| listed.as_ref()
+        .and_then(|items| items.get(path))
         .filter(|(known, _, _)| *known == stamp)
         .map(|(_, original, deleted)| (original.clone(), *deleted));
     if let Some(found) = known(&listed) {
