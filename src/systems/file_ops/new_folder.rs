@@ -39,7 +39,7 @@ impl FileOperationManager {
 
     /// Creates the first free name among `names` in `parent`, a folder of an archive,
     /// with one extraction and one rebuild however many names are taken.
-    pub(crate) fn create_archive_folder(
+    fn create_archive_folder(
         op: &Arc<Mutex<FileOperation>>,
         parent: &Path,
         names: &mut dyn Iterator<Item = String>,
@@ -54,6 +54,13 @@ impl FileOperationManager {
         let locks = mutation_locks([archive.clone()])?;
         // Waiting for another edit of the same archive can be cancelled too.
         let _lock = lock_for_operation(&locks[0], op)?;
+        {
+            // The extraction already reports its bytes: it is not a calculation.
+            let mut locked = op.lock().unwrap();
+            if !locked.pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                locked.status = super::OpStatus::Running;
+            }
+        }
         let workspace = ArchiveWorkspace::open_for_operation(archive, op)?;
         op.lock().unwrap().archive_path_mappings = vec![(workspace.root().to_path_buf(), workspace.archive.clone())];
         for name in names {
