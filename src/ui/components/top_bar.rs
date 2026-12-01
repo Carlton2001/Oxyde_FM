@@ -353,6 +353,10 @@ pub fn render_top_bar(
                         String::new()
                     };
                     let mut elements: Vec<AnyElement> = Vec::new();
+                    // A verbatim path (`\\?\UNC\server\share`, `\\?\C:\`) shows from its server or
+                    // drive: its prefix is not a folder.
+                    let hidden = if current_path.starts_with(r"\\?\UNC\") { 2 }
+                        else if current_path.starts_with(r"\\?\") { 1 } else { 0 };
 
                     for (index, part) in path_parts.iter().enumerate() {
                         let p_id = pane_id.clone();
@@ -375,9 +379,12 @@ pub fn render_top_bar(
                         }
 
                         let level_path = accumulated_path.clone();
+                        if index < hidden {
+                            continue;
+                        }
 
                         // Separator opening the folder's menu (not before the first element)
-                        if index > 0 {
+                        if index > hidden {
                             let mut parent_path = level_path.clone();
                             if parent_path.ends_with(part) {
                                 parent_path = parent_path[..parent_path.len() - part.len()].to_string();
@@ -433,7 +440,7 @@ pub fn render_top_bar(
                         let target_path = level_path.clone();
                         let seg_color = if is_last { crumb_current } else { crumb_parent };
 
-                        let display_label = if index == 0 {
+                        let display_label = if index == hidden {
                             if let Some(label) = special_path_label.as_ref() {
                                 label.clone()
                             } else if let Some(share) = share {
