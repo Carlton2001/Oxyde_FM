@@ -2,7 +2,7 @@
 
 État au 1er décembre 2026, après la fusion dans `main` (71b83848, non poussée). Les validations citées proviennent des comptes rendus du dépôt.
 
-**Remédiation terminée.** Restent seulement : M26, testable quand une version publiée contenant la correction sera suivie d’une autre ; et ce qui demande un autre environnement : IME chinois et coréen (E10), ancienne build de Windows (WF2), Outlook (F25), vrais bureaux Linux (LM2/LF1, LF2, LF4, F45, F55, M22, F56, Fcitx, M40).
+**Remédiation terminée.** Restent seulement : deux tests manuels Windows que l’utilisateur peut faire, M76 (modifier un raccourci Office « publié ») et M81 (coller depuis VMware ou Outlook pendant leur fenêtre de progression) ; M26, testable quand une version publiée contenant la correction sera suivie d’une autre ; et ce qui demande un autre environnement : IME chinois et coréen (E10), ancienne build de Windows (WF2), Outlook (F25), vrais bureaux Linux (LM2/LF1, LF2, LF4, F45, F55, M22, F56, Fcitx, M40).
 
 ## Corrections et mesures
 
