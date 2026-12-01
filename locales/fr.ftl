@@ -625,6 +625,7 @@ trash-custom-size = Taille personnalisée
 trash-max-capacity = Taille maximale
 trash-dont-move = Ne pas déplacer les fichiers vers la { -trash }
 trash-delete-immediately = Supprimer immédiatement les fichiers lorsqu’ils sont effacés
+trash-forced-by-policy = Une stratégie système supprime immédiatement les fichiers sur tous les lecteurs ; elle prime sur ce réglage.
 trash-confirm-delete = Afficher la confirmation de suppression
 trash-megabytes = Mo
 trash-settings-error = Impossible d’appliquer les paramètres. Vérifiez la capacité saisie.

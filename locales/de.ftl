@@ -916,6 +916,7 @@ trash-custom-size = Benutzerdefinierte Größe
 trash-max-capacity = Maximale Größe
 trash-dont-move = Dateien nicht in den Papierkorb verschieben
 trash-delete-immediately = Dateien beim Löschen sofort entfernen
+trash-forced-by-policy = Eine Systemrichtlinie entfernt Dateien auf allen Laufwerken sofort; sie hat Vorrang vor dieser Einstellung.
 trash-confirm-delete = Löschbestätigung anzeigen
 trash-megabytes = MB
 trash-settings-error = Einstellungen konnten nicht angewendet werden. Prüfen Sie die Kapazität.

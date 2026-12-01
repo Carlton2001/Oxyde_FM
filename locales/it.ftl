@@ -916,6 +916,7 @@ trash-custom-size = Dimensione personalizzata
 trash-max-capacity = Dimensione massima
 trash-dont-move = Non spostare i file nel { -trash }
 trash-delete-immediately = Elimina i file immediatamente
+trash-forced-by-policy = Un criterio di sistema elimina i file immediatamente su tutte le unità; prevale su questa impostazione.
 trash-confirm-delete = Mostra conferma di eliminazione
 trash-megabytes = MB
 trash-settings-error = Impossibile applicare le impostazioni. Controlla la capacità.

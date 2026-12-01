@@ -404,14 +404,20 @@ fn render_body(
                             .child(
                                 div()
                                     .text_color(theme.text_muted)
-                                    .child(cx.i18n().text(Message::TrashDeleteImmediately)),
+                                    .child(cx.i18n().text(if config.forced_by_policy {
+                                        Message::TrashForcedByPolicy
+                                    } else {
+                                        Message::TrashDeleteImmediately
+                                    })),
                             ),
                     )
-                    .child(toggle("switch", config.nuke_on_delete, theme))
+                    // A policy decides for every drive: the switch shows it and stays put.
+                    .child(div().when(config.forced_by_policy, |d| d.opacity(0.5))
+                        .child(toggle("switch", config.nuke_on_delete, theme)))
                     .on_click(move |_, _, cx| {
                         nuke.update(cx, |this, cx| {
                             if let Some(d) = &mut this.trash_settings {
-                                if !d.busy && !d.loading {
+                                if !d.busy && !d.loading && !d.configs[d.selected].forced_by_policy {
                                     d.configs[d.selected].nuke_on_delete =
                                         !d.configs[d.selected].nuke_on_delete;
                                 }

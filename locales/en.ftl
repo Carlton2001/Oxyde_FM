@@ -619,6 +619,7 @@ trash-custom-size = Custom size
 trash-max-capacity = Maximum size
 trash-dont-move = Do not move files to the { -trash }
 trash-delete-immediately = Delete files immediately when removed
+trash-forced-by-policy = A system policy deletes files immediately on every drive; it overrides this setting.
 trash-confirm-delete = Display delete confirmation
 trash-megabytes = MB
 trash-settings-error = Could not apply settings. Check the entered capacity.

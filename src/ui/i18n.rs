@@ -795,6 +795,8 @@ pub enum Message {
     TrashDontMove,
     #[cfg(target_os = "windows")]
     TrashDeleteImmediately,
+    #[cfg(target_os = "windows")]
+    TrashForcedByPolicy,
     TrashConfirmDelete,
     #[cfg(target_os = "windows")]
     TrashMegabytes,
@@ -1694,6 +1696,8 @@ impl Message {
             Self::TrashDontMove => "trash-dont-move",
             #[cfg(target_os = "windows")]
             Self::TrashDeleteImmediately => "trash-delete-immediately",
+            #[cfg(target_os = "windows")]
+            Self::TrashForcedByPolicy => "trash-forced-by-policy",
             Self::TrashConfirmDelete => "trash-confirm-delete",
             #[cfg(target_os = "windows")]
             Self::TrashMegabytes => "trash-megabytes",
@@ -2783,6 +2787,8 @@ mod tests {
                 Message::TrashDontMove,
                 #[cfg(target_os = "windows")]
                 Message::TrashDeleteImmediately,
+                #[cfg(target_os = "windows")]
+                Message::TrashForcedByPolicy,
                 Message::TrashConfirmDelete,
                 #[cfg(target_os = "windows")]
                 Message::TrashMegabytes,

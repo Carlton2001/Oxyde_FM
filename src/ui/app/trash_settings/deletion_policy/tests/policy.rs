@@ -21,7 +21,7 @@ fn shares_and_drives_without_recycle_bin_delete_permanently() {
     }
     assert!(!policy.for_path(r"C:\file.txt"));
     // Saving Recycle Bin settings never gives one to a drive without it.
-    policy.saved(&[TrashSystemConfig { drive_path: "Z:\\".into(), max_size_mb: 0, nuke_on_delete: false }]);
+    policy.saved(&[TrashSystemConfig { drive_path: "Z:\\".into(), max_size_mb: 0, nuke_on_delete: false, forced_by_policy: false }]);
     assert!(policy.for_path(r"Z:\file.txt"));
 }
 
@@ -30,7 +30,7 @@ fn saved_settings_win_over_a_stale_background_snapshot() {
     let mut policy = DeletePolicy::default();
     let revision = policy.revision();
     policy.saved(&[TrashSystemConfig {
-        drive_path: "C:\\".into(), max_size_mb: 100, nuke_on_delete: true,
+        drive_path: "C:\\".into(), max_size_mb: 100, nuke_on_delete: true, forced_by_policy: false,
     }]);
     assert!(!policy.replace(revision, (vec![("C:\\".into(), false)], Vec::new())));
     assert!(policy.for_path("C:/file.txt"));
