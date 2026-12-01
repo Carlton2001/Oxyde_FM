@@ -53,7 +53,9 @@ fn take_spare(folder: &Path) -> Option<(File, PathBuf)> {
     SPARES
         .try_with(|spares| {
             let mut spares = spares.borrow_mut();
-            let index = spares.iter().position(|spare| spare.path.parent() == Some(folder))?;
+            let index = spares
+                .iter()
+                .position(|spare| spare.path.parent() == Some(folder))?;
             let mut spare = spares.swap_remove(index);
             let lock = spare.lock.take().expect("spare note is held");
             Some((lock, std::mem::take(&mut spare.path)))
@@ -70,7 +72,10 @@ fn keep_spare(lock: &mut Option<File>, path: &Path) -> bool {
             if spares.len() >= SPARE_NOTES {
                 return false;
             }
-            spares.push(Spare { lock: lock.take(), path: path.to_path_buf() });
+            spares.push(Spare {
+                lock: lock.take(),
+                path: path.to_path_buf(),
+            });
             true
         })
         .unwrap_or(false)
@@ -123,7 +128,9 @@ impl Entry {
     /// a finished copy after a crash. A rewrite that fails leaves an unreadable note,
     /// which recovery discards without removing the file.
     pub(crate) fn update_created(&mut self, created: Option<SystemTime>) {
-        let Some(Record::File { created: noted, .. }) = &mut self.record else { return };
+        let Some(Record::File { created: noted, .. }) = &mut self.record else {
+            return;
+        };
         if *noted == created {
             return;
         }
@@ -164,7 +171,11 @@ fn folder() -> Option<PathBuf> {
 
 /// Notes the file just created at `path` with its identity and creation date; a
 /// failure only loses the recovery of this file.
-pub(crate) fn record_file(path: &Path, identity: FileIdentity, created: Option<SystemTime>) -> Option<Entry> {
+pub(crate) fn record_file(
+    path: &Path,
+    identity: FileIdentity,
+    created: Option<SystemTime>,
+) -> Option<Entry> {
     if !ENABLED.load(Ordering::Relaxed) {
         return None;
     }
@@ -180,27 +191,46 @@ pub(crate) fn record_file(path: &Path, identity: FileIdentity, created: Option<S
     }
 }
 
-fn write_file(folder: &Path, path: &Path, identity: FileIdentity, created: Option<SystemTime>) -> io::Result<Entry> {
-    let record = Record::File { file: path.to_path_buf(), identity, created };
+fn write_file(
+    folder: &Path,
+    path: &Path,
+    identity: FileIdentity,
+    created: Option<SystemTime>,
+) -> io::Result<Entry> {
+    let record = Record::File {
+        file: path.to_path_buf(),
+        identity,
+        created,
+    };
     write(folder, &format!("file-{}", uuid::Uuid::new_v4()), &record)
 }
 
 /// The note of an earlier version's staging folder.
 #[cfg(test)]
 fn write_folder(folder: &Path, staging: &Path, directory: &File, pin: &File) -> io::Result<Entry> {
-    let name = staging.file_name().ok_or_else(|| io::Error::other("Staging has no name"))?;
+    let name = staging
+        .file_name()
+        .ok_or_else(|| io::Error::other("Staging has no name"))?;
     let record = Record::Folder {
         path: staging.to_path_buf(),
         directory: platform().file_identity(directory)?,
         pin: platform().file_identity(pin)?,
     };
     // Named after the folder, without its leading dot.
-    write(folder, name.to_string_lossy().trim_start_matches('.'), &record)
+    write(
+        folder,
+        name.to_string_lossy().trim_start_matches('.'),
+        &record,
+    )
 }
 
 fn write(folder: &Path, name: &str, record: &Record) -> io::Result<Entry> {
     if let Some((lock, path)) = take_spare(folder) {
-        let mut entry = Entry { lock: Some(lock), path, record: Some(record.clone()) };
+        let mut entry = Entry {
+            lock: Some(lock),
+            path,
+            record: Some(record.clone()),
+        };
         store(entry.lock.as_mut().expect("held note"), record)?;
         return Ok(entry);
     }
@@ -208,7 +238,11 @@ fn write(folder: &Path, name: &str, record: &Record) -> io::Result<Entry> {
     let path = folder.join(format!("{name}.json"));
     let lock = platform().lock_cache_file(&path)?;
     // From here, dropping the entry removes a note left incomplete.
-    let mut entry = Entry { lock: Some(lock), path, record: Some(record.clone()) };
+    let mut entry = Entry {
+        lock: Some(lock),
+        path,
+        record: Some(record.clone()),
+    };
     store(entry.lock.as_mut().expect("held note"), record)?;
     Ok(entry)
 }
@@ -233,19 +267,25 @@ pub struct Recovered {
 /// Removes the partial files and staging folders of ended processes. Blocking: call
 /// it off the UI thread.
 pub fn recover() -> Recovered {
-    folder().map(|folder| recover_in(&folder)).unwrap_or_default()
+    folder()
+        .map(|folder| recover_in(&folder))
+        .unwrap_or_default()
 }
 
 fn recover_in(folder: &Path) -> Recovered {
     let mut recovered = Recovered::default();
-    let Ok(notes) = std::fs::read_dir(folder) else { return recovered };
+    let Ok(notes) = std::fs::read_dir(folder) else {
+        return recovered;
+    };
     for note in notes.flatten() {
         let path = note.path();
         if path.extension().is_none_or(|extension| extension != "json") {
             continue;
         }
         // Still held: its process runs, possibly an Oxyde ending or a worker.
-        let Ok(mut lock) = platform().lock_cache_file(&path) else { continue };
+        let Ok(mut lock) = platform().lock_cache_file(&path) else {
+            continue;
+        };
         let mut text = String::new();
         let record = lock
             .read_to_string(&mut text)
@@ -253,8 +293,16 @@ fn recover_in(folder: &Path) -> Recovered {
             .and_then(|_| serde_json::from_str::<Record>(&text).ok());
         if let Some(record) = record {
             let cleaned = match &record {
-                Record::File { file, identity, created } => clean_file(file, *identity, *created),
-                Record::Folder { path, directory, pin } => clean_folder(path, *directory, *pin),
+                Record::File {
+                    file,
+                    identity,
+                    created,
+                } => clean_file(file, *identity, *created),
+                Record::Folder {
+                    path,
+                    directory,
+                    pin,
+                } => clean_folder(path, *directory, *pin),
             };
             let target = record.path().to_path_buf();
             match cleaned {
@@ -263,7 +311,10 @@ fn recover_in(folder: &Path) -> Recovered {
                 // A USB key unplugged since: the note waits for a start that reaches it,
                 // unless it has waited long enough for the volume to be given up.
                 Ok(Cleaned::Unreachable) if !expired(&path) => {
-                    log::info!("Interrupted output out of reach for now: {}", target.display());
+                    log::info!(
+                        "Interrupted output out of reach for now: {}",
+                        target.display()
+                    );
                     drop(lock);
                     continue;
                 }
@@ -274,7 +325,11 @@ fn recover_in(folder: &Path) -> Recovered {
                 }
             }
         }
-        drop(Entry { lock: Some(lock), path, record: None });
+        drop(Entry {
+            lock: Some(lock),
+            path,
+            record: None,
+        });
     }
     recovered
 }
@@ -303,7 +358,11 @@ fn parent_reachable(path: &Path) -> bool {
 }
 
 /// Removes the noted file if it is still the one created.
-fn clean_file(path: &Path, identity: FileIdentity, created: Option<SystemTime>) -> io::Result<Cleaned> {
+fn clean_file(
+    path: &Path,
+    identity: FileIdentity,
+    created: Option<SystemTime>,
+) -> io::Result<Cleaned> {
     let parents = match super::path_parents::HeldParents::new(path) {
         Ok(parents) => parents,
         Err(_) if !parent_reachable(path) => return Ok(Cleaned::Unreachable),
@@ -318,7 +377,8 @@ fn clean_file(path: &Path, identity: FileIdentity, created: Option<SystemTime>) 
     if platform().file_identity(&file)? != identity {
         return Err(io::Error::other("Partial file was replaced"));
     }
-    let created = created.ok_or_else(|| io::Error::other("No creation date proves the partial file"))?;
+    let created =
+        created.ok_or_else(|| io::Error::other("No creation date proves the partial file"))?;
     if file.metadata()?.created().ok() != Some(created) {
         return Err(io::Error::other("Partial file was replaced"));
     }
@@ -327,7 +387,11 @@ fn clean_file(path: &Path, identity: FileIdentity, created: Option<SystemTime>) 
 }
 
 /// Removes the noted staging folder if it is still the one created.
-fn clean_folder(path: &Path, directory_identity: FileIdentity, pin_identity: FileIdentity) -> io::Result<Cleaned> {
+fn clean_folder(
+    path: &Path,
+    directory_identity: FileIdentity,
+    pin_identity: FileIdentity,
+) -> io::Result<Cleaned> {
     let named = path
         .file_name()
         .and_then(|name| name.to_str())

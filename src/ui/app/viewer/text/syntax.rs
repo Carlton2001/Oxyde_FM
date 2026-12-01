@@ -20,9 +20,18 @@ fn load_syntaxes() -> SyntaxSet {
     let mut builder = SyntaxSet::load_defaults_newlines().into_builder();
     // Keep upstream names: SCSS links to named contexts in Sass.
     for (name, source) in [
-        ("Sass", include_str!("../../../../../vendor/syntaxes/Sass.sublime-syntax")),
-        ("SCSS", include_str!("../../../../../vendor/syntaxes/SCSS.sublime-syntax")),
-        ("PowerShell", include_str!("../../../../../vendor/syntaxes/PowerShell.sublime-syntax")),
+        (
+            "Sass",
+            include_str!("../../../../../vendor/syntaxes/Sass.sublime-syntax"),
+        ),
+        (
+            "SCSS",
+            include_str!("../../../../../vendor/syntaxes/SCSS.sublime-syntax"),
+        ),
+        (
+            "PowerShell",
+            include_str!("../../../../../vendor/syntaxes/PowerShell.sublime-syntax"),
+        ),
     ] {
         match SyntaxDefinition::load_from_str(source, true, Some(name)) {
             Ok(syntax) => builder.add(syntax),
@@ -66,11 +75,20 @@ pub(super) fn highlight_within(path: &str, text: &str, budget: Option<Duration>)
 /// Whole-file analysis published in chunks, the start of the file first, so the
 /// visible rows are coloured without waiting for the rest. `publish` returns
 /// false once nobody listens, which stops the analysis.
-pub(super) fn highlight_progressively(path: &str, text: &str, publish: impl FnMut(Vec<Span>) -> bool) {
+pub(super) fn highlight_progressively(
+    path: &str,
+    text: &str,
+    publish: impl FnMut(Vec<Span>) -> bool,
+) {
     analyse(path, text, None, publish);
 }
 
-fn analyse(path: &str, text: &str, budget: Option<Duration>, mut publish: impl FnMut(Vec<Span>) -> bool) {
+fn analyse(
+    path: &str,
+    text: &str,
+    budget: Option<Duration>,
+    mut publish: impl FnMut(Vec<Span>) -> bool,
+) {
     // A first chunk small enough to cover the opening screen almost at once.
     const FIRST_CHUNK: Duration = Duration::from_millis(10);
     const CHUNK: Duration = Duration::from_millis(80);
@@ -89,7 +107,12 @@ fn analyse(path: &str, text: &str, budget: Option<Duration>, mut publish: impl F
     let syntax = syntaxes
         .find_syntax_by_extension(name)
         // XAML uses XML lexical syntax; markup extensions remain plain strings.
-        .or_else(|| extension.eq_ignore_ascii_case("xaml").then(|| syntaxes.find_syntax_by_extension("xml")).flatten())
+        .or_else(|| {
+            extension
+                .eq_ignore_ascii_case("xaml")
+                .then(|| syntaxes.find_syntax_by_extension("xml"))
+                .flatten()
+        })
         .or_else(|| syntaxes.find_syntax_by_extension(extension))
         .or_else(|| syntaxes.find_syntax_by_token(extension))
         .or_else(|| {

@@ -116,10 +116,14 @@ library! { Gst from "libgstapp-1.0.so.0" {
 pub(super) fn gst() -> Option<&'static Gst> {
     static GST: std::sync::OnceLock<Option<Gst>> = std::sync::OnceLock::new();
     GST.get_or_init(|| {
-        let gst = Gst::load().inspect_err(|error| log::warn!("GStreamer unavailable: {error}")).ok()?;
+        let gst = Gst::load()
+            .inspect_err(|error| log::warn!("GStreamer unavailable: {error}"))
+            .ok()?;
         let mut error = std::ptr::null_mut();
         // SAFETY: no command-line arguments; GStreamer initializes once per process.
-        if unsafe { (gst.gst_init_check)(std::ptr::null_mut(), std::ptr::null_mut(), &mut error) } == 0 {
+        if unsafe { (gst.gst_init_check)(std::ptr::null_mut(), std::ptr::null_mut(), &mut error) }
+            == 0
+        {
             if !error.is_null() {
                 // SAFETY: an error GStreamer handed over.
                 unsafe { (gst.g_error_free)(error) };
@@ -128,5 +132,6 @@ pub(super) fn gst() -> Option<&'static Gst> {
             return None;
         }
         Some(gst)
-    }).as_ref()
+    })
+    .as_ref()
 }

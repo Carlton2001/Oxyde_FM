@@ -154,8 +154,11 @@ fn classify_decode(error: image::ImageError) -> PreviewError {
 
 fn fitted_bgra(image: DynamicImage, policy: Policy) -> RgbaImage {
     let image = if image.width() > policy.output_side || image.height() > policy.output_side {
-        let filter = if policy.output_side <= 128 { image::imageops::FilterType::Triangle }
-            else { image::imageops::FilterType::Gaussian };
+        let filter = if policy.output_side <= 128 {
+            image::imageops::FilterType::Triangle
+        } else {
+            image::imageops::FilterType::Gaussian
+        };
         image.resize(policy.output_side, policy.output_side, filter)
     } else {
         image
@@ -218,7 +221,9 @@ fn collect_frames(
         }
         // Like browsers, a delay under 20 ms means "unspecified": 100 ms.
         let delay = match frame.delay().numer_denom_ms() {
-            (numer, denom) if u64::from(numer) < 20 * u64::from(denom) => image::Delay::from_numer_denom_ms(100, 1),
+            (numer, denom) if u64::from(numer) < 20 * u64::from(denom) => {
+                image::Delay::from_numer_denom_ms(100, 1)
+            }
             _ => frame.delay(),
         };
         let buffer = fitted_bgra(DynamicImage::ImageRgba8(frame.into_buffer()), policy);
@@ -307,7 +312,11 @@ pub fn decode(
             (frames, false, svg_natural_size(data))
         }
     };
-    Ok(DecodedImage { frames, limited, natural_size })
+    Ok(DecodedImage {
+        frames,
+        limited,
+        natural_size,
+    })
 }
 
 #[cfg(test)]

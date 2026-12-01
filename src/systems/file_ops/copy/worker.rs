@@ -1,4 +1,6 @@
-use super::super::{FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET};
+use super::super::{
+    FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET,
+};
 use crate::platform::{follow_turbo_priority, ThreadPriority};
 use crate::systems::archive_move_sources::ArchiveMoveSources;
 use crate::systems::destination_tree::DestinationTree;
@@ -46,7 +48,8 @@ impl FileOperationManager {
         } = inputs;
 
         let _timing_context = crate::systems::copy_diagnostics::WorkerScope::enter(
-            operation.lock().unwrap().id.clone(), thread_idx,
+            operation.lock().unwrap().id.clone(),
+            thread_idx,
         );
 
         let _priority_guard = RestoreNormalPriority;
@@ -86,16 +89,13 @@ impl FileOperationManager {
             let (selected, dest, replace_existing) = &files[i];
             let src = selected.path();
             operation.lock().unwrap().item_started(src);
-            operation.lock().unwrap().current_file =
-                Some(src.to_string_lossy().into_owned());
+            operation.lock().unwrap().current_file = Some(src.to_string_lossy().into_owned());
 
             let prepare_started = std::time::Instant::now();
             let destination_parents = destination_tree
                 .file_parents(
                     dest,
-                    &mut || {
-                        Self::archive_checkpoint(&operation).map_err(std::io::Error::other)
-                    },
+                    &mut || Self::archive_checkpoint(&operation).map_err(std::io::Error::other),
                     &mut |created| {
                         Self::record_created_copy_directory(
                             &operation,
@@ -107,7 +107,15 @@ impl FileOperationManager {
                 )
                 .map_err(|e| format!("Cannot hold destination {:?}: {e}", dest))?;
             #[cfg(all(target_os = "windows", not(test)))]
-            { Self::archive_checkpoint(&operation)?; Self::verify_archive_item(&operation, dest.parent().ok_or("Missing copy parent")?, destination_parents.directory()).map_err(|e| e.to_string())?; }
+            {
+                Self::archive_checkpoint(&operation)?;
+                Self::verify_archive_item(
+                    &operation,
+                    dest.parent().ok_or("Missing copy parent")?,
+                    destination_parents.directory(),
+                )
+                .map_err(|e| e.to_string())?;
+            }
 
             let destination_prepare = prepare_started.elapsed();
             let source_started = std::time::Instant::now();
@@ -115,8 +123,7 @@ impl FileOperationManager {
                 Some(
                     crate::systems::copied_source::CopiedSource::open_selected(selected).map_err(
                         |error| {
-                            let message =
-                                format!("Cannot hold move source {:?}: {error}", src);
+                            let message = format!("Cannot hold move source {:?}: {error}", src);
                             error_share.lock().unwrap().get_or_insert(message.clone());
                             message
                         },
@@ -162,44 +169,48 @@ impl FileOperationManager {
                         let id = operation.lock().unwrap().id.clone();
                         super::super::item_outcomes::copy_progress_test_hook(&id, src, bytes);
                     }
-                    processed_bytes
-                        .fetch_add(bytes.saturating_sub(copied), Ordering::Relaxed);
+                    processed_bytes.fetch_add(bytes.saturating_sub(copied), Ordering::Relaxed);
                     copied = bytes;
                     let mut pause_timer = None;
                     loop {
-                        if cancel.load(Ordering::Relaxed)
-                            || error_share.lock().unwrap().is_some()
-                        {
+                        if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
                             return Err(std::io::Error::new(
                                 std::io::ErrorKind::Interrupted,
                                 "Operation cancelled",
                             ));
                         }
-                        follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
+                        follow_turbo_priority(
+                            turbo.load(Ordering::Relaxed),
+                            ThreadPriority::Normal,
+                        );
                         if !pause.load(Ordering::Relaxed) {
                             break;
                         }
-                        pause_timer.get_or_insert_with(|| crate::systems::copy_diagnostics::Timer::start(
-                            crate::systems::copy_diagnostics::Phase::Pause,
-                        ));
+                        pause_timer.get_or_insert_with(|| {
+                            crate::systems::copy_diagnostics::Timer::start(
+                                crate::systems::copy_diagnostics::Phase::Pause,
+                            )
+                        });
                         std::thread::sleep(std::time::Duration::from_millis(100));
                     }
                     Ok(())
                 },
                 Some(&mut || {
                     #[cfg(all(target_os = "windows", not(test)))]
-                    { Self::remove_archive_replacement(&operation, dest)}
+                    {
+                        Self::remove_archive_replacement(&operation, dest)
+                    }
                     #[cfg(any(not(target_os = "windows"), test))]
-                    { Ok(false) }
+                    {
+                        Ok(false)
+                    }
                 }),
                 // Compressed later into the archive, read in order.
                 deferred_moves.is_some(),
             )
             .map_err(|error| {
                 let message = match error.kind() {
-                    std::io::ErrorKind::PermissionDenied => {
-                        "error_access_denied".to_string()
-                    }
+                    std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
                     std::io::ErrorKind::StorageFull => "error_disk_full".to_string(),
                     _ => format!("Cannot copy {:?} to {:?}: {error}", src, dest),
                 };
@@ -211,13 +222,14 @@ impl FileOperationManager {
             })?;
             // Capture from the published output's retained handle, before
             // it is dropped or a pathname can be substituted.
-            if let Some(target) = &recovery_target { crate::systems::archive_recovery::published(target); }
+            if let Some(target) = &recovery_target {
+                crate::systems::archive_recovery::published(target);
+            }
             #[cfg(all(target_os = "windows", not(test)))]
-            Self::capture_archive_creation(&operation, dest, &output.file, false).map_err(|error| error.to_string())?;
+            Self::capture_archive_creation(&operation, dest, &output.file, false)
+                .map_err(|error| error.to_string())?;
             let copied_identity =
-                match crate::models::transaction::HistoryFileIdentity::from_file(
-                    &output.file,
-                ) {
+                match crate::models::transaction::HistoryFileIdentity::from_file(&output.file) {
                     Ok(identity) => Some(identity),
                     Err(error) => {
                         log::warn!(
@@ -249,7 +261,9 @@ impl FileOperationManager {
             }
             journal.copied_files.push((src.to_path_buf(), dest.clone()));
             journal.item_effect(src);
-            if !is_move && deferred_moves.is_none() { journal.item_done(src); }
+            if !is_move && deferred_moves.is_none() {
+                journal.item_done(src);
+            }
             if let Some(identity) = moved_identity {
                 journal.moved_file_identities.push((dest.clone(), identity));
             }
@@ -273,9 +287,7 @@ impl FileOperationManager {
                 }
                 source
                     .finish(output, &mut || loop {
-                        if cancel.load(Ordering::Relaxed)
-                            || error_share.lock().unwrap().is_some()
-                        {
+                        if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
                             return Err(std::io::Error::new(
                                 std::io::ErrorKind::Interrupted,
                                 "Operation cancelled",
@@ -287,10 +299,8 @@ impl FileOperationManager {
                         std::thread::sleep(std::time::Duration::from_millis(100));
                     })
                     .map_err(|error| {
-                        let message = format!(
-                            "Copied destination, but cannot remove {:?}: {error}",
-                            src
-                        );
+                        let message =
+                            format!("Copied destination, but cannot remove {:?}: {error}", src);
                         error_share.lock().unwrap().get_or_insert(message.clone());
                         message
                     })?;

@@ -23,7 +23,9 @@ pub fn list_trash_fallback() -> Result<Vec<TrashEntry>, CommandError> {
 /// The tab applies its configured sort; avoid sorting the same listing twice.
 pub(crate) fn list_trash_unsorted() -> Result<Vec<TrashEntry>, CommandError> {
     let started = std::time::Instant::now();
-    let items = platform().list_trash_items().map_err(CommandError::TrashError)?;
+    let items = platform()
+        .list_trash_items()
+        .map_err(CommandError::TrashError)?;
     let entries: Vec<_> = items.iter().filter_map(entry).collect();
     info!(target: "oxyde_lib::trash_listing", "mode=freedesktop items={} records={} total_s={:.6}",
         entries.len(), items.len(), started.elapsed().as_secs_f64());
@@ -43,7 +45,9 @@ fn entry(item: &trash::TrashItem) -> Option<TrashEntry> {
         is_dir,
         size: if is_dir { 0 } else { metadata.len() },
         deleted_time,
-        modified: metadata.modified().ok()
+        modified: metadata
+            .modified()
+            .ok()
             .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(deleted_time, |time| time.as_millis() as u64),
     })
@@ -57,7 +61,11 @@ pub(crate) fn trash_properties_metadata(path: &Path) -> Option<(String, Option<i
     if parent.file_name()? != "files" {
         return None;
     }
-    let mut record = parent.parent()?.join("info").join(path.file_name()?).into_os_string();
+    let mut record = parent
+        .parent()?
+        .join("info")
+        .join(path.file_name()?)
+        .into_os_string();
     record.push(".trashinfo");
     let stamp = RecordStamp::of(Path::new(&record))?;
     // The properties of a selection ask once per item: one listing serves them all
@@ -66,19 +74,33 @@ pub(crate) fn trash_properties_metadata(path: &Path) -> Option<(String, Option<i
     type Listing = HashMap<PathBuf, (RecordStamp, String, Option<i64>)>;
     static LISTED: Mutex<Option<Listing>> = Mutex::new(None);
     let mut listed = LISTED.lock().unwrap_or_else(PoisonError::into_inner);
-    let known = |listed: &Option<Listing>| listed.as_ref()
-        .and_then(|items| items.get(path))
-        .filter(|(known, _, _)| *known == stamp)
-        .map(|(_, original, deleted)| (original.clone(), *deleted));
+    let known = |listed: &Option<Listing>| {
+        listed
+            .as_ref()
+            .and_then(|items| items.get(path))
+            .filter(|(known, _, _)| *known == stamp)
+            .map(|(_, original, deleted)| (original.clone(), *deleted))
+    };
     if let Some(found) = known(&listed) {
         return Some(found);
     }
     let items = platform().list_trash_items().ok()?;
-    *listed = Some(items.iter().filter_map(|item| {
-        let stamp = RecordStamp::of(Path::new(&item.id))?;
-        let deleted = item.time_deleted.checked_mul(1000).filter(|time| *time >= 0);
-        Some((platform().trash_content_path(item)?, (stamp, encode(&item.original_path()), deleted)))
-    }).collect());
+    *listed = Some(
+        items
+            .iter()
+            .filter_map(|item| {
+                let stamp = RecordStamp::of(Path::new(&item.id))?;
+                let deleted = item
+                    .time_deleted
+                    .checked_mul(1000)
+                    .filter(|time| *time >= 0);
+                Some((
+                    platform().trash_content_path(item)?,
+                    (stamp, encode(&item.original_path()), deleted),
+                ))
+            })
+            .collect(),
+    );
     known(&listed)
 }
 
@@ -95,7 +117,9 @@ struct RecordStamp {
 impl RecordStamp {
     fn of(record: &Path) -> Option<Self> {
         use std::os::unix::fs::MetadataExt;
-        let metadata = std::fs::symlink_metadata(record).ok().filter(std::fs::Metadata::is_file)?;
+        let metadata = std::fs::symlink_metadata(record)
+            .ok()
+            .filter(std::fs::Metadata::is_file)?;
         Some(Self {
             device: metadata.dev(),
             inode: metadata.ino(),
@@ -107,20 +131,32 @@ impl RecordStamp {
 
 /// A request names an item by its content path, or by its original path when exactly
 /// one item came from there (Undo of a deletion); lossy display names may collide.
-fn select(items: Vec<trash::TrashItem>, paths: Vec<String>) -> (Vec<trash::TrashItem>, Vec<(String, TrashRestoreIssue)>) {
-    let keyed = items.into_iter().filter_map(|item| {
-        let content = encode(&platform().trash_content_path(&item)?);
-        Some((content, item))
-    }).collect();
+fn select(
+    items: Vec<trash::TrashItem>,
+    paths: Vec<String>,
+) -> (Vec<trash::TrashItem>, Vec<(String, TrashRestoreIssue)>) {
+    let keyed = items
+        .into_iter()
+        .filter_map(|item| {
+            let content = encode(&platform().trash_content_path(&item)?);
+            Some((content, item))
+        })
+        .collect();
     select_keyed(keyed, paths)
 }
 
-fn select_keyed(items: Vec<(String, trash::TrashItem)>, paths: Vec<String>) -> (Vec<trash::TrashItem>, Vec<(String, TrashRestoreIssue)>) {
+fn select_keyed(
+    items: Vec<(String, trash::TrashItem)>,
+    paths: Vec<String>,
+) -> (Vec<trash::TrashItem>, Vec<(String, TrashRestoreIssue)>) {
     let mut by_content: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut by_original: HashMap<String, Vec<usize>> = HashMap::new();
     for (index, (content, item)) in items.iter().enumerate() {
         by_content.entry(content.as_str()).or_default().push(index);
-        by_original.entry(encode(&item.original_path())).or_default().push(index);
+        by_original
+            .entry(encode(&item.original_path()))
+            .or_default()
+            .push(index);
     }
     let mut chosen = Vec::new();
     let mut failures = Vec::new();
@@ -129,7 +165,9 @@ fn select_keyed(items: Vec<(String, trash::TrashItem)>, paths: Vec<String>) -> (
         if !seen.insert(path.clone()) {
             continue;
         }
-        let matches = by_content.get(path.as_str()).or_else(|| by_original.get(&path));
+        let matches = by_content
+            .get(path.as_str())
+            .or_else(|| by_original.get(&path));
         match matches.map(Vec::as_slice) {
             // An item requested under both of its paths is still selected once: the
             // second take below finds it gone.
@@ -139,12 +177,23 @@ fn select_keyed(items: Vec<(String, trash::TrashItem)>, paths: Vec<String>) -> (
         }
     }
     let mut items: Vec<_> = items.into_iter().map(|(_, item)| Some(item)).collect();
-    (chosen.into_iter().filter_map(|index| items[index].take()).collect(), failures)
+    (
+        chosen
+            .into_iter()
+            .filter_map(|index| items[index].take())
+            .collect(),
+        failures,
+    )
 }
 
 fn selection_failure(path: String, issue: TrashRestoreIssue) -> (String, String) {
     let detail = "Selection does not identify exactly one trash item".into();
-    let error = TrashRestoreFailure { issue, path: path.clone(), detail }.to_string();
+    let error = TrashRestoreFailure {
+        issue,
+        path: path.clone(),
+        detail,
+    }
+    .to_string();
     (path, error)
 }
 
@@ -160,13 +209,17 @@ pub async fn empty_trash() -> Result<(), CommandError> {
 /// then reported as an error.
 pub async fn purge_recycle_bin(paths: Vec<String>) -> Result<(), CommandError> {
     let started = std::time::Instant::now();
-    let items = platform().list_trash_items().map_err(CommandError::TrashError)?;
+    let items = platform()
+        .list_trash_items()
+        .map_err(CommandError::TrashError)?;
     let (selected, failures) = select(items, paths);
     for (path, issue) in &failures {
         log::warn!(target: "oxyde_lib::trash_purge", "stage=selection_unavailable id={path:?} issue={issue:?}");
     }
     if !selected.is_empty() {
-        platform().purge_trash_items(selected).map_err(CommandError::TrashError)?;
+        platform()
+            .purge_trash_items(selected)
+            .map_err(CommandError::TrashError)?;
     }
     info!(target: "oxyde_lib::trash_purge", "stage=end mode=selected wall_s={:.6}", started.elapsed().as_secs_f64());
     super::unavailable_selection(failures.len())
@@ -183,8 +236,14 @@ pub struct TrashRestoreReport {
 /// Whether the item's content and its original folder lie on different file systems.
 fn on_other_volume(item: &trash::TrashItem) -> bool {
     use std::os::unix::fs::MetadataExt;
-    let device = |path: &std::path::Path| std::fs::symlink_metadata(path).ok().map(|metadata| metadata.dev());
-    platform().trash_content_path(item).and_then(|content| device(&content))
+    let device = |path: &std::path::Path| {
+        std::fs::symlink_metadata(path)
+            .ok()
+            .map(|metadata| metadata.dev())
+    };
+    platform()
+        .trash_content_path(item)
+        .and_then(|content| device(&content))
         .zip(device(&item.original_parent))
         .is_some_and(|(content, parent)| content != parent)
 }
@@ -192,17 +251,24 @@ fn on_other_volume(item: &trash::TrashItem) -> bool {
 /// Restore each item independently; failures leave the item and its record in the trash.
 pub async fn restore_items_report(paths: Vec<String>) -> Result<TrashRestoreReport, CommandError> {
     let started = std::time::Instant::now();
-    let items = platform().list_trash_items().map_err(CommandError::TrashError)?;
+    let items = platform()
+        .list_trash_items()
+        .map_err(CommandError::TrashError)?;
     let (selected, failures) = select(items, paths);
     let mut report = TrashRestoreReport {
-        failures: failures.into_iter().map(|(path, issue)| selection_failure(path, issue)).collect(),
+        failures: failures
+            .into_iter()
+            .map(|(path, issue)| selection_failure(path, issue))
+            .collect(),
         ..Default::default()
     };
     for item in selected {
         let original = encode(&item.original_path());
         if on_other_volume(&item) {
             if let Some(content) = platform().trash_content_path(&item) {
-                report.on_other_volumes.push((encode(&content), encode(&item.original_parent)));
+                report
+                    .on_other_volumes
+                    .push((encode(&content), encode(&item.original_parent)));
                 continue;
             }
         }
@@ -226,17 +292,23 @@ pub async fn restore_items(paths: Vec<String>) -> Result<Vec<String>, CommandErr
     }
     // Undo has no operation to show a transfer's progress: the trash view offers it.
     if let Some((_, parent)) = report.on_other_volumes.into_iter().next() {
-        return Err(CommandError::TrashError(TrashRestoreFailure {
-            issue: TrashRestoreIssue::Unavailable, path: parent,
-            detail: "The trash and the original folder are on different file systems".into(),
-        }.to_string()));
+        return Err(CommandError::TrashError(
+            TrashRestoreFailure {
+                issue: TrashRestoreIssue::Unavailable,
+                path: parent,
+                detail: "The trash and the original folder are on different file systems".into(),
+            }
+            .to_string(),
+        ));
     }
     Ok(report.restored)
 }
 
 /// Total size of the trash content and its item count.
 pub async fn get_total_recycle_bin_usage() -> Result<(u64, u64), CommandError> {
-    platform().recycle_bin_usage().map_err(CommandError::SystemError)
+    platform()
+        .recycle_bin_usage()
+        .map_err(CommandError::SystemError)
 }
 
 #[cfg(test)]

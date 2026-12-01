@@ -1,21 +1,21 @@
-use super::group_header::render as group_header;
-use crate::ui::app::{FileDropTargetExt, FileDragData};
-use crate::ui::app::GroupSelection;
-use crate::ui::components::tooltip::NativeTooltipExt;
 use super::grid_card::{render_grid_card, GridCardParams};
+use super::group_header::render as group_header;
 use super::presentation::status_actions;
 use super::status_bar_height;
+use crate::ui::app::GroupSelection;
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, DragTarget, OxydeApp};
-use crate::ui::components::{with_grid_sort, pane_context_menu_items};
+use crate::ui::app::{FileDragData, FileDropTargetExt};
 use crate::ui::components::scrollbar::{render_scrollbar, ScrollbarAxis};
+use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
-use crate::ui::date_groups::{DisplayRow};
+use crate::ui::components::{pane_context_menu_items, with_grid_sort};
+use crate::ui::date_groups::DisplayRow;
 use crate::ui::format::{format_number, format_size};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::scale::logical;
+use crate::ui::style::TabularFigures;
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use crate::ui::workspace::TabLoadStatus;
-use crate::ui::style::TabularFigures;
 use gpui::prelude::*;
 use gpui::*;
 
@@ -30,7 +30,9 @@ pub(super) fn render_grid_file_list(
     let tab = pane.active_tab();
     let search_results = tab.quick_search.is_some();
     let trash_panel = tab.path == "trash://";
-    let calculating_sizes = tab.size_calculation.is_some() || tab.folder_sizes.has_pending() || tab.folder_sizes.has_ready();
+    let calculating_sizes = tab.size_calculation.is_some()
+        || tab.folder_sizes.has_pending()
+        || tab.folder_sizes.has_ready();
     let files = tab.cached_filtered_files.clone();
     let selection = tab.selection_snapshot();
     let selected = selection.paths.clone();
@@ -57,20 +59,39 @@ pub(super) fn render_grid_file_list(
         .max(1.0);
     // Keep the grid inside the panel's padded viewport and leave a clear lane
     // for the overlay scrollbar, especially in the rightmost split pane.
-    let layout = tab.view_mode.cards().unwrap_or_else(crate::ui::style::CardLayout::grid);
-    let grid = crate::ui::style::GridGeometry::for_viewport(layout, pane_width, crate::ui::components::scrollbar::track_width());
+    let layout = tab
+        .view_mode
+        .cards()
+        .unwrap_or_else(crate::ui::style::CardLayout::grid);
+    let grid = crate::ui::style::GridGeometry::for_viewport(
+        layout,
+        pane_width,
+        crate::ui::components::scrollbar::track_width(),
+    );
     let columns = grid.columns;
     let card_width = grid.cell_width - logical(4.0);
     let presentation = tab.presentation(Some(layout), columns);
     // A single selection shows its whole name, as the card under the pointer does,
     // except while a rectangle selects.
-    let selecting = matches!(view.drag_target, Some(DragTarget::SelectionRectangle { .. }));
-    let hovered_card = view.hovered_card.as_ref()
+    let selecting = matches!(
+        view.drag_target,
+        Some(DragTarget::SelectionRectangle { .. })
+    );
+    let hovered_card = view
+        .hovered_card
+        .as_ref()
         .filter(|(pane, _)| *pane == pane_id && !selecting)
         .map(|(_, path)| path.clone());
     let rows = presentation.rows.clone();
-    let histogram_total = if tab.show_size_histogram { presentation.histogram_total } else { 0 };
-    let protected_folder = matches!(&tab.load_status, TabLoadStatus::Error(Message::PathAccessDenied));
+    let histogram_total = if tab.show_size_histogram {
+        presentation.histogram_total
+    } else {
+        0
+    };
+    let protected_folder = matches!(
+        &tab.load_status,
+        TabLoadStatus::Error(Message::PathAccessDenied)
+    );
     let empty_message = if !files.is_empty() {
         None
     } else if !tab.files.is_empty() {
@@ -78,10 +99,24 @@ pub(super) fn render_grid_file_list(
     } else {
         match &tab.load_status {
             TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
-            TabLoadStatus::Ready => Some(cx.i18n().text(if tab.quick_search.is_some() { Message::QuickSearchEmpty } else { Message::FolderEmpty }).to_string()),
+            TabLoadStatus::Ready => Some(
+                cx.i18n()
+                    .text(if tab.quick_search.is_some() {
+                        Message::QuickSearchEmpty
+                    } else {
+                        Message::FolderEmpty
+                    })
+                    .to_string(),
+            ),
             TabLoadStatus::Error(message) => Some(cx.i18n().text(*message).to_string()),
-            TabLoadStatus::ArchiveLimit(failure) => Some(crate::ui::format::error_detail(&failure.to_string(), cx.i18n())),
-            TabLoadStatus::ArchiveListing(failure) => Some(crate::ui::format::error_detail(&failure.to_string(), cx.i18n())),
+            TabLoadStatus::ArchiveLimit(failure) => Some(crate::ui::format::error_detail(
+                &failure.to_string(),
+                cx.i18n(),
+            )),
+            TabLoadStatus::ArchiveListing(failure) => Some(crate::ui::format::error_detail(
+                &failure.to_string(),
+                cx.i18n(),
+            )),
         }
     };
     let folders = presentation.folders;
@@ -98,11 +133,17 @@ pub(super) fn render_grid_file_list(
             .flex_1()
             .flex()
             .justify_center()
-            .when(!protected_folder, |empty| empty.pt(px(crate::ui::style::column_header_height() + logical(18.0))))
+            .when(!protected_folder, |empty| {
+                empty.pt(px(crate::ui::style::column_header_height() + logical(18.0)))
+            })
             .when(protected_folder, |empty| empty.items_center())
             .text_color(theme.text_muted)
             .text_size(rems(0.8125))
-            .child(if protected_folder { super::protected_folder_message(message, &theme).into_any_element() } else { super::filter_status::empty_message(message, tab, &pane_id, handle.clone(), cx) })
+            .child(if protected_folder {
+                super::protected_folder_message(message, &theme).into_any_element()
+            } else {
+                super::filter_status::empty_message(message, tab, &pane_id, handle.clone(), cx)
+            })
             .on_mouse_down(MouseButton::Left, {
                 let h = handle.clone();
                 let pid = pane_id.clone();
@@ -135,14 +176,15 @@ pub(super) fn render_grid_file_list(
                         );
                         this.context_menus.clear();
                         this.context_menus.push(ContextMenuInstance {
-            native_bounds: None,
+                            native_bounds: None,
                             position: event.position,
                             content: ContextMenuContent::Items(items),
                             scroll_handle: UniformListScrollHandle::new(),
                             width: px(0.0),
                             open_left: false,
                             hovered_item: None,
-                            native_request_id: None, open_up: false,
+                            native_request_id: None,
+                            open_up: false,
                         });
                         cx.notify();
                     });
@@ -151,62 +193,80 @@ pub(super) fn render_grid_file_list(
             .into_any_element()
     } else {
         let render_rows = {
-                let files = files.clone();
-                let rows = rows.clone();
-                let groups = presentation.groups.clone();
-                let collapsed = tab.collapsed_groups.clone();
-                let provisional_sizes = tab.folder_sizes.provisional_paths();
-                let selected = selected.clone();
-                let drag_selection = drag_selection.clone();
-                let pane_id = pane_id.clone();
-                let handle = handle.clone();
-                let editing_path = editing_path.clone();
-                let editing_view = editing_view.clone();
-                let rename_error = rename_error.clone();
-                let folder_subdirectory_flags = folder_subdirectory_flags.clone();
-                let hovered_card = hovered_card.clone();
-                let cloud_badges = view.cloud_badge_snapshot();
-                move |range: std::ops::Range<usize>, cx: &mut App| {
-                    range
-                        .map(|row_index| {
-                            let theme = *OxydeTheme::global(cx);
-                            let indices = match &rows[row_index] {
-                                DisplayRow::Header(group, count) => return div().flex_none().child(group_header(group.clone(), *count, collapsed.contains(group), GroupSelection::for_members(&files, groups.get(group).map(Vec::as_slice).unwrap_or_default(), &selected), pane_id.clone(), handle.clone(), crate::ui::style::row_height(), cx)),
-                                DisplayRow::Files(indices) => indices,
-                            };
-                            let cells = indices
-                                .iter()
-                                .map(|index| {
-                                    let file = cloud_badges.entry(&files[*index]);
-                                    let file = file.as_ref();
-                                    let path = file.path.clone();
-                                    let name = crate::ui::format::entry_name(file, cx.i18n());
-                                    let is_dir = file.is_dir;
-                                    let provisional_size = is_dir && file.is_calculated && provisional_sizes.contains(&path);
-                                    let has_subdirectories = is_dir
-                                        && folder_subdirectory_flags
-                                            .get(&path)
-                                            .copied()
-                                            .unwrap_or(false);
-                                    let is_selected = selected.contains(&path);
-                                    let h = handle.clone();
-                                    let pid = pane_id.clone();
-                                    let paths = if is_selected && drag_selection.len() > 1 {
-                                        drag_selection.clone()
-                                    } else {
-                                        std::rc::Rc::new(vec![path.clone()])
-                                    };
-                                    let icon = crate::ui::components::icons::entry_icon(file);
-                                    let inline_editing = inline_rename
-                                        && editing_path.as_deref() == Some(path.as_str());
-                                    let editing_view =
-                                        inline_editing.then(|| editing_view.clone()).flatten();
-                                    let rename_error =
-                                        inline_editing.then(|| rename_error.clone()).flatten();
-                                    let has_rename_error = rename_error.is_some();
-                                    let expanded = hovered_card.as_deref() == Some(path.as_str())
-                                        || (is_selected && selected.len() == 1);
-                                    render_grid_card(GridCardParams {
+            let files = files.clone();
+            let rows = rows.clone();
+            let groups = presentation.groups.clone();
+            let collapsed = tab.collapsed_groups.clone();
+            let provisional_sizes = tab.folder_sizes.provisional_paths();
+            let selected = selected.clone();
+            let drag_selection = drag_selection.clone();
+            let pane_id = pane_id.clone();
+            let handle = handle.clone();
+            let editing_path = editing_path.clone();
+            let editing_view = editing_view.clone();
+            let rename_error = rename_error.clone();
+            let folder_subdirectory_flags = folder_subdirectory_flags.clone();
+            let hovered_card = hovered_card.clone();
+            let cloud_badges = view.cloud_badge_snapshot();
+            move |range: std::ops::Range<usize>, cx: &mut App| {
+                range
+                    .map(|row_index| {
+                        let theme = *OxydeTheme::global(cx);
+                        let indices = match &rows[row_index] {
+                            DisplayRow::Header(group, count) => {
+                                return div().flex_none().child(group_header(
+                                    group.clone(),
+                                    *count,
+                                    collapsed.contains(group),
+                                    GroupSelection::for_members(
+                                        &files,
+                                        groups.get(group).map(Vec::as_slice).unwrap_or_default(),
+                                        &selected,
+                                    ),
+                                    pane_id.clone(),
+                                    handle.clone(),
+                                    crate::ui::style::row_height(),
+                                    cx,
+                                ))
+                            }
+                            DisplayRow::Files(indices) => indices,
+                        };
+                        let cells = indices
+                            .iter()
+                            .map(|index| {
+                                let file = cloud_badges.entry(&files[*index]);
+                                let file = file.as_ref();
+                                let path = file.path.clone();
+                                let name = crate::ui::format::entry_name(file, cx.i18n());
+                                let is_dir = file.is_dir;
+                                let provisional_size = is_dir
+                                    && file.is_calculated
+                                    && provisional_sizes.contains(&path);
+                                let has_subdirectories = is_dir
+                                    && folder_subdirectory_flags
+                                        .get(&path)
+                                        .copied()
+                                        .unwrap_or(false);
+                                let is_selected = selected.contains(&path);
+                                let h = handle.clone();
+                                let pid = pane_id.clone();
+                                let paths = if is_selected && drag_selection.len() > 1 {
+                                    drag_selection.clone()
+                                } else {
+                                    std::rc::Rc::new(vec![path.clone()])
+                                };
+                                let icon = crate::ui::components::icons::entry_icon(file);
+                                let inline_editing =
+                                    inline_rename && editing_path.as_deref() == Some(path.as_str());
+                                let editing_view =
+                                    inline_editing.then(|| editing_view.clone()).flatten();
+                                let rename_error =
+                                    inline_editing.then(|| rename_error.clone()).flatten();
+                                let has_rename_error = rename_error.is_some();
+                                let expanded = hovered_card.as_deref() == Some(path.as_str())
+                                    || (is_selected && selected.len() == 1);
+                                render_grid_card(
+                                    GridCardParams {
                                         file,
                                         path,
                                         name,
@@ -234,42 +294,90 @@ pub(super) fn render_grid_file_list(
                                         show_checkboxes,
                                         layout,
                                         expanded,
-                                    }, cx)
-                                })
-                                .collect::<Vec<_>>();
-                            div()
-                                .w_full()
-                                .flex_none()
-                                .h(px(layout.row_height()))
-                                .flex()
-                                .items_start()
-                                .children(cells)
-                        })
-                        .collect::<Vec<_>>()
-                }
-            };
+                                    },
+                                    cx,
+                                )
+                            })
+                            .collect::<Vec<_>>();
+                        div()
+                            .w_full()
+                            .flex_none()
+                            .h(px(layout.row_height()))
+                            .flex()
+                            .items_start()
+                            .children(cells)
+                    })
+                    .collect::<Vec<_>>()
+            }
+        };
         let list = {
             let scroll = tab.list_scroll.0.borrow().base_handle.clone();
-            let viewport = view.pane_sizes.get(&pane_id).map(|size| size.height).unwrap_or(view.list_height).max(logical(200.0));
+            let viewport = view
+                .pane_sizes
+                .get(&pane_id)
+                .map(|size| size.height)
+                .unwrap_or(view.list_height)
+                .max(logical(200.0));
             let actual_viewport = scroll.bounds().size.height.as_f32();
-            let max_scroll = (*presentation.heights.last().unwrap() + crate::ui::style::row_height() - if actual_viewport > 0.0 { actual_viewport } else { viewport }).max(0.0);
+            let max_scroll = (*presentation.heights.last().unwrap()
+                + crate::ui::style::row_height()
+                - if actual_viewport > 0.0 {
+                    actual_viewport
+                } else {
+                    viewport
+                })
+            .max(0.0);
             let offset = (-scroll.offset().y.as_f32()).clamp(0.0, max_scroll);
             if scroll.offset().y.as_f32() != -offset {
                 scroll.set_offset(point(px(0.0), px(-offset)));
             }
-            let visible = super::grid_scroll::visible_prefix(&presentation.heights, tab.is_grouped(), layout.row_height(), offset, if actual_viewport > 0.0 { actual_viewport } else { viewport });
+            let visible = super::grid_scroll::visible_prefix(
+                &presentation.heights,
+                tab.is_grouped(),
+                layout.row_height(),
+                offset,
+                if actual_viewport > 0.0 {
+                    actual_viewport
+                } else {
+                    viewport
+                },
+            );
             let scroll_handle = handle.clone();
-            div().id(SharedString::from(if tab.is_grouped() { format!("file-grid-grouped-{pane_id}") } else { format!("file-grid-{pane_id}") }))
-                .flex_1().min_h_0().flex().flex_col().pt_1().overflow_y_scroll().track_scroll(&scroll)
-                .on_scroll_wheel(move |_, _, cx| scroll_handle.update(cx, |this, cx| {
-                    // The content moves under a still pointer: the hovered card is no longer known.
-                    this.hovered_card = None;
-                    cx.notify();
+            div()
+                .id(SharedString::from(if tab.is_grouped() {
+                    format!("file-grid-grouped-{pane_id}")
+                } else {
+                    format!("file-grid-{pane_id}")
                 }))
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .pt_1()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
+                .on_scroll_wheel(move |_, _, cx| {
+                    scroll_handle.update(cx, |this, cx| {
+                        // The content moves under a still pointer: the hovered card is no longer known.
+                        this.hovered_card = None;
+                        cx.notify();
+                    })
+                })
                 .child(div().h(px(visible.top)).flex_none())
                 .children(render_rows(visible.range, cx))
-                .child(div().h(px((*presentation.heights.last().unwrap() - visible.bottom).max(0.0))).flex_none())
-                .child(div().w_full().flex_none().h(px(crate::ui::style::row_height())))
+                .child(
+                    div()
+                        .h(px(
+                            (*presentation.heights.last().unwrap() - visible.bottom).max(0.0)
+                        ))
+                        .flex_none(),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .flex_none()
+                        .h(px(crate::ui::style::row_height())),
+                )
                 .into_any_element()
         };
         let viewport_height = tab
@@ -283,20 +391,20 @@ pub(super) fn render_grid_file_list(
             .as_f32();
         // Derive the content from GPUI's measured scroll range when available, so the
         // thumb reaches the rail end exactly when the list cannot scroll further.
-        let measured_max = tab.list_scroll.0.borrow().base_handle.max_offset().y.as_f32();
+        let measured_max = tab
+            .list_scroll
+            .0
+            .borrow()
+            .base_handle
+            .max_offset()
+            .y
+            .as_f32();
         let content_height = if viewport_height > 0.0 && measured_max > 0.0 {
             viewport_height + measured_max
         } else {
             *presentation.heights.last().unwrap() + crate::ui::style::row_height()
         };
-        let scroll_offset = -tab
-            .list_scroll
-            .0
-            .borrow()
-            .base_handle
-            .offset()
-            .y
-            .as_f32();
+        let scroll_offset = -tab.list_scroll.0.borrow().base_handle.offset().y.as_f32();
         let is_dragging = matches!(view.drag_target, Some(DragTarget::FileListV { pane_id: ref drag_pane_id, .. }) if drag_pane_id == &pane_id);
         div()
             .id(SharedString::from(format!("file-grid-scroll-{pane_id}")))
@@ -334,33 +442,57 @@ pub(super) fn render_grid_file_list(
                 .size_full(),
             )
             .child(list)
-            .child(div().absolute().map(|zone| match super::measured_rail(view, &pane_id, &tab.list_scroll.0.borrow().base_handle) {
-                Some((top, height)) => zone.top(px(top)).h(px(height)),
-                None => zone.top_0().bottom_0(),
-            }).right_0().w(rems(3.625)).group("file-list-scroll-zone")
-            .map(|zone| super::scroll_top::hover_zone(zone, handle.clone(), &pane_id)).child(render_scrollbar(
-                theme,
-                handle.clone(),
-                ScrollbarAxis::Vertical,
-                viewport_height,
-                content_height,
-                scroll_offset,
-                is_dragging,
-                format!("grid-{pane_id}"),
-                None,
-                tab.list_scroll.0.borrow().base_handle.clone(),
-                {
-                    let pid = pane_id.clone();
-                    move |this, track_id, viewport_h, content_h, _| {
-                        this.drag_target = Some(DragTarget::FileListV {
-                            pane_id: pid.clone(),
-                            viewport_h,
-                            content_h,
-                            track_id,
-                        });
-                    }
-                },
-            )).child(super::scroll_top::button(theme, handle.clone(), pane_id.clone(), view.scroll_zone_hover.as_deref() == Some(pane_id.as_str()), &tab.scroll_top_anchor, scroll_offset, viewport_height, content_height)))
+            .child(
+                div()
+                    .absolute()
+                    .map(|zone| {
+                        match super::measured_rail(
+                            view,
+                            &pane_id,
+                            &tab.list_scroll.0.borrow().base_handle,
+                        ) {
+                            Some((top, height)) => zone.top(px(top)).h(px(height)),
+                            None => zone.top_0().bottom_0(),
+                        }
+                    })
+                    .right_0()
+                    .w(rems(3.625))
+                    .group("file-list-scroll-zone")
+                    .map(|zone| super::scroll_top::hover_zone(zone, handle.clone(), &pane_id))
+                    .child(render_scrollbar(
+                        theme,
+                        handle.clone(),
+                        ScrollbarAxis::Vertical,
+                        viewport_height,
+                        content_height,
+                        scroll_offset,
+                        is_dragging,
+                        format!("grid-{pane_id}"),
+                        None,
+                        tab.list_scroll.0.borrow().base_handle.clone(),
+                        {
+                            let pid = pane_id.clone();
+                            move |this, track_id, viewport_h, content_h, _| {
+                                this.drag_target = Some(DragTarget::FileListV {
+                                    pane_id: pid.clone(),
+                                    viewport_h,
+                                    content_h,
+                                    track_id,
+                                });
+                            }
+                        },
+                    ))
+                    .child(super::scroll_top::button(
+                        theme,
+                        handle.clone(),
+                        pane_id.clone(),
+                        view.scroll_zone_hover.as_deref() == Some(pane_id.as_str()),
+                        &tab.scroll_top_anchor,
+                        scroll_offset,
+                        viewport_height,
+                        content_height,
+                    )),
+            )
             .on_mouse_down(MouseButton::Left, {
                 let h = handle.clone();
                 let pid = pane_id.clone();
@@ -397,16 +529,21 @@ pub(super) fn render_grid_file_list(
                         this.activate_pane(&pid, cx);
                         this.context_menus.clear();
                         this.context_menus.push(ContextMenuInstance {
-            native_bounds: None,
+                            native_bounds: None,
                             position,
-                            content: ContextMenuContent::Items(
-                                with_grid_sort(pane_context_menu_items(cx.i18n(), h.clone(), pid.clone(), this), this, h.clone(), &pid, cx.i18n()),
-                            ),
+                            content: ContextMenuContent::Items(with_grid_sort(
+                                pane_context_menu_items(cx.i18n(), h.clone(), pid.clone(), this),
+                                this,
+                                h.clone(),
+                                &pid,
+                                cx.i18n(),
+                            )),
                             scroll_handle: UniformListScrollHandle::new(),
                             width: px(0.0),
                             open_left: false,
                             hovered_item: None,
-                            native_request_id: None, open_up: false,
+                            native_request_id: None,
+                            open_up: false,
                         });
                         cx.notify();
                     });
@@ -425,7 +562,8 @@ pub(super) fn render_grid_file_list(
         .pb(px(status_bar_height()))
         .external_file_drop(handle.clone(), tab.path.clone())
         .drag_over::<FileDragData>({
-            let handle = handle.clone(); let target = tab.path.clone();
+            let handle = handle.clone();
+            let target = tab.path.clone();
             move |style, data, _, cx| {
                 if handle.update(cx, |app, cx| app.note_drag_target(&data.paths, &target, cx)) {
                     return style;
@@ -434,7 +572,8 @@ pub(super) fn render_grid_file_list(
             }
         })
         .on_drop({
-            let handle = handle.clone(); let target = tab.path.clone();
+            let handle = handle.clone();
+            let target = tab.path.clone();
             move |data: &FileDragData, _, cx| {
                 handle.update(cx, |app, cx| {
                     app.note_drag_target(&data.paths, &target, cx);
@@ -443,7 +582,13 @@ pub(super) fn render_grid_file_list(
             }
         })
         .on_scroll_wheel(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
-        .child(crate::ui::components::tooltip::hover::container(handle.clone(), pane_id.clone(), px(0.0), px(status_bar_height()), cx))
+        .child(crate::ui::components::tooltip::hover::container(
+            handle.clone(),
+            pane_id.clone(),
+            px(0.0),
+            px(status_bar_height()),
+            cx,
+        ))
         .overflow_hidden()
         .rounded_br(status_corner)
         .bg(if active {
@@ -452,7 +597,13 @@ pub(super) fn render_grid_file_list(
             theme.background
         })
         .child(contents)
-        .child(super::selection_button::render(view, &pane_id, handle.clone(), theme, cx))
+        .child(super::selection_button::render(
+            view,
+            &pane_id,
+            handle.clone(),
+            theme,
+            cx,
+        ))
         .when_some(
             match &view.drag_target {
                 Some(DragTarget::SelectionRectangle {
@@ -511,9 +662,16 @@ pub(super) fn render_grid_file_list(
                         .text_with_args(Message::StatusFolders, &folder_args),
                 )
                 .child(cx.i18n().text_with_args(Message::StatusFiles, &file_args))
-                .children(super::filter_status::chip(tab, &pane_id, handle.clone(), theme, cx))
+                .children(super::filter_status::chip(
+                    tab,
+                    &pane_id,
+                    handle.clone(),
+                    theme,
+                    cx,
+                ))
                 .when(!selected.is_empty(), |bar| {
-                    let (folder_count, file_count, size) = (selection.folders, selection.file_count, selection.bytes);
+                    let (folder_count, file_count, size) =
+                        (selection.folders, selection.file_count, selection.bytes);
                     let count = selection.shown.len();
                     let mut args = FluentArgs::new();
                     args.set("count", count);
@@ -531,7 +689,9 @@ pub(super) fn render_grid_file_list(
                     let summary = cx.i18n().text_with_args(message, &args);
                     bar.child("•").child(
                         div()
-                            .id(SharedString::from(format!("file-selection-summary-{pane_id}")))
+                            .id(SharedString::from(format!(
+                                "file-selection-summary-{pane_id}"
+                            )))
                             .min_w_0()
                             .text_ellipsis()
                             .overflow_hidden()
@@ -541,6 +701,15 @@ pub(super) fn render_grid_file_list(
                     )
                 })
                 .child(div().flex_1())
-                .child(status_actions(&pane_id, tab.show_size_histogram, tab.is_grouped(), tab.view_mode, status_corner, handle.clone(), theme, cx)),
+                .child(status_actions(
+                    &pane_id,
+                    tab.show_size_histogram,
+                    tab.is_grouped(),
+                    tab.view_mode,
+                    status_corner,
+                    handle.clone(),
+                    theme,
+                    cx,
+                )),
         )
 }

@@ -22,11 +22,16 @@ pub(super) struct Disk {
 pub(super) fn disk(path: &Path) -> Disk {
     const FRESH: Duration = Duration::from_secs(10);
     static CACHE: Mutex<Option<HashMap<u64, (Instant, Disk)>>> = Mutex::new(None);
-    let Some((existing, device)) = path.ancestors().find_map(|path| Some((path, path.metadata().ok()?.dev()))) else {
+    let Some((existing, device)) = path
+        .ancestors()
+        .find_map(|path| Some((path, path.metadata().ok()?.dev())))
+    else {
         return Disk::default();
     };
     let now = Instant::now();
-    if let Some((time, disk)) = CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    if let Some((time, disk)) = CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .as_ref()
         .and_then(|cache| cache.get(&device))
     {
@@ -39,7 +44,9 @@ pub(super) fn disk(path: &Path) -> Disk {
         let device = std::fs::metadata(source).ok()?.rdev();
         Some((rustix::fs::major(device), rustix::fs::minor(device)))
     });
-    let mut cache = CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut cache = CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let cache = cache.get_or_insert_with(HashMap::new);
     cache.retain(|_, (time, _)| now.duration_since(*time) < FRESH);
     cache.insert(device, (now, disk));
@@ -67,12 +74,16 @@ pub(super) fn resolve(
         let host = host.rsplit('@').next().unwrap_or(host);
         let mut hasher = DefaultHasher::new();
         host.hash(&mut hasher);
-        return Disk { id: hasher.finish() | (1 << 63), ssd: false };
+        return Disk {
+            id: hasher.finish() | (1 << 63),
+            ssd: false,
+        };
     }
     if !entry.source.starts_with("/dev/") {
         return Disk::default();
     }
-    let Some(disk) = device(&entry.source).and_then(|(major, minor)| whole_disk(sys, major, minor)) else {
+    let Some(disk) = device(&entry.source).and_then(|(major, minor)| whole_disk(sys, major, minor))
+    else {
         return Disk::default();
     };
     let id = std::fs::read_to_string(disk.join("dev"))
@@ -82,7 +93,8 @@ pub(super) fn resolve(
             Some((major.parse::<u64>().ok()? << 20 | minor.parse::<u64>().ok()?) + 1)
         })
         .unwrap_or(0);
-    let ssd = std::fs::read_to_string(disk.join("queue/rotational")).is_ok_and(|rotational| rotational.trim() == "0");
+    let ssd = std::fs::read_to_string(disk.join("queue/rotational"))
+        .is_ok_and(|rotational| rotational.trim() == "0");
     Disk { id, ssd }
 }
 
@@ -91,11 +103,14 @@ pub(super) fn resolve(
 fn whole_disk(sys: &Path, major: u32, minor: u32) -> Option<PathBuf> {
     let mut device = std::fs::canonicalize(sys.join(format!("dev/block/{major}:{minor}"))).ok()?;
     for _ in 0..8 {
-        let slave = std::fs::read_dir(device.join("slaves")).ok()
+        let slave = std::fs::read_dir(device.join("slaves"))
+            .ok()
             .and_then(|mut slaves| slaves.find_map(Result::ok));
         match slave {
             Some(slave) => device = std::fs::canonicalize(slave.path()).ok()?,
-            None if device.join("partition").exists() => return device.parent().map(Path::to_path_buf),
+            None if device.join("partition").exists() => {
+                return device.parent().map(Path::to_path_buf)
+            }
             None => return Some(device),
         }
     }

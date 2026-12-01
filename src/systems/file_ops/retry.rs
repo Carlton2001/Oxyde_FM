@@ -40,11 +40,20 @@ impl FileOperation {
         let resolutions = self.resolutions.as_ref().map(|resolutions| {
             resolutions
                 .iter()
-                .filter(|(path, _)| remaining.iter().any(|source| Path::new(path).starts_with(source)))
+                .filter(|(path, _)| {
+                    remaining
+                        .iter()
+                        .any(|source| Path::new(path).starts_with(source))
+                })
                 .map(|(path, action)| (path.clone(), *action))
                 .collect()
         });
-        let mut retry = FileOperation::new(self.op_type.clone(), remaining, self.requested_destination.clone(), resolutions);
+        let mut retry = FileOperation::new(
+            self.op_type.clone(),
+            remaining,
+            self.requested_destination.clone(),
+            resolutions,
+        );
         retry.compression_quality = self.compression_quality.clone();
         retry.archive_qualities = self.archive_qualities.clone();
         retry.archive_password = self.archive_password.clone();

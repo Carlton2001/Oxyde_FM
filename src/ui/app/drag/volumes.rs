@@ -33,7 +33,10 @@ fn contains(point: &str, path: &str) -> bool {
 #[cfg(not(target_os = "windows"))]
 fn contains(point: &str, path: &str) -> bool {
     let point = point.trim_end_matches('/');
-    path == point || path.strip_prefix(point).is_some_and(|rest| rest.starts_with('/'))
+    path == point
+        || path
+            .strip_prefix(point)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Drive letter or share of each path, whatever its spelling (`\\?\`, case, `/`).
@@ -42,7 +45,10 @@ pub(super) fn roots_differ(src: &str, dst: &str) -> bool {
     use oxyde_lib::utils::path_text::without_verbatim_prefix;
     let root = |path: &str| {
         let path = without_verbatim_prefix(&path.replace('/', "\\")).to_lowercase();
-        std::path::Path::new(&path).components().next().map(|root| root.as_os_str().to_owned())
+        std::path::Path::new(&path)
+            .components()
+            .next()
+            .map(|root| root.as_os_str().to_owned())
     };
     root(src) != root(dst)
 }

@@ -52,7 +52,11 @@ fn rebased(dos: &Path, mount: &Path, volume: &Path, registered: &[PathBuf]) -> O
     if key(&dos.components().take(depth).collect::<PathBuf>()) != mount_key {
         return None;
     }
-    Some(dos.components().skip(depth).fold(volume.to_path_buf(), |path, name| path.join(name)))
+    Some(
+        dos.components()
+            .skip(depth)
+            .fold(volume.to_path_buf(), |path, name| path.join(name)),
+    )
 }
 
 fn wide(path: &Path) -> Vec<u16> {
@@ -87,7 +91,11 @@ fn registered_mounts(volume: &Path) -> Option<Vec<PathBuf>> {
     loop {
         let mut required = 0;
         match unsafe {
-            GetVolumePathNamesForVolumeNameW(PCWSTR(name.as_ptr()), Some(&mut buffer), &mut required)
+            GetVolumePathNamesForVolumeNameW(
+                PCWSTR(name.as_ptr()),
+                Some(&mut buffer),
+                &mut required,
+            )
         } {
             Ok(()) => break,
             Err(_) if required as usize > buffer.len() && required <= 1 << 20 => {

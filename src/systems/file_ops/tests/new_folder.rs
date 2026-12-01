@@ -9,19 +9,30 @@ fn archive_with_folder(directory: &Path) -> PathBuf {
     std::fs::write(source.join("inside.txt"), b"inside").unwrap();
     let archive = directory.join("test.zip");
     let operation = crate::systems::archive_workspace::mutation_operation("normal");
-    FileOperationManager::perform_compress(&operation, vec![source], Some(archive.clone())).unwrap();
+    FileOperationManager::perform_compress(&operation, vec![source], Some(archive.clone()))
+        .unwrap();
     archive
 }
 
 fn names(index: usize) -> String {
-    if index == 0 { "New folder".into() } else { format!("New folder ({index})") }
+    if index == 0 {
+        "New folder".into()
+    } else {
+        format!("New folder ({index})")
+    }
 }
 
 fn run(operation: FileOperation) -> (Arc<Mutex<FileOperation>>, Arc<HistoryManager>) {
     let history = Arc::new(HistoryManager::new());
     let operation = Arc::new(Mutex::new(operation));
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
-    runtime.block_on(FileOperationManager::execute_operation(history.clone(), operation.clone()));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(FileOperationManager::execute_operation(
+        history.clone(),
+        operation.clone(),
+    ));
     (operation, history)
 }
 
@@ -32,12 +43,19 @@ fn a_new_folder_takes_the_first_free_name_and_becomes_the_destination() {
     let (operation, history) = run(FileOperation::new_archive_folder(archive.clone(), names));
     let operation = operation.lock().unwrap();
     assert_eq!(operation.status, OpStatus::Completed);
-    assert_eq!(operation.destination.as_deref(), Some(archive.join("New folder (1)").as_path()));
+    assert_eq!(
+        operation.destination.as_deref(),
+        Some(archive.join("New folder (1)").as_path())
+    );
     // The rebuild reported its progress to the operation.
     assert!(operation.total_bytes > 0 && operation.processed_bytes > 0);
     // Folders created in archives were never undone.
     assert!(history.get_state().undo_stack.is_empty());
-    let error = crate::systems::archive_workspace::create_directory(&archive.join("New folder (1)"), "normal").unwrap_err();
+    let error = crate::systems::archive_workspace::create_directory(
+        &archive.join("New folder (1)"),
+        "normal",
+    )
+    .unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
 }
 
@@ -49,7 +67,10 @@ fn a_new_folder_in_a_nested_folder_of_an_archive() {
     let (operation, _) = run(FileOperation::new_archive_folder(parent.clone(), names));
     let operation = operation.lock().unwrap();
     assert_eq!(operation.status, OpStatus::Completed);
-    assert_eq!(operation.destination.as_deref(), Some(parent.join("New folder").as_path()));
+    assert_eq!(
+        operation.destination.as_deref(),
+        Some(parent.join("New folder").as_path())
+    );
 }
 
 #[test]
@@ -89,5 +110,7 @@ fn a_read_only_archive_format_is_refused() {
     let image = directory.path().join("disc.iso");
     crate::commands::archive::test_iso_image(&image);
     let (operation, _) = run(FileOperation::new_archive_folder(image, names));
-    assert!(matches!(&operation.lock().unwrap().status, OpStatus::Error(error) if error.contains("read-only")));
+    assert!(
+        matches!(&operation.lock().unwrap().status, OpStatus::Error(error) if error.contains("read-only"))
+    );
 }

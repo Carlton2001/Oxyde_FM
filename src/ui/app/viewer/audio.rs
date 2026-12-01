@@ -30,8 +30,11 @@ impl Viewer {
                     Default::default()
                 });
             let cover = metadata.cover.and_then(|cover| {
-                image::RgbaImage::from_raw(cover.width, cover.height, cover.pixels)
-                    .map(|image| crate::ui::audio_covers::share(Arc::new(RenderImage::new(vec![image::Frame::new(image)]))))
+                image::RgbaImage::from_raw(cover.width, cover.height, cover.pixels).map(|image| {
+                    crate::ui::audio_covers::share(Arc::new(RenderImage::new(vec![
+                        image::Frame::new(image),
+                    ])))
+                })
             });
             Ok(Audio {
                 tags: metadata.tags,
@@ -150,7 +153,12 @@ impl Viewer {
                         cx,
                     ))
                     .child(audio_cell(Message::AudioTrack, track, true, cx))
-                    .child(audio_cell(Message::AudioYear, year.to_owned(), false, cx))
+                    .child(audio_cell(
+                        Message::AudioYear,
+                        year.to_owned(),
+                        false,
+                        cx,
+                    ))
                 }
             });
         let failed = self
@@ -159,12 +167,17 @@ impl Viewer {
             .is_some_and(|media| media.control.status() == oxyde_lib::platform::MEDIA_FAILED);
         let handle = cx.entity().downgrade();
         // The player's rectangle keeps previous/next presses off its controls.
-        let measure = canvas(|_, _, _| (), move |bounds, _, _, cx| {
-            let _ = handle.update(cx, |this, cx| this.set_overlay_media(bounds, cx));
-        })
+        let measure = canvas(
+            |_, _, _| (),
+            move |bounds, _, _, cx| {
+                let _ = handle.update(cx, |this, cx| this.set_overlay_media(bounds, cx));
+            },
+        )
         .absolute()
         .inset_0();
-        let labels = audio.map(|audio| format_labels(&audio.format, cx)).unwrap_or_default();
+        let labels = audio
+            .map(|audio| format_labels(&audio.format, cx))
+            .unwrap_or_default();
         let mut player = div()
             .relative()
             .w_full()
@@ -177,7 +190,9 @@ impl Viewer {
             .mx_auto()
             .child(measure)
             .child(card)
-            .when(failed, |player| player.child(self.unavailable_file_notice(cx).w_full()))
+            .when(failed, |player| {
+                player.child(self.unavailable_file_notice(cx).w_full())
+            })
             .when(self.native_media && !failed, |player| {
                 player.child(
                     div()
@@ -234,7 +249,10 @@ impl Audio {
 }
 
 /// Technical labels: codec, bitrate, sample rate, bit depth and channels.
-fn format_labels(format: &oxyde_lib::utils::audio_metadata::AudioFormat, cx: &App) -> Vec<SharedString> {
+fn format_labels(
+    format: &oxyde_lib::utils::audio_metadata::AudioFormat,
+    cx: &App,
+) -> Vec<SharedString> {
     use super::media_labels::{channels, sample_rate};
     let mut labels: Vec<SharedString> = Vec::new();
     labels.extend(format.codec.clone().map(SharedString::from));

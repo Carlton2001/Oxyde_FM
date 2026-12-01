@@ -7,7 +7,9 @@ use std::collections::HashSet;
 
 /// Shared by every surface displaying a mounted drive.
 pub fn drive_icon_path(drive: &oxyde_lib::models::DriveInfo) -> &'static str {
-    if drive.is_usb() { return "icons/usb.svg"; }
+    if drive.is_usb() {
+        return "icons/usb.svg";
+    }
     match drive.drive_type.as_str() {
         "cdrom" => "icons/disc.svg",
         "remote" => "icons/network.svg",
@@ -93,15 +95,36 @@ impl IconType {
 pub(crate) fn entry_icon(file: &oxyde_lib::models::FileEntry) -> IconType {
     if let Some(details) = &file.network_details {
         let category = details.category.to_lowercase();
-        if category.contains("phone") || category.contains("téléphone") || category.contains("mobile") { return IconType::Smartphone; }
-        if category.contains("computer") || category.contains("ordinateur") { return IconType::Monitor; }
-        if category.contains("printer") || category.contains("imprimante") { return IconType::Printer; }
-        if !category.is_empty() { return IconType::Box; }
+        if category.contains("phone")
+            || category.contains("téléphone")
+            || category.contains("mobile")
+        {
+            return IconType::Smartphone;
+        }
+        if category.contains("computer") || category.contains("ordinateur") {
+            return IconType::Monitor;
+        }
+        if category.contains("printer") || category.contains("imprimante") {
+            return IconType::Printer;
+        }
+        if !category.is_empty() {
+            return IconType::Box;
+        }
     }
-    if oxyde_lib::commands::io::is_network_server(&file.path) { return IconType::Monitor; }
+    if oxyde_lib::commands::io::is_network_server(&file.path) {
+        return IconType::Monitor;
+    }
     #[cfg(not(target_os = "windows"))]
-    if file.is_symlink { return link_icon(file.is_dir, file.is_broken_link); }
-    get_icon_type(&file.name, file.is_dir, Some(&file.path), file.is_symlink, file.is_junction)
+    if file.is_symlink {
+        return link_icon(file.is_dir, file.is_broken_link);
+    }
+    get_icon_type(
+        &file.name,
+        file.is_dir,
+        Some(&file.path),
+        file.is_symlink,
+        file.is_junction,
+    )
 }
 
 /// As in Nautilus, a link shows whether it leads to a folder, a file or nowhere.
@@ -131,14 +154,13 @@ pub static IMAGE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
 pub static PREVIEWABLE_EXTENSIONS: Lazy<HashSet<&'static str>> =
     Lazy::new(|| ["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico"].into());
 
-pub static PREVIEWABLE_VIDEO_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| {
-        [
-            "mp4", "webm", "ogv", "mov", "m4v", "3gp", "mp4v", "avi", "mkv", "wmv", "flv", "mpg",
-            "mpeg",
-        ]
-        .into()
-    });
+pub static PREVIEWABLE_VIDEO_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        "mp4", "webm", "ogv", "mov", "m4v", "3gp", "mp4v", "avi", "mkv", "wmv", "flv", "mpg",
+        "mpeg",
+    ]
+    .into()
+});
 
 pub static PREVIEWABLE_OFFICE_EXTENSIONS: Lazy<HashSet<&'static str>> =
     Lazy::new(|| ["docx", "xlsx", "pptx", "odt", "ods", "odp"].into());
@@ -168,7 +190,8 @@ pub static EXECUTABLE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
 
 pub static ARCHIVE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     [
-        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "cab", "tgz", "zst", "tbz2", "tzst", "txz", "lz4", "tlz4", "lzma", "tlz", "tbz",
+        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "cab", "tgz", "zst", "tbz2", "tzst", "txz",
+        "lz4", "tlz4", "lzma", "tlz", "tbz",
     ]
     .into()
 });
@@ -188,8 +211,12 @@ pub static TEXT_BASE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
 pub static WORD_EXTENSIONS: Lazy<HashSet<&'static str>> =
     Lazy::new(|| ["doc", "docx", "odt", "rtf", "pages", "dot", "dotx", "gdoc"].into());
 
-pub static EXCEL_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["xls", "xlsx", "ods", "csv", "tsv", "numbers", "xlsm", "gsheet"].into());
+pub static EXCEL_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        "xls", "xlsx", "ods", "csv", "tsv", "numbers", "xlsm", "gsheet",
+    ]
+    .into()
+});
 
 // `.key` is left to certificates: off macOS, it is a private key far more often
 // than a Keynote presentation.
@@ -388,12 +415,16 @@ impl Global for SystemFolderImages {}
 
 /// Before opening the first window, prepare the two shared folder sizes.
 pub(crate) fn prepare_system_folder_icons(enabled: bool) -> SystemFolderImages {
-    if !enabled || !cfg!(target_os = "windows") { return SystemFolderImages::default(); }
+    if !enabled || !cfg!(target_os = "windows") {
+        return SystemFolderImages::default();
+    }
     let load = |large| {
-        oxyde_lib::platform::platform().file_icon("oxyde_dir_generic".into(), large).map(|mut image| {
-            rgba_to_bgra(&mut image);
-            std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(image)]))
-        })
+        oxyde_lib::platform::platform()
+            .file_icon("oxyde_dir_generic".into(), large)
+            .map(|mut image| {
+                rgba_to_bgra(&mut image);
+                std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(image)]))
+            })
     };
     match (load(false), load(true)) {
         (Ok(small), Ok(large)) => SystemFolderImages(Some([small, large])),
@@ -410,7 +441,8 @@ pub(crate) fn invalidate_file_icon_assets(path: &str, cx: &mut App) {
     for large in [false, true] {
         cx.remove_asset::<SystemIconAsset>(&(SharedString::from(path.to_string()), large));
         for (is_dir, preserve_path) in [(false, false), (true, false), (false, true)] {
-            let source = oxyde_lib::platform::platform().file_icon_source(path, is_dir, preserve_path);
+            let source =
+                oxyde_lib::platform::platform().file_icon_source(path, is_dir, preserve_path);
             cx.remove_asset::<SystemIconAsset>(&(SharedString::from(source), large));
         }
     }
@@ -460,8 +492,20 @@ pub(crate) fn render_file_icon(
             return div()
                 .relative()
                 .size(size)
-                .child(svg().path(fill_path).size(size).text_color(color).absolute())
-                .child(svg().path(icon.path()).size(size).text_color(color).absolute())
+                .child(
+                    svg()
+                        .path(fill_path)
+                        .size(size)
+                        .text_color(color)
+                        .absolute(),
+                )
+                .child(
+                    svg()
+                        .path(icon.path())
+                        .size(size)
+                        .text_color(color)
+                        .absolute(),
+                )
                 .into_any_element();
         }
         svg()
@@ -475,29 +519,43 @@ pub(crate) fn render_file_icon(
     }
     // Special locations and directories retain their own Shell icons. Ordinary
     // files share the same GPUI asset, including its pending load and GPU image.
-    let preserve_path = matches!(icon,
-        IconType::Link2 |
-        IconType::HardDrive | IconType::Network | IconType::Globe |
-        IconType::Trash | IconType::Monitor | IconType::Smartphone | IconType::Printer | IconType::Box
+    let preserve_path = matches!(
+        icon,
+        IconType::Link2
+            | IconType::HardDrive
+            | IconType::Network
+            | IconType::Globe
+            | IconType::Trash
+            | IconType::Monitor
+            | IconType::Smartphone
+            | IconType::Printer
+            | IconType::Box
     );
     let source = (
-        SharedString::from(oxyde_lib::platform::platform().file_icon_source(&path, matches!(icon, IconType::Folder | IconType::FolderOpen), preserve_path)),
+        SharedString::from(oxyde_lib::platform::platform().file_icon_source(
+            &path,
+            matches!(icon, IconType::Folder | IconType::FolderOpen),
+            preserve_path,
+        )),
         large,
     );
     // Keyed by the file itself rather than by its type: an icon of its own.
     let unique = source.0.as_ref() == path;
     img(move |window: &mut Window, cx: &mut App| {
         if source.0.as_ref() == "oxyde_dir_generic" {
-            if let Some(images) = cx.try_global::<SystemFolderImages>().and_then(|images| images.0.as_ref()) {
+            if let Some(images) = cx
+                .try_global::<SystemFolderImages>()
+                .and_then(|images| images.0.as_ref())
+            {
                 return Some(Ok(images[usize::from(large)].clone()));
             }
         }
         system_cache::use_icon(&source, unique, window, cx)
     })
-        .size(size)
-        .object_fit(ObjectFit::Contain)
-        .with_fallback(fallback)
-        .into_any_element()
+    .size(size)
+    .object_fit(ObjectFit::Contain)
+    .with_fallback(fallback)
+    .into_any_element()
 }
 
 /// GPUI RenderImage consumes BGRA bytes; decoded PNGs contain RGBA bytes.
@@ -514,8 +572,16 @@ mod system_icon_tests {
     #[test]
     fn every_video_container_is_routed_to_the_video_preview() {
         for name in [
-            "09-video.avi", "MOVIE.AVI", "film.mov", "FILM.MOV", "film.mkv", "FILM.MKV", "clip.wmv",
-            "clip.flv", "dvd.mpg", "DVD.MPEG",
+            "09-video.avi",
+            "MOVIE.AVI",
+            "film.mov",
+            "FILM.MOV",
+            "film.mkv",
+            "FILM.MKV",
+            "clip.wmv",
+            "clip.flv",
+            "dvd.mpg",
+            "DVD.MPEG",
         ] {
             assert!(matches!(
                 super::get_preview_type(name),
@@ -523,7 +589,10 @@ mod system_icon_tests {
             ));
         }
         for extension in super::VIDEO_EXTENSIONS.iter() {
-            assert!(super::PREVIEWABLE_VIDEO_EXTENSIONS.contains(extension), "{extension}");
+            assert!(
+                super::PREVIEWABLE_VIDEO_EXTENSIONS.contains(extension),
+                "{extension}"
+            );
         }
     }
 
@@ -537,17 +606,48 @@ mod system_icon_tests {
     #[test]
     fn network_categories_choose_device_icons_without_relabeling_normal_folders() {
         use super::{entry_icon, IconType};
-        for (category, expected) in [("Ordinateur", IconType::Monitor), ("Computer", IconType::Monitor), ("Téléphones", IconType::Smartphone), ("Phones", IconType::Smartphone), ("Imprimantes", IconType::Printer), ("Autres périphériques", IconType::Box)] {
+        for (category, expected) in [
+            ("Ordinateur", IconType::Monitor),
+            ("Computer", IconType::Monitor),
+            ("Téléphones", IconType::Smartphone),
+            ("Phones", IconType::Smartphone),
+            ("Imprimantes", IconType::Printer),
+            ("Autres périphériques", IconType::Box),
+        ] {
             let entry = oxyde_lib::models::FileEntry {
                 path: "::{device}".into(),
-                network_details: Some(oxyde_lib::models::file_entry::NetworkDetails { category: category.into(), ..Default::default() }),
+                network_details: Some(oxyde_lib::models::file_entry::NetworkDetails {
+                    category: category.into(),
+                    ..Default::default()
+                }),
                 ..Default::default()
             };
             assert_eq!(entry_icon(&entry), expected);
         }
-        let server = if cfg!(target_os = "windows") { "\\\\SERVEUR" } else { "smb://SERVEUR/" };
-        let share = if cfg!(target_os = "windows") { "\\\\SERVEUR\\Partage commun" } else { "smb://SERVEUR/Partage commun" };
-        assert_eq!(entry_icon(&oxyde_lib::models::FileEntry { path: server.into(), ..Default::default() }), IconType::Monitor);
-        assert_eq!(entry_icon(&oxyde_lib::models::FileEntry { path: share.into(), is_dir: true, ..Default::default() }), IconType::Folder);
+        let server = if cfg!(target_os = "windows") {
+            "\\\\SERVEUR"
+        } else {
+            "smb://SERVEUR/"
+        };
+        let share = if cfg!(target_os = "windows") {
+            "\\\\SERVEUR\\Partage commun"
+        } else {
+            "smb://SERVEUR/Partage commun"
+        };
+        assert_eq!(
+            entry_icon(&oxyde_lib::models::FileEntry {
+                path: server.into(),
+                ..Default::default()
+            }),
+            IconType::Monitor
+        );
+        assert_eq!(
+            entry_icon(&oxyde_lib::models::FileEntry {
+                path: share.into(),
+                is_dir: true,
+                ..Default::default()
+            }),
+            IconType::Folder
+        );
     }
 }

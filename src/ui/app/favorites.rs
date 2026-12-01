@@ -14,7 +14,10 @@ pub(crate) fn item(path: &str) -> QuickAccessItem {
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| path.to_string());
-    QuickAccessItem { name, path: path.to_string() }
+    QuickAccessItem {
+        name,
+        path: path.to_string(),
+    }
 }
 
 /// Whether a folder can become a favorite: one reached by its path, not a place of
@@ -47,21 +50,40 @@ fn present(path: &str) -> bool {
 
 impl OxydeApp {
     pub(crate) fn is_favorite(&self, path: &str) -> bool {
-        self.state.favorites.items.iter().any(|item| paths_match(&item.path, path))
+        self.state
+            .favorites
+            .items
+            .iter()
+            .any(|item| paths_match(&item.path, path))
     }
 
     /// Adds `paths` to the favorites, or removes them.
-    pub(crate) fn change_favorites(&mut self, paths: Vec<String>, remove: bool, cx: &mut Context<Self>) {
+    pub(crate) fn change_favorites(
+        &mut self,
+        paths: Vec<String>,
+        remove: bool,
+        cx: &mut Context<Self>,
+    ) {
         let favorites = changed(&self.config.favorites, &paths, remove);
         if favorites == self.config.favorites {
             return;
         }
         self.config.favorites = favorites;
-        self.state.favorites.items = self.config.favorites.iter().map(|path| item(path)).collect();
+        self.state.favorites.items = self
+            .config
+            .favorites
+            .iter()
+            .map(|path| item(path))
+            .collect();
         let kept: HashSet<&str> = self.config.favorites.iter().map(String::as_str).collect();
-        self.state.favorites.missing.retain(|path| kept.contains(path.as_str()));
+        self.state
+            .favorites
+            .missing
+            .retain(|path| kept.contains(path.as_str()));
         self.drop_vanished_press(super::PlaceList::Favorites);
-        if self.state.favorites.items.is_empty() && self.pinned_rail_open == Some(super::PlaceList::Favorites) {
+        if self.state.favorites.items.is_empty()
+            && self.pinned_rail_open == Some(super::PlaceList::Favorites)
+        {
             self.pinned_rail_open = None;
         }
         self.state.refresh_sidebar();
@@ -90,7 +112,10 @@ impl OxydeApp {
         let paths = self.config.favorites.clone();
         cx.spawn(async move |this, cx| {
             let missing = tokio::task::spawn_blocking(move || {
-                paths.into_iter().filter(|path| !present(path)).collect::<HashSet<String>>()
+                paths
+                    .into_iter()
+                    .filter(|path| !present(path))
+                    .collect::<HashSet<String>>()
             })
             .await;
             let _ = this.update(cx, |this, cx| {

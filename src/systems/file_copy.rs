@@ -1,6 +1,6 @@
 //! Copy a file into a new output, verified by re-reading it, then kept.
-use crate::platform::platform;
 use super::copy_diagnostics::{Phase, Timer};
+use crate::platform::platform;
 use std::io;
 use std::path::Path;
 
@@ -159,7 +159,17 @@ pub(super) fn copy_with_parents(
     destination_parents: super::path_parents::HeldParents,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<CopiedFile> {
-    copy_with_parents_observed(source, destination, replace, held_source, None, destination_parents, progress, None, false)
+    copy_with_parents_observed(
+        source,
+        destination,
+        replace,
+        held_source,
+        None,
+        destination_parents,
+        progress,
+        None,
+        false,
+    )
 }
 /// `source_parents`, when given, already holds the parents of `source`, which
 /// is then their resolved path: they are not opened again for each file. With
@@ -168,7 +178,9 @@ pub(super) fn copy_with_parents(
 /// which shares nothing and reads only by position.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn copy_with_parents_observed(
-    source: &Path, destination: &Path, replace: bool,
+    source: &Path,
+    destination: &Path,
+    replace: bool,
     held_source: Option<&std::fs::File>,
     source_parents: Option<&super::path_parents::HeldParents>,
     destination_parents: super::path_parents::HeldParents,
@@ -221,8 +233,19 @@ fn copy_with_parents_checked(
         check_replacement(&destination)?;
     }
     drop(checks_timer);
-    let written = write_output(&source, &destination, replace, held_source, &destination_parents, progress)?;
-    let writer = if shared_output { None } else { written.verified_writer()? };
+    let written = write_output(
+        &source,
+        &destination,
+        replace,
+        held_source,
+        &destination_parents,
+        progress,
+    )?;
+    let writer = if shared_output {
+        None
+    } else {
+        written.verified_writer()?
+    };
     let output = match writer {
         Some(writer) => writer,
         None => written.open_verified()?,
@@ -236,19 +259,31 @@ fn copy_with_parents_checked(
         .accessed()
         .and_then(|accessed| platform().restore_access_date(&output, accessed))
     {
-        log::warn!("Access date not kept for {}: {error}", destination.display());
+        log::warn!(
+            "Access date not kept for {}: {error}",
+            destination.display()
+        );
     }
     let checks_timer = Timer::start(Phase::Checks);
     if expected.is_some_and(|expected| expected != hash) {
         // Not kept: unexpected bytes are removed with the output.
         return Err(history_source_changed(&source));
     }
-    let exclusive = if replace { if let Some(before_replace) = before_replace { before_replace()? } else { false } } else { false };
+    let exclusive = if replace {
+        if let Some(before_replace) = before_replace {
+            before_replace()?
+        } else {
+            false
+        }
+    } else {
+        false
+    };
     if replace && !exclusive {
         check_replacement(&destination)?;
     }
     drop(checks_timer);
-    let publish_timer = super::copy_diagnostics::Timer::start(super::copy_diagnostics::Phase::Publish);
+    let publish_timer =
+        super::copy_diagnostics::Timer::start(super::copy_diagnostics::Phase::Publish);
     written.keep(&destination_parents, &output, replace && !exclusive)?;
     drop(publish_timer);
     timing.published = true;

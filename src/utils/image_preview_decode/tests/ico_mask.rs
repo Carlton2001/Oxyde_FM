@@ -39,7 +39,8 @@ fn legacy_icon(side: u32, transparent: impl Fn(u32, u32) -> bool) -> Vec<u8> {
 #[test]
 fn a_legacy_icon_takes_the_transparency_of_its_mask() {
     let data = legacy_icon(32, |x, y| x < 8 && y < 4);
-    let decoded = super::super::decode(&data, super::super::POLICY, &|_, _| unreachable!()).unwrap();
+    let decoded =
+        super::super::decode(&data, super::super::POLICY, &|_, _| unreachable!()).unwrap();
     // Previews are BGRA.
     let pixels = decoded.frames[0].buffer();
     assert_eq!(pixels.get_pixel(0, 0).0[3], 0);
@@ -55,6 +56,9 @@ fn an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded() {
     let kept = apply_legacy_mask(b"", image::DynamicImage::ImageRgba8(image.clone()));
     assert_eq!(kept.to_rgba8(), image);
     let empty = image::RgbaImage::new(2, 2);
-    let unread = apply_legacy_mask(b"not an icon", image::DynamicImage::ImageRgba8(empty.clone()));
+    let unread = apply_legacy_mask(
+        b"not an icon",
+        image::DynamicImage::ImageRgba8(empty.clone()),
+    );
     assert_eq!(unread.to_rgba8(), empty);
 }

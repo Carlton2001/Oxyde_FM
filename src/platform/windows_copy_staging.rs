@@ -9,8 +9,8 @@ use std::{
 use windows::Win32::{
     Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE},
     Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        FILE_WRITE_ATTRIBUTES, GetFileInformationByHandle,
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES,
     },
 };
 
@@ -143,7 +143,7 @@ pub(super) fn remove_output(output: &File) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::windows_reparse_tests::{Retarget, junction};
+    use crate::platform::windows_reparse_tests::{junction, Retarget};
     use std::fs;
 
     #[test]

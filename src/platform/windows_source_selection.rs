@@ -1,9 +1,7 @@
 //! Source children are opened relative to an already selected parent.
 use std::{fs::File, io, path::Path};
-use windows::Win32::{
-    Storage::FileSystem::{
-        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    },
+use windows::Win32::Storage::FileSystem::{
+    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 /// FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE. GENERIC_READ would
 /// also ask for READ_CONTROL and FILE_READ_EA, which company shares often

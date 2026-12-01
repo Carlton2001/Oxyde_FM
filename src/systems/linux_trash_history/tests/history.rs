@@ -14,12 +14,18 @@ fn trashed(path: &Path) -> HistoryDeletedItem {
 }
 
 fn run<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(future)
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
 }
 
 /// Removes an entry a test left in the trash.
 fn discard(entry: &HistoryDeletedItem) {
-    let Some(content) = entry.content() else { return };
+    let Some(content) = entry.content() else {
+        return;
+    };
     let trash = content.parent().unwrap().parent().unwrap();
     let mut record = content.file_name().unwrap().to_os_string();
     record.push(".trashinfo");
@@ -57,7 +63,16 @@ fn undo_leaves_another_item_trashed_from_the_same_place() {
     let mut record = content.file_name().unwrap().to_os_string();
     record.push(".trashinfo");
     std::fs::remove_file(&content).unwrap();
-    std::fs::remove_file(content.parent().unwrap().parent().unwrap().join("info").join(record)).unwrap();
+    std::fs::remove_file(
+        content
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("info")
+            .join(record),
+    )
+    .unwrap();
     std::fs::write(&path, b"foreign").unwrap();
     let foreign = trashed(&path);
     let error = run(undo(&entries)).unwrap_err();

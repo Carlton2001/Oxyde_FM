@@ -13,7 +13,9 @@ impl fmt::Display for TransferDestinationCollision {
 impl std::error::Error for TransferDestinationCollision {}
 impl TransferDestinationCollision {
     pub fn from_message(message: &str) -> Option<&str> {
-        message.split_once("Transfer destination collision: ").map(|(_, path)| path)
+        message
+            .split_once("Transfer destination collision: ")
+            .map(|(_, path)| path)
     }
 }
 
@@ -31,7 +33,9 @@ impl fmt::Display for MountNotEntered {
 impl std::error::Error for MountNotEntered {}
 impl MountNotEntered {
     pub fn from_message(message: &str) -> Option<&str> {
-        message.split_once("Mount not entered: ").map(|(_, path)| path)
+        message
+            .split_once("Mount not entered: ")
+            .map(|(_, path)| path)
     }
 }
 
@@ -66,10 +70,14 @@ impl fmt::Display for ArchiveLinkRefusal {
 impl std::error::Error for ArchiveLinkRefusal {}
 impl ArchiveLinkRefusal {
     pub(crate) fn error(path: &std::path::Path) -> std::io::Error {
-        std::io::Error::other(Self { path: path.to_string_lossy().into_owned() })
+        std::io::Error::other(Self {
+            path: path.to_string_lossy().into_owned(),
+        })
     }
     pub fn from_message(message: &str) -> Option<&str> {
-        message.split_once("Archive link refused: ").map(|(_, path)| path)
+        message
+            .split_once("Archive link refused: ")
+            .map(|(_, path)| path)
     }
 }
 
@@ -151,7 +159,17 @@ pub struct ShellDeleteFailure {
 }
 impl fmt::Display for ShellDeleteFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Shell deletion [{}]: {}: {}", if self.completed { "completed" } else { "unconfirmed" }, self.path, self.detail)
+        write!(
+            f,
+            "Shell deletion [{}]: {}: {}",
+            if self.completed {
+                "completed"
+            } else {
+                "unconfirmed"
+            },
+            self.path,
+            self.detail
+        )
     }
 }
 impl std::error::Error for ShellDeleteFailure {}
@@ -169,7 +187,8 @@ pub const FILE_IDENTITY_UNAVAILABLE: &str = "Filesystem did not provide a stable
 /// from Windows, a WSL link whose target is missing.
 pub const ITEM_LISTED_BUT_UNREACHABLE: &str = "the item is still listed but cannot be opened";
 /// A name ending with a dot or a space, which the Windows Shell would read as its twin.
-pub const SHELL_NAME_UNADDRESSABLE: &str = "The Windows Shell cannot address a name ending with a dot or a space";
+pub const SHELL_NAME_UNADDRESSABLE: &str =
+    "The Windows Shell cannot address a name ending with a dot or a space";
 
 /// Why Windows refused an item, recognized from the HRESULT in its message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,17 +203,25 @@ pub enum ShellDeleteCause {
 impl ShellDeleteFailure {
     pub fn cause(message: &str) -> Option<ShellDeleteCause> {
         let codes = message.match_indices("(0x").filter_map(|(at, _)| {
-            message.get(at + 3..at + 11).and_then(|hex| u32::from_str_radix(hex, 16).ok())
+            message
+                .get(at + 3..at + 11)
+                .and_then(|hex| u32::from_str_radix(hex, 16).ok())
         });
         for code in codes {
             match code {
                 // COPYENGINE_E_SHARING_VIOLATION_SRC/DEST, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
-                0x8027_0027 | 0x8027_0028 | 0x8007_0020 | 0x8007_0021 => return Some(ShellDeleteCause::InUse),
+                0x8027_0027 | 0x8027_0028 | 0x8007_0020 | 0x8007_0021 => {
+                    return Some(ShellDeleteCause::InUse)
+                }
                 // COPYENGINE_E_ACCESS_DENIED_SRC/DEST, E_ACCESSDENIED.
-                0x8027_0021 | 0x8027_0022 | 0x8007_0005 => return Some(ShellDeleteCause::AccessDenied),
+                0x8027_0021 | 0x8027_0022 | 0x8007_0005 => {
+                    return Some(ShellDeleteCause::AccessDenied)
+                }
                 // COPYENGINE_E_RECYCLE_*, and COPYENGINE_S_USER_IGNORED: with confirmations
                 // off, the only question Windows asks is whether to destroy what it cannot recycle.
-                0x8027_0035..=0x8027_003A | 0x0027_0005 => return Some(ShellDeleteCause::NotRecyclable),
+                0x8027_0035..=0x8027_003A | 0x0027_0005 => {
+                    return Some(ShellDeleteCause::NotRecyclable)
+                }
                 _ => {}
             }
         }
@@ -236,7 +263,11 @@ pub struct DeleteBatchFailure {
 }
 impl fmt::Display for DeleteBatchFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Delete batch [{}/{}]: {}", self.failed, self.total, self.first)
+        write!(
+            f,
+            "Delete batch [{}/{}]: {}",
+            self.failed, self.total, self.first
+        )
     }
 }
 impl std::error::Error for DeleteBatchFailure {}
@@ -244,17 +275,28 @@ impl DeleteBatchFailure {
     /// Single selections keep their precise error; larger ones get a summary.
     pub fn summarize(total: usize, failures: Vec<String>) -> Result<(), String> {
         let failed = failures.len();
-        let Some(first) = failures.into_iter().next() else { return Ok(()) };
+        let Some(first) = failures.into_iter().next() else {
+            return Ok(());
+        };
         if total <= 1 {
             return Err(first);
         }
-        Err(Self { failed, total, first }.to_string())
+        Err(Self {
+            failed,
+            total,
+            first,
+        }
+        .to_string())
     }
     pub fn from_message(message: &str) -> Option<Self> {
         let (_, value) = message.split_once("Delete batch [")?;
         let (counts, first) = value.split_once("]: ")?;
         let (failed, total) = counts.split_once('/')?;
-        Some(Self { failed: failed.parse().ok()?, total: total.parse().ok()?, first: first.into() })
+        Some(Self {
+            failed: failed.parse().ok()?,
+            total: total.parse().ok()?,
+            first: first.into(),
+        })
     }
 }
 
@@ -265,14 +307,21 @@ pub struct TrashSelectionUnavailable {
 }
 impl fmt::Display for TrashSelectionUnavailable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} selected item(s) are no longer in the Recycle Bin and were not purged", self.count)
+        write!(
+            f,
+            "{} selected item(s) are no longer in the Recycle Bin and were not purged",
+            self.count
+        )
     }
 }
 impl std::error::Error for TrashSelectionUnavailable {}
 impl TrashSelectionUnavailable {
     pub fn from_message(message: &str) -> Option<usize> {
-        let end = message.find(" selected item(s) are no longer in the Recycle Bin and were not purged")?;
-        let digits = message[..end].rsplit(|c: char| !c.is_ascii_digit()).next()?;
+        let end = message
+            .find(" selected item(s) are no longer in the Recycle Bin and were not purged")?;
+        let digits = message[..end]
+            .rsplit(|c: char| !c.is_ascii_digit())
+            .next()?;
         digits.parse().ok()
     }
 }
@@ -311,7 +360,11 @@ impl SourceSelectionFailure {
         Self::error(path, false)
     }
     pub(crate) fn special(path: &std::path::Path) -> std::io::Error {
-        std::io::Error::other(Self { changed: true, special: true, path: path.to_string_lossy().into_owned() })
+        std::io::Error::other(Self {
+            changed: true,
+            special: true,
+            path: path.to_string_lossy().into_owned(),
+        })
     }
     fn error(path: &std::path::Path, changed: bool) -> std::io::Error {
         std::io::Error::other(Self {
@@ -322,7 +375,9 @@ impl SourceSelectionFailure {
     }
     /// The path of a link or special file refused as a source.
     pub fn special_path(message: &str) -> Option<&str> {
-        message.split_once("Source selection [special]: ").map(|(_, path)| path)
+        message
+            .split_once("Source selection [special]: ")
+            .map(|(_, path)| path)
     }
     pub fn from_message(message: &str) -> Option<bool> {
         let (_, value) = message.split_once("Source selection [")?;
@@ -352,8 +407,13 @@ impl std::error::Error for UnrepresentablePathFailure {}
 impl UnrepresentablePathFailure {
     /// Refuses the first path holding a name that is not UTF-8.
     pub fn check<'a>(paths: impl IntoIterator<Item = &'a str>) -> Result<(), Self> {
-        match paths.into_iter().find(|path| crate::utils::path_text::is_encoded(path)) {
-            Some(path) => Err(Self { path: crate::utils::path_text::display(path) }),
+        match paths
+            .into_iter()
+            .find(|path| crate::utils::path_text::is_encoded(path))
+        {
+            Some(path) => Err(Self {
+                path: crate::utils::path_text::display(path),
+            }),
             None => Ok(()),
         }
     }
@@ -520,30 +580,65 @@ impl ArchiveRecoveryFailure {
     /// The report is the occurrence whose JSON runs to the end of the message: a name
     /// quoted before it may repeat the marker.
     pub fn from_message(message: &str) -> Option<Self> {
-        message.match_indices(Self::MARKER).find_map(|(at, _)| Self::parse(&message[at + Self::MARKER.len()..]))
+        message
+            .match_indices(Self::MARKER)
+            .find_map(|(at, _)| Self::parse(&message[at + Self::MARKER.len()..]))
     }
     fn parse(value: &str) -> Option<Self> {
-        if value.len() > 2 * 1024 * 1024 { return None; }
+        if value.len() > 2 * 1024 * 1024 {
+            return None;
+        }
         let result: Self = serde_json::from_str(value).ok()?;
-        if result.locations.is_empty() || result.locations.len() > 8 || result.locations.iter().map(String::len).sum::<usize>() > 256 * 1024 || result.cause.len() > 16 * 1024 { return None; }
+        if result.locations.is_empty()
+            || result.locations.len() > 8
+            || result.locations.iter().map(String::len).sum::<usize>() > 256 * 1024
+            || result.cause.len() > 16 * 1024
+        {
+            return None;
+        }
         Some(result)
     }
 }
 impl fmt::Display for ArchiveRecoveryFailure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{}{}", Self::MARKER, serde_json::to_string(self).map_err(|_| fmt::Error)?) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}{}",
+            Self::MARKER,
+            serde_json::to_string(self).map_err(|_| fmt::Error)?
+        )
+    }
 }
 impl std::error::Error for ArchiveRecoveryFailure {}
-impl From<ArchiveRecoveryFailure> for String { fn from(value: ArchiveRecoveryFailure) -> Self { value.to_string() } }
-impl From<ArchiveRecoveryFailure> for std::io::Error { fn from(value: ArchiveRecoveryFailure) -> Self { Self::other(value) } }
-impl From<ArchiveRecoveryFailure> for CommandError { fn from(value: ArchiveRecoveryFailure) -> Self { Self::ArchiveError(value.to_string()) } }
+impl From<ArchiveRecoveryFailure> for String {
+    fn from(value: ArchiveRecoveryFailure) -> Self {
+        value.to_string()
+    }
+}
+impl From<ArchiveRecoveryFailure> for std::io::Error {
+    fn from(value: ArchiveRecoveryFailure) -> Self {
+        Self::other(value)
+    }
+}
+impl From<ArchiveRecoveryFailure> for CommandError {
+    fn from(value: ArchiveRecoveryFailure) -> Self {
+        Self::ArchiveError(value.to_string())
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct ArchiveProcessingFailure;
 impl ArchiveProcessingFailure {
     pub const MARKER: &str = "Archive processing failed [archive-worker-failed]";
-    pub fn from_message(message: &str) -> bool { message.contains(Self::MARKER) }
+    pub fn from_message(message: &str) -> bool {
+        message.contains(Self::MARKER)
+    }
 }
-impl fmt::Display for ArchiveProcessingFailure { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(Self::MARKER) } }
+impl fmt::Display for ArchiveProcessingFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(Self::MARKER)
+    }
+}
 impl std::error::Error for ArchiveProcessingFailure {}
 
 /// An encrypted archive refused its entries: no password yet, or a wrong one.
@@ -556,9 +651,13 @@ impl ArchivePasswordFailure {
     const REQUIRED: &str = "Archive password required [archive-password-required]";
     const WRONG: &str = "Archive password rejected [archive-password-wrong]";
     pub fn from_message(message: &str) -> Option<Self> {
-        if message.contains(Self::REQUIRED) { Some(Self::Required) }
-        else if message.contains(Self::WRONG) { Some(Self::Wrong) }
-        else { None }
+        if message.contains(Self::REQUIRED) {
+            Some(Self::Required)
+        } else if message.contains(Self::WRONG) {
+            Some(Self::Wrong)
+        } else {
+            None
+        }
     }
     /// A worker's refusal travels typed. In a worker's text, a refusal can only come
     /// from a name it quotes, an archive entry's for instance: kept readable, it no
@@ -569,15 +668,22 @@ impl ArchivePasswordFailure {
 }
 impl fmt::Display for ArchivePasswordFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self { Self::Required => Self::REQUIRED, Self::Wrong => Self::WRONG })
+        f.write_str(match self {
+            Self::Required => Self::REQUIRED,
+            Self::Wrong => Self::WRONG,
+        })
     }
 }
 impl std::error::Error for ArchivePasswordFailure {}
 impl From<ArchivePasswordFailure> for std::io::Error {
-    fn from(value: ArchivePasswordFailure) -> Self { Self::new(std::io::ErrorKind::InvalidInput, value) }
+    fn from(value: ArchivePasswordFailure) -> Self {
+        Self::new(std::io::ErrorKind::InvalidInput, value)
+    }
 }
 impl From<ArchivePasswordFailure> for CommandError {
-    fn from(value: ArchivePasswordFailure) -> Self { Self::ArchivePassword(value) }
+    fn from(value: ArchivePasswordFailure) -> Self {
+        Self::ArchivePassword(value)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -607,9 +713,13 @@ impl fmt::Display for ArchiveListingFailure {
 impl std::error::Error for ArchiveListingFailure {}
 impl ArchiveListingFailure {
     pub fn from_message(detail: &str) -> Option<Self> {
-        if detail.contains("Archive listing failed [metadata-limit]") { Some(Self::MetadataLimit) }
-        else if detail.contains("Archive listing failed [worker-failed]") { Some(Self::WorkerFailed) }
-        else { None }
+        if detail.contains("Archive listing failed [metadata-limit]") {
+            Some(Self::MetadataLimit)
+        } else if detail.contains("Archive listing failed [worker-failed]") {
+            Some(Self::WorkerFailed)
+        } else {
+            None
+        }
     }
 }
 

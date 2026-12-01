@@ -4,7 +4,7 @@ use super::windows_com::{take_string, ComApartment};
 use crate::models::NetResource;
 use log::info;
 use windows::core::{PCWSTR, PWSTR};
-use windows::Win32::Foundation::{WIN32_ERROR, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS};
+use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, WIN32_ERROR};
 use windows::Win32::NetworkManagement::WNet::{
     WNetAddConnection2W, WNetCancelConnection2W, WNetCloseEnum, WNetEnumResourceW, WNetOpenEnumW,
     CONNECT_UPDATE_PROFILE, NETRESOURCEW, NET_CONNECT_FLAGS, RESOURCETYPE_ANY, RESOURCETYPE_DISK,
@@ -12,34 +12,46 @@ use windows::Win32::NetworkManagement::WNet::{
 };
 use windows::Win32::System::Com::IBindCtx;
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOLDERID_NetworkFolder, IEnumShellItems,
-    IShellItem, SHGetKnownFolderItem, KF_FLAG_DEFAULT,
-    SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY,
+    BHID_EnumItems, FOLDERID_NetworkFolder, IEnumShellItems, IShellItem, SHGetKnownFolderItem,
+    KF_FLAG_DEFAULT, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY,
 };
 
 use crate::models::FileEntry;
 
 /// Read the actual Network-folder columns while the shell item is alive on its COM worker.
-unsafe fn shell_network_details(item: &IShellItem) -> Option<crate::models::file_entry::NetworkDetails> {
-    use windows::Win32::UI::Shell::{SHGetIDListFromObject, SHBindToParent, IShellFolder2, StrRetToStrW};
-    use windows::Win32::UI::Shell::Common::{ITEMIDLIST, SHELLDETAILS};
+unsafe fn shell_network_details(
+    item: &IShellItem,
+) -> Option<crate::models::file_entry::NetworkDetails> {
     use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::Common::{ITEMIDLIST, SHELLDETAILS};
+    use windows::Win32::UI::Shell::{
+        IShellFolder2, SHBindToParent, SHGetIDListFromObject, StrRetToStrW,
+    };
     let pidl = unsafe { SHGetIDListFromObject(item) }.ok()?;
     let result = (|| {
         let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
         let folder: IShellFolder2 = unsafe { SHBindToParent(pidl, Some(&mut child)) }.ok()?;
         let get = |column| -> String {
             let mut details = SHELLDETAILS::default();
-            if unsafe { folder.GetDetailsOf(child, column, &mut details) }.is_err() { return String::new(); }
+            if unsafe { folder.GetDetailsOf(child, column, &mut details) }.is_err() {
+                return String::new();
+            }
             // SHELLDETAILS is packed: copy STRRET before passing its address.
             let mut text = details.str;
             let mut value = PWSTR::null();
-            if unsafe { StrRetToStrW(&mut text, Some(child), &mut value) }.is_err() { return String::new(); }
+            if unsafe { StrRetToStrW(&mut text, Some(child), &mut value) }.is_err() {
+                return String::new();
+            }
             let result = unsafe { value.to_string() }.unwrap_or_default();
             unsafe { CoTaskMemFree(Some(value.as_ptr().cast())) };
             result
         };
-        Some(crate::models::file_entry::NetworkDetails { category: get(1), workgroup: get(2), location: get(3), recent: false })
+        Some(crate::models::file_entry::NetworkDetails {
+            category: get(1),
+            workgroup: get(2),
+            location: get(3),
+            recent: false,
+        })
     })();
     unsafe { CoTaskMemFree(Some(pidl.cast())) };
     result
@@ -49,7 +61,9 @@ pub fn list_network_vicinity() -> Result<Vec<FileEntry>, crate::models::CommandE
     list_network_entries(None)
 }
 
-pub fn list_network_entries(path: Option<String>) -> Result<Vec<FileEntry>, crate::models::CommandError> {
+pub fn list_network_entries(
+    path: Option<String>,
+) -> Result<Vec<FileEntry>, crate::models::CommandError> {
     let shares_only = path.is_some();
     let resources = get_network_resources(path).map_err(crate::models::CommandError::Other)?;
 
@@ -94,8 +108,7 @@ pub fn get_network_resources(path: Option<String>) -> Result<Vec<NetResource>, S
 
         unsafe {
             if path.is_none() {
-                let _com = ComApartment::sta_or_existing()
-                    .map_err(|error| error.to_string())?;
+                let _com = ComApartment::sta_or_existing().map_err(|error| error.to_string())?;
 
                 if let Ok(folder_item) = SHGetKnownFolderItem::<IShellItem>(
                     &FOLDERID_NetworkFolder,
@@ -194,9 +207,14 @@ pub fn get_network_resources(path: Option<String>) -> Result<Vec<NetResource>, S
                                         // Extract server name from \\SERVER\SHARE or \\SERVER
                                         let parts: Vec<&str> = stripped.split('\\').collect();
                                         // A WebDAV mapping (`\\host@SSL\DavWWWRoot`) is no SMB server to browse.
-                                        let webdav = parts.first().is_some_and(|server| server.contains('@'))
-                                            || parts.get(1).is_some_and(|share| share.eq_ignore_ascii_case("DavWWWRoot"));
-                                        if let Some(server_name) = parts.first().filter(|_| !webdav) {
+                                        let webdav = parts
+                                            .first()
+                                            .is_some_and(|server| server.contains('@'))
+                                            || parts.get(1).is_some_and(|share| {
+                                                share.eq_ignore_ascii_case("DavWWWRoot")
+                                            });
+                                        if let Some(server_name) = parts.first().filter(|_| !webdav)
+                                        {
                                             let server_path = format!("\\\\{}", server_name);
 
                                             // Only add if not already discovered by Shell
@@ -224,7 +242,10 @@ pub fn get_network_resources(path: Option<String>) -> Result<Vec<NetResource>, S
                             // Connected servers only complete the Shell's discovery:
                             // keep what was found, but leave a trace of the gap.
                             if enum_res != ERROR_NO_MORE_ITEMS {
-                                log::warn!("Connected network resources stopped at error {}", enum_res.0);
+                                log::warn!(
+                                    "Connected network resources stopped at error {}",
+                                    enum_res.0
+                                );
                             }
                             break;
                         }
@@ -304,9 +325,13 @@ pub fn get_network_resources(path: Option<String>) -> Result<Vec<NetResource>, S
                             buffer.grow(buffer_size);
                             continue;
                         }
-                        if enum_res == ERROR_NO_MORE_ITEMS { break; }
+                        if enum_res == ERROR_NO_MORE_ITEMS {
+                            break;
+                        }
                         let _ = WNetCloseEnum(handle);
-                        return Err(std::io::Error::from_raw_os_error(enum_res.0 as i32).to_string());
+                        return Err(
+                            std::io::Error::from_raw_os_error(enum_res.0 as i32).to_string()
+                        );
                     }
                 }
                 let _ = WNetCloseEnum(handle);
@@ -411,7 +436,10 @@ pub fn map_network_drive(
     }
 }
 
-pub fn disconnect_network_drive(letter: String, force: bool) -> Result<(), super::NetworkDisconnectError> {
+pub fn disconnect_network_drive(
+    letter: String,
+    force: bool,
+) -> Result<(), super::NetworkDisconnectError> {
     #[cfg(target_os = "windows")]
     {
         unsafe {
@@ -426,16 +454,21 @@ pub fn disconnect_network_drive(letter: String, force: bool) -> Result<(), super
             if result == WIN32_ERROR(0) {
                 Ok(())
             } else if result == windows::Win32::Foundation::ERROR_OPEN_FILES
-                || result == windows::Win32::Foundation::ERROR_DEVICE_IN_USE {
+                || result == windows::Win32::Foundation::ERROR_DEVICE_IN_USE
+            {
                 Err(super::NetworkDisconnectError::Busy)
             } else {
-                Err(super::NetworkDisconnectError::Other(std::io::Error::from_raw_os_error(result.0 as i32).to_string()))
+                Err(super::NetworkDisconnectError::Other(
+                    std::io::Error::from_raw_os_error(result.0 as i32).to_string(),
+                ))
             }
         }
     }
     #[cfg(not(target_os = "windows"))]
     {
-        Err(super::NetworkDisconnectError::Other("Network drive disconnect is only available on Windows".to_string()))
+        Err(super::NetworkDisconnectError::Other(
+            "Network drive disconnect is only available on Windows".to_string(),
+        ))
     }
 }
 
@@ -454,7 +487,8 @@ impl NetBuffer {
 
     /// At least `bytes` long, as asked by `ERROR_MORE_DATA`.
     fn grow(&mut self, bytes: u32) {
-        self.0.resize((bytes as usize).div_ceil(8).max(self.0.len()), 0);
+        self.0
+            .resize((bytes as usize).div_ceil(8).max(self.0.len()), 0);
     }
 
     fn as_mut_ptr(&mut self) -> *mut std::ffi::c_void {

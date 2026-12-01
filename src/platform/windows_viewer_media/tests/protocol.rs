@@ -62,7 +62,10 @@ fn reads_bounded_commands_in_order_and_detects_eof() {
 #[test]
 fn media_reports_roundtrip_and_reject_unknown_status() {
     let report = super::super::encode_media_report(MEDIA_PLAYING, 1_500, 90_000, [1920, 1080]);
-    assert_eq!(super::super::decode_media_report(&report), Some((MEDIA_PLAYING, 1_500, 90_000, [1920, 1080])));
+    assert_eq!(
+        super::super::decode_media_report(&report),
+        Some((MEDIA_PLAYING, 1_500, 90_000, [1920, 1080]))
+    );
     let mut invalid = report;
     invalid[0] = b'?';
     assert_eq!(super::super::decode_media_report(&invalid), None);

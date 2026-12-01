@@ -11,9 +11,21 @@ fn a_burst_of_surveys_does_not_remove_a_drive_missing_for_a_moment() {
     let start = Instant::now();
     let mut absences = DriveAbsences::default();
     for offset in [0, 150, 500, 1250] {
-        assert_eq!(shown(&mut absences, &["K:\\"], start + Duration::from_millis(offset)), ["K:\\"]);
+        assert_eq!(
+            shown(
+                &mut absences,
+                &["K:\\"],
+                start + Duration::from_millis(offset)
+            ),
+            ["K:\\"]
+        );
     }
-    assert!(shown(&mut absences, &["K:\\"], start + Duration::from_millis(2750)).is_empty());
+    assert!(shown(
+        &mut absences,
+        &["K:\\"],
+        start + Duration::from_millis(2750)
+    )
+    .is_empty());
 }
 
 #[test]

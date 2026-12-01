@@ -37,18 +37,22 @@ impl Pdf {
         // List state stays on the UI thread. Keep a session reference until
         // its native worker can be closed in the background.
         drop(self);
-        cx.background_executor().spawn(async move {
-            match session.lock() {
-                Ok(mut session) => {
-                    if let Err(error) = session.close() {
-                        log::warn!("Viewer PDF close failed: {error}");
+        cx.background_executor()
+            .spawn(async move {
+                match session.lock() {
+                    Ok(mut session) => {
+                        if let Err(error) = session.close() {
+                            log::warn!("Viewer PDF close failed: {error}");
+                        }
+                    }
+                    Err(error) => {
+                        log::warn!("Viewer PDF session unavailable during close: {error}")
                     }
                 }
-                Err(error) => log::warn!("Viewer PDF session unavailable during close: {error}"),
-            }
-            drop(session);
-            drop(completion);
-        }).detach();
+                drop(session);
+                drop(completion);
+            })
+            .detach();
     }
 
     fn cancel_page(&mut self, index: usize) {
@@ -58,7 +62,11 @@ impl Pdf {
     }
 
     fn finish_request(&mut self, index: usize, request: &Arc<AtomicBool>) -> bool {
-        if !self.pending.get(&index).is_some_and(|pending| Arc::ptr_eq(pending, request)) {
+        if !self
+            .pending
+            .get(&index)
+            .is_some_and(|pending| Arc::ptr_eq(pending, request))
+        {
             return false;
         }
         self.pending.remove(&index);
@@ -86,7 +94,8 @@ impl Pdf {
         let (width, height) = self.sizes.get(top).copied().unwrap_or((1.0, 1.0));
         let page = (viewport.width.as_f32() * height / width.max(1.0)).max(1.0);
         // The range, with its margin pages, must fit the cache or pages evict each other in a loop.
-        let count = ((viewport.height.as_f32() / page).ceil() as usize + 1).min(MAX_PAGES.saturating_sub(2).max(1));
+        let count = ((viewport.height.as_f32() / page).ceil() as usize + 1)
+            .min(MAX_PAGES.saturating_sub(2).max(1));
         self.visible = top.saturating_sub(1)..top + count + 1;
         let visible = self.visible.clone();
         self.pending.retain(|index, cancelled| {
@@ -107,7 +116,9 @@ impl Drop for Pdf {
     fn drop(&mut self) {
         // A blocking request already running can finish; queued requests must
         // not keep rendering an obsolete document after its Viewer closes.
-        for cancelled in self.pending.values() { cancelled.store(true, Ordering::Release); }
+        for cancelled in self.pending.values() {
+            cancelled.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -144,13 +155,18 @@ impl Viewer {
     /// viewport and evicts distant pages.
     pub(super) fn request_pdf_page(&mut self, index: usize, cx: &mut Context<Self>) {
         let generation = self.generation;
-        let Content::Pdf(pdf) = &mut self.content else { return };
+        let Content::Pdf(pdf) = &mut self.content else {
+            return;
+        };
         if !pdf.visible.contains(&index) {
             return;
         }
         let evicted = pdf.touch_page(index);
         super::content::retire_images(evicted, cx);
-        if pdf.pages.contains_key(&index) || pdf.pending.contains_key(&index) || pdf.failed.contains(&index) {
+        if pdf.pages.contains_key(&index)
+            || pdf.pending.contains_key(&index)
+            || pdf.failed.contains(&index)
+        {
             return;
         }
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -161,15 +177,22 @@ impl Viewer {
         // The session serializes rendering; this job only waits on its own page.
         let work = cx.background_executor().spawn(async move {
             let result = (|| {
-                let mut session = session.lock().map_err(|_| "PDF session unavailable".to_string())?;
+                let mut session = session
+                    .lock()
+                    .map_err(|_| "PDF session unavailable".to_string())?;
                 if cancelled.load(Ordering::Acquire) {
                     return Err(SKIPPED.to_string());
                 }
-                let image = session.page(index as u32).map_err(|error| error.to_string())?;
+                let image = session
+                    .page(index as u32)
+                    .map_err(|error| error.to_string())?;
                 // Bounded by MAX_PAGES, not by the tooltips' shared pixel budget:
                 // hovering files must never make visible pages fail.
                 let image = Arc::new(RenderImage::new(vec![image::Frame::new(image)]));
-                crate::ui::memory_diagnostics::track(&image, crate::ui::memory_diagnostics::State::Decoded);
+                crate::ui::memory_diagnostics::track(
+                    &image,
+                    crate::ui::memory_diagnostics::State::Decoded,
+                );
                 Ok(image)
             })();
             // Close the final session/worker before releasing the deletion fence.
@@ -183,18 +206,25 @@ impl Viewer {
                 if this.generation != generation {
                     return;
                 }
-                let Content::Pdf(pdf) = &mut this.content else { return };
+                let Content::Pdf(pdf) = &mut this.content else {
+                    return;
+                };
                 // A page may leave the viewport and be requested again while
                 // its previous decode finishes. That old result owns no new request.
-                if !pdf.finish_request(index, &request) { return; }
+                if !pdf.finish_request(index, &request) {
+                    return;
+                }
                 match result {
                     // A page scrolled far away meanwhile is not retained.
                     Ok(image) if pdf.recent.contains(&index) => {
-                        crate::ui::memory_diagnostics::track(&image, crate::ui::memory_diagnostics::State::Shown);
+                        crate::ui::memory_diagnostics::track(
+                            &image,
+                            crate::ui::memory_diagnostics::State::Shown,
+                        );
                         pdf.pages.insert(index, image);
                     }
                     // Unpublished pixels never entered the atlas and drop here.
-                    Ok(_) => {},
+                    Ok(_) => {}
                     Err(error) if error == SKIPPED => {}
                     Err(error) => {
                         log::warn!("Viewer could not render PDF page {index}: {error}");

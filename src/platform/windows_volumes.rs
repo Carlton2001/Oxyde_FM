@@ -17,8 +17,10 @@ impl Volumes for WindowsVolumes {
         mount_points()
     }
 
-    fn watch(&self, revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>)
-        -> Result<Option<Box<dyn Send>>, String> {
+    fn watch(
+        &self,
+        revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>,
+    ) -> Result<Option<Box<dyn Send>>, String> {
         super::windows_drives::watch_drive_changes(revision).map(Some)
     }
 
@@ -63,7 +65,11 @@ fn mount_points() -> Vec<String> {
         let mut required = 0;
         let listed = loop {
             match unsafe {
-                GetVolumePathNamesForVolumeNameW(PCWSTR(volume.as_ptr()), Some(&mut names), &mut required)
+                GetVolumePathNamesForVolumeNameW(
+                    PCWSTR(volume.as_ptr()),
+                    Some(&mut names),
+                    &mut required,
+                )
             } {
                 Ok(()) => break true,
                 Err(_) if required as usize > names.len() && required <= 1 << 20 => {

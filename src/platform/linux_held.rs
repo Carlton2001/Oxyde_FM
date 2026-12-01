@@ -16,8 +16,12 @@ use std::{
 type Identity = (u64, u64);
 
 pub(super) fn leaf(path: &Path) -> io::Result<&OsStr> {
-    path.file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, format!("{} has no file name", path.display())))
+    path.file_name().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} has no file name", path.display()),
+        )
+    })
 }
 
 /// The identity of a held object. FUSE (ntfs-3g) no longer describes a descriptor
@@ -33,7 +37,11 @@ fn identity(file: &File) -> io::Result<Identity> {
 
 fn kernel_identity(file: &File) -> Option<Identity> {
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", file.as_raw_fd())).ok()?;
-    let field = |key: &str| info.lines().find_map(|line| line.strip_prefix(key)).map(str::trim);
+    let field = |key: &str| {
+        info.lines()
+            .find_map(|line| line.strip_prefix(key))
+            .map(str::trim)
+    };
     let (mount, ino) = (field("mnt_id:")?, field("ino:")?.parse().ok()?);
     let mounts = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
     let device = mounts.lines().find_map(|line| {
@@ -41,7 +49,10 @@ fn kernel_identity(file: &File) -> Option<Identity> {
         (fields.next()? == mount).then(|| fields.nth(1))?
     })?;
     let (major, minor) = device.split_once(':')?;
-    Some((rustix::fs::makedev(major.parse().ok()?, minor.parse().ok()?), ino))
+    Some((
+        rustix::fs::makedev(major.parse().ok()?, minor.parse().ok()?),
+        ino,
+    ))
 }
 
 fn entry(parent: &File, name: &OsStr) -> io::Result<Identity> {
@@ -50,7 +61,10 @@ fn entry(parent: &File, name: &OsStr) -> io::Result<Identity> {
 }
 
 fn changed(name: &OsStr) -> io::Error {
-    io::Error::other(format!("{} was replaced during the operation; the replacement was kept", name.to_string_lossy()))
+    io::Error::other(format!(
+        "{} was replaced during the operation; the replacement was kept",
+        name.to_string_lossy()
+    ))
 }
 
 /// A folder by its name in `parent`, readable when permitted, else for path use only.
@@ -90,8 +104,17 @@ pub(super) fn open_file(parent: &File, path: &Path, read: bool) -> io::Result<Fi
     if rustix::fs::FileType::from_raw_mode(stat.st_mode) != rustix::fs::FileType::RegularFile {
         return Err(io::Error::other("Operation source is not an ordinary file"));
     }
-    let access = if read { OFlags::RDONLY | OFlags::NONBLOCK } else { OFlags::PATH };
-    let file = File::from(rustix::fs::openat(parent, name, access | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
+    let access = if read {
+        OFlags::RDONLY | OFlags::NONBLOCK
+    } else {
+        OFlags::PATH
+    };
+    let file = File::from(rustix::fs::openat(
+        parent,
+        name,
+        access | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
     if !file.metadata()?.is_file() {
         return Err(io::Error::other("Operation source is not an ordinary file"));
     }
@@ -116,13 +139,23 @@ pub(super) fn open_copy(parent: &File, path: &Path) -> io::Result<File> {
 /// The item itself, a final link included, for renaming.
 pub(super) fn open_item(parent: &File, path: &Path) -> io::Result<File> {
     let flags = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    Ok(File::from(rustix::fs::openat(parent, leaf(path)?, flags, Mode::empty())?))
+    Ok(File::from(rustix::fs::openat(
+        parent,
+        leaf(path)?,
+        flags,
+        Mode::empty(),
+    )?))
 }
 
 /// Creates a new private file; an existing name, a link included, is refused.
 pub(super) fn create_file(parent: &File, path: &Path) -> io::Result<File> {
     let flags = OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    Ok(File::from(rustix::fs::openat(parent, leaf(path)?, flags, Mode::from_raw_mode(0o666))?))
+    Ok(File::from(rustix::fs::openat(
+        parent,
+        leaf(path)?,
+        flags,
+        Mode::from_raw_mode(0o666),
+    )?))
 }
 
 /// The folder and name under which `file` is reachable now, checked against its
@@ -132,13 +165,18 @@ pub(super) fn create_file(parent: &File, path: &Path) -> io::Result<File> {
 fn located(file: &File, fallback: &Path) -> io::Result<(File, OsString)> {
     let expected = identity(file)?;
     if file.metadata().is_ok_and(|metadata| metadata.nlink() == 0) {
-        return Err(io::Error::new(io::ErrorKind::NotFound, "The held object was already removed"));
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "The held object was already removed",
+        ));
     }
     let current = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok();
     let mut last = None;
     for path in current.as_deref().into_iter().chain([fallback]) {
         let name = leaf(path)?.to_os_string();
-        let parent = path.parent().ok_or_else(|| io::Error::other("The held object has no folder"))?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| io::Error::other("The held object has no folder"))?;
         // A link swapped in for a folder since is caught by the identity check.
         let found = super::linux_access::hold_directory(parent, true)
             .and_then(|folder| Ok((entry(&folder, &name)?, folder)));
@@ -162,7 +200,12 @@ fn rename_noreplace(from_parent: &File, from: &OsStr, parent: &File, to: &OsStr)
 
 /// Removes `name` from `parent` only if it is `expected`. The entry is renamed aside
 /// first, so that what is checked is what is removed; anything else is put back.
-fn remove_entry(parent: &File, name: &OsStr, expected: Identity, directory: bool) -> io::Result<()> {
+fn remove_entry(
+    parent: &File,
+    name: &OsStr,
+    expected: Identity,
+    directory: bool,
+) -> io::Result<()> {
     // Cheap refusals first, which leave the entry untouched: renaming it aside and
     // back would change its change time.
     if entry(parent, name)? != expected {
@@ -171,20 +214,30 @@ fn remove_entry(parent: &File, name: &OsStr, expected: Identity, directory: bool
     if directory && has_entries(parent, name)? {
         return Err(Errno::NOTEMPTY.into());
     }
-    let flags = if directory { AtFlags::REMOVEDIR } else { AtFlags::empty() };
+    let flags = if directory {
+        AtFlags::REMOVEDIR
+    } else {
+        AtFlags::empty()
+    };
     if renames_reset_creation(parent) {
         return rustix::fs::unlinkat(parent, name, flags).map_err(io::Error::from);
     }
     let aside = OsString::from(format!(".oxyde-removing-{}", uuid::Uuid::new_v4()));
     rename_noreplace(parent, name, parent, &aside)?;
     let result = match entry(parent, &aside) {
-        Ok(found) if found == expected => rustix::fs::unlinkat(parent, &aside, flags).map_err(io::Error::from),
+        Ok(found) if found == expected => {
+            rustix::fs::unlinkat(parent, &aside, flags).map_err(io::Error::from)
+        }
         Ok(_) => Err(changed(name)),
         Err(error) => Err(error),
     };
     if result.is_err() {
         if let Err(error) = rename_noreplace(parent, &aside, parent, name) {
-            log::warn!("{} kept as {}: {error}", name.to_string_lossy(), aside.to_string_lossy());
+            log::warn!(
+                "{} kept as {}: {error}",
+                name.to_string_lossy(),
+                aside.to_string_lossy()
+            );
         }
     }
     result
@@ -201,7 +254,12 @@ fn renames_reset_creation(parent: &File) -> bool {
 /// Whether the folder lists any entry; a folder that cannot be listed is left to
 /// the removal itself to judge.
 fn has_entries(parent: &File, name: &OsStr) -> io::Result<bool> {
-    let folder = match rustix::fs::openat(parent, name, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()) {
+    let folder = match rustix::fs::openat(
+        parent,
+        name,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) {
         Err(Errno::ACCESS) => return Ok(false),
         result => result?,
     };
@@ -230,7 +288,13 @@ pub(super) fn remove_directory(parent: &File, path: &Path, expected: &File) -> i
 /// After a rename, the destination must hold the expected object; otherwise the one
 /// that took the source's place in between goes back to the source name. The identity
 /// is read before the rename: FUSE may no longer describe a descriptor whose name went.
-fn confirm(expected: Identity, from_parent: &File, from: &OsStr, parent: &File, to: &OsStr) -> io::Result<()> {
+fn confirm(
+    expected: Identity,
+    from_parent: &File,
+    from: &OsStr,
+    parent: &File,
+    to: &OsStr,
+) -> io::Result<()> {
     if entry(parent, to)? == expected {
         return Ok(());
     }
@@ -243,14 +307,22 @@ fn confirm(expected: Identity, from_parent: &File, from: &OsStr, parent: &File, 
 /// Exclusive rename of a file. FUSE file systems such as ntfs-3g refuse
 /// `RENAME_NOREPLACE`: a hard link never replaces, then the old name is removed if it
 /// is still the same object. Without hard links, the name is checked then renamed.
-fn publish_exclusive(from_parent: &File, from: &OsStr, parent: &File, to: &OsStr, expected: Identity) -> io::Result<()> {
+fn publish_exclusive(
+    from_parent: &File,
+    from: &OsStr,
+    parent: &File,
+    to: &OsStr,
+    expected: Identity,
+) -> io::Result<()> {
     match rustix::fs::renameat_with(from_parent, from, parent, to, RenameFlags::NOREPLACE) {
         Err(Errno::INVAL) => {}
         result => return result.map_err(io::Error::from),
     }
     match rustix::fs::linkat(from_parent, from, parent, to, AtFlags::empty()) {
         Ok(()) => {}
-        Err(Errno::PERM | Errno::OPNOTSUPP | Errno::MLINK) => return rename_noreplace(from_parent, from, parent, to),
+        Err(Errno::PERM | Errno::OPNOTSUPP | Errno::MLINK) => {
+            return rename_noreplace(from_parent, from, parent, to)
+        }
         Err(error) => return Err(error.into()),
     }
     match remove_entry(from_parent, from, expected, false) {
@@ -265,7 +337,13 @@ fn publish_exclusive(from_parent: &File, from: &OsStr, parent: &File, to: &OsStr
 }
 
 /// Renames the held file, wherever it now is, to `destination` in `parent`.
-pub(super) fn rename_file(file: &File, source: &Path, parent: &File, destination: &Path, replace: bool) -> io::Result<()> {
+pub(super) fn rename_file(
+    file: &File,
+    source: &Path,
+    parent: &File,
+    destination: &Path,
+    replace: bool,
+) -> io::Result<()> {
     let expected = identity(file)?;
     let (folder, name) = located(file, source)?;
     let target = leaf(destination)?;
@@ -278,7 +356,13 @@ pub(super) fn rename_file(file: &File, source: &Path, parent: &File, destination
 }
 
 /// Renames an item checked by the caller from `source_parent` without replacing.
-pub(super) fn rename_item(file: &File, source_parent: &File, source: &Path, parent: &File, destination: &Path) -> io::Result<()> {
+pub(super) fn rename_item(
+    file: &File,
+    source_parent: &File,
+    source: &Path,
+    parent: &File,
+    destination: &Path,
+) -> io::Result<()> {
     let (name, target, expected) = (leaf(source)?, leaf(destination)?, identity(file)?);
     if entry(source_parent, name)? != expected {
         return Err(changed(name));
@@ -289,7 +373,9 @@ pub(super) fn rename_item(file: &File, source_parent: &File, source: &Path, pare
 
 /// A held folder for an absolute path whose last component is the effect's name.
 pub(super) fn hold_parent(path: &Path) -> io::Result<File> {
-    let parent = path.parent().ok_or_else(|| io::Error::other("Operation path has no folder"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("Operation path has no folder"))?;
     super::linux_access::hold_directory(parent, true)
 }
 

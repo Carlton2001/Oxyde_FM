@@ -104,7 +104,8 @@ pub(super) fn set_shortcut_info(
 
         let path_buf = crate::utils::path_text::decode(path);
         let wide = |path: &std::path::Path| {
-            crate::utils::path_text::hstring(path).map_err(|error| CommandError::SystemError(error.to_string()))
+            crate::utils::path_text::hstring(path)
+                .map_err(|error| CommandError::SystemError(error.to_string()))
         };
 
         unsafe {
@@ -235,7 +236,8 @@ mod tests {
                 .unwrap();
             let mut icon_buf = [0u16; 260];
             let mut icon_index = 0;
-            link.GetIconLocation(&mut icon_buf, &mut icon_index).unwrap();
+            link.GetIconLocation(&mut icon_buf, &mut icon_index)
+                .unwrap();
             assert_eq!(
                 String::from_utf16_lossy(&icon_buf).trim_matches('\0'),
                 "C:\\icons.dll",

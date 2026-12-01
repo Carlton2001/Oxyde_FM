@@ -1,6 +1,6 @@
 use crate::models::{
-    get_file_entry_from_path, CommandError, ConflictEntry, HistoryManager,
-    Transaction, TransactionType,
+    get_file_entry_from_path, CommandError, ConflictEntry, HistoryManager, Transaction,
+    TransactionType,
 };
 use crate::utils::path_security::validate_path;
 use log::info;
@@ -62,16 +62,15 @@ pub(crate) fn item_with_correct_restore_name(item: &trash::TrashItem) -> trash::
 #[cfg(target_os = "windows")]
 mod trash_listing;
 #[cfg(target_os = "windows")]
-pub use trash_listing::{list_trash, list_trash_fallback};
-#[cfg(target_os = "windows")]
 pub(crate) use trash_listing::list_trash_unsorted;
+#[cfg(target_os = "windows")]
+pub use trash_listing::{list_trash, list_trash_fallback};
 #[cfg(not(target_os = "windows"))]
 mod linux_trash;
 #[cfg(not(target_os = "windows"))]
 pub use linux_trash::{
     empty_trash, get_total_recycle_bin_usage, list_trash, list_trash_fallback, purge_recycle_bin,
-    restore_items,
-    restore_items_report, TrashRestoreReport,
+    restore_items, restore_items_report, TrashRestoreReport,
 };
 #[cfg(not(target_os = "windows"))]
 pub(crate) use linux_trash::{list_trash_unsorted, trash_properties_metadata};
@@ -224,7 +223,9 @@ pub struct TrashSystemConfig {
 
 #[cfg(target_os = "windows")]
 pub async fn get_total_recycle_bin_usage() -> Result<(u64, u64), CommandError> {
-    crate::platform::platform().recycle_bin_usage().map_err(CommandError::SystemError)
+    crate::platform::platform()
+        .recycle_bin_usage()
+        .map_err(CommandError::SystemError)
 }
 
 #[cfg(target_os = "windows")]
@@ -316,12 +317,12 @@ pub struct UndoReport {
 pub async fn undo_last_action(
     history: &HistoryManager,
 ) -> Result<Option<Transaction>, CommandError> {
-    undo_last_action_report(history).await.map(|report| report.transaction)
+    undo_last_action_report(history)
+        .await
+        .map(|report| report.transaction)
 }
 
-pub async fn undo_last_action_report(
-    history: &HistoryManager,
-) -> Result<UndoReport, CommandError> {
+pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoReport, CommandError> {
     let mut retained = Vec::new();
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut left_in_trash = Vec::new();
@@ -329,7 +330,11 @@ pub async fn undo_last_action_report(
         .begin_undo()
         .map_err(|error| CommandError::Other(error.to_string()))?
     else {
-        return Ok(UndoReport { transaction: None, retained, left_in_trash });
+        return Ok(UndoReport {
+            transaction: None,
+            retained,
+            left_in_trash,
+        });
     };
     let transaction = Some(operation.transaction().clone());
 
@@ -342,7 +347,9 @@ pub async fn undo_last_action_report(
                 ))
             }
             Some(crate::models::transaction::UndoBlock::Archive) => {
-                return Err(CommandError::Other("This archive operation cannot be undone".to_string()))
+                return Err(CommandError::Other(
+                    "This archive operation cannot be undone".to_string(),
+                ))
             }
             None => {}
         }
@@ -368,15 +375,21 @@ pub async fn undo_last_action_report(
                 let (Some(old), Some(new)) =
                     (tx.details.old_path.as_ref(), tx.details.new_path.as_ref())
                 else {
-                    return Err(CommandError::HistoryRename(crate::models::error::HistoryRenameFailure {
-                        issue: crate::models::error::HistoryIdentityIssue::Unverified,
-                        path: tx.details.paths.first().cloned().unwrap_or_default(),
-                    }));
+                    return Err(CommandError::HistoryRename(
+                        crate::models::error::HistoryRenameFailure {
+                            issue: crate::models::error::HistoryIdentityIssue::Unverified,
+                            path: tx.details.paths.first().cloned().unwrap_or_default(),
+                        },
+                    ));
                 };
                 // Recorded as `path_text` writes them: a name that is not UTF-8 too.
                 let old_pb = crate::utils::path_text::decode(old);
                 let new_pb = crate::utils::path_text::decode(new);
-                crate::systems::item_rename::rename_from_history(&new_pb, &old_pb, tx.details.renamed_item_identity)?;
+                crate::systems::item_rename::rename_from_history(
+                    &new_pb,
+                    &old_pb,
+                    tx.details.renamed_item_identity,
+                )?;
             }
             TransactionType::NewFolder => {
                 crate::systems::new_folder_history::undo(&tx.details)?;
@@ -384,7 +397,11 @@ pub async fn undo_last_action_report(
         }
         operation.complete();
     }
-    Ok(UndoReport { transaction, retained, left_in_trash })
+    Ok(UndoReport {
+        transaction,
+        retained,
+        left_in_trash,
+    })
 }
 
 pub async fn redo_last_action(
@@ -422,7 +439,9 @@ async fn redo(
                 #[cfg(not(target_os = "windows"))]
                 match crate::systems::linux_trash_history::journal(&tx.details) {
                     Some(entries) => crate::systems::linux_trash_history::redo(entries)?,
-                    None => recycle_history_paths(tx.details.paths.iter().map(PathBuf::from).collect())?,
+                    None => {
+                        recycle_history_paths(tx.details.paths.iter().map(PathBuf::from).collect())?
+                    }
                 }
             }
             TransactionType::Copy => {
@@ -549,7 +568,9 @@ async fn redo(
                                 tx.details.target_dir.as_ref().map(PathBuf::from),
                                 files,
                             ),
-                            None => crate::systems::file_ops::history_redo::copy_files(files, &mut ()),
+                            None => {
+                                crate::systems::file_ops::history_redo::copy_files(files, &mut ())
+                            }
                         };
                         match copied {
                             Ok(identities) => tx.details.copied_file_identities = Some(identities),
@@ -568,8 +589,10 @@ async fn redo(
                             }
                         }
                     }
-                    crate::systems::history_directory_attributes::RecordedDirectories::created(&tx.details)
-                        .apply(&mut directories, &made_dirs);
+                    crate::systems::history_directory_attributes::RecordedDirectories::created(
+                        &tx.details,
+                    )
+                    .apply(&mut directories, &made_dirs);
                 }
             }
             TransactionType::Move => {
@@ -579,15 +602,21 @@ async fn redo(
                 let (Some(old), Some(new)) =
                     (tx.details.old_path.as_ref(), tx.details.new_path.as_ref())
                 else {
-                    return Err(CommandError::HistoryRename(crate::models::error::HistoryRenameFailure {
-                        issue: crate::models::error::HistoryIdentityIssue::Unverified,
-                        path: tx.details.paths.first().cloned().unwrap_or_default(),
-                    }));
+                    return Err(CommandError::HistoryRename(
+                        crate::models::error::HistoryRenameFailure {
+                            issue: crate::models::error::HistoryIdentityIssue::Unverified,
+                            path: tx.details.paths.first().cloned().unwrap_or_default(),
+                        },
+                    ));
                 };
                 // Recorded as `path_text` writes them: a name that is not UTF-8 too.
                 let old_pb = crate::utils::path_text::decode(old);
                 let new_pb = crate::utils::path_text::decode(new);
-                crate::systems::item_rename::rename_from_history(&old_pb, &new_pb, tx.details.renamed_item_identity)?;
+                crate::systems::item_rename::rename_from_history(
+                    &old_pb,
+                    &new_pb,
+                    tx.details.renamed_item_identity,
+                )?;
             }
             TransactionType::NewFolder => {
                 crate::systems::new_folder_history::redo(&mut tx.details)?;

@@ -33,7 +33,10 @@ impl OxydeApp {
             (GridSize::Small, rems(0.75), Message::GridSizeSmall),
             (GridSize::Medium, rems(1.0), Message::GridSizeMedium),
             (GridSize::Large, rems(1.25), Message::GridSizeLarge),
-        ].into_iter().enumerate() {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let chosen = size == current;
             let (handle, pane_id) = (h.clone(), pane_id.to_string());
             let action: keyboard::Action = Rc::new(move |_, cx| {
@@ -48,14 +51,24 @@ impl OxydeApp {
                 .justify_center()
                 .rounded(rems(0.3125))
                 .when(chosen, |button| button.bg(theme.selected))
-                .when(!chosen, |button| button.hover(|style| style.bg(theme.menu_hover)))
-                .child(svg().path("icons/square.svg").size(icon).flex_none().text_color(if chosen { theme.accent } else { theme.text }))
+                .when(!chosen, |button| {
+                    button.hover(|style| style.bg(theme.menu_hover))
+                })
+                .child(
+                    svg()
+                        .path("icons/square.svg")
+                        .size(icon)
+                        .flex_none()
+                        .text_color(if chosen { theme.accent } else { theme.text }),
+                )
                 .fixed_tooltip(Tooltip::text(cx.i18n().text(label)))
                 .on_click(move |_, window, cx| click(window, cx));
             row = row.child(keyboard::item(button, action, None, None).horizontal());
         }
         // Three squares and their gaps, inside the menu's padding and border.
-        let width = 3.0 * rem_pixels(MENU_ITEM_HEIGHT).as_f32() + 2.0 * rem_pixels(GAP).as_f32() + logical(10.0);
+        let width = 3.0 * rem_pixels(MENU_ITEM_HEIGHT).as_f32()
+            + 2.0 * rem_pixels(GAP).as_f32()
+            + logical(10.0);
 
         GenericDropdown {
             id: ("context-menu", m_idx).into(),
@@ -69,32 +82,41 @@ impl OxydeApp {
             max_height: f32::INFINITY,
             on_close: {
                 let h = h.clone();
-                Rc::new(move |_, cx| h.update(cx, |this, cx| {
-                    this.context_menus.clear();
-                    cx.notify();
-                }))
+                Rc::new(move |_, cx| {
+                    h.update(cx, |this, cx| {
+                        this.context_menus.clear();
+                        cx.notify();
+                    })
+                })
             },
             on_outside: Some({
                 let h = h.clone();
-                Rc::new(move |position, _, cx| h.update(cx, |this, cx| {
-                    let inside_sibling = this.context_menus.iter().enumerate()
-                        .any(|(index, menu)| index != m_idx && context_menu_contains_point(menu, position, px(win_h)));
-                    if !inside_sibling {
-                        this.context_menus.clear();
-                        cx.notify();
-                    }
-                }))
+                Rc::new(move |position, _, cx| {
+                    h.update(cx, |this, cx| {
+                        let inside_sibling =
+                            this.context_menus.iter().enumerate().any(|(index, menu)| {
+                                index != m_idx
+                                    && context_menu_contains_point(menu, position, px(win_h))
+                            });
+                        if !inside_sibling {
+                            this.context_menus.clear();
+                            cx.notify();
+                        }
+                    })
+                })
             }),
             on_drag: Rc::new(|_, _, _, _, _| {}),
             is_dragging: false,
             header: Some(row.into_any_element()),
             footer: None,
             on_item_hover: None,
-            on_width_calculated: Some(Rc::new(move |width, cx| h.update(cx, |this, _| {
-                if let Some(menu) = this.context_menus.get_mut(m_idx) {
-                    menu.width = width;
-                }
-            }))),
+            on_width_calculated: Some(Rc::new(move |width, cx| {
+                h.update(cx, |this, _| {
+                    if let Some(menu) = this.context_menus.get_mut(m_idx) {
+                        menu.width = width;
+                    }
+                })
+            })),
             on_hover_change: None,
         }
     }

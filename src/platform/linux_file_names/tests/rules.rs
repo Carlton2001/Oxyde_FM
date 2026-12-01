@@ -35,36 +35,54 @@ fn casefold_ignores_case_and_normalization() {
 /// Mounted vfat and exFAT images: `OXYDE_TEST_CASELESS=<mount>[:<mount>…]`.
 #[test]
 fn removable_media_ignore_case() {
-    let Some(mounts) = std::env::var_os("OXYDE_TEST_CASELESS") else { return };
+    let Some(mounts) = std::env::var_os("OXYDE_TEST_CASELESS") else {
+        return;
+    };
     for mount in std::env::split_paths(&mounts) {
         let rules = rules(&File::open(&mount).unwrap()).unwrap();
-        assert_eq!(key(rules, "Été.txt"), key(rules, "été.TXT"), "{}", mount.display());
+        assert_eq!(
+            key(rules, "Été.txt"),
+            key(rules, "été.TXT"),
+            "{}",
+            mount.display()
+        );
     }
 }
 
 /// An ext4 image made with `-O casefold`: `OXYDE_TEST_CASEFOLD=<folder with +F>:<folder without>`.
 #[test]
 fn only_a_casefold_folder_folds_on_ext4() {
-    let Some(folders) = std::env::var_os("OXYDE_TEST_CASEFOLD") else { return };
+    let Some(folders) = std::env::var_os("OXYDE_TEST_CASEFOLD") else {
+        return;
+    };
     let folders: Vec<_> = std::env::split_paths(&folders).collect();
     let folded = rules(&File::open(&folders[0]).unwrap()).unwrap();
     assert_eq!(key(folded, "Été.txt"), key(folded, "e\u{301}te\u{301}.TXT"));
     let exact = rules(&File::open(&folders[1]).unwrap()).unwrap();
     assert_ne!(key(exact, "Été.txt"), key(exact, "été.txt"));
     // A held parent may be O_PATH: the flag is still read.
-    let held = rustix::fs::open(&folders[0], OFlags::PATH | OFlags::DIRECTORY, Mode::empty()).unwrap();
+    let held =
+        rustix::fs::open(&folders[0], OFlags::PATH | OFlags::DIRECTORY, Mode::empty()).unwrap();
     let folded = rules(&File::from(held)).unwrap();
     assert_eq!(key(folded, "A"), key(folded, "a"));
 }
 
 #[test]
 fn fuse_servers_of_windows_file_systems_ignore_case() {
-    let table = "36 25 0:32 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw,user_id=1000\n\
+    let table =
+        "36 25 0:32 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw,user_id=1000\n\
         40 25 8:17 / /run/media/me/KEY rw - fuseblk /dev/sdb1 rw,user_id=1000\n\
         41 25 0:50 / /home/me/remote rw - fuse.sshfs me@host: rw\n";
     assert_eq!(mount_type(table, 36).as_deref(), Some("fuse.gvfsd-fuse"));
     assert_eq!(mount_type(table, 4), None);
-    let caseless: Vec<bool> = [36, 40, 41].iter().map(|id| caseless_fuse(&mount_type(table, *id).unwrap())).collect();
+    let caseless: Vec<bool> = [36, 40, 41]
+        .iter()
+        .map(|id| caseless_fuse(&mount_type(table, *id).unwrap()))
+        .collect();
     assert_eq!(caseless, [true, true, false]);
-    assert!(caseless_fuse("fuse.exfat") && caseless_fuse("fuse.ntfs-3g") && !caseless_fuse("fuse.rclone"));
+    assert!(
+        caseless_fuse("fuse.exfat")
+            && caseless_fuse("fuse.ntfs-3g")
+            && !caseless_fuse("fuse.rclone")
+    );
 }

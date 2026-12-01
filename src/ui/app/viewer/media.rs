@@ -20,10 +20,17 @@ mod visibility_tests;
 impl Drop for MediaSession {
     fn drop(&mut self) {
         // Overlays owned by the surface must not be destroyed with it.
-        let parent = self.control.command.lock().map(|command| command.parent).unwrap_or(0);
+        let parent = self
+            .control
+            .command
+            .lock()
+            .map(|command| command.parent)
+            .unwrap_or(0);
         if let Some(parent) = std::num::NonZeroIsize::new(parent as isize) {
             oxyde_lib::platform::platform().release_viewer_overlays(
-                raw_window_handle::RawWindowHandle::Win32(raw_window_handle::Win32WindowHandle::new(parent)),
+                raw_window_handle::RawWindowHandle::Win32(
+                    raw_window_handle::Win32WindowHandle::new(parent),
+                ),
             );
         }
         self.control.cancel();
@@ -141,7 +148,8 @@ impl Viewer {
                 return;
             };
             let control = Arc::new(ViewerMediaControl::default());
-            let (resume_ms, resume_paused) = self.resume.take().unwrap_or((0, !self.media_autoplay));
+            let (resume_ms, resume_paused) =
+                self.resume.take().unwrap_or((0, !self.media_autoplay));
             *control.command.lock().expect("new media controls") =
                 oxyde_lib::platform::ViewerMediaCommand {
                     parent,
@@ -189,10 +197,17 @@ impl Viewer {
             cx.spawn(async move |this, cx| {
                 let mut previous = (MEDIA_LOADING, u64::MAX, u64::MAX, 0, None);
                 while !control.is_cancelled() {
-                    let timer = cx.background_executor().timer(std::time::Duration::from_millis(80));
+                    let timer = cx
+                        .background_executor()
+                        .timer(std::time::Duration::from_millis(80));
                     let frame_ready = control.frame_ready.notified();
-                    futures::future::select(std::pin::pin!(timer), std::pin::pin!(frame_ready)).await;
-                    let pixels = control.frame.lock().ok().and_then(|mut pixels| pixels.take());
+                    futures::future::select(std::pin::pin!(timer), std::pin::pin!(frame_ready))
+                        .await;
+                    let pixels = control
+                        .frame
+                        .lock()
+                        .ok()
+                        .and_then(|mut pixels| pixels.take());
                     if let Some(pixels) = pixels {
                         let image = Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]));
                         let retired = frame.lock().ok().and_then(|mut shown| shown.replace(image));
@@ -206,7 +221,13 @@ impl Viewer {
                     }
                     let status = control.status();
                     // The progress bar moves in quarter seconds.
-                    let current = (status, control.position_ms() / 250, control.duration_ms(), control.video_dimensions.load(Ordering::Acquire), control.info());
+                    let current = (
+                        status,
+                        control.position_ms() / 250,
+                        control.duration_ms(),
+                        control.video_dimensions.load(Ordering::Acquire),
+                        control.info(),
+                    );
                     if current != previous {
                         previous = current;
                         if this.update(cx, |_, cx| cx.notify()).is_err() {
@@ -253,7 +274,9 @@ impl Viewer {
         if let Some(media) = &self.media {
             let duration = media.control.duration_ms();
             if duration > 0 {
-                media.control.seek((duration as f64 * fraction.clamp(0.0, 1.0) as f64) as u64);
+                media
+                    .control
+                    .seek((duration as f64 * fraction.clamp(0.0, 1.0) as f64) as u64);
                 cx.notify();
             }
         }

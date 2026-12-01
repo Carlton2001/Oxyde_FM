@@ -18,15 +18,25 @@ struct Rule {
 
 /// Sections of a `magic` file, or nothing if it is not one.
 pub(super) fn parse(bytes: &[u8]) -> Vec<Section> {
-    let Some(mut rest) = bytes.strip_prefix(b"MIME-Magic\0\n") else { return Vec::new() };
+    let Some(mut rest) = bytes.strip_prefix(b"MIME-Magic\0\n") else {
+        return Vec::new();
+    };
     let mut sections: Vec<Section> = Vec::new();
     while !rest.is_empty() {
         if let Some(header) = rest.strip_prefix(b"[") {
-            let Some(end) = header.iter().position(|byte| *byte == b'\n') else { break };
+            let Some(end) = header.iter().position(|byte| *byte == b'\n') else {
+                break;
+            };
             let line = String::from_utf8_lossy(&header[..end]);
             rest = &header[end + 1..];
-            let Some((priority, mime)) = line.trim_end_matches(']').split_once(':') else { continue };
-            sections.push(Section { priority: priority.parse().unwrap_or(50), mime: mime.to_owned(), rules: Vec::new() });
+            let Some((priority, mime)) = line.trim_end_matches(']').split_once(':') else {
+                continue;
+            };
+            sections.push(Section {
+                priority: priority.parse().unwrap_or(50),
+                mime: mime.to_owned(),
+                rules: Vec::new(),
+            });
             continue;
         }
         match rule(rest) {
@@ -43,8 +53,14 @@ pub(super) fn parse(bytes: &[u8]) -> Vec<Section> {
 }
 
 fn number(bytes: &[u8]) -> (usize, &[u8]) {
-    let digits = bytes.iter().take_while(|byte| byte.is_ascii_digit()).count();
-    let value = std::str::from_utf8(&bytes[..digits]).ok().and_then(|text| text.parse().ok()).unwrap_or(0);
+    let digits = bytes
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    let value = std::str::from_utf8(&bytes[..digits])
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0);
     (value, &bytes[digits..])
 }
 
@@ -77,11 +93,24 @@ fn rule(bytes: &[u8]) -> Option<(Option<Rule>, &[u8])> {
         return Some((None, &rest[end + 1..]));
     }
     let (value, mask) = swapped(value, mask, word);
-    Some((Some(Rule { indent, offset, value, mask, range: range.max(1) }), &rest[1..]))
+    Some((
+        Some(Rule {
+            indent,
+            offset,
+            value,
+            mask,
+            range: range.max(1),
+        }),
+        &rest[1..],
+    ))
 }
 
 /// Values of host-order words are stored big-endian: swap them on this host.
-fn swapped(mut value: Vec<u8>, mut mask: Option<Vec<u8>>, word: usize) -> (Vec<u8>, Option<Vec<u8>>) {
+fn swapped(
+    mut value: Vec<u8>,
+    mut mask: Option<Vec<u8>>,
+    word: usize,
+) -> (Vec<u8>, Option<Vec<u8>>) {
     if cfg!(target_endian = "little") && matches!(word, 2 | 4) && value.len().is_multiple_of(word) {
         value.chunks_mut(word).for_each(<[u8]>::reverse);
         if let Some(mask) = &mut mask {
@@ -94,7 +123,9 @@ fn swapped(mut value: Vec<u8>, mut mask: Option<Vec<u8>>, word: usize) -> (Vec<u
 impl Rule {
     fn matches(&self, data: &[u8]) -> bool {
         (self.offset..self.offset + self.range).any(|start| {
-            let Some(window) = data.get(start..start + self.value.len()) else { return false };
+            let Some(window) = data.get(start..start + self.value.len()) else {
+                return false;
+            };
             match &self.mask {
                 None => window == self.value.as_slice(),
                 Some(mask) => window
@@ -138,7 +169,12 @@ impl Section {
 
 /// How many leading bytes the rules may read.
 pub(super) fn extent(sections: &[Section]) -> usize {
-    sections.iter().flat_map(|section| &section.rules).map(Rule::extent).max().unwrap_or(0)
+    sections
+        .iter()
+        .flat_map(|section| &section.rules)
+        .map(Rule::extent)
+        .max()
+        .unwrap_or(0)
 }
 
 /// The first type that matches, by decreasing priority, with that priority.

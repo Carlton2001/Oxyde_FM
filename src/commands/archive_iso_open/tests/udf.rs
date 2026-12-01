@@ -27,6 +27,10 @@ fn udf_bridge_images_are_refused_so_the_system_mounts_them() {
 #[test]
 fn an_extended_area_without_udf_keeps_the_iso_9660_tree() {
     let (_folder, archive) = image_with(&[b"BEA01", b"TEA01"]);
-    let names: Vec<_> = list_iso(&archive, "").unwrap().into_iter().map(|entry| entry.name).collect();
+    let names: Vec<_> = list_iso(&archive, "")
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
     assert!(names.iter().any(|name| name == "ROOT.TXT"), "{names:?}");
 }

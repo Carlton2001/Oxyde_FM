@@ -1,9 +1,19 @@
 use super::*;
 
-const WINDOWS: Installation = Installation::SelfUpdating { manifest_key: "windows-x86_64", signature: ReleaseSignature::Minisign };
-const ARCHIVE: Installation = Installation::SelfUpdating { manifest_key: "linux-x86_64", signature: ReleaseSignature::OpenPgp };
-const DEB: Installation = Installation::Package { manifest_key: Some("linux-x86_64-deb") };
-const RPM: Installation = Installation::Package { manifest_key: Some("linux-x86_64-rpm") };
+const WINDOWS: Installation = Installation::SelfUpdating {
+    manifest_key: "windows-x86_64",
+    signature: ReleaseSignature::Minisign,
+};
+const ARCHIVE: Installation = Installation::SelfUpdating {
+    manifest_key: "linux-x86_64",
+    signature: ReleaseSignature::OpenPgp,
+};
+const DEB: Installation = Installation::Package {
+    manifest_key: Some("linux-x86_64-deb"),
+};
+const RPM: Installation = Installation::Package {
+    manifest_key: Some("linux-x86_64-rpm"),
+};
 const UNKNOWN_PACKAGE: Installation = Installation::Package { manifest_key: None };
 
 const MANIFEST: &str = r#"{
@@ -43,53 +53,91 @@ const WINDOWS_ONLY: &str = r#"{
 
 #[test]
 fn newer_manifest_yields_the_windows_setup() {
-    let update = parse_manifest(MANIFEST.as_bytes(), "1.2.1", WINDOWS).unwrap().unwrap();
+    let update = parse_manifest(MANIFEST.as_bytes(), "1.2.1", WINDOWS)
+        .unwrap()
+        .unwrap();
     assert_eq!(update.version, "2.0.0");
     assert!(update.url.ends_with("Oxyde_FM_2.0.0_x64-setup.exe"));
     assert_eq!(update.signature, "c2ln");
     // A portable copy downloads by hand from the release page.
-    assert_eq!(update.manual_download(), "https://github.com/Carlton2001/Oxyde_FM/releases/tag/v2.0.0");
+    assert_eq!(
+        update.manual_download(),
+        "https://github.com/Carlton2001/Oxyde_FM/releases/tag/v2.0.0"
+    );
 }
 
 #[test]
 fn per_user_linux_installation_gets_the_signed_archive() {
-    let update = parse_manifest(MANIFEST.as_bytes(), "1.9.0", ARCHIVE).unwrap().unwrap();
+    let update = parse_manifest(MANIFEST.as_bytes(), "1.9.0", ARCHIVE)
+        .unwrap()
+        .unwrap();
     assert!(update.url.ends_with("oxyde-2.0.0-x86_64-linux.tar.gz"));
     assert_eq!(update.signature, "dGFy");
 }
 
 #[test]
 fn release_without_a_build_for_this_system_is_not_an_update() {
-    assert_eq!(parse_manifest(WINDOWS_ONLY.as_bytes(), "1.9.0", ARCHIVE).unwrap(), None);
+    assert_eq!(
+        parse_manifest(WINDOWS_ONLY.as_bytes(), "1.9.0", ARCHIVE).unwrap(),
+        None
+    );
 }
 
 #[test]
 fn packages_download_their_package_or_open_the_release_page() {
-    let deb = parse_manifest(MANIFEST.as_bytes(), "1.9.0", DEB).unwrap().unwrap();
+    let deb = parse_manifest(MANIFEST.as_bytes(), "1.9.0", DEB)
+        .unwrap()
+        .unwrap();
     assert!(deb.manual_download().ends_with("oxyde_2.0.0-1_amd64.deb"));
-    let rpm = parse_manifest(MANIFEST.as_bytes(), "1.9.0", RPM).unwrap().unwrap();
-    assert!(rpm.manual_download().ends_with("oxyde-2.0.0-1.fc44.x86_64.rpm"));
-    let unknown = parse_manifest(MANIFEST.as_bytes(), "1.9.0", UNKNOWN_PACKAGE).unwrap().unwrap();
-    assert_eq!(unknown.manual_download(), "https://github.com/Carlton2001/Oxyde_FM/releases/tag/v2.0.0");
+    let rpm = parse_manifest(MANIFEST.as_bytes(), "1.9.0", RPM)
+        .unwrap()
+        .unwrap();
+    assert!(rpm
+        .manual_download()
+        .ends_with("oxyde-2.0.0-1.fc44.x86_64.rpm"));
+    let unknown = parse_manifest(MANIFEST.as_bytes(), "1.9.0", UNKNOWN_PACKAGE)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        unknown.manual_download(),
+        "https://github.com/Carlton2001/Oxyde_FM/releases/tag/v2.0.0"
+    );
     // A release without the DEB still announces itself through its page.
-    let unpublished = parse_manifest(WINDOWS_ONLY.as_bytes(), "1.9.0", DEB).unwrap().unwrap();
-    assert_eq!(unpublished.manual_download(), "https://github.com/Carlton2001/Oxyde_FM/releases/tag/v2.0.0");
+    let unpublished = parse_manifest(WINDOWS_ONLY.as_bytes(), "1.9.0", DEB)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        unpublished.manual_download(),
+        "https://github.com/Carlton2001/Oxyde_FM/releases/tag/v2.0.0"
+    );
 }
 
 #[test]
 fn unmanaged_copies_get_no_update() {
-    assert_eq!(parse_manifest(MANIFEST.as_bytes(), "1.9.0", Installation::Unmanaged).unwrap(), None);
+    assert_eq!(
+        parse_manifest(MANIFEST.as_bytes(), "1.9.0", Installation::Unmanaged).unwrap(),
+        None
+    );
 }
 
 #[test]
 fn current_or_older_manifest_is_not_an_update() {
-    assert_eq!(parse_manifest(MANIFEST.as_bytes(), "2.0.0", WINDOWS).unwrap(), None);
-    assert_eq!(parse_manifest(MANIFEST.as_bytes(), "10.0.0", ARCHIVE).unwrap(), None);
+    assert_eq!(
+        parse_manifest(MANIFEST.as_bytes(), "2.0.0", WINDOWS).unwrap(),
+        None
+    );
+    assert_eq!(
+        parse_manifest(MANIFEST.as_bytes(), "10.0.0", ARCHIVE).unwrap(),
+        None
+    );
 }
 
 #[test]
 fn foreign_download_location_is_rejected() {
-    let manifest = MANIFEST.replace("https://github.com/Carlton2001/Oxyde_FM/", "https://example.com/");
+    let manifest = MANIFEST.replace(
+        "https://github.com/Carlton2001/Oxyde_FM/",
+        "https://example.com/",
+    );
     assert!(parse_manifest(manifest.as_bytes(), "1.2.1", WINDOWS).is_err());
     assert!(parse_manifest(manifest.as_bytes(), "1.2.1", ARCHIVE).is_err());
     assert!(parse_manifest(manifest.as_bytes(), "1.2.1", DEB).is_err());
@@ -107,14 +155,21 @@ const TAURI_1_2_1_NSIS_SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZS
 
 #[test]
 fn altered_setup_fails_signature_verification() {
-    assert!(verify(b"not the published setup", TAURI_1_2_1_NSIS_SIGNATURE, PUBLIC_KEY).is_err());
+    assert!(verify(
+        b"not the published setup",
+        TAURI_1_2_1_NSIS_SIGNATURE,
+        PUBLIC_KEY
+    )
+    .is_err());
 }
 
 #[test]
 #[ignore = "downloads the published Tauri 1.2.1 setup"]
 fn published_tauri_setup_matches_the_updater_key() {
     let url = "https://github.com/Carlton2001/Oxyde_FM/releases/download/v1.2.1/Oxyde_FM_1.2.1_x64-setup.exe";
-    let bytes = crate::platform::platform().download(url, SETUP_LIMIT).unwrap();
+    let bytes = crate::platform::platform()
+        .download(url, SETUP_LIMIT)
+        .unwrap();
     verify(&bytes, TAURI_1_2_1_NSIS_SIGNATURE, PUBLIC_KEY).unwrap();
 }
 

@@ -17,14 +17,19 @@ fn path() -> Option<PathBuf> {
 /// The starts gone without a window, as `text` records them for `version`.
 pub(super) fn failed_starts(text: &str, version: &str) -> u32 {
     let mut parts = text.split_whitespace();
-    match (parts.next(), parts.next().and_then(|count| count.parse().ok())) {
+    match (
+        parts.next(),
+        parts.next().and_then(|count| count.parse().ok()),
+    ) {
         (Some(recorded), Some(count)) if recorded == version => count,
         _ => 0,
     }
 }
 
 fn recorded() -> u32 {
-    path().and_then(|path| std::fs::read_to_string(path).ok()).map_or(0, |text| failed_starts(&text, VERSION))
+    path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map_or(0, |text| failed_starts(&text, VERSION))
 }
 
 /// Whether the last starts failed: this one relays the portal's calls.
@@ -35,7 +40,9 @@ pub(super) fn tripped() -> bool {
 /// A start for the portal that is to show a window, counted as failed until one shows.
 pub(super) fn starting() {
     let Some(path) = path() else { return };
-    let written = path.parent().map_or(Ok(()), std::fs::create_dir_all)
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| std::fs::write(&path, format!("{VERSION} {}\n", recorded() + 1)));
     if let Err(error) = written {
         log::warn!("Cannot count the file chooser's start: {error}");

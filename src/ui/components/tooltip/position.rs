@@ -161,7 +161,9 @@ impl Element for CursorTooltip {
         cx: &mut App,
     ) {
         self.content.paint(window, cx);
-        if super::hover::native_window::is_surface(window, cx) { return; }
+        if super::hover::native_window::is_surface(window, cx) {
+            return;
+        }
         if self.fixed_bounds.is_none() {
             follow_pointer(window);
         }

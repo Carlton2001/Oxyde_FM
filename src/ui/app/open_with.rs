@@ -28,9 +28,15 @@ impl OpenWithPrompt {
     /// Indices of the choices matching the search, in display order.
     pub(crate) fn visible(&self) -> Vec<usize> {
         let query = oxyde_lib::utils::remove_accents(&self.query.trim().to_lowercase());
-        self.choices.iter().flatten().enumerate()
-            .filter(|(_, choice)| query.is_empty()
-                || oxyde_lib::utils::remove_accents(&choice.name.to_lowercase()).contains(&query))
+        self.choices
+            .iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, choice)| {
+                query.is_empty()
+                    || oxyde_lib::utils::remove_accents(&choice.name.to_lowercase())
+                        .contains(&query)
+            })
             .map(|(index, _)| index)
             .collect()
     }
@@ -62,19 +68,34 @@ impl OxydeApp {
     /// The files of the selection « Open With » applies to, folders left out.
     pub(crate) fn open_with_paths(&self, clicked: &str) -> Vec<String> {
         let paths = self.context_action_paths(clicked);
-        let Some(pane) = self.state.find_pane(&self.state.active_pane_id) else { return paths };
+        let Some(pane) = self.state.find_pane(&self.state.active_pane_id) else {
+            return paths;
+        };
         let wanted: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
-        let files: Vec<_> = pane.active_tab().files.iter()
+        let files: Vec<_> = pane
+            .active_tab()
+            .files
+            .iter()
             .filter(|file| wanted.contains(file.path.as_str()) && offers(&file.path, file.is_dir))
             .map(|file| file.path.clone())
             .collect();
-        if files.is_empty() { paths } else { files }
+        if files.is_empty() {
+            paths
+        } else {
+            files
+        }
     }
 
     /// The submenu: the recommended applications, then the prompt for any other.
     /// Opens once the applications are known: replacing a shown submenu's rows would
     /// leave a stale pointer highlight on the surface that grew under it.
-    pub(crate) fn show_open_with_menu(&mut self, paths: Vec<String>, position: Point<Pixels>, open_left: bool, cx: &mut Context<Self>) {
+    pub(crate) fn show_open_with_menu(
+        &mut self,
+        paths: Vec<String>,
+        position: Point<Pixels>,
+        open_left: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.context_menus.truncate(1);
         cx.notify();
         let other = cx.i18n().text(Message::OpenWithOther).to_string();
@@ -84,42 +105,55 @@ impl OxydeApp {
             let found = load(paths.clone()).await;
             let _ = this.update(cx, |this, cx| {
                 // Still on « Open With », with no other submenu opened meanwhile.
-                let still_hovered = this.context_menus.len() == 1 && this.context_menus[0].hovered_item
-                    .zip(match &this.context_menus[0].content { ContextMenuContent::Items(items) => Some(items), _ => None })
-                    .and_then(|(index, items)| items.get(index))
-                    .is_some_and(|item| item.label == label);
+                let still_hovered = this.context_menus.len() == 1
+                    && this.context_menus[0]
+                        .hovered_item
+                        .zip(match &this.context_menus[0].content {
+                            ContextMenuContent::Items(items) => Some(items),
+                            _ => None,
+                        })
+                        .and_then(|(index, items)| items.get(index))
+                        .is_some_and(|item| item.label == label);
                 if !still_hovered {
                     return;
                 }
                 let handle = cx.entity();
-                let mut items: Vec<DropdownItem> = found.unwrap_or_else(|error| {
-                    log::warn!("Cannot list applications: {error}");
-                    Vec::new()
-                })
-                .into_iter()
-                .filter(|choice| choice.fit == ApplicationFit::Recommended)
-                .map(|choice| {
-                    let (handle, paths, id) = (handle.clone(), paths.clone(), choice.id.clone());
-                    let is_default = choice.is_default;
-                    let item = DropdownItem::new(choice.name, move |_, app| {
-                        handle.update(app, |this, cx| {
-                            this.context_menus.clear();
-                            this.open_with_application(id.clone(), paths.clone(), false, cx);
-                        });
+                let mut items: Vec<DropdownItem> = found
+                    .unwrap_or_else(|error| {
+                        log::warn!("Cannot list applications: {error}");
+                        Vec::new()
                     })
-                    .icon(IconName::Image(choice.icon));
-                    DropdownItem { badge: is_default.then(|| default.clone()), ..item }
-                })
-                .collect();
+                    .into_iter()
+                    .filter(|choice| choice.fit == ApplicationFit::Recommended)
+                    .map(|choice| {
+                        let (handle, paths, id) =
+                            (handle.clone(), paths.clone(), choice.id.clone());
+                        let is_default = choice.is_default;
+                        let item = DropdownItem::new(choice.name, move |_, app| {
+                            handle.update(app, |this, cx| {
+                                this.context_menus.clear();
+                                this.open_with_application(id.clone(), paths.clone(), false, cx);
+                            });
+                        })
+                        .icon(IconName::Image(choice.icon));
+                        DropdownItem {
+                            badge: is_default.then(|| default.clone()),
+                            ..item
+                        }
+                    })
+                    .collect();
                 if !items.is_empty() {
                     items.push(DropdownItem::separator());
                 }
-                items.push(DropdownItem::new(other.clone(), move |_, app| {
-                    handle.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.show_open_with_prompt(paths.clone(), cx);
-                    });
-                }).icon(IconName::Image(None)));
+                items.push(
+                    DropdownItem::new(other.clone(), move |_, app| {
+                        handle.update(app, |this, cx| {
+                            this.context_menus.clear();
+                            this.show_open_with_prompt(paths.clone(), cx);
+                        });
+                    })
+                    .icon(IconName::Image(None)),
+                );
                 this.context_menus.push(ContextMenuInstance {
                     native_bounds: None,
                     position,
@@ -137,14 +171,22 @@ impl OxydeApp {
         .detach();
     }
 
-    pub(crate) fn open_with_application(&mut self, id: String, paths: Vec<String>, remember: bool, cx: &mut Context<Self>) {
+    pub(crate) fn open_with_application(
+        &mut self,
+        id: String,
+        paths: Vec<String>,
+        remember: bool,
+        cx: &mut Context<Self>,
+    ) {
         for path in &paths {
             self.pause_viewer_media_for_external_open(path, cx);
         }
         cx.spawn(async move |this, cx| {
-            let result = tokio::task::spawn_blocking(move || oxyde_lib::platform::platform().open_with(&id, &paths, remember))
-                .await
-                .unwrap_or_else(|error| Err(error.to_string()));
+            let result = tokio::task::spawn_blocking(move || {
+                oxyde_lib::platform::platform().open_with(&id, &paths, remember)
+            })
+            .await
+            .unwrap_or_else(|error| Err(error.to_string()));
             if let Err(error) = result {
                 let _ = this.update(cx, |this, cx| {
                     this.report_notice((Message::OpenWithFailed, error), None);
@@ -160,7 +202,9 @@ impl OxydeApp {
             return;
         }
         // The field needs the main window, not the menu's.
-        let Some(window) = self.main_window else { return };
+        let Some(window) = self.main_window else {
+            return;
+        };
         cx.spawn(async move |this, cx| {
             let _ = window.update(cx, |_, window, cx| {
                 let _ = this.update(cx, |this, cx| this.open_open_with_prompt(paths, window, cx));
@@ -169,32 +213,45 @@ impl OxydeApp {
         .detach();
     }
 
-    fn open_open_with_prompt(&mut self, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_open_with_prompt(
+        &mut self,
+        paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.open_with.is_some() {
             return;
         }
         let handle = cx.entity();
-        let (change, submit, cancel, menu) = (handle.clone(), handle.clone(), handle.clone(), handle);
+        let (change, submit, cancel, menu) =
+            (handle.clone(), handle.clone(), handle.clone(), handle);
         let placeholder = cx.i18n().text(Message::OpenWithSearch).to_string();
         let input = cx.new(|cx| {
             TextInput::new(
                 cx,
                 placeholder,
                 String::new(),
-                move |text, _, cx| change.update(cx, |this, cx| {
-                    if let Some(prompt) = &mut this.open_with {
-                        prompt.query = text.to_string();
-                        prompt.keep_selection_visible();
-                        prompt.scroll.set_offset(Point::default());
-                        cx.notify();
-                    }
-                }),
+                move |text, _, cx| {
+                    change.update(cx, |this, cx| {
+                        if let Some(prompt) = &mut this.open_with {
+                            prompt.query = text.to_string();
+                            prompt.keep_selection_visible();
+                            prompt.scroll.set_offset(Point::default());
+                            cx.notify();
+                        }
+                    })
+                },
                 move |_, cx| submit.update(cx, |this, cx| this.answer_open_with(true, cx)),
                 move |_, cx| cancel.update(cx, |this, cx| this.answer_open_with(false, cx)),
                 move |input, selected, point, window, cx| {
-                    menu.update(cx, |this, cx| this.open_text_context_menu(input, selected, point, window, cx))
+                    menu.update(cx, |this, cx| {
+                        this.open_text_context_menu(input, selected, point, window, cx)
+                    })
                 },
-                TextInputOptions { clearable: true, ..Default::default() },
+                TextInputOptions {
+                    clearable: true,
+                    ..Default::default()
+                },
                 window,
             )
         });
@@ -213,7 +270,13 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let found = load(paths.clone()).await;
             let _ = this.update(cx, |this, cx| {
-                let Some(prompt) = this.open_with.as_mut().filter(|prompt| prompt.paths == paths) else { return };
+                let Some(prompt) = this
+                    .open_with
+                    .as_mut()
+                    .filter(|prompt| prompt.paths == paths)
+                else {
+                    return;
+                };
                 prompt.choices = Some(found.unwrap_or_else(|error| {
                     log::warn!("Cannot list applications: {error}");
                     Vec::new()
@@ -228,11 +291,21 @@ impl OxydeApp {
     /// Opens with the selected application when `open`, then closes the prompt. With
     /// nothing to open yet, the applications still loading, the prompt stays.
     pub(crate) fn answer_open_with(&mut self, open: bool, cx: &mut Context<Self>) {
-        let Some(prompt) = self.open_with.take() else { return };
-        let chosen = prompt.selected.filter(|index| prompt.visible().contains(index)).and_then(|index| prompt.choices.as_ref()?.get(index));
+        let Some(prompt) = self.open_with.take() else {
+            return;
+        };
+        let chosen = prompt
+            .selected
+            .filter(|index| prompt.visible().contains(index))
+            .and_then(|index| prompt.choices.as_ref()?.get(index));
         match (open, chosen) {
             (true, Some(choice)) => {
-                self.open_with_application(choice.id.clone(), prompt.paths.clone(), prompt.remember, cx);
+                self.open_with_application(
+                    choice.id.clone(),
+                    prompt.paths.clone(),
+                    prompt.remember,
+                    cx,
+                );
             }
             (true, None) => self.open_with = Some(prompt),
             (false, _) => {}
@@ -249,17 +322,27 @@ impl OxydeApp {
 
     /// Moves the selection by `step` visible rows, kept in view.
     pub(crate) fn move_open_with_selection(&mut self, step: isize, cx: &mut Context<Self>) {
-        let Some(prompt) = &mut self.open_with else { return };
+        let Some(prompt) = &mut self.open_with else {
+            return;
+        };
         let visible = prompt.visible();
         if visible.is_empty() {
             return;
         }
-        let next = match prompt.selected.and_then(|index| visible.iter().position(|shown| *shown == index)) {
+        let next = match prompt
+            .selected
+            .and_then(|index| visible.iter().position(|shown| *shown == index))
+        {
             Some(position) => position.saturating_add_signed(step).min(visible.len() - 1),
             None => 0,
         };
         prompt.selected = Some(visible[next]);
-        prompt.scroll.scroll_to_item(crate::ui::components::open_with_dialog::row_child(prompt, visible[next]));
+        prompt
+            .scroll
+            .scroll_to_item(crate::ui::components::open_with_dialog::row_child(
+                prompt,
+                visible[next],
+            ));
         cx.notify();
     }
 

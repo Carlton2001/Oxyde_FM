@@ -71,5 +71,8 @@ fn anchored_tooltip_centers_under_target_bounds_without_mouse_coordinates() {
         point(px(175.0), px(46.0))
     );
     let at_edge = Bounds::new(point(px(0.0), px(10.0)), size(px(20.0), px(32.0)));
-    assert_eq!(anchored_origin(at_edge, content, viewport, px(4.0)).x, px(0.0));
+    assert_eq!(
+        anchored_origin(at_edge, content, viewport, px(4.0)).x,
+        px(0.0)
+    );
 }

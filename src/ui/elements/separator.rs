@@ -18,5 +18,10 @@ pub(crate) fn horizontal(color: Hsla) -> Div {
 /// A 1 rem high, 1/16 rem wide line of `color` between two groups of a bar, with 0.5 rem on
 /// each side so it never touches either group.
 pub(crate) fn vertical(color: Hsla) -> Div {
-    div().flex_none().w(rems(0.0625)).h(rems(1.0)).mx(rems(0.5)).bg(color)
+    div()
+        .flex_none()
+        .w(rems(0.0625))
+        .h(rems(1.0))
+        .mx(rems(0.5))
+        .bg(color)
 }

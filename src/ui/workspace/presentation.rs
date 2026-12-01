@@ -1,6 +1,6 @@
 //! Immutable data captured by virtualized row closures, shared across redraws.
 use super::TabState;
-use crate::ui::date_groups::{CalendarReference, GroupKey, DisplayRow};
+use crate::ui::date_groups::{CalendarReference, DisplayRow, GroupKey};
 use oxyde_lib::models::FileEntry;
 use std::{collections::HashSet, sync::Arc};
 
@@ -21,9 +21,16 @@ pub(crate) struct Presentation {
 }
 
 impl TabState {
-    pub(crate) fn presentation(&self, cards: Option<crate::ui::style::CardLayout>, columns: usize) -> Arc<Presentation> {
+    pub(crate) fn presentation(
+        &self,
+        cards: Option<crate::ui::style::CardLayout>,
+        columns: usize,
+    ) -> Arc<Presentation> {
         let columns = columns.max(1);
-        let calendar = self.grouping().is_calendar().then(CalendarReference::current);
+        let calendar = self
+            .grouping()
+            .is_calendar()
+            .then(CalendarReference::current);
         let row_height = crate::ui::style::row_height();
         let grid_height = cards.map_or(0.0, |layout| layout.row_height());
         let mut cache = self.presentation_cache.borrow_mut();
@@ -42,8 +49,17 @@ impl TabState {
         }
         let files = self.cached_filtered_files.clone();
         // The day the cache is keyed by, not one read again: both change together at midnight.
-        let today = calendar.as_ref().map_or_else(|| chrono::Local::now().date_naive(), |calendar| calendar.today);
-        let (rows, groups) = crate::ui::date_groups::display_data(&files, self.grouping(), &self.collapsed_groups, columns, today);
+        let today = calendar.as_ref().map_or_else(
+            || chrono::Local::now().date_naive(),
+            |calendar| calendar.today,
+        );
+        let (rows, groups) = crate::ui::date_groups::display_data(
+            &files,
+            self.grouping(),
+            &self.collapsed_groups,
+            columns,
+            today,
+        );
         let rows = Arc::new(rows);
         let groups = Arc::new(groups);
         let mut heights = Vec::with_capacity(rows.len() + 1);

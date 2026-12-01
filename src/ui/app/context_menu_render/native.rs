@@ -1,5 +1,8 @@
+use crate::ui::app::context_menus::{
+    context_menu_contains_point, context_menu_height, context_menu_visible_top,
+    native_menu_max_height,
+};
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, DragTarget, OxydeApp};
-use crate::ui::app::context_menus::{context_menu_contains_point, context_menu_height, context_menu_visible_top, native_menu_max_height};
 use crate::ui::components::dropdown::GenericDropdown;
 use crate::ui::scale::rem_pixels;
 use gpui::*;
@@ -62,25 +65,19 @@ impl OxydeApp {
                                         items: &[oxyde_lib::models::WinMenuItem],
                                         id: i32,
                                         in_new: bool,
-                                    ) -> bool
-                                    {
+                                    ) -> bool {
                                         items.iter().any(|item| {
-                                            let in_new = in_new
-                                                || item.verb.as_deref() == Some("new");
+                                            let in_new =
+                                                in_new || item.verb.as_deref() == Some("new");
                                             (item.id == id && in_new)
-                                                || is_creation(
-                                                    &item.children,
-                                                    id,
-                                                    in_new,
-                                                )
+                                                || is_creation(&item.children, id, in_new)
                                         })
                                     }
                                     let creates_item = is_bg_cap
                                         && !command.is_folder_sharing_command
                                         && this.context_menus.iter().any(|menu| {
                                             if let ContextMenuContent::NativeItems {
-                                                items,
-                                                ..
+                                                items, ..
                                             } = &menu.content
                                             {
                                                 is_creation(items, id, false)
@@ -130,16 +127,11 @@ impl OxydeApp {
                 let h = h.clone();
                 std::rc::Rc::new(move |position, _, cx| {
                     h.update(cx, |this, cx| {
-                        let inside_sibling = this.context_menus.iter().enumerate().any(
-                            |(index, menu)| {
+                        let inside_sibling =
+                            this.context_menus.iter().enumerate().any(|(index, menu)| {
                                 index != m_idx
-                                    && context_menu_contains_point(
-                                        menu,
-                                        position,
-                                        px(win_h),
-                                    )
-                            },
-                        );
+                                    && context_menu_contains_point(menu, position, px(win_h))
+                            });
                         if !inside_sibling {
                             this.context_menus.clear();
                             this.submenu_timer = None;
@@ -307,19 +299,14 @@ impl OxydeApp {
                                     async move {
                                         cx_val
                                             .background_executor()
-                                            .timer(std::time::Duration::from_millis(
-                                                250,
-                                            ))
+                                            .timer(std::time::Duration::from_millis(250))
                                             .await;
                                         let _ = wh.update(&mut cx_val, |_, _, cx| {
                                             let h_inner = h_close.clone();
                                             cx.defer(move |cx| {
                                                 h_inner.update(cx, |this, cx| {
-                                                    if this.context_menus.len()
-                                                        > m_idx + 1
-                                                    {
-                                                        this.context_menus
-                                                            .truncate(m_idx + 1);
+                                                    if this.context_menus.len() > m_idx + 1 {
+                                                        this.context_menus.truncate(m_idx + 1);
                                                         cx.notify();
                                                     }
                                                 });

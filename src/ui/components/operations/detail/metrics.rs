@@ -2,8 +2,8 @@ use super::{graph, status_color};
 use crate::ui::elements::progress_bar::progress_bar;
 use crate::ui::format::{format_number, format_size};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
-use crate::ui::theme::ThemeContext;
 use crate::ui::style::TabularFigures;
+use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 use oxyde_lib::systems::file_ops::{OpStatus, OperationDetail};
@@ -27,8 +27,14 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
     };
     let percentage = ratio.map(|ratio| (ratio * 100.0).clamp(0.0, 100.0).round() as u32);
     let mut items = FluentArgs::new();
-    items.set("done", format_number(operation.processed_files as u64, language));
-    items.set("total", format_number(operation.total_files as u64, language));
+    items.set(
+        "done",
+        format_number(operation.processed_files as u64, language),
+    );
+    items.set(
+        "total",
+        format_number(operation.total_files as u64, language),
+    );
     items.set("count", operation.total_files as i64);
     let items = i18n.text_with_args(Message::OpsItems, &items);
     // Volume and item count share one line, divided as the status bar divides.
@@ -42,7 +48,8 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
         items.to_string()
     };
     let paused = matches!(operation.status, OpStatus::Paused);
-    let finalizing = matches!(operation.status, OpStatus::Running) && ratio.is_some_and(|ratio| ratio >= 1.0);
+    let finalizing =
+        matches!(operation.status, OpStatus::Running) && ratio.is_some_and(|ratio| ratio >= 1.0);
     let displayed_speed = if final_state {
         operation.duration_ms.and_then(|duration| {
             (duration > 0 && operation.processed_bytes > 0)
@@ -80,7 +87,10 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
             args.set("duration", format_elapsed_duration(duration, language));
             i18n.text_with_args(Message::OpsDuration, &args)
         })
-    } else if !paused && operation.bytes_per_second > 0 && operation.total_bytes > operation.processed_bytes {
+    } else if !paused
+        && operation.bytes_per_second > 0
+        && operation.total_bytes > operation.processed_bytes
+    {
         let seconds =
             (operation.total_bytes - operation.processed_bytes) / operation.bytes_per_second;
         let mut args = FluentArgs::new();
@@ -144,13 +154,16 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
                         }),
                 ),
         )
-        .when(!final_state && !operation.speed_history.is_empty(), |metrics| {
-            metrics.child(graph::render(
-                operation.speed_history.clone(),
-                color,
-                theme.text_muted,
-            ))
-        })
+        .when(
+            !final_state && !operation.speed_history.is_empty(),
+            |metrics| {
+                metrics.child(graph::render(
+                    operation.speed_history.clone(),
+                    color,
+                    theme.text_muted,
+                ))
+            },
+        )
         .when_some(percentage, |metrics, percentage| {
             metrics.child(progress_bar(
                 format!("operation-card-bar-{}", operation.id),

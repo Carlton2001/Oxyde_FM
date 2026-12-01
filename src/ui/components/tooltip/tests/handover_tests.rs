@@ -4,7 +4,11 @@ use std::time::Duration;
 #[test]
 fn fresh_preview_waits_for_stable_hover_before_replacing_previous_bubble() {
     assert!(!can_publish(Duration::ZERO, true, false));
-    assert!(!can_publish(CHANGE_DELAY - Duration::from_millis(1), true, false));
+    assert!(!can_publish(
+        CHANGE_DELAY - Duration::from_millis(1),
+        true,
+        false
+    ));
     assert!(can_publish(CHANGE_DELAY, true, false));
 }
 

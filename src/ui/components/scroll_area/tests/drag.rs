@@ -1,5 +1,5 @@
-use crate::ui::scale::set_reference;
 use super::{ScrollAreaState, ScrollbarAxis};
+use crate::ui::scale::set_reference;
 use gpui::{point, px};
 
 #[test]

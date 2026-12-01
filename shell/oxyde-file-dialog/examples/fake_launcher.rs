@@ -8,7 +8,9 @@ use std::io::{Read, Write};
 fn main() {
     let mut request = String::new();
     let _ = std::io::stdin().read_to_string(&mut request);
-    let asked = std::env::var_os("OXYDE_FAKE_REQUESTS").map(std::path::PathBuf::from).expect("requests");
+    let asked = std::env::var_os("OXYDE_FAKE_REQUESTS")
+        .map(std::path::PathBuf::from)
+        .expect("requests");
     let before = std::fs::read_to_string(&asked).unwrap_or_default();
     let turn = before.matches("\n--\n").count();
     std::fs::write(&asked, format!("{before}{request}\n--\n")).expect("request kept");

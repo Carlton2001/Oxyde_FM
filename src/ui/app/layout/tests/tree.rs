@@ -8,7 +8,12 @@ fn pane(path: &str) -> (String, LayoutNode) {
 
 fn split(axis: LayoutAxis, children: Vec<LayoutNode>) -> LayoutNode {
     let weights = vec![1.0; children.len()];
-    LayoutNode::Split { id: "split".into(), axis, children, weights }
+    LayoutNode::Split {
+        id: "split".into(),
+        axis,
+        children,
+        weights,
+    }
 }
 
 #[::core::prelude::v1::test]
@@ -16,7 +21,10 @@ fn only_the_last_pane_of_every_split_reaches_the_window_corner() {
     let (a, node_a) = pane("a");
     let (b, node_b) = pane("b");
     let (c, node_c) = pane("c");
-    let layout = split(LayoutAxis::Horizontal, vec![node_a, split(LayoutAxis::Vertical, vec![node_b, node_c])]);
+    let layout = split(
+        LayoutAxis::Horizontal,
+        vec![node_a, split(LayoutAxis::Vertical, vec![node_b, node_c])],
+    );
     assert_eq!(ends_layout(&layout, &a), Some(false));
     assert_eq!(ends_layout(&layout, &b), Some(false));
     assert_eq!(ends_layout(&layout, &c), Some(true));

@@ -10,7 +10,12 @@ pub(super) struct ItemPress {
     was_selected: bool,
 }
 
-fn gesture(was_selected: bool, modifiers: Modifiers, distance: f64, threshold: f64) -> Option<bool> {
+fn gesture(
+    was_selected: bool,
+    modifiers: Modifiers,
+    distance: f64,
+    threshold: f64,
+) -> Option<bool> {
     if was_selected && !modifiers.control && !modifiers.shift {
         // Let GPUI apply its ordinary drag threshold without adding a delay.
         Some(true)
@@ -23,16 +28,19 @@ impl OxydeApp {
     /// Record the selection before mouse-down changes it, for additive rectangles.
     pub(crate) fn begin_item_press(&mut self, pane_id: &str, path: &str, event: &MouseDownEvent) {
         self.item_selection_drag = false;
-        self.item_press = (event.click_count == 1 || event.modifiers.control || event.modifiers.shift).then(|| ItemPress {
-            pane_id: pane_id.to_owned(),
-            position: event.position,
-            modifiers: event.modifiers,
-            initial_selection: self.rectangle_initial_selection(pane_id, event.modifiers),
-            was_selected: self
-                .state
-                .find_pane(pane_id)
-                .is_some_and(|pane| pane.active_tab().selected_paths.contains(path)),
-        });
+        self.item_press = (event.click_count == 1
+            || event.modifiers.control
+            || event.modifiers.shift)
+            .then(|| ItemPress {
+                pane_id: pane_id.to_owned(),
+                position: event.position,
+                modifiers: event.modifiers,
+                initial_selection: self.rectangle_initial_selection(pane_id, event.modifiers),
+                was_selected: self
+                    .state
+                    .find_pane(pane_id)
+                    .is_some_and(|pane| pane.active_tab().selected_paths.contains(path)),
+            });
     }
 
     /// Collapse a plain click only on release, so a press can still drag the whole group.
@@ -48,7 +56,9 @@ impl OxydeApp {
             _ => [event.modifiers(); 2],
         };
         if self.suppress_item_selection_click
-            || modifiers.iter().any(|modifiers| modifiers.control || modifiers.shift)
+            || modifiers
+                .iter()
+                .any(|modifiers| modifiers.control || modifiers.shift)
         {
             return;
         }

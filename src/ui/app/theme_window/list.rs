@@ -3,7 +3,9 @@
 use super::draft::builtin_label;
 use super::ThemeWindow;
 use crate::ui::i18n::{I18nContext, Message};
-use crate::ui::theme::{is_light_background, CustomTheme, OxydeTheme, ThemeChoice, ThemeContext, ThemeId, ThemeSeed};
+use crate::ui::theme::{
+    is_light_background, CustomTheme, OxydeTheme, ThemeChoice, ThemeContext, ThemeId, ThemeSeed,
+};
 use gpui::prelude::*;
 use gpui::*;
 
@@ -22,11 +24,19 @@ fn heading(label: SharedString, theme: OxydeTheme) -> Div {
 pub(super) fn swatches(colors: [u32; 6], theme: OxydeTheme) -> Div {
     // Corners on the end squares: a clipping parent let them paint past the scrolled list.
     let radius = rems(0.125);
-    div().flex().flex_none().rounded(rems(0.1875))
-        .border(rems(0.0625)).border_color(theme.border)
-        .children(colors.into_iter().enumerate().map(move |(index, color)| div().size(rems(0.625)).bg(rgb(color))
-            .when(index == 0, |square| square.rounded_l(radius))
-            .when(index == 5, |square| square.rounded_r(radius))))
+    div()
+        .flex()
+        .flex_none()
+        .rounded(rems(0.1875))
+        .border(rems(0.0625))
+        .border_color(theme.border)
+        .children(colors.into_iter().enumerate().map(move |(index, color)| {
+            div()
+                .size(rems(0.625))
+                .bg(rgb(color))
+                .when(index == 0, |square| square.rounded_l(radius))
+                .when(index == 5, |square| square.rounded_r(radius))
+        }))
 }
 
 fn row(
@@ -48,14 +58,28 @@ fn row(
         .rounded_md()
         .when(selected, |row| row.bg(theme.selected))
         .hover(|row| row.bg(theme.menu_hover))
-        .child(svg().path(if light { "icons/sun.svg" } else { "icons/moon.svg" })
-            .size(rems(0.875)).flex_none().text_color(theme.text))
+        .child(
+            svg()
+                .path(if light {
+                    "icons/sun.svg"
+                } else {
+                    "icons/moon.svg"
+                })
+                .size(rems(0.875))
+                .flex_none()
+                .text_color(theme.text),
+        )
         .child(div().flex_1().min_w_0().truncate().child(label))
         .child(swatches(colors, theme))
 }
 
 impl ThemeWindow {
-    pub(super) fn render_list(&self, custom: &[CustomTheme], choice: &ThemeChoice, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn render_list(
+        &self,
+        custom: &[CustomTheme],
+        choice: &ThemeChoice,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let theme = *cx.theme();
         let handle = cx.entity().downgrade();
         let choose = move |choice: ThemeChoice| {
@@ -65,19 +89,35 @@ impl ThemeWindow {
                 let _ = handle.update(cx, |this, cx| this.choose(choice, window, cx));
             }
         };
-        let builtin = ThemeId::ALL.into_iter().map(|id| {
-            let selected = *choice == ThemeChoice::Builtin(id);
-            row(SharedString::from(format!("theme-{}", id.as_str())), builtin_label(id, cx),
-                ThemeSeed::for_id(id).colors(), selected, theme)
+        let builtin = ThemeId::ALL
+            .into_iter()
+            .map(|id| {
+                let selected = *choice == ThemeChoice::Builtin(id);
+                row(
+                    SharedString::from(format!("theme-{}", id.as_str())),
+                    builtin_label(id, cx),
+                    ThemeSeed::for_id(id).colors(),
+                    selected,
+                    theme,
+                )
                 .on_mouse_down(MouseButton::Left, choose(ThemeChoice::Builtin(id)))
-        }).collect::<Vec<_>>();
-        let users = custom.iter().map(|saved| {
-            let current = ThemeChoice::Custom(saved.id.clone());
-            let colors = saved.colors(ThemeSeed::for_id(saved.base()).colors());
-            row(SharedString::from(format!("custom-{}", saved.id)), saved.name.clone().into(),
-                colors, *choice == current, theme)
+            })
+            .collect::<Vec<_>>();
+        let users = custom
+            .iter()
+            .map(|saved| {
+                let current = ThemeChoice::Custom(saved.id.clone());
+                let colors = saved.colors(ThemeSeed::for_id(saved.base()).colors());
+                row(
+                    SharedString::from(format!("custom-{}", saved.id)),
+                    saved.name.clone().into(),
+                    colors,
+                    *choice == current,
+                    theme,
+                )
                 .on_mouse_down(MouseButton::Left, choose(current))
-        }).collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
         div()
             .id("theme-list")
             .flex()
@@ -86,8 +126,15 @@ impl ThemeWindow {
             .child(heading(cx.i18n().text(Message::ThemeBuiltin), theme))
             .children(builtin)
             .child(heading(cx.i18n().text(Message::ThemeCustom), theme))
-            .when(users.is_empty(), |list| list.child(div().px(rems(0.75)).py(rems(0.25))
-                .text_color(theme.text_muted).child(cx.i18n().text(Message::ThemeCustomEmpty))))
+            .when(users.is_empty(), |list| {
+                list.child(
+                    div()
+                        .px(rems(0.75))
+                        .py(rems(0.25))
+                        .text_color(theme.text_muted)
+                        .child(cx.i18n().text(Message::ThemeCustomEmpty)),
+                )
+            })
             .children(users)
     }
 }

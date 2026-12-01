@@ -34,7 +34,11 @@ pub(crate) fn render_archive_password_dialog(
         &prompt.input,
         "archive-password-prompt-reveal",
         prompt.revealed,
-        move |_, cx| reveal.update(cx, |view, cx| view.toggle_archive_password_prompt_reveal(cx)),
+        move |_, cx| {
+            reveal.update(cx, |view, cx| {
+                view.toggle_archive_password_prompt_reveal(cx)
+            })
+        },
         window,
         cx,
     );
@@ -57,28 +61,67 @@ pub(crate) fn render_archive_password_dialog(
         .flex()
         .flex_col()
         .gap(rems(0.375))
-        .child(div().pb(rems(0.375)).child(cx.i18n().text_with_args(Message::ArchivePasswordPrompt, &args)))
-        .child(form_row(cx.i18n().text(Message::NetworkPassword), field, cx));
+        .child(
+            div().pb(rems(0.375)).child(
+                cx.i18n()
+                    .text_with_args(Message::ArchivePasswordPrompt, &args),
+            ),
+        )
+        .child(form_row(
+            cx.i18n().text(Message::NetworkPassword),
+            field,
+            cx,
+        ));
     if prompt.too_long {
-        body = body.child(crate::ui::components::modal::field_error(cx.i18n().text(Message::ArchivePasswordTooLong), theme));
+        body = body.child(crate::ui::components::modal::field_error(
+            cx.i18n().text(Message::ArchivePasswordTooLong),
+            theme,
+        ));
     } else if prompt.wrong {
-        body = body.child(crate::ui::components::modal::field_error(cx.i18n().text(Message::ArchivePasswordWrong), theme));
+        body = body.child(crate::ui::components::modal::field_error(
+            cx.i18n().text(Message::ArchivePasswordWrong),
+            theme,
+        ));
     }
     let (cancel, submit, close) = (handle.clone(), handle.clone(), handle.clone());
-    let modal = Modal::new("archive-password", cx.i18n().text(Message::ArchivePasswordTitle), body)
-        .title_icon("icons/key.svg")
-        .on_close(move |window, cx| close.update(cx, |view, cx| view.answer_archive_password(true, window, cx)))
-        .action(
-            dialog::button("archive-password-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
-                .focus(&prompt.controls[CANCEL])
-                .on_press(move |window, cx| cancel.update(cx, |view, cx| view.answer_archive_password(true, window, cx))),
+    let modal = Modal::new(
+        "archive-password",
+        cx.i18n().text(Message::ArchivePasswordTitle),
+        body,
+    )
+    .title_icon("icons/key.svg")
+    .on_close(move |window, cx| {
+        close.update(cx, |view, cx| {
+            view.answer_archive_password(true, window, cx)
+        })
+    })
+    .action(
+        dialog::button(
+            "archive-password-cancel",
+            cx.i18n().text(Message::Cancel),
+            ButtonVariant::Secondary,
         )
-        .action(
-            dialog::button("archive-password-unlock", cx.i18n().text(Message::ArchivePasswordUnlock), ButtonVariant::Primary)
-                .focus(&prompt.controls[UNLOCK])
-                .enabled(!prompt.value.is_empty() && !prompt.checking)
-                .on_press(move |window, cx| submit.update(cx, |view, cx| view.answer_archive_password(false, window, cx))),
-        );
+        .focus(&prompt.controls[CANCEL])
+        .on_press(move |window, cx| {
+            cancel.update(cx, |view, cx| {
+                view.answer_archive_password(true, window, cx)
+            })
+        }),
+    )
+    .action(
+        dialog::button(
+            "archive-password-unlock",
+            cx.i18n().text(Message::ArchivePasswordUnlock),
+            ButtonVariant::Primary,
+        )
+        .focus(&prompt.controls[UNLOCK])
+        .enabled(!prompt.value.is_empty() && !prompt.checking)
+        .on_press(move |window, cx| {
+            submit.update(cx, |view, cx| {
+                view.answer_archive_password(false, window, cx)
+            })
+        }),
+    );
     let keyboard = handle;
     div()
         .absolute()
@@ -86,7 +129,9 @@ pub(crate) fn render_archive_password_dialog(
         .track_focus(&prompt.focus)
         .on_key_down(move |event, window, cx| {
             keyboard.update(cx, |view, cx| {
-                let Some(prompt) = &view.archive_password else { return };
+                let Some(prompt) = &view.archive_password else {
+                    return;
+                };
                 match event.keystroke.key.as_str() {
                     "escape" => view.answer_archive_password(true, window, cx),
                     "tab" => {

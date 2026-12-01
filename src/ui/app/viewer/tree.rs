@@ -49,9 +49,16 @@ pub(super) struct Folder {
 impl Folder {
     /// A complete level follows the pane's order; a truncated one keeps reading
     /// order, since sorting part of a folder would misrepresent it.
-    pub(super) fn new(mut entries: Vec<FileEntry>, complete: bool, sort: (SortColumn, SortDirection)) -> Self {
+    pub(super) fn new(
+        mut entries: Vec<FileEntry>,
+        complete: bool,
+        sort: (SortColumn, SortDirection),
+    ) -> Self {
         let folders = entries.iter().filter(|entry| entry.is_dir).count();
-        let file_bytes = entries.iter().filter(|entry| !entry.is_dir).fold(0u64, |sum, entry| sum.saturating_add(entry.size));
+        let file_bytes = entries
+            .iter()
+            .filter(|entry| !entry.is_dir)
+            .fold(0u64, |sum, entry| sum.saturating_add(entry.size));
         let total = entries.len();
         if complete {
             crate::ui::workspace::sort_files(&mut entries, sort.0, sort.1);
@@ -118,11 +125,16 @@ pub(super) const COUNT_TIME: std::time::Duration = std::time::Duration::from_sec
 
 /// Totals of an archive subtree from its levels: each folder is counted once, as
 /// an entry of its parent level.
-pub(super) fn subtree_totals<'a>(root: &str, levels: impl Iterator<Item = (&'a String, &'a Folder)>) -> oxyde_lib::commands::io::ContentTotals {
+pub(super) fn subtree_totals<'a>(
+    root: &str,
+    levels: impl Iterator<Item = (&'a String, &'a Folder)>,
+) -> oxyde_lib::commands::io::ContentTotals {
     let mut totals = oxyde_lib::commands::io::ContentTotals::default();
     for (path, folder) in levels {
         let inside = path == root
-            || path.strip_prefix(root).is_some_and(|rest| rest.starts_with(std::path::is_separator));
+            || path
+                .strip_prefix(root)
+                .is_some_and(|rest| rest.starts_with(std::path::is_separator));
         if inside {
             totals.folders = totals.folders.saturating_add(folder.folders as u64);
             totals.files = totals.files.saturating_add(folder.files as u64);
@@ -145,7 +157,8 @@ impl ArchiveInfo {
     /// The archive file's size as a share of its extracted content, when both are known.
     pub(super) fn percent(&self) -> Option<u64> {
         let packed = self.packed?;
-        (self.extracted > 0).then(|| (packed.saturating_mul(100) + self.extracted / 2) / self.extracted)
+        (self.extracted > 0)
+            .then(|| (packed.saturating_mul(100) + self.extracted / 2) / self.extracted)
     }
 }
 
@@ -168,12 +181,28 @@ pub(super) enum Chevron {
 
 #[derive(Clone)]
 pub(super) enum Row {
-    Entry { file: Arc<FileEntry>, depth: usize, chevron: Chevron, subfolders: bool },
-    Loading { depth: usize },
-    Failed { depth: usize },
-    Empty { depth: usize },
+    Entry {
+        file: Arc<FileEntry>,
+        depth: usize,
+        chevron: Chevron,
+        subfolders: bool,
+    },
+    Loading {
+        depth: usize,
+    },
+    Failed {
+        depth: usize,
+    },
+    Empty {
+        depth: usize,
+    },
     /// Entries of `folder` beyond the shown ones; `exact` is false past `READ_PER_FOLDER`.
-    More { folder: String, count: usize, exact: bool, depth: usize },
+    More {
+        folder: String,
+        count: usize,
+        exact: bool,
+        depth: usize,
+    },
 }
 
 /// What a chevron press needs from the caller.
@@ -201,7 +230,8 @@ pub(super) struct Tree {
 
 impl Drop for Tree {
     fn drop(&mut self) {
-        self.cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -231,12 +261,21 @@ impl Tree {
         if self.expanded.remove(path) {
             return Toggle::Changed;
         }
-        if !self.contents.get(path).is_some_and(|contents| contents.entries) || self.rows.len() >= MAX_ROWS {
+        if !self
+            .contents
+            .get(path)
+            .is_some_and(|contents| contents.entries)
+            || self.rows.len() >= MAX_ROWS
+        {
             return Toggle::Refused;
         }
         self.expanded.insert(path.to_owned());
         // A level that failed is read again when its folder opens again.
-        if self.levels.get(path).is_some_and(|level| !matches!(level, Level::Failed(_))) {
+        if self
+            .levels
+            .get(path)
+            .is_some_and(|level| !matches!(level, Level::Failed(_)))
+        {
             return Toggle::Changed;
         }
         self.levels.insert(path.to_owned(), Level::Loading);
@@ -253,7 +292,11 @@ impl Tree {
         }
         if rows.len() >= MAX_ROWS {
             for row in &mut rows {
-                if let Row::Entry { chevron: chevron @ Chevron::Collapsed, .. } = row {
+                if let Row::Entry {
+                    chevron: chevron @ Chevron::Collapsed,
+                    ..
+                } = row
+                {
                     *chevron = Chevron::Disabled;
                 }
             }
@@ -264,25 +307,42 @@ impl Tree {
     fn push_level(&self, folder: &Folder, path: &str, depth: usize, rows: &mut Vec<Row>) {
         for file in folder.shown() {
             let open = self.expanded.contains(&file.path);
-            let contents = self.contents.get(&file.path).copied().filter(|_| file.is_dir).unwrap_or_default();
+            let contents = self
+                .contents
+                .get(&file.path)
+                .copied()
+                .filter(|_| file.is_dir)
+                .unwrap_or_default();
             let chevron = match (contents.entries, open) {
                 (false, _) => Chevron::None,
                 (true, false) => Chevron::Collapsed,
                 (true, true) => Chevron::Expanded,
             };
-            rows.push(Row::Entry { file: file.clone(), depth, chevron, subfolders: contents.subfolders });
+            rows.push(Row::Entry {
+                file: file.clone(),
+                depth,
+                chevron,
+                subfolders: contents.subfolders,
+            });
             if chevron != Chevron::Expanded {
                 continue;
             }
             match self.levels.get(&file.path) {
-                Some(Level::Ready(child)) if child.total == 0 => rows.push(Row::Empty { depth: depth + 1 }),
+                Some(Level::Ready(child)) if child.total == 0 => {
+                    rows.push(Row::Empty { depth: depth + 1 })
+                }
                 Some(Level::Ready(child)) => self.push_level(child, &file.path, depth + 1, rows),
                 Some(Level::Failed(_)) => rows.push(Row::Failed { depth: depth + 1 }),
                 Some(Level::Loading) | None => rows.push(Row::Loading { depth: depth + 1 }),
             }
         }
         if folder.hidden() > 0 {
-            rows.push(Row::More { folder: path.to_owned(), count: folder.hidden(), exact: folder.complete, depth });
+            rows.push(Row::More {
+                folder: path.to_owned(),
+                count: folder.hidden(),
+                exact: folder.complete,
+                depth,
+            });
         }
     }
 
@@ -294,7 +354,10 @@ impl Tree {
         self.list.reset_with_uniform_height(rows.len(), row_height);
         if !rows.is_empty() {
             let item_ix = top.item_ix.min(rows.len() - 1);
-            self.list.scroll_to(ListOffset { item_ix, offset_in_item: top.offset_in_item });
+            self.list.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item: top.offset_in_item,
+            });
         }
         self.rows = Arc::new(rows);
     }
@@ -302,12 +365,19 @@ impl Tree {
 
 /// Groups an archive index into its levels, with the folders that only appear
 /// in member paths. Paths are built like the pane's virtual paths.
-pub(super) fn archive_levels(archive: &Path, entries: Vec<FileEntry>) -> HashMap<String, Vec<FileEntry>> {
+pub(super) fn archive_levels(
+    archive: &Path,
+    entries: Vec<FileEntry>,
+) -> HashMap<String, Vec<FileEntry>> {
     let origin = Arc::new(archive.to_path_buf());
     let mut levels: HashMap<String, HashMap<String, FileEntry>> = HashMap::new();
-    levels.entry(archive.to_string_lossy().into_owned()).or_default();
+    levels
+        .entry(archive.to_string_lossy().into_owned())
+        .or_default();
     for entry in entries {
-        let Ok(relative) = Path::new(&entry.path).strip_prefix(archive) else { continue };
+        let Ok(relative) = Path::new(&entry.path).strip_prefix(archive) else {
+            continue;
+        };
         let parts: Vec<String> = relative
             .components()
             .map(|part| part.as_os_str().to_string_lossy().into_owned())
@@ -317,10 +387,16 @@ pub(super) fn archive_levels(archive: &Path, entries: Vec<FileEntry>) -> HashMap
             let path = parent.join(name);
             let key = path.to_string_lossy().into_owned();
             let last = index + 1 == parts.len();
-            let level = levels.entry(parent.to_string_lossy().into_owned()).or_default();
+            let level = levels
+                .entry(parent.to_string_lossy().into_owned())
+                .or_default();
             if last {
                 let directory = entry.is_dir || level.get(name).is_some_and(|known| known.is_dir);
-                let mut member = FileEntry { name: name.clone(), path: key.clone(), ..entry.clone() };
+                let mut member = FileEntry {
+                    name: name.clone(),
+                    path: key.clone(),
+                    ..entry.clone()
+                };
                 member.archive_path = Some(origin.clone());
                 member.is_dir = directory;
                 if directory {

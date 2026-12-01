@@ -7,12 +7,24 @@ fn derived(id: ThemeId) -> FileIconPalette {
 
 fn derived_with(id: ThemeId, vision: ColorVision) -> FileIconPalette {
     let seed = ThemeSeed::for_id(id);
-    derive([seed.background, seed.active_background], seed.accent, id.is_light(), vision)
+    derive(
+        [seed.background, seed.active_background],
+        seed.accent,
+        id.is_light(),
+        vision,
+    )
 }
 
 fn entries(palette: FileIconPalette) -> [(&'static str, Hsla); 7] {
-    [("folder", palette.folder), ("archive", palette.archive), ("image", palette.image),
-     ("audio", palette.audio), ("video", palette.video), ("pdf", palette.pdf), ("code", palette.code)]
+    [
+        ("folder", palette.folder),
+        ("archive", palette.archive),
+        ("image", palette.image),
+        ("audio", palette.audio),
+        ("video", palette.video),
+        ("pdf", palette.pdf),
+        ("code", palette.code),
+    ]
 }
 
 #[test]
@@ -26,7 +38,10 @@ fn oklch_round_trips_displayable_colors() {
 fn derived_icons_stay_legible_on_both_panes() {
     for id in ThemeId::ALL {
         let seed = ThemeSeed::for_id(id);
-        for (name, color) in ColorVision::ALL.into_iter().flat_map(|vision| entries(derived_with(id, vision))) {
+        for (name, color) in ColorVision::ALL
+            .into_iter()
+            .flat_map(|vision| entries(derived_with(id, vision)))
+        {
             for pane in [seed.background, seed.active_background] {
                 let ratio = contrast(color, rgb(pane).into());
                 assert!(ratio >= ICON_CONTRAST - 0.01, "{id:?} {name}: {ratio}");
@@ -43,4 +58,3 @@ fn categories_turn_away_from_the_accent() {
     let archive = to_oklch(u32::from_str_radix(&hex(palette.archive)[1..], 16).unwrap());
     assert!(hue_distance(folder.h, archive.h) >= ACCENT_SEPARATION - 1.0);
 }
-

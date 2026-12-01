@@ -20,55 +20,120 @@ fn gvfs_mount(path: &str, uri: &str) -> DriveInfo {
 fn up_climbs_folders_and_stops_at_a_root() {
     #[cfg(target_os = "windows")]
     {
-        assert_eq!(parent_location(r"C:\Users\me", &[]).as_deref(), Some(r"C:\Users"));
+        assert_eq!(
+            parent_location(r"C:\Users\me", &[]).as_deref(),
+            Some(r"C:\Users")
+        );
         assert_eq!(parent_location(r"C:\", &[]), None);
-        assert_eq!(parent_location(r"\\server\share\folder", &[]).as_deref(), Some(r"\\server\share\"));
+        assert_eq!(
+            parent_location(r"\\server\share\folder", &[]).as_deref(),
+            Some(r"\\server\share\")
+        );
     }
     #[cfg(not(target_os = "windows"))]
     {
         assert_eq!(parent_location("/home/me", &[]).as_deref(), Some("/home"));
         assert_eq!(parent_location("/", &[]), None);
-        assert_eq!(parent_location("smb://nas/data/folder", &[]).as_deref(), Some("smb://nas/data"));
-        assert_eq!(parent_location("smb://nas/data", &[]).as_deref(), Some("smb://nas"));
-        assert_eq!(parent_location("smb://nas/", &[]).as_deref(), Some("__network_vincinity__"));
+        assert_eq!(
+            parent_location("smb://nas/data/folder", &[]).as_deref(),
+            Some("smb://nas/data")
+        );
+        assert_eq!(
+            parent_location("smb://nas/data", &[]).as_deref(),
+            Some("smb://nas")
+        );
+        assert_eq!(
+            parent_location("smb://nas/", &[]).as_deref(),
+            Some("__network_vincinity__")
+        );
     }
 }
 
 #[test]
 fn up_leads_from_a_gvfs_mount_to_its_server_or_the_neighborhood() {
-    let root = if cfg!(target_os = "windows") { r"C:\gvfs" } else { "/run/user/1000/gvfs" };
-    let share = format!("{root}{}smb-share:server=nas,share=data", std::path::MAIN_SEPARATOR);
+    let root = if cfg!(target_os = "windows") {
+        r"C:\gvfs"
+    } else {
+        "/run/user/1000/gvfs"
+    };
+    let share = format!(
+        "{root}{}smb-share:server=nas,share=data",
+        std::path::MAIN_SEPARATOR
+    );
     let host = format!("{root}{}sftp:host=box", std::path::MAIN_SEPARATOR);
-    let drives = [gvfs_mount(&share, "smb://nas/data/"), gvfs_mount(&host, "sftp://box/")];
-    assert_eq!(parent_location(&share, &drives).as_deref(), Some("smb://nas/"));
-    assert_eq!(parent_location(&host, &drives).as_deref(), Some("__network_vincinity__"));
+    let drives = [
+        gvfs_mount(&share, "smb://nas/data/"),
+        gvfs_mount(&host, "sftp://box/"),
+    ];
+    assert_eq!(
+        parent_location(&share, &drives).as_deref(),
+        Some("smb://nas/")
+    );
+    assert_eq!(
+        parent_location(&host, &drives).as_deref(),
+        Some("__network_vincinity__")
+    );
     // Inside the mount, and for a kernel mount named by its device, folders climb as usual.
     let inner = format!("{share}{}folder", std::path::MAIN_SEPARATOR);
     assert_eq!(parent_location(&inner, &drives), Some(share.clone()));
-    let kernel = [DriveInfo { remote_path: Some("//nas/data".into()), ..gvfs_mount(&share, "") }];
+    let kernel = [DriveInfo {
+        remote_path: Some("//nas/data".into()),
+        ..gvfs_mount(&share, "")
+    }];
     assert_eq!(parent_location(&share, &kernel).as_deref(), Some(root));
 }
 
 #[cfg(target_os = "windows")]
 #[test]
 fn up_leads_from_a_share_to_its_server_then_to_the_neighborhood() {
-    assert_eq!(parent_location(r"\\PCS\so39i Agde", &[]).as_deref(), Some(r"\\PCS"));
-    assert_eq!(parent_location(r"\\PCS\so39i Agde\", &[]).as_deref(), Some(r"\\PCS"));
-    assert_eq!(parent_location(r"\\?\UNC\PCS\share", &[]).as_deref(), Some(r"\\PCS"));
-    assert_eq!(parent_location(r"\\PCS", &[]).as_deref(), Some("__network_vincinity__"));
-    assert_eq!(parent_location(r"\\PCS\", &[]).as_deref(), Some("__network_vincinity__"));
+    assert_eq!(
+        parent_location(r"\\PCS\so39i Agde", &[]).as_deref(),
+        Some(r"\\PCS")
+    );
+    assert_eq!(
+        parent_location(r"\\PCS\so39i Agde\", &[]).as_deref(),
+        Some(r"\\PCS")
+    );
+    assert_eq!(
+        parent_location(r"\\?\UNC\PCS\share", &[]).as_deref(),
+        Some(r"\\PCS")
+    );
+    assert_eq!(
+        parent_location(r"\\PCS", &[]).as_deref(),
+        Some("__network_vincinity__")
+    );
+    assert_eq!(
+        parent_location(r"\\PCS\", &[]).as_deref(),
+        Some("__network_vincinity__")
+    );
     // A WSL distribution has no listable server above it.
     assert_eq!(parent_location(r"\\wsl.localhost\Ubuntu", &[]), None);
 }
 
 #[test]
 fn up_from_a_gvfs_share_selects_it_in_its_server() {
-    let root = if cfg!(target_os = "windows") { r"C:\gvfs" } else { "/run/user/1000/gvfs" };
-    let share = format!("{root}{}smb-share:port=4445,server=nas,share=data", std::path::MAIN_SEPARATOR);
+    let root = if cfg!(target_os = "windows") {
+        r"C:\gvfs"
+    } else {
+        "/run/user/1000/gvfs"
+    };
+    let share = format!(
+        "{root}{}smb-share:port=4445,server=nas,share=data",
+        std::path::MAIN_SEPARATOR
+    );
     let drives = [gvfs_mount(&share, "smb://nas:4445/data/")];
     // The server lists the share by the URI its mount gives.
-    assert_eq!(super::share_left_for_server("smb://nas:4445/", &share, &drives).as_deref(), Some("smb://nas:4445/data"));
-    assert_eq!(super::share_left_for_server("smb://other/", &share, &drives), None);
+    assert_eq!(
+        super::share_left_for_server("smb://nas:4445/", &share, &drives).as_deref(),
+        Some("smb://nas:4445/data")
+    );
+    assert_eq!(
+        super::share_left_for_server("smb://other/", &share, &drives),
+        None
+    );
     let inner = format!("{share}{}folder", std::path::MAIN_SEPARATOR);
-    assert_eq!(super::share_left_for_server("smb://nas:4445/", &inner, &drives), None);
+    assert_eq!(
+        super::share_left_for_server("smb://nas:4445/", &inner, &drives),
+        None
+    );
 }

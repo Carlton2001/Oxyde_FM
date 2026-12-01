@@ -28,19 +28,29 @@ impl FileOperationManager {
             Ok(identity) => identity,
             // The name now holds another folder than the one selected.
             Err(error)
-                if error
-                    .get_ref()
-                    .is_some_and(|inner| inner.is::<crate::models::error::HistoryRenameFailure>()) =>
+                if error.get_ref().is_some_and(|inner| {
+                    inner.is::<crate::models::error::HistoryRenameFailure>()
+                }) =>
             {
-                return Err(crate::models::error::SourceSelectionFailure::changed(source).to_string());
+                return Err(
+                    crate::models::error::SourceSelectionFailure::changed(source).to_string(),
+                );
             }
             Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
                 return Err("error_access_denied".to_string());
             }
-            Err(error) => return Err(format!("Cannot move {:?} to {:?}: {error}", source, destination)),
+            Err(error) => {
+                return Err(format!(
+                    "Cannot move {:?} to {:?}: {error}",
+                    source, destination
+                ))
+            }
         };
         if identity.is_none() {
-            log::warn!("Moved folder identity unavailable for {}", destination.display());
+            log::warn!(
+                "Moved folder identity unavailable for {}",
+                destination.display()
+            );
         }
         let mut journal = op.lock().unwrap();
         journal.renamed_dirs.push(HistoryRenamedDirectory {

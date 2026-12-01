@@ -6,7 +6,9 @@ fn remote_uris_are_the_gvfs_network_schemes() {
     assert!(is_remote_uri("SFTP://host/"));
     assert!(is_remote_uri("network:///"));
     // WebDAV announced by DNS-SD, as GNOME's personal file sharing is.
-    assert!(is_remote_uri("dav+sd://files%20on%20host._webdav._tcp.local"));
+    assert!(is_remote_uri(
+        "dav+sd://files%20on%20host._webdav._tcp.local"
+    ));
     assert!(!is_remote_uri("file:///home"));
     assert!(!is_remote_uri("trash://"));
     assert!(!is_remote_uri("/run/user/1000/gvfs"));
@@ -15,9 +17,13 @@ fn remote_uris_are_the_gvfs_network_schemes() {
 
 #[test]
 fn only_network_mounts_of_the_fuse_folder_are_shares() {
-    assert!(network_mount_name("smb-share:server=nas,share=data".as_ref()));
+    assert!(network_mount_name(
+        "smb-share:server=nas,share=data".as_ref()
+    ));
     assert!(network_mount_name("sftp:host=example.org,user=me".as_ref()));
-    assert!(network_mount_name("dav+sd:host=files._webdav._tcp.local".as_ref()));
+    assert!(network_mount_name(
+        "dav+sd:host=files._webdav._tcp.local".as_ref()
+    ));
     assert!(!network_mount_name("smb-server:server=nas".as_ref()));
     assert!(!network_mount_name("mtp:host=Phone".as_ref()));
 }
@@ -30,8 +36,16 @@ fn mounts_lists_and_unmounts_a_live_share() {
     let uri = std::env::var("OXYDE_SMB_URI").expect("OXYDE_SMB_URI");
     let user = std::env::var("OXYDE_SMB_USER").expect("OXYDE_SMB_USER");
     let password = std::env::var("OXYDE_SMB_PASSWORD").expect("OXYDE_SMB_PASSWORD");
-    let (server, share) = uri.trim_end_matches('/').rsplit_once('/').expect("smb://server/share");
-    let share_mount = |mounts: &[RemoteMount]| mounts.iter().find(|mount| mount.uri.to_lowercase().starts_with(&uri.to_lowercase())).cloned();
+    let (server, share) = uri
+        .trim_end_matches('/')
+        .rsplit_once('/')
+        .expect("smb://server/share");
+    let share_mount = |mounts: &[RemoteMount]| {
+        mounts
+            .iter()
+            .find(|mount| mount.uri.to_lowercase().starts_with(&uri.to_lowercase()))
+            .cloned()
+    };
     if let Some(mount) = share_mount(&mounts()) {
         unmount(&mount.path).expect("unmount a previous run");
     }
@@ -39,14 +53,23 @@ fn mounts_lists_and_unmounts_a_live_share() {
     // A wrong password is asked again, with `retry`; cancelling then fails quietly.
     let mut prompts = Vec::new();
     let never = AtomicBool::new(false);
-    let refused = connect(&uri, &mut |prompt| {
-        prompts.push(prompt.clone());
-        if prompt.retry {
-            RemoteAnswer::Cancel
-        } else {
-            RemoteAnswer::Login { user: user.clone(), domain: prompt.domain.clone(), password: "wrong".into(), save: PasswordSave::Never }
-        }
-    }, &never);
+    let refused = connect(
+        &uri,
+        &mut |prompt| {
+            prompts.push(prompt.clone());
+            if prompt.retry {
+                RemoteAnswer::Cancel
+            } else {
+                RemoteAnswer::Login {
+                    user: user.clone(),
+                    domain: prompt.domain.clone(),
+                    password: "wrong".into(),
+                    save: PasswordSave::Never,
+                }
+            }
+        },
+        &never,
+    );
     // A password saved in the keyring mounts without asking: nothing to refuse then.
     if let Ok(RemoteLocation::Local(path)) = &refused {
         assert!(prompts.is_empty(), "{prompts:?}");
@@ -58,30 +81,46 @@ fn mounts_lists_and_unmounts_a_live_share() {
         assert!(prompts[0].needs_password && !prompts[0].retry && prompts[1].retry);
     }
 
-    let location = connect(&uri, &mut |prompt| RemoteAnswer::Login {
-        user: user.clone(), domain: prompt.domain.clone(), password: password.clone(), save: PasswordSave::Never,
-    }, &never)
+    let location = connect(
+        &uri,
+        &mut |prompt| RemoteAnswer::Login {
+            user: user.clone(),
+            domain: prompt.domain.clone(),
+            password: password.clone(),
+            save: PasswordSave::Never,
+        },
+        &never,
+    )
     .expect("mount");
-    let RemoteLocation::Local(path) = location else { panic!("{location:?}") };
+    let RemoteLocation::Local(path) = location else {
+        panic!("{location:?}")
+    };
     assert!(path.is_dir(), "{path:?}");
     assert!(network_mount_name(path.file_name().unwrap()));
     // Already mounted: no prompt.
-    assert_eq!(connect(&uri, &mut |_| panic!("asked again"), &never), Ok(RemoteLocation::Local(path.clone())));
+    assert_eq!(
+        connect(&uri, &mut |_| panic!("asked again"), &never),
+        Ok(RemoteLocation::Local(path.clone()))
+    );
     let mount = share_mount(&mounts()).expect("listed share");
     assert_eq!(mount.path, path);
     assert!(!mount.name.is_empty());
 
     let shares = children(&format!("{server}/")).expect("server shares");
-    let listed = shares.iter().find(|child| child.name.eq_ignore_ascii_case(share)).expect("share listed");
+    let listed = shares
+        .iter()
+        .find(|child| child.name.eq_ignore_ascii_case(share))
+        .expect("share listed");
     assert!(listed.directory);
-    assert!(listed.uri.eq_ignore_ascii_case(uri.trim_end_matches('/')), "{listed:?}");
+    assert!(
+        listed.uri.eq_ignore_ascii_case(uri.trim_end_matches('/')),
+        "{listed:?}"
+    );
 
     unmount(&path).expect("unmount");
     assert!(share_mount(&mounts()).is_none());
     unmount(&path).expect("unmounting twice succeeds");
 }
-
-
 
 /// Writes the GTK bookmark file Nautilus reads, under a temporary configuration folder:
 /// `cargo test linux_gio::tests::recent_servers -- --ignored`.
@@ -95,9 +134,17 @@ fn recent_servers_round_trip_through_the_gtk_bookmark_file() {
     servers::remember("smb://nas/data", None);
     servers::remember("sftp://host/", Some("Host"));
     let recent = servers::recent();
-    assert_eq!(recent.iter().map(|server| server.uri.as_str()).collect::<Vec<_>>(), ["smb://nas/data", "sftp://host/"]);
+    assert_eq!(
+        recent
+            .iter()
+            .map(|server| server.uri.as_str())
+            .collect::<Vec<_>>(),
+        ["smb://nas/data", "sftp://host/"]
+    );
     assert_eq!(recent[1].title.as_deref(), Some("Host"));
-    assert!(std::fs::read_to_string(config.join("gtk-4.0/servers")).unwrap().contains("<xbel"));
+    assert!(std::fs::read_to_string(config.join("gtk-4.0/servers"))
+        .unwrap()
+        .contains("<xbel"));
     servers::forget("smb://nas/data");
     servers::forget("smb://unknown/");
     assert_eq!(servers::recent().len(), 1);
@@ -105,7 +152,10 @@ fn recent_servers_round_trip_through_the_gtk_bookmark_file() {
     let file = config.join("gtk-4.0/servers");
     std::fs::write(&file, b"<xbel version=\"1.0\"><bookmark href=").unwrap();
     servers::remember("ftp://other/", None);
-    assert_eq!(std::fs::read(&file).unwrap(), b"<xbel version=\"1.0\"><bookmark href=");
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        b"<xbel version=\"1.0\"><bookmark href="
+    );
     std::fs::write(&file, b"").unwrap();
     servers::remember("ftp://other/", None);
     assert_eq!(servers::recent().len(), 1);
@@ -118,9 +168,17 @@ fn recent_servers_round_trip_through_the_gtk_bookmark_file() {
 fn a_cancelled_connection_gives_up() {
     let cancel = AtomicBool::new(true);
     let started = std::time::Instant::now();
-    let result = connect("smb://192.0.2.1/share", &mut |_| RemoteAnswer::Cancel, &cancel);
+    let result = connect(
+        "smb://192.0.2.1/share",
+        &mut |_| RemoteAnswer::Cancel,
+        &cancel,
+    );
     assert_eq!(result, Err(RemoteError::Cancelled));
-    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
 }
 
 /// A live SFTP server GVfs has never seen, by a LAN address: GVfs skips the host key check
@@ -134,27 +192,53 @@ fn an_unknown_sftp_host_key_is_asked_then_accepted() {
     let password = std::env::var("OXYDE_SFTP_PASSWORD").expect("OXYDE_SFTP_PASSWORD");
     let never = AtomicBool::new(false);
     let mut questions = Vec::new();
-    let refused = connect(&uri, &mut |prompt| {
-        questions.push(prompt.clone());
-        match prompt.choices.len() {
-            0 => RemoteAnswer::Login { user: prompt.user.clone(), domain: String::new(), password: password.clone(), save: PasswordSave::Never },
-            count => RemoteAnswer::Choice(count - 1),
-        }
-    }, &never);
+    let refused = connect(
+        &uri,
+        &mut |prompt| {
+            questions.push(prompt.clone());
+            match prompt.choices.len() {
+                0 => RemoteAnswer::Login {
+                    user: prompt.user.clone(),
+                    domain: String::new(),
+                    password: password.clone(),
+                    save: PasswordSave::Never,
+                },
+                count => RemoteAnswer::Choice(count - 1),
+            }
+        },
+        &never,
+    );
     assert_eq!(refused, Err(RemoteError::Cancelled), "{questions:?}");
-    let questions: Vec<_> = questions.into_iter().filter(|prompt| !prompt.choices.is_empty()).collect();
+    let questions: Vec<_> = questions
+        .into_iter()
+        .filter(|prompt| !prompt.choices.is_empty())
+        .collect();
     assert_eq!(questions.len(), 1, "{questions:?}");
-    assert!(questions[0].choices.len() >= 2 && !questions[0].message.is_empty(), "{questions:?}");
+    assert!(
+        questions[0].choices.len() >= 2 && !questions[0].message.is_empty(),
+        "{questions:?}"
+    );
 
-    let location = connect(&uri, &mut |prompt| {
-        if prompt.choices.is_empty() {
-            RemoteAnswer::Login { user: prompt.user.clone(), domain: String::new(), password: password.clone(), save: PasswordSave::Never }
-        } else {
-            RemoteAnswer::Choice(0)
-        }
-    }, &never)
+    let location = connect(
+        &uri,
+        &mut |prompt| {
+            if prompt.choices.is_empty() {
+                RemoteAnswer::Login {
+                    user: prompt.user.clone(),
+                    domain: String::new(),
+                    password: password.clone(),
+                    save: PasswordSave::Never,
+                }
+            } else {
+                RemoteAnswer::Choice(0)
+            }
+        },
+        &never,
+    )
     .expect("mount after accepting the key");
-    let RemoteLocation::Local(path) = location else { panic!("{location:?}") };
+    let RemoteLocation::Local(path) = location else {
+        panic!("{location:?}")
+    };
     assert!(path.join("upload").is_dir(), "{path:?}");
     unmount(&path).expect("unmount");
 }
@@ -183,7 +267,10 @@ fn listings_through_gvfs_fuse_give_up_on_an_unanswering_server() {
     use crate::platform::Platform;
     let Some(root) = fuse_root() else { return };
     let platform = crate::platform::linux_impl::LinuxPlatform;
-    assert_eq!(platform.listing_limit(&root.join("smb-share:server=host,share=s/dossier")), Some(UNATTENDED));
+    assert_eq!(
+        platform.listing_limit(&root.join("smb-share:server=host,share=s/dossier")),
+        Some(UNATTENDED)
+    );
     assert_eq!(platform.listing_limit(std::path::Path::new("/tmp")), None);
 }
 
@@ -201,6 +288,9 @@ fn a_watched_call_reports_its_expired_limit_and_ends_with_its_call() {
     .unwrap();
     assert!(slow.expired);
     let cancelled = AtomicBool::new(true);
-    let asked = cancellation::watched(gio, &cancelled, None, |_| std::thread::sleep(Duration::from_millis(300))).unwrap();
+    let asked = cancellation::watched(gio, &cancelled, None, |_| {
+        std::thread::sleep(Duration::from_millis(300))
+    })
+    .unwrap();
     assert!(!asked.expired);
 }

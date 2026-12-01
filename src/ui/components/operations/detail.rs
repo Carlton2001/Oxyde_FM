@@ -89,7 +89,10 @@ fn place(
     let theme = *cx.theme();
     let shown = item.as_deref().unwrap_or(&folder).to_path_buf();
     let mut args = FluentArgs::new();
-    args.set("path", crate::ui::format::display_paths(&shown.to_string_lossy()));
+    args.set(
+        "path",
+        crate::ui::format::display_paths(&shown.to_string_lossy()),
+    );
     div()
         .id(id)
         .flex()
@@ -108,16 +111,28 @@ fn place(
                 .flex_none()
                 .text_color(theme.text),
         )
-        .child(div().min_w_0().child(cx.i18n().text_with_args(message, &args)))
+        .child(
+            div()
+                .min_w_0()
+                .child(cx.i18n().text_with_args(message, &args)),
+        )
 }
 
 impl OperationsPanelView {
     /// The selected operation's kind, sources and state.
-    pub(super) fn render_heading(&self, operation: &OperationDetail, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_heading(
+        &self,
+        operation: &OperationDetail,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let theme = *cx.theme();
         let (kind, icon) = kind(&operation.op_type);
         let (fill, text) = status_badge(&operation.status, theme);
-        let summary = source_summary(operation.first_source.as_deref(), operation.source_count, cx);
+        let summary = source_summary(
+            operation.first_source.as_deref(),
+            operation.source_count,
+            cx,
+        );
         div()
             .flex_none()
             .px(rems(1.0))
@@ -125,23 +140,55 @@ impl OperationsPanelView {
             .flex()
             .items_center()
             .gap(rems(0.5))
-            .child(svg().path(icon).size(rems(1.0)).flex_none().text_color(theme.text))
-            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(cx.i18n().text(kind)))
+            .child(
+                svg()
+                    .path(icon)
+                    .size(rems(1.0))
+                    .flex_none()
+                    .text_color(theme.text),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(cx.i18n().text(kind)),
+            )
             .when_some(summary, |heading, summary| {
-                heading.child(div().min_w_0().truncate().text_color(theme.text_muted).child(summary))
+                heading.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme.text_muted)
+                        .child(summary),
+                )
             })
             .child(div().flex_1())
-            .child(super::items::outcome::badge(cx.i18n().text(status_label(&operation.status)), fill, text))
+            .child(super::items::outcome::badge(
+                cx.i18n().text(status_label(&operation.status)),
+                fill,
+                text,
+            ))
     }
 
     /// Progress, places and failure of the selected operation.
-    pub(super) fn render_overview(&self, operation: &OperationDetail, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_overview(
+        &self,
+        operation: &OperationDetail,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let theme = *cx.theme();
         let compress = matches!(operation.op_type, FileOpType::Compress)
-            || (operation.op_type == FileOpType::NewFolder && operation.status == OpStatus::Completed);
+            || (operation.op_type == FileOpType::NewFolder
+                && operation.status == OpStatus::Completed);
         let mut places = div().flex().flex_col().gap(rems(0.375));
         if let Some(parent) = &operation.source_parent {
-            places = places.child(place("operation-from", Message::OpsFrom, parent.clone(), None, cx));
+            places = places.child(place(
+                "operation-from",
+                Message::OpsFrom,
+                parent.clone(),
+                None,
+                cx,
+            ));
         }
         if let Some(destination) = &operation.destination {
             // A compression goes to an archive: its folder opens with the archive selected,
@@ -180,8 +227,15 @@ impl OperationsPanelView {
 
     /// Opens `folder` in the main window, in a new tab unless the active one shows
     /// it, selects `item` there and brings the window forward.
-    pub(super) fn show_in_main_window(&self, folder: PathBuf, item: Option<PathBuf>, cx: &mut Context<Self>) {
-        let Some(app) = self.app.upgrade() else { return };
+    pub(super) fn show_in_main_window(
+        &self,
+        folder: PathBuf,
+        item: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
         let window = app.update(cx, |app, cx| {
             app.show_in_main_window(
                 folder.to_string_lossy().into_owned(),

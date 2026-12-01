@@ -16,7 +16,10 @@ fn an_existing_line_gets_oxyde_first_and_back_as_it_was() {
 #[test]
 fn a_missing_line_is_added_with_the_default_after_oxyde_then_removed() {
     let enabled = with_portal(GNOME, "oxyde");
-    assert_eq!(enabled, format!("{GNOME}{ADDED}\norg.freedesktop.impl.portal.FileChooser=oxyde;gnome;gtk;\n"));
+    assert_eq!(
+        enabled,
+        format!("{GNOME}{ADDED}\norg.freedesktop.impl.portal.FileChooser=oxyde;gnome;gtk;\n")
+    );
     assert_eq!(portals(GNOME), ["gnome", "gtk"]);
     assert_eq!(portals(&enabled)[0], "oxyde");
     assert_eq!(without_portal(&enabled, "oxyde"), GNOME);
@@ -32,20 +35,35 @@ fn the_added_line_stays_in_preferred_before_another_section() {
 
 #[test]
 fn a_file_without_preferred_gets_the_section() {
-    assert_eq!(with_portal("", "oxyde"), format!("[preferred]\n{ADDED}\norg.freedesktop.impl.portal.FileChooser=oxyde;\n"));
-    assert_eq!(with_portal("# notes\n", "oxyde"), format!("# notes\n\n[preferred]\n{ADDED}\norg.freedesktop.impl.portal.FileChooser=oxyde;\n"));
+    assert_eq!(
+        with_portal("", "oxyde"),
+        format!("[preferred]\n{ADDED}\norg.freedesktop.impl.portal.FileChooser=oxyde;\n")
+    );
+    assert_eq!(
+        with_portal("# notes\n", "oxyde"),
+        format!(
+            "# notes\n\n[preferred]\n{ADDED}\norg.freedesktop.impl.portal.FileChooser=oxyde;\n"
+        )
+    );
 }
 
 #[test]
 fn a_line_another_program_took_over_keeps_its_value() {
-    let taken = format!("{GNOME}{ADDED}\norg.freedesktop.impl.portal.FileChooser=strata;gnome;gtk;\n");
-    assert_eq!(without_portal(&taken, "oxyde"), format!("{GNOME}org.freedesktop.impl.portal.FileChooser=strata;gnome;gtk;\n"));
+    let taken =
+        format!("{GNOME}{ADDED}\norg.freedesktop.impl.portal.FileChooser=strata;gnome;gtk;\n");
+    assert_eq!(
+        without_portal(&taken, "oxyde"),
+        format!("{GNOME}org.freedesktop.impl.portal.FileChooser=strata;gnome;gtk;\n")
+    );
 }
 
 #[test]
 fn an_existing_line_left_with_only_oxyde_goes() {
     let text = "[preferred]\ndefault=gnome;\norg.freedesktop.impl.portal.FileChooser=oxyde;\n";
-    assert_eq!(without_portal(text, "oxyde"), "[preferred]\ndefault=gnome;\n");
+    assert_eq!(
+        without_portal(text, "oxyde"),
+        "[preferred]\ndefault=gnome;\n"
+    );
 }
 
 #[test]
@@ -57,6 +75,9 @@ fn other_builds_and_other_sections_are_left_alone() {
 #[test]
 fn a_written_file_names_its_source() {
     let text = created("/usr/share/xdg-desktop-portal/gnome-portals.conf", GNOME);
-    assert_eq!(creation(&text), Some(("/usr/share/xdg-desktop-portal/gnome-portals.conf", GNOME)));
+    assert_eq!(
+        creation(&text),
+        Some(("/usr/share/xdg-desktop-portal/gnome-portals.conf", GNOME))
+    );
     assert_eq!(creation(GNOME), None);
 }

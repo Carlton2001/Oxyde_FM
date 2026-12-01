@@ -70,7 +70,13 @@ impl FileOperation {
     /// Time spent working since the start, pauses excluded.
     pub(super) fn active_duration(&self) -> Option<Duration> {
         let started = self.started_at?;
-        let ongoing = self.paused_since.map_or(Duration::ZERO, |since| since.elapsed());
-        Some(started.elapsed().saturating_sub(self.paused_total + ongoing))
+        let ongoing = self
+            .paused_since
+            .map_or(Duration::ZERO, |since| since.elapsed());
+        Some(
+            started
+                .elapsed()
+                .saturating_sub(self.paused_total + ongoing),
+        )
     }
 }

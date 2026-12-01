@@ -1,6 +1,6 @@
 use crate::ui::app::OxydeApp;
-use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::elements::progress_bar::progress_bar;
+use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::style::TabularFigures;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
@@ -33,7 +33,11 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
             let paused = matches!(op.status, OpStatus::Paused);
             let ratio = ratio.clamp(0.0, 1.0) as f32;
             // A pause changes lightness, not only hue: the bar, the icon and the label dim.
-            let color = if paused { theme.text_muted } else { theme.accent };
+            let color = if paused {
+                theme.text_muted
+            } else {
+                theme.accent
+            };
             let icon = if paused { "icons/pause.svg" } else { icon };
             let progress_label = if paused {
                 cx.i18n().text(Message::OpsPaused)

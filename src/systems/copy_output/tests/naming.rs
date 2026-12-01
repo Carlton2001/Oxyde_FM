@@ -16,7 +16,10 @@ fn units(name: &std::ffi::OsStr) -> usize {
 
 #[test]
 fn a_temporary_name_is_hidden_and_named_after_its_target() {
-    assert_eq!(temporary_name(OsStr::new("rapport.pdf"), "3f9a2c"), ".rapport.pdf.oxyde-3f9a2c");
+    assert_eq!(
+        temporary_name(OsStr::new("rapport.pdf"), "3f9a2c"),
+        ".rapport.pdf.oxyde-3f9a2c"
+    );
 }
 
 #[test]

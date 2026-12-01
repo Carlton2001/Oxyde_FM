@@ -67,7 +67,8 @@ pub fn copy_one(source: &Path, destination: &Path, mode: Mode) -> io::Result<Mea
     }
     let parents = HeldParents::new(destination).map_err(|e| at("hold destination parents", e))?;
     let destination = parents.resolved_path(destination)?;
-    let written = Output::new(&parents, &destination, false).map_err(|e| at("prepare output", e))?;
+    let written =
+        Output::new(&parents, &destination, false).map_err(|e| at("prepare output", e))?;
     let mut result = Measurement {
         bytes: metadata.len(),
         ..Measurement::default()

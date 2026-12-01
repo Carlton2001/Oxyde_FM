@@ -29,7 +29,9 @@ impl Render for OxydeApp {
             _window.focus(&self.focus_handle, cx);
         }
         if let Some(dialog) = self.network_dialog.as_ref().filter(|dialog| dialog.busy) {
-            if !dialog.focus.is_focused(_window) { _window.focus(&dialog.focus, cx); }
+            if !dialog.focus.is_focused(_window) {
+                _window.focus(&dialog.focus, cx);
+            }
         }
         let win_w = size.width.as_f32();
         let win_h = size.height.as_f32();
@@ -56,15 +58,26 @@ impl Render for OxydeApp {
         let settings_keyboard = handle.clone();
         let mut root = div()
             .on_key_down(move |event, window, cx| {
-                let handled = settings_keyboard.update(cx, |this, cx| this.handle_file_key(event, window, cx));
-                if handled { cx.stop_propagation(); return; }
+                let handled = settings_keyboard
+                    .update(cx, |this, cx| this.handle_file_key(event, window, cx));
+                if handled {
+                    cx.stop_propagation();
+                    return;
+                }
                 let peek = settings_keyboard.update(cx, |this, cx| {
-                    if this.focus_handle.is_focused(window) && this.peek_shortcut_matches(&event.keystroke) {
+                    if this.focus_handle.is_focused(window)
+                        && this.peek_shortcut_matches(&event.keystroke)
+                    {
                         this.peek_selected(cx);
                         true
-                    } else { false }
+                    } else {
+                        false
+                    }
                 });
-                if peek { cx.stop_propagation(); return; }
+                if peek {
+                    cx.stop_propagation();
+                    return;
+                }
                 if event.keystroke.key == "escape" {
                     settings_keyboard.update(cx, |this, cx| {
                         if this.pinned_rail_open.is_some() {
@@ -100,25 +113,43 @@ impl Render for OxydeApp {
             .flex_col()
             .text_size(rems(0.8125))
             .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
-            .child(canvas(|_, _, _| (), move |_, _, window, _| {
-                // Low-level capture listeners must be installed during paint.
-                let zoom_handle = zoom_handle.clone();
-                // Ctrl and the wheel size the grid's cards; Ctrl + and Ctrl - zoom the interface.
-                window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
-                    if phase == DispatchPhase::Capture && event.modifiers.control
-                        && zoom_handle.update(cx, |this, cx| this.grid_size_wheel(event, window, cx))
-                    {
-                        cx.stop_propagation();
-                    }
-                });
-            }).absolute().size_full())
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        // Low-level capture listeners must be installed during paint.
+                        let zoom_handle = zoom_handle.clone();
+                        // Ctrl and the wheel size the grid's cards; Ctrl + and Ctrl - zoom the interface.
+                        window.on_mouse_event(
+                            move |event: &ScrollWheelEvent, phase, window, cx| {
+                                if phase == DispatchPhase::Capture
+                                    && event.modifiers.control
+                                    && zoom_handle.update(cx, |this, cx| {
+                                        this.grid_size_wheel(event, window, cx)
+                                    })
+                                {
+                                    cx.stop_propagation();
+                                }
+                            },
+                        );
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
             .on_action(cx.listener(Self::on_action_tout_selectionner))
             .on_action(cx.listener(Self::on_action_annuler))
             .on_action(cx.listener(Self::on_action_refaire))
-            .on_action(cx.listener(|this, _: &Actualiser, window, cx| this.refresh_active_view(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &Actualiser, window, cx| {
+                    this.refresh_active_view(window, cx)
+                }),
+            )
             .on_action(cx.listener(Self::on_action_copier))
             .on_action(cx.listener(|this, _: &CopierNom, _, cx| this.execute_copy_text(true, cx)))
-            .on_action(cx.listener(|this, _: &CopierChemin, _, cx| this.execute_copy_text(false, cx)))
+            .on_action(
+                cx.listener(|this, _: &CopierChemin, _, cx| this.execute_copy_text(false, cx)),
+            )
             .on_action(cx.listener(Self::on_action_couper))
             .on_action(cx.listener(Self::on_action_coller))
             .on_action(cx.listener(Self::on_action_ouvrir))
@@ -130,7 +161,9 @@ impl Render for OxydeApp {
         root = root.on_modifiers_changed({
             let h = handle.clone();
             move |event: &ModifiersChangedEvent, window, cx| {
-                h.update(cx, |this, cx| this.sync_pointer_modifiers(event.modifiers, cx));
+                h.update(cx, |this, cx| {
+                    this.sync_pointer_modifiers(event.modifiers, cx)
+                });
                 if cx.has_active_drag() {
                     window.refresh();
                 }
@@ -140,66 +173,98 @@ impl Render for OxydeApp {
         root = root
             .on_drag_move::<ExternalPaths>({
                 let h = handle.clone();
-                move |event, _, cx| h.update(cx, |app, cx| {
-                    app.external_drop.effect = oxyde_lib::platform::FileDropEffect::None;
-                    app.external_drop.submitted = false;
-                    app.sync_pointer_modifiers(event.event.modifiers, cx);
-                })
+                move |event, _, cx| {
+                    h.update(cx, |app, cx| {
+                        app.external_drop.effect = oxyde_lib::platform::FileDropEffect::None;
+                        app.external_drop.submitted = false;
+                        app.sync_pointer_modifiers(event.event.modifiers, cx);
+                    })
+                }
             })
             .on_drag_move::<FileDragData>({
                 let h = handle.clone();
                 move |_, _, cx| h.update(cx, |this, cx| this.set_file_drag_new_tab(false, cx))
             })
-            .child(canvas(|bounds, _, _| bounds, {
-                let h = handle.clone();
-                move |_, _, window, _| {
-                    let cancel_handle = h.clone();
-                    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                        if phase == DispatchPhase::Capture {
-                            cancel_handle.update(cx, |this, _| {
-                                this.suppress_item_selection_click = false;
-                            });
-                        }
-                        if phase == DispatchPhase::Capture && event.button == MouseButton::Right
-                            && cancel_handle.update(cx, |this, cx| this.cancel_file_drag(window, cx)) {
-                            cx.stop_propagation();
-                        }
-                    });
-                    let release_handle = h.clone();
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                            release_handle.update(cx, |this, cx| {
-                                // Apply the release's modifiers before any drop handler executes.
-                                this.sync_pointer_modifiers(event.modifiers, cx);
-                                if this.item_selection_drag {
-                                    // Let GPUI observe the release and clear its pending press.
-                                    // Suppress only the resulting item click, not event propagation.
-                                    if let Some(DragTarget::SelectionRectangle { pane_id, .. }) = &this.drag_target {
-                                        this.handle_selection_drag(pane_id.clone(), event.position, cx);
+            .child(
+                canvas(|bounds, _, _| bounds, {
+                    let h = handle.clone();
+                    move |_, _, window, _| {
+                        let cancel_handle = h.clone();
+                        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                            if phase == DispatchPhase::Capture {
+                                cancel_handle.update(cx, |this, _| {
+                                    this.suppress_item_selection_click = false;
+                                });
+                            }
+                            if phase == DispatchPhase::Capture
+                                && event.button == MouseButton::Right
+                                && cancel_handle
+                                    .update(cx, |this, cx| this.cancel_file_drag(window, cx))
+                            {
+                                cx.stop_propagation();
+                            }
+                        });
+                        let release_handle = h.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Capture && event.button == MouseButton::Left
+                            {
+                                release_handle.update(cx, |this, cx| {
+                                    // Apply the release's modifiers before any drop handler executes.
+                                    this.sync_pointer_modifiers(event.modifiers, cx);
+                                    if this.item_selection_drag {
+                                        // Let GPUI observe the release and clear its pending press.
+                                        // Suppress only the resulting item click, not event propagation.
+                                        if let Some(DragTarget::SelectionRectangle {
+                                            pane_id,
+                                            ..
+                                        }) = &this.drag_target
+                                        {
+                                            this.handle_selection_drag(
+                                                pane_id.clone(),
+                                                event.position,
+                                                cx,
+                                            );
+                                        }
+                                        this.finish_pointer_drag(cx);
+                                        this.suppress_item_selection_click = true;
+                                    } else {
+                                        this.item_press = None;
                                     }
-                                    this.finish_pointer_drag(cx);
-                                    this.suppress_item_selection_click = true;
-                                } else {
-                                    this.item_press = None;
-                                }
-                            });
-                        }
-                    });
-                    let h = h.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                        if phase == DispatchPhase::Capture {
-                            h.update(cx, |this, cx| {
-                                this.handle_pointer_move(event, window, cx);
-                            });
-                        }
-                    });
-                }
-            }).absolute().size_full())
+                                });
+                            }
+                        });
+                        let h = h.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                            if phase == DispatchPhase::Capture {
+                                h.update(cx, |this, cx| {
+                                    this.handle_pointer_move(event, window, cx);
+                                });
+                            }
+                        });
+                    }
+                })
+                .absolute()
+                .size_full(),
+            )
             // A menu's thumb dragged over this window: nothing here reacts to the pointer.
-            .when(self.popup_scroll_dragging(), |root| root.child(deferred(canvas(
-                |_, window, _| window.insert_hitbox(Bounds::new(Point::default(), window.viewport_size()), HitboxBehavior::BlockMouse),
-                |_, _, _, _| {},
-            ).absolute().size_0()).with_priority(100)))
+            .when(self.popup_scroll_dragging(), |root| {
+                root.child(
+                    deferred(
+                        canvas(
+                            |_, window, _| {
+                                window.insert_hitbox(
+                                    Bounds::new(Point::default(), window.viewport_size()),
+                                    HitboxBehavior::BlockMouse,
+                                )
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_0(),
+                    )
+                    .with_priority(100),
+                )
+            })
             .on_mouse_up_out(MouseButton::Left, {
                 let h = handle.clone();
                 move |_, _, cx| h.update(cx, |this, cx| this.finish_pointer_drag(cx))
@@ -257,9 +322,12 @@ impl Render for OxydeApp {
                                 let h = handle.clone();
                                 move |e, _, cx| {
                                     h.update(cx, |this, cx| {
-                                        if e.click_count == 2 { this.fit_sidebar(); }
+                                        if e.click_count == 2 {
+                                            this.fit_sidebar();
+                                        }
                                         this.drag_target = Some(DragTarget::SidebarResize);
-                                        this.grab_offset = e.position.x.as_f32() - this.sidebar_display_width();
+                                        this.grab_offset =
+                                            e.position.x.as_f32() - this.sidebar_display_width();
                                         cx.notify();
                                     });
                                 }
@@ -279,10 +347,22 @@ impl Render for OxydeApp {
 
         // SETTINGS OVERLAY
 
-        if self.sidebar_collapsed && self.pinned_rail_open.is_some() { root = root.child(crate::ui::components::sidebar::render_pinned_menu(self, handle.clone(), _window, cx)); }
+        if self.sidebar_collapsed && self.pinned_rail_open.is_some() {
+            root = root.child(crate::ui::components::sidebar::render_pinned_menu(
+                self,
+                handle.clone(),
+                _window,
+                cx,
+            ));
+        }
         if self.settings_open {
             use crate::ui::components::settings::render_settings_panel;
-            root = root.child(deferred(render_settings_panel(self, handle.clone(), _window, cx)));
+            root = root.child(deferred(render_settings_panel(
+                self,
+                handle.clone(),
+                _window,
+                cx,
+            )));
         }
 
         self.ensure_dialog_window(dialog_windows::DialogKind::Trash, _window, cx);

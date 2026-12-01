@@ -1,4 +1,4 @@
-use super::{DocumentTemplate, create, list, usable};
+use super::{create, list, usable, DocumentTemplate};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,11 @@ fn labels(entries: &[DocumentTemplate]) -> Vec<String> {
 }
 
 fn names(names: &[&str]) -> impl Iterator<Item = String> {
-    names.iter().map(|name| name.to_string()).collect::<Vec<_>>().into_iter()
+    names
+        .iter()
+        .map(|name| name.to_string())
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 #[test]
@@ -40,9 +44,14 @@ fn files_keep_their_names_in_natural_order_and_folders_become_submenus() {
     fs::create_dir_all(dir.path().join("Bureau/Vide")).unwrap();
     fs::write(dir.path().join("Bureau/Facture.ods"), "x").unwrap();
     let entries = list(dir.path(), false);
-    assert_eq!(labels(&entries), ["Bureau/", "Lettre.odt", "note 9.txt", "Note 10.txt"]);
+    assert_eq!(
+        labels(&entries),
+        ["Bureau/", "Lettre.odt", "note 9.txt", "Note 10.txt"]
+    );
     // An empty subfolder is left out.
-    let DocumentTemplate::Folder { entries, .. } = &entries[0] else { panic!("folder expected") };
+    let DocumentTemplate::Folder { entries, .. } = &entries[0] else {
+        panic!("folder expected")
+    };
     assert_eq!(labels(entries), ["Facture.ods"]);
 }
 
@@ -56,7 +65,10 @@ fn hidden_files_follow_the_hidden_setting_and_hidden_folders_never_show() {
     fs::create_dir(dir.path().join(".git")).unwrap();
     fs::write(dir.path().join(".git/HEAD"), "x").unwrap();
     assert_eq!(labels(&list(dir.path(), false)), ["shown.txt"]);
-    assert_eq!(labels(&list(dir.path(), true)), [".gitignore", ".hidden", "draft~", "listed.txt", "shown.txt"]);
+    assert_eq!(
+        labels(&list(dir.path(), true)),
+        [".gitignore", ".hidden", "draft~", "listed.txt", "shown.txt"]
+    );
 }
 
 #[test]
@@ -93,7 +105,11 @@ fn links_are_followed_and_special_files_left_out() {
     let dir = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("source.txt"), "x").unwrap();
-    std::os::unix::fs::symlink(outside.path().join("source.txt"), dir.path().join("link.txt")).unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("source.txt"),
+        dir.path().join("link.txt"),
+    )
+    .unwrap();
     std::os::unix::fs::symlink(dir.path().join("missing"), dir.path().join("broken.txt")).unwrap();
     rustix::fs::mknodat(
         rustix::fs::CWD,
@@ -115,12 +131,24 @@ fn a_copy_takes_the_first_free_name_and_the_default_permissions() {
     let folder = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("Script.sh"), "taken").unwrap();
 
-    let created = create(folder.path(), &template, &mut names(&["Script.sh", "Script (1).sh"])).unwrap();
+    let created = create(
+        folder.path(),
+        &template,
+        &mut names(&["Script.sh", "Script (1).sh"]),
+    )
+    .unwrap();
     assert_eq!(created, folder.path().join("Script (1).sh"));
     assert_eq!(fs::read_to_string(&created).unwrap(), "#!/bin/sh\n");
-    assert_eq!(fs::read_to_string(folder.path().join("Script.sh")).unwrap(), "taken");
+    assert_eq!(
+        fs::read_to_string(folder.path().join("Script.sh")).unwrap(),
+        "taken"
+    );
     let mode = fs::metadata(&created).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode & 0o111, 0, "the template's execute bits are not copied");
+    assert_eq!(
+        mode & 0o111,
+        0,
+        "the template's execute bits are not copied"
+    );
     assert_eq!(mode & 0o600, 0o600);
 
     let error = create(folder.path(), &template, &mut names(&["Script.sh"])).unwrap_err();

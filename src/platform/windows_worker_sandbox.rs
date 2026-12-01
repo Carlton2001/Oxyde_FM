@@ -290,7 +290,9 @@ fn file_id(file: &File) -> io::Result<(u64, [u8; 16])> {
     Ok((info.VolumeSerialNumber, info.FileId.Identifier))
 }
 fn require_identity(file: &File, expected: (u64, [u8; 16])) -> io::Result<()> {
-    if file_id(file)? != expected { return Err(io::Error::other("Archive runtime identity changed")); }
+    if file_id(file)? != expected {
+        return Err(io::Error::other("Archive runtime identity changed"));
+    }
     Ok(())
 }
 fn retain_for_delete(path: &Path, directory: bool) -> io::Result<File> {
@@ -567,7 +569,10 @@ impl Worker {
             // line ends at its first NUL: a NUL left over would pass a shorter path.
             let argument = crate::utils::path_text::decoded(Path::new(argument));
             if argument.as_os_str().encode_wide().any(|unit| unit == 0) {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "Worker argument holds a NUL"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Worker argument holds a NUL",
+                ));
             }
             line.push(32);
             line.extend(quote(argument.as_os_str()));
@@ -749,14 +754,14 @@ fn quote(argument: &OsStr) -> Vec<u16> {
 }
 
 #[cfg(test)]
+#[path = "windows_worker_sandbox/tests/cache_proof_tests.rs"]
+mod cache_proof_tests;
+#[cfg(test)]
 #[path = "windows_worker_sandbox/tests/capability_probe.rs"]
 mod capability_probe;
 #[cfg(test)]
 #[path = "windows_worker_sandbox/tests/security_tests.rs"]
 mod security_tests;
-#[cfg(test)]
-#[path = "windows_worker_sandbox/tests/cache_proof_tests.rs"]
-mod cache_proof_tests;
 
 #[cfg(test)]
 thread_local! {
@@ -779,12 +784,21 @@ mod object_identity_tests;
 fn sweep_stale_runtimes(temporary: &std::path::Path) {
     static SWEPT: std::sync::Once = std::sync::Once::new();
     SWEPT.call_once(|| {
-        let Ok(entries) = std::fs::read_dir(temporary) else { return };
+        let Ok(entries) = std::fs::read_dir(temporary) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
-            let stale = entry.file_name().to_string_lossy().starts_with("oxyde-archive-lpac-")
-                && entry.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
-                && entry.metadata().is_ok_and(|metadata| metadata.file_attributes() & 0x400 == 0);
+            let stale = entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("oxyde-archive-lpac-")
+                && entry
+                    .file_type()
+                    .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
+                && entry
+                    .metadata()
+                    .is_ok_and(|metadata| metadata.file_attributes() & 0x400 == 0);
             if !stale {
                 continue;
             }

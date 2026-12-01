@@ -3,7 +3,7 @@ mod families;
 pub use families::FileFamily;
 mod grouping;
 pub(crate) use grouping::display_data;
-pub use grouping::{GroupMode, GroupKey, group_for_file, display_rows};
+pub use grouping::{display_rows, group_for_file, GroupKey, GroupMode};
 
 use crate::ui::i18n::Message;
 use chrono::{Datelike, Duration, Local, NaiveDate};
@@ -261,20 +261,46 @@ mod tests {
             modified,
             ..FileEntry::default()
         });
-        let rows = display_rows(&files, crate::ui::date_groups::GroupMode::Date, &HashSet::new(), 2);
-        assert!(matches!(rows[0], DisplayRow::Header(GroupKey::Date(DateGroup::Today), 3)));
+        let rows = display_rows(
+            &files,
+            crate::ui::date_groups::GroupMode::Date,
+            &HashSet::new(),
+            2,
+        );
+        assert!(matches!(
+            rows[0],
+            DisplayRow::Header(GroupKey::Date(DateGroup::Today), 3)
+        ));
         assert!(matches!(&rows[1], DisplayRow::Files(indices) if indices == &[1, 2]));
         assert!(matches!(&rows[2], DisplayRow::Files(indices) if indices == &[4]));
-        assert!(matches!(rows[3], DisplayRow::Header(GroupKey::Date(DateGroup::Older), 2)));
+        assert!(matches!(
+            rows[3],
+            DisplayRow::Header(GroupKey::Date(DateGroup::Older), 2)
+        ));
         assert_eq!(visible_indices(&rows), vec![1, 2, 4, 0, 3]);
         let collapsed = HashSet::from([GroupKey::Date(DateGroup::Today)]);
-        let rows = display_rows(&files, crate::ui::date_groups::GroupMode::Date, &collapsed, 2);
-        assert!(matches!(rows[0], DisplayRow::Header(GroupKey::Date(DateGroup::Today), 3)));
+        let rows = display_rows(
+            &files,
+            crate::ui::date_groups::GroupMode::Date,
+            &collapsed,
+            2,
+        );
+        assert!(matches!(
+            rows[0],
+            DisplayRow::Header(GroupKey::Date(DateGroup::Today), 3)
+        ));
         assert_eq!(visible_indices(&rows), vec![0, 3]);
         assert_eq!(
-            visible_indices(&display_rows(&files, crate::ui::date_groups::GroupMode::None, &collapsed, 2)),
+            visible_indices(&display_rows(
+                &files,
+                crate::ui::date_groups::GroupMode::None,
+                &collapsed,
+                2
+            )),
             vec![0, 1, 2, 3, 4]
         );
-        assert!(display_rows(&[], crate::ui::date_groups::GroupMode::Date, &collapsed, 1).is_empty());
+        assert!(
+            display_rows(&[], crate::ui::date_groups::GroupMode::Date, &collapsed, 1).is_empty()
+        );
     }
 }

@@ -31,8 +31,14 @@ impl<'a> LabelWidths<'a> {
         let text_system = window.text_system();
         Self {
             text_system,
-            regular: text_system.resolve_font(&Font { weight: crate::ui::style::DEFAULT_FONT_WEIGHT, ..font.clone() }),
-            semibold: text_system.resolve_font(&Font { weight: FontWeight::SEMIBOLD, ..font }),
+            regular: text_system.resolve_font(&Font {
+                weight: crate::ui::style::DEFAULT_FONT_WEIGHT,
+                ..font.clone()
+            }),
+            semibold: text_system.resolve_font(&Font {
+                weight: FontWeight::SEMIBOLD,
+                ..font
+            }),
             font_size: crate::ui::scale::rem_pixels(rems(0.8125)),
             cache: HashMap::new(),
         }
@@ -40,9 +46,19 @@ impl<'a> LabelWidths<'a> {
 
     /// The label's width in display pixels, rounded up with a pixel to spare.
     pub(crate) fn width(&mut self, text: &str, bold: bool) -> f32 {
-        let (text_system, font, size) = (self.text_system, if bold { self.semibold } else { self.regular }, self.font_size);
-        let width: f32 = text.chars()
-            .map(|c| *self.cache.entry((bold, c)).or_insert_with(|| text_system.layout_width(font, size, c).as_f32()))
+        let (text_system, font, size) = (
+            self.text_system,
+            if bold { self.semibold } else { self.regular },
+            self.font_size,
+        );
+        let width: f32 = text
+            .chars()
+            .map(|c| {
+                *self
+                    .cache
+                    .entry((bold, c))
+                    .or_insert_with(|| text_system.layout_width(font, size, c).as_f32())
+            })
             .sum();
         width.ceil() + 1.0
     }
@@ -50,5 +66,13 @@ impl<'a> LabelWidths<'a> {
 
 /// The list's two side margins around rows, with a vertical scrollbar or without.
 pub(crate) fn list_margins(scrollbar: bool) -> f32 {
-    crate::ui::scale::rem_pixels(LIST_MARGIN + if scrollbar { SCROLLBAR_MARGIN } else { LIST_MARGIN }).as_f32()
+    crate::ui::scale::rem_pixels(
+        LIST_MARGIN
+            + if scrollbar {
+                SCROLLBAR_MARGIN
+            } else {
+                LIST_MARGIN
+            },
+    )
+    .as_f32()
 }

@@ -22,7 +22,9 @@ impl Session {
     /// option comes first, so a disk the system mounts under `/mnt` with `x-gvfs-show`
     /// stays listed.
     fn displays(&self, point: &str, fstab: Option<&(String, String)>) -> bool {
-        let configured = fstab.filter(|(dir, _)| same_point(dir, point)).and_then(|(_, options)| gvfs_choice(options));
+        let configured = fstab
+            .filter(|(dir, _)| same_point(dir, point))
+            .and_then(|(_, options)| gvfs_choice(options));
         configured.unwrap_or_else(|| self.shows(point))
     }
 
@@ -31,7 +33,8 @@ impl Session {
             return true;
         }
         let user_media = (!self.user.is_empty()).then(|| format!("/run/media/{}/", self.user));
-        let home = (!self.home.is_empty() && self.home != "/").then(|| format!("{}/", self.home.trim_end_matches('/')));
+        let home = (!self.home.is_empty() && self.home != "/")
+            .then(|| format!("{}/", self.home.trim_end_matches('/')));
         let shown = [user_media.as_deref(), Some("/media/"), home.as_deref()]
             .into_iter()
             .flatten()
@@ -44,7 +47,10 @@ impl Session {
 /// `x-gvfs-show` shows the filesystem wherever it is mounted and takes precedence over
 /// `x-gvfs-hide`, as in GVfs; `None` leaves the choice to the mount point.
 fn gvfs_choice(options: &str) -> Option<bool> {
-    let keys: Vec<&str> = options.split(',').map(|option| option.split('=').next().unwrap_or("").trim()).collect();
+    let keys: Vec<&str> = options
+        .split(',')
+        .map(|option| option.split('=').next().unwrap_or("").trim())
+        .collect();
     if keys.contains(&"x-gvfs-show") {
         Some(true)
     } else if keys.contains(&"x-gvfs-hide") {
@@ -55,7 +61,13 @@ fn gvfs_choice(options: &str) -> Option<bool> {
 }
 
 fn same_point(a: &str, b: &str) -> bool {
-    let trim = |point: &str| if point == "/" { "/".to_string() } else { point.trim_end_matches('/').to_string() };
+    let trim = |point: &str| {
+        if point == "/" {
+            "/".to_string()
+        } else {
+            point.trim_end_matches('/').to_string()
+        }
+    };
     trim(a) == trim(b)
 }
 
@@ -67,7 +79,11 @@ pub(super) fn mounted(blocks: &[Block], session: &Session) -> Vec<DriveInfo> {
         .iter()
         .filter(|block| !block.hint_ignore)
         .filter_map(|block| {
-            let point = block.mount_points.as_ref()?.iter().find(|point| session.displays(point, block.fstab.as_ref()))?;
+            let point = block
+                .mount_points
+                .as_ref()?
+                .iter()
+                .find(|point| session.displays(point, block.fstab.as_ref()))?;
             Some(DriveInfo {
                 path: point.clone(),
                 label: label(block, point),
@@ -83,7 +99,8 @@ pub(super) fn mounted(blocks: &[Block], session: &Session) -> Vec<DriveInfo> {
         })
         .collect();
     drives.sort_by(|a, b| {
-        kind_rank(&a.drive_type).cmp(&kind_rank(&b.drive_type))
+        kind_rank(&a.drive_type)
+            .cmp(&kind_rank(&b.drive_type))
             .then_with(|| by_name(&a.label, &b.label))
     });
     let root = drives
@@ -112,18 +129,27 @@ pub(super) fn unmounted(blocks: &[Block], session: &Session) -> Vec<UnmountedVol
             // Empty: the interface names it by its size, as Nautilus.
             label: block.label.clone(),
             size: block.size,
-            removable: block.drive.as_ref().is_some_and(|drive| drive.removable || drive.usb),
+            removable: block
+                .drive
+                .as_ref()
+                .is_some_and(|drive| drive.removable || drive.usb),
             file_system: file_system(&block.id_type, &block.id_version),
         })
         .collect::<Vec<_>>();
     // Internal volumes first, then removable ones, each group by name, as mounted drives.
-    volumes.sort_by(|a, b| a.removable.cmp(&b.removable).then_with(|| by_name(&a.label, &b.label)));
+    volumes.sort_by(|a, b| {
+        a.removable
+            .cmp(&b.removable)
+            .then_with(|| by_name(&a.label, &b.label))
+    });
     volumes
 }
 
 /// Named volumes first; unnamed ones keep their device order.
 fn by_name(a: &str, b: &str) -> std::cmp::Ordering {
-    a.is_empty().cmp(&b.is_empty()).then_with(|| crate::utils::compare_natural(a, b))
+    a.is_empty()
+        .cmp(&b.is_empty())
+        .then_with(|| crate::utils::compare_natural(a, b))
 }
 
 fn kind_rank(drive_type: &str) -> u8 {
@@ -137,7 +163,11 @@ fn kind_rank(drive_type: &str) -> u8 {
 /// Empty without a filesystem label: the interface names the volume by its size, as
 /// Nautilus, rather than by the UUID UDisks2 mounted it under.
 fn label(block: &Block, point: &str) -> String {
-    if point == "/" { "Root".to_string() } else { block.label.clone() }
+    if point == "/" {
+        "Root".to_string()
+    } else {
+        block.label.clone()
+    }
 }
 
 /// Names as file managers show them; FUSE mounts do not tell their real format.

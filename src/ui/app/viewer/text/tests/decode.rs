@@ -8,8 +8,14 @@ fn utf8_is_kept_and_its_byte_order_mark_dropped() {
 
 #[test]
 fn utf16_with_a_byte_order_mark_is_decoded() {
-    let little: Vec<u8> = [0xFF, 0xFE].into_iter().chain("a€\r\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
-    let big: Vec<u8> = [0xFE, 0xFF].into_iter().chain("a€\r\n".encode_utf16().flat_map(u16::to_be_bytes)).collect();
+    let little: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain("a€\r\n".encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let big: Vec<u8> = [0xFE, 0xFF]
+        .into_iter()
+        .chain("a€\r\n".encode_utf16().flat_map(u16::to_be_bytes))
+        .collect();
     assert_eq!(decode(little), "a€\r\n");
     assert_eq!(decode(big), "a€\r\n");
 }

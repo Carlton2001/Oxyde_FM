@@ -46,7 +46,9 @@ impl Render for TextInput {
             })
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .map(|input| field::input_surface(input, self.options.appearance, is_focused, invalid, &theme))
+            .map(|input| {
+                field::input_surface(input, self.options.appearance, is_focused, invalid, &theme)
+            })
             // A trailing button cell replaces the right text margin and meets the frame edge.
             .when(trailing_button, |input| input.pr_0())
             .w_full()
@@ -104,7 +106,11 @@ impl Render for TextInput {
                                 (this.on_enter)(window, cx);
                             }),
                         )
-                        .child(field::field_button_icon("icons/arrow-right.svg", false, &theme)),
+                        .child(field::field_button_icon(
+                            "icons/arrow-right.svg",
+                            false,
+                            &theme,
+                        )),
                 )
             })
     }

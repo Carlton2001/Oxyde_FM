@@ -70,7 +70,10 @@ impl Effects {
         let proof = match proof {
             Ok(proof) => proof,
             Err(error) => {
-                log::warn!("Cannot capture deletion receipt for {}: {error}", path.display());
+                log::warn!(
+                    "Cannot capture deletion receipt for {}: {error}",
+                    path.display()
+                );
                 self.untracked += 1;
                 return Ok(());
             }

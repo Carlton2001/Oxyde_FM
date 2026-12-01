@@ -12,7 +12,10 @@ fn move_operation(source: &Path, target: &Path) -> Arc<Mutex<FileOperation>> {
 }
 
 fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap()
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
 }
 
 fn inode(path: &Path) -> u64 {
@@ -43,17 +46,27 @@ fn a_folder_is_moved_whole_on_its_volume_and_undo_and_redo_rename_it_back_and_fo
     let history = Arc::new(HistoryManager::new());
     let op = move_operation(&source, &target);
     let runtime = runtime();
-    runtime.block_on(FileOperationManager::execute_operation(history.clone(), op.clone()));
+    runtime.block_on(FileOperationManager::execute_operation(
+        history.clone(),
+        op.clone(),
+    ));
     assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
     assert!(source.symlink_metadata().is_err());
     // The same folder, not a recreated one, and its locked subfolder came along.
     assert_eq!(inode(&moved), folder);
-    assert_eq!(std::fs::read(moved.join("locked/photo.jpg")).unwrap(), b"photo");
+    assert_eq!(
+        std::fs::read(moved.join("locked/photo.jpg")).unwrap(),
+        b"photo"
+    );
 
-    runtime.block_on(crate::commands::ops::undo_last_action(&history)).unwrap();
+    runtime
+        .block_on(crate::commands::ops::undo_last_action(&history))
+        .unwrap();
     assert!(moved.symlink_metadata().is_err());
     assert_eq!(inode(&source), folder);
-    runtime.block_on(crate::commands::ops::redo_last_action(&history)).unwrap();
+    runtime
+        .block_on(crate::commands::ops::redo_last_action(&history))
+        .unwrap();
     assert!(source.symlink_metadata().is_err());
     assert_eq!(inode(&moved), folder);
     unlock(&moved);
@@ -67,12 +80,20 @@ fn undo_keeps_the_folder_moved_when_its_old_name_is_taken() {
     std::fs::create_dir(&target).unwrap();
     let history = Arc::new(HistoryManager::new());
     let runtime = runtime();
-    runtime.block_on(FileOperationManager::execute_operation(history.clone(), move_operation(&source, &target)));
+    runtime.block_on(FileOperationManager::execute_operation(
+        history.clone(),
+        move_operation(&source, &target),
+    ));
     std::fs::create_dir(&source).unwrap();
     std::fs::write(source.join("new.txt"), b"new").unwrap();
-    assert!(runtime.block_on(crate::commands::ops::undo_last_action(&history)).is_err());
+    assert!(runtime
+        .block_on(crate::commands::ops::undo_last_action(&history))
+        .is_err());
     assert_eq!(std::fs::read(source.join("new.txt")).unwrap(), b"new");
-    assert_eq!(std::fs::read(target.join("album/locked/photo.jpg")).unwrap(), b"photo");
+    assert_eq!(
+        std::fs::read(target.join("album/locked/photo.jpg")).unwrap(),
+        b"photo"
+    );
     assert_eq!(history.get_state().undo_stack.len(), 1);
     unlock(&target.join("album"));
 }
@@ -87,9 +108,19 @@ fn a_folder_merged_into_an_existing_one_still_moves_item_by_item() {
     std::fs::create_dir_all(target.join("album")).unwrap();
     std::fs::write(target.join("album/old.jpg"), b"old").unwrap();
     let existing = inode(&target.join("album"));
-    let resolutions = HashMap::from([(source.to_string_lossy().into_owned(), ConflictAction::Replace)]);
+    let resolutions = HashMap::from([(
+        source.to_string_lossy().into_owned(),
+        ConflictAction::Replace,
+    )]);
     let op = move_operation(&source, &target);
-    FileOperationManager::perform_copy(&op, vec![source.clone()], Some(target.clone()), true, Some(resolutions)).unwrap();
+    FileOperationManager::perform_copy(
+        &op,
+        vec![source.clone()],
+        Some(target.clone()),
+        true,
+        Some(resolutions),
+    )
+    .unwrap();
     assert_eq!(inode(&target.join("album")), existing);
     assert_eq!(std::fs::read(target.join("album/old.jpg")).unwrap(), b"old");
     assert_eq!(std::fs::read(target.join("album/new.jpg")).unwrap(), b"new");

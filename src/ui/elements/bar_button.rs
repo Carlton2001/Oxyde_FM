@@ -16,7 +16,14 @@ const LABELLED_PADDING: Rems = rems(0.5);
 /// A full-height icon cell, as wide as `width` (the bar height makes it square).
 /// The caller adds its fill, listeners and icon.
 pub(crate) fn cell(id: impl Into<ElementId>, width: Rems) -> Stateful<Div> {
-    div().id(id).w(width).h_full().flex().items_center().justify_center().flex_none()
+    div()
+        .id(id)
+        .w(width)
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_none()
 }
 
 /// A full-height cell sized to its icon and what follows it.
@@ -35,11 +42,18 @@ const GROUP: &str = "bar-button";
 /// The fill of a cell: hovered when it acts, selected while its toggle or choice
 /// is on, as the Viewer button of the title bar. Call it before adding the cell's
 /// content: a rounded fill is its first child, drawn beneath the rest.
-pub(crate) fn fill(button: Stateful<Div>, enabled: bool, active: bool, theme: OxydeTheme) -> Stateful<Div> {
+pub(crate) fn fill(
+    button: Stateful<Div>,
+    enabled: bool,
+    active: bool,
+    theme: OxydeTheme,
+) -> Stateful<Div> {
     if SQUARE_FILL {
         return button
             .when(active, |button| button.bg(theme.selected))
-            .when(enabled && !active, |button| button.hover(move |style| style.bg(theme.control_hover)));
+            .when(enabled && !active, |button| {
+                button.hover(move |style| style.bg(theme.control_hover))
+            });
     }
     let shape = div()
         .absolute()
@@ -49,7 +63,9 @@ pub(crate) fn fill(button: Stateful<Div>, enabled: bool, active: bool, theme: Ox
         .right(FILL_INSET)
         .rounded_md()
         .when(active, |shape| shape.bg(theme.selected))
-        .when(enabled && !active, |shape| shape.group_hover(GROUP, move |style| style.bg(theme.control_hover)));
+        .when(enabled && !active, |shape| {
+            shape.group_hover(GROUP, move |style| style.bg(theme.control_hover))
+        });
     button.relative().group(GROUP).child(shape)
 }
 
@@ -60,6 +76,11 @@ pub(crate) fn icon(path: &'static str, color: Hsla) -> Svg {
 
 /// The color of a cell's icon.
 pub(crate) fn icon_color(enabled: bool, active: bool, theme: OxydeTheme) -> Hsla {
-    if !enabled { theme.icon_disabled } else if active { theme.accent } else { theme.text }
+    if !enabled {
+        theme.icon_disabled
+    } else if active {
+        theme.accent
+    } else {
+        theme.text
+    }
 }
-

@@ -4,8 +4,14 @@ use super::*;
 // `\\?\UNC\srv\share\…`: both must give the same key.
 #[test]
 fn network_roots_and_shell_paths_share_one_key() {
-    assert_eq!(key(Path::new(r"\\?\UNC\srv\share\folder")), key(Path::new(r"\\srv\share\folder")));
-    assert_eq!(key(Path::new(r"\\?\C:\folder")), key(Path::new(r"C:\folder")));
+    assert_eq!(
+        key(Path::new(r"\\?\UNC\srv\share\folder")),
+        key(Path::new(r"\\srv\share\folder"))
+    );
+    assert_eq!(
+        key(Path::new(r"\\?\C:\folder")),
+        key(Path::new(r"C:\folder"))
+    );
     assert_eq!(key(Path::new("C:/folder/file")), r"C:\folder\file");
 }
 
@@ -21,12 +27,17 @@ fn descendants_past_the_budget_are_left_unrecorded_instead_of_stopped() {
         std::fs::write(&child, b"x").unwrap();
         let wide: Vec<_> = child.as_os_str().encode_wide().chain([0]).collect();
         let item: IShellItem = unsafe {
-            windows::Win32::UI::Shell::SHCreateItemFromParsingName(windows::core::PCWSTR(wide.as_ptr()), None)
+            windows::Win32::UI::Shell::SHCreateItemFromParsingName(
+                windows::core::PCWSTR(wide.as_ptr()),
+                None,
+            )
         }
         .unwrap();
         let mut effects = Effects::default();
         for index in 0..MAX_ITEMS {
-            effects.pending.insert(format!("{index}"), (PathBuf::new(), None));
+            effects
+                .pending
+                .insert(format!("{index}"), (PathBuf::new(), None));
         }
         effects.pre(temp.path(), Ref::from(&item)).unwrap();
         assert_eq!(effects.untracked(), 1);

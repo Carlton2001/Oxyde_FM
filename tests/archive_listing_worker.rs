@@ -1,7 +1,7 @@
 #![cfg(target_os = "windows")]
+use models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure};
 use oxyde_lib::models;
 use oxyde_lib::platform::worker_test_support::archive_listing as windows_archive_worker;
-use models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};

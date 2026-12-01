@@ -17,7 +17,8 @@ fn drive(path: &str, drive_type: &str) -> DriveInfo {
 }
 
 fn polls(path: &str, drives: &[DriveInfo]) -> bool {
-    drive_of(path, drives).is_some_and(|drive| oxyde_lib::platform::platform().volumes().polls(drive))
+    drive_of(path, drives)
+        .is_some_and(|drive| oxyde_lib::platform::platform().volumes().polls(drive))
 }
 
 #[::core::prelude::v1::test]
@@ -28,9 +29,19 @@ fn only_network_shares_are_polled_on_linux() {
         drive("/run/media/user/Key", "removable"),
         drive("/home/user/mnt/share", "remote"),
     ];
-    assert_eq!(drive_of("/run/media/user/Key/photos", &drives).unwrap().path, "/run/media/user/Key");
+    assert_eq!(
+        drive_of("/run/media/user/Key/photos", &drives)
+            .unwrap()
+            .path,
+        "/run/media/user/Key"
+    );
     assert_eq!(drive_of("/home/user/Documents", &drives).unwrap().path, "/");
-    for path in ["/", "/home/user/Documents", "/run/media/user/Data/Tests", "/run/media/user/Key/photos"] {
+    for path in [
+        "/",
+        "/home/user/Documents",
+        "/run/media/user/Data/Tests",
+        "/run/media/user/Key/photos",
+    ] {
         assert!(!polls(path, &drives), "{path}");
     }
     assert!(polls("/home/user/mnt/share", &drives));

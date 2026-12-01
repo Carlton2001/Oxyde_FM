@@ -129,8 +129,12 @@ fn targeted_zip_preflight_does_not_construct_unselected_decoders() {
     let archive = temp.path().join("metadata-only.zip");
     let mut zip = zip::ZipWriter::new(File::create(&archive).unwrap());
     for name in ["selected.txt", "other.txt"] {
-        zip.start_file(name, zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored)).unwrap();
+        zip.start_file(
+            name,
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .unwrap();
         zip.write_all(b"safe").unwrap();
     }
     zip.finish().unwrap();
@@ -152,10 +156,22 @@ fn targeted_zip_preflight_does_not_construct_unselected_decoders() {
     assert_eq!(patched, 2);
     fs::write(&archive, bytes).unwrap();
     let output = tempfile::tempdir().unwrap();
-    let selected = extract_zip_file_for_open(&archive, "selected.txt", output.path(), ArchiveLimits::OPEN_FILE).unwrap();
+    let selected = extract_zip_file_for_open(
+        &archive,
+        "selected.txt",
+        output.path(),
+        ArchiveLimits::OPEN_FILE,
+    )
+    .unwrap();
     assert_eq!(fs::read(selected).unwrap(), b"safe");
     let refused = tempfile::tempdir().unwrap();
-    assert!(extract_zip_file_for_open(&archive, "other.txt", refused.path(), ArchiveLimits::OPEN_FILE).is_err());
+    assert!(extract_zip_file_for_open(
+        &archive,
+        "other.txt",
+        refused.path(),
+        ArchiveLimits::OPEN_FILE
+    )
+    .is_err());
 }
 
 #[test]
@@ -164,13 +180,24 @@ fn targeted_zip_cancellation_precedes_destination_creation() {
     let temp = tempfile::tempdir().unwrap();
     let archive = temp.path().join("cancel.zip");
     let mut zip = zip::ZipWriter::new(File::create(&archive).unwrap());
-    zip.start_file("safe.txt", zip::write::SimpleFileOptions::default()).unwrap();
+    zip.start_file("safe.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
     zip.write_all(b"safe").unwrap();
     zip.finish().unwrap();
     let output = tempfile::tempdir().unwrap();
-    let error = extract_zip_file_with_checkpoint(&archive, "safe.txt", output.path(), ArchiveLimits::OPEN_FILE, &|| {
-        Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled before ZIP output"))
-    }).unwrap_err();
+    let error = extract_zip_file_with_checkpoint(
+        &archive,
+        "safe.txt",
+        output.path(),
+        ArchiveLimits::OPEN_FILE,
+        &|| {
+            Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "cancelled before ZIP output",
+            ))
+        },
+    )
+    .unwrap_err();
     assert!(error.to_string().contains("cancelled before ZIP output"));
     assert_eq!(fs::read_dir(output.path()).unwrap().count(), 0);
 }
@@ -187,13 +214,16 @@ fn targeted_zip_retains_source_and_provenance_after_parent_retargeting() {
     fs::create_dir(&outside).unwrap();
     for (folder, content) in [(&chosen, &b"safe"[..]), (&outside, &b"evil"[..])] {
         let mut zip = zip::ZipWriter::new(File::create(folder.join("source.zip")).unwrap());
-        zip.start_file("safe.txt", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.start_file("safe.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
         zip.write_all(content).unwrap();
         zip.finish().unwrap();
     }
     let archive = chosen.join("source.zip");
     let provenance = b"[ZoneTransfer]\r\nZoneId=3\r\n";
-    platform().write_file_provenance(&archive, provenance).unwrap();
+    platform()
+        .write_file_provenance(&archive, provenance)
+        .unwrap();
     let link = temp.path().join("link");
     let template = temp.path().join("template");
     junction(&link, &chosen);
@@ -201,17 +231,27 @@ fn targeted_zip_retains_source_and_provenance_after_parent_retargeting() {
     let retarget = Retarget::new(&link, &template);
     let changed = std::cell::Cell::new(false);
     let output = tempfile::tempdir().unwrap();
-    let result = extract_zip_file_with_checkpoint(&link.join("source.zip"), "safe.txt", output.path(), ArchiveLimits::OPEN_FILE, &|| {
-        if !changed.replace(true) {
-            assert!(File::options().write(true).open(&archive).is_err());
-            assert!(fs::rename(&archive, chosen.join("moved.zip")).is_err());
-            retarget.apply();
-        }
-        Ok(())
-    }).unwrap();
+    let result = extract_zip_file_with_checkpoint(
+        &link.join("source.zip"),
+        "safe.txt",
+        output.path(),
+        ArchiveLimits::OPEN_FILE,
+        &|| {
+            if !changed.replace(true) {
+                assert!(File::options().write(true).open(&archive).is_err());
+                assert!(fs::rename(&archive, chosen.join("moved.zip")).is_err());
+                retarget.apply();
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
     assert!(changed.get());
     assert_eq!(fs::read(&result).unwrap(), b"safe");
-    assert_eq!(platform().read_file_provenance(&result).unwrap().as_deref(), Some(&provenance[..]));
+    assert_eq!(
+        platform().read_file_provenance(&result).unwrap().as_deref(),
+        Some(&provenance[..])
+    );
     drop(retarget);
     fs::remove_dir(link).unwrap();
     fs::remove_dir(template).unwrap();
@@ -295,7 +335,12 @@ fn zip_listing_and_workspace_reject_windows_paths_and_streams() {
         "NUL.txt",
     ] {
         // Windows naming rules only apply on Windows.
-        if !cfg!(windows) && matches!(name, "a/C:victim.txt" | "C:sentinel.txt" | "file.txt:extra" | "dir./file" | "NUL.txt") {
+        if !cfg!(windows)
+            && matches!(
+                name,
+                "a/C:victim.txt" | "C:sentinel.txt" | "file.txt:extra" | "dir./file" | "NUL.txt"
+            )
+        {
             continue;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -311,8 +356,7 @@ fn zip_listing_and_workspace_reject_windows_paths_and_streams() {
         writer.write_all(b"untrusted entry").unwrap();
         writer.finish().unwrap();
         assert!(
-            list_archive_contents(archive.to_string_lossy().into_owned(), String::new())
-                .is_err(),
+            list_archive_contents(archive.to_string_lossy().into_owned(), String::new()).is_err(),
             "listed {name}"
         );
         assert!(
@@ -479,7 +523,9 @@ fn preview_index_lists_nested_members_and_stops_when_cancelled() {
     let archive = dir.path().join("tree.zip");
     let mut writer = zip::ZipWriter::new(File::create(&archive).unwrap());
     for name in ["docs/guide/intro.md", "readme.txt"] {
-        writer.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(b"content").unwrap();
     }
     writer.finish().unwrap();
@@ -487,7 +533,13 @@ fn preview_index_lists_nested_members_and_stops_when_cancelled() {
     let mut names: Vec<_> = index_archive_for_preview(&archive, &running)
         .unwrap()
         .into_iter()
-        .map(|entry| entry.path.strip_prefix(&*archive.to_string_lossy()).unwrap().replace('\\', "/"))
+        .map(|entry| {
+            entry
+                .path
+                .strip_prefix(&*archive.to_string_lossy())
+                .unwrap()
+                .replace('\\', "/")
+        })
         .collect();
     names.sort();
     assert_eq!(names, ["/docs/guide/intro.md", "/readme.txt"]);
@@ -506,7 +558,9 @@ fn listing_a_folder_the_archive_no_longer_has_fails() {
     writer.start_file("implicit/file.txt", options).unwrap();
     writer.write_all(b"data").unwrap();
     writer.finish().unwrap();
-    let list = |internal: &str| list_archive_contents(archive.to_string_lossy().into_owned(), internal.into());
+    let list = |internal: &str| {
+        list_archive_contents(archive.to_string_lossy().into_owned(), internal.into())
+    };
     assert!(list("empty").unwrap().is_empty());
     assert_eq!(list("implicit").unwrap().len(), 1);
     assert!(list("gone").is_err());

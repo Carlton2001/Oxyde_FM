@@ -26,7 +26,12 @@ fn repeated_large_pane_snapshots_reuse_files_rows_and_geometry() {
         let started = Instant::now();
         for _ in 0..10 {
             let files = tab.filtered_files().to_vec();
-            let rows = crate::ui::date_groups::display_rows(&files, crate::ui::date_groups::GroupMode::None, &Default::default(), 1);
+            let rows = crate::ui::date_groups::display_rows(
+                &files,
+                crate::ui::date_groups::GroupMode::None,
+                &Default::default(),
+                1,
+            );
             std::hint::black_box((files, rows));
         }
         eprintln!(
@@ -36,15 +41,35 @@ fn repeated_large_pane_snapshots_reuse_files_rows_and_geometry() {
         assert!(Arc::ptr_eq(&initial.files, &tab.cached_filtered_files));
         tab.selected_paths.insert("C:/fixture/file-0".into());
         assert!(Arc::ptr_eq(&initial, &tab.presentation(None, 1)));
-        let grid = tab.presentation(Some(crate::ui::style::CardLayout::Grid(crate::ui::style::GridSize::Medium)), 4);
-        let resized = tab.presentation(Some(crate::ui::style::CardLayout::Grid(crate::ui::style::GridSize::Medium)), 7);
+        let grid = tab.presentation(
+            Some(crate::ui::style::CardLayout::Grid(
+                crate::ui::style::GridSize::Medium,
+            )),
+            4,
+        );
+        let resized = tab.presentation(
+            Some(crate::ui::style::CardLayout::Grid(
+                crate::ui::style::GridSize::Medium,
+            )),
+            7,
+        );
         assert!(!Arc::ptr_eq(&grid.rows, &resized.rows));
         assert!(Arc::ptr_eq(&grid.files, &resized.files));
         tab.group_mode = crate::ui::date_groups::GroupMode::Date;
-        let grouped = tab.presentation(Some(crate::ui::style::CardLayout::Grid(crate::ui::style::GridSize::Medium)), 7);
+        let grouped = tab.presentation(
+            Some(crate::ui::style::CardLayout::Grid(
+                crate::ui::style::GridSize::Medium,
+            )),
+            7,
+        );
         // The fixture has no dates: its files share the missing-date group.
         tab.collapsed_groups.insert(GroupKey::MissingDate);
-        let collapsed = tab.presentation(Some(crate::ui::style::CardLayout::Grid(crate::ui::style::GridSize::Medium)), 7);
+        let collapsed = tab.presentation(
+            Some(crate::ui::style::CardLayout::Grid(
+                crate::ui::style::GridSize::Medium,
+            )),
+            7,
+        );
         assert!(collapsed.rows.len() < grouped.rows.len());
         let old = Arc::downgrade(&collapsed);
         drop(collapsed);

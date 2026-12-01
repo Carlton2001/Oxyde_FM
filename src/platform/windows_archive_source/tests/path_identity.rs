@@ -26,7 +26,10 @@ fn shares_have_distinct_volumes_and_roots() {
     let second = path_identity(&wide(r"\\?\UNC\server\second\")).unwrap();
     assert_ne!(first.volume, second.volume);
     assert_ne!(first, second);
-    assert_eq!(first, path_identity(&wide(r"\\?\UNC\server\first")).unwrap());
+    assert_eq!(
+        first,
+        path_identity(&wide(r"\\?\UNC\server\first")).unwrap()
+    );
 }
 
 #[test]

@@ -36,11 +36,20 @@ pub(in super::super) fn label(outcome: ItemOutcome, theme: OxydeTheme) -> (Messa
     let (message, (fill, text)) = match outcome {
         ItemOutcome::Pending => (Message::OpsQueued, neutral),
         ItemOutcome::InProgress => (Message::OpsRunning, (theme.accent, theme.text_on_accent)),
-        ItemOutcome::Completed => (Message::OpsItemDone, (theme.success_text.opacity(0.16), theme.success_text)),
+        ItemOutcome::Completed => (
+            Message::OpsItemDone,
+            (theme.success_text.opacity(0.16), theme.success_text),
+        ),
         ItemOutcome::NotProcessed => (Message::OpsItemNotProcessed, neutral),
         ItemOutcome::Skipped => (Message::OpsItemSkipped, neutral),
-        ItemOutcome::Partial => (Message::OpsItemPartial, (theme.warning_background, theme.warning_text)),
-        ItemOutcome::Failed => (Message::OpsItemFailed, (theme.danger_background, theme.text_on_danger)),
+        ItemOutcome::Partial => (
+            Message::OpsItemPartial,
+            (theme.warning_background, theme.warning_text),
+        ),
+        ItemOutcome::Failed => (
+            Message::OpsItemFailed,
+            (theme.danger_background, theme.text_on_danger),
+        ),
         ItemOutcome::Interrupted => (Message::OpsItemInterrupted, neutral),
         ItemOutcome::Unknown => (Message::OpsItemUnknown, neutral),
     };

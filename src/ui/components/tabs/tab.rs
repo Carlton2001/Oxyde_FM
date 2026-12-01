@@ -31,7 +31,8 @@ impl TabIcon {
             Self::Item { path, icon, system } => crate::ui::components::icons::render_file_icon(
                 path.clone(),
                 *icon,
-                ICON_SIZE, theme,
+                ICON_SIZE,
+                theme,
                 *system,
                 false,
             ),
@@ -78,7 +79,13 @@ impl Render for TabDragPreview {
             .items_center()
             .gap(GAP)
             .child(self.icon.render(theme.text, &theme))
-            .child(div().flex_1().min_w_0().truncate().child(self.label.clone()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(self.label.clone()),
+            )
     }
 }
 
@@ -222,15 +229,30 @@ impl RenderOnce for Tab {
             .text_color(text_color)
             .text_size(rems(0.8125))
             .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
-            .when(!self.selected, |tab| tab.hover(|style| style.bg(theme.hover)))
+            .when(!self.selected, |tab| {
+                tab.hover(|style| style.bg(theme.hover))
+            })
             .group("tab");
 
         if let Some(path) = self.tooltip_path {
-            let state = window.use_keyed_state(SharedString::from(format!("tab-path-bounds-{:?}", self.id)), cx,
-                |_, _| std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default())));
+            let state = window.use_keyed_state(
+                SharedString::from(format!("tab-path-bounds-{:?}", self.id)),
+                cx,
+                |_, _| std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default())),
+            );
             let bounds = state.read(cx).clone();
-            container = container.native_tooltip(crate::ui::components::tooltip::Tooltip::fixed_path(path, bounds.clone()))
-                .child(canvas(move |rect, _, _| bounds.set(rect), |_, _, _, _| {}).absolute().left_0().top_0().size_full());
+            container = container
+                .native_tooltip(crate::ui::components::tooltip::Tooltip::fixed_path(
+                    path,
+                    bounds.clone(),
+                ))
+                .child(
+                    canvas(move |rect, _, _| bounds.set(rect), |_, _, _, _| {})
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .size_full(),
+                );
         }
 
         if let Some(on_click) = self.on_click {
@@ -295,15 +317,25 @@ impl RenderOnce for Tab {
                     rem_pixels(rems(1.25))
                 })
                 .gap(GAP)
-                .when_some(self.icon, |s, icon| s.child(icon.render(theme.text, &theme)))
-                .child(div().flex_1().min_w_0().truncate().child(self.label.clone()))
+                .when_some(self.icon, |s, icon| {
+                    s.child(icon.render(theme.text, &theme))
+                })
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(self.label.clone()),
+                )
                 .when_some(self.on_close, |s, on_close| {
                     s.child(
                         div()
                             .id((self.id.clone(), "close"))
                             .flex_none()
                             .when(!self.selected, |button| {
-                                button.opacity(0.0).group_hover("tab", |style| style.opacity(1.0))
+                                button
+                                    .opacity(0.0)
+                                    .group_hover("tab", |style| style.opacity(1.0))
                             })
                             .size(rems(1.5))
                             .flex()
@@ -329,7 +361,10 @@ impl RenderOnce for Tab {
         );
 
         // Tabs listed again later (scroll, restart of the view) must not flash again.
-        if let Some(started) = self.opened_at.filter(|started| started.elapsed() < OPENING_FLASH_DURATION) {
+        if let Some(started) = self
+            .opened_at
+            .filter(|started| started.elapsed() < OPENING_FLASH_DURATION)
+        {
             let duration = OPENING_FLASH_DURATION;
             let accent = theme.accent;
             container = container.child(
@@ -343,8 +378,11 @@ impl RenderOnce for Tab {
                         Animation::new(duration),
                         move |overlay, progress| {
                             // GPUI also supplies the final frame immediately for reduced motion.
-                            let fade = if progress >= 1.0 { 0.0 } else {
-                                (1.0 - started.elapsed().as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0)
+                            let fade = if progress >= 1.0 {
+                                0.0
+                            } else {
+                                (1.0 - started.elapsed().as_secs_f32() / duration.as_secs_f32())
+                                    .clamp(0.0, 1.0)
                             };
                             // Squared: the slope reaches zero with the opacity, so the fade ends
                             // on the tab's own color without a visible step.

@@ -6,7 +6,10 @@ fn descriptor(name: &str, flags: i32, attributes: u32, size: u64) -> FILEDESCRIP
         dwFileAttributes: attributes,
         nFileSizeHigh: (size >> 32) as u32,
         nFileSizeLow: size as u32,
-        ftLastWriteTime: FILETIME { dwLowDateTime: 0x256d_4000, dwHighDateTime: 0x01bf_53eb },
+        ftLastWriteTime: FILETIME {
+            dwLowDateTime: 0x256d_4000,
+            dwHighDateTime: 0x01bf_53eb,
+        },
         ..Default::default()
     };
     let mut file_name = [0_u16; 260];
@@ -21,7 +24,10 @@ fn group(descriptors: &[FILEDESCRIPTORW]) -> Vec<u8> {
     let mut bytes = (descriptors.len() as u32).to_le_bytes().to_vec();
     for descriptor in descriptors {
         let raw = unsafe {
-            std::slice::from_raw_parts((descriptor as *const FILEDESCRIPTORW).cast::<u8>(), size_of::<FILEDESCRIPTORW>())
+            std::slice::from_raw_parts(
+                (descriptor as *const FILEDESCRIPTORW).cast::<u8>(),
+                size_of::<FILEDESCRIPTORW>(),
+            )
         };
         bytes.extend_from_slice(raw);
     }
@@ -39,10 +45,16 @@ fn descriptors_give_relative_entries_and_top_level_items_once() {
     let entries = parse_descriptors(&bytes).unwrap();
     assert_eq!(entries.len(), 3);
     assert!(entries[0].directory);
-    assert_eq!(entries[1].relative, PathBuf::from("folder").join("inner.txt"));
+    assert_eq!(
+        entries[1].relative,
+        PathBuf::from("folder").join("inner.txt")
+    );
     assert_eq!(entries[1].size, Some(5));
     // 2000-01-01T00:00:00Z.
-    assert_eq!(entries[1].modified, Some(SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800)));
+    assert_eq!(
+        entries[1].modified,
+        Some(SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800))
+    );
     assert_eq!(entries[2].size, Some(1 << 33));
     assert_eq!(entries[2].modified, None);
     let staging = PathBuf::from(r"C:\staging");
@@ -52,8 +64,19 @@ fn descriptors_give_relative_entries_and_top_level_items_once() {
 
 #[test]
 fn unsafe_or_malformed_descriptors_are_refused() {
-    for name in [r"..\outside.txt", r"C:\absolute.txt", r"\rooted.txt", "stream.txt:hidden", "CON", "trailing. ", ""] {
-        assert!(parse_descriptors(&group(&[descriptor(name, 0, 0, 0)])).is_err(), "{name:?}");
+    for name in [
+        r"..\outside.txt",
+        r"C:\absolute.txt",
+        r"\rooted.txt",
+        "stream.txt:hidden",
+        "CON",
+        "trailing. ",
+        "",
+    ] {
+        assert!(
+            parse_descriptors(&group(&[descriptor(name, 0, 0, 0)])).is_err(),
+            "{name:?}"
+        );
     }
     let bytes = group(&[descriptor("a.txt", 0, 0, 0)]);
     assert!(parse_descriptors(&bytes[..bytes.len() - 1]).is_err());
@@ -65,7 +88,13 @@ fn unsafe_or_malformed_descriptors_are_refused() {
 
 #[test]
 fn a_directory_needs_its_attribute_flag() {
-    let entries = parse_descriptors(&group(&[descriptor("folder", 0, FILE_ATTRIBUTE_DIRECTORY.0, 0)])).unwrap();
+    let entries = parse_descriptors(&group(&[descriptor(
+        "folder",
+        0,
+        FILE_ATTRIBUTE_DIRECTORY.0,
+        0,
+    )]))
+    .unwrap();
     assert!(!entries[0].directory);
 }
 
@@ -83,21 +112,42 @@ impl IDataObject_Impl for Streamed_Impl {
         if requested.cfFormat == data::registered(CFSTR_FILEDESCRIPTORW) && requested.lindex == -1 {
             return data::medium(&self.descriptor);
         }
-        if requested.cfFormat == data::registered(CFSTR_FILECONTENTS) && requested.tymed & TYMED_HGLOBAL.0 as u32 != 0 {
-            if let Some(bytes) = usize::try_from(requested.lindex).ok().and_then(|index| self.contents.get(index)) {
+        if requested.cfFormat == data::registered(CFSTR_FILECONTENTS)
+            && requested.tymed & TYMED_HGLOBAL.0 as u32 != 0
+        {
+            if let Some(bytes) = usize::try_from(requested.lindex)
+                .ok()
+                .and_then(|index| self.contents.get(index))
+            {
                 return data::medium(bytes);
             }
         }
         Err(DV_E_FORMATETC.into())
     }
-    fn GetDataHere(&self, _: *const FORMATETC, _: *mut STGMEDIUM) -> Result<()> { Err(E_NOTIMPL.into()) }
-    fn QueryGetData(&self, _: *const FORMATETC) -> HRESULT { DV_E_FORMATETC }
-    fn GetCanonicalFormatEtc(&self, _: *const FORMATETC, _: *mut FORMATETC) -> HRESULT { E_NOTIMPL }
-    fn SetData(&self, _: *const FORMATETC, _: *const STGMEDIUM, _: BOOL) -> Result<()> { Err(E_NOTIMPL.into()) }
-    fn EnumFormatEtc(&self, _: u32) -> Result<IEnumFORMATETC> { Err(E_NOTIMPL.into()) }
-    fn DAdvise(&self, _: *const FORMATETC, _: u32, _: Ref<IAdviseSink>) -> Result<u32> { Err(OLE_E_ADVISENOTSUPPORTED.into()) }
-    fn DUnadvise(&self, _: u32) -> Result<()> { Err(OLE_E_ADVISENOTSUPPORTED.into()) }
-    fn EnumDAdvise(&self) -> Result<IEnumSTATDATA> { Err(OLE_E_ADVISENOTSUPPORTED.into()) }
+    fn GetDataHere(&self, _: *const FORMATETC, _: *mut STGMEDIUM) -> Result<()> {
+        Err(E_NOTIMPL.into())
+    }
+    fn QueryGetData(&self, _: *const FORMATETC) -> HRESULT {
+        DV_E_FORMATETC
+    }
+    fn GetCanonicalFormatEtc(&self, _: *const FORMATETC, _: *mut FORMATETC) -> HRESULT {
+        E_NOTIMPL
+    }
+    fn SetData(&self, _: *const FORMATETC, _: *const STGMEDIUM, _: BOOL) -> Result<()> {
+        Err(E_NOTIMPL.into())
+    }
+    fn EnumFormatEtc(&self, _: u32) -> Result<IEnumFORMATETC> {
+        Err(E_NOTIMPL.into())
+    }
+    fn DAdvise(&self, _: *const FORMATETC, _: u32, _: Ref<IAdviseSink>) -> Result<u32> {
+        Err(OLE_E_ADVISENOTSUPPORTED.into())
+    }
+    fn DUnadvise(&self, _: u32) -> Result<()> {
+        Err(OLE_E_ADVISENOTSUPPORTED.into())
+    }
+    fn EnumDAdvise(&self) -> Result<IEnumSTATDATA> {
+        Err(OLE_E_ADVISENOTSUPPORTED.into())
+    }
 }
 
 #[test]
@@ -122,11 +172,26 @@ fn streamed_files_are_written_to_staging_then_removed_with_it() {
     let staging = root.path().join(STAGING).join("drop");
     let listing = listing(staging.clone(), entries).unwrap();
     let (paths, guard) = streamed(&object, listing).unwrap().extract().unwrap();
-    assert_eq!(paths, [staging.join("folder").to_str().unwrap(), staging.join("top.txt").to_str().unwrap()]);
-    assert_eq!(std::fs::read(staging.join("folder").join("inner.txt")).unwrap(), b"inner");
+    assert_eq!(
+        paths,
+        [
+            staging.join("folder").to_str().unwrap(),
+            staging.join("top.txt").to_str().unwrap()
+        ]
+    );
+    assert_eq!(
+        std::fs::read(staging.join("folder").join("inner.txt")).unwrap(),
+        b"inner"
+    );
     assert_eq!(std::fs::read(staging.join("top.txt")).unwrap(), b"top");
-    let modified = std::fs::metadata(staging.join("folder").join("inner.txt")).unwrap().modified().unwrap();
-    assert_eq!(modified, SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800));
+    let modified = std::fs::metadata(staging.join("folder").join("inner.txt"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert_eq!(
+        modified,
+        SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800)
+    );
     drop(guard);
     for _ in 0..100 {
         if !staging.exists() {

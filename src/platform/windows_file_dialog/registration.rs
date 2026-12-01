@@ -16,19 +16,35 @@ use super::super::windows_folder_handler::{class_text, remove_empty, write, Valu
 /// The library, next to the main executable.
 pub(in crate::platform) const LIBRARY: &str = "oxyde_file_dialog.dll";
 /// `CLSID_FileOpenDialog` and `CLSID_FileSaveDialog`.
-const DIALOGS: [&str; 2] = [r"CLSID\{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}", r"CLSID\{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}"];
+const DIALOGS: [&str; 2] = [
+    r"CLSID\{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}",
+    r"CLSID\{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}",
+];
 const SERVER: &str = "InprocServer32";
 
 /// The values that register `library`, or none of them when it is None.
 fn values(library: Option<&str>) -> Vec<Value> {
-    DIALOGS.iter().flat_map(|dialog| {
-        let key = format!(r"{dialog}\{SERVER}");
-        [
-            Value { key: key.clone(), name: String::new(), data: library.map(str::to_owned), expand: false },
-            // As the system's: the dialog lives in the thread that creates it.
-            Value { key, name: "ThreadingModel".into(), data: library.map(|_| "Apartment".to_owned()), expand: false },
-        ]
-    }).collect()
+    DIALOGS
+        .iter()
+        .flat_map(|dialog| {
+            let key = format!(r"{dialog}\{SERVER}");
+            [
+                Value {
+                    key: key.clone(),
+                    name: String::new(),
+                    data: library.map(str::to_owned),
+                    expand: false,
+                },
+                // As the system's: the dialog lives in the thread that creates it.
+                Value {
+                    key,
+                    name: "ThreadingModel".into(),
+                    data: library.map(|_| "Apartment".to_owned()),
+                    expand: false,
+                },
+            ]
+        })
+        .collect()
 }
 
 /// Whether `registered`, what a dialog's class names for the user, is `library`.
@@ -38,7 +54,9 @@ fn names(registered: Option<&str>, library: &str) -> bool {
 
 /// Whether `registered` is a copy of Oxyde's library, wherever it is.
 fn ours(registered: &str) -> bool {
-    std::path::Path::new(registered).file_name().is_some_and(|name| name.eq_ignore_ascii_case(LIBRARY))
+    std::path::Path::new(registered)
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(LIBRARY))
 }
 
 /// The library of this copy of Oxyde, when it was installed with it.
@@ -60,7 +78,10 @@ fn apply(values: &[Value]) -> Result<(), String> {
             outcome = Err(error);
         }
     }
-    values.iter().filter(|value| value.data.is_none()).for_each(|value| remove_empty(&value.key));
+    values
+        .iter()
+        .filter(|value| value.data.is_none())
+        .for_each(|value| remove_empty(&value.key));
     outcome
 }
 
@@ -68,7 +89,9 @@ fn apply(values: &[Value]) -> Result<(), String> {
 /// no library, or is a portable copy that does not already answer them.
 pub(in crate::platform) fn enabled() -> Option<bool> {
     let library = library()?;
-    let enabled = DIALOGS.iter().all(|dialog| names(registered(dialog).as_deref(), &library));
+    let enabled = DIALOGS
+        .iter()
+        .all(|dialog| names(registered(dialog).as_deref(), &library));
     (enabled || !crate::app_paths::is_portable()).then_some(enabled)
 }
 
@@ -91,9 +114,10 @@ pub(in crate::platform) fn set(enabled: bool) -> Result<(), String> {
 /// Gives the dialogs back when they are registered to a copy of Oxyde's library that
 /// is gone, or to any copy when Oxyde is uninstalled (`gone` None).
 fn withdraw_where(gone: Option<&dyn Fn(&str) -> bool>) {
-    let stale = DIALOGS.iter().filter_map(|dialog| registered(dialog)).any(|registered| {
-        ours(&registered) && gone.is_none_or(|gone| gone(&registered))
-    });
+    let stale = DIALOGS
+        .iter()
+        .filter_map(|dialog| registered(dialog))
+        .any(|registered| ours(&registered) && gone.is_none_or(|gone| gone(&registered)));
     if stale {
         if let Err(error) = apply(&values(None)) {
             log::warn!("Cannot give the dialogs back to Windows: {error}");

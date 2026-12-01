@@ -8,10 +8,16 @@ mod trash_batch;
 
 impl FileOperationManager {
     #[doc(hidden)]
-    pub fn perform_delete(op: &Arc<Mutex<FileOperation>>, sources: Vec<PathBuf>) -> Result<(), String> {
+    pub fn perform_delete(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+    ) -> Result<(), String> {
         crate::systems::archive_recovery::scope(|| Self::perform_delete_scoped(op, sources))
     }
-    fn perform_delete_scoped(op: &Arc<Mutex<FileOperation>>, sources: Vec<PathBuf>) -> Result<(), String> {
+    fn perform_delete_scoped(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+    ) -> Result<(), String> {
         let (cancel_flag, pause_flag, turbo_flag) = {
             let locked = op.lock().unwrap();
             (
@@ -22,7 +28,9 @@ impl FileOperationManager {
         };
 
         // Entries inside archives first.
-        let Some(real_sources) = Self::remove_virtual_sources(op, &sources)? else { return Ok(()) };
+        let Some(real_sources) = Self::remove_virtual_sources(op, &sources)? else {
+            return Ok(());
+        };
 
         if real_sources.is_empty() {
             return Ok(());
@@ -36,7 +44,9 @@ impl FileOperationManager {
             .map(|n| n.get())
             .unwrap_or(4);
         // On Btrfs, concurrent removals are slower than one after the other.
-        let parallel = real_sources.iter().all(|source| platform().parallel_deletion(source));
+        let parallel = real_sources
+            .iter()
+            .all(|source| platform().parallel_deletion(source));
         let concurrency = if parallel { core_count.clamp(2, 4) } else { 1 };
         // Turbo shares one budget: a single selected folder gets every worker
         // for its subfolders; several items split them. Fixed per item start.
@@ -104,39 +114,66 @@ impl FileOperationManager {
                     }
 
                     operation.lock().unwrap().item_started(src);
-                    let workers = if turbo.load(Ordering::Relaxed) { tree_workers } else { 1 };
+                    let workers = if turbo.load(Ordering::Relaxed) {
+                        tree_workers
+                    } else {
+                        1
+                    };
                     let res = crate::systems::path_parents::remove(src, workers, &|| {
                         while pause.load(Ordering::Relaxed) {
                             if cancel.load(Ordering::Relaxed) {
-                                return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "Operation cancelled"));
+                                return Err(std::io::Error::new(
+                                    std::io::ErrorKind::Interrupted,
+                                    "Operation cancelled",
+                                ));
                             }
                             std::thread::sleep(std::time::Duration::from_millis(50));
                         }
                         if cancel.load(Ordering::Relaxed) {
-                            return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "Operation cancelled"));
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::Interrupted,
+                                "Operation cancelled",
+                            ));
                         }
                         follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::High);
                         Ok(())
                     });
 
                     let res = match res {
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound && still_listed(src) => Err(std::io::Error::other(
-                            crate::models::error::ITEM_LISTED_BUT_UNREACHABLE,
-                        )),
+                        Err(error)
+                            if error.kind() == std::io::ErrorKind::NotFound
+                                && still_listed(src) =>
+                        {
+                            Err(std::io::Error::other(
+                                crate::models::error::ITEM_LISTED_BUT_UNREACHABLE,
+                            ))
+                        }
                         res => res,
                     };
                     // An item already gone is deleted too: it counts as done, not left unprocessed.
-                    let succeeded = res.as_ref().map_or_else(|error| error.kind() == std::io::ErrorKind::NotFound, |_| true);
+                    let succeeded = res.as_ref().map_or_else(
+                        |error| error.kind() == std::io::ErrorKind::NotFound,
+                        |_| true,
+                    );
                     if let Err(e) = res {
-                        if e.kind() == std::io::ErrorKind::Interrupted && cancel.load(Ordering::Relaxed) {
+                        if e.kind() == std::io::ErrorKind::Interrupted
+                            && cancel.load(Ordering::Relaxed)
+                        {
                             return Ok(());
                         }
                         if e.kind() != std::io::ErrorKind::NotFound {
                             // Keep going: one refused item must not leave the rest undeleted.
                             log::warn!(target: super::FILE_OPS_LOG_TARGET, "delete_item_failed path={src:?} error={e}");
                             let failure = match e.kind() {
-                                std::io::ErrorKind::PermissionDenied => crate::models::error::DeleteAccessDenied { path: src.to_string_lossy().into_owned() }.to_string(),
-                                std::io::ErrorKind::StorageFull if total_items == 1 => "error_disk_full".to_string(),
+                                std::io::ErrorKind::PermissionDenied => {
+                                    crate::models::error::DeleteAccessDenied {
+                                        path: src.to_string_lossy().into_owned(),
+                                    }
+                                    .to_string()
+                                }
+                                std::io::ErrorKind::StorageFull if total_items == 1 => {
+                                    "error_disk_full".to_string()
+                                }
                                 _ => format!("Failed to delete {:?}: {}", src, e),
                             };
                             failures.lock().unwrap().push((i, failure));
@@ -146,9 +183,10 @@ impl FileOperationManager {
                         }
                     }
 
-                    if succeeded { operation.lock().unwrap().item_complete(src); }
+                    if succeeded {
+                        operation.lock().unwrap().item_complete(src);
+                    }
                     processed_files.fetch_add(1, Ordering::Relaxed);
-
                 }
 
                 Ok::<(), String>(())
@@ -197,10 +235,16 @@ impl FileOperationManager {
         // Report failures in selection order, whichever worker hit them first.
         let mut failures = std::mem::take(&mut *failures_captured.lock().unwrap());
         failures.sort_by_key(|(index, _)| *index);
-        crate::models::error::DeleteBatchFailure::summarize(total_items, failures.into_iter().map(|(_, failure)| failure).collect())
+        crate::models::error::DeleteBatchFailure::summarize(
+            total_items,
+            failures.into_iter().map(|(_, failure)| failure).collect(),
+        )
     }
 
-    pub(super) fn perform_trash(op: &Arc<Mutex<FileOperation>>, sources: Vec<PathBuf>) -> Result<(), String> {
+    pub(super) fn perform_trash(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+    ) -> Result<(), String> {
         let (cancel_flag, pause_flag, turbo_flag) = {
             let locked = op.lock().unwrap();
             (
@@ -211,7 +255,9 @@ impl FileOperationManager {
         };
 
         // Entries inside archives first: the Recycle Bin cannot take them.
-        let Some(real_sources) = Self::remove_virtual_sources(op, &sources)? else { return Ok(()) };
+        let Some(real_sources) = Self::remove_virtual_sources(op, &sources)? else {
+            return Ok(());
+        };
 
         if real_sources.is_empty() {
             return Ok(());
@@ -252,16 +298,31 @@ impl FileOperationManager {
         // Items inside a selected folder go to the Recycle Bin with it.
         #[cfg(target_os = "windows")]
         let (selected, covered) = {
-            let requested: Vec<_> = selected.iter().map(|entry| entry.path().to_path_buf()).collect();
+            let requested: Vec<_> = selected
+                .iter()
+                .map(|entry| entry.path().to_path_buf())
+                .collect();
             let selected = crate::systems::history_delete::collapse_roots(selected);
-            let kept: std::collections::HashSet<_> = selected.iter().map(|entry| entry.path().to_path_buf()).collect();
-            (selected, requested.into_iter().filter(|path| !kept.contains(path)).collect::<Vec<_>>())
+            let kept: std::collections::HashSet<_> = selected
+                .iter()
+                .map(|entry| entry.path().to_path_buf())
+                .collect();
+            (
+                selected,
+                requested
+                    .into_iter()
+                    .filter(|path| !kept.contains(path))
+                    .collect::<Vec<_>>(),
+            )
         };
         #[cfg(target_os = "windows")]
         log::info!(target: "oxyde_lib::delete_timing", "trash_selection op={} selected={} wall_s={:.6}",
             op.lock().unwrap().id, selected.len(), selection_started.elapsed().as_secs_f64());
         #[cfg(target_os = "windows")]
-        let real_sources = selected.iter().map(|entry| entry.path().to_path_buf()).collect::<Vec<_>>();
+        let real_sources = selected
+            .iter()
+            .map(|entry| entry.path().to_path_buf())
+            .collect::<Vec<_>>();
         #[cfg(target_os = "windows")]
         let refused_count = refused.len();
         #[cfg(not(target_os = "windows"))]
@@ -269,9 +330,16 @@ impl FileOperationManager {
         op.lock().unwrap().total_files = real_sources.len() + refused_count;
         #[cfg(target_os = "windows")]
         {
-            let result = Self::perform_selected_trash(op, selected, refused, crate::platform::ShellDeleteControl {
-                cancel: cancel_flag, pause: pause_flag, turbo: turbo_flag,
-            });
+            let result = Self::perform_selected_trash(
+                op,
+                selected,
+                refused,
+                crate::platform::ShellDeleteControl {
+                    cancel: cancel_flag,
+                    pause: pause_flag,
+                    turbo: turbo_flag,
+                },
+            );
             let mut locked = op.lock().unwrap();
             for path in &covered {
                 locked.item_covered(path);
@@ -306,7 +374,8 @@ impl FileOperationManager {
                         locked
                     }
                     failure => {
-                        let failure = failure.unwrap_or_else(|| "Missing completion receipt".into());
+                        let failure =
+                            failure.unwrap_or_else(|| "Missing completion receipt".into());
                         log::warn!(target: super::FILE_OPS_LOG_TARGET, "trash_item_failed path={source:?} error={failure}");
                         let mut locked = op.lock().unwrap();
                         locked.item_failed(source);
@@ -327,6 +396,9 @@ impl FileOperationManager {
 /// An item reported missing that its folder still lists cannot be reached by name: seen
 /// from Windows, a WSL link to a missing target opens as its absent target.
 fn still_listed(path: &std::path::Path) -> bool {
-    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return false };
-    std::fs::read_dir(parent).is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name() == name))
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    std::fs::read_dir(parent)
+        .is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name() == name))
 }

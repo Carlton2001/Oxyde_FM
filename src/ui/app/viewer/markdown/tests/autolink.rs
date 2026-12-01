@@ -7,9 +7,18 @@ fn links(text: &str) -> Vec<&str> {
 #[test]
 fn www_and_scheme_addresses_drop_trailing_punctuation() {
     assert_eq!(links("Visit www.commonmark.org."), ["www.commonmark.org"]);
-    assert_eq!(links("See https://example.com/a?b=1, then"), ["https://example.com/a?b=1"]);
-    assert_eq!(links("(www.google.com/search?q=Markup+(business))"), ["www.google.com/search?q=Markup+(business)"]);
-    assert_eq!(links("www.google.com/search?q=commonmark&hl;"), ["www.google.com/search?q=commonmark"]);
+    assert_eq!(
+        links("See https://example.com/a?b=1, then"),
+        ["https://example.com/a?b=1"]
+    );
+    assert_eq!(
+        links("(www.google.com/search?q=Markup+(business))"),
+        ["www.google.com/search?q=Markup+(business)"]
+    );
+    assert_eq!(
+        links("www.google.com/search?q=commonmark&hl;"),
+        ["www.google.com/search?q=commonmark"]
+    );
     assert_eq!(links("www.commonmark.org/he<lp"), ["www.commonmark.org/he"]);
 }
 

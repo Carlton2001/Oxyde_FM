@@ -288,7 +288,8 @@ fn move_bound_controlled(
         let identity = crate::models::transaction::HistoryFileIdentity::from_file(&output);
         drop(output);
         let cleanup = identity.and_then(|identity| {
-            let file = platform().open_copied_file(destination_parents.directory(), &destination)?;
+            let file =
+                platform().open_copied_file(destination_parents.directory(), &destination)?;
             if !identity.matches(&file)? {
                 return Err(super::file_copy::identity_changed(&destination));
             }

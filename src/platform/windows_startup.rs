@@ -6,13 +6,17 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub(super) fn locations(arguments: impl Iterator<Item = OsString>, current: &Path) -> Vec<String> {
-    arguments.filter_map(|argument| {
-        let found = argument.to_str().and_then(|argument| location(argument, current));
-        if found.is_none() {
-            log::warn!("Ignoring startup location {argument:?}");
-        }
-        found
-    }).collect()
+    arguments
+        .filter_map(|argument| {
+            let found = argument
+                .to_str()
+                .and_then(|argument| location(argument, current));
+            if found.is_none() {
+                log::warn!("Ignoring startup location {argument:?}");
+            }
+            found
+        })
+        .collect()
 }
 
 /// The path an argument names, absolute or from `current`, without `.`, `..` or a
@@ -28,7 +32,11 @@ fn named(argument: &str, current: &Path) -> Option<PathBuf> {
         return None;
     }
     // A bare `C:` would name the drive's current folder, not its root.
-    let path = if scheme.len() == 1 && argument.len() == 2 { current.join(format!(r"{argument}\")) } else { current.join(argument) };
+    let path = if scheme.len() == 1 && argument.len() == 2 {
+        current.join(format!(r"{argument}\"))
+    } else {
+        current.join(argument)
+    };
     let path = std::path::absolute(path).ok()?;
     Some(path.components().collect())
 }
@@ -37,24 +45,33 @@ fn location(argument: &str, current: &Path) -> Option<String> {
     let path = named(argument, current)?;
     // Before the first window: nothing is on screen yet that a slow share could freeze.
     let metadata = std::fs::metadata(&path).ok()?;
-    let folder = if metadata.is_dir() { path.as_path() } else { path.parent()? };
+    let folder = if metadata.is_dir() {
+        path.as_path()
+    } else {
+        path.parent()?
+    };
     folder.to_str().map(str::to_owned)
 }
 
 /// Existing folders among the locations a later launch sent.
 pub(super) fn folders(locations: &[String]) -> Vec<String> {
-    locations.iter().filter_map(|sent| location(sent, Path::new(r"C:\"))).collect()
+    locations
+        .iter()
+        .filter_map(|sent| location(sent, Path::new(r"C:\")))
+        .collect()
 }
 
 /// Existing files and folders among the items a launcher sent to select, each with the
 /// folder it is in.
 pub(super) fn items(sent: &[String]) -> Vec<String> {
-    sent.iter().filter_map(|sent| {
-        let path = named(sent, Path::new(r"C:\"))?;
-        path.parent()?;
-        std::fs::symlink_metadata(&path).ok()?;
-        path.to_str().map(str::to_owned)
-    }).collect()
+    sent.iter()
+        .filter_map(|sent| {
+            let path = named(sent, Path::new(r"C:\"))?;
+            path.parent()?;
+            std::fs::symlink_metadata(&path).ok()?;
+            path.to_str().map(str::to_owned)
+        })
+        .collect()
 }
 
 #[cfg(test)]

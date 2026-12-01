@@ -6,13 +6,16 @@ fn workspace() -> WorkspaceState {
     WorkspaceState {
         active_pane_id: pane.id.clone(),
         layout: LayoutNode::Pane(Box::new(pane)),
-        pinned_items: Vec::new(), favorites: Default::default(),
+        pinned_items: Vec::new(),
+        favorites: Default::default(),
         cloud_root_items: Vec::new(),
-        drives: Vec::new(), unmounted_volumes: Vec::new(),
+        drives: Vec::new(),
+        unmounted_volumes: Vec::new(),
         expanded_paths: Default::default(),
         sidebar_items: Vec::new(),
         sidebar_nodes: Default::default(),
-        next_tab_id: 1, closed_tabs: Default::default(),
+        next_tab_id: 1,
+        closed_tabs: Default::default(),
     }
 }
 
@@ -61,7 +64,9 @@ fn viewer_moves_as_its_own_split_and_keeps_its_tab_identity() {
     state.split_tab_to_axis(&old_pane, 0, &explorer, LayoutAxis::Vertical, false);
     assert!(state.find_pane(&old_pane).is_none());
     assert_eq!(state.active_pane_id, explorer);
-    let pane = state.find_pane(&state.viewer_pane_id(&viewer).unwrap()).unwrap();
+    let pane = state
+        .find_pane(&state.viewer_pane_id(&viewer).unwrap())
+        .unwrap();
     assert_eq!(pane.tabs.len(), 1);
     assert_eq!(pane.tabs[0].id, viewer);
     let own_pane = pane.id.clone();

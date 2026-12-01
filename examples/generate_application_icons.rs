@@ -47,7 +47,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     for dimension in [16, 24, 32, 48, 64, 128, 256, 512] {
         let folder = root.join(format!("packaging/linux/icons/{dimension}x{dimension}"));
         fs::create_dir_all(&folder)?;
-        rasterize(&renderer, &svg, dimension)?.save(folder.join("io.github.Carlton2001.Oxyde.png"))?;
+        rasterize(&renderer, &svg, dimension)?
+            .save(folder.join("io.github.Carlton2001.Oxyde.png"))?;
     }
     println!(
         "Generated {} and {}",

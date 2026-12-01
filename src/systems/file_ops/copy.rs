@@ -1,8 +1,8 @@
-mod worker;
 mod destinations;
-mod links;
 mod directories;
+mod links;
 mod whole_moves;
+mod worker;
 
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
 use crate::models::ConflictAction;
@@ -33,12 +33,21 @@ impl FileOperationManager {
         path: &std::path::Path,
         _is_move: bool,
     ) {
-        { let mappings = operation.lock().unwrap().archive_path_mappings.clone(); if !mappings.is_empty() && !mappings.iter().any(|(root, _)| path.starts_with(root)) { crate::systems::archive_recovery::published(tree.path()); } }
+        {
+            let mappings = operation.lock().unwrap().archive_path_mappings.clone();
+            if !mappings.is_empty() && !mappings.iter().any(|(root, _)| path.starts_with(root)) {
+                crate::systems::archive_recovery::published(tree.path());
+            }
+        }
         #[cfg(all(target_os = "windows", not(test)))]
-        if let Err(error) = tree.retained_directory(path).and_then(|file| Self::capture_archive_creation(operation, path, &file, true)) {
+        if let Err(error) = tree
+            .retained_directory(path)
+            .and_then(|file| Self::capture_archive_creation(operation, path, &file, true))
+        {
             operation.lock().unwrap().archive_cleanup_error = Some(error.to_string());
         }
-        let identity = tree.directory_identity(path)
+        let identity = tree
+            .directory_identity(path)
             .map_err(|error| {
                 log::warn!(
                     target: FILE_OPS_LOG_TARGET,
@@ -58,33 +67,68 @@ impl FileOperationManager {
     }
 
     #[cfg(all(target_os = "windows", not(test)))]
-    fn capture_archive_creation(operation: &Arc<Mutex<FileOperation>>, path: &Path, file: &std::fs::File, directory: bool) -> std::io::Result<()> {
+    fn capture_archive_creation(
+        operation: &Arc<Mutex<FileOperation>>,
+        path: &Path,
+        file: &std::fs::File,
+        directory: bool,
+    ) -> std::io::Result<()> {
         let owners = operation.lock().unwrap().archive_owned_roots.clone();
         for (root, owner) in owners {
             if path.starts_with(root) {
-                let owner = owner.upgrade().ok_or_else(|| std::io::Error::other("Archive workspace ownership expired"))?;
-                let mut tree = owner.lock().map_err(|_| std::io::Error::other("Archive workspace ownership unavailable"))?;
-                if directory { tree.adopt_created_directory(path, file)?; } else { tree.adopt_created_file(path, file)?; }
+                let owner = owner
+                    .upgrade()
+                    .ok_or_else(|| std::io::Error::other("Archive workspace ownership expired"))?;
+                let mut tree = owner.lock().map_err(|_| {
+                    std::io::Error::other("Archive workspace ownership unavailable")
+                })?;
+                if directory {
+                    tree.adopt_created_directory(path, file)?;
+                } else {
+                    tree.adopt_created_file(path, file)?;
+                }
             }
         }
         Ok(())
     }
 
     #[cfg(all(target_os = "windows", not(test)))]
-    fn verify_archive_item(operation: &Arc<Mutex<FileOperation>>, path: &Path, file: &std::fs::File) -> std::io::Result<()> {
+    fn verify_archive_item(
+        operation: &Arc<Mutex<FileOperation>>,
+        path: &Path,
+        file: &std::fs::File,
+    ) -> std::io::Result<()> {
         let owners = operation.lock().unwrap().archive_owned_roots.clone();
         for (root, owner) in owners {
-            if path.starts_with(root) { owner.upgrade().ok_or_else(|| std::io::Error::other("Archive ownership expired"))?.lock().unwrap().verify_owned(path, file)?; }
+            if path.starts_with(root) {
+                owner
+                    .upgrade()
+                    .ok_or_else(|| std::io::Error::other("Archive ownership expired"))?
+                    .lock()
+                    .unwrap()
+                    .verify_owned(path, file)?;
+            }
         }
         Ok(())
     }
 
     #[cfg(all(target_os = "windows", not(test)))]
-    fn remove_archive_replacement(operation: &Arc<Mutex<FileOperation>>, path: &Path) -> std::io::Result<bool> {
+    fn remove_archive_replacement(
+        operation: &Arc<Mutex<FileOperation>>,
+        path: &Path,
+    ) -> std::io::Result<bool> {
         Self::archive_checkpoint(operation).map_err(std::io::Error::other)?;
         let owners = operation.lock().unwrap().archive_owned_roots.clone();
         for (root, owner) in owners {
-            if path.starts_with(root) { owner.upgrade().ok_or_else(|| std::io::Error::other("Archive ownership expired"))?.lock().unwrap().remove_selected(path, &mut || Ok(()))?; return Ok(true); }
+            if path.starts_with(root) {
+                owner
+                    .upgrade()
+                    .ok_or_else(|| std::io::Error::other("Archive ownership expired"))?
+                    .lock()
+                    .unwrap()
+                    .remove_selected(path, &mut || Ok(()))?;
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -97,9 +141,17 @@ impl FileOperationManager {
         is_move: bool,
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Result<(), String> {
-        crate::systems::archive_recovery::scope(|| Self::perform_copy_scoped(op, sources, destination, is_move, resolutions))
+        crate::systems::archive_recovery::scope(|| {
+            Self::perform_copy_scoped(op, sources, destination, is_move, resolutions)
+        })
     }
-    fn perform_copy_scoped(op: &Arc<Mutex<FileOperation>>, sources: Vec<PathBuf>, destination: Option<PathBuf>, is_move: bool, resolutions: Option<HashMap<String, ConflictAction>>) -> Result<(), String> {
+    fn perform_copy_scoped(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+        destination: Option<PathBuf>,
+        is_move: bool,
+        resolutions: Option<HashMap<String, ConflictAction>>,
+    ) -> Result<(), String> {
         let trash_entries = platform().trash_transfer_entries(&sources)?;
         let virtual_effects = destination.as_ref().is_some_and(|path| {
             crate::systems::archive_workspace::virtual_destination(path).is_some()
@@ -123,17 +175,25 @@ impl FileOperationManager {
                     Ok(Some(metadata)) if virtual_effects => {
                         // Archive transfers have no filesystem Undo, but cleanup
                         // still requires the actual detached object's proof/hash.
-                        if let Err(error) = crate::systems::file_copy::remove_verified_output_identity(
-                            &metadata.backup, &metadata.hash, metadata.identity.snapshot(),
-                        ) {
+                        if let Err(error) =
+                            crate::systems::file_copy::remove_verified_output_identity(
+                                &metadata.backup,
+                                &metadata.hash,
+                                metadata.identity.snapshot(),
+                            )
+                        {
                             metadata_errors.push(error.to_string());
                         }
                     }
                     Ok(Some(metadata)) => {
                         let mut locked = op.lock().unwrap();
                         locked.trash_metadata_backups.push(metadata.backup.clone());
-                        locked.moved_file_identities.push((metadata.backup.clone(), metadata.identity));
-                        locked.copied_file_hashes.push((metadata.backup.clone(), metadata.hash));
+                        locked
+                            .moved_file_identities
+                            .push((metadata.backup.clone(), metadata.identity));
+                        locked
+                            .copied_file_hashes
+                            .push((metadata.backup.clone(), metadata.hash));
                         locked.moved_files.push((metadata.source, metadata.backup));
                     }
                     Ok(None) => {}
@@ -158,7 +218,9 @@ impl FileOperationManager {
         is_move: bool,
         resolutions: Option<HashMap<String, ConflictAction>>,
         trash_entries: &[crate::platform::TrashTransferEntry],
-        deferred_moves: Option<Arc<Mutex<crate::systems::archive_move_sources::ArchiveMoveSources>>>,
+        deferred_moves: Option<
+            Arc<Mutex<crate::systems::archive_move_sources::ArchiveMoveSources>>,
+        >,
     ) -> Result<(), String> {
         // The first entry wins when a path is listed twice, as a linear search did.
         let originals: std::collections::HashMap<&Path, &Path> = trash_entries
@@ -195,9 +257,14 @@ impl FileOperationManager {
         );
         let target_dir = destination_tree.path().to_path_buf();
         #[cfg(all(target_os = "windows", not(test)))]
-        let archive_budget = (!op.lock().unwrap().archive_owned_roots.is_empty()).then(|| ArchiveBudget::new(ArchiveLimits::WORKSPACE));
+        let archive_budget = (!op.lock().unwrap().archive_owned_roots.is_empty())
+            .then(|| ArchiveBudget::new(ArchiveLimits::WORKSPACE));
         #[cfg(all(target_os = "windows", not(test)))]
-        if let Some(budget) = &archive_budget { budget.check_entry_count(sources.len()).map_err(|e| e.to_string())?; }
+        if let Some(budget) = &archive_budget {
+            budget
+                .check_entry_count(sources.len())
+                .map_err(|e| e.to_string())?;
+        }
         #[cfg(all(target_os = "windows", not(test)))]
         let mut archive_entries = 0usize;
         #[cfg(all(target_os = "windows", not(test)))]
@@ -209,19 +276,25 @@ impl FileOperationManager {
         let mut selection_parents = crate::systems::source_selection::SelectionParents::default();
         for source in &sources {
             Self::archive_checkpoint(op)?;
-            let selected = crate::systems::source_selection::SelectedEntry::select_in(source, &mut selection_parents)
-                .map_err(|error| format!("Cannot select source {:?}: {error}", source))?;
+            let selected = crate::systems::source_selection::SelectedEntry::select_in(
+                source,
+                &mut selection_parents,
+            )
+            .map_err(|error| format!("Cannot select source {:?}: {error}", source))?;
             let canonical = selected.resolved_path();
             if canonical == target_dir || target_dir.starts_with(&canonical) {
                 return Err(format!(
                     "Destination {:?} {} {:?}",
-                    target_dir, crate::models::error::DESTINATION_INSIDE_SOURCE, canonical
+                    target_dir,
+                    crate::models::error::DESTINATION_INSIDE_SOURCE,
+                    canonical
                 ));
             }
             if !source_paths.insert(canonical.clone()) {
                 return Err(format!(
                     "{}: {:?}",
-                    crate::models::error::OVERLAPPING_SOURCES, source
+                    crate::models::error::OVERLAPPING_SOURCES,
+                    source
                 ));
             }
             canonical_sources.push(canonical);
@@ -260,9 +333,14 @@ impl FileOperationManager {
         for source in &sources {
             *shared_names.entry(source_name(source)?).or_insert(0) += 1;
         }
-        let archive_destination = op.lock().unwrap().archive_path_mappings.iter()
+        let archive_destination = op
+            .lock()
+            .unwrap()
+            .archive_path_mappings
+            .iter()
             .any(|(root, _)| target_dir.starts_with(root));
-        let mut source_directories = crate::systems::source_directories::SourceDirectories::default();
+        let mut source_directories =
+            crate::systems::source_directories::SourceDirectories::default();
         let mut reserved_copy_names = std::collections::HashSet::new();
         let mut fresh_copy_directories = Vec::new();
         let copy_name_suffix = op.lock().unwrap().copy_name_suffix.clone();
@@ -282,10 +360,21 @@ impl FileOperationManager {
                     && std::fs::canonicalize(&dest_root)
                         .is_ok_and(|destination| destination == *canonical_src));
             if self_transfer {
-                if is_move { op.lock().unwrap().item_skipped(src); continue; }
-                dest_root = crate::systems::transfer_naming::copy_name(src, &target_dir, selected.is_dir(),
-                    &copy_name_suffix, &mut reserved_copy_names).map_err(|error| error.to_string())?;
-                if selected.is_dir() { fresh_copy_directories.push(dest_root.clone()); }
+                if is_move {
+                    op.lock().unwrap().item_skipped(src);
+                    continue;
+                }
+                dest_root = crate::systems::transfer_naming::copy_name(
+                    src,
+                    &target_dir,
+                    selected.is_dir(),
+                    &copy_name_suffix,
+                    &mut reserved_copy_names,
+                )
+                .map_err(|error| error.to_string())?;
+                if selected.is_dir() {
+                    fresh_copy_directories.push(dest_root.clone());
+                }
             }
             // Nautilus renames a folder whole when its name is free on the same volume;
             // a merge, another volume, the trash or an archive keep the item-by-item path.
@@ -297,32 +386,62 @@ impl FileOperationManager {
                 && deferred_moves.is_none()
                 && !archive_destination
                 && op.lock().unwrap().archive_path_mappings.is_empty()
-                && dest_root.symlink_metadata().is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-                && selected.renames_into(destination_tree.directory()).unwrap_or(false)
+                && dest_root
+                    .symlink_metadata()
+                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+                && selected
+                    .renames_into(destination_tree.directory())
+                    .unwrap_or(false)
             {
                 total_files += 1;
-                op.lock().unwrap().item_plan(src, dest_root.clone(), 1, false, false);
+                op.lock()
+                    .unwrap()
+                    .item_plan(src, dest_root.clone(), 1, false, false);
                 whole_folders.push((selected.clone(), dest_root));
                 continue;
             }
             #[cfg(all(target_os = "windows", not(test)))]
-            let archive_roots: Vec<PathBuf> = op.lock().unwrap().archive_owned_roots.iter().map(|(root, _)| root.clone()).collect();
+            let archive_roots: Vec<PathBuf> = op
+                .lock()
+                .unwrap()
+                .archive_owned_roots
+                .iter()
+                .map(|(root, _)| root.clone())
+                .collect();
             let mut walker = crate::systems::source_selection::SourceWalk::new(selected.clone());
             loop {
                 #[cfg(all(target_os = "windows", not(test)))]
-                if let Some(budget) = &archive_budget { walker.bound_pending(budget.limits().max_entries.saturating_sub(archive_entries), budget.limits().max_entries); }
+                if let Some(budget) = &archive_budget {
+                    walker.bound_pending(
+                        budget.limits().max_entries.saturating_sub(archive_entries),
+                        budget.limits().max_entries,
+                    );
+                }
                 let Some(entry) = walker
-                .next(&mut || {
-                    #[cfg(all(target_os = "windows", not(test)))]
-                    if let Some(budget) = &archive_budget { return budget.checkpoint_mut(&mut || Self::archive_checkpoint(op).map_err(std::io::Error::other)); }
-                    Self::archive_checkpoint(op).map_err(std::io::Error::other)
-                })
-                .map_err(|error| format!("Cannot enumerate source {:?}: {error}", src))?
-                else { break; };
+                    .next(&mut || {
+                        #[cfg(all(target_os = "windows", not(test)))]
+                        if let Some(budget) = &archive_budget {
+                            return budget.checkpoint_mut(&mut || {
+                                Self::archive_checkpoint(op).map_err(std::io::Error::other)
+                            });
+                        }
+                        Self::archive_checkpoint(op).map_err(std::io::Error::other)
+                    })
+                    .map_err(|error| format!("Cannot enumerate source {:?}: {error}", src))?
+                else {
+                    break;
+                };
                 // Only archive workspace items have an owner to check: other
                 // entries are not opened at planning.
                 #[cfg(all(target_os = "windows", not(test)))]
-                if archive_roots.iter().any(|root| entry.resolved_path().starts_with(root)) { let (_parents, file) = entry.open_archive().map_err(|e| e.to_string())?; Self::verify_archive_item(op, &entry.resolved_path(), &file).map_err(|e| e.to_string())?; }
+                if archive_roots
+                    .iter()
+                    .any(|root| entry.resolved_path().starts_with(root))
+                {
+                    let (_parents, file) = entry.open_archive().map_err(|e| e.to_string())?;
+                    Self::verify_archive_item(op, &entry.resolved_path(), &file)
+                        .map_err(|e| e.to_string())?;
+                }
                 let relative = entry
                     .path()
                     .strip_prefix(src)
@@ -334,10 +453,22 @@ impl FileOperationManager {
                 };
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &archive_budget {
-                    let name = dest_path.strip_prefix(&target_dir).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
-                    budget.entry(&name, entry.size()).map_err(|e| e.to_string())?;
-                    archive_name_bytes = archive_name_bytes.checked_add(name.len()).ok_or("Archive transfer names exceeded")?;
-                    if name.len() > crate::utils::archive_io_protocol::MAX_NAME || archive_name_bytes > 64 * 1024 * 1024 { return Err("Archive transfer names exceeded".into()); }
+                    let name = dest_path
+                        .strip_prefix(&target_dir)
+                        .map_err(|e| e.to_string())?
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    budget
+                        .entry(&name, entry.size())
+                        .map_err(|e| e.to_string())?;
+                    archive_name_bytes = archive_name_bytes
+                        .checked_add(name.len())
+                        .ok_or("Archive transfer names exceeded")?;
+                    if name.len() > crate::utils::archive_io_protocol::MAX_NAME
+                        || archive_name_bytes > 64 * 1024 * 1024
+                    {
+                        return Err("Archive transfer names exceeded".into());
+                    }
                     archive_entries += 1;
                 }
                 if entry.is_dir() {
@@ -377,7 +508,10 @@ impl FileOperationManager {
                 }
                 if let Some(link) = entry.link() {
                     if deferred_moves.is_some() || archive_destination {
-                        return Err(crate::models::error::ArchiveLinkRefusal::error(entry.path()).to_string());
+                        return Err(
+                            crate::models::error::ArchiveLinkRefusal::error(entry.path())
+                                .to_string(),
+                        );
                     }
                     // A broken link at the destination still occupies its name.
                     let replace_existing = !self_transfer && dest_path.symlink_metadata().is_ok();
@@ -410,20 +544,32 @@ impl FileOperationManager {
                 total_files += 1;
                 files_to_process.push((file, dest_path, replace_existing));
             }
-            op.lock().unwrap().item_plan(src, dest_root,
+            op.lock().unwrap().item_plan(
+                src,
+                dest_root,
                 files_to_process.len() - first_file + directories_to_create.len() - first_directory
-                    + links_to_create.len() - first_link,
-                skipped, is_move && selected.is_dir());
+                    + links_to_create.len()
+                    - first_link,
+                skipped,
+                is_move && selected.is_dir(),
+            );
         }
 
         destinations::validate(
             &target_dir,
             &directories_to_create,
-            files_to_process.iter().map(|(_, destination, _)| destination)
-                .chain(links_to_create.iter().map(|(_, destination, _)| destination))
+            files_to_process
+                .iter()
+                .map(|(_, destination, _)| destination)
+                .chain(
+                    links_to_create
+                        .iter()
+                        .map(|(_, destination, _)| destination),
+                )
                 .chain(whole_folders.iter().map(|(_, destination)| destination)),
             &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-        ).map_err(|error| error.to_string())?;
+        )
+        .map_err(|error| error.to_string())?;
 
         log::info!(target: "oxyde_lib::copy_timing",
             "copy_plan_traversal op={} files={} directories={} wall_s={:.6}",
@@ -473,9 +619,13 @@ impl FileOperationManager {
             }
             op.lock().unwrap().item_directory(directory, false);
             if fresh_copy_directories.contains(directory) {
-                destination_tree.reserve_copy_directory(directory, &mut |created| {
-                    Self::record_created_copy_directory(op, &destination_tree, created, is_move)
-                }).map_err(|e| format!("Cannot create new copy directory {:?}: {e}", directory))?;
+                destination_tree
+                    .reserve_copy_directory(directory, &mut |created| {
+                        Self::record_created_copy_directory(op, &destination_tree, created, is_move)
+                    })
+                    .map_err(|e| {
+                        format!("Cannot create new copy directory {:?}: {e}", directory)
+                    })?;
                 op.lock().unwrap().item_directory(directory, true);
                 continue;
             }
@@ -492,7 +642,14 @@ impl FileOperationManager {
         }
         for (link, destination, replace_existing) in &links_to_create {
             Self::archive_checkpoint(op)?;
-            Self::transfer_link(op, &destination_tree, link, destination, *replace_existing, is_move)?;
+            Self::transfer_link(
+                op,
+                &destination_tree,
+                link,
+                destination,
+                *replace_existing,
+                is_move,
+            )?;
             processed_files_atomic.fetch_add(1, Ordering::Relaxed);
         }
         drop(links_to_create);
@@ -575,10 +732,18 @@ impl FileOperationManager {
                 let drive = path.parent().map(|parent| parent.as_os_str().to_owned());
                 // Every path starts at `/`: the filesystem tells the drives apart.
                 #[cfg(not(target_os = "windows"))]
-                let drive = path.metadata().ok().map(|metadata| std::os::unix::fs::MetadataExt::dev(&metadata));
-                *drives.entry(drive).or_insert_with(|| platform().volumes().is_ssd(path))
+                let drive = path
+                    .metadata()
+                    .ok()
+                    .map(|metadata| std::os::unix::fs::MetadataExt::dev(&metadata));
+                *drives
+                    .entry(drive)
+                    .or_insert_with(|| platform().volumes().is_ssd(path))
             };
-            solid(&target_dir) && files_to_process_arc.iter().all(|(selected, _, _)| solid(selected.path()))
+            solid(&target_dir)
+                && files_to_process_arc
+                    .iter()
+                    .all(|(selected, _, _)| solid(selected.path()))
         };
         let core_count = std::thread::available_parallelism()
             .map(|n| n.get())
@@ -600,7 +765,11 @@ impl FileOperationManager {
         let mut handles = Vec::with_capacity(concurrency);
         let recovery_target = {
             let mappings = op.lock().unwrap().archive_path_mappings.clone();
-            (!mappings.is_empty() && !mappings.iter().any(|(root, _)| target_dir.starts_with(root))).then(|| target_dir.clone())
+            (!mappings.is_empty()
+                && !mappings
+                    .iter()
+                    .any(|(root, _)| target_dir.starts_with(root)))
+            .then(|| target_dir.clone())
         };
 
         let error_captured = Arc::new(Mutex::new(None));
@@ -621,28 +790,30 @@ impl FileOperationManager {
             let recovery_target = recovery_target.clone();
             let failure = error_captured.clone();
 
-            let handle = std::thread::spawn(move || crate::systems::archive_recovery::with_context(recovery_context, || {
-                Self::run_copy_worker(worker::CopyWorkerInputs {
-                    thread_idx,
-                    num_tasks,
-                    is_move,
-                    files,
-                    processed_bytes,
-                    processed_files,
-                    cancel,
-                    pause,
-                    turbo,
-                    idx,
-                    error_share,
-                    operation,
-                    destination_tree,
-                    deferred_moves,
-                    recovery_target,
+            let handle = std::thread::spawn(move || {
+                crate::systems::archive_recovery::with_context(recovery_context, || {
+                    Self::run_copy_worker(worker::CopyWorkerInputs {
+                        thread_idx,
+                        num_tasks,
+                        is_move,
+                        files,
+                        processed_bytes,
+                        processed_files,
+                        cancel,
+                        pause,
+                        turbo,
+                        idx,
+                        error_share,
+                        operation,
+                        destination_tree,
+                        deferred_moves,
+                        recovery_target,
+                    })
+                    .inspect_err(|error| {
+                        failure.lock().unwrap().get_or_insert_with(|| error.clone());
+                    })
                 })
-                .inspect_err(|error| {
-                    failure.lock().unwrap().get_or_insert_with(|| error.clone());
-                })
-            }));
+            });
             handles.push(handle);
         }
 
@@ -781,7 +952,12 @@ impl FileOperationManager {
         *last_emit = std::time::Instant::now();
     }
 
-    pub(super) fn copy_worker_count(file_count: usize, total_bytes: u64, core_count: usize, solid_state: bool) -> usize {
+    pub(super) fn copy_worker_count(
+        file_count: usize,
+        total_bytes: u64,
+        core_count: usize,
+        solid_state: bool,
+    ) -> usize {
         if file_count < 2 {
             1
         } else if solid_state {

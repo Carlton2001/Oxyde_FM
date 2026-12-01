@@ -2,8 +2,8 @@
 //! holds the content, `$trash/info/<name>.trashinfo` its record and listing identity.
 //! Restoration never overwrites nor recreates a missing original folder. Automatic cleanup
 //! belongs to the desktop: GNOME housekeeping settings or KDE trash limits.
-pub(super) mod transfer;
 pub(super) mod send;
+pub(super) mod transfer;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
@@ -26,7 +26,9 @@ fn trash_root(info: &Path) -> Option<&Path> {
 pub(super) fn inside_trash(path: &Path) -> bool {
     path.ancestors().skip(1).any(|ancestor| {
         ancestor.file_name() == Some(OsStr::new("files"))
-            && ancestor.parent().is_some_and(|root| root.join("info").is_dir() && is_trash_root(root))
+            && ancestor
+                .parent()
+                .is_some_and(|root| root.join("info").is_dir() && is_trash_root(root))
     })
 }
 
@@ -48,16 +50,23 @@ fn mount_trash_top(root: &Path) -> Option<&Path> {
         return root.parent();
     }
     let shared = root.parent()?;
-    (user(name) && shared.file_name() == Some(OsStr::new(".Trash"))).then(|| shared.parent()).flatten()
+    (user(name) && shared.file_name() == Some(OsStr::new(".Trash")))
+        .then(|| shared.parent())
+        .flatten()
 }
 
 /// Whether `folder` is the root of its mount.
 fn mount_top(folder: &Path) -> bool {
-    let Some(parent) = folder.parent() else { return true };
+    let Some(parent) = folder.parent() else {
+        return true;
+    };
     let place = |path: &Path| {
-        let flags = rustix::fs::OFlags::PATH | rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::CLOEXEC;
+        let flags =
+            rustix::fs::OFlags::PATH | rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::CLOEXEC;
         let fd = rustix::fs::open(path, flags, rustix::fs::Mode::empty()).ok()?;
-        super::linux_mount_place::status_of(&fd).ok().map(|status| status.place)
+        super::linux_mount_place::status_of(&fd)
+            .ok()
+            .map(|status| status.place)
     };
     match (place(folder), place(parent)) {
         (Some(own), Some(above)) => own.mounted_on(above),
@@ -69,7 +78,8 @@ pub(super) fn purge(items: &[trash::TrashItem]) -> Result<(), String> {
     let mut purged = Vec::new();
     let result = items.iter().try_for_each(|item| {
         let info = Path::new(&item.id);
-        let content = content_path(item).ok_or_else(|| format!("Invalid trash record: {info:?}"))?;
+        let content =
+            content_path(item).ok_or_else(|| format!("Invalid trash record: {info:?}"))?;
         match std::fs::symlink_metadata(&content) {
             // Links are removed themselves, never their target.
             Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(&content),
@@ -89,22 +99,39 @@ pub(super) fn purge(items: &[trash::TrashItem]) -> Result<(), String> {
 
 pub(super) fn restore(item: &trash::TrashItem) -> Result<(), String> {
     let original = item.original_path();
-    let failure = |issue, detail: String| TrashRestoreFailure {
-        issue, path: original.to_string_lossy().into_owned(), detail,
-    }.to_string();
+    let failure = |issue, detail: String| {
+        TrashRestoreFailure {
+            issue,
+            path: original.to_string_lossy().into_owned(),
+            detail,
+        }
+        .to_string()
+    };
     let info = Path::new(&item.id);
-    let content = content_path(item)
-        .ok_or_else(|| failure(TrashRestoreIssue::Unavailable, "Invalid trash record".into()))?;
+    let content = content_path(item).ok_or_else(|| {
+        failure(
+            TrashRestoreIssue::Unavailable,
+            "Invalid trash record".into(),
+        )
+    })?;
     if let Err(error) = std::fs::symlink_metadata(&content) {
-        return Err(failure(TrashRestoreIssue::Changed, format!("Trash content unavailable: {error}")));
+        return Err(failure(
+            TrashRestoreIssue::Changed,
+            format!("Trash content unavailable: {error}"),
+        ));
     }
     if !item.original_parent.is_dir() {
-        return Err(failure(TrashRestoreIssue::Unavailable, "Original folder no longer exists".into()));
+        return Err(failure(
+            TrashRestoreIssue::Unavailable,
+            "Original folder no longer exists".into(),
+        ));
     }
     rename_no_replace(&content, &original).map_err(|error| match error.raw_os_error() {
         Some(17) => failure(TrashRestoreIssue::Conflict, error.to_string()), // EEXIST
-        Some(18) => failure(TrashRestoreIssue::Unavailable, // EXDEV
-            "The trash and the original folder are on different file systems".into()),
+        Some(18) => failure(
+            TrashRestoreIssue::Unavailable, // EXDEV
+            "The trash and the original folder are on different file systems".into(),
+        ),
         _ => failure(TrashRestoreIssue::Unavailable, error.to_string()),
     })?;
     // The content is back; a leftover record is skipped by listings, never restored twice.
@@ -149,8 +176,14 @@ fn forget_directory_sizes(infos: &[&Path]) {
 fn without_cached_sizes(content: &[u8], names: &HashSet<&[u8]>) -> Option<Vec<u8>> {
     let mut kept = Vec::with_capacity(content.len());
     let mut found = false;
-    for line in content.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
-        let entry = line.splitn(3, |byte| *byte == b' ').nth(2).map(percent_decode);
+    for line in content
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let entry = line
+            .splitn(3, |byte| *byte == b' ')
+            .nth(2)
+            .map(percent_decode);
         if entry.is_some_and(|entry| names.contains(entry.as_slice())) {
             found = true;
         } else {
@@ -165,12 +198,19 @@ fn percent_decode(encoded: &[u8]) -> Vec<u8> {
     let mut decoded = Vec::with_capacity(encoded.len());
     let mut index = 0;
     while index < encoded.len() {
-        let hex = encoded.get(index + 1..index + 3)
+        let hex = encoded
+            .get(index + 1..index + 3)
             .and_then(|digits| std::str::from_utf8(digits).ok())
             .and_then(|digits| u8::from_str_radix(digits, 16).ok());
         match (encoded[index], hex) {
-            (b'%', Some(byte)) => { decoded.push(byte); index += 3; }
-            (byte, _) => { decoded.push(byte); index += 1; }
+            (b'%', Some(byte)) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            (byte, _) => {
+                decoded.push(byte);
+                index += 1;
+            }
         }
     }
     decoded
@@ -178,11 +218,16 @@ fn percent_decode(encoded: &[u8]) -> Vec<u8> {
 
 fn write_atomically(path: &Path, content: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let parent = path.parent().ok_or_else(|| std::io::Error::other("Path has no parent"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Path has no parent"))?;
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
     temporary.write_all(content)?;
     temporary.as_file().sync_all()?;
-    temporary.persist(path).map(|_| ()).map_err(|error| error.error)
+    temporary
+        .persist(path)
+        .map(|_| ())
+        .map_err(|error| error.error)
 }
 
 pub(super) fn usage() -> Result<(u64, u64), String> {
@@ -193,7 +238,9 @@ pub(super) fn usage() -> Result<(u64, u64), String> {
         let mut stack = vec![content];
         let mut present = false;
         while let Some(path) = stack.pop() {
-            let Ok(metadata) = std::fs::symlink_metadata(&path) else { continue };
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
             present = true;
             if metadata.is_dir() {
                 if let Ok(children) = std::fs::read_dir(&path) {
@@ -213,7 +260,10 @@ pub(super) fn usage() -> Result<(u64, u64), String> {
 pub enum TrashRetention {
     Unavailable,
     /// GNOME housekeeping empties items older than `days`, whichever application trashed them.
-    Gnome { enabled: bool, days: u32 },
+    Gnome {
+        enabled: bool,
+        days: u32,
+    },
     /// KDE applies these limits when its own applications move files to a trash directory.
     Kde(Vec<KdeTrashLimits>),
 }
@@ -244,7 +294,9 @@ enum Desktop {
 }
 
 fn desktop() -> Desktop {
-    let current = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_ascii_uppercase();
+    let current = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .to_ascii_uppercase();
     let names: Vec<_> = current.split(':').collect();
     if names.contains(&"KDE") {
         Desktop::Kde
@@ -260,10 +312,14 @@ const GNOME_SCHEMA: &str = "org.gnome.desktop.privacy";
 pub(super) fn retention() -> Result<TrashRetention, String> {
     match desktop() {
         Desktop::Gnome => {
-            let enabled = gsettings(&["get", GNOME_SCHEMA, "remove-old-trash-files"])?.trim() == "true";
+            let enabled =
+                gsettings(&["get", GNOME_SCHEMA, "remove-old-trash-files"])?.trim() == "true";
             // GVariant prints the unsigned age as `uint32 30`.
             let age = gsettings(&["get", GNOME_SCHEMA, "old-files-age"])?;
-            let days = age.split_whitespace().last().and_then(|days| days.parse().ok())
+            let days = age
+                .split_whitespace()
+                .last()
+                .and_then(|days| days.parse().ok())
                 .ok_or_else(|| format!("Unexpected old-files-age value: {age}"))?;
             Ok(TrashRetention::Gnome { enabled, days })
         }
@@ -273,8 +329,12 @@ pub(super) fn retention() -> Result<TrashRetention, String> {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
                 Err(error) => return Err(error.to_string()),
             };
-            Ok(TrashRetention::Kde(kde_trash_directories().into_iter()
-                .map(|trash| kde_limits(&text, trash)).collect()))
+            Ok(TrashRetention::Kde(
+                kde_trash_directories()
+                    .into_iter()
+                    .map(|trash| kde_limits(&text, trash))
+                    .collect(),
+            ))
         }
         Desktop::Other => Ok(TrashRetention::Unavailable),
     }
@@ -285,7 +345,12 @@ pub(super) fn set_retention(retention: &TrashRetention) -> Result<(), String> {
         TrashRetention::Unavailable => Ok(()),
         TrashRetention::Gnome { enabled, days } => {
             gsettings(&["set", GNOME_SCHEMA, "old-files-age", &days.to_string()])?;
-            gsettings(&["set", GNOME_SCHEMA, "remove-old-trash-files", if *enabled { "true" } else { "false" }])?;
+            gsettings(&[
+                "set",
+                GNOME_SCHEMA,
+                "remove-old-trash-files",
+                if *enabled { "true" } else { "false" },
+            ])?;
             Ok(())
         }
         TrashRetention::Kde(limits) => {
@@ -296,7 +361,8 @@ pub(super) fn set_retention(retention: &TrashRetention) -> Result<(), String> {
                 Err(error) => return Err(error.to_string()),
             };
             for limits in limits {
-                text = set_kconfig_values(&text, &limits.trash.to_string_lossy(), &kde_values(limits));
+                text =
+                    set_kconfig_values(&text, &limits.trash.to_string_lossy(), &kde_values(limits));
             }
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -307,22 +373,31 @@ pub(super) fn set_retention(retention: &TrashRetention) -> Result<(), String> {
 }
 
 fn gsettings(arguments: &[&str]) -> Result<String, String> {
-    let output = std::process::Command::new("gsettings").args(arguments).output()
+    let output = std::process::Command::new("gsettings")
+        .args(arguments)
+        .output()
         .map_err(|error| format!("gsettings: {error}"))?;
     if !output.status.success() {
-        return Err(format!("gsettings: {}", String::from_utf8_lossy(&output.stderr).trim()));
+        return Err(format!(
+            "gsettings: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn kde_config_path() -> Result<PathBuf, String> {
-    dirs::config_dir().map(|config| config.join("ktrashrc"))
+    dirs::config_dir()
+        .map(|config| config.join("ktrashrc"))
         .ok_or_else(|| "The configuration directory is unavailable".into())
 }
 
 /// The home trash, then each other trash directory that currently holds items.
 fn kde_trash_directories() -> Vec<PathBuf> {
-    let mut directories: Vec<PathBuf> = dirs::data_dir().map(|data| data.join("Trash")).into_iter().collect();
+    let mut directories: Vec<PathBuf> = dirs::data_dir()
+        .map(|data| data.join("Trash"))
+        .into_iter()
+        .collect();
     for item in trash::os_limited::list().unwrap_or_default() {
         if let Some(root) = trash_root(Path::new(&item.id)) {
             if !directories.iter().any(|known| known == root) {
@@ -337,12 +412,17 @@ fn kde_trash_directories() -> Vec<PathBuf> {
 fn kde_limits(text: &str, trash: PathBuf) -> KdeTrashLimits {
     let group = trash.to_string_lossy().into_owned();
     let value = |key| kconfig_value(text, &group, key);
-    let flag = |key, default| value(key).map_or(default, |value: &str| value.eq_ignore_ascii_case("true"));
+    let flag =
+        |key, default| value(key).map_or(default, |value: &str| value.eq_ignore_ascii_case("true"));
     KdeTrashLimits {
         use_time_limit: flag("UseTimeLimit", false),
-        days: value("Days").and_then(|days| days.parse().ok()).unwrap_or(7),
+        days: value("Days")
+            .and_then(|days| days.parse().ok())
+            .unwrap_or(7),
         use_size_limit: flag("UseSizeLimit", true),
-        percent: value("Percent").and_then(|percent| percent.parse().ok()).unwrap_or(10.0),
+        percent: value("Percent")
+            .and_then(|percent| percent.parse().ok())
+            .unwrap_or(10.0),
         action: match value("LimitReachedAction") {
             Some("1") => KdeLimitAction::DeleteOldest,
             Some("2") => KdeLimitAction::DeleteLargest,
@@ -358,11 +438,15 @@ fn kde_values(limits: &KdeTrashLimits) -> Vec<(&'static str, String)> {
         ("Days", limits.days.to_string()),
         ("UseSizeLimit", limits.use_size_limit.to_string()),
         ("Percent", limits.percent.to_string()),
-        ("LimitReachedAction", match limits.action {
-            KdeLimitAction::Warn => "0",
-            KdeLimitAction::DeleteOldest => "1",
-            KdeLimitAction::DeleteLargest => "2",
-        }.to_string()),
+        (
+            "LimitReachedAction",
+            match limits.action {
+                KdeLimitAction::Warn => "0",
+                KdeLimitAction::DeleteOldest => "1",
+                KdeLimitAction::DeleteLargest => "2",
+            }
+            .to_string(),
+        ),
     ]
 }
 
@@ -398,7 +482,11 @@ fn set_kconfig_values(text: &str, group: &str, values: &[(&str, String)]) -> Str
     let mut seen_group = false;
     let flush = |output: &mut Vec<String>, written: &mut Vec<bool>| {
         // Keep trailing blank lines after the keys added to the group.
-        let blanks = output.iter().rev().take_while(|line: &&String| line.trim().is_empty()).count();
+        let blanks = output
+            .iter()
+            .rev()
+            .take_while(|line: &&String| line.trim().is_empty())
+            .count();
         let at = output.len() - blanks;
         for (index, (key, value)) in values.iter().enumerate().rev() {
             if !written[index] {
@@ -415,7 +503,9 @@ fn set_kconfig_values(text: &str, group: &str, values: &[(&str, String)]) -> Str
             in_group = name == group;
             seen_group |= in_group;
         } else if in_group {
-            if let Some(index) = kconfig_key(line).and_then(|(key, _)| values.iter().position(|(name, _)| *name == key)) {
+            if let Some(index) = kconfig_key(line)
+                .and_then(|(key, _)| values.iter().position(|(name, _)| *name == key))
+            {
                 output.push(format!("{}={}", values[index].0, values[index].1));
                 written[index] = true;
                 continue;

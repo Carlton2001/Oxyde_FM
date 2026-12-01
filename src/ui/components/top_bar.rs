@@ -3,19 +3,17 @@ pub(crate) mod breadcrumb_glide;
 mod breadcrumb_menu;
 mod history_menu;
 use super::history_actions::{REDO_SHORTCUT, UNDO_SHORTCUT};
-use crate::ui::components::tooltip::NativeTooltipExt;
-use crate::ui::elements::bar_button;
-use crate::ui::scale::{logical};
 use crate::ui::app::{FileDragData, OxydeApp};
 use crate::ui::components::dropdown::IconName;
+use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
+use crate::ui::elements::bar_button;
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::scale::logical;
 
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-
-
 
 /// Returns the display label for a drive letter segment (e.g. "C:" → "Disque local (C:)").
 /// Falls back to the raw part if no matching drive is found in sidebar_items.
@@ -39,7 +37,9 @@ fn remote_share<'a>(path: &str, view: &'a OxydeApp) -> Option<&'a oxyde_lib::mod
         return None;
     }
     view.state.drives.iter().find(|drive| {
-        drive.drive_type == "remote" && drive.remote_path.is_some() && std::path::Path::new(path).starts_with(&drive.path)
+        drive.drive_type == "remote"
+            && drive.remote_path.is_some()
+            && std::path::Path::new(path).starts_with(&drive.path)
     })
 }
 
@@ -53,7 +53,9 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
     if oxyde_lib::platform::is_wsl_path(path) {
         return "icons/box.svg";
     }
-    if path.starts_with("\\\\") || path.starts_with("::{") || path.starts_with('?')
+    if path.starts_with("\\\\")
+        || path.starts_with("::{")
+        || path.starts_with('?')
         || oxyde_lib::platform::platform().is_remote_uri(path)
     {
         return "icons/network.svg";
@@ -62,13 +64,17 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
         return "icons/search.svg";
     }
 
-    if let Some(drive) = view.state.drives.iter().filter(|drive| {
-        std::path::Path::new(path).ancestors().any(|ancestor| {
-            crate::ui::paths::paths_match(
-                &ancestor.to_string_lossy(), &drive.path,
-            )
+    if let Some(drive) = view
+        .state
+        .drives
+        .iter()
+        .filter(|drive| {
+            std::path::Path::new(path).ancestors().any(|ancestor| {
+                crate::ui::paths::paths_match(&ancestor.to_string_lossy(), &drive.path)
+            })
         })
-    }).max_by_key(|drive| drive.path.len()) {
+        .max_by_key(|drive| drive.path.len())
+    {
         return crate::ui::components::icons::drive_icon_path(drive);
     }
 
@@ -98,7 +104,13 @@ pub fn render_top_bar(
         vec![current_path.as_str()]
     } else if let Some(share) = share {
         std::iter::once(share.path.as_str())
-            .chain(current_path.get(share.path.len()..).unwrap_or_default().split(std::path::is_separator).filter(|s| !s.is_empty()))
+            .chain(
+                current_path
+                    .get(share.path.len()..)
+                    .unwrap_or_default()
+                    .split(std::path::is_separator)
+                    .filter(|s| !s.is_empty()),
+            )
             .collect()
     } else {
         current_path
@@ -109,8 +121,15 @@ pub fn render_top_bar(
     let total_parts = path_parts.len();
     let breadcrumb_path_changed = *active_tab.breadcrumb_scroll_path.borrow() != current_path;
     if breadcrumb_path_changed {
-        let previous = active_tab.breadcrumb_scroll_path.replace(current_path.clone());
-        breadcrumb_glide::start(&active_tab.breadcrumb_glide, &previous, &current_path, &breadcrumb_scroll);
+        let previous = active_tab
+            .breadcrumb_scroll_path
+            .replace(current_path.clone());
+        breadcrumb_glide::start(
+            &active_tab.breadcrumb_glide,
+            &previous,
+            &current_path,
+            &breadcrumb_scroll,
+        );
         if total_parts == 0 {
             breadcrumb_scroll.set_offset(point(px(0.0), px(0.0)));
         }
@@ -127,14 +146,21 @@ pub fn render_top_bar(
     let undo_blocked = history_state.undo_blocked;
     let can_undo = has_undo_entry && undo_blocked.is_none();
     let can_redo = history_state.redo.is_some();
-    let parent_path = if special_path_label.is_none() { crate::ui::paths::parent_location(&current_path, &view.state.drives) } else { None };
+    let parent_path = if special_path_label.is_none() {
+        crate::ui::paths::parent_location(&current_path, &view.state.drives)
+    } else {
+        None
+    };
     let selected = !active_tab.selected_paths.is_empty();
-    let ordinary = special_path_label.is_none()
-        && active_tab.archive_root.is_none();
+    let ordinary = special_path_label.is_none() && active_tab.archive_root.is_none();
     // Nothing can be written here: write actions hide, New folder stays disabled.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
     // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
-    let selection_locked = !active_tab.undeletable_entries.is_empty() && active_tab.selected_paths.iter().any(|path| active_tab.undeletable_entries.contains(path));
+    let selection_locked = !active_tab.undeletable_entries.is_empty()
+        && active_tab
+            .selected_paths
+            .iter()
+            .any(|path| active_tab.undeletable_entries.contains(path));
 
     let undo_tooltip = history_state.undo.map(|operation| {
         super::history_actions::operation_label(_cx.i18n(), Message::UndoOperation, operation)

@@ -107,7 +107,11 @@ fn grid_rendition_is_small_jpeg() {
         state = state.wrapping_mul(1664525).wrapping_add(1013904223);
         image::Rgba([state as u8, (state >> 8) as u8, (state >> 16) as u8, 255])
     });
-    grid.write(&Pixels { bgra, animated: false, limited: false });
+    grid.write(&Pixels {
+        bgra,
+        animated: false,
+        limited: false,
+    });
     let bytes = std::fs::read(&grid.file).unwrap();
     assert_eq!(&bytes[..2], &[0xff, 0xd8]);
     assert!(bytes.len() < 8 * 1024, "{} bytes", bytes.len());
@@ -123,7 +127,11 @@ fn transparent_thumbnail_over_byte_budget_is_not_persisted() {
         state = state.wrapping_mul(1664525).wrapping_add(1013904223);
         image::Rgba(state.to_le_bytes())
     });
-    grid.write(&Pixels { bgra, animated: false, limited: false });
+    grid.write(&Pixels {
+        bgra,
+        animated: false,
+        limited: false,
+    });
     assert!(!grid.file.exists());
     assert!(!grid.png_file().exists());
 }

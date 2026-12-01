@@ -132,7 +132,10 @@ impl Viewer {
         if !self.fullscreen_controls.enabled || !cfg!(target_os = "windows") {
             return;
         }
-        let Bounds { origin, size: Size { width, height } } = fullscreen_bar_bounds(bounds);
+        let Bounds {
+            origin,
+            size: Size { width, height },
+        } = fullscreen_bar_bounds(bounds);
         let scale = window.scale_factor();
         self.fullscreen_controls.rect = [
             origin.x.as_f32(),
@@ -146,7 +149,9 @@ impl Viewer {
                 // A hidden HWND receives no paint until shown. Draw after the
                 // owning Viewer borrow ends, so the transparent first frame can
                 // show the popup and let its content transition run normally.
-                cx.defer(move |cx| { draw_controls(handle.into(), cx); });
+                cx.defer(move |cx| {
+                    draw_controls(handle.into(), cx);
+                });
             }
             return;
         }
@@ -219,7 +224,9 @@ impl Viewer {
                 }
                 cx.notify();
             });
-            if let Some(handle) = ready { draw_controls(handle.into(), cx); }
+            if let Some(handle) = ready {
+                draw_controls(handle.into(), cx);
+            }
         });
     }
 }
@@ -229,15 +236,28 @@ impl Viewer {
     pub(super) fn render_fullscreen_bar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let hover = cx.entity().downgrade();
         let moving = hover.clone();
-        div().id("fullscreen-playback-controls")
-            .size_full().p(rems(0.5))
-            .text_size(rems(0.8125)).font_weight(FontWeight::NORMAL)
-            .on_hover(move |hovered, _, cx| { let _ = hover.update(cx, |this, cx| {
-                this.fullscreen_controls.hovered = *hovered;
-                this.wake_controls(cx);
-            }); })
-            .on_mouse_move(move |_, _, cx| { let _ = moving.update(cx, |this, cx| this.wake_controls(cx)); })
-            .child(div().size_full().rounded_lg().overflow_hidden().child(self.render_media_bar(cx)))
+        div()
+            .id("fullscreen-playback-controls")
+            .size_full()
+            .p(rems(0.5))
+            .text_size(rems(0.8125))
+            .font_weight(FontWeight::NORMAL)
+            .on_hover(move |hovered, _, cx| {
+                let _ = hover.update(cx, |this, cx| {
+                    this.fullscreen_controls.hovered = *hovered;
+                    this.wake_controls(cx);
+                });
+            })
+            .on_mouse_move(move |_, _, cx| {
+                let _ = moving.update(cx, |this, cx| this.wake_controls(cx));
+            })
+            .child(
+                div()
+                    .size_full()
+                    .rounded_lg()
+                    .overflow_hidden()
+                    .child(self.render_media_bar(cx)),
+            )
     }
 }
 
@@ -248,10 +268,14 @@ pub(super) fn fullscreen_bar_bounds(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
         .max(px(1.0))
         .min(crate::ui::scale::rem_pixels(rems(64.0)));
     let height = crate::ui::scale::rem_pixels(rems(3.5625));
-    Bounds::new(bounds.origin + point(
-        (bounds.size.width - width) / 2.0,
-        (bounds.size.height - height - margin).max(px(0.0)),
-    ), size(width, height))
+    Bounds::new(
+        bounds.origin
+            + point(
+                (bounds.size.width - width) / 2.0,
+                (bounds.size.height - height - margin).max(px(0.0)),
+            ),
+        size(width, height),
+    )
 }
 
 pub(super) struct ControlsWindow {
@@ -308,7 +332,10 @@ pub(super) fn draw_controls(handle: AnyWindowHandle, cx: &mut App) {
         // As with native menus, initialize input only after open_window returns.
         // The untyped handle is essential: a typed update borrows ControlsWindow
         // while dispatch_event may draw and update that same root recursively.
-        window.dispatch_event(PlatformInput::ModifiersChanged(ModifiersChangedEvent::default()), cx);
+        window.dispatch_event(
+            PlatformInput::ModifiersChanged(ModifiersChangedEvent::default()),
+            cx,
+        );
     });
 }
 

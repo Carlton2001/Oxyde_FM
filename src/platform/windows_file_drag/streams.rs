@@ -24,7 +24,8 @@ const CHUNK: usize = 1024 * 1024;
 const STAGING: &str = "oxyde-drops";
 /// Staging folders left by a crash are removed by a later drop once this old.
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
-const CLSID_STD_GLOBAL_INTERFACE_TABLE: GUID = GUID::from_u128(0x00000323_0000_0000_c000_000000000046);
+const CLSID_STD_GLOBAL_INTERFACE_TABLE: GUID =
+    GUID::from_u128(0x00000323_0000_0000_c000_000000000046);
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Entry {
@@ -70,7 +71,11 @@ pub(super) fn listing(staging: PathBuf, entries: Vec<Entry>) -> Option<Listing> 
             top.push(first);
         }
     }
-    (!top.is_empty()).then_some(Listing { staging, entries, top })
+    (!top.is_empty()).then_some(Listing {
+        staging,
+        entries,
+        top,
+    })
 }
 
 /// `FILEGROUPDESCRIPTORW`: a count, then that many `FILEDESCRIPTORW`.
@@ -87,11 +92,18 @@ pub(super) fn parse_descriptors(bytes: &[u8]) -> std::result::Result<Vec<Entry>,
         .map(|index| {
             let offset = 4 + index * size;
             let descriptor = unsafe {
-                std::ptr::read_unaligned(bytes[offset..offset + size].as_ptr().cast::<FILEDESCRIPTORW>())
+                std::ptr::read_unaligned(
+                    bytes[offset..offset + size]
+                        .as_ptr()
+                        .cast::<FILEDESCRIPTORW>(),
+                )
             };
             // The structure is packed: copy the name before borrowing it.
             let file_name = descriptor.cFileName;
-            let length = file_name.iter().position(|unit| *unit == 0).ok_or("unterminated name")?;
+            let length = file_name
+                .iter()
+                .position(|unit| *unit == 0)
+                .ok_or("unterminated name")?;
             let name = String::from_utf16(&file_name[..length]).map_err(|_| "invalid name")?;
             let relative = relative_archive_path(&name).map_err(|error| error.to_string())?;
             if relative.as_os_str().is_empty() {
@@ -100,10 +112,18 @@ pub(super) fn parse_descriptors(bytes: &[u8]) -> std::result::Result<Vec<Entry>,
             let flags = descriptor.dwFlags as i32;
             let directory = flags & FD_ATTRIBUTES.0 != 0
                 && descriptor.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
-            let size = (flags & FD_FILESIZE.0 != 0)
-                .then(|| (u64::from(descriptor.nFileSizeHigh) << 32) | u64::from(descriptor.nFileSizeLow));
-            let modified = (flags & FD_WRITESTIME.0 != 0).then(|| file_time(descriptor.ftLastWriteTime)).flatten();
-            Ok(Entry { relative, directory, size, modified })
+            let size = (flags & FD_FILESIZE.0 != 0).then(|| {
+                (u64::from(descriptor.nFileSizeHigh) << 32) | u64::from(descriptor.nFileSizeLow)
+            });
+            let modified = (flags & FD_WRITESTIME.0 != 0)
+                .then(|| file_time(descriptor.ftLastWriteTime))
+                .flatten();
+            Ok(Entry {
+                relative,
+                directory,
+                size,
+                modified,
+            })
         })
         .collect()
 }
@@ -116,7 +136,13 @@ fn file_time(time: FILETIME) -> Option<SystemTime> {
 }
 
 fn global_table() -> Result<IGlobalInterfaceTable> {
-    unsafe { CoCreateInstance(&CLSID_STD_GLOBAL_INTERFACE_TABLE, None, CLSCTX_INPROC_SERVER) }
+    unsafe {
+        CoCreateInstance(
+            &CLSID_STD_GLOBAL_INTERFACE_TABLE,
+            None,
+            CLSCTX_INPROC_SERVER,
+        )
+    }
 }
 
 /// Registers the source for the worker; an asynchronous source is told the
@@ -124,10 +150,18 @@ fn global_table() -> Result<IGlobalInterfaceTable> {
 pub(super) fn streamed(object: &IDataObject, listing: Listing) -> Option<StreamedFiles> {
     let table = global_table().ok()?;
     let cookie = unsafe { table.RegisterInterfaceInGlobal(object, &IDataObject::IID) }.ok()?;
-    let asynchronous = object.cast::<IDataObjectAsyncCapability>().ok().is_some_and(|capability| unsafe {
-        capability.GetAsyncMode().is_ok_and(|mode| mode.as_bool()) && capability.StartOperation(None).is_ok()
-    });
-    Some(StreamedFiles(Box::new(Source { cookie, asynchronous, listing: Some(listing) })))
+    let asynchronous = object
+        .cast::<IDataObjectAsyncCapability>()
+        .ok()
+        .is_some_and(|capability| unsafe {
+            capability.GetAsyncMode().is_ok_and(|mode| mode.as_bool())
+                && capability.StartOperation(None).is_ok()
+        });
+    Some(StreamedFiles(Box::new(Source {
+        cookie,
+        asynchronous,
+        listing: Some(listing),
+    })))
 }
 
 struct Source {
@@ -142,15 +176,20 @@ impl StreamedSource for Source {
         // it cannot start, dropping the source tells it nothing was copied.
         std::thread::Builder::new()
             .name("streamed-drop".into())
-            .spawn(move || in_apartment(|| {
-                let mut source = self;
-                let listing = source.listing.take().expect("streamed listing");
-                let (cookie, asynchronous) = (source.cookie, source.asynchronous);
-                let object = object(cookie);
-                let result = object.as_ref().map_err(Clone::clone).and_then(|object| write_all(object, &listing));
-                finish(object.as_ref().ok(), cookie, asynchronous, result.is_ok());
-                result.map(|staging| (listing.top, staging))
-            }))
+            .spawn(move || {
+                in_apartment(|| {
+                    let mut source = self;
+                    let listing = source.listing.take().expect("streamed listing");
+                    let (cookie, asynchronous) = (source.cookie, source.asynchronous);
+                    let object = object(cookie);
+                    let result = object
+                        .as_ref()
+                        .map_err(Clone::clone)
+                        .and_then(|object| write_all(object, &listing));
+                    finish(object.as_ref().ok(), cookie, asynchronous, result.is_ok());
+                    result.map(|staging| (listing.top, staging))
+                })
+            })
             .map_err(|error| error.to_string())?
             .join()
             .map_err(|_| "Streamed drop worker panicked".to_string())?
@@ -164,16 +203,20 @@ impl Drop for Source {
             return;
         }
         let (cookie, asynchronous) = (self.cookie, self.asynchronous);
-        let _ = std::thread::Builder::new().name("streamed-drop".into()).spawn(move || {
-            let _ = in_apartment(|| {
-                finish(object(cookie).ok().as_ref(), cookie, asynchronous, false);
-                Ok(())
+        let _ = std::thread::Builder::new()
+            .name("streamed-drop".into())
+            .spawn(move || {
+                let _ = in_apartment(|| {
+                    finish(object(cookie).ok().as_ref(), cookie, asynchronous, false);
+                    Ok(())
+                });
             });
-        });
     }
 }
 
-fn in_apartment<T>(work: impl FnOnce() -> std::result::Result<T, String>) -> std::result::Result<T, String> {
+fn in_apartment<T>(
+    work: impl FnOnce() -> std::result::Result<T, String>,
+) -> std::result::Result<T, String> {
     let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
     let result = work();
     if initialized {
@@ -185,7 +228,8 @@ fn in_apartment<T>(work: impl FnOnce() -> std::result::Result<T, String>) -> std
 fn object(cookie: u32) -> std::result::Result<IDataObject, String> {
     let table = global_table().map_err(|error| error.to_string())?;
     let mut raw = std::ptr::null_mut();
-    unsafe { table.GetInterfaceFromGlobal(cookie, &IDataObject::IID, &mut raw) }.map_err(|error| error.to_string())?;
+    unsafe { table.GetInterfaceFromGlobal(cookie, &IDataObject::IID, &mut raw) }
+        .map_err(|error| error.to_string())?;
     Ok(unsafe { IDataObject::from_raw(raw) })
 }
 
@@ -193,8 +237,14 @@ fn object(cookie: u32) -> std::result::Result<IDataObject, String> {
 /// always releases the table's reference.
 fn finish(object: Option<&IDataObject>, cookie: u32, asynchronous: bool, copied: bool) {
     if asynchronous {
-        if let Some(capability) = object.and_then(|object| object.cast::<IDataObjectAsyncCapability>().ok()) {
-            let (result, effect) = if copied { (S_OK, DROPEFFECT_COPY) } else { (E_ABORT, DROPEFFECT_NONE) };
+        if let Some(capability) =
+            object.and_then(|object| object.cast::<IDataObjectAsyncCapability>().ok())
+        {
+            let (result, effect) = if copied {
+                (S_OK, DROPEFFECT_COPY)
+            } else {
+                (E_ABORT, DROPEFFECT_NONE)
+            };
             let _ = unsafe { capability.EndOperation(result, None, effect.0) };
         }
     }
@@ -215,13 +265,22 @@ fn write_all(object: &IDataObject, listing: &Listing) -> std::result::Result<Dro
     let mut buffer = vec![0_u8; CHUNK];
     for (index, entry) in listing.entries.iter().enumerate() {
         let name = entry.relative.to_string_lossy();
-        let destination = root.destination(&name, entry.directory).map_err(|error| error.to_string())?;
+        let destination = root
+            .destination(&name, entry.directory)
+            .map_err(|error| error.to_string())?;
         if entry.directory {
             std::fs::create_dir_all(&destination.path).map_err(|error| error.to_string())?;
             continue;
         }
-        write_entry(object, contents, index, entry, &destination.path, &mut buffer)
-            .map_err(|error| format!("{}: {error}", entry.relative.display()))?;
+        write_entry(
+            object,
+            contents,
+            index,
+            entry,
+            &destination.path,
+            &mut buffer,
+        )
+        .map_err(|error| format!("{}: {error}", entry.relative.display()))?;
     }
     Ok(staging)
 }
@@ -255,14 +314,27 @@ fn write_entry(
 
 /// The staging folder is temporary and read back at once: nothing is synced.
 fn write_medium(medium: &STGMEDIUM, entry: &Entry, path: &Path, buffer: &mut [u8]) -> Result<()> {
-    let create = || std::fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(io_error);
+    let create = || {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(io_error)
+    };
     match TYMED(medium.tymed as i32) {
         TYMED_ISTREAM => {
             let stream = unsafe { medium.u.pstm.as_ref() }.ok_or_else(|| Error::from(E_POINTER))?;
             let mut file = create()?;
             loop {
                 let mut read = 0_u32;
-                unsafe { stream.Read(buffer.as_mut_ptr().cast(), buffer.len() as u32, Some(&mut read)) }.ok()?;
+                unsafe {
+                    stream.Read(
+                        buffer.as_mut_ptr().cast(),
+                        buffer.len() as u32,
+                        Some(&mut read),
+                    )
+                }
+                .ok()?;
                 if read == 0 {
                     break;
                 }
@@ -275,14 +347,16 @@ fn write_medium(medium: &STGMEDIUM, entry: &Entry, path: &Path, buffer: &mut [u8
             let length = unsafe { windows::Win32::System::Memory::GlobalSize(handle) };
             let mut file = create()?;
             if length > 0 {
-                let pointer = unsafe { windows::Win32::System::Memory::GlobalLock(handle) }.cast::<u8>();
+                let pointer =
+                    unsafe { windows::Win32::System::Memory::GlobalLock(handle) }.cast::<u8>();
                 if pointer.is_null() {
                     return Err(Error::from_thread());
                 }
                 // A global block may be larger than the file it holds. Without
                 // FD_FILESIZE, its size is all the source tells.
                 let length = entry.size.map_or(length, |size| length.min(size as usize));
-                let written = file.write_all(unsafe { std::slice::from_raw_parts(pointer, length) });
+                let written =
+                    file.write_all(unsafe { std::slice::from_raw_parts(pointer, length) });
                 let _ = unsafe { windows::Win32::System::Memory::GlobalUnlock(handle) };
                 written.map_err(io_error)?;
             }
@@ -293,7 +367,11 @@ fn write_medium(medium: &STGMEDIUM, entry: &Entry, path: &Path, buffer: &mut [u8
             let source = unsafe { medium.u.pstg.as_ref() }.ok_or_else(|| Error::from(E_POINTER))?;
             let name = crate::utils::path_text::hstring(path).map_err(io_error)?;
             let target = unsafe {
-                StgCreateDocfile(&name, STGM_READWRITE | STGM_SHARE_EXCLUSIVE | STGM_FAILIFTHERE, None)
+                StgCreateDocfile(
+                    &name,
+                    STGM_READWRITE | STGM_SHARE_EXCLUSIVE | STGM_FAILIFTHERE,
+                    None,
+                )
             }?;
             unsafe { source.CopyTo(None, None, &target) }?;
             unsafe { target.Commit(STGC_DEFAULT.0 as u32) }

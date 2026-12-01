@@ -39,10 +39,14 @@ fn adjacent_zones_never_share_a_pixel() {
     for x in 0..800 {
         for y in [0, 13, 14, 25, 26, 300, 573, 574, 585, 586, 599] {
             let position = point(px(x as f32), px(y as f32));
-            let hits = zones.iter().filter(|(_, zone)| {
-                let end = zone.bottom_right();
-                (zone.origin.x..end.x).contains(&position.x) && (zone.origin.y..end.y).contains(&position.y)
-            }).count();
+            let hits = zones
+                .iter()
+                .filter(|(_, zone)| {
+                    let end = zone.bottom_right();
+                    (zone.origin.x..end.x).contains(&position.x)
+                        && (zone.origin.y..end.y).contains(&position.y)
+                })
+                .count();
             assert!(hits <= 1, "{x}, {y}");
             let in_band = (14..786).contains(&x) && (14..586).contains(&y);
             let inside = (26..774).contains(&x) && (26..574).contains(&y);
@@ -53,7 +57,12 @@ fn adjacent_zones_never_share_a_pixel() {
 
 #[test]
 fn tiled_sides_have_no_margin_or_zone() {
-    let tiling = Tiling { top: true, left: true, right: false, bottom: false };
+    let tiling = Tiling {
+        top: true,
+        left: true,
+        right: false,
+        bottom: false,
+    };
     let edges = margin(tiling);
     assert_eq!((edges.top, edges.left), (px(0.0), px(0.0)));
     assert_eq!((edges.right, edges.bottom), (px(26.0), px(26.0)));
@@ -76,10 +85,14 @@ fn corners_share_a_small_window_without_overlap() {
     for x in 14..54 {
         for y in 14..44 {
             let position = point(px(x as f32), px(y as f32));
-            let hits = zones.iter().filter(|(_, zone)| {
-                let end = zone.bottom_right();
-                (zone.origin.x..end.x).contains(&position.x) && (zone.origin.y..end.y).contains(&position.y)
-            }).count();
+            let hits = zones
+                .iter()
+                .filter(|(_, zone)| {
+                    let end = zone.bottom_right();
+                    (zone.origin.x..end.x).contains(&position.x)
+                        && (zone.origin.y..end.y).contains(&position.y)
+                })
+                .count();
             let inside = (26..42).contains(&x) && (26..32).contains(&y);
             assert_eq!(hits, usize::from(!inside), "{x}, {y}");
         }
@@ -91,8 +104,19 @@ fn input_region_covers_frame_and_band_only() {
     let content = Bounds::new(point(px(26.0), px(26.0)), size(px(748.0), px(548.0)));
     let free = Tiling::default();
     assert_eq!(input_region(content, free, false), content);
-    assert_eq!(input_region(content, free, true), Bounds::new(point(px(14.0), px(14.0)), size(px(772.0), px(572.0))));
-    let tiled = Tiling { top: true, left: true, right: false, bottom: false };
+    assert_eq!(
+        input_region(content, free, true),
+        Bounds::new(point(px(14.0), px(14.0)), size(px(772.0), px(572.0)))
+    );
+    let tiled = Tiling {
+        top: true,
+        left: true,
+        right: false,
+        bottom: false,
+    };
     let flush = Bounds::new(point(px(0.0), px(0.0)), size(px(774.0), px(574.0)));
-    assert_eq!(input_region(flush, tiled, true), Bounds::new(point(px(0.0), px(0.0)), size(px(786.0), px(586.0))));
+    assert_eq!(
+        input_region(flush, tiled, true),
+        Bounds::new(point(px(0.0), px(0.0)), size(px(786.0), px(586.0)))
+    );
 }

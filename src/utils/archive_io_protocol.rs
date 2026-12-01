@@ -42,8 +42,13 @@ pub fn worker_executable() -> std::io::Result<std::path::PathBuf> {
         .with(|value| value.borrow().clone())
         .map_or_else(
             || {
-                Ok(std::env::current_exe()?
-                    .with_file_name(if cfg!(target_os = "windows") { "oxyde-archive-io-worker.exe" } else { "oxyde-archive-io-worker" }))
+                Ok(
+                    std::env::current_exe()?.with_file_name(if cfg!(target_os = "windows") {
+                        "oxyde-archive-io-worker.exe"
+                    } else {
+                        "oxyde-archive-io-worker"
+                    }),
+                )
             },
             Ok,
         )
@@ -375,9 +380,7 @@ impl Message {
                         let writable = matches!(format, Format::Zip | Format::SevenZip)
                             || (format.is_tar()
                                 && format.tar_codec().is_none_or(|codec| codec.writable()));
-                        if !writable || *entries > limits.entries
-                            || *output_limit == 0
-                        {
+                        if !writable || *entries > limits.entries || *output_limit == 0 {
                             return Err(invalid());
                         }
                         limits
@@ -405,21 +408,20 @@ impl Message {
                 cause,
                 limit,
                 detail,
+            } if (detail.len() > MAX_ERROR
+                || (!matches!(
+                    cause,
+                    FailureKind::Bytes
+                        | FailureKind::SourceBytes
+                        | FailureKind::EncodedBytes
+                        | FailureKind::Entries
+                        | FailureKind::Depth
+                        | FailureKind::Seconds
+                        | FailureKind::Decoded
+                ) && *limit != 0)) =>
+            {
+                return Err(invalid());
             }
-                if (detail.len() > MAX_ERROR
-                    || (!matches!(
-                        cause,
-                        FailureKind::Bytes
-                            | FailureKind::SourceBytes
-                            | FailureKind::EncodedBytes
-                            | FailureKind::Entries
-                            | FailureKind::Depth
-                            | FailureKind::Seconds
-                            | FailureKind::Decoded
-                    ) && *limit != 0))
-                => {
-                    return Err(invalid());
-                }
             _ => {}
         }
         Ok(())

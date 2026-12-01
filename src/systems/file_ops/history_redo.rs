@@ -49,11 +49,16 @@ impl RedoCopyPanel {
         destination: Option<PathBuf>,
         files: RedoCopyFiles,
     ) -> Result<RedoCopyIdentities, CommandError> {
-        let job = RedoCopy(Arc::new(Job { files: Mutex::new(Some(files)), result: Mutex::new(None) }));
+        let job = RedoCopy(Arc::new(Job {
+            files: Mutex::new(Some(files)),
+            result: Mutex::new(None),
+        }));
         let mut operation = FileOperation::new(FileOpType::Copy, sources, destination, None);
         operation.redo_copy = Some(job.clone());
         operation.set_turbo(self.turbo);
-        let id = self.manager.queue_operation_on(&self.runtime, self.history.clone(), operation);
+        let id = self
+            .manager
+            .queue_operation_on(&self.runtime, self.history.clone(), operation);
         if let Some(queued) = self.queued.lock().unwrap().take() {
             let _ = queued.send(id.clone());
         }
@@ -75,7 +80,10 @@ impl RedoCopyPanel {
 }
 
 impl FileOperationManager {
-    pub(super) fn perform_redo_copy(op: &Arc<Mutex<FileOperation>>, job: RedoCopy) -> Result<(), String> {
+    pub(super) fn perform_redo_copy(
+        op: &Arc<Mutex<FileOperation>>,
+        job: RedoCopy,
+    ) -> Result<(), String> {
         let files = job.0.files.lock().unwrap().take().unwrap_or_default();
         {
             let mut locked = op.lock().unwrap();
@@ -92,7 +100,11 @@ impl FileOperationManager {
         // All or nothing: a failed copy removed what it had published.
         {
             let mut locked = op.lock().unwrap();
-            let outcome = if result.is_ok() { super::ItemOutcome::Completed } else { super::ItemOutcome::NotProcessed };
+            let outcome = if result.is_ok() {
+                super::ItemOutcome::Completed
+            } else {
+                super::ItemOutcome::NotProcessed
+            };
             for source in locked.sources.clone() {
                 locked.item_outcomes.insert(source, outcome);
             }
@@ -151,9 +163,12 @@ pub(crate) fn copy_files(
             if let Some(parent) = destination.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            crate::systems::file_copy::copy_verified(&source, &destination, &expected, &mut |copied| {
-                observer.progress(copied)
-            })
+            crate::systems::file_copy::copy_verified(
+                &source,
+                &destination,
+                &expected,
+                &mut |copied| observer.progress(copied),
+            )
         })();
         match result {
             Ok((hash, identity)) => {
@@ -168,9 +183,11 @@ pub(crate) fn copy_files(
                     .iter()
                     .rev()
                     .filter_map(|(path, hash, identity)| {
-                        crate::systems::file_copy::remove_verified_output_identity(path, hash, *identity)
-                            .err()
-                            .map(|error| format!("{}: {error}", path.display()))
+                        crate::systems::file_copy::remove_verified_output_identity(
+                            path, hash, *identity,
+                        )
+                        .err()
+                        .map(|error| format!("{}: {error}", path.display()))
                     })
                     .collect();
                 return Err(if rollback_errors.is_empty() {

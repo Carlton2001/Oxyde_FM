@@ -7,7 +7,12 @@ use oxyde_lib::platform::DriveActions;
 // ── Per-item right-click menus ───────────────────────────────────────────────
 
 /// The menu of a pinned or favorite folder, whose removal takes it out of `list`.
-fn pinned_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, list: PlaceList) -> Vec<DropdownItem> {
+fn pinned_context_menu_raw(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+    list: PlaceList,
+) -> Vec<DropdownItem> {
     vec![
         DropdownItem {
             label: i18n.text(Message::Open).to_string(),
@@ -66,7 +71,10 @@ fn pinned_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, list:
                 move |window, app| {
                     h.update(app, |this, cx| {
                         this.context_menus.clear();
-                        if p == "trash://" { this.open_trash_settings(window, cx); return; }
+                        if p == "trash://" {
+                            this.open_trash_settings(window, cx);
+                            return;
+                        }
                         this.open_file_properties(p.clone(), window, cx);
                     });
                 }
@@ -97,7 +105,11 @@ fn removal(i18n: &I18n, h: Entity<OxydeApp>, path: String, list: PlaceList) -> D
 
 /// Adds the folder to the favorites, or removes it.
 fn favorite_toggle(i18n: &I18n, h: Entity<OxydeApp>, path: String, favorite: bool) -> DropdownItem {
-    let (message, icon) = if favorite { (Message::RemoveFavorite, IconName::StarOff) } else { (Message::AddFavorite, IconName::Star) };
+    let (message, icon) = if favorite {
+        (Message::RemoveFavorite, IconName::StarOff)
+    } else {
+        (Message::AddFavorite, IconName::Star)
+    };
     DropdownItem::new(i18n.text(message).to_string(), move |_, app| {
         h.update(app, |this, cx| {
             this.context_menus.clear();
@@ -144,7 +156,10 @@ fn location_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> 
                 move |window, app| {
                     h.update(app, |this, cx| {
                         this.context_menus.clear();
-                        if p == "trash://" { this.open_trash_settings(window, cx); return; }
+                        if p == "trash://" {
+                            this.open_trash_settings(window, cx);
+                            return;
+                        }
                         this.open_file_properties(p.clone(), window, cx);
                     });
                 }
@@ -154,7 +169,12 @@ fn location_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> 
     ]
 }
 
-fn drive_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, actions: DriveActions) -> Vec<DropdownItem> {
+fn drive_context_menu_raw(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+    actions: DriveActions,
+) -> Vec<DropdownItem> {
     let mut items = vec![
         DropdownItem {
             label: i18n.text(Message::Open).to_string(),
@@ -218,11 +238,20 @@ fn drive_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, action
         }
     };
     let releases: Vec<_> = [
-        actions.unmount.then(|| release(Message::UnmountDrive, IconName::Eject, false)),
-        actions.eject.then(|| release(Message::EjectDrive, IconName::Unplug, true)),
-    ].into_iter().flatten().collect();
+        actions
+            .unmount
+            .then(|| release(Message::UnmountDrive, IconName::Eject, false)),
+        actions
+            .eject
+            .then(|| release(Message::EjectDrive, IconName::Unplug, true)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     items.extend(sidebar_tree_actions(i18n, h, path, None));
-    let index = items.iter().position(|item| item.label == i18n.text(Message::Properties).as_ref())
+    let index = items
+        .iter()
+        .position(|item| item.label == i18n.text(Message::Properties).as_ref())
         .unwrap_or(items.len());
     items.splice(index..index, releases);
     items
@@ -236,7 +265,12 @@ pub(super) struct FolderMarks {
     pub(super) favorite: bool,
 }
 
-fn directory_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, marks: FolderMarks) -> Vec<DropdownItem> {
+fn directory_context_menu_raw(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+    marks: FolderMarks,
+) -> Vec<DropdownItem> {
     let mut items = open_items(i18n, h.clone(), path.clone());
     items.extend(sidebar_tree_actions(i18n, h, path, Some(marks)));
     items
@@ -332,8 +366,18 @@ fn sidebar_tree_actions(
         let h_pin = h.clone();
         // As in the file list: a pinned folder offers to unpin it.
         items.push(DropdownItem {
-            label: i18n.text(if pinned { Message::UnpinQuickAccess } else { Message::PinQuickAccess }).to_string(),
-            icon: Some(if pinned { IconName::PinOff } else { IconName::Pin }),
+            label: i18n
+                .text(if pinned {
+                    Message::UnpinQuickAccess
+                } else {
+                    Message::PinQuickAccess
+                })
+                .to_string(),
+            icon: Some(if pinned {
+                IconName::PinOff
+            } else {
+                IconName::Pin
+            }),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -365,7 +409,10 @@ fn sidebar_tree_actions(
         on_click: std::rc::Rc::new(move |window, app| {
             h_prop.update(app, |this, cx| {
                 this.context_menus.clear();
-                if p == "trash://" { this.open_trash_settings(window, cx); return; }
+                if p == "trash://" {
+                    this.open_trash_settings(window, cx);
+                    return;
+                }
                 this.open_file_properties(p.clone(), window, cx);
             })
         }),
@@ -390,61 +437,126 @@ fn sidebar_tree_actions(
     super::super::without_unavailable_shell_menu(items, i18n)
 }
 
-pub(super) fn pinned_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
+pub(super) fn pinned_context_menu(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+) -> Vec<DropdownItem> {
     place_context_menu(i18n, h, path, PlaceList::Pinned)
 }
 
 /// The pinned folders' menu, which removes from the favorites; a missing folder's
 /// offers only that.
-pub(super) fn favorite_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String, missing: bool) -> Vec<DropdownItem> {
+pub(super) fn favorite_context_menu(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+    missing: bool,
+) -> Vec<DropdownItem> {
     if missing {
         return vec![removal(i18n, h, path, PlaceList::Favorites)];
     }
     place_context_menu(i18n, h, path, PlaceList::Favorites)
 }
 
-fn place_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String, list: PlaceList) -> Vec<DropdownItem> {
+fn place_context_menu(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+    list: PlaceList,
+) -> Vec<DropdownItem> {
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, false);
-    let items = super::super::network::insert_after_open(pinned_context_menu_raw(i18n, h.clone(), path.clone(), list), actions, i18n);
+    let items = super::super::network::insert_after_open(
+        pinned_context_menu_raw(i18n, h.clone(), path.clone(), list),
+        actions,
+        i18n,
+    );
     let items = super::super::with_terminal_action(items, h, &path, i18n);
     super::super::context_menu_sections(items, i18n)
 }
 
-pub(super) fn location_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
+pub(super) fn location_context_menu(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+) -> Vec<DropdownItem> {
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, false);
-    let items = super::super::network::insert_after_open(location_context_menu_raw(i18n, h.clone(), path.clone()), actions, i18n);
+    let items = super::super::network::insert_after_open(
+        location_context_menu_raw(i18n, h.clone(), path.clone()),
+        actions,
+        i18n,
+    );
     let items = super::super::with_terminal_action(items, h, &path, i18n);
     super::super::context_menu_sections(items, i18n)
 }
 
-pub(super) fn drive_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String, releases: DriveActions, is_remote: bool) -> Vec<DropdownItem> {
+pub(super) fn drive_context_menu(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+    releases: DriveActions,
+    is_remote: bool,
+) -> Vec<DropdownItem> {
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, is_remote);
-    let items = super::super::network::insert_after_open(drive_context_menu_raw(i18n, h.clone(), path.clone(), releases), actions, i18n);
+    let items = super::super::network::insert_after_open(
+        drive_context_menu_raw(i18n, h.clone(), path.clone(), releases),
+        actions,
+        i18n,
+    );
     let items = super::super::with_terminal_action(items, h, &path, i18n);
     super::super::context_menu_sections(items, i18n)
 }
 
 /// The drive's menu, with « Unmount disk image » when an image Oxyde mounted backs it.
-pub(super) fn drive_menu_with_image(cx: &App, h: Entity<OxydeApp>, path: String, releases: DriveActions, is_remote: bool) -> Vec<DropdownItem> {
+pub(super) fn drive_menu_with_image(
+    cx: &App,
+    h: Entity<OxydeApp>,
+    path: String,
+    releases: DriveActions,
+    is_remote: bool,
+) -> Vec<DropdownItem> {
     use crate::ui::i18n::I18nContext;
     let items = drive_context_menu(cx.i18n(), h.clone(), path.clone(), releases, is_remote);
     // Where the drive unmounts itself (Linux), its Unmount already releases the image.
-    let image = (!releases.unmount && !releases.eject).then(|| h.read(cx).mounted_image_for_drive(&path)).flatten();
+    let image = (!releases.unmount && !releases.eject)
+        .then(|| h.read(cx).mounted_image_for_drive(&path))
+        .flatten();
     let Some(image) = image else { return items };
-    let action = DropdownItem::new(cx.i18n().text(Message::UnmountDiskImage).to_string(), move |_, cx| {
-        h.update(cx, |this, cx| this.change_disk_image(image.clone(), true, None, cx));
-    }).icon(IconName::ExternalLink);
-    super::super::context_menu_sections(super::super::network::insert_after_open(items, vec![action], cx.i18n()), cx.i18n())
+    let action = DropdownItem::new(
+        cx.i18n().text(Message::UnmountDiskImage).to_string(),
+        move |_, cx| {
+            h.update(cx, |this, cx| {
+                this.change_disk_image(image.clone(), true, None, cx)
+            });
+        },
+    )
+    .icon(IconName::ExternalLink);
+    super::super::context_menu_sections(
+        super::super::network::insert_after_open(items, vec![action], cx.i18n()),
+        cx.i18n(),
+    )
 }
 
 /// The parent of the distributions is no folder: it has no properties or shell menu.
 pub(super) fn linux_context_menu(i18n: &I18n, h: Entity<OxydeApp>) -> Vec<DropdownItem> {
-    super::super::context_menu_sections(open_items(i18n, h, oxyde_lib::platform::WSL_ROOT.to_string()), i18n)
+    super::super::context_menu_sections(
+        open_items(i18n, h, oxyde_lib::platform::WSL_ROOT.to_string()),
+        i18n,
+    )
 }
 
-pub(super) fn directory_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String, marks: FolderMarks) -> Vec<DropdownItem> {
+pub(super) fn directory_context_menu(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    path: String,
+    marks: FolderMarks,
+) -> Vec<DropdownItem> {
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, false);
-    let items = super::super::network::insert_after_open(directory_context_menu_raw(i18n, h.clone(), path.clone(), marks), actions, i18n);
+    let items = super::super::network::insert_after_open(
+        directory_context_menu_raw(i18n, h.clone(), path.clone(), marks),
+        actions,
+        i18n,
+    );
     let items = super::super::with_terminal_action(items, h, &path, i18n);
     super::super::context_menu_sections(items, i18n)
 }

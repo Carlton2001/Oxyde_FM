@@ -11,12 +11,22 @@ fn transition_hint_survives_deleted_source_but_never_bypasses_validation() {
     assert!(!may_have_cached_in(&cache, &path));
     cached_load(&cache, &path, || Ok(preview(1))).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert!(may_have_cached_in(&cache, &path), "hint must not inspect the filesystem");
+    assert!(
+        may_have_cached_in(&cache, &path),
+        "hint must not inspect the filesystem"
+    );
     {
         let _locked = cache.lock().unwrap();
-        assert!(may_have_cached_in(&cache, &path), "a busy cache must not block UI or flash");
+        assert!(
+            may_have_cached_in(&cache, &path),
+            "a busy cache must not block UI or flash"
+        );
     }
-    assert!(cache.lock().unwrap().get(&path, Signature::read(&path).as_ref()).is_none());
+    assert!(cache
+        .lock()
+        .unwrap()
+        .get(&path, Signature::read(&path).as_ref())
+        .is_none());
     assert!(!may_have_cached_in(&cache, &path));
 }
 
@@ -29,7 +39,8 @@ fn invalidation_during_decode_does_not_retain_late_pixels() {
     cached_load(&cache, &path, || {
         cache.lock().unwrap().invalidate(&path);
         Ok(preview(1))
-    }).unwrap();
+    })
+    .unwrap();
     assert!(cache.lock().unwrap().entries.is_empty());
 }
 
@@ -41,11 +52,15 @@ fn handover_cache_status_distinguishes_hits_from_changed_sources() {
     let cache = Mutex::new(Cache::new(32, 1024));
     let (_, cached) = cached_load_with_status(&cache, &path, || Ok(preview(1))).unwrap();
     assert!(!cached);
-    let (_, cached) = cached_load_with_status(&cache, &path, || panic!("cache hit must not decode")).unwrap();
+    let (_, cached) =
+        cached_load_with_status(&cache, &path, || panic!("cache hit must not decode")).unwrap();
     assert!(cached);
     std::fs::write(&path, b"modified source").unwrap();
     let (_, cached) = cached_load_with_status(&cache, &path, || Ok(preview(1))).unwrap();
-    assert!(!cached, "stale cache entries must not bypass the fresh-preview delay");
+    assert!(
+        !cached,
+        "stale cache entries must not bypass the fresh-preview delay"
+    );
 }
 
 fn preview(frames: usize) -> PreviewImage {
@@ -147,13 +162,15 @@ fn source_with_65_mib_of_pixels_only_retains_the_reduced_preview() {
     let path = directory.path().join("large.png");
     // The full source exists only while encoding/decoding, outside the cache.
     image::RgbaImage::from_pixel(4096, 4160, image::Rgba([10, 20, 30, 255]))
-        .save(&path).unwrap();
+        .save(&path)
+        .unwrap();
     assert_eq!(4096 * 4160 * 4, 65 * 1024 * 1024);
     let cache = Mutex::new(Cache::new(MAX_ENTRIES, MAX_BYTES));
     let renderer = SvgRenderer::new(Arc::new(()));
     let preview = cached_load(&cache, &path, || {
         crate::ui::image_preview::load_path_local(&path, &renderer)
-    }).unwrap();
+    })
+    .unwrap();
     let pixels = preview.image.as_bytes(0).unwrap().len();
     let size = preview.image.size(0);
     assert!(size.width.0 <= 1024 && size.height.0 <= 1024);
@@ -162,7 +179,10 @@ fn source_with_65_mib_of_pixels_only_retains_the_reduced_preview() {
     let probe = Arc::downgrade(&preview.image);
     drop(preview);
     std::fs::remove_file(&path).unwrap();
-    assert!(probe.upgrade().is_some(), "the reduced preview stays in the bounded LRU");
+    assert!(
+        probe.upgrade().is_some(),
+        "the reduced preview stays in the bounded LRU"
+    );
     cache.lock().unwrap().invalidate(&path);
     assert!(probe.upgrade().is_none());
 }

@@ -138,7 +138,10 @@ fn bytes_outside_utf8_read_as_windows_1252() {
                     limit,
                 )
                 .unwrap();
-                assert_eq!(actual, expected, "pattern={expression:?}, text={text:?}, limit={limit}, chunk={size}");
+                assert_eq!(
+                    actual, expected,
+                    "pattern={expression:?}, text={text:?}, limit={limit}, chunk={size}"
+                );
             }
         }
     }

@@ -1,5 +1,9 @@
 //! Storage is selected once from the executable location, never the working directory.
-use std::{io, path::{Path, PathBuf}, sync::OnceLock};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 struct StoragePaths {
     config: Option<PathBuf>,
@@ -13,10 +17,17 @@ struct StoragePaths {
 static PATHS: OnceLock<io::Result<StoragePaths>> = OnceLock::new();
 
 fn paths() -> io::Result<&'static StoragePaths> {
-    PATHS.get_or_init(|| {
-        StoragePaths::resolve(&real_path(&std::env::current_exe()?), dirs::config_dir().map(|path| real_path(&path)),
-            dirs::cache_dir().map(|path| real_path(&path)), real_path(&std::env::temp_dir()))
-    }).as_ref().map_err(|error| io::Error::new(error.kind(), error.to_string()))
+    PATHS
+        .get_or_init(|| {
+            StoragePaths::resolve(
+                &real_path(&std::env::current_exe()?),
+                dirs::config_dir().map(|path| real_path(&path)),
+                dirs::cache_dir().map(|path| real_path(&path)),
+                real_path(&std::env::temp_dir()),
+            )
+        })
+        .as_ref()
+        .map_err(|error| io::Error::new(error.kind(), error.to_string()))
 }
 
 /// The path with every link resolved, or unchanged when it cannot be. For the
@@ -34,33 +45,53 @@ pub fn real_path(path: &Path) -> PathBuf {
 #[cfg(windows)]
 fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
     let plain = match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') && rest.len() < 260 => PathBuf::from(rest),
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') && rest.len() < 260 => {
+            PathBuf::from(rest)
+        }
         _ => return path,
     };
     // Trailing dots and spaces or device names would read differently.
-    if std::path::absolute(&plain).is_ok_and(|absolute| absolute == plain) { plain } else { path }
+    if std::path::absolute(&plain).is_ok_and(|absolute| absolute == plain) {
+        plain
+    } else {
+        path
+    }
 }
 
 #[cfg(not(windows))]
-fn without_verbatim_prefix(path: PathBuf) -> PathBuf { path }
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    path
+}
 
 impl StoragePaths {
-    fn resolve(executable: &Path, config: Option<PathBuf>, cache: Option<PathBuf>,
-        temporary: PathBuf) -> io::Result<Self> {
-        let data = executable.parent().ok_or_else(|| io::Error::other("Executable has no parent"))?.join("data");
+    fn resolve(
+        executable: &Path,
+        config: Option<PathBuf>,
+        cache: Option<PathBuf>,
+        temporary: PathBuf,
+    ) -> io::Result<Self> {
+        let data = executable
+            .parent()
+            .ok_or_else(|| io::Error::other("Executable has no parent"))?
+            .join("data");
         match std::fs::metadata(&data) {
             Ok(metadata) if metadata.is_dir() => {
                 // A linked `data` folder (Scoop `persist`) is used where it lives.
                 let data = real_path(&data);
                 Ok(Self {
-                    config: Some(data.clone()), cache: Some(data.join("cache")),
-                    temporary: data.join("temp"), system_temporary: temporary, portable: true,
+                    config: Some(data.clone()),
+                    cache: Some(data.join("cache")),
+                    temporary: data.join("temp"),
+                    system_temporary: temporary,
+                    portable: true,
                 })
             }
             Ok(_) => Err(io::Error::other("Portable data path is not a directory")),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self {
                 config: config.map(|root| root.join("Oxyde")),
-                cache: cache.map(|root| root.join("Oxyde")), system_temporary: temporary.clone(), temporary,
+                cache: cache.map(|root| root.join("Oxyde")),
+                system_temporary: temporary.clone(),
+                temporary,
                 portable: false,
             }),
             Err(error) => Err(error),
@@ -91,13 +122,23 @@ pub fn initialize() -> io::Result<()> {
     Ok(())
 }
 
-pub fn config_dir() -> Option<PathBuf> { paths().ok()?.config.clone() }
-pub fn cache_dir() -> Option<PathBuf> { paths().ok()?.cache.clone() }
+pub fn config_dir() -> Option<PathBuf> {
+    paths().ok()?.config.clone()
+}
+pub fn cache_dir() -> Option<PathBuf> {
+    paths().ok()?.cache.clone()
+}
 /// True when a `data` folder beside the executable holds all application files.
-pub fn is_portable() -> bool { paths().is_ok_and(|paths| paths.portable) }
-pub fn temporary_dir() -> io::Result<PathBuf> { Ok(paths()?.temporary.clone()) }
+pub fn is_portable() -> bool {
+    paths().is_ok_and(|paths| paths.portable)
+}
+pub fn temporary_dir() -> io::Result<PathBuf> {
+    Ok(paths()?.temporary.clone())
+}
 /// The system's temporary folder, even in portable mode.
-pub fn system_temporary_dir() -> io::Result<PathBuf> { Ok(paths()?.system_temporary.clone()) }
+pub fn system_temporary_dir() -> io::Result<PathBuf> {
+    Ok(paths()?.system_temporary.clone())
+}
 
 #[cfg(test)]
 #[path = "app_paths/tests/storage.rs"]

@@ -33,25 +33,46 @@ fn undone_copy(size: usize) -> Fixture {
     std::fs::write(source.join("note.txt"), b"note").unwrap();
     std::fs::write(source.join("nested/large.bin"), vec![7u8; size]).unwrap();
     std::fs::create_dir(&target).unwrap();
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     let manager = Arc::new(FileOperationManager::new());
     let history = Arc::new(HistoryManager::new());
     let id = manager.queue_operation_on(
         runtime.handle(),
         history.clone(),
-        FileOperation::new(FileOpType::Copy, vec![source.clone()], Some(target.clone()), None),
+        FileOperation::new(
+            FileOpType::Copy,
+            vec![source.clone()],
+            Some(target.clone()),
+            None,
+        ),
     );
     assert_eq!(until_final(&manager, &id), OpStatus::Completed);
     let copied = target.join("docs");
     assert!(copied.join("nested/large.bin").is_file());
     runtime.block_on(undo_last_action(&history)).unwrap();
     assert!(!copied.exists());
-    Fixture { _root: root, source, copied, manager, history, runtime }
+    Fixture {
+        _root: root,
+        source,
+        copied,
+        manager,
+        history,
+        runtime,
+    }
 }
 
 impl Fixture {
     /// Redoes in a panel; `queued` receives the copy's id as soon as it is queued.
-    fn redo(&self, queued: impl FnOnce(&FileOperationManager, &str)) -> (Result<Option<crate::models::Transaction>, crate::models::CommandError>, String) {
+    fn redo(
+        &self,
+        queued: impl FnOnce(&FileOperationManager, &str),
+    ) -> (
+        Result<Option<crate::models::Transaction>, crate::models::CommandError>,
+        String,
+    ) {
         let (sender, receiver) = futures::channel::oneshot::channel();
         let panel = RedoCopyPanel {
             manager: self.manager.clone(),
@@ -62,7 +83,8 @@ impl Fixture {
         };
         let history = self.history.clone();
         let handle = self.runtime.handle().clone();
-        let redo = std::thread::spawn(move || handle.block_on(redo_last_action_shown(&history, &panel)));
+        let redo =
+            std::thread::spawn(move || handle.block_on(redo_last_action_shown(&history, &panel)));
         let id = futures::executor::block_on(receiver).unwrap();
         queued(&self.manager, &id);
         (redo.join().unwrap(), id)
@@ -85,12 +107,21 @@ fn a_redone_copy_runs_in_the_panel_and_records_no_entry_of_its_own() {
     assert_eq!((operation.processed_files, operation.total_files), (2, 2));
     assert_eq!(operation.processed_bytes, operation.total_bytes);
     assert_eq!(operation.total_bytes, 256 * 1024 + 4);
-    assert_eq!(operation.item_outcomes[&fixture.source], ItemOutcome::Completed);
-    assert_eq!(std::fs::read(fixture.copied.join("note.txt")).unwrap(), b"note");
+    assert_eq!(
+        operation.item_outcomes[&fixture.source],
+        ItemOutcome::Completed
+    );
+    assert_eq!(
+        std::fs::read(fixture.copied.join("note.txt")).unwrap(),
+        b"note"
+    );
     assert_eq!(fixture.stacks(), (1, 0));
     assert_eq!(fixture.manager.list_operations().len(), 2);
     // The entry the Redo moved undoes as before.
-    fixture.runtime.block_on(undo_last_action(&fixture.history)).unwrap();
+    fixture
+        .runtime
+        .block_on(undo_last_action(&fixture.history))
+        .unwrap();
     assert!(!fixture.copied.exists());
 }
 
@@ -104,8 +135,13 @@ fn a_redone_copy_stopped_from_the_panel_leaves_nothing_and_stays_to_redo() {
     assert!(result.is_err());
     let operation = fixture.manager.get_operation(&id).unwrap();
     assert_eq!(operation.status, OpStatus::Cancelled);
-    assert_eq!(operation.item_outcomes[&fixture.source], ItemOutcome::NotProcessed);
+    assert_eq!(
+        operation.item_outcomes[&fixture.source],
+        ItemOutcome::NotProcessed
+    );
     assert!(!fixture.copied.exists());
     assert_eq!(fixture.stacks(), (0, 1));
-    assert!(Path::new(&fixture.source).join("nested/large.bin").is_file());
+    assert!(Path::new(&fixture.source)
+        .join("nested/large.bin")
+        .is_file());
 }

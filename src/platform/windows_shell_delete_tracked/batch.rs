@@ -38,11 +38,18 @@ fn execute(
     let mut timing = Timing::default();
     let receipts: Vec<_> = files
         .iter()
-        .map(|(_, recycle, _)| Rc::new(RefCell::new(Receipt { recycle: *recycle, ..Default::default() })))
+        .map(|(_, recycle, _)| {
+            Rc::new(RefCell::new(Receipt {
+                recycle: *recycle,
+                ..Default::default()
+            }))
+        })
         .collect();
     let mut results: Vec<windows::core::Result<bool>> = files.iter().map(|_| Ok(false)).collect();
     match Apartment::new() {
-        Err(error) => results.iter_mut().for_each(|result| *result = Err(error.clone())),
+        Err(error) => results
+            .iter_mut()
+            .for_each(|result| *result = Err(error.clone())),
         Ok(_apartment) => {
             control.follow_turbo();
             let mut pending: Vec<usize> = (0..files.len()).collect();
@@ -54,7 +61,9 @@ fn execute(
                 // A refusal of the Shell sink cancels every later item of the
                 // operation: retry those Windows never reached, in a new one.
                 let receipt = |index: usize| receipts[index].borrow_mut();
-                if control.cancel.load(Ordering::Relaxed) || !pending.iter().any(|&index| receipt(index).refused) {
+                if control.cancel.load(Ordering::Relaxed)
+                    || !pending.iter().any(|&index| receipt(index).refused)
+                {
                     break;
                 }
                 pending.retain(|&index| {
@@ -62,7 +71,10 @@ fn execute(
                     !receipt.refused && !receipt.preflight && !receipt.completed
                 });
                 for &index in &pending {
-                    *receipt(index) = Receipt { recycle: files[index].1, ..Default::default() };
+                    *receipt(index) = Receipt {
+                        recycle: files[index].1,
+                        ..Default::default()
+                    };
                 }
             }
         }
@@ -137,9 +149,11 @@ fn perform(
             return Err(Error::from_hresult(E_ABORT));
         }
         let queued = (|| -> Result<IFileOperationProgressSink, String> {
-            let buffer = super::super::windows_shell_delete::source_buffer(std::slice::from_ref(path))?;
-            let root: IShellItem = unsafe { SHCreateItemFromParsingName(PCWSTR(buffer.as_ptr()), None) }
-                .map_err(|error| error.to_string())?;
+            let buffer =
+                super::super::windows_shell_delete::source_buffer(std::slice::from_ref(path))?;
+            let root: IShellItem =
+                unsafe { SHCreateItemFromParsingName(PCWSTR(buffer.as_ptr()), None) }
+                    .map_err(|error| error.to_string())?;
             let sink: IFileOperationProgressSink = DeleteSink {
                 root: root.clone(),
                 path: path.clone(),

@@ -23,7 +23,8 @@ pub(super) fn conflict_icon(
         .child(render_file_icon(
             entry.path.clone(),
             icon,
-            size, cx.theme(),
+            size,
+            cx.theme(),
             system,
             large,
         ))
@@ -244,9 +245,13 @@ pub(super) fn render_comparison(
                     pending.dialog.automatic.contains(&current.source.path),
                     |d| d.child(automatic_badge(cx)),
                 )
-                .px(rems(0.75)).py(rems(0.5))
-                .rounded_md().border(rems(0.0625)).border_color(t.border)
-                .bg(t.selected).font_weight(FontWeight::SEMIBOLD)
+                .px(rems(0.75))
+                .py(rems(0.5))
+                .rounded_md()
+                .border(rems(0.0625))
+                .border_color(t.border)
+                .bg(t.selected)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(t.accent)
                 .child(cx.i18n().text(if action == ConflictAction::Replace {
                     Message::ConflictReplace
@@ -260,8 +265,11 @@ pub(super) fn render_comparison(
             .flex()
             .justify_center()
             .gap(rems(0.75))
-            .p(rems(0.75)).mt(rems(0.5))
-            .rounded_md().border(rems(0.0625)).border_color(t.border)
+            .p(rems(0.75))
+            .mt(rems(0.5))
+            .rounded_md()
+            .border(rems(0.0625))
+            .border_color(t.border)
             .bg(t.surface)
             .child(button(
                 "conflict-skip",

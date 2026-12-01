@@ -28,7 +28,11 @@ pub(super) struct Tree {
 
 impl Tree {
     pub(super) fn new(nodes: HashMap<String, Vec<SidebarNode>>, follow: bool) -> Self {
-        Self { nodes, follow, ..Default::default() }
+        Self {
+            nodes,
+            follow,
+            ..Default::default()
+        }
     }
 }
 
@@ -46,7 +50,10 @@ impl FileChooserWindow {
 
     /// Whether `path`, a drive or a folder, holds folders to unfold.
     pub(super) fn tree_expandable(&self, path: &str) -> bool {
-        self.tree.nodes.get(path).is_some_and(|nodes| nodes.iter().any(|node| self.shows_node(node)))
+        self.tree
+            .nodes
+            .get(path)
+            .is_some_and(|nodes| nodes.iter().any(|node| self.shows_node(node)))
     }
 
     pub(super) fn tree_expanded(&self, path: &str) -> bool {
@@ -64,19 +71,45 @@ impl FileChooserWindow {
 
     /// How many rows [`Self::tree_folders`] gives `root`, without building them.
     pub(super) fn tree_folder_count(&self, root: &str) -> usize {
-        if self.tree.expanded.contains(root) { self.count_folders(root) } else { 0 }
+        if self.tree.expanded.contains(root) {
+            self.count_folders(root)
+        } else {
+            0
+        }
     }
 
     fn count_folders(&self, parent: &str) -> usize {
-        self.tree.nodes.get(parent).into_iter().flatten().filter(|node| self.shows_node(node))
-            .map(|node| 1 + if self.tree.expanded.contains(&node.path) { self.count_folders(&node.path) } else { 0 })
+        self.tree
+            .nodes
+            .get(parent)
+            .into_iter()
+            .flatten()
+            .filter(|node| self.shows_node(node))
+            .map(|node| {
+                1 + if self.tree.expanded.contains(&node.path) {
+                    self.count_folders(&node.path)
+                } else {
+                    0
+                }
+            })
             .sum()
     }
 
     fn push_folders(&self, parent: &str, depth: usize, folders: &mut Vec<TreeFolder>) {
-        for node in self.tree.nodes.get(parent).into_iter().flatten().filter(|node| self.shows_node(node)) {
+        for node in self
+            .tree
+            .nodes
+            .get(parent)
+            .into_iter()
+            .flatten()
+            .filter(|node| self.shows_node(node))
+        {
             let expanded = self.tree.expanded.contains(&node.path);
-            folders.push(TreeFolder { node: node.clone(), depth, expanded });
+            folders.push(TreeFolder {
+                node: node.clone(),
+                depth,
+                expanded,
+            });
             if expanded {
                 self.push_folders(&node.path, depth + 1, folders);
             }
@@ -107,18 +140,26 @@ impl FileChooserWindow {
                 this.tree.loading.remove(&path);
                 match result {
                     // Folders listed meanwhile, by the folder's own listing, are newer.
-                    Ok(nodes) => { this.tree.nodes.entry(path).or_insert(nodes); }
+                    Ok(nodes) => {
+                        this.tree.nodes.entry(path).or_insert(nodes);
+                    }
                     Err(error) => log::warn!("The file chooser cannot unfold {path}: {error:?}"),
                 }
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 
     /// The drives whose folders are not known yet, to tell which have a chevron.
     pub(super) fn load_drive_folders(&mut self, cx: &mut Context<Self>) {
-        let missing: Vec<String> = self.places.drives.iter().map(|drive| drive.path.clone())
-            .filter(|path| !self.tree.nodes.contains_key(path)).collect();
+        let missing: Vec<String> = self
+            .places
+            .drives
+            .iter()
+            .map(|drive| drive.path.clone())
+            .filter(|path| !self.tree.nodes.contains_key(path))
+            .collect();
         for path in missing {
             self.load_tree(path, cx);
         }
@@ -133,7 +174,13 @@ impl FileChooserWindow {
             self.tree.nodes.insert(folder.to_owned(), nodes.to_vec());
         }
         // Its chevron, in its parent's list, follows a first folder made or the last removed.
-        for node in self.tree.nodes.values_mut().flatten().filter(|node| paths_match(&node.path, folder)) {
+        for node in self
+            .tree
+            .nodes
+            .values_mut()
+            .flatten()
+            .filter(|node| paths_match(&node.path, folder))
+        {
             node.has_subdirs = !nodes.is_empty();
         }
     }
@@ -145,16 +192,36 @@ impl FileChooserWindow {
             return;
         }
         let folder = self.folder.clone();
-        let ancestors: Vec<String> = std::path::Path::new(&folder).ancestors()
+        let ancestors: Vec<String> = std::path::Path::new(&folder)
+            .ancestors()
             .filter(|path| !path.as_os_str().is_empty())
-            .map(|path| path.to_string_lossy().into_owned()).collect();
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
         // The deepest drive holding it.
-        let Some((root, root_index)) = self.places.drives.iter()
-            .filter_map(|drive| ancestors.iter().position(|ancestor| paths_match(ancestor, &drive.path)).map(|index| (drive.path.clone(), index)))
-            .min_by_key(|(_, index)| *index) else { return };
+        let Some((root, root_index)) = self
+            .places
+            .drives
+            .iter()
+            .filter_map(|drive| {
+                ancestors
+                    .iter()
+                    .position(|ancestor| paths_match(ancestor, &drive.path))
+                    .map(|index| (drive.path.clone(), index))
+            })
+            .min_by_key(|(_, index)| *index)
+        else {
+            return;
+        };
         let targets: Vec<String> = ancestors[..root_index].iter().rev().cloned().collect();
-        let cached: HashMap<String, Vec<SidebarNode>> = std::iter::once(&root).chain(targets.iter()).take(targets.len())
-            .filter_map(|parent| self.tree.nodes.get(parent).map(|nodes| (parent.clone(), nodes.clone())))
+        let cached: HashMap<String, Vec<SidebarNode>> = std::iter::once(&root)
+            .chain(targets.iter())
+            .take(targets.len())
+            .filter_map(|parent| {
+                self.tree
+                    .nodes
+                    .get(parent)
+                    .map(|nodes| (parent.clone(), nodes.clone()))
+            })
             .collect();
         self.tree.follow_task = Some(cx.spawn(async move |this, cx| {
             let mut current = root;
@@ -163,12 +230,19 @@ impl FileChooserWindow {
                 // The folder's own parent is listed again, for a folder just made there.
                 // A cached level that lacks the next folder lists again: it was made since.
                 let known = if index + 1 < targets.len() {
-                    cached.get(&current).filter(|nodes| nodes.iter().any(|node| paths_match(&node.path, target))).cloned()
-                } else { None };
+                    cached
+                        .get(&current)
+                        .filter(|nodes| nodes.iter().any(|node| paths_match(&node.path, target)))
+                        .cloned()
+                } else {
+                    None
+                };
                 let fresh = known.is_none();
                 let nodes = match known {
                     Some(nodes) => nodes,
-                    None => match oxyde_lib::commands::sidebar::get_sidebar_nodes(current.clone()).await {
+                    None => match oxyde_lib::commands::sidebar::get_sidebar_nodes(current.clone())
+                        .await
+                    {
                         Ok(nodes) => nodes,
                         Err(error) => {
                             log::warn!("The file chooser cannot follow {current}: {error:?}");
@@ -176,7 +250,10 @@ impl FileChooserWindow {
                         }
                     },
                 };
-                let next = nodes.iter().find(|node| paths_match(&node.path, target)).map(|node| node.path.clone());
+                let next = nodes
+                    .iter()
+                    .find(|node| paths_match(&node.path, target))
+                    .map(|node| node.path.clone());
                 loaded.push((current.clone(), nodes, fresh));
                 let Some(next) = next else { break };
                 current = next;
@@ -201,7 +278,13 @@ impl FileChooserWindow {
     }
 
     /// A folder of the tree, which opens on a press and unfolds on a double press.
-    pub(super) fn render_tree_folder(&self, folder: &TreeFolder, owner: Option<&Entity<super::OxydeApp>>, theme: OxydeTheme, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_tree_folder(
+        &self,
+        folder: &TreeFolder,
+        owner: Option<&Entity<super::OxydeApp>>,
+        theme: OxydeTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let node = &folder.node;
         let path = node.path.clone();
         let expandable = node.has_subdirs;
@@ -217,24 +300,45 @@ impl FileChooserWindow {
         };
         let this = cx.entity().downgrade();
         let toggled = path.clone();
-        row.render(SharedString::from(format!("file-chooser-folder-{path}")), theme,
-                move |_, cx| { let _ = this.update(cx, |this, cx| this.toggle_tree(toggled.clone(), cx)); })
-            .w_full()
-            .when_some(owner.cloned(), |row, owner| row.shared_tooltip(owner, super::sidebar::REGION, format!("directory:{path}"), cx,
-                Tooltip::with_meta(node.name.clone(), path.clone())))
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+        row.render(
+            SharedString::from(format!("file-chooser-folder-{path}")),
+            theme,
+            move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.toggle_tree(toggled.clone(), cx));
+            },
+        )
+        .w_full()
+        .when_some(owner.cloned(), |row, owner| {
+            row.shared_tooltip(
+                owner,
+                super::sidebar::REGION,
+                format!("directory:{path}"),
+                cx,
+                Tooltip::with_meta(node.name.clone(), path.clone()),
+            )
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                 if event.click_count == 2 && expandable {
                     this.toggle_tree(path.clone(), cx);
                 } else {
                     this.show_folder(path.clone(), cx);
                 }
-            }))
-            .into_any_element()
+            }),
+        )
+        .into_any_element()
     }
 
     /// The width of the tree's widest folder, for the edge's double click.
-    pub(super) fn tree_width(&self, labels: &mut crate::ui::components::sidebar::measure::LabelWidths) -> f32 {
-        self.places.drives.iter().flat_map(|drive| self.tree_folders(&drive.path))
+    pub(super) fn tree_width(
+        &self,
+        labels: &mut crate::ui::components::sidebar::measure::LabelWidths,
+    ) -> f32 {
+        self.places
+            .drives
+            .iter()
+            .flat_map(|drive| self.tree_folders(&drive.path))
             .map(|folder| folder_row::chrome(folder.depth) + labels.width(&folder.node.name, false))
             .fold(0.0, f32::max)
     }

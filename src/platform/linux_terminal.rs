@@ -25,15 +25,34 @@ const OTHERS: &[Terminal] = &[
 
 /// The terminals to try under `desktop` (`XDG_CURRENT_DESKTOP`), best first.
 fn terminals(desktop: &str) -> Vec<Terminal> {
-    let on = |name: &str| desktop.split(':').any(|part| part.eq_ignore_ascii_case(name));
+    let on = |name: &str| {
+        desktop
+            .split(':')
+            .any(|part| part.eq_ignore_ascii_case(name))
+    };
     let mut own = Vec::new();
-    if on("KDE") { own.push(KONSOLE); }
-    if on("XFCE") { own.push(XFCE_TERMINAL); }
-    if on("MATE") { own.push(MATE_TERMINAL); }
+    if on("KDE") {
+        own.push(KONSOLE);
+    }
+    if on("XFCE") {
+        own.push(XFCE_TERMINAL);
+    }
+    if on("MATE") {
+        own.push(MATE_TERMINAL);
+    }
     let mut list = vec![XDG_TERMINAL_EXEC];
     list.extend(own.iter().copied());
-    for terminal in [PTYXIS, GNOME_CONSOLE, GNOME_TERMINAL, KONSOLE, XFCE_TERMINAL, MATE_TERMINAL] {
-        if !own.contains(&terminal) { list.push(terminal); }
+    for terminal in [
+        PTYXIS,
+        GNOME_CONSOLE,
+        GNOME_TERMINAL,
+        KONSOLE,
+        XFCE_TERMINAL,
+        MATE_TERMINAL,
+    ] {
+        if !own.contains(&terminal) {
+            list.push(terminal);
+        }
     }
     list.extend_from_slice(OTHERS);
     list
@@ -50,8 +69,13 @@ pub(super) fn open(path: &Path) -> Result<(), String> {
         super::linux_gpu::leave_out_of(&mut command);
         super::linux_open_files::leave_out_of(&mut command);
         command.current_dir(path).args(arguments);
-        if !arguments.is_empty() { command.arg(path); }
-        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        if !arguments.is_empty() {
+            command.arg(path);
+        }
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         match command.spawn() {
             Ok(mut child) => {
                 std::thread::spawn(move || child.wait());

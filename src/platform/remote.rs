@@ -31,7 +31,12 @@ pub enum PasswordSave {
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum RemoteAnswer {
-    Login { user: String, domain: String, password: String, save: PasswordSave },
+    Login {
+        user: String,
+        domain: String,
+        password: String,
+        save: PasswordSave,
+    },
     Anonymous,
     /// The index of the chosen answer to a question.
     Choice(usize),

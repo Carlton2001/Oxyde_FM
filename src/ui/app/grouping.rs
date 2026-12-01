@@ -39,10 +39,12 @@ impl OxydeApp {
         let handle = cx.entity();
         let mut choices = Vec::new();
         let mut modes = tab.available_groupings();
-        modes.sort_by_cached_key(|mode| (
-            *mode != GroupMode::None,
-            cx.i18n().text(tab.grouping_message(*mode)).to_lowercase(),
-        ));
+        modes.sort_by_cached_key(|mode| {
+            (
+                *mode != GroupMode::None,
+                cx.i18n().text(tab.grouping_message(*mode)).to_lowercase(),
+            )
+        });
         for mode in modes {
             let label = tab.grouping_message(mode);
             let handle = handle.clone();

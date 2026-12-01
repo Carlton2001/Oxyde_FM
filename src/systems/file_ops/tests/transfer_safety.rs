@@ -9,8 +9,18 @@ fn overlapping_source_selections_are_refused_before_destination_changes() {
     std::fs::create_dir(&folder).unwrap();
     std::fs::create_dir(&target).unwrap();
     std::fs::write(&file, b"keep").unwrap();
-    for sources in [vec![folder.clone(), file.clone()], vec![file.clone(), folder.clone()], vec![file.clone(), file.clone()]] {
-        let result = FileOperationManager::perform_copy(&operation(), sources, Some(target.clone()), false, None);
+    for sources in [
+        vec![folder.clone(), file.clone()],
+        vec![file.clone(), folder.clone()],
+        vec![file.clone(), file.clone()],
+    ] {
+        let result = FileOperationManager::perform_copy(
+            &operation(),
+            sources,
+            Some(target.clone()),
+            false,
+            None,
+        );
         assert!(result.unwrap_err().contains("Overlapping source paths"));
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
         assert_eq!(std::fs::read(&file).unwrap(), b"keep");
@@ -109,9 +119,15 @@ fn self_transfers_preserve_the_original_even_with_parent_components_and_replace_
     let duplicate = folder.join("file - Copie.txt");
     assert_eq!(std::fs::read(&destination).unwrap(), b"preserve");
     assert_eq!(std::fs::read(&duplicate).unwrap(), b"preserve");
-    assert!(!crate::systems::transfer_naming::same_entry(&destination, &duplicate));
+    assert!(!crate::systems::transfer_naming::same_entry(
+        &destination,
+        &duplicate
+    ));
     let copy_op = copy_op.lock().unwrap();
-    assert_eq!(copy_op.copied_files[0].1, std::fs::canonicalize(duplicate).unwrap());
+    assert_eq!(
+        copy_op.copied_files[0].1,
+        std::fs::canonicalize(duplicate).unwrap()
+    );
     assert!(copy_op.overwritten_files.is_empty());
 }
 

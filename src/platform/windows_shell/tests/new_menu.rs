@@ -23,10 +23,7 @@ fn numbers_commands_sharing_a_label_and_a_verb() {
         command("Document", Some(".doc")),
     ];
     number_occurrences(commands.iter_mut());
-    assert_eq!(
-        commands.map(|command| command.occurrence),
-        [0, 1, 0, 0, 2]
-    );
+    assert_eq!(commands.map(|command| command.occurrence), [0, 1, 0, 0, 2]);
 }
 
 #[test]
@@ -107,9 +104,11 @@ fn reads_the_same_entries_as_more_options_and_invokes_a_fresh_command() {
     assert_eq!(comparable, expected);
 
     let folder_command = with_new_submenu(&folder, |context, menu, system_label| {
-        commands(context, menu, false).into_iter().find_map(|(_, command, _)| {
-            folder_label(&command.label, system_label).then_some(command)
-        })
+        commands(context, menu, false)
+            .into_iter()
+            .find_map(|(_, command, _)| {
+                folder_label(&command.label, system_label).then_some(command)
+            })
     })
     .unwrap()
     .flatten()
@@ -152,7 +151,11 @@ fn resolves_file_types_for_installed_lucide_entries() {
         (&["Google Sheets"][..], ".gsheet", true),
         (&["Google Slides"][..], ".gslides", true),
         (&["Raccourci", "Shortcut"][..], ".lnk", true),
-        (&["Dessin OpenDocument", "OpenDocument Drawing"][..], ".odg", false),
+        (
+            &["Dessin OpenDocument", "OpenDocument Drawing"][..],
+            ".odg",
+            false,
+        ),
     ];
     for (labels, extension, runs_program) in expected {
         if let Some(entry) = entries.iter().find(|entry| {

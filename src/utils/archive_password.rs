@@ -42,7 +42,10 @@ impl ArchiveSecret {
     }
     pub fn validate(&self) -> io::Result<()> {
         if self.0.is_empty() || self.0.len() > MAX_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid archive password"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid archive password",
+            ));
         }
         Ok(())
     }
@@ -76,7 +79,9 @@ fn key(archive: &Path) -> PathBuf {
         let text = archive.to_string_lossy().replace('/', r"\");
         let text = match text.strip_prefix(r"\\?\UNC\") {
             Some(share) => format!(r"\\{share}"),
-            None => text.strip_prefix(r"\\?\").map_or_else(|| text.clone(), str::to_owned),
+            None => text
+                .strip_prefix(r"\\?\")
+                .map_or_else(|| text.clone(), str::to_owned),
         };
         PathBuf::from(text.to_lowercase())
     }
@@ -122,7 +127,11 @@ pub fn for_archive(archive: &Path) -> Option<ArchiveSecret> {
     if let Some(secret) = WORKER.get() {
         return secret.clone();
     }
-    store().lock().ok()?.get(&key(archive)).map(|(secret, _)| secret.clone())
+    store()
+        .lock()
+        .ok()?
+        .get(&key(archive))
+        .map(|(secret, _)| secret.clone())
 }
 
 /// Parent side: sent once after the start gate, empty without a password.
@@ -148,7 +157,10 @@ fn read_frame(input: &mut impl Read) -> io::Result<Option<ArchiveSecret>> {
     input.read_exact(&mut length)?;
     let length = u16::from_le_bytes(length) as usize;
     if length > MAX_BYTES {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "Archive password too long"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Archive password too long",
+        ));
     }
     let mut bytes = Zeroizing::new(vec![0; length]);
     input.read_exact(&mut bytes)?;
@@ -176,7 +188,10 @@ pub(crate) fn zip_failure(error: &zip::result::ZipError) -> Option<ArchivePasswo
 
 /// A 7z refusal caused by encryption. Without a password, a bad-password guess means
 /// the content needs one.
-pub(crate) fn seven_failure(error: &sevenz_rust2::Error, tried: bool) -> Option<ArchivePasswordFailure> {
+pub(crate) fn seven_failure(
+    error: &sevenz_rust2::Error,
+    tried: bool,
+) -> Option<ArchivePasswordFailure> {
     match error {
         sevenz_rust2::Error::PasswordRequired => Some(ArchivePasswordFailure::Required),
         sevenz_rust2::Error::MaybeBadPassword(_) if tried => Some(ArchivePasswordFailure::Wrong),

@@ -51,7 +51,9 @@ fn owner_origin(state: &Surfaces, mut id: WindowId) -> Point<Pixels> {
     let mut origin = Point::default();
     while let Some(offset) = state.origins.get(&id) {
         origin += offset.get();
-        let Some(parent) = state.logical_owners.get(&id) else { break };
+        let Some(parent) = state.logical_owners.get(&id) else {
+            break;
+        };
         id = parent.window_id();
     }
     origin
@@ -82,14 +84,20 @@ fn close_unrelated(parent: AnyWindowHandle, cx: &mut App) {
     while let Some(next) = state.logical_owners.get(ancestors.last().unwrap()) {
         ancestors.push(next.window_id());
     }
-    let mut unrelated: Vec<_> = state.windows.iter()
+    let mut unrelated: Vec<_> = state
+        .windows
+        .iter()
         .filter(|(_, handle)| !ancestors.contains(&handle.window_id()))
         .map(|(key, handle)| (key.clone(), *handle))
         .collect();
     unrelated.sort_by_key(|(_, handle)| std::cmp::Reverse(depth(state, handle.window_id())));
     for (key, _) in unrelated {
-        let Some(&handle) = cx.default_global::<Surfaces>().windows.get(&key) else { continue };
-        let Ok(spec) = handle.read(cx).map(|root| root.spec.clone()) else { continue };
+        let Some(&handle) = cx.default_global::<Surfaces>().windows.get(&key) else {
+            continue;
+        };
+        let Ok(spec) = handle.read(cx).map(|root| root.spec.clone()) else {
+            continue;
+        };
         if !spec.interactive {
             continue;
         }
@@ -229,7 +237,8 @@ pub(crate) fn owner(window: &Window, cx: &App) -> Option<AnyWindowHandle> {
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn owner_point(window: &Window, cx: &App, position: Point<Pixels>) -> Point<Pixels> {
     let id = Window::window_handle(window).window_id();
-    cx.try_global::<Surfaces>().map_or(position, |state| position + owner_origin(state, id))
+    cx.try_global::<Surfaces>()
+        .map_or(position, |state| position + owner_origin(state, id))
 }
 #[cfg(target_os = "windows")]
 pub(crate) fn owner_point(window: &Window, cx: &App, position: Point<Pixels>) -> Point<Pixels> {
@@ -256,9 +265,11 @@ pub(crate) fn owner_point(window: &Window, cx: &App, position: Point<Pixels>) ->
 /// window still reads as the active one to the user.
 pub(crate) fn has_interactive_menu(window: &Window, cx: &App) -> bool {
     let id = Window::window_handle(window).window_id();
-    cx.try_global::<Surfaces>().is_some_and(|state| state.windows.iter().any(|(key, handle)| {
-        key.0 == id && handle.read(cx).is_ok_and(|root| root.spec.interactive)
-    }))
+    cx.try_global::<Surfaces>().is_some_and(|state| {
+        state.windows.iter().any(|(key, handle)| {
+            key.0 == id && handle.read(cx).is_ok_and(|root| root.spec.interactive)
+        })
+    })
 }
 
 pub(crate) fn close_for(window: &mut Window, cx: &mut App) {
@@ -298,7 +309,11 @@ fn family_active(spec: &Spec, _: &mut App) -> bool {
 /// holds the keyboard, so the owner reads as inactive meanwhile.
 #[cfg(not(target_os = "windows"))]
 fn family_active(spec: &Spec, cx: &mut App) -> bool {
-    spec.interactive || spec.parent.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false)
+    spec.interactive
+        || spec
+            .parent
+            .update(cx, |_, window, _| window.is_window_active())
+            .unwrap_or(false)
 }
 
 fn restore(spec: &Spec, cx: &mut App) {
@@ -437,8 +452,13 @@ fn show_inner<T: 'static>(
     // The side of a surface is set at opening: replace one that must change it.
     #[cfg(not(target_os = "windows"))]
     if let Some(handle) = cx.default_global::<Surfaces>().windows.get(&key).copied() {
-        let keeps = |anchor: &PopupAnchor| spec.anchor.parent.is_some() && !spec.anchor.beside && anchor.beside;
-        if handle.read(cx).is_ok_and(|root| !keeps(&root.spec.anchor) && !super::wayland::same_placement(&root.spec.anchor, &spec.anchor, spec.rem * 2.0)) {
+        let keeps = |anchor: &PopupAnchor| {
+            spec.anchor.parent.is_some() && !spec.anchor.beside && anchor.beside
+        };
+        if handle.read(cx).is_ok_and(|root| {
+            !keeps(&root.spec.anchor)
+                && !super::wayland::same_placement(&root.spec.anchor, &spec.anchor, spec.rem * 2.0)
+        }) {
             cx.default_global::<Surfaces>().windows.remove(&key);
             let _ = handle.update(cx, |_, window, cx| {
                 close_for(window, cx);
@@ -487,8 +507,12 @@ fn show_inner<T: 'static>(
             {
                 let state = cx.default_global::<Surfaces>();
                 state.origins.remove(&id);
-                let dismissal = state.dismissals.remove(&id)
-                    .filter(|_| state.windows.values().any(|handle| handle.window_id() == id));
+                let dismissal = state.dismissals.remove(&id).filter(|_| {
+                    state
+                        .windows
+                        .values()
+                        .any(|handle| handle.window_id() == id)
+                });
                 if let Some((alive, close)) = dismissal {
                     if alive(cx) {
                         cx.defer(move |cx| close(cx));
@@ -542,16 +566,34 @@ fn show_inner<T: 'static>(
             return;
         };
         #[cfg(target_os = "windows")]
-        let (kind, show, bounds) = (WindowKind::PopUp, false, Bounds::new(origin, size(px(640.0), px(640.0))));
+        let (kind, show, bounds) = (
+            WindowKind::PopUp,
+            false,
+            Bounds::new(origin, size(px(640.0), px(640.0))),
+        );
         #[cfg(not(target_os = "windows"))]
         let (kind, show, bounds) = {
-            let anchor_bounds = spec.anchor.bounds - owner_origin(cx.default_global::<Surfaces>(), spec.restore_parent.window_id());
+            let anchor_bounds = spec.anchor.bounds
+                - owner_origin(
+                    cx.default_global::<Surfaces>(),
+                    spec.restore_parent.window_id(),
+                );
             let inset = spec.rem * 2.0;
-            let options = super::wayland::options(spec.restore_parent, &spec.anchor, anchor_bounds, inset, spec.interactive);
+            let options = super::wayland::options(
+                spec.restore_parent,
+                &spec.anchor,
+                anchor_bounds,
+                inset,
+                spec.interactive,
+            );
             // As wide as its margins, to touch its anchor at any window edge: Mutter dismisses a
             // popup that does not touch its parent.
             let side = inset * 2.0 + px(1.0);
-            (WindowKind::AnchoredPopup(options), true, Bounds::new(Point::default(), size(side, side)))
+            (
+                WindowKind::AnchoredPopup(options),
+                true,
+                Bounds::new(Point::default(), size(side, side)),
+            )
         };
         let result = cx.open_window(
             WindowOptions {
@@ -590,7 +632,10 @@ fn show_inner<T: 'static>(
                     if let Some(offset) = window.popup_offset() {
                         state.origins.insert(window_handle.window_id(), offset);
                     }
-                    state.dismissals.insert(window_handle.window_id(), (root_spec.alive.clone(), root_spec.close.clone()));
+                    state.dismissals.insert(
+                        window_handle.window_id(),
+                        (root_spec.alive.clone(), root_spec.close.clone()),
+                    );
                 }
                 let root = cx.new(|cx: &mut Context<MenuWindow>| {
                     let observer = cx.observe(&source, |_, _, cx| cx.notify());
@@ -700,10 +745,13 @@ fn show_inner<T: 'static>(
 
 #[cfg(not(target_os = "windows"))]
 fn position(root: &MenuWindow, window: &Window, cx: &mut App) {
-    let Some(measured) = root.measured else { return };
+    let Some(measured) = root.measured else {
+        return;
+    };
     let measured = size(measured.width.ceil(), measured.height.ceil());
     let state = cx.default_global::<Surfaces>();
-    let bounds = root.spec.anchor.bounds - owner_origin(state, root.spec.restore_parent.window_id());
+    let bounds =
+        root.spec.anchor.bounds - owner_origin(state, root.spec.restore_parent.window_id());
     let rect = super::wayland::rect(&root.spec.anchor, bounds, root.spec.rem * 2.0);
     if root.placed.get() != Some((rect, measured)) && window.reposition_popup(rect, measured) {
         root.placed.set(Some((rect, measured)));

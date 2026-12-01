@@ -25,7 +25,8 @@ pub(super) fn dismissing_release(press: u32) -> Option<u32> {
 
 /// Keeps the press that closed a menu from the form beneath, and its release after it.
 pub(super) fn swallow(window: HWND, release: u32) {
-    SWALLOWED_RELEASE.with(|swallowed| *swallowed.borrow_mut() = Some((window.0 as isize, release)));
+    SWALLOWED_RELEASE
+        .with(|swallowed| *swallowed.borrow_mut() = Some((window.0 as isize, release)));
 }
 
 /// Whether `message` is the release of a press kept from `window`.
@@ -98,17 +99,20 @@ pub(super) fn hit(window: HWND, screen: POINT, interactive: bool) -> LRESULT {
         bottom: inner.bottom + (inset as f32 * SHADOW_BELOW).round() as i32,
     };
     let covers_another = || {
-        MENUS.with(|menus| menus.borrow().iter().copied().collect::<Vec<_>>())
+        MENUS
+            .with(|menus| menus.borrow().iter().copied().collect::<Vec<_>>())
             .into_iter()
             .filter(|menu| *menu != window.0 as isize)
             .filter_map(|menu| frame(HWND(menu as *mut _)))
             .any(|frame| contains(&frame, screen))
     };
-    LRESULT(if interactive && contains(&shadow, point) && !covers_another() {
-        HTCLIENT as isize
-    } else {
-        HTTRANSPARENT as isize
-    })
+    LRESULT(
+        if interactive && contains(&shadow, point) && !covers_another() {
+            HTCLIENT as isize
+        } else {
+            HTTRANSPARENT as isize
+        },
+    )
 }
 
 #[cfg(test)]

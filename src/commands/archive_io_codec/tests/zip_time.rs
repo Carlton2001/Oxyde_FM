@@ -17,10 +17,17 @@ fn written(modified: Option<Timestamp>) -> Option<Timestamp> {
 #[test]
 fn dates_survive_a_zip_to_the_even_second() {
     // 2021-06-15 10:20:31 UTC: DOS dates keep even seconds.
-    let time = Timestamp { seconds: 1_623_752_431, nanos: 500 };
+    let time = Timestamp {
+        seconds: 1_623_752_431,
+        nanos: 500,
+    };
     assert_eq!(written(Some(time)).unwrap().seconds, 1_623_752_430);
     // Before 1980 a DOS date cannot hold it.
-    assert!(to_zip(Some(Timestamp { seconds: 0, nanos: 0 })).is_none());
+    assert!(to_zip(Some(Timestamp {
+        seconds: 0,
+        nanos: 0
+    }))
+    .is_none());
 }
 
 #[test]
@@ -36,5 +43,11 @@ fn utc_fields_take_precedence_over_the_local_dos_date() {
     writer.write_all(b"data").unwrap();
     let mut archive = zip::ZipArchive::new(writer.finish().unwrap()).unwrap();
     let file = archive.by_index(0).unwrap();
-    assert_eq!(from_zip(&file), Some(Timestamp { seconds: 1_623_752_431, nanos: 0 }));
+    assert_eq!(
+        from_zip(&file),
+        Some(Timestamp {
+            seconds: 1_623_752_431,
+            nanos: 0
+        })
+    );
 }

@@ -4,8 +4,8 @@ use crate::ui::paths::paths_match;
 use gpui::*;
 mod absences;
 mod changes;
-pub use changes::{DirectoryWatcher, WatcherChanges};
 pub(super) use changes::{take_size_changes, SizeChanges};
+pub use changes::{DirectoryWatcher, WatcherChanges};
 use std::collections::{HashMap, HashSet};
 #[cfg(test)]
 use std::sync::{Arc, Mutex};
@@ -20,17 +20,25 @@ pub(super) fn path_on_drive(path: &str, root: &str) -> bool {
 /// hides most mounts: a read-only `/` leaves the writable `/home` or `/var/home` mounted
 /// on it writable, and a link of `/` leads to where it points.
 fn on_read_only_volume(path: &str, protection: &oxyde_lib::platform::WriteProtection) -> bool {
-    let linked = protection.links.iter()
+    let linked = protection
+        .links
+        .iter()
         .filter_map(|(link, target)| {
             let rest = std::path::Path::new(path).strip_prefix(link).ok()?;
             let target = std::path::Path::new(target);
-            let resolved = if rest.as_os_str().is_empty() { target.to_path_buf() } else { target.join(rest) };
+            let resolved = if rest.as_os_str().is_empty() {
+                target.to_path_buf()
+            } else {
+                target.join(rest)
+            };
             Some((link.len(), resolved))
         })
         .max_by_key(|(length, _)| *length)
         .map(|(_, resolved)| resolved.to_string_lossy().into_owned());
     let path = linked.as_deref().unwrap_or(path);
-    protection.mounts.iter()
+    protection
+        .mounts
+        .iter()
         .filter(|(point, _)| path_on_drive(path, point))
         .max_by_key(|(point, _)| std::path::Path::new(point).components().count())
         .is_some_and(|(_, read_only)| *read_only)
@@ -49,7 +57,9 @@ const WATCHER_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 fn in_denied_folder(denied: Option<&str>, path: &str) -> bool {
     denied.is_some_and(|folder| {
         paths_match(path, folder)
-            || std::path::Path::new(path).parent().is_some_and(|parent| paths_match(&parent.to_string_lossy(), folder))
+            || std::path::Path::new(path)
+                .parent()
+                .is_some_and(|parent| paths_match(&parent.to_string_lossy(), folder))
     })
 }
 
@@ -59,11 +69,17 @@ impl OxydeApp {
     /// permissions of the folder it shows refuse the user.
     pub(crate) fn is_read_only_location(&self, pane_id: &str, path: &str) -> bool {
         let tab = self.state.find_pane(pane_id).map(|pane| pane.active_tab());
-        let in_fixed_archive = tab.and_then(|tab| tab.archive_root.as_deref()).is_some_and(fixed_archive);
+        let in_fixed_archive = tab
+            .and_then(|tab| tab.archive_root.as_deref())
+            .is_some_and(fixed_archive);
         let denied = tab.is_some_and(|tab| {
-            in_denied_folder(tab.denied_folder.as_deref(), path) || tab.undeletable_entries.contains(path)
+            in_denied_folder(tab.denied_folder.as_deref(), path)
+                || tab.undeletable_entries.contains(path)
         });
-        in_fixed_archive || denied || browsed_by_uri(path) || on_read_only_volume(path, &self.write_protection)
+        in_fixed_archive
+            || denied
+            || browsed_by_uri(path)
+            || on_read_only_volume(path, &self.write_protection)
     }
 
     /// Whether nothing can be written into the folder `path`, wherever it is
@@ -75,9 +91,12 @@ impl OxydeApp {
         let mut refused = false;
         self.state.layout.visit_panes(&mut |pane| {
             refused |= pane.tabs.iter().any(|tab| {
-                tab.archive_root.as_deref()
-                    .is_some_and(|root| fixed_archive(root) && path_on_drive(path, &root.to_string_lossy()))
-                    || tab.denied_folder.as_deref().is_some_and(|folder| paths_match(path, folder))
+                tab.archive_root.as_deref().is_some_and(|root| {
+                    fixed_archive(root) && path_on_drive(path, &root.to_string_lossy())
+                }) || tab
+                    .denied_folder
+                    .as_deref()
+                    .is_some_and(|folder| paths_match(path, folder))
                     || tab.denied_subfolders.contains(path)
             });
         });
@@ -92,7 +111,10 @@ fn browsed_by_uri(path: &str) -> bool {
 }
 
 /// The innermost drive holding `path`: under Linux, `/` holds every other mount.
-fn drive_of<'a>(path: &str, drives: &'a [oxyde_lib::models::DriveInfo]) -> Option<&'a oxyde_lib::models::DriveInfo> {
+fn drive_of<'a>(
+    path: &str,
+    drives: &'a [oxyde_lib::models::DriveInfo],
+) -> Option<&'a oxyde_lib::models::DriveInfo> {
     drives
         .iter()
         .filter(|drive| path_on_drive(path, &drive.path))
@@ -153,9 +175,7 @@ fn merge_drive_roots(
         .map(|root| {
             current
                 .iter()
-                .find(|old| {
-                    paths_match(&old.path, &root.path) && old.drive_type == root.drive_type
-                })
+                .find(|old| paths_match(&old.path, &root.path) && old.drive_type == root.drive_type)
                 .cloned()
                 .unwrap_or(root)
         })
@@ -167,10 +187,17 @@ impl OxydeApp {
     pub(crate) fn release_drive(&mut self, path: String, eject: bool, cx: &mut Context<Self>) {
         self.context_menus.clear();
         let volumes = oxyde_lib::platform::platform().volumes();
-        if self.ejecting_drive || !self.state.drives.iter().any(|drive| {
-            let actions = volumes.actions(drive);
-            drive.path == path && if eject { actions.eject } else { actions.unmount }
-        }) {
+        if self.ejecting_drive
+            || !self.state.drives.iter().any(|drive| {
+                let actions = volumes.actions(drive);
+                drive.path == path
+                    && if eject {
+                        actions.eject
+                    } else {
+                        actions.unmount
+                    }
+            })
+        {
             cx.notify();
             return;
         }
@@ -195,9 +222,17 @@ impl OxydeApp {
                     }
                 }
                 let volumes = oxyde_lib::platform::platform().volumes();
-                if eject { volumes.eject(&path)? } else { volumes.unmount(&path)? }
-                Ok::<_, VolumeError>((oxyde_lib::commands::system::get_drives(Some(false)), volumes.unmounted()))
-            }).await;
+                if eject {
+                    volumes.eject(&path)?
+                } else {
+                    volumes.unmount(&path)?
+                }
+                Ok::<_, VolumeError>((
+                    oxyde_lib::commands::system::get_drives(Some(false)),
+                    volumes.unmounted(),
+                ))
+            })
+            .await;
             let _ = this.update(cx, |this, cx| {
                 this.ejecting_drive = false;
                 let error = match result {
@@ -206,25 +241,36 @@ impl OxydeApp {
                         this.state.unmounted_volumes = unmounted;
                         this.apply_drive_snapshot(drives, cx);
                         None
-                    },
+                    }
                     // The user dismissed the authentication dialog.
                     Ok(Err(oxyde_lib::platform::VolumeError::Cancelled)) => None,
-                    Ok(Err(oxyde_lib::platform::VolumeError::Busy(holders))) if !holders.is_empty() => {
+                    Ok(Err(oxyde_lib::platform::VolumeError::Busy(holders)))
+                        if !holders.is_empty() =>
+                    {
                         let mut args = crate::ui::i18n::FluentArgs::new();
                         args.set("applications", holders.join(", "));
-                        Some(cx.i18n().text_with_args(Message::DriveHolders, &args).to_string())
+                        Some(
+                            cx.i18n()
+                                .text_with_args(Message::DriveHolders, &args)
+                                .to_string(),
+                        )
                     }
                     Ok(Err(error)) => Some(error.to_string()),
                     Err(error) => Some(error.to_string()),
                 };
                 if let Some(error) = error {
-                    let message = if eject { Message::EjectDriveFailed } else { Message::UnmountDriveFailed };
+                    let message = if eject {
+                        Message::EjectDriveFailed
+                    } else {
+                        Message::UnmountDriveFailed
+                    };
                     this.toast(ToastKind::Error, message, error, 0, cx);
                 }
                 this.reconcile_watchers(cx);
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 
     /// Mounts a sidebar volume in the background, then opens it in the pane active at the request.
@@ -241,8 +287,13 @@ impl OxydeApp {
             let result = tokio::task::spawn_blocking(move || {
                 let volumes = oxyde_lib::platform::platform().volumes();
                 let path = volumes.mount(&id)?;
-                Ok::<_, VolumeError>((path, oxyde_lib::commands::system::get_drives(Some(false)), volumes.unmounted()))
-            }).await;
+                Ok::<_, VolumeError>((
+                    path,
+                    oxyde_lib::commands::system::get_drives(Some(false)),
+                    volumes.unmounted(),
+                ))
+            })
+            .await;
             let _ = this.update(cx, |this, cx| {
                 this.mounting_volume = None;
                 let failure = match result {
@@ -263,7 +314,9 @@ impl OxydeApp {
                     }
                     // The user dismissed the authentication dialog.
                     Ok(Err(VolumeError::Cancelled)) => None,
-                    Ok(Err(VolumeError::WindowsHibernated)) => Some((Message::DriveMountHibernated, String::new())),
+                    Ok(Err(VolumeError::WindowsHibernated)) => {
+                        Some((Message::DriveMountHibernated, String::new()))
+                    }
                     Ok(Err(error)) => Some((Message::DriveMountFailed, error.to_string())),
                     Err(error) => Some((Message::DriveMountFailed, error.to_string())),
                 };
@@ -272,7 +325,8 @@ impl OxydeApp {
                 }
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 
     fn start_drive_refresh_task(&mut self, cx: &mut Context<Self>) {
@@ -280,55 +334,98 @@ impl OxydeApp {
         self._drive_refresh_task = Some(cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
-                let revision = std::sync::Arc::new(oxyde_lib::utils::change_signal::ChangeSignal::new());
+                let revision =
+                    std::sync::Arc::new(oxyde_lib::utils::change_signal::ChangeSignal::new());
                 let registration_revision = revision.clone();
                 let registration = tokio::task::spawn_blocking(move || {
-                    oxyde_lib::platform::platform().volumes().watch(registration_revision)
-                }).await;
+                    oxyde_lib::platform::platform()
+                        .volumes()
+                        .watch(registration_revision)
+                })
+                .await;
                 let _registration = match registration {
                     Ok(Ok(guard)) => guard,
-                    Ok(Err(error)) => { log::warn!("Drive notifications unavailable: {error}"); None }
-                    Err(error) => { log::warn!("Drive notification worker failed: {error}"); None }
+                    Ok(Err(error)) => {
+                        log::warn!("Drive notifications unavailable: {error}");
+                        None
+                    }
+                    Err(error) => {
+                        log::warn!("Drive notification worker failed: {error}");
+                        None
+                    }
                 };
                 // A drive missing for a moment keeps its tabs and their history.
                 let mut absences = absences::DriveAbsences::default();
                 let mut schedule = drive_watchers::DriveRefreshSchedule::new(
-                    _registration.is_some(), std::time::Instant::now());
+                    _registration.is_some(),
+                    std::time::Instant::now(),
+                );
                 loop {
                     let paused = h.update(&mut cx, |this, _| this.ejecting_drive);
                     let observed = revision.value();
                     if !paused && schedule.due(observed, std::time::Instant::now()) {
                         let details_due = schedule.details_due;
                         let (epoch, policy_revision) = h.update(&mut cx, |this, _| {
-                            (this.drive_refresh_epoch, this.trash_delete_policy.revision())
+                            (
+                                this.drive_refresh_epoch,
+                                this.trash_delete_policy.revision(),
+                            )
                         });
-                        if let Ok((roots, unmounted, policies)) = tokio::task::spawn_blocking(|| {
-                            let roots = oxyde_lib::platform::platform().volumes().roots();
-                            let unmounted = oxyde_lib::platform::platform().volumes().unmounted();
-                            super::drag::volumes::replace_mount_points(
-                                oxyde_lib::platform::platform().volumes().mount_points());
-                            let policies = super::trash_settings::read_drive_policy(&roots);
-                            let protection = oxyde_lib::platform::platform().volumes().write_protection(&roots);
-                            (roots, unmounted, (policies, protection))
-                        }).await {
+                        if let Ok((roots, unmounted, policies)) =
+                            tokio::task::spawn_blocking(|| {
+                                let roots = oxyde_lib::platform::platform().volumes().roots();
+                                let unmounted =
+                                    oxyde_lib::platform::platform().volumes().unmounted();
+                                super::drag::volumes::replace_mount_points(
+                                    oxyde_lib::platform::platform().volumes().mount_points(),
+                                );
+                                let policies = super::trash_settings::read_drive_policy(&roots);
+                                let protection = oxyde_lib::platform::platform()
+                                    .volumes()
+                                    .write_protection(&roots);
+                                (roots, unmounted, (policies, protection))
+                            })
+                            .await
+                        {
                             h.update(&mut cx, |this, cx| {
-                                if this.ejecting_drive || this.drive_refresh_epoch != epoch
-                                    || revision.value() != observed { return; }
+                                if this.ejecting_drive
+                                    || this.drive_refresh_epoch != epoch
+                                    || revision.value() != observed
+                                {
+                                    return;
+                                }
                                 let mut roots = roots;
-                                let back: Vec<String> = absences.missing()
-                                    .filter(|path| roots.iter().any(|root| paths_match(&root.path, path)))
+                                let back: Vec<String> = absences
+                                    .missing()
+                                    .filter(|path| {
+                                        roots.iter().any(|root| paths_match(&root.path, path))
+                                    })
                                     .map(str::to_owned)
                                     .collect();
-                                let missing: Vec<_> = this.state.drives.iter()
-                                    .filter(|old| !roots.iter().any(|root| paths_match(&root.path, &old.path)))
+                                let missing: Vec<_> = this
+                                    .state
+                                    .drives
+                                    .iter()
+                                    .filter(|old| {
+                                        !roots.iter().any(|root| paths_match(&root.path, &old.path))
+                                    })
                                     .cloned()
                                     .collect();
-                                roots.extend(absences.still_shown(missing, |old| old.path.as_str(), std::time::Instant::now()));
+                                roots.extend(absences.still_shown(
+                                    missing,
+                                    |old| old.path.as_str(),
+                                    std::time::Instant::now(),
+                                ));
                                 let changed = roots.len() != this.state.drives.len()
-                                    || roots.iter().any(|root| !this.state.drives.iter()
-                                        .any(|old| old.path == root.path && old.drive_type == root.drive_type));
+                                    || roots.iter().any(|root| {
+                                        !this.state.drives.iter().any(|old| {
+                                            old.path == root.path
+                                                && old.drive_type == root.drive_type
+                                        })
+                                    });
                                 if changed {
-                                    this.drive_refresh_epoch = this.drive_refresh_epoch.wrapping_add(1);
+                                    this.drive_refresh_epoch =
+                                        this.drive_refresh_epoch.wrapping_add(1);
                                 }
                                 // apply_drive_roots rebuilds the sidebar.
                                 this.state.unmounted_volumes = unmounted;
@@ -347,8 +444,12 @@ impl OxydeApp {
                                 if changed || details_due || this.drive_details_task.is_none() {
                                     this.request_drive_details(cx);
                                 }
-                                let roots: Vec<_> = this.state.drives.iter()
-                                    .map(|drive| drive.path.clone()).collect();
+                                let roots: Vec<_> = this
+                                    .state
+                                    .drives
+                                    .iter()
+                                    .map(|drive| drive.path.clone())
+                                    .collect();
                                 for root in roots {
                                     this.request_sidebar_nodes(root, false, cx);
                                 }
@@ -362,10 +463,16 @@ impl OxydeApp {
                     let wait = if paused {
                         std::time::Duration::from_millis(100)
                     } else {
-                        schedule.next.saturating_duration_since(std::time::Instant::now())
+                        schedule
+                            .next
+                            .saturating_duration_since(std::time::Instant::now())
                     };
                     let timer = cx.background_executor().timer(wait);
-                    futures::future::select(std::pin::pin!(timer), std::pin::pin!(revision.changed())).await;
+                    futures::future::select(
+                        std::pin::pin!(timer),
+                        std::pin::pin!(revision.changed()),
+                    )
+                    .await;
                 }
             }
         }));
@@ -385,13 +492,20 @@ impl OxydeApp {
                         .timer(std::time::Duration::from_millis(500))
                         .await;
                     let clipboard_has_files = tokio::task::spawn_blocking(|| {
-                        oxyde_lib::platform::platform().file_clipboard().has_file_format()
-                    }).await.unwrap_or(false);
+                        oxyde_lib::platform::platform()
+                            .file_clipboard()
+                            .has_file_format()
+                    })
+                    .await
+                    .unwrap_or(false);
                     h.update(&mut cx, |this, cx| {
                         // Files another file manager copied, from the types its offer announced.
                         let clipboard_has_files = clipboard_has_files
-                            || oxyde_lib::platform::platform().file_clipboard().external_files_types()
-                                .iter().any(|mime_type| cx.clipboard_offers(mime_type));
+                            || oxyde_lib::platform::platform()
+                                .file_clipboard()
+                                .external_files_types()
+                                .iter()
+                                .any(|mime_type| cx.clipboard_offers(mime_type));
                         if this.clipboard_has_files != clipboard_has_files {
                             this.clipboard_has_files = clipboard_has_files;
                             cx.notify();
@@ -408,12 +522,17 @@ impl OxydeApp {
                     };
                     if !changed.is_empty() {
                         h.update(&mut cx, |this, cx| {
-                            if this.ejecting_drive { return; }
+                            if this.ejecting_drive {
+                                return;
+                            }
                             // Refresh only affected expanded paths off the UI thread.
                             for (path, change) in &changed {
-                                if !change.listing { continue; }
+                                if !change.listing {
+                                    continue;
+                                }
                                 if this.state.expanded_paths.contains(path)
-                                    || this.state.drives.iter().any(|drive| &drive.path == path) {
+                                    || this.state.drives.iter().any(|drive| &drive.path == path)
+                                {
                                     this.request_sidebar_nodes(path.clone(), true, cx);
                                 }
                             }
@@ -425,10 +544,19 @@ impl OxydeApp {
                                 for (idx, tab) in p.tabs.iter_mut().enumerate() {
                                     let watched = tab.watched_path();
                                     if let Some(change) = changed.get(&watched) {
-                                        tab.invalidate_folder_sizes(if change.all_sizes { None } else { Some(&change.children) });
+                                        tab.invalidate_folder_sizes(if change.all_sizes {
+                                            None
+                                        } else {
+                                            Some(&change.children)
+                                        });
                                         size_updates.push(tab.id.clone());
                                         if change.listing {
-                                            reloads.push((p.id.clone(), idx, tab.path.clone(), tab.id.clone()));
+                                            reloads.push((
+                                                p.id.clone(),
+                                                idx,
+                                                tab.path.clone(),
+                                                tab.id.clone(),
+                                            ));
                                         }
                                     }
                                 }
@@ -465,9 +593,10 @@ impl OxydeApp {
     pub(super) fn request_drive_details(&mut self, cx: &mut Context<Self>) {
         let epoch = self.drive_refresh_epoch;
         self.drive_details_task = Some(cx.spawn(async move |this, cx| {
-            if let Ok(details) =
-                tokio::task::spawn_blocking(|| oxyde_lib::platform::platform().volumes().list(false))
-                    .await
+            if let Ok(details) = tokio::task::spawn_blocking(|| {
+                oxyde_lib::platform::platform().volumes().list(false)
+            })
+            .await
             {
                 let _ = this.update(cx, |this, cx| {
                     if this.ejecting_drive || this.drive_refresh_epoch != epoch {
@@ -507,11 +636,7 @@ impl OxydeApp {
             .state
             .drives
             .iter()
-            .filter(|old| {
-                !drives
-                    .iter()
-                    .any(|new| paths_match(&new.path, &old.path))
-            })
+            .filter(|old| !drives.iter().any(|new| paths_match(&new.path, &old.path)))
             .map(|drive| drive.path.clone())
             .collect();
         let retained = |path: &str| !removed.iter().any(|root| path_on_drive(path, root));
@@ -552,9 +677,12 @@ impl OxydeApp {
         let mut tab_ids = HashSet::new();
         self.state.layout.visit_panes(&mut |pane| {
             tab_ids.extend(pane.tabs.iter().map(|tab| tab.id.clone()));
-            recursive_paths.extend(pane.tabs.iter()
-                .filter(|tab| tab.show_size_histogram && tab.archive_root.is_none())
-                .map(|tab| tab.path.clone()));
+            recursive_paths.extend(
+                pane.tabs
+                    .iter()
+                    .filter(|tab| tab.show_size_histogram && tab.archive_root.is_none())
+                    .map(|tab| tab.path.clone()),
+            );
             needed.extend(
                 pane.tabs
                     .iter()
@@ -569,7 +697,8 @@ impl OxydeApp {
                     .map(|tab| tab.watched_path()),
             );
         });
-        self.watcher_pending_listings.retain(|id| tab_ids.contains(id));
+        self.watcher_pending_listings
+            .retain(|id| tab_ids.contains(id));
         needed.extend(self.state.expanded_paths.iter().cloned());
         needed.extend(self.state.drives.iter().map(|drive| drive.path.clone()));
         // Not a directory: only its distributions can be watched.
@@ -584,11 +713,15 @@ impl OxydeApp {
             })
             .collect();
         self.pending_watchers
-            .retain(|path, (_, polling, recursive)| wanted.get(path) == Some(&(*polling, *recursive)));
+            .retain(|path, (_, polling, recursive)| {
+                wanted.get(path) == Some(&(*polling, *recursive))
+            });
         let obsolete: Vec<_> = self
             ._path_watchers
             .iter()
-            .filter(|(path, watcher)| wanted.get(*path) != Some(&(watcher.polling, watcher.recursive)))
+            .filter(|(path, watcher)| {
+                wanted.get(*path) != Some(&(watcher.polling, watcher.recursive))
+            })
             .map(|(path, _)| path.clone())
             .collect();
         for path in obsolete {
@@ -600,13 +733,18 @@ impl OxydeApp {
                     .detach();
             }
         }
-        self.failed_watchers.retain(|path, _| wanted.contains_key(path));
+        self.failed_watchers
+            .retain(|path, _| wanted.contains_key(path));
         for (path, (polling, recursive)) in wanted {
             if self._path_watchers.contains_key(&path) || self.pending_watchers.contains_key(&path)
             {
                 continue;
             }
-            if self.failed_watchers.get(&path).is_some_and(|failed| failed.elapsed() < WATCHER_RETRY) {
+            if self
+                .failed_watchers
+                .get(&path)
+                .is_some_and(|failed| failed.elapsed() < WATCHER_RETRY)
+            {
                 continue;
             }
             self.next_watcher_request = self.next_watcher_request.wrapping_add(1);
@@ -615,12 +753,21 @@ impl OxydeApp {
                 .insert(path.clone(), (request, polling, recursive));
             let changes = self.watcher_changes.clone();
             // Folders of one polled volume share its polling thread.
-            let volume = drive_of(&path, &self.state.drives).filter(|_| polling).map(|drive| drive.path.clone());
+            let volume = drive_of(&path, &self.state.drives)
+                .filter(|_| polling)
+                .map(|drive| drive.path.clone());
             cx.spawn(async move |this, cx| {
                 let worker_path = path.clone();
                 let result = cx
                     .background_executor()
-                    .spawn(async move { DirectoryWatcher::create(&worker_path, volume.as_deref(), recursive, changes) })
+                    .spawn(async move {
+                        DirectoryWatcher::create(
+                            &worker_path,
+                            volume.as_deref(),
+                            recursive,
+                            changes,
+                        )
+                    })
                     .await;
                 let error = result.as_ref().err().map(ToString::to_string);
                 let mut result = result.ok();
@@ -635,19 +782,30 @@ impl OxydeApp {
                             this.failed_watchers.remove(&path);
                         } else if let Some(error) = &error {
                             // Logged once until the path can be watched again.
-                            if this.failed_watchers.insert(path.clone(), std::time::Instant::now()).is_none() {
+                            if this
+                                .failed_watchers
+                                .insert(path.clone(), std::time::Instant::now())
+                                .is_none()
+                            {
                                 log::warn!("Cannot watch {path}: {error}");
                             }
                         }
                         {
                             let mut ids = Vec::new();
                             this.state.layout.visit_panes(&mut |pane| {
-                                ids.extend(pane.tabs.iter()
-                                    .filter(|tab| tab.path == path && tab.show_size_histogram)
-                                    .map(|tab| tab.id.clone()));
+                                ids.extend(
+                                    pane.tabs
+                                        .iter()
+                                        .filter(|tab| tab.path == path && tab.show_size_histogram)
+                                        .map(|tab| tab.id.clone()),
+                                );
                             });
                             for id in ids {
-                                this.resume_folder_sizes_after_watcher(&id, installed && recursive, cx);
+                                this.resume_folder_sizes_after_watcher(
+                                    &id,
+                                    installed && recursive,
+                                    cx,
+                                );
                             }
                         }
                     }
@@ -711,7 +869,10 @@ fn redirect_tabs(
             tab.search_text.clear();
             tab.pending_reveal = None;
             if let Some(search) = tab.quick_search.take() {
-                search.cancellation.0.store(true, std::sync::atomic::Ordering::Relaxed);
+                search
+                    .cancellation
+                    .0
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             tab.clear_files();
             tab.selected_paths.clear();
@@ -836,12 +997,21 @@ mod tests {
 
     #[::core::prelude::v1::test]
     fn removing_search_root_cancels_and_redirects_its_tab() {
-        let root = std::env::temp_dir().join("search-drive").to_string_lossy().into_owned();
+        let root = std::env::temp_dir()
+            .join("search-drive")
+            .to_string_lossy()
+            .into_owned();
         let token = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let mut tab = TabState::new("search".into(), super::super::search::search_path(&root, "us"));
+        let mut tab = TabState::new(
+            "search".into(),
+            super::super::search::search_path(&root, "us"),
+        );
         tab.search_text = "us".into();
         tab.quick_search = Some(super::super::search::QuickSearchState {
-            root: root.clone(), query: "us".into(), running: true, limited: false,
+            root: root.clone(),
+            query: "us".into(),
+            running: true,
+            limited: false,
             archive_warnings: Default::default(),
             content_warnings: Default::default(),
             cancellation: Arc::new(super::super::search::SearchCancellation(token.clone())),

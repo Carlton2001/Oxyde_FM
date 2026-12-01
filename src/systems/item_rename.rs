@@ -116,7 +116,8 @@ fn same_case_only_entry(
     source: &Path,
     destination: &Path,
 ) -> io::Result<bool> {
-    let (Some(source_name), Some(target_name)) = (source.file_name(), destination.file_name()) else {
+    let (Some(source_name), Some(target_name)) = (source.file_name(), destination.file_name())
+    else {
         return Ok(false);
     };
     if source_name == target_name {
@@ -126,11 +127,9 @@ fn same_case_only_entry(
     if rules.key(source_name) != rules.key(target_name) {
         return Ok(false);
     }
-    Ok(
-        platform().file_identity(source_parent.directory())?
-            == platform().file_identity(target_parent.directory())?
-            && platform().file_identity(source_file)? == platform().file_identity(target_file)?,
-    )
+    Ok(platform().file_identity(source_parent.directory())?
+        == platform().file_identity(target_parent.directory())?
+        && platform().file_identity(source_file)? == platform().file_identity(target_file)?)
 }
 
 fn history_failure(path: &Path, changed: bool) -> io::Error {
@@ -342,7 +341,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn rename_stays_in_the_bound_parent_when_a_junction_is_retargeted() {
-        use crate::platform::windows_reparse_tests::{Retarget, junction};
+        use crate::platform::windows_reparse_tests::{junction, Retarget};
         let temp = tempfile::tempdir().unwrap();
         let selected = temp.path().join("selected");
         let outside = temp.path().join("outside");

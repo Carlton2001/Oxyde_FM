@@ -1,12 +1,11 @@
-use crate::ui::elements::bar_button;
 use crate::ui::components::tooltip::NativeTooltipExt;
+use crate::ui::components::tooltip::Tooltip;
+use crate::ui::elements::bar_button;
+use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::rem_pixels;
 use crate::ui::style::h_flex;
-use crate::ui::components::tooltip::Tooltip;
-use crate::ui::i18n::{I18nContext, Message};
 use gpui::prelude::*;
 use gpui::*;
-
 
 pub struct TabBar {
     id: ElementId,
@@ -41,7 +40,10 @@ impl TabBar {
     }
 
     /// A right click on the bar outside its tabs, which stop it.
-    pub fn on_blank_right_click(mut self, f: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_blank_right_click(
+        mut self,
+        f: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.on_blank_right_click = Some(Box::new(f));
         self
     }
@@ -53,7 +55,9 @@ impl TabBar {
         active_index: usize,
     ) -> Self {
         if *state.active_id.borrow() != active_id || state.active_index.get() != active_index {
-            state.animation_generation.set(state.animation_generation.get().wrapping_add(1));
+            state
+                .animation_generation
+                .set(state.animation_generation.get().wrapping_add(1));
             state.animation_target.set(None);
             *state.active_id.borrow_mut() = active_id;
             state.active_index.set(active_index);
@@ -62,7 +66,6 @@ impl TabBar {
         self.scroll_state = state;
         self
     }
-
 }
 
 impl ParentElement for TabBar {
@@ -93,8 +96,13 @@ impl RenderOnce for TabBar {
         let active_index = self.scroll_state.active_index.get();
         let new_tab_button = self.on_new_tab.map(|on_new_tab| {
             bar_button::fill(
-                bar_button::cell(SharedString::from(format!("new-tab-btn-{:?}", self.id)), crate::ui::style::TAB_BAR_HEIGHT),
-                true, false, *theme,
+                bar_button::cell(
+                    SharedString::from(format!("new-tab-btn-{:?}", self.id)),
+                    crate::ui::style::TAB_BAR_HEIGHT,
+                ),
+                true,
+                false,
+                *theme,
             )
             .bg(theme.header)
             .border_b(rems(0.0625))
@@ -111,9 +119,22 @@ impl RenderOnce for TabBar {
         } else {
             let shift = self.new_tab_shift;
             let id = SharedString::from(format!("new-tab-shift-{:?}", self.id));
-            (new_tab_button.map(|button| div().relative().flex_none().h_full().child(button)
-                .with_spring(id, crate::ui::elements::motion::glide(shift), |button, x| button.left(px(x)))
-                .into_any_element()), None)
+            (
+                new_tab_button.map(|button| {
+                    div()
+                        .relative()
+                        .flex_none()
+                        .h_full()
+                        .child(button)
+                        .with_spring(
+                            id,
+                            crate::ui::elements::motion::glide(shift),
+                            |button, x| button.left(px(x)),
+                        )
+                        .into_any_element()
+                }),
+                None,
+            )
         };
         let scroll_button = |id: &'static str, icon: &'static str, direction: f32| {
             let scroll = scroll.clone();
@@ -123,15 +144,25 @@ impl RenderOnce for TabBar {
             } else {
                 scroll.offset().x <= -scroll.max_offset().x + rem_pixels(rems(0.0625))
             };
-            bar_button::fill(bar_button::cell(id, crate::ui::style::TAB_BAR_HEIGHT), !at_edge, false, *theme)
-                .border_b(rems(0.0625))
-                .border_color(theme.border)
-                .when(!at_edge, |button| button.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            bar_button::fill(
+                bar_button::cell(id, crate::ui::style::TAB_BAR_HEIGHT),
+                !at_edge,
+                false,
+                *theme,
+            )
+            .border_b(rems(0.0625))
+            .border_color(theme.border)
+            .when(!at_edge, |button| {
+                button.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
                     let step = (scroll.bounds().size.width * 0.75).max(rem_pixels(rems(5.0)));
                     super::scroll::smooth_scroll(animation.clone(), step * direction, window, cx);
-                }))
-                .child(bar_button::icon(icon, bar_button::icon_color(!at_edge, false, *theme)))
+                })
+            })
+            .child(bar_button::icon(
+                icon,
+                bar_button::icon_color(!at_edge, false, *theme),
+            ))
         };
 
         div()
@@ -145,7 +176,9 @@ impl RenderOnce for TabBar {
             .h(crate::ui::style::TAB_BAR_HEIGHT)
             .bg(theme.header)
             .when_some(self.on_blank_right_click, |bar, on_click| {
-                bar.on_mouse_down(MouseButton::Right, move |event, window, cx| on_click(event.position, window, cx))
+                bar.on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    on_click(event.position, window, cx)
+                })
             })
             // Paint behind the tabs so the active surface covers the separator.
             .child(
@@ -183,19 +216,19 @@ impl RenderOnce for TabBar {
                                 };
                                 let max = wheel_scroll.max_offset().x;
                                 if max > px(0.0) && amount != px(0.0) {
-                                    super::scroll::smooth_scroll(wheel_animation.clone(), amount * 1.5, window, cx);
+                                    super::scroll::smooth_scroll(
+                                        wheel_animation.clone(),
+                                        amount * 1.5,
+                                        window,
+                                        cx,
+                                    );
                                     cx.stop_propagation();
                                 }
                             })
                             .children(self.children)
                             .children(inline_button)
                             // Trailing spacing in the scrollable strip.
-                            .child(
-                                div()
-                                    .w(rems(0.25))
-                                    .flex_none()
-                                    .h_full(),
-                            ),
+                            .child(div().w(rems(0.25)).flex_none().h_full()),
                     )
                     .child(
                         canvas(

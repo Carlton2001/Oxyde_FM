@@ -46,7 +46,12 @@ pub(super) fn target(path: &Path) -> Target {
         },
         Ok(entry) if entry.is_dir() => Target::Folder,
         Ok(_) => Target::File,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && path.parent().is_some_and(Path::is_dir) => Target::Free,
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                && path.parent().is_some_and(Path::is_dir) =>
+        {
+            Target::Free
+        }
         Err(_) => Target::Unreachable,
     }
 }
@@ -64,7 +69,9 @@ pub(super) fn stem_end(name: &str) -> usize {
 /// dialog gives a name saved under that filter.
 fn pattern_extension(filter: &FileTypeFilter) -> Option<&str> {
     match filter.patterns.first()? {
-        FileTypePattern::Glob(pattern) => pattern.strip_prefix("*.").filter(|extension| !extension.is_empty() && !extension.contains(['*', '?', '[', '.'])),
+        FileTypePattern::Glob(pattern) => pattern
+            .strip_prefix("*.")
+            .filter(|extension| !extension.is_empty() && !extension.contains(['*', '?', '[', '.'])),
         FileTypePattern::MimeType(_) => None,
     }
 }
@@ -75,7 +82,9 @@ fn shown_by(name: &str, filter: &FileTypeFilter) -> bool {
     let name = name.to_lowercase();
     filter.patterns.iter().any(|pattern| match pattern {
         FileTypePattern::Glob(pattern) => match pattern.strip_prefix("*.") {
-            Some(extension) if !extension.contains(['*', '?', '[']) => name.ends_with(&format!(".{}", extension.to_lowercase())),
+            Some(extension) if !extension.contains(['*', '?', '[']) => {
+                name.ends_with(&format!(".{}", extension.to_lowercase()))
+            }
             _ => true,
         },
         FileTypePattern::MimeType(_) => true,
@@ -85,7 +94,12 @@ fn shown_by(name: &str, filter: &FileTypeFilter) -> bool {
 /// `path` given the extension of `filter` when its name is not one the filter shows,
 /// as a Windows dialog asked for strict types does.
 pub(super) fn strictly_typed(path: PathBuf, filter: &FileTypeFilter) -> PathBuf {
-    let (Some(name), Some(extension)) = (path.file_name().and_then(|name| name.to_str()), pattern_extension(filter)) else { return path };
+    let (Some(name), Some(extension)) = (
+        path.file_name().and_then(|name| name.to_str()),
+        pattern_extension(filter),
+    ) else {
+        return path;
+    };
     if shown_by(name, filter) {
         return path;
     }
@@ -110,8 +124,11 @@ fn read_only(path: &Path) -> bool {
 #[cfg(not(target_os = "windows"))]
 fn read_only(path: &Path) -> bool {
     // Asked without opening it: a FIFO would block.
-    rustix::fs::access(path, rustix::fs::Access::WRITE_OK)
-        .is_err_and(|error| error == rustix::io::Errno::ACCESS || error == rustix::io::Errno::ROFS || error == rustix::io::Errno::PERM)
+    rustix::fs::access(path, rustix::fs::Access::WRITE_OK).is_err_and(|error| {
+        error == rustix::io::Errno::ACCESS
+            || error == rustix::io::Errno::ROFS
+            || error == rustix::io::Errno::PERM
+    })
 }
 
 /// `path` with `extension`, when it is a free name without one; a folder typed to be
@@ -150,7 +167,10 @@ impl FileChooserWindow {
     /// to the dialog: the shown filter's, else the application's default.
     pub(super) fn save_extension(&self) -> Option<String> {
         let default = self.default_extension.as_deref()?;
-        let shown = self.type_filter.and_then(|position| self.filters.get(position)).and_then(pattern_extension);
+        let shown = self
+            .type_filter
+            .and_then(|position| self.filters.get(position))
+            .and_then(pattern_extension);
         Some(shown.unwrap_or(default).to_owned())
     }
 
@@ -163,28 +183,37 @@ impl FileChooserWindow {
         let this = cx.entity().downgrade();
         let (changed, entered, escaped) = (this.clone(), this.clone(), this);
         let stem = stem_end(&name);
-        let input = cx.new(|cx| TextInput::new(
-            cx,
-            cx.i18n().text(Message::FileChooserNamePlaceholder),
-            name,
-            move |_, _, cx| {
-                let _ = changed.update(cx, |this, cx| {
-                    this.note_interaction(cx);
-                    this.name.invalid = false;
-                    this.name.task = None;
-                    cx.notify();
-                });
-            },
-            // After the field's own update, which reading the name would collide with.
-            move |window, cx| {
-                let entered = entered.clone();
-                window.defer(cx, move |window, cx| { let _ = entered.update(cx, |this, cx| this.save(window, cx)); });
-            },
-            move |window, cx| { let _ = escaped.update(cx, |this, cx| this.finish(None, window, cx)); },
-            |_, _, _, _, _| {},
-            TextInputOptions { initial_selection: Some(0..stem), ..Default::default() },
-            window,
-        ));
+        let input = cx.new(|cx| {
+            TextInput::new(
+                cx,
+                cx.i18n().text(Message::FileChooserNamePlaceholder),
+                name,
+                move |_, _, cx| {
+                    let _ = changed.update(cx, |this, cx| {
+                        this.note_interaction(cx);
+                        this.name.invalid = false;
+                        this.name.task = None;
+                        cx.notify();
+                    });
+                },
+                // After the field's own update, which reading the name would collide with.
+                move |window, cx| {
+                    let entered = entered.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = entered.update(cx, |this, cx| this.save(window, cx));
+                    });
+                },
+                move |window, cx| {
+                    let _ = escaped.update(cx, |this, cx| this.finish(None, window, cx));
+                },
+                |_, _, _, _, _| {},
+                TextInputOptions {
+                    initial_selection: Some(0..stem),
+                    ..Default::default()
+                },
+                window,
+            )
+        });
         let focus = input.read(cx).focus_handle.clone();
         self.name.input = Some(input);
         window.focus(&focus, cx);
@@ -193,7 +222,11 @@ impl FileChooserWindow {
 
     /// The name typed, without the spaces around it.
     pub(super) fn typed_name(&self, cx: &App) -> String {
-        self.name.input.as_ref().map(|input| input.read(cx).content().trim().to_owned()).unwrap_or_default()
+        self.name
+            .input
+            .as_ref()
+            .map(|input| input.read(cx).content().trim().to_owned())
+            .unwrap_or_default()
     }
 
     fn set_name(&mut self, name: String, cx: &mut Context<Self>) {
@@ -206,9 +239,15 @@ impl FileChooserWindow {
 
     /// A file reached in the list while saving one file gives its name, as in GTK.
     pub(super) fn take_name_of(&mut self, position: usize, cx: &mut Context<Self>) {
-        if !matches!(self.purpose, FileChooserPurpose::Save { .. }) { return; }
-        let Some(entry) = self.shown_entry(position).filter(|entry| !entry.is_dir) else { return };
-        let name = path_text::decode(&entry.path).file_name().map(|name| name.to_string_lossy().into_owned());
+        if !matches!(self.purpose, FileChooserPurpose::Save { .. }) {
+            return;
+        }
+        let Some(entry) = self.shown_entry(position).filter(|entry| !entry.is_dir) else {
+            return;
+        };
+        let name = path_text::decode(&entry.path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
         if let Some(name) = name {
             self.set_name(name, cx);
         }
@@ -216,7 +255,11 @@ impl FileChooserWindow {
 
     /// The folder selected alone, which the button opens instead of saving.
     pub(super) fn selected_folder(&self) -> Option<String> {
-        self.selection.single().and_then(|position| self.shown_entry(position)).filter(|entry| entry.is_dir).map(|entry| entry.path.clone())
+        self.selection
+            .single()
+            .and_then(|position| self.shown_entry(position))
+            .filter(|entry| entry.is_dir)
+            .map(|entry| entry.path.clone())
     }
 
     /// The button, or Enter in the name: saves under the name typed, relative to the
@@ -230,27 +273,39 @@ impl FileChooserWindow {
             return;
         }
         let home = dirs::home_dir();
-        let path = super::location::typed_path(&text, &path_text::decode(&self.folder), home.as_deref());
+        let path =
+            super::location::typed_path(&text, &path_text::decode(&self.folder), home.as_deref());
         let extension = self.save_extension();
         // What the application asks of the file: the shown filter's type, a writable one.
-        let strict = self.type_filter.and_then(|position| self.filters.get(position)).filter(|_| self.extras.strict_types).cloned();
+        let strict = self
+            .type_filter
+            .and_then(|position| self.filters.get(position))
+            .filter(|_| self.extras.strict_types)
+            .cloned();
         let refuse_read_only = self.extras.refuse_read_only;
         let folder = self.folder.clone();
         self.name.task = Some(cx.spawn_in(window, async move |this, cx| {
-            let (path, found, refused) = cx.background_spawn(async move {
-                let found = target(&path);
-                let (path, found) = match strict {
-                    Some(filter) if found != Target::Folder => {
-                        let typed = strictly_typed(path.clone(), &filter);
-                        // Read once more only when the name changed.
-                        if typed == path { (path, found) } else { let found = target(&typed); (typed, found) }
-                    }
-                    _ => (path, found),
-                };
-                let (path, found) = resolved_from(path, found, extension.as_deref());
-                let refused = refuse_read_only && found == Target::File && read_only(&path);
-                (path, found, refused)
-            }).await;
+            let (path, found, refused) = cx
+                .background_spawn(async move {
+                    let found = target(&path);
+                    let (path, found) = match strict {
+                        Some(filter) if found != Target::Folder => {
+                            let typed = strictly_typed(path.clone(), &filter);
+                            // Read once more only when the name changed.
+                            if typed == path {
+                                (path, found)
+                            } else {
+                                let found = target(&typed);
+                                (typed, found)
+                            }
+                        }
+                        _ => (path, found),
+                    };
+                    let (path, found) = resolved_from(path, found, extension.as_deref());
+                    let refused = refuse_read_only && found == Target::File && read_only(&path);
+                    (path, found, refused)
+                })
+                .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.name.task = None;
                 // Left meanwhile: the name was meant for the folder then open.
@@ -267,14 +322,22 @@ impl FileChooserWindow {
     }
 
     /// Saves one file at `path`, which holds `found`: false when nothing can be saved there.
-    pub(super) fn save_at(&mut self, path: PathBuf, found: Target, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn save_at(
+        &mut self,
+        path: PathBuf,
+        found: Target,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         match found {
             Target::Folder => {
                 // The name led to a folder: it opens, and the name is typed anew there.
                 self.set_name(String::new(), cx);
                 self.show_folder(path_text::encode(&path), cx);
             }
-            Target::File if self.extras.no_overwrite_prompt => self.finish(Some(vec![path]), window, cx),
+            Target::File if self.extras.no_overwrite_prompt => {
+                self.finish(Some(vec![path]), window, cx)
+            }
             Target::File => self.confirm_overwrite(vec![path.clone()], vec![path], window, cx),
             Target::Free => self.finish(Some(vec![path]), window, cx),
             Target::Unreachable => return false,
@@ -283,14 +346,26 @@ impl FileChooserWindow {
     }
 
     /// Saves the application's files in `folder`, asking first for those already there.
-    pub(super) fn save_files(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let FileChooserPurpose::SaveFiles { names } = &self.purpose else { return };
+    pub(super) fn save_files(
+        &mut self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let FileChooserPurpose::SaveFiles { names } = &self.purpose else {
+            return;
+        };
         let targets: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
         self.name.task = Some(cx.spawn_in(window, async move |this, cx| {
             let checked = targets.clone();
-            let existing = cx.background_spawn(async move {
-                checked.into_iter().filter(|target| std::fs::symlink_metadata(target).is_ok()).collect::<Vec<_>>()
-            }).await;
+            let existing = cx
+                .background_spawn(async move {
+                    checked
+                        .into_iter()
+                        .filter(|target| std::fs::symlink_metadata(target).is_ok())
+                        .collect::<Vec<_>>()
+                })
+                .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.name.task = None;
                 if existing.is_empty() || this.extras.no_overwrite_prompt {
@@ -319,20 +394,29 @@ impl FileChooserWindow {
             .flex_1()
             .min_w(rems(10.0))
             .max_w(rems(40.0))
-            .when(invalid, |field| field.border(rems(0.0625)).border_color(theme.error).rounded_md())
+            .when(invalid, |field| {
+                field
+                    .border(rems(0.0625))
+                    .border_color(theme.error)
+                    .rounded_md()
+            })
             .child(input);
         if !invalid {
             return Some(field.into_any_element());
         }
-        Some(field.with_animation(
-            SharedString::from(format!("file-chooser-name-shake-{}", self.name.shake)),
-            Animation::new(std::time::Duration::from_millis(300)),
-            |field, delta| {
-                let amplitude = (1.0 - delta) * logical(8.0);
-                let offset = (delta * std::f32::consts::PI * 6.0).sin() * amplitude;
-                field.relative().left(px(offset))
-            },
-        ).into_any_element())
+        Some(
+            field
+                .with_animation(
+                    SharedString::from(format!("file-chooser-name-shake-{}", self.name.shake)),
+                    Animation::new(std::time::Duration::from_millis(300)),
+                    |field, delta| {
+                        let amplitude = (1.0 - delta) * logical(8.0);
+                        let offset = (delta * std::f32::consts::PI * 6.0).sin() * amplitude;
+                        field.relative().left(px(offset))
+                    },
+                )
+                .into_any_element(),
+        )
     }
 }
 

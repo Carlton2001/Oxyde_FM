@@ -40,7 +40,12 @@ pub fn segmented(id: impl Into<ElementId>, ring: Option<Hsla>, theme: OxydeTheme
 
 /// One option of [`segmented`]. A disabled option must also omit its action.
 /// [`SegmentPlace::place`] rounds the corners it shares with the frame.
-pub fn segment(id: impl Into<ElementId>, selected: bool, enabled: bool, theme: OxydeTheme) -> Stateful<Div> {
+pub fn segment(
+    id: impl Into<ElementId>,
+    selected: bool,
+    enabled: bool,
+    theme: OxydeTheme,
+) -> Stateful<Div> {
     div()
         .id(id)
         .h(SEGMENT_HEIGHT)
@@ -58,7 +63,9 @@ pub fn segment(id: impl Into<ElementId>, selected: bool, enabled: bool, theme: O
         } else {
             theme.text
         })
-        .when(selected, |segment| segment.bg(theme.selected).font_weight(FontWeight::MEDIUM))
+        .when(selected, |segment| {
+            segment.bg(theme.selected).font_weight(FontWeight::MEDIUM)
+        })
         .when(enabled && !selected, |segment| {
             segment
                 .hover(move |style| style.bg(hover_fill(theme)))

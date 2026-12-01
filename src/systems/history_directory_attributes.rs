@@ -13,7 +13,14 @@ pub(crate) struct RecordedDirectories(HashMap<PathBuf, DirectoryAttributes>);
 impl RecordedDirectories {
     /// The folders the transfer created, by their path: a Redo recreates them.
     pub fn created(details: &TransactionDetails) -> Self {
-        Self(details.directory_attributes.iter().flatten().cloned().collect())
+        Self(
+            details
+                .directory_attributes
+                .iter()
+                .flatten()
+                .cloned()
+                .collect(),
+        )
     }
 
     /// A move undone recreates its source folders with what their destinations got.
@@ -34,7 +41,11 @@ impl RecordedDirectories {
 
     /// Runs once the recreated folders are complete, deepest first. A refused
     /// attribute leaves the folder as it is and does not fail the history action.
-    pub fn apply<'a>(&self, directories: &mut Directories, recreated: impl IntoIterator<Item = &'a PathBuf>) {
+    pub fn apply<'a>(
+        &self,
+        directories: &mut Directories,
+        recreated: impl IntoIterator<Item = &'a PathBuf>,
+    ) {
         let mut recreated: Vec<_> = recreated
             .into_iter()
             .filter_map(|path| self.0.get(path).map(|source| (path, source)))
@@ -45,7 +56,10 @@ impl RecordedDirectories {
                 .directory(path)
                 .and_then(|directory| platform().restore_directory_attributes(directory, source));
             if let Err(error) = restored {
-                log::warn!("Directory attributes not kept for {}: {error}", path.display());
+                log::warn!(
+                    "Directory attributes not kept for {}: {error}",
+                    path.display()
+                );
             }
         }
     }

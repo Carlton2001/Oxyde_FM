@@ -11,7 +11,13 @@ fn start(format: Format, stream_name: Option<&str>) -> io::Result<()> {
             volumes: Vec::new(),
             manifest_only: false,
             password: None,
-            limits: Limits { entries: 1, bytes: 1, depth: 1, seconds: 1, decoded: 1 },
+            limits: Limits {
+                entries: 1,
+                bytes: 1,
+                depth: 1,
+                seconds: 1,
+                decoded: 1,
+            },
         },
     })
     .validate()
@@ -20,8 +26,17 @@ fn start(format: Format, stream_name: Option<&str>) -> io::Result<()> {
 #[test]
 fn only_a_single_compressed_file_carries_one_safe_member_name() {
     assert!(start(Format::Stream(Codec::Gzip), Some("notes.txt")).is_ok());
-    for name in [None, Some(""), Some("../notes"), Some("dir/notes"), Some("dir\\notes")] {
-        assert!(start(Format::Stream(Codec::Gzip), name).is_err(), "{name:?}");
+    for name in [
+        None,
+        Some(""),
+        Some("../notes"),
+        Some("dir/notes"),
+        Some("dir\\notes"),
+    ] {
+        assert!(
+            start(Format::Stream(Codec::Gzip), name).is_err(),
+            "{name:?}"
+        );
     }
     assert!(start(Format::TarGz, Some("notes.txt")).is_err());
     assert!(start(Format::TarGz, None).is_ok());
@@ -37,12 +52,27 @@ fn encoders_exist_for_writable_tar_codecs_only() {
                 entries: 1,
                 output_limit: 1,
                 password: None,
-                limits: Limits { entries: 1, bytes: 1, depth: 1, seconds: 1, decoded: 1 },
+                limits: Limits {
+                    entries: 1,
+                    bytes: 1,
+                    depth: 1,
+                    seconds: 1,
+                    decoded: 1,
+                },
             },
         })
         .validate()
     };
-    for format in [Format::Zip, Format::SevenZip, Format::Tar, Format::TarZst, Format::TarGz, Format::TarXz, Format::TarBz2, Format::TarLz4] {
+    for format in [
+        Format::Zip,
+        Format::SevenZip,
+        Format::Tar,
+        Format::TarZst,
+        Format::TarGz,
+        Format::TarXz,
+        Format::TarBz2,
+        Format::TarLz4,
+    ] {
         assert!(encode(format).is_ok(), "{format:?}");
     }
     for format in [Format::TarLzma, Format::Stream(Codec::Gzip), Format::Iso] {
@@ -62,7 +92,13 @@ fn only_a_rar_carries_volumes_or_asks_for_its_manifest_alone() {
                 password: None,
                 volumes,
                 manifest_only,
-                limits: Limits { entries: 1, bytes: 1, depth: 1, seconds: 1, decoded: 1 },
+                limits: Limits {
+                    entries: 1,
+                    bytes: 1,
+                    depth: 1,
+                    seconds: 1,
+                    decoded: 1,
+                },
             },
         })
         .validate()

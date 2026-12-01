@@ -43,9 +43,21 @@ impl Request {
             let mut additions = additions.to_vec();
             resolve_native_kinds(&mut additions);
             let columns = column_values(&additions);
-            let files = Arc::new(super::sorting::merge_sorted(&self.source, additions, self.column, self.direction));
+            let files = Arc::new(super::sorting::merge_sorted(
+                &self.source,
+                additions,
+                self.column,
+                self.direction,
+            ));
             let filtered = self.filters.snapshot(&files, self.calendar.today);
-            return Prepared { request: self, files, filtered, columns: Some(columns), columns_appended: true, changed_sizes: Vec::new() };
+            return Prepared {
+                request: self,
+                files,
+                filtered,
+                columns: Some(columns),
+                columns_appended: true,
+                changed_sizes: Vec::new(),
+            };
         }
         let mut changed_sizes = Vec::new();
         let mut files = match &self.update {
@@ -109,7 +121,9 @@ impl Request {
                 super::sorting::sort_files
             };
             // New folder sizes move nothing unless the files are ordered by size.
-            let in_order = self.sorted && matches!(self.update, FileUpdate::FolderSizes(_)) && self.column != SortColumn::Size;
+            let in_order = self.sorted
+                && matches!(self.update, FileUpdate::FolderSizes(_))
+                && self.column != SortColumn::Size;
             if !in_order {
                 sort(
                     Arc::make_mut(&mut files).as_mut_slice(),
@@ -152,11 +166,14 @@ impl TabState {
             filters: FileFilters::from_tab(self),
             calendar: CalendarReference::current(),
             keep_folder_sizes: self.show_size_histogram,
-            sorted: self.files_sorted.as_ref().is_some_and(|(column, direction, files)| {
-                *column == self.sort_column
-                    && *direction == self.sort_direction
-                    && std::ptr::eq(files.as_ptr(), Arc::as_ptr(&self.files))
-            }),
+            sorted: self
+                .files_sorted
+                .as_ref()
+                .is_some_and(|(column, direction, files)| {
+                    *column == self.sort_column
+                        && *direction == self.sort_direction
+                        && std::ptr::eq(files.as_ptr(), Arc::as_ptr(&self.files))
+                }),
         }
     }
     pub(crate) fn apply_preparation(&mut self, result: Prepared) -> bool {
@@ -167,12 +184,19 @@ impl TabState {
         {
             return false;
         }
-        let replaced = matches!(result.request.update, FileUpdate::Listing(_) | FileUpdate::Replace(_));
+        let replaced = matches!(
+            result.request.update,
+            FileUpdate::Listing(_) | FileUpdate::Replace(_)
+        );
         let previous = std::mem::replace(&mut self.files, result.files);
         if replaced {
             self.forget_vanished_selection(&previous);
         }
-        self.files_sorted = Some((result.request.column, result.request.direction, Arc::downgrade(&self.files)));
+        self.files_sorted = Some((
+            result.request.column,
+            result.request.direction,
+            Arc::downgrade(&self.files),
+        ));
         for path in result.changed_sizes {
             self.folder_sizes.flash_updated_size(path);
         }
@@ -201,17 +225,27 @@ impl TabState {
         if self.selected_paths.is_empty() {
             return;
         }
-        let listed: HashSet<&str> = previous.iter().map(|file| file.path.as_str())
-            .filter(|path| self.selected_paths.contains(*path)).collect();
+        let listed: HashSet<&str> = previous
+            .iter()
+            .map(|file| file.path.as_str())
+            .filter(|path| self.selected_paths.contains(*path))
+            .collect();
         if listed.is_empty() {
             return;
         }
-        let kept: HashSet<&str> = self.files.iter().map(|file| file.path.as_str())
-            .filter(|path| listed.contains(path)).collect();
+        let kept: HashSet<&str> = self
+            .files
+            .iter()
+            .map(|file| file.path.as_str())
+            .filter(|path| listed.contains(path))
+            .collect();
         if kept.len() == listed.len() {
             return;
         }
-        let vanished: Vec<String> = listed.difference(&kept).map(|path| (*path).to_owned()).collect();
+        let vanished: Vec<String> = listed
+            .difference(&kept)
+            .map(|path| (*path).to_owned())
+            .collect();
         for path in vanished {
             self.selected_paths.remove(&path);
         }
@@ -258,7 +292,9 @@ pub(crate) fn resolve_native_kinds(files: &mut [FileEntry]) {
             let extension = format!(".{}", extension.to_ascii_lowercase());
             *native_kinds
                 .entry(extension)
-                .or_insert_with_key(|extension| oxyde_lib::platform::platform().file_kind_for_extension(extension))
+                .or_insert_with_key(|extension| {
+                    oxyde_lib::platform::platform().file_kind_for_extension(extension)
+                })
         });
     }
 }

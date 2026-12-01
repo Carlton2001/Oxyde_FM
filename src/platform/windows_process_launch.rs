@@ -53,8 +53,12 @@ pub(super) fn spawn(mut command: Command) -> io::Result<Child> {
 
 pub(super) fn spawn_update(setup: &std::path::Path) -> io::Result<Child> {
     let mut command = Command::new(setup);
-    command.arg("/UPDATE").arg(format!("/WAITPID={}", std::process::id()))
-        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+        .arg("/UPDATE")
+        .arg(format!("/WAITPID={}", std::process::id()))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     spawn(command)
 }
 
@@ -63,18 +67,32 @@ pub(super) fn spawn_update(setup: &std::path::Path) -> io::Result<Child> {
 /// would escape the closing quote. `path` may be `path_text`'s text of a name
 /// with a lone surrogate.
 pub(super) fn explorer_path_argument(command: &mut Command, path: &str) -> io::Result<()> {
-    use std::{ffi::OsString, os::windows::{ffi::OsStringExt, process::CommandExt}};
+    use std::{
+        ffi::OsString,
+        os::windows::{ffi::OsStringExt, process::CommandExt},
+    };
     let wide = crate::utils::path_text::wide(path)?;
     let mut units = &wide[..wide.len() - 1];
     let unit = |character: char| character as u16;
     if units.contains(&unit('"')) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Path contains a quote"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Path contains a quote",
+        ));
     }
-    if units.iter().any(|value| [' ', '\t', ',', ';', '='].map(unit).contains(value)) {
+    if units
+        .iter()
+        .any(|value| [' ', '\t', ',', ';', '='].map(unit).contains(value))
+    {
         while let Some(rest) = units.strip_suffix(&[unit('\\')]) {
             units = rest;
         }
-        let quoted: Vec<u16> = [unit('"')].iter().chain(units).chain(&[unit('"')]).copied().collect();
+        let quoted: Vec<u16> = [unit('"')]
+            .iter()
+            .chain(units)
+            .chain(&[unit('"')])
+            .copied()
+            .collect();
         command.raw_arg(OsString::from_wide(&quoted));
     } else {
         command.arg(OsString::from_wide(units));

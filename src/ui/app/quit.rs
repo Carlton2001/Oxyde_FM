@@ -44,8 +44,15 @@ impl OxydeApp {
     }
 
     /// Keeps Oxyde open, or cancels the operations and closes once they have ended.
-    pub(crate) fn resolve_quit_confirmation(&mut self, quit: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(confirmation) = self.quit_confirmation.as_mut() else { return };
+    pub(crate) fn resolve_quit_confirmation(
+        &mut self,
+        quit: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(confirmation) = self.quit_confirmation.as_mut() else {
+            return;
+        };
         if confirmation.cancelling {
             return;
         }
@@ -81,10 +88,17 @@ impl OxydeApp {
             }
             let _ = this.update(cx, |this, cx| {
                 this.quit_confirmation = None;
-                let (Some(window), Some(handle)) = (this.main_window, this.handle.clone()) else { return };
+                let (Some(window), Some(handle)) = (this.main_window, this.handle.clone()) else {
+                    return;
+                };
                 cx.defer(move |cx| {
                     let _ = window.update(cx, |_, window, cx| {
-                        crate::ui::components::title_bar::close_main_window_now(&handle, "quit after cancelling operations", window, cx);
+                        crate::ui::components::title_bar::close_main_window_now(
+                            &handle,
+                            "quit after cancelling operations",
+                            window,
+                            cx,
+                        );
                     });
                 });
             });

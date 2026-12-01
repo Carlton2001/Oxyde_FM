@@ -185,11 +185,19 @@ pub(super) fn list_key(p: &mut PendingFileOperation, key: &str) -> bool {
         return false;
     }
     if matches!(key, "left" | "right") {
-        let Some(conflict) = p.conflicts.get(p.dialog.selected).filter(|conflict| conflict.source.is_dir) else {
+        let Some(conflict) = p
+            .conflicts
+            .get(p.dialog.selected)
+            .filter(|conflict| conflict.source.is_dir)
+        else {
             return false;
         };
         let path = conflict.source.path.clone();
-        if key == "left" { p.dialog.collapsed.insert(path); } else { p.dialog.collapsed.remove(&path); }
+        if key == "left" {
+            p.dialog.collapsed.insert(path);
+        } else {
+            p.dialog.collapsed.remove(&path);
+        }
         return true;
     }
     let rows = visible(p);
@@ -197,7 +205,9 @@ pub(super) fn list_key(p: &mut PendingFileOperation, key: &str) -> bool {
         return false;
     };
     p.dialog.selected = row;
-    p.dialog.list_scroll.scroll_to_item(position, ScrollStrategy::Nearest);
+    p.dialog
+        .list_scroll
+        .scroll_to_item(position, ScrollStrategy::Nearest);
     true
 }
 

@@ -1,4 +1,7 @@
-use super::{default_sidebar_width, LayoutAxis, LayoutNode, PaneState, SavedLayoutAxis, SavedLayoutNode, SavedTab, SavedWorkspace, TabState, TabStripState, WorkspaceState};
+use super::{
+    default_sidebar_width, LayoutAxis, LayoutNode, PaneState, SavedLayoutAxis, SavedLayoutNode,
+    SavedTab, SavedWorkspace, TabState, TabStripState, WorkspaceState,
+};
 
 #[cfg(test)]
 #[path = "tests/sorting_session.rs"]
@@ -76,7 +79,8 @@ impl SavedLayoutNode {
                     .filter(|tab| !tab.path.is_empty())
                     // The Viewer has a pane of its own, and there is one at most.
                     .filter(|tab| {
-                        tab.path != super::viewer::VIEWER_PATH || (!shared && !std::mem::replace(&mut restore.viewer, true))
+                        tab.path != super::viewer::VIEWER_PATH
+                            || (!shared && !std::mem::replace(&mut restore.viewer, true))
                     })
                     .map(|tab| {
                         let id = if restore.ids.insert(tab.id.clone()) {
@@ -193,7 +197,9 @@ impl WorkspaceState {
         });
         // A layout holding only the Viewer has nothing to browse: start afresh.
         let mut explorer = false;
-        state.layout.visit_panes(&mut |pane| explorer |= !pane.active_tab().is_viewer());
+        state
+            .layout
+            .visit_panes(&mut |pane| explorer |= !pane.active_tab().is_viewer());
         if !explorer {
             return None;
         }
@@ -215,5 +221,4 @@ impl WorkspaceState {
         };
         Some((state, sidebar_width))
     }
-
 }

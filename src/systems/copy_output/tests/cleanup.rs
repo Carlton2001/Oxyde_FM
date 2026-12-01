@@ -26,7 +26,9 @@ fn a_partial_output_the_folder_refuses_to_remove_is_emptied() {
     let destination = folder.join("copy.bin");
     let parents = HeldParents::new(&destination).unwrap();
     let output = Output::new(&parents, &destination, false).unwrap();
-    let mut file = platform().create_operation_output(parents.directory(), output.path()).unwrap();
+    let mut file = platform()
+        .create_operation_output(parents.directory(), output.path())
+        .unwrap();
     file.write_all(b"partial contents").unwrap();
     output.capture(&file).unwrap();
     drop(file);
@@ -43,12 +45,17 @@ fn a_partial_output_is_removed() {
     let destination = root.path().join("copy.bin");
     let parents = HeldParents::new(&destination).unwrap();
     let output = Output::new(&parents, &destination, false).unwrap();
-    let mut file = platform().create_operation_output(parents.directory(), output.path()).unwrap();
+    let mut file = platform()
+        .create_operation_output(parents.directory(), output.path())
+        .unwrap();
     file.write_all(b"partial contents").unwrap();
     output.capture(&file).unwrap();
     drop(file);
     std::fs::write(root.path().join("witness"), b"unowned").unwrap();
     drop(output);
     assert!(!destination.exists());
-    assert_eq!(std::fs::read(root.path().join("witness")).unwrap(), b"unowned");
+    assert_eq!(
+        std::fs::read(root.path().join("witness")).unwrap(),
+        b"unowned"
+    );
 }

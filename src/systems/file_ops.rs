@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{Notify, Semaphore};
 use uuid::Uuid;
 
-use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
 #[cfg(test)]
 use crate::platform::platform;
+use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
 
 mod archive_transfer;
 mod compress;
@@ -19,8 +19,8 @@ mod extract;
 mod new_folder;
 mod scheduler;
 mod summaries;
-pub use summaries::{OperationDetail, OperationProgress, OperationSummary};
 pub use copy::with_copy_workers_for_benchmark;
+pub use summaries::{OperationDetail, OperationProgress, OperationSummary};
 pub(crate) mod history_redo;
 pub use history_redo::RedoCopyPanel;
 mod item_outcomes;
@@ -99,7 +99,10 @@ pub struct FileOperation {
     /// The names a new folder tries, in order.
     folder_names: Option<new_folder::FolderNames>,
     #[cfg(all(target_os = "windows", not(test)))]
-    archive_owned_roots: Vec<(PathBuf, std::sync::Weak<Mutex<super::archive_owned_tree::OwnedTree>>)>,
+    archive_owned_roots: Vec<(
+        PathBuf,
+        std::sync::Weak<Mutex<super::archive_owned_tree::OwnedTree>>,
+    )>,
     #[cfg(all(target_os = "windows", not(test)))]
     archive_cleanup_error: Option<String>,
     pub turbo: bool,
@@ -108,7 +111,10 @@ pub struct FileOperation {
     pub created_dirs: Vec<PathBuf>,
     pub overwritten_files: Vec<PathBuf>,
     pub moved_files: Vec<(PathBuf, PathBuf)>,
-    moved_directory_identities: Vec<(PathBuf, crate::models::transaction::HistoryDirectoryIdentity)>,
+    moved_directory_identities: Vec<(
+        PathBuf,
+        crate::models::transaction::HistoryDirectoryIdentity,
+    )>,
     moved_file_identities: Vec<(PathBuf, crate::models::transaction::HistoryMoveIdentity)>,
     trash_metadata_backups: Vec<PathBuf>,
     deleted_items: Vec<crate::models::transaction::HistoryDeletedItem>,
@@ -138,9 +144,16 @@ impl FileOperation {
     fn display_current_file(&self) -> Option<String> {
         self.current_file.as_ref().map(|path| {
             let path = Path::new(path);
-            self.archive_path_mappings.iter().find_map(|(root, archive)| {
-                path.strip_prefix(root).ok().map(|relative| archive.join(relative))
-            }).unwrap_or_else(|| path.to_path_buf()).to_string_lossy().into_owned()
+            self.archive_path_mappings
+                .iter()
+                .find_map(|(root, archive)| {
+                    path.strip_prefix(root)
+                        .ok()
+                        .map(|relative| archive.join(relative))
+                })
+                .unwrap_or_else(|| path.to_path_buf())
+                .to_string_lossy()
+                .into_owned()
         })
     }
     fn snapshot(&self) -> Self {
@@ -217,7 +230,11 @@ impl FileOperation {
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Self {
         Self {
-            item_progress: sources.iter().cloned().map(|path| (path, Default::default())).collect(),
+            item_progress: sources
+                .iter()
+                .cloned()
+                .map(|path| (path, Default::default()))
+                .collect(),
             item_destinations: HashMap::new(),
             item_outcomes: HashMap::new(),
             item_tracking_atomic: false,
@@ -357,7 +374,9 @@ impl FileOperationManager {
 
     pub(crate) fn archive_checkpoint(op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
         #[cfg(all(target_os = "windows", not(test)))]
-        if let Some(error) = &op.lock().unwrap().archive_cleanup_error { return Err(error.clone()); }
+        if let Some(error) = &op.lock().unwrap().archive_cleanup_error {
+            return Err(error.clone());
+        }
         let (cancel, pause, turbo) = {
             let locked = op.lock().unwrap();
             (
@@ -400,21 +419,29 @@ impl FileOperationManager {
             locked.speed_sample_at = Some(previous);
         }
     }
-    pub(crate) fn archive_publication_finished(op: &Arc<Mutex<FileOperation>>) { op.lock().unwrap().archive_publication_finished = true; }
+    pub(crate) fn archive_publication_finished(op: &Arc<Mutex<FileOperation>>) {
+        op.lock().unwrap().archive_publication_finished = true;
+    }
 
     fn finish_status(operation: &mut FileOperation, result: OpStatus) {
-        let completed = result == OpStatus::Completed && (operation.archive_publication_finished || (operation.total_files > 0 && operation.processed_files == operation.total_files));
+        let completed = result == OpStatus::Completed
+            && (operation.archive_publication_finished
+                || (operation.total_files > 0
+                    && operation.processed_files == operation.total_files));
         let recovery = matches!(&result, OpStatus::Error(detail) if crate::models::error::ArchiveRecoveryFailure::from_message(detail).is_some());
-        operation.status = if operation.cancel_flag.load(Ordering::Relaxed) && !completed && !recovery { OpStatus::Cancelled } else { result };
+        operation.status =
+            if operation.cancel_flag.load(Ordering::Relaxed) && !completed && !recovery {
+                OpStatus::Cancelled
+            } else {
+                result
+            };
     }
 
     /// The first name from `from` on that no entry occupies, and its index: 0 is `path`
     /// itself, then « name (1).ext »… A broken link or an unreadable entry occupies its
     /// name, so a publication refused there moves on instead of retrying it forever.
     fn free_archive_path(path: &Path, from: usize) -> (PathBuf, usize) {
-        let occupied = |candidate: &Path| {
-            !matches!(std::fs::symlink_metadata(candidate), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
-        };
+        let occupied = |candidate: &Path| !matches!(std::fs::symlink_metadata(candidate), Err(error) if error.kind() == std::io::ErrorKind::NotFound);
         (from..)
             .map(|index| (Self::archive_candidate(path, index), index))
             .find(|(candidate, _)| !occupied(candidate))

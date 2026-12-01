@@ -2,14 +2,22 @@ use super::*;
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
 
 fn queued(op_type: FileOpType, source: &Path, destination: Option<&Path>) -> OpStatus {
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     runtime.block_on(async {
         let manager = FileOperationManager::new();
         let text = crate::utils::path_text::encode(source);
         let id = manager.queue_operation_on(
             &tokio::runtime::Handle::current(),
             Arc::new(HistoryManager::new()),
-            FileOperation::new(op_type, vec![PathBuf::from(text)], destination.map(Path::to_path_buf), None),
+            FileOperation::new(
+                op_type,
+                vec![PathBuf::from(text)],
+                destination.map(Path::to_path_buf),
+                None,
+            ),
         );
         tokio::time::timeout(std::time::Duration::from_secs(20), async {
             loop {
@@ -41,7 +49,9 @@ fn operations_on_a_name_that_is_not_utf8_are_refused_before_any_effect() {
         (FileOpType::Trash, None),
     ] {
         let status = queued(op_type, &invalid, destination);
-        let OpStatus::Error(error) = status else { panic!("{status:?}") };
+        let OpStatus::Error(error) = status else {
+            panic!("{status:?}")
+        };
         assert_eq!(
             crate::models::error::UnrepresentablePathFailure::from_message(&error),
             Some(lookalike.to_string_lossy().into_owned())

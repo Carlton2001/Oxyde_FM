@@ -33,7 +33,12 @@ fn open(parent: &File, name: &OsStr) -> io::Result<File> {
 /// Renames between held parents without replacing anything.
 fn rename_exclusive(from_parent: &File, from: &OsStr, parent: &File, to: &OsStr) -> io::Result<()> {
     use std::os::fd::AsFd;
-    super::linux_rename::exclusive(from_parent.as_fd(), Path::new(from), parent.as_fd(), Path::new(to))
+    super::linux_rename::exclusive(
+        from_parent.as_fd(),
+        Path::new(from),
+        parent.as_fd(),
+        Path::new(to),
+    )
 }
 
 /// Moves the link itself between held parents of one volume and returns it.
@@ -84,7 +89,10 @@ pub(super) fn remove(
     rename_exclusive(parent, name, parent, OsStr::new(&staged))?;
     let checked = open(parent, OsStr::new(&staged)).and_then(|link| {
         if !link.metadata()?.file_type().is_symlink() {
-            return Err(io::Error::other(format!("Not a symbolic link: {}", path.display())));
+            return Err(io::Error::other(format!(
+                "Not a symbolic link: {}",
+                path.display()
+            )));
         }
         verify(&link)
     });

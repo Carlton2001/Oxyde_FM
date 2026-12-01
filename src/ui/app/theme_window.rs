@@ -19,12 +19,14 @@ pub(crate) fn close_theme_windows(cx: &mut App) -> bool {
     let mut closed = false;
     for handle in cx.windows() {
         if let Some(handle) = handle.downcast::<ThemeWindow>() {
-            closed |= handle.update(cx, |this, window, cx| {
-                // The draft's preview goes with it, or the main window would keep it.
-                this.discard_draft(cx);
-                crate::ui::components::tool_window::close_transients(window, cx);
-                window.remove_window()
-            }).is_ok();
+            closed |= handle
+                .update(cx, |this, window, cx| {
+                    // The draft's preview goes with it, or the main window would keep it.
+                    this.discard_draft(cx);
+                    crate::ui::components::tool_window::close_transients(window, cx);
+                    window.remove_window()
+                })
+                .is_ok();
         }
     }
     closed
@@ -70,7 +72,11 @@ impl OxydeApp {
         self.context_menus.clear();
         self.close_settings();
         cx.notify();
-        if let Some(handle) = cx.windows().into_iter().find_map(|handle| handle.downcast::<ThemeWindow>()) {
+        if let Some(handle) = cx
+            .windows()
+            .into_iter()
+            .find_map(|handle| handle.downcast::<ThemeWindow>())
+        {
             cx.defer(move |cx| {
                 let _ = handle.update(cx, |_, window, _| window.activate_window());
             });
@@ -87,10 +93,11 @@ impl OxydeApp {
                 WindowOptions {
                     app_id: Some(crate::ui::APP_ID.into()),
                     window_decorations: crate::ui::window_decorations(),
-                    window_bounds: Some(crate::ui::app::tool_geometry::restore(ICON, Bounds::new(
-                        point(px(180.0), px(120.0)),
-                        size(px(900.0), px(600.0)),
-                    ), cx)),
+                    window_bounds: Some(crate::ui::app::tool_geometry::restore(
+                        ICON,
+                        Bounds::new(point(px(180.0), px(120.0)), size(px(900.0), px(600.0))),
+                        cx,
+                    )),
                     is_resizable: false,
                     is_minimizable: false,
                     titlebar: Some(TitlebarOptions {
@@ -122,8 +129,12 @@ impl ThemeWindow {
         crate::ui::components::tool_window::install_icon(ICON, window);
         // A selected user theme opens in its editor, as when chosen in the list.
         cx.defer_in(window, |this: &mut Self, window, cx| {
-            let custom = this.owner.upgrade()
-                .is_some_and(|owner| matches!(owner.read(cx).theme_choice, crate::ui::theme::ThemeChoice::Custom(_)));
+            let custom = this.owner.upgrade().is_some_and(|owner| {
+                matches!(
+                    owner.read(cx).theme_choice,
+                    crate::ui::theme::ThemeChoice::Custom(_)
+                )
+            });
             if custom {
                 this.start_draft(true, window, cx);
             }

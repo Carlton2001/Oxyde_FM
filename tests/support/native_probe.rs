@@ -12,7 +12,8 @@ pub fn executable() -> PathBuf {
             let directory = tempfile::tempdir().unwrap();
             let path = directory.path().join("sandbox-probe.exe");
             let mut command = Command::new("rustc");
-            command.args(["--edition=2021", "-C", "panic=abort", "-O"])
+            command
+                .args(["--edition=2021", "-C", "panic=abort", "-O"])
                 .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/sandbox_probe.rs"))
                 .arg("-o")
                 .arg(&path);

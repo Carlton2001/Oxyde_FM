@@ -137,8 +137,11 @@ fn confined(
     checkpoint()?;
     let source = crate::platform::platform().retain_archive_source(path)?;
     let mut request = zeroize::Zeroizing::new(Vec::new());
-    crate::utils::archive_password::send(&mut *request, crate::utils::archive_password::for_archive(path).as_ref())
-        .map_err(|_| failed())?;
+    crate::utils::archive_password::send(
+        &mut *request,
+        crate::utils::archive_password::for_archive(path).as_ref(),
+    )
+    .map_err(|_| failed())?;
     super::windows_preview_worker::supervise_source_with_input(
         command,
         &source.file,

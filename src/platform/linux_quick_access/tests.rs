@@ -13,13 +13,19 @@ fn local_bookmarks_keep_their_names_and_order() {
     assert!(bookmarks::items(&file).is_empty());
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, NAUTILUS).unwrap();
-    let items: Vec<_> = bookmarks::items(&file).into_iter().map(|item| (item.name, item.path)).collect();
+    let items: Vec<_> = bookmarks::items(&file)
+        .into_iter()
+        .map(|item| (item.name, item.path))
+        .collect();
     assert_eq!(
         items,
         [
             ("Projects".to_string(), "/home/user/Projects".to_string()),
             ("Vidéos".to_string(), "/home/user/Vidéos".to_string()),
-            ("Mes documents".to_string(), "/home/user/Mes documents".to_string()),
+            (
+                "Mes documents".to_string(),
+                "/home/user/Mes documents".to_string()
+            ),
         ]
     );
 }
@@ -29,7 +35,10 @@ fn pinning_appends_once_and_unpinning_keeps_other_lines() {
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("gtk-3.0/bookmarks");
     bookmarks::pin(&file, "/home/user/Été 2026 #1").unwrap();
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "file:///home/user/%C3%89t%C3%A9%202026%20%231\n");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "file:///home/user/%C3%89t%C3%A9%202026%20%231\n"
+    );
     std::fs::write(&file, NAUTILUS).unwrap();
     bookmarks::pin(&file, "/home/user/Vidéos").unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), NAUTILUS);

@@ -86,7 +86,9 @@ fn parse_batch(bytes: &[u8]) -> io::Result<Vec<Entry>> {
             return Err(io::Error::other("Invalid preview cache file length"));
         }
         let name: Vec<u16> = record[header..header + length]
-            .as_chunks::<2>().0.iter()
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .collect();
         entries.push(Entry {

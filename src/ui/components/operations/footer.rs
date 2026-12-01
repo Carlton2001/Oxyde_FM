@@ -1,5 +1,5 @@
-use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::app::OxydeApp;
+use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::style::TabularFigures;
@@ -27,14 +27,28 @@ pub fn render_operations_footer(
         .occlude()
         .fixed_tooltip(Tooltip::text(tooltip))
         // Square fill and disabled icon color, as the other title bar buttons.
-        .when(enabled, |button| button.hover(|style| style.bg(theme.control_hover)))
+        .when(enabled, |button| {
+            button.hover(|style| style.bg(theme.control_hover))
+        })
         // A static mark: an animation would redraw the whole window at every frame.
-        .child(div().relative().size_4()
-            .child(svg()
-                .path("icons/download.svg")
-                .text_color(if !enabled { theme.icon_disabled } else if active > 0 { theme.accent } else { theme.text })
-                .size_4())
-            .when(active > 0, |icon| icon.child(count_badge(active, theme))))
+        .child(
+            div()
+                .relative()
+                .size_4()
+                .child(
+                    svg()
+                        .path("icons/download.svg")
+                        .text_color(if !enabled {
+                            theme.icon_disabled
+                        } else if active > 0 {
+                            theme.accent
+                        } else {
+                            theme.text
+                        })
+                        .size_4(),
+                )
+                .when(active > 0, |icon| icon.child(count_badge(active, theme))),
+        )
         .when(enabled, |button| {
             button.on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 super::open_operations_window(handle.clone(), None, cx);
@@ -61,5 +75,9 @@ fn count_badge(active: usize, theme: crate::ui::theme::OxydeTheme) -> Div {
         .line_height(rems(0.875))
         .font_weight(FontWeight::SEMIBOLD)
         .tabular_figures()
-        .child(if active > 99 { "99+".to_string() } else { active.to_string() })
+        .child(if active > 99 {
+            "99+".to_string()
+        } else {
+            active.to_string()
+        })
 }

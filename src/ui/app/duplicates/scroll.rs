@@ -16,7 +16,12 @@ impl ScrollbarState for DuplicateWindow {
 }
 
 impl DuplicateWindow {
-    pub(super) fn render_scrollbar(&self, scroll: ScrollHandle, id: &'static str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_scrollbar(
+        &self,
+        scroll: ScrollHandle,
+        id: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let viewport = scroll.bounds().size.height.as_f32();
         let content = viewport + scroll.max_offset().y.as_f32();
         let entity_id = cx.entity().entity_id();
@@ -46,7 +51,13 @@ impl DuplicateWindow {
         let Some(origin) = self.scrollbar_origins.get(track) else {
             return;
         };
-        let scrolled = drag_scrolled(*viewport, *content, *viewport, y - origin.y, self.grab_offset);
+        let scrolled = drag_scrolled(
+            *viewport,
+            *content,
+            *viewport,
+            y - origin.y,
+            self.grab_offset,
+        );
         scroll.set_offset(point(px(0.0), px(-scrolled)));
     }
 

@@ -18,7 +18,9 @@ impl OxydeApp {
     pub(crate) fn file_for_action(&self, path: &str, is_dir: bool) -> oxyde_lib::models::FileEntry {
         let mut found = None;
         self.state.layout.visit_panes(&mut |pane| {
-            if found.is_some() { return; }
+            if found.is_some() {
+                return;
+            }
             for tab in &pane.tabs {
                 if let Some(file) = tab.files.iter().find(|file| file.path == path) {
                     found = Some(file.clone());
@@ -27,27 +29,46 @@ impl OxydeApp {
             }
         });
         found.unwrap_or_else(|| oxyde_lib::models::FileEntry {
-            path: path.into(), is_dir, ..Default::default()
+            path: path.into(),
+            is_dir,
+            ..Default::default()
         })
     }
 
     /// [`Self::file_for_action`] for each of `paths`, in one pass over the tabs.
-    pub(crate) fn files_for_action(&self, paths: &[String], is_dir: bool) -> Vec<oxyde_lib::models::FileEntry> {
+    pub(crate) fn files_for_action(
+        &self,
+        paths: &[String],
+        is_dir: bool,
+    ) -> Vec<oxyde_lib::models::FileEntry> {
         let mut found: std::collections::HashMap<&str, Option<oxyde_lib::models::FileEntry>> =
             paths.iter().map(|path| (path.as_str(), None)).collect();
         let mut missing = found.len();
         self.state.layout.visit_panes(&mut |pane| {
             for file in pane.tabs.iter().flat_map(|tab| tab.files.iter()) {
-                if missing == 0 { return; }
+                if missing == 0 {
+                    return;
+                }
                 if let Some(slot @ None) = found.get_mut(file.path.as_str()) {
                     *slot = Some(file.clone());
                     missing -= 1;
                 }
             }
         });
-        paths.iter().map(|path| found.get(path.as_str()).cloned().flatten().unwrap_or_else(|| {
-            oxyde_lib::models::FileEntry { path: path.clone(), is_dir, ..Default::default() }
-        })).collect()
+        paths
+            .iter()
+            .map(|path| {
+                found
+                    .get(path.as_str())
+                    .cloned()
+                    .flatten()
+                    .unwrap_or_else(|| oxyde_lib::models::FileEntry {
+                        path: path.clone(),
+                        is_dir,
+                        ..Default::default()
+                    })
+            })
+            .collect()
     }
 
     pub(super) fn archive_qualities(&self) -> std::collections::HashMap<String, String> {
@@ -62,12 +83,16 @@ impl OxydeApp {
     }
 
     pub(super) fn archive_quality_for_path(&self, path: &std::path::Path) -> String {
-        let mut archive = self.file_for_action(&path.to_string_lossy(), false).archive_path
+        let mut archive = self
+            .file_for_action(&path.to_string_lossy(), false)
+            .archive_path
             .map(|root| root.as_ref().clone());
         self.state.layout.visit_panes(&mut |pane| {
             for tab in &pane.tabs {
                 if let Some(root) = &tab.archive_root {
-                    if path.starts_with(root) { archive = Some(root.clone()); }
+                    if path.starts_with(root) {
+                        archive = Some(root.clone());
+                    }
                 }
             }
         });
@@ -87,22 +112,29 @@ impl OxydeApp {
         }
     }
 
-    pub fn execute_compress_selected(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn execute_compress_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pane) = self.state.layout.find_pane(&self.state.active_pane_id) else {
             return;
         };
         let tab = pane.active_tab();
         // Only what the filters show: a hidden selected entry never joins the archive.
-        let paths = compression_sources(tab.filtered_files().iter().filter(|file| tab.selected_paths.contains(&file.path)).cloned());
+        let paths = compression_sources(
+            tab.filtered_files()
+                .iter()
+                .filter(|file| tab.selected_paths.contains(&file.path))
+                .cloned(),
+        );
         let Some(first) = paths.first() else {
             return;
         };
         let extension = archive_extension(self.default_archive_format());
-        let destination = archive_name(first, tab.files.iter().any(|file| file.is_dir && std::path::Path::new(&file.path) == first.as_path()), &extension);
+        let destination = archive_name(
+            first,
+            tab.files
+                .iter()
+                .any(|file| file.is_dir && std::path::Path::new(&file.path) == first.as_path()),
+            &extension,
+        );
         self.begin_rename_with_extension(
             destination.to_string_lossy().into_owned(),
             false,
@@ -127,12 +159,16 @@ impl OxydeApp {
         cx.notify();
     }
     pub(crate) fn select_archive_format(&mut self, format: &str, cx: &mut Context<Self>) {
-        let Some((_, extension)) = self.archive_creation.as_mut() else { return; };
+        let Some((_, extension)) = self.archive_creation.as_mut() else {
+            return;
+        };
         let next = archive_extension(format);
         self.editing_text = archive_name_for_format(&self.editing_text, extension, &next);
         *extension = next;
         if let Some(input) = &self.editing_view {
-            input.update(cx, |input, cx| input.set_content(self.editing_text.clone(), cx));
+            input.update(cx, |input, cx| {
+                input.set_content(self.editing_text.clone(), cx)
+            });
         }
         self.rename_error = None;
         cx.notify();
@@ -202,36 +238,45 @@ fn archive_name(first: &std::path::Path, is_dir: bool, extension: &str) -> std::
     }
 }
 
-fn compression_sources(paths: impl IntoIterator<Item = oxyde_lib::models::FileEntry>) -> Vec<std::path::PathBuf> {
-    let mut sources: Vec<_> = paths.into_iter()
+fn compression_sources(
+    paths: impl IntoIterator<Item = oxyde_lib::models::FileEntry>,
+) -> Vec<std::path::PathBuf> {
+    let mut sources: Vec<_> = paths
+        .into_iter()
         .filter(|file| file.archive_path.is_none())
-        .map(|file| std::path::PathBuf::from(file.path)).collect();
+        .map(|file| std::path::PathBuf::from(file.path))
+        .collect();
     sources.sort();
     sources
 }
 
 /// One job per archive; the volumes of a RAR set make one, from its first volume, into a
 /// folder named after the set.
-fn extraction_jobs(paths: Vec<oxyde_lib::models::FileEntry>) -> Vec<(std::path::PathBuf, std::path::PathBuf)> {
+fn extraction_jobs(
+    paths: Vec<oxyde_lib::models::FileEntry>,
+) -> Vec<(std::path::PathBuf, std::path::PathBuf)> {
     let mut seen = std::collections::HashSet::new();
-    paths.into_iter().filter_map(|file| {
-        if !file.is_navigable_archive() {
-            return None;
-        }
-        let source = std::path::PathBuf::from(file.path);
-        let parent = source.parent()?;
-        if let Some((first, name)) = oxyde_lib::utils::archive_volumes::rar_set_name(&source) {
-            let destination = parent.join(name);
-            return seen.insert(first.clone()).then_some((first, destination));
-        }
-        let name = source.file_name().unwrap_or_default().to_string_lossy();
-        let stem = oxyde_lib::utils::archive::split_compound_tar_suffix(&name)
-            .map(|(stem, _)| stem)
-            .or_else(|| source.file_stem().and_then(|stem| stem.to_str()))
-            .unwrap_or("archive");
-        let destination = parent.join(stem);
-        Some((source, destination))
-    }).collect()
+    paths
+        .into_iter()
+        .filter_map(|file| {
+            if !file.is_navigable_archive() {
+                return None;
+            }
+            let source = std::path::PathBuf::from(file.path);
+            let parent = source.parent()?;
+            if let Some((first, name)) = oxyde_lib::utils::archive_volumes::rar_set_name(&source) {
+                let destination = parent.join(name);
+                return seen.insert(first.clone()).then_some((first, destination));
+            }
+            let name = source.file_name().unwrap_or_default().to_string_lossy();
+            let stem = oxyde_lib::utils::archive::split_compound_tar_suffix(&name)
+                .map(|(stem, _)| stem)
+                .or_else(|| source.file_stem().and_then(|stem| stem.to_str()))
+                .unwrap_or("archive");
+            let destination = parent.join(stem);
+            Some((source, destination))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -250,7 +295,9 @@ fn archive_name_for_format(name: &str, previous: &str, next: &str) -> String {
     let suffix = format!(".{previous}");
     let stem = if name.to_ascii_lowercase().ends_with(&suffix) {
         &name[..name.len() - suffix.len()]
-    } else { name };
+    } else {
+        name
+    };
     format!("{stem}.{next}")
 }
 #[cfg(test)]

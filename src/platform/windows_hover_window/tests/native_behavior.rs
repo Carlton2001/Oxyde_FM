@@ -159,7 +159,10 @@ fn interactive_menu_receives_mouse_and_submenus_share_the_same_family() {
     let style = unsafe { GetWindowLongPtrW(menu.0, GWL_EXSTYLE) } as u32;
     assert_ne!(style & WS_EX_NOACTIVATE.0, 0);
     assert_eq!(style & WS_EX_TOPMOST.0, 0);
-    assert_eq!(unsafe { SendMessageW(menu.0, WM_MOUSEACTIVATE, None, None) }.0, MA_NOACTIVATE as isize);
+    assert_eq!(
+        unsafe { SendMessageW(menu.0, WM_MOUSEACTIVATE, None, None) }.0,
+        MA_NOACTIVATE as isize
+    );
     assert_ne!(
         unsafe { SendMessageW(menu.0, WM_NCHITTEST, None, None) }.0,
         HTTRANSPARENT as isize
@@ -313,7 +316,8 @@ fn element_anchor_places_the_visible_frame_below_the_element() {
         };
         let screen_reference = reference;
         assert!(
-            unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(owner.0, &mut reference) }.as_bool()
+            unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(owner.0, &mut reference) }
+                .as_bool()
         );
         set_anchor(
             hover.raw(),
@@ -332,10 +336,13 @@ fn element_anchor_places_the_visible_frame_below_the_element() {
         let mut bounds = windows::Win32::Foundation::RECT::default();
         unsafe { GetWindowRect(hover.0, &mut bounds) }.unwrap();
         let mut client_origin = POINT::default();
-        unsafe {
-            windows::Win32::Graphics::Gdi::ClientToScreen(hover.0, &mut client_origin)
-        }.ok().unwrap();
-        assert_eq!((client_origin.x, client_origin.y), (bounds.left, bounds.top));
+        unsafe { windows::Win32::Graphics::Gdi::ClientToScreen(hover.0, &mut client_origin) }
+            .ok()
+            .unwrap();
+        assert_eq!(
+            (client_origin.x, client_origin.y),
+            (bounds.left, bounds.top)
+        );
         assert_eq!(
             client_origin.x + (16.0 * scale).round() as i32,
             screen_reference.x
@@ -356,14 +363,21 @@ fn clicking_menu_anchor_leaves_the_toggle_to_the_owner() {
     let scale = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(owner.0) } as f32 / 96.0;
     let mut cursor = POINT::default();
     unsafe { GetCursorPos(&mut cursor) }.unwrap();
-    assert!(unsafe {
-        windows::Win32::Graphics::Gdi::ScreenToClient(owner.0, &mut cursor)
-    }.as_bool());
-    set_anchor(menu.raw(), Some((
-        cursor.x as f32 / scale - 8.0,
-        cursor.y as f32 / scale - 8.0,
-        32.0, 32.0,
-    )), false, true).unwrap();
+    assert!(
+        unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(owner.0, &mut cursor) }.as_bool()
+    );
+    set_anchor(
+        menu.raw(),
+        Some((
+            cursor.x as f32 / scale - 8.0,
+            cursor.y as f32 / scale - 8.0,
+            32.0,
+            32.0,
+        )),
+        false,
+        true,
+    )
+    .unwrap();
     unsafe { SendMessageW(owner.0, WM_LBUTTONDOWN, None, None) };
     assert!(unsafe { IsWindow(Some(menu.0)) }.as_bool());
     // Without a button area the native dismissal would precede the toggle
@@ -375,7 +389,12 @@ fn clicking_menu_anchor_leaves_the_toggle_to_the_owner() {
 
 #[test]
 fn nonclient_owner_clicks_close_menus_even_over_the_anchor() {
-    for message in [WM_NCLBUTTONDOWN, WM_NCRBUTTONDOWN, WM_NCMBUTTONDOWN, WM_NCXBUTTONDOWN] {
+    for message in [
+        WM_NCLBUTTONDOWN,
+        WM_NCRBUTTONDOWN,
+        WM_NCMBUTTONDOWN,
+        WM_NCXBUTTONDOWN,
+    ] {
         let owner = TestWindow::new();
         let menu = TestWindow::new();
         super::super::windows_window_owner::set_owner(menu.0, owner.0).unwrap();
@@ -383,17 +402,28 @@ fn nonclient_owner_clicks_close_menus_even_over_the_anchor() {
         let scale = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(owner.0) } as f32 / 96.0;
         let mut cursor = POINT::default();
         unsafe { GetCursorPos(&mut cursor) }.unwrap();
-        assert!(unsafe {
-            windows::Win32::Graphics::Gdi::ScreenToClient(owner.0, &mut cursor)
-        }.as_bool());
-        set_anchor(menu.raw(), Some((
-            cursor.x as f32 / scale - 8.0,
-            cursor.y as f32 / scale - 8.0,
-            32.0, 32.0,
-        )), false, true).unwrap();
+        assert!(
+            unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(owner.0, &mut cursor) }
+                .as_bool()
+        );
+        set_anchor(
+            menu.raw(),
+            Some((
+                cursor.x as f32 / scale - 8.0,
+                cursor.y as f32 / scale - 8.0,
+                32.0,
+                32.0,
+            )),
+            false,
+            true,
+        )
+        .unwrap();
         // HTNOWHERE avoids starting a native move/menu loop in this synthetic event.
         unsafe { SendMessageW(owner.0, message, Some(WPARAM(HTNOWHERE as usize)), None) };
-        assert!(!unsafe { IsWindow(Some(menu.0)) }.as_bool(), "message {message}");
+        assert!(
+            !unsafe { IsWindow(Some(menu.0)) }.as_bool(),
+            "message {message}"
+        );
     }
 }
 
@@ -433,7 +463,9 @@ fn show_test_menu(menu: &TestWindow) {
 fn queued_recipient(owner: HWND, message: u32, value: usize) -> MSG {
     unsafe { PostMessageW(Some(owner), message, WPARAM(value), LPARAM(0x1234)) }.unwrap();
     let mut received = MSG::default();
-    assert!(unsafe { PeekMessageW(&mut received, Some(owner), message, message, PM_REMOVE) }.as_bool());
+    assert!(
+        unsafe { PeekMessageW(&mut received, Some(owner), message, message, PM_REMOVE) }.as_bool()
+    );
     assert_eq!(received.message, message);
     assert_eq!(received.wParam.0, value);
     assert_eq!(received.lParam.0, 0x1234);
@@ -452,11 +484,17 @@ fn interactive_menus_route_queued_keys_and_text_without_changing_native_focus() 
     assert_eq!(queued_recipient(owner.0, WM_KEYDOWN, 0x28).hwnd, owner.0);
     show_test_menu(&menu);
     for (message, value) in [
-        (WM_KEYDOWN, 0x28), (WM_KEYUP, 0x28), // arrows
-        (WM_KEYDOWN, 0x0d), (WM_KEYDOWN, 0x1b), // Enter / Escape
-        (WM_KEYDOWN, 0x09), (WM_KEYDOWN, 0x56), // Tab / paste key
-        (WM_SYSKEYDOWN, 0x73), (WM_SYSKEYUP, 0x73), // Alt+F4
-        (WM_CHAR, 'é' as usize), (WM_CHAR, 0xd83d), (WM_CHAR, 0xde00),
+        (WM_KEYDOWN, 0x28),
+        (WM_KEYUP, 0x28), // arrows
+        (WM_KEYDOWN, 0x0d),
+        (WM_KEYDOWN, 0x1b), // Enter / Escape
+        (WM_KEYDOWN, 0x09),
+        (WM_KEYDOWN, 0x56), // Tab / paste key
+        (WM_SYSKEYDOWN, 0x73),
+        (WM_SYSKEYUP, 0x73), // Alt+F4
+        (WM_CHAR, 'é' as usize),
+        (WM_CHAR, 0xd83d),
+        (WM_CHAR, 0xde00),
         (WM_DEADCHAR, '^' as usize),
     ] {
         let received = queued_recipient(owner.0, message, value);
@@ -467,7 +505,10 @@ fn interactive_menus_route_queued_keys_and_text_without_changing_native_focus() 
     assert_eq!(queued_recipient(owner.0, WM_CLOSE, 0).hwnd, owner.0);
     assert_eq!(unsafe { GetForegroundWindow() }, foreground);
     assert_eq!(unsafe { GetFocus() }, focus);
-    assert_eq!(unsafe { SendMessageW(menu.0, WM_MOUSEACTIVATE, None, None) }.0, MA_NOACTIVATE as isize);
+    assert_eq!(
+        unsafe { SendMessageW(menu.0, WM_MOUSEACTIVATE, None, None) }.0,
+        MA_NOACTIVATE as isize
+    );
     assert_eq!(unsafe { GetForegroundWindow() }, foreground);
     assert_eq!(unsafe { GetFocus() }, focus);
 }
@@ -492,7 +533,10 @@ fn keyboard_returns_from_submenus_and_stays_with_each_form_or_completion_source(
     }
     // Completion keeps keyboard input in the editable field of the submenu.
     assert_eq!(queued_recipient(owner.0, WM_CHAR, 65).hwnd, child.0);
-    assert_eq!(queued_recipient(other_owner.0, WM_KEYDOWN, 0x28).hwnd, other_menu.0);
+    assert_eq!(
+        queued_recipient(other_owner.0, WM_KEYDOWN, 0x28).hwnd,
+        other_menu.0
+    );
     drop(completion);
     drop(child);
     assert_eq!(queued_recipient(owner.0, WM_KEYDOWN, 0x26).hwnd, menu.0);
@@ -500,7 +544,13 @@ fn keyboard_returns_from_submenus_and_stays_with_each_form_or_completion_source(
     assert_eq!(queued_recipient(menu.0, WM_KEYDOWN, 0x28).hwnd, menu.0);
     drop(menu);
     assert_eq!(queued_recipient(owner.0, WM_CHAR, 66).hwnd, owner.0);
-    assert_eq!(queued_recipient(other_owner.0, WM_CHAR, 67).hwnd, other_menu.0);
+    assert_eq!(
+        queued_recipient(other_owner.0, WM_CHAR, 67).hwnd,
+        other_menu.0
+    );
     drop(other_menu);
-    assert_eq!(queued_recipient(other_owner.0, WM_KEYDOWN, 0x28).hwnd, other_owner.0);
+    assert_eq!(
+        queued_recipient(other_owner.0, WM_KEYDOWN, 0x28).hwnd,
+        other_owner.0
+    );
 }

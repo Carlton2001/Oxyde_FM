@@ -41,7 +41,8 @@ pub(super) fn files() -> Option<(Vec<String>, bool)> {
     }
     let paths = uris(paste(&["--no-newline", "--type", URI_LIST], deadline)?.lines())?;
     let cut = types.contains(&KDE_CUT)
-        && paste(&["--no-newline", "--type", KDE_CUT], deadline).is_some_and(|text| text.trim() == "1");
+        && paste(&["--no-newline", "--type", KDE_CUT], deadline)
+            .is_some_and(|text| text.trim() == "1");
     Some((paths, cut))
 }
 
@@ -50,7 +51,10 @@ fn paste(args: &[&str], deadline: Instant) -> Option<String> {
     command.args(args);
     let timeout = deadline.saturating_duration_since(Instant::now());
     let output = super::super::linux_process::output_within(command, timeout, LIMIT).ok()?;
-    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 pub(super) fn decode(text: &str) -> Option<(Vec<String>, bool)> {
@@ -70,7 +74,12 @@ pub(super) fn uris<'a>(lines: impl Iterator<Item = &'a str>) -> Option<Vec<Strin
         .map(|line| line.trim_end_matches('\r'))
         .filter_map(|uri| uri.strip_prefix("file://"))
         .filter(|path| path.starts_with('/'))
-        .filter_map(|path| percent_decode_str(path).decode_utf8().ok().map(String::from))
+        .filter_map(|path| {
+            percent_decode_str(path)
+                .decode_utf8()
+                .ok()
+                .map(String::from)
+        })
         .collect();
     (!paths.is_empty()).then_some(paths)
 }

@@ -47,7 +47,10 @@ impl Markdown {
     }
 
     pub(super) fn block_len(&self, index: usize) -> usize {
-        self.blocks.borrow().get(index).map_or(0, |block| block.text.len())
+        self.blocks
+            .borrow()
+            .get(index)
+            .map_or(0, |block| block.text.len())
     }
 
     pub(super) fn images(&self) -> Vec<Arc<RenderImage>> {
@@ -75,12 +78,20 @@ pub(super) fn is_markdown(path: &str) -> bool {
 impl Viewer {
     /// The copy button shows a check for a moment.
     fn show_code_copied(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Content::Markdown(document) = &mut self.content else { return };
+        let Content::Markdown(document) = &mut self.content else {
+            return;
+        };
         let task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(1500))
+                .await;
             let _ = this.update(cx, |this, cx| {
                 if let Content::Markdown(document) = &mut this.content {
-                    if document.copied.as_ref().is_some_and(|(copied, _)| *copied == index) {
+                    if document
+                        .copied
+                        .as_ref()
+                        .is_some_and(|(copied, _)| *copied == index)
+                    {
                         document.copied = None;
                         cx.notify();
                     }
@@ -105,7 +116,9 @@ impl Viewer {
         if document.images.len() >= MAX_MARKDOWN_IMAGES {
             // Only painted rows ask: the image farthest from this one has scrolled away
             // and is asked again if it comes back.
-            let Some(farthest) = document.images.iter()
+            let Some(farthest) = document
+                .images
+                .iter()
                 .filter(|(_, state)| !matches!(state, ImageState::Pending { .. }))
                 .map(|(shown, _)| *shown)
                 .max_by_key(|shown| shown.abs_diff(index))
@@ -128,7 +141,10 @@ impl Viewer {
             }
             crate::ui::image_preview::load_path(std::path::Path::new(&path), &renderer)
                 .map(|preview| {
-                    crate::ui::memory_diagnostics::track(&preview.image, crate::ui::memory_diagnostics::State::Decoded);
+                    crate::ui::memory_diagnostics::track(
+                        &preview.image,
+                        crate::ui::memory_diagnostics::State::Decoded,
+                    );
                     preview.image
                 })
                 .map_err(|error| error.to_string())
@@ -146,9 +162,12 @@ impl Viewer {
                     index,
                     match result {
                         Ok(image) => {
-                            crate::ui::memory_diagnostics::track(&image, crate::ui::memory_diagnostics::State::Shown);
+                            crate::ui::memory_diagnostics::track(
+                                &image,
+                                crate::ui::memory_diagnostics::State::Shown,
+                            );
                             ImageState::Ready(image)
-                        },
+                        }
                         Err(error) => {
                             log::debug!("Markdown image unavailable: {error}");
                             ImageState::Failed
@@ -184,7 +203,10 @@ impl Viewer {
             if let Kind::TableRow(header, alignments) = &block.kind {
                 let header = *header;
                 // The table starts at the nearest header at or above this row.
-                let table = (0..=index).rev().find(|row| matches!(blocks[*row].kind, Kind::TableRow(true, _))).unwrap_or(index);
+                let table = (0..=index)
+                    .rev()
+                    .find(|row| matches!(blocks[*row].kind, Kind::TableRow(true, _)))
+                    .unwrap_or(index);
                 let hover = handle.clone();
                 let button = header.then(|| {
                     // Assembled on the press, not at each render: a table may be long.
@@ -194,7 +216,9 @@ impl Viewer {
                         rows.borrow()[index..]
                             .iter()
                             .enumerate()
-                            .take_while(|(offset, row)| matches!(row.kind, Kind::TableRow(false, _)) || *offset == 0)
+                            .take_while(|(offset, row)| {
+                                matches!(row.kind, Kind::TableRow(false, _)) || *offset == 0
+                            })
                             .map(|(_, row)| row.text.strip_suffix('\t').unwrap_or(&row.text))
                             .collect::<Vec<_>>()
                             .join("\n")
@@ -203,15 +227,23 @@ impl Viewer {
                     // Same inset as on code blocks, from the table's own edges.
                     copy_button(index, source, done, &handle, cx)
                         .right(rems(2.375))
-                        .when(!done && hovered_table != Some(index), |button| button.opacity(0.0))
+                        .when(!done && hovered_table != Some(index), |button| {
+                            button.opacity(0.0)
+                        })
                 });
                 return div()
                     .id(("viewer-markdown-table-row", index))
                     .relative()
                     .on_hover(move |hovered, _, cx| {
                         let _ = hover.update(cx, |this, cx| {
-                            let Content::Markdown(document) = &mut this.content else { return };
-                            let next = if *hovered { Some(table) } else { document.hovered_table.filter(|current| *current != table) };
+                            let Content::Markdown(document) = &mut this.content else {
+                                return;
+                            };
+                            let next = if *hovered {
+                                Some(table)
+                            } else {
+                                document.hovered_table.filter(|current| *current != table)
+                            };
                             if document.hovered_table != next {
                                 document.hovered_table = next;
                                 cx.notify();
@@ -221,22 +253,31 @@ impl Viewer {
                     .w_full()
                     .px(rems(2.0))
                     .flex()
-                    .children(block.text.strip_suffix('\t').unwrap_or(&block.text).split('\t').enumerate().map(|(column, cell)| {
-                        let alignment = alignments.get(column).copied().unwrap_or(Alignment::None);
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .px(rems(0.5))
-                            .py(rems(0.375))
-                            .border_1()
-                            .border_color(theme.border)
-                            .when(alignment == Alignment::Center, |cell| cell.text_center())
-                            .when(alignment == Alignment::Right, |cell| cell.text_right())
-                            .when(header, |cell| {
-                                cell.bg(theme.sidebar).font_weight(FontWeight::SEMIBOLD)
-                            })
-                            .child(cell.to_owned())
-                    }))
+                    .children(
+                        block
+                            .text
+                            .strip_suffix('\t')
+                            .unwrap_or(&block.text)
+                            .split('\t')
+                            .enumerate()
+                            .map(|(column, cell)| {
+                                let alignment =
+                                    alignments.get(column).copied().unwrap_or(Alignment::None);
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .px(rems(0.5))
+                                    .py(rems(0.375))
+                                    .border_1()
+                                    .border_color(theme.border)
+                                    .when(alignment == Alignment::Center, |cell| cell.text_center())
+                                    .when(alignment == Alignment::Right, |cell| cell.text_right())
+                                    .when(header, |cell| {
+                                        cell.bg(theme.sidebar).font_weight(FontWeight::SEMIBOLD)
+                                    })
+                                    .child(cell.to_owned())
+                            }),
+                    )
                     // Painted after the next rows, which it may overlap slightly.
                     .children(button.map(|button| deferred(button).with_priority(1)))
                     .into_any_element();
@@ -314,7 +355,13 @@ impl Viewer {
                     .gap(rems(0.5))
                     .text_color(color)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(svg().path(icon).size(rems(1.0)).flex_none().text_color(color))
+                    .child(
+                        svg()
+                            .path(icon)
+                            .size(rems(1.0))
+                            .flex_none()
+                            .text_color(color),
+                    )
                     .child(cx.i18n().text(title))
                     .into_any_element();
             }
@@ -385,7 +432,9 @@ impl Viewer {
             if !matches!(block.kind, Kind::Code) {
                 for span in block.spans.iter().filter(|span| span.code) {
                     match monospace.last_mut() {
-                        Some((range, _)) if range.end == span.range.start => range.end = span.range.end,
+                        Some((range, _)) if range.end == span.range.start => {
+                            range.end = span.range.end
+                        }
                         _ => monospace.push((span.range.clone(), "JetBrains Mono".into())),
                     }
                 }
@@ -400,23 +449,46 @@ impl Viewer {
                 .id(("viewer-markdown-block", index))
                 .cursor(CursorStyle::IBeam)
                 .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, _, cx| {
-                    let offset = press_layout.index_for_position(event.position).unwrap_or_else(|offset| offset);
-                    let _ = press.update(cx, |this, cx| this.markdown_pointer(index, offset, true, event.modifiers.shift, event.click_count, cx));
+                    let offset = press_layout
+                        .index_for_position(event.position)
+                        .unwrap_or_else(|offset| offset);
+                    let _ = press.update(cx, |this, cx| {
+                        this.markdown_pointer(
+                            index,
+                            offset,
+                            true,
+                            event.modifiers.shift,
+                            event.click_count,
+                            cx,
+                        )
+                    });
                 })
                 .on_mouse_move(move |event: &MouseMoveEvent, _, cx| {
                     if event.pressed_button == Some(MouseButton::Left) {
-                        let offset = drag_layout.index_for_position(event.position).unwrap_or_else(|offset| offset);
-                        let _ = drag.update(cx, |this, cx| this.markdown_pointer(index, offset, false, false, 1, cx));
+                        let offset = drag_layout
+                            .index_for_position(event.position)
+                            .unwrap_or_else(|offset| offset);
+                        let _ = drag.update(cx, |this, cx| {
+                            this.markdown_pointer(index, offset, false, false, 1, cx)
+                        });
                     }
                 });
             if matches!(block.kind, Kind::Code) {
                 // A fenced block reads as its own framed, monospace panel.
                 let code = blocks_for_copy.clone();
-                let source = move || code.borrow().get(index).map(|block| block.text.clone()).unwrap_or_default();
+                let source = move || {
+                    code.borrow()
+                        .get(index)
+                        .map(|block| block.text.clone())
+                        .unwrap_or_default()
+                };
                 let done = copied == Some(index);
                 let group: SharedString = format!("viewer-markdown-code-{index}").into();
-                let button = copy_button(index, source, done, &handle, cx)
-                    .when(!done, |button| button.opacity(0.0).group_hover(group.clone(), |style| style.opacity(1.0)));
+                let button = copy_button(index, source, done, &handle, cx).when(!done, |button| {
+                    button
+                        .opacity(0.0)
+                        .group_hover(group.clone(), |style| style.opacity(1.0))
+                });
                 return frame
                     .child(
                         div()
@@ -451,9 +523,7 @@ impl Viewer {
                     .child(div().flex_1().min_w_0().child(text))
                     .into_any_element();
             }
-            frame
-                .child(text)
-                .into_any_element()
+            frame.child(text).into_any_element()
         })
         .size_full()
         .py(rems(1.0));
@@ -473,27 +543,59 @@ impl Viewer {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.markdown_pointer_released()))
-                    .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.markdown_pointer_released()))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.markdown_pointer_released()),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.markdown_pointer_released()),
+                    )
                     .child(self.selection_drag_listener(cx))
                     .child(body),
             )
             .into_any_element()
     }
-}/// The icon, color and title GitHub gives each alert kind.
-fn alert_style(alert: BlockQuoteKind, theme: &crate::ui::theme::OxydeTheme) -> (&'static str, Hsla, Message) {
+}
+/// The icon, color and title GitHub gives each alert kind.
+fn alert_style(
+    alert: BlockQuoteKind,
+    theme: &crate::ui::theme::OxydeTheme,
+) -> (&'static str, Hsla, Message) {
     match alert {
         BlockQuoteKind::Note => ("icons/info.svg", theme.accent, Message::MarkdownNote),
-        BlockQuoteKind::Tip => ("icons/lightbulb.svg", theme.success_text, Message::MarkdownTip),
-        BlockQuoteKind::Important => ("icons/message-square-exclamation-point.svg", theme.accent, Message::MarkdownImportant),
-        BlockQuoteKind::Warning => ("icons/triangle-alert.svg", theme.warning_text, Message::MarkdownWarning),
-        BlockQuoteKind::Caution => ("icons/octagon-exclamation-point.svg", theme.error, Message::MarkdownCaution),
+        BlockQuoteKind::Tip => (
+            "icons/lightbulb.svg",
+            theme.success_text,
+            Message::MarkdownTip,
+        ),
+        BlockQuoteKind::Important => (
+            "icons/message-square-exclamation-point.svg",
+            theme.accent,
+            Message::MarkdownImportant,
+        ),
+        BlockQuoteKind::Warning => (
+            "icons/triangle-alert.svg",
+            theme.warning_text,
+            Message::MarkdownWarning,
+        ),
+        BlockQuoteKind::Caution => (
+            "icons/octagon-exclamation-point.svg",
+            theme.error,
+            Message::MarkdownCaution,
+        ),
     }
 }
 
 /// The copy button at a code block's or table's top right; a check replaces
 /// its icon for a moment after a copy.
-fn copy_button(index: usize, source: impl Fn() -> String + 'static, done: bool, handle: &WeakEntity<Viewer>, cx: &App) -> Stateful<Div> {
+fn copy_button(
+    index: usize,
+    source: impl Fn() -> String + 'static,
+    done: bool,
+    handle: &WeakEntity<Viewer>,
+    cx: &App,
+) -> Stateful<Div> {
     let theme = *cx.theme();
     let copy = handle.clone();
     div()
@@ -521,10 +623,12 @@ fn copy_button(index: usize, source: impl Fn() -> String + 'static, done: bool, 
         })
         .child(
             svg()
-                .path(if done { "icons/check.svg" } else { "icons/copy.svg" })
+                .path(if done {
+                    "icons/check.svg"
+                } else {
+                    "icons/copy.svg"
+                })
                 .size(rems(0.875))
                 .text_color(if done { theme.success_text } else { theme.text }),
         )
 }
-
-

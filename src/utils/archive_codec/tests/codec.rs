@@ -1,7 +1,9 @@
 use super::*;
 
 fn sample() -> Vec<u8> {
-    (0..300_000u32).map(|value| (value * 7 % 253) as u8).collect()
+    (0..300_000u32)
+        .map(|value| (value * 7 % 253) as u8)
+        .collect()
 }
 
 fn decode(codec: Codec, bytes: &[u8]) -> io::Result<Vec<u8>> {
@@ -17,7 +19,13 @@ fn encode(codec: Codec, content: &[u8], level: Level, threads: usize) -> Vec<u8>
     encoder.finish().unwrap()
 }
 
-const WRITABLE: [Codec; 5] = [Codec::Gzip, Codec::Xz, Codec::Bzip2, Codec::Zstd, Codec::Lz4];
+const WRITABLE: [Codec; 5] = [
+    Codec::Gzip,
+    Codec::Xz,
+    Codec::Bzip2,
+    Codec::Zstd,
+    Codec::Lz4,
+];
 
 #[test]
 fn every_writable_codec_roundtrips_at_every_level_and_thread_count() {
@@ -28,7 +36,11 @@ fn every_writable_codec_roundtrips_at_every_level_and_thread_count() {
             for threads in [1, 4] {
                 let bytes = encode(codec, &content, level, threads);
                 assert!(bytes.len() < content.len(), "{codec:?} {level:?}");
-                assert_eq!(decode(codec, &bytes).unwrap(), content, "{codec:?} {level:?} {threads}");
+                assert_eq!(
+                    decode(codec, &bytes).unwrap(),
+                    content,
+                    "{codec:?} {level:?} {threads}"
+                );
             }
         }
     }
@@ -53,17 +65,29 @@ fn legacy_lzma_streams_decode() {
         xz2::stream::Stream::new_lzma_encoder(&options).unwrap(),
     );
     encoder.write_all(&sample()).unwrap();
-    assert_eq!(decode(Codec::Lzma, &encoder.finish().unwrap()).unwrap(), sample());
+    assert_eq!(
+        decode(Codec::Lzma, &encoder.finish().unwrap()).unwrap(),
+        sample()
+    );
 }
 
 #[test]
 fn empty_foreign_and_truncated_inputs_are_refused() {
     let content = sample();
     for codec in WRITABLE {
-        assert!(decode(codec, b"").is_err(), "{codec:?} accepted an empty file");
-        assert!(decode(codec, b"plain text").is_err(), "{codec:?} accepted text");
+        assert!(
+            decode(codec, b"").is_err(),
+            "{codec:?} accepted an empty file"
+        );
+        assert!(
+            decode(codec, b"plain text").is_err(),
+            "{codec:?} accepted text"
+        );
         let bytes = encode(codec, &content, Level::Fast, 1);
-        assert!(decode(codec, &bytes[..bytes.len() / 2]).is_err(), "{codec:?} accepted a truncation");
+        assert!(
+            decode(codec, &bytes[..bytes.len() / 2]).is_err(),
+            "{codec:?} accepted a truncation"
+        );
     }
     assert!(decode(Codec::Lzma, b"").is_err());
     assert!(decode(Codec::Lzma, &[0xff; 32]).is_err());

@@ -5,7 +5,9 @@ use super::linux_sandbox::Profile;
 use super::linux_worker::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveSourceConflict};
 use crate::utils::archive_io_failure::{cancelled, checked_failure};
-use crate::utils::archive_io_protocol::{invalid, Control, Format, Frame, Message, Operation, Wire};
+use crate::utils::archive_io_protocol::{
+    invalid, Control, Format, Frame, Message, Operation, Wire,
+};
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, TryLockError};
@@ -25,17 +27,47 @@ static TARGETED: Mutex<()> = Mutex::new(());
 static BULK: Mutex<()> = Mutex::new(());
 
 fn worker_memory(operation: &Operation) -> u64 {
-    if matches!(operation, Operation::Encode { format: Format::SevenZip, .. }) { SEVEN_ENCODE_MEMORY_BYTES } else { MEMORY_BYTES }
+    if matches!(
+        operation,
+        Operation::Encode {
+            format: Format::SevenZip,
+            ..
+        }
+    ) {
+        SEVEN_ENCODE_MEMORY_BYTES
+    } else {
+        MEMORY_BYTES
+    }
 }
 
 fn check(controls: &dyn Fn() -> io::Result<Control>) -> io::Result<Control> {
     let control = controls()?;
-    if control.cancelled { Err(cancelled()) } else { Ok(control) }
+    if control.cancelled {
+        Err(cancelled())
+    } else {
+        Ok(control)
+    }
 }
 
-fn admission(operation: &Operation, controls: &dyn Fn() -> io::Result<Control>) -> io::Result<MutexGuard<'static, ()>> {
+fn admission(
+    operation: &Operation,
+    controls: &dyn Fn() -> io::Result<Control>,
+) -> io::Result<MutexGuard<'static, ()>> {
     // A selection or a set's listing has the user waiting.
-    let slot = if matches!(operation, Operation::Decode { selected: Some(_), .. } | Operation::Decode { manifest_only: true, .. }) { &TARGETED } else { &BULK };
+    let slot = if matches!(
+        operation,
+        Operation::Decode {
+            selected: Some(_),
+            ..
+        } | Operation::Decode {
+            manifest_only: true,
+            ..
+        }
+    ) {
+        &TARGETED
+    } else {
+        &BULK
+    };
     loop {
         if !check(controls)?.paused {
             match slot.try_lock() {
@@ -49,23 +81,35 @@ fn admission(operation: &Operation, controls: &dyn Fn() -> io::Result<Control>) 
     }
 }
 
-pub(super) fn run(operation: Operation, controls: &dyn Fn() -> io::Result<Control>,
-    handler: &mut dyn FnMut(Frame) -> io::Result<Frame>) -> io::Result<Duration> {
+pub(super) fn run(
+    operation: Operation,
+    controls: &dyn Fn() -> io::Result<Control>,
+    handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
+) -> io::Result<Duration> {
     let _slot = admission(&operation, controls)?;
     let deadline = Duration::from_secs(match &operation {
         Operation::Decode { limits, .. } | Operation::Encode { limits, .. } => limits.seconds,
     });
     let mut parent_failed = false;
-    run_in(&crate::utils::archive_io_protocol::worker_executable()?, operation, controls, &mut |frame| {
-        let result = handler(frame);
-        parent_failed |= result.is_err();
-        result
-    }, deadline).map_err(|error| {
+    run_in(
+        &crate::utils::archive_io_protocol::worker_executable()?,
+        operation,
+        controls,
+        &mut |frame| {
+            let result = handler(frame);
+            parent_failed |= result.is_err();
+            result
+        },
+        deadline,
+    )
+    .map_err(|error| {
         if (parent_failed && error.to_string() != invalid().to_string())
             || error.kind() == io::ErrorKind::Interrupted
             || ArchiveLimitFailure::from_message(&error.to_string()).is_some()
             || ArchiveSourceConflict::from_message(&error.to_string())
-            || crate::models::error::ArchivePasswordFailure::from_message(&error.to_string()).is_some() {
+            || crate::models::error::ArchivePasswordFailure::from_message(&error.to_string())
+                .is_some()
+        {
             return error;
         }
         log::warn!("Archive worker failure: {error:?}");
@@ -104,10 +148,13 @@ impl Conversation<'_> {
     fn live(&self) -> io::Result<Control> {
         let control = check(self.controls)?;
         if self.active() >= self.deadline {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, ArchiveLimitFailure {
-                kind: ArchiveLimitKind::Seconds,
-                limit: self.deadline.as_secs(),
-            }));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                ArchiveLimitFailure {
+                    kind: ArchiveLimitKind::Seconds,
+                    limit: self.deadline.as_secs(),
+                },
+            ));
         }
         Ok(control)
     }
@@ -142,8 +189,13 @@ impl Write for Conversation<'_> {
     }
 }
 
-fn run_in(executable: &Path, operation: Operation, controls: &dyn Fn() -> io::Result<Control>,
-    handler: &mut dyn FnMut(Frame) -> io::Result<Frame>, deadline: Duration) -> io::Result<Duration> {
+fn run_in(
+    executable: &Path,
+    operation: Operation,
+    controls: &dyn Fn() -> io::Result<Control>,
+    handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
+    deadline: Duration,
+) -> io::Result<Duration> {
     check(controls)?;
     let session = uuid::Uuid::new_v4();
     let memory = worker_memory(&operation);
@@ -151,7 +203,14 @@ fn run_in(executable: &Path, operation: Operation, controls: &dyn Fn() -> io::Re
         command.arg(FLAG).arg(session.to_string());
     })?;
     worker.prepare_duplex(PIPE_BYTES)?;
-    let mut conversation = Conversation { worker, controls, started: Instant::now(), paused: Duration::ZERO, deadline, cancelled: false };
+    let mut conversation = Conversation {
+        worker,
+        controls,
+        started: Instant::now(),
+        paused: Duration::ZERO,
+        deadline,
+        cancelled: false,
+    };
     let result = converse(&mut conversation, *session.as_bytes(), &operation, handler);
     if conversation.cancelled {
         return Err(cancelled());
@@ -159,10 +218,19 @@ fn run_in(executable: &Path, operation: Operation, controls: &dyn Fn() -> io::Re
     result
 }
 
-fn converse(conversation: &mut Conversation<'_>, session: [u8; 16], operation: &Operation,
-    handler: &mut dyn FnMut(Frame) -> io::Result<Frame>) -> io::Result<Duration> {
+fn converse(
+    conversation: &mut Conversation<'_>,
+    session: [u8; 16],
+    operation: &Operation,
+    handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
+) -> io::Result<Duration> {
     let mut wire = Wire::new(session);
-    wire.write(&mut *conversation, &Frame::new(Message::Start { operation: operation.clone() }))?;
+    wire.write(
+        &mut *conversation,
+        &Frame::new(Message::Start {
+            operation: operation.clone(),
+        }),
+    )?;
     loop {
         let frame = wire.read(&mut *conversation)?;
         if matches!(frame.message, Message::Failure { .. }) {
@@ -172,12 +240,22 @@ fn converse(conversation: &mut Conversation<'_>, session: [u8; 16], operation: &
             return Err(invalid());
         }
         let control = conversation.live()?;
-        let turbo = if control.paused { pause(conversation, &mut wire, control.turbo)? } else { control.turbo };
+        let turbo = if control.paused {
+            pause(conversation, &mut wire, control.turbo)?
+        } else {
+            control.turbo
+        };
         let finished = frame.message == Message::Finished;
         match frame.message {
             // The pause already answered a checkpoint.
             Message::Checkpoint if control.paused => {}
-            Message::Checkpoint => wire.write(&mut *conversation, &Frame::new(Message::Ack { pause: false, turbo }))?,
+            Message::Checkpoint => wire.write(
+                &mut *conversation,
+                &Frame::new(Message::Ack {
+                    pause: false,
+                    turbo,
+                }),
+            )?,
             _ => {
                 let reply = handler(frame)?;
                 wire.write(&mut *conversation, &reply)?;
@@ -193,7 +271,10 @@ fn converse(conversation: &mut Conversation<'_>, session: [u8; 16], operation: &
 /// deadline: a worker that never confirms it still runs out of time. Once confirmed,
 /// however late, the worker waits for Resume and the pause is not counted.
 fn pause(conversation: &mut Conversation<'_>, wire: &mut Wire, turbo: bool) -> io::Result<bool> {
-    wire.write(&mut *conversation, &Frame::new(Message::Ack { pause: true, turbo }))?;
+    wire.write(
+        &mut *conversation,
+        &Frame::new(Message::Ack { pause: true, turbo }),
+    )?;
     if wire.read(&mut *conversation)?.message != Message::Paused {
         return Err(invalid());
     }

@@ -5,6 +5,7 @@
 //! (navigation bar, columns, grid, status bar, sidebar rows), adapted to choosing; the
 //! main window lends it its display choices, shares its places and volumes as they
 //! change, and keeps its view, sort, sidebar width and last folder for the next one.
+mod additions;
 mod arrange;
 mod band;
 mod browse;
@@ -14,7 +15,6 @@ mod create;
 mod crumbs;
 mod details;
 mod favorites;
-mod additions;
 mod filter;
 mod footer;
 mod grid;
@@ -37,7 +37,10 @@ use super::OxydeApp;
 use futures::channel::oneshot;
 use gpui::*;
 use oxyde_lib::models::{DriveInfo, FileEntry};
-use oxyde_lib::platform::{FileChooserAnswer, FileChooserExtras, FileChooserParent, FileChooserPurpose, FileChooserRequest, FileTypeFilter, UnmountedVolume};
+use oxyde_lib::platform::{
+    FileChooserAnswer, FileChooserExtras, FileChooserParent, FileChooserPurpose,
+    FileChooserRequest, FileTypeFilter, UnmountedVolume,
+};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -100,7 +103,8 @@ pub struct FileChooserWindow {
     menu: Option<menus::FooterMenu>,
     menu_scroll: UniformListScrollHandle,
     /// Width of each menu's button, the narrowest its list may be.
-    menu_trigger_widths: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<SharedString, Pixels>>>,
+    menu_trigger_widths:
+        std::rc::Rc<std::cell::RefCell<std::collections::HashMap<SharedString, Pixels>>>,
     /// The name to save under, when saving one file.
     name: save::Name,
     /// The prompt asking before files are replaced, and what its Replace answers.
@@ -122,7 +126,12 @@ pub struct FileChooserWindow {
     column_values: Arc<(HashSet<String>, HashSet<(u64, bool, bool)>)>,
     column_revision: u64,
     column_widths: ColumnWidths,
-    measured: Option<(u32, crate::ui::i18n::Language, crate::ui::format::DateFormat, u64)>,
+    measured: Option<(
+        u32,
+        crate::ui::i18n::Language,
+        crate::ui::format::DateFormat,
+        u64,
+    )>,
     /// Folders holding folders, which their row marks with a chevron.
     subfolders: HashMap<String, bool>,
     /// Set by F5: the next listing opens every subfolder again for its chevron. Other
@@ -208,7 +217,9 @@ impl crate::ui::components::scrollbar::ScrollbarState for FileChooserWindow {
 
 /// Whether a file chooser waits for the user, which keeps Oxyde running.
 pub(crate) fn is_open(cx: &App) -> bool {
-    cx.windows().iter().any(|window| window.downcast::<FileChooserWindow>().is_some())
+    cx.windows()
+        .iter()
+        .any(|window| window.downcast::<FileChooserWindow>().is_some())
 }
 
 /// What the sidebar shows of the main one: its quick access folders a file can be in,
@@ -229,32 +240,73 @@ impl Places {
         // As in Nautilus, the home folder heads the bookmarks without being one of them.
         // Asked of the system once: this runs at each notification of the main window.
         static HOME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-        let home = HOME.get_or_init(|| dirs::home_dir().map(|home| home.to_string_lossy().into_owned()))
+        let home = HOME
+            .get_or_init(|| dirs::home_dir().map(|home| home.to_string_lossy().into_owned()))
             .clone()
-            .map(|path| Place { label: String::new(), path, home: true, added: false, missing: false });
+            .map(|path| Place {
+                label: String::new(),
+                path,
+                home: true,
+                added: false,
+                missing: false,
+            });
         let favorites = &app.state.favorites;
-        let favorites = favorites.items.iter()
+        let favorites = favorites
+            .items
+            .iter()
             .filter(|_| !extras.hide_pinned)
             .map(|item| Place {
-                label: item.name.clone(), path: item.path.clone(), home: false, added: false,
+                label: item.name.clone(),
+                path: item.path.clone(),
+                home: false,
+                added: false,
                 missing: favorites.missing.contains(&item.path),
             });
-        let pinned = app.state.pinned_items.iter()
+        let pinned = app
+            .state
+            .pinned_items
+            .iter()
             .filter(|_| !extras.hide_pinned)
             .filter(|item| std::path::Path::new(&item.path).is_absolute())
             .filter(|item| app.show_hidden || !item.name.starts_with('.'))
-            .map(|item| Place { label: item.name.clone(), path: item.path.clone(), home: item.name.is_empty(), added: false, missing: false });
-        let added = |first: bool| extras.places.iter().filter(move |place| place.first == first).map(|place| Place {
-            label: place.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| place.path.to_string_lossy().into_owned()),
-            path: place.path.to_string_lossy().into_owned(),
-            home: false,
-            added: true,
-            missing: false,
-        });
+            .map(|item| Place {
+                label: item.name.clone(),
+                path: item.path.clone(),
+                home: item.name.is_empty(),
+                added: false,
+                missing: false,
+            });
+        let added = |first: bool| {
+            extras
+                .places
+                .iter()
+                .filter(move |place| place.first == first)
+                .map(|place| Place {
+                    label: place
+                        .path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| place.path.to_string_lossy().into_owned()),
+                    path: place.path.to_string_lossy().into_owned(),
+                    home: false,
+                    added: true,
+                    missing: false,
+                })
+        };
         Self {
             favorites: favorites.collect(),
-            folders: added(true).chain(home).chain(pinned).chain(added(false)).collect(),
-            drives: app.state.drives.iter().filter(|drive| std::path::Path::new(&drive.path).is_absolute()).cloned().collect(),
+            folders: added(true)
+                .chain(home)
+                .chain(pinned)
+                .chain(added(false))
+                .collect(),
+            drives: app
+                .state
+                .drives
+                .iter()
+                .filter(|drive| std::path::Path::new(&drive.path).is_absolute())
+                .cloned()
+                .collect(),
             volumes: app.state.unmounted_volumes.clone(),
         }
     }
@@ -279,7 +331,11 @@ struct Lent {
 
 impl OxydeApp {
     /// Opens a window for an application's request, where the last one ended.
-    pub(crate) fn open_file_chooser(&mut self, mut request: FileChooserRequest, cx: &mut Context<Self>) {
+    pub(crate) fn open_file_chooser(
+        &mut self,
+        mut request: FileChooserRequest,
+        cx: &mut Context<Self>,
+    ) {
         let owner = cx.entity().downgrade();
         let lent = Lent {
             places: Places::of(self, &request.extras),
@@ -308,18 +364,33 @@ impl OxydeApp {
                 return;
             }
             let shown = request.shown.take();
-            let title = Some(request.title.clone()).filter(|title| !title.is_empty())
-                .unwrap_or_else(|| crate::ui::i18n::I18nContext::i18n(cx).text(default_title(&request.purpose, request.directory)).to_string());
+            let title = Some(request.title.clone())
+                .filter(|title| !title.is_empty())
+                .unwrap_or_else(|| {
+                    crate::ui::i18n::I18nContext::i18n(cx)
+                        .text(default_title(&request.purpose, request.directory))
+                        .to_string()
+                });
             let logical = crate::ui::scale::logical;
-            let default = Bounds::new(point(px(200.0), px(160.0)), size(px(logical(1040.0)), px(logical(640.0))));
+            let default = Bounds::new(
+                point(px(200.0), px(160.0)),
+                size(px(logical(1040.0)), px(logical(640.0))),
+            );
             let opened = cx.open_window(
                 WindowOptions {
                     app_id: Some(crate::ui::APP_ID.into()),
                     window_decorations: crate::ui::window_decorations(),
                     window_bounds: Some(super::tool_geometry::restore(ICON, default, cx)),
                     // The narrowest sidebar, its edge and the pane's minimum fit.
-                    window_min_size: Some(size(px(logical(arrange::SIDEBAR_MIN + 1.0 + arrange::PANE_MIN)), px(logical(420.0)))),
-                    titlebar: Some(TitlebarOptions { appears_transparent: true, title: Some(title.into()), ..Default::default() }),
+                    window_min_size: Some(size(
+                        px(logical(arrange::SIDEBAR_MIN + 1.0 + arrange::PANE_MIN)),
+                        px(logical(420.0)),
+                    )),
+                    titlebar: Some(TitlebarOptions {
+                        appears_transparent: true,
+                        title: Some(title.into()),
+                        ..Default::default()
+                    }),
                     // Over the application's window and modal to it, where the desktop places
                     // it; the saved position only serves an independent window.
                     foreign_parent,
@@ -332,9 +403,11 @@ impl OxydeApp {
                 },
             );
             match opened {
-                Ok(_) => if let Some(shown) = shown {
-                    let _ = shown.send(());
-                },
+                Ok(_) => {
+                    if let Some(shown) = shown {
+                        let _ = shown.send(());
+                    }
+                }
                 // The request drops with the window: the system's file chooser answers.
                 Err(error) => log::error!("Cannot open the file chooser: {error}"),
             }
@@ -360,9 +433,15 @@ fn own_by(parent: Option<FileChooserParent>, window: &Window) {
     // Owned before it is shown, the window opens above the application's. Once
     // shown, it takes the foreground the application asking lets Oxyde take.
     window.on_next_frame(|window, _| window.activate_window());
-    let Some(FileChooserParent::Windows(owner)) = parent else { return };
-    let Some(owner) = std::num::NonZeroIsize::new(owner) else { return };
-    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+    let Some(FileChooserParent::Windows(owner)) = parent else {
+        return;
+    };
+    let Some(owner) = std::num::NonZeroIsize::new(owner) else {
+        return;
+    };
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
     let owner = RawWindowHandle::Win32(Win32WindowHandle::new(owner));
     if let Err(error) = oxyde_lib::platform::platform().set_window_owner(handle.as_raw(), owner) {
         log::warn!("Cannot place the file chooser over the application's window: {error}");
@@ -384,8 +463,30 @@ fn default_title(purpose: &FileChooserPurpose, directory: bool) -> crate::ui::i1
 }
 
 impl FileChooserWindow {
-    fn new(owner: WeakEntity<OxydeApp>, request: FileChooserRequest, lent: Lent, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let FileChooserRequest { purpose, title, accept_label, multiple, directory, filters, current_filter, current_folder, default_extension, choices, extras, parent: _, answer, withdrawn, shown: _ } = request;
+    fn new(
+        owner: WeakEntity<OxydeApp>,
+        request: FileChooserRequest,
+        lent: Lent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let FileChooserRequest {
+            purpose,
+            title,
+            accept_label,
+            multiple,
+            directory,
+            filters,
+            current_filter,
+            current_folder,
+            default_extension,
+            choices,
+            extras,
+            parent: _,
+            answer,
+            withdrawn,
+            shown: _,
+        } = request;
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         crate::ui::components::tool_window::install_icon(ICON, window);
@@ -412,24 +513,36 @@ impl FileChooserWindow {
             }
         });
         // A volume mounted or plugged in, a folder pinned: the sidebar follows the main one.
-        let owner_changes = owner.upgrade().map(|app| cx.observe(&app, |this: &mut Self, app, cx| {
-            let places = Places::of(app.read(cx), &this.extras);
-            if places != this.places {
-                this.places = places;
-                this.load_drive_folders(cx);
-                cx.notify();
-            }
-        }));
+        let owner_changes = owner.upgrade().map(|app| {
+            cx.observe(&app, |this: &mut Self, app, cx| {
+                let places = Places::of(app.read(cx), &this.extras);
+                if places != this.places {
+                    this.places = places;
+                    this.load_drive_folders(cx);
+                    cx.notify();
+                }
+            })
+        });
         let sidebar_width = lent.options.sidebar.unwrap_or(lent.sidebar_width);
         // The application's folder, else where it last chose, its default, the last one.
         // The next ones stand in when a folder cannot be listed, such as an unplugged key's.
         let mut candidates: Vec<String> = [
             current_folder.map(|folder| oxyde_lib::utils::path_text::encode(&folder)),
-            extras.client.as_deref().and_then(|client| lent.options.client_folder(client)),
-            extras.default_folder.as_ref().map(|folder| oxyde_lib::utils::path_text::encode(folder)),
+            extras
+                .client
+                .as_deref()
+                .and_then(|client| lent.options.client_folder(client)),
+            extras
+                .default_folder
+                .as_ref()
+                .map(|folder| oxyde_lib::utils::path_text::encode(folder)),
             lent.options.folder.clone(),
             dirs::home_dir().map(|home| home.to_string_lossy().into_owned()),
-            Some(if cfg!(target_os = "windows") { r"C:\".into() } else { "/".into() }),
+            Some(if cfg!(target_os = "windows") {
+                r"C:\".into()
+            } else {
+                "/".into()
+            }),
         ]
         .into_iter()
         .flatten()
@@ -443,21 +556,30 @@ impl FileChooserWindow {
         let mut this = Self {
             owner,
             answer: Some(answer),
-            title: Some(title).filter(|title| !title.is_empty()).map(SharedString::from),
-            accept_label: accept_label.filter(|label| !label.is_empty()).map(SharedString::from),
+            title: Some(title)
+                .filter(|title| !title.is_empty())
+                .map(SharedString::from),
+            accept_label: accept_label
+                .filter(|label| !label.is_empty())
+                .map(SharedString::from),
             purpose,
             multiple,
             directory,
             admission: arrange::Admission {
                 folders_only: directory,
-                types: current_filter.and_then(|position| filters.get(position)).cloned(),
+                types: current_filter
+                    .and_then(|position| filters.get(position))
+                    .cloned(),
                 content_types: Default::default(),
             },
             type_cache: Default::default(),
             filters,
             type_filter: current_filter,
             default_extension,
-            choices: choices.into_iter().map(|choice| choices::Choice::new(choice, cx.focus_handle())).collect(),
+            choices: choices
+                .into_iter()
+                .map(|choice| choices::Choice::new(choice, cx.focus_handle()))
+                .collect(),
             menu: None,
             menu_scroll: UniformListScrollHandle::new(),
             menu_trigger_widths: Default::default(),
@@ -512,7 +634,11 @@ impl FileChooserWindow {
             scroll_top_anchor: Default::default(),
             focus,
             footer: footer::Footer::new(cx),
-            fields: extras.fields.iter().map(|field| additions::Field::new(field, window, cx)).collect(),
+            fields: extras
+                .fields
+                .iter()
+                .map(|field| additions::Field::new(field, window, cx))
+                .collect(),
             accept_item: extras.accept_menu.as_ref().map(|menu| menu.initial.clone()),
             interacted: false,
             window_handle: window.window_handle(),
@@ -536,12 +662,18 @@ impl FileChooserWindow {
 
     /// Answers the application, once, with the type filter shown, its choices and fields.
     fn send(&mut self, chosen: Option<Vec<PathBuf>>, cx: &App) {
-        let Some(answer) = self.answer.take() else { return };
+        let Some(answer) = self.answer.take() else {
+            return;
+        };
         log::info!("file chooser answered: {chosen:?}");
         let filter = self.type_filter;
         let mut choices = self.choice_answers();
         choices.extend(self.addition_answers(cx));
-        let _ = answer.send(chosen.map(|paths| FileChooserAnswer { paths, filter, choices }));
+        let _ = answer.send(chosen.map(|paths| FileChooserAnswer {
+            paths,
+            filter,
+            choices,
+        }));
     }
 
     /// Keeps the view, the sort, the sidebar's width and this folder for the next window.
@@ -557,7 +689,12 @@ impl FileChooserWindow {
     }
 
     /// Answers and closes.
-    fn finish(&mut self, chosen: Option<Vec<PathBuf>>, window: &mut Window, cx: &mut Context<Self>) {
+    fn finish(
+        &mut self,
+        chosen: Option<Vec<PathBuf>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.close_overwrite(cx);
         // An application naming itself finds the folder it last chose in, as on Windows.
         if let (Some(client), Some(_)) = (&self.extras.client, &chosen) {
@@ -572,7 +709,9 @@ impl FileChooserWindow {
     /// The main window, which the shared tooltips follow; none while a crumb's menus
     /// are open or a selection rectangle is drawn, as none shows over the main window's menus.
     fn tooltip_owner(&self) -> Option<Entity<OxydeApp>> {
-        self.owner.upgrade().filter(|_| self.crumbs.menu.is_none() && self.crumbs.context.is_none() && !self.drawing_band())
+        self.owner.upgrade().filter(|_| {
+            self.crumbs.menu.is_none() && self.crumbs.context.is_none() && !self.drawing_band()
+        })
     }
 
     /// The entry at a position of the list.

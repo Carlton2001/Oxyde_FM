@@ -25,8 +25,19 @@ pub(super) fn render(
         .hover(|style| style.bg(theme.control_hover))
         .when(view.context_menus.is_empty(), |button| {
             button.fixed_tooltip(Tooltip::with_shortcut(
-                cx.i18n().text(if all_selected { Message::DeselectAll } else { Message::SelectAll }),
-                Some(if all_selected { "Ctrl+Shift+A" } else { "Ctrl+A" }.into()),
+                cx.i18n().text(if all_selected {
+                    Message::DeselectAll
+                } else {
+                    Message::SelectAll
+                }),
+                Some(
+                    if all_selected {
+                        "Ctrl+Shift+A"
+                    } else {
+                        "Ctrl+A"
+                    }
+                    .into(),
+                ),
             ))
         })
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {

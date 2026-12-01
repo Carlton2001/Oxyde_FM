@@ -1,6 +1,6 @@
-use crate::ui::components::input::{InputAppearance, TextInputOptions};
 use super::super::{ContextMenuContent, ContextMenuInstance};
 use super::{parse_advanced_path, AdvancedSearchDialog, AdvancedSearchWindow, OxydeApp};
+use crate::ui::components::input::{InputAppearance, TextInputOptions};
 use crate::ui::{
     components::input::TextInput,
     i18n::{I18nContext, Message},
@@ -12,7 +12,12 @@ pub(crate) fn close_advanced_search_windows(cx: &mut App) -> bool {
     let mut closed = false;
     for handle in cx.windows() {
         if let Some(handle) = handle.downcast::<AdvancedSearchWindow>() {
-            closed |= handle.update(cx, |_, window, cx| { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() }).is_ok();
+            closed |= handle
+                .update(cx, |_, window, cx| {
+                    crate::ui::components::tool_window::close_transients(window, cx);
+                    window.remove_window()
+                })
+                .is_ok();
         }
     }
     closed
@@ -28,7 +33,10 @@ impl OxydeApp {
                 // A window opened from another pane would validate into that pane: replace it.
                 let same_pane = handle
                     .update(cx, |window, _, _| {
-                        window.advanced_search.as_ref().is_some_and(|dialog| dialog.pane == active_pane)
+                        window
+                            .advanced_search
+                            .as_ref()
+                            .is_some_and(|dialog| dialog.pane == active_pane)
                     })
                     .unwrap_or(false);
                 if same_pane {
@@ -70,10 +78,11 @@ impl OxydeApp {
                 WindowOptions {
                     app_id: Some(crate::ui::APP_ID.into()),
                     window_decorations: crate::ui::window_decorations(),
-                    window_bounds: Some(crate::ui::app::tool_geometry::restore("icons/search.svg", Bounds::new(
-                        point(px(160.0), px(140.0)),
-                        size(px(rem * 35.0), px(520.0)),
-                    ), cx)),
+                    window_bounds: Some(crate::ui::app::tool_geometry::restore(
+                        "icons/search.svg",
+                        Bounds::new(point(px(160.0), px(140.0)), size(px(rem * 35.0), px(520.0))),
+                        cx,
+                    )),
                     is_resizable: false,
                     is_minimizable: false,
                     titlebar: Some(TitlebarOptions {
@@ -209,13 +218,17 @@ impl AdvancedSearchWindow {
             help_metrics: (0.0, 0.0),
             help_drag: None,
         });
-        window.on_window_should_close(cx, |window, cx| { crate::ui::components::tool_window::close_transients(window, cx); true });
+        window.on_window_should_close(cx, |window, cx| {
+            crate::ui::components::tool_window::close_transients(window, cx);
+            true
+        });
         crate::ui::components::tool_window::install_icon("icons/search.svg", window);
         let mut subscriptions = Vec::new();
         if let Some(main) = owner.upgrade() {
-            subscriptions.push(
-                cx.observe_release_in(&main, window, |_, _, window, cx| { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() }),
-            );
+            subscriptions.push(cx.observe_release_in(&main, window, |_, _, window, cx| {
+                crate::ui::components::tool_window::close_transients(window, cx);
+                window.remove_window()
+            }));
         }
         Self {
             owner,
@@ -295,7 +308,8 @@ impl AdvancedSearchWindow {
             width: px(0.0),
             open_left: false,
             hovered_item: None,
-            native_request_id: None, open_up: false,
+            native_request_id: None,
+            open_up: false,
         });
         cx.notify();
     }
@@ -310,7 +324,10 @@ impl AdvancedSearchWindow {
         {
             // Escape dismisses the date picker before closing the tool window.
         } else {
-            { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() };
+            {
+                crate::ui::components::tool_window::close_transients(window, cx);
+                window.remove_window()
+            };
         }
         cx.notify();
     }

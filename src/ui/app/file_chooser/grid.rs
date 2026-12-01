@@ -8,14 +8,25 @@ use crate::ui::components::tooltip::hover::SharedTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::{logical, rem_pixels};
-use crate::ui::style::{TabularFigures, CARD_BORDER, CARD_DETAIL_HEIGHT, CARD_MARGIN, CARD_NAME_HEIGHT, GRID_CARD_GAP, GRID_CARD_PADDING_X, GRID_CARD_PADDING_Y, TILE_PADDING_X, TILE_PADDING_Y};
+use crate::ui::style::{
+    TabularFigures, CARD_BORDER, CARD_DETAIL_HEIGHT, CARD_MARGIN, CARD_NAME_HEIGHT, GRID_CARD_GAP,
+    GRID_CARD_PADDING_X, GRID_CARD_PADDING_Y, TILE_PADDING_X, TILE_PADDING_Y,
+};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
 
 impl FileChooserWindow {
-    fn render_card(&self, position: usize, card_width: f32, theme: OxydeTheme, cx: &mut Context<Self>) -> AnyElement {
-        let Some(file) = self.shown_entry(position) else { return div().into_any_element() };
+    fn render_card(
+        &self,
+        position: usize,
+        card_width: f32,
+        theme: OxydeTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(file) = self.shown_entry(position) else {
+            return div().into_any_element();
+        };
         let path = file.path.clone();
         let is_dir = file.is_dir;
         let is_selected = self.selection.contains(position);
@@ -31,7 +42,13 @@ impl FileChooserWindow {
         let pane = format!("file-chooser-{}", cx.entity().entity_id());
         let card = div().id(("file-chooser-card", position));
         let card = match self.tooltip_owner() {
-            Some(owner) => card.shared_tooltip(owner, super::FILES_REGION, path.clone(), cx, Tooltip::for_item(file.clone(), false, self.media_previews, false)),
+            Some(owner) => card.shared_tooltip(
+                owner,
+                super::FILES_REGION,
+                path.clone(),
+                cx,
+                Tooltip::for_item(file.clone(), false, self.media_previews, false),
+            ),
             None => card,
         };
         let layout = self.card_layout();
@@ -40,12 +57,24 @@ impl FileChooserWindow {
         let card = card
             .relative()
             .w(px(card_width - logical(4.0)))
-            .h(px(layout.row_height() - 2.0 * rem_pixels(CARD_MARGIN).as_f32()))
+            .h(px(
+                layout.row_height() - 2.0 * rem_pixels(CARD_MARGIN).as_f32()
+            ))
             .m(CARD_MARGIN)
             .rounded_md()
             .border(CARD_BORDER)
-            .border_color(if self.rename_refused(&path) { theme.error } else if is_selected { theme.accent } else { theme.border.opacity(0.0) })
-            .bg(if is_selected { theme.selected } else { theme.active_background })
+            .border_color(if self.rename_refused(&path) {
+                theme.error
+            } else if is_selected {
+                theme.accent
+            } else {
+                theme.border.opacity(0.0)
+            })
+            .bg(if is_selected {
+                theme.selected
+            } else {
+                theme.active_background
+            })
             .when(!is_selected, |d| d.hover(|d| d.bg(theme.hover)))
             .on_mouse_down(MouseButton::Left, press);
         let media = div()
@@ -59,18 +88,54 @@ impl FileChooserWindow {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(if self.thumbnails && !is_dir && crate::ui::components::file_list::supports_thumbnail(file) {
-                        crate::ui::components::file_list::render_grid_thumbnail(file, &pane, icon, theme, self.system_icons, spec).into_any_element()
-                    } else {
-                        render_file_icon(path.clone(), icon, spec.icon, &theme, self.system_icons, true)
-                    }),
+                    .child(
+                        if self.thumbnails
+                            && !is_dir
+                            && crate::ui::components::file_list::supports_thumbnail(file)
+                        {
+                            crate::ui::components::file_list::render_grid_thumbnail(
+                                file,
+                                &pane,
+                                icon,
+                                theme,
+                                self.system_icons,
+                                spec,
+                            )
+                            .into_any_element()
+                        } else {
+                            render_file_icon(
+                                path.clone(),
+                                icon,
+                                spec.icon,
+                                &theme,
+                                self.system_icons,
+                                true,
+                            )
+                        },
+                    ),
             );
-        let chevron = || svg().path("icons/chevron-right.svg").size_3().text_color(theme.text).opacity(0.5);
+        let chevron = || {
+            svg()
+                .path("icons/chevron-right.svg")
+                .size_3()
+                .text_color(theme.text)
+                .opacity(0.5)
+        };
         if layout == crate::ui::style::CardLayout::Tiles {
-            return self.render_tile(card, media.size(spec.media), chevron, file, name, kind, has_subdirectories, dimmed, theme, cx);
+            return self.render_tile(
+                card,
+                media.size(spec.media),
+                chevron,
+                file,
+                name,
+                kind,
+                has_subdirectories,
+                dimmed,
+                theme,
+                cx,
+            );
         }
-        card
-            .px(GRID_CARD_PADDING_X)
+        card.px(GRID_CARD_PADDING_X)
             .py(GRID_CARD_PADDING_Y)
             .flex()
             .flex_col()
@@ -81,7 +146,16 @@ impl FileChooserWindow {
                     .w_full()
                     .h(spec.media)
                     .when(has_subdirectories, |row| {
-                        row.child(div().absolute().right_0().top_0().h_full().flex().items_center().child(chevron()))
+                        row.child(
+                            div()
+                                .absolute()
+                                .right_0()
+                                .top_0()
+                                .h_full()
+                                .flex()
+                                .items_center()
+                                .child(chevron()),
+                        )
                     }),
             )
             .child(
@@ -97,7 +171,10 @@ impl FileChooserWindow {
                     .when(dimmed, |d| d.opacity(0.75))
                     .child(match self.render_rename(&path, None, theme, cx) {
                         Some(field) => field,
-                        None => div().font_weight(FontWeight::MEDIUM).child(name).into_any_element(),
+                        None => div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(name)
+                            .into_any_element(),
                     }),
             )
             .child(
@@ -138,9 +215,15 @@ impl FileChooserWindow {
         } else if file.is_dir && file.size == 0 {
             Some(cx.i18n().text(Message::FolderSizeEmpty).to_string())
         } else {
-            Some(crate::ui::format::format_size(file.size, file.is_dir, file.is_calculated, language))
+            Some(crate::ui::format::format_size(
+                file.size,
+                file.is_dir,
+                file.is_calculated,
+                language,
+            ))
         };
-        let date = crate::ui::format::format_date(file.modified, crate::ui::format::date_format(cx));
+        let date =
+            crate::ui::format::format_date(file.modified, crate::ui::format::date_format(cx));
         let details = div()
             .w_full()
             .h(CARD_DETAIL_HEIGHT)
@@ -153,7 +236,10 @@ impl FileChooserWindow {
             .text_color(theme.text_muted)
             .tabular_figures()
             .when(dimmed, |d| d.opacity(0.75))
-            .when_some(size, |line, size| line.child(div().flex_none().child(size)).child(div().flex_none().child("•")))
+            .when_some(size, |line, size| {
+                line.child(div().flex_none().child(size))
+                    .child(div().flex_none().child("•"))
+            })
             .child(div().min_w_0().truncate().child(date));
         card.px(TILE_PADDING_X)
             .py(TILE_PADDING_Y)
@@ -181,7 +267,10 @@ impl FileChooserWindow {
                             .when(dimmed, |d| d.opacity(0.75))
                             .child(match self.render_rename(&file.path, None, theme, cx) {
                                 Some(field) => field,
-                                None => div().font_weight(FontWeight::MEDIUM).child(name).into_any_element(),
+                                None => div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(name)
+                                    .into_any_element(),
                             }),
                     )
                     .child(details)
@@ -198,7 +287,9 @@ impl FileChooserWindow {
                             .child(kind),
                     ),
             )
-            .when(has_subdirectories, |card| card.child(div().flex_none().child(chevron())))
+            .when(has_subdirectories, |card| {
+                card.child(div().flex_none().child(chevron()))
+            })
             .into_any_element()
     }
 
@@ -213,12 +304,22 @@ impl FileChooserWindow {
                 .flex_1()
                 .flex()
                 .justify_center()
-                .when(!protected, |empty| empty.pt(px(crate::ui::style::column_header_height() + logical(18.0))))
+                .when(!protected, |empty| {
+                    empty.pt(px(crate::ui::style::column_header_height() + logical(18.0)))
+                })
                 .when(protected, |empty| empty.items_center())
                 .text_color(theme.text_muted)
                 .text_size(rems(0.8125))
-                .child(if protected { crate::ui::components::file_list::protected_folder_message(message, &theme).into_any_element() } else { div().child(message).into_any_element() })
-                .on_mouse_down(MouseButton::Left, cx.listener(|this, event, window, cx| this.press_background(event, window, cx)))
+                .child(if protected {
+                    crate::ui::components::file_list::protected_folder_message(message, &theme)
+                        .into_any_element()
+                } else {
+                    div().child(message).into_any_element()
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event, window, cx| this.press_background(event, window, cx)),
+                )
                 .into_any_element()
         } else {
             let row_height = self.card_layout().row_height();
@@ -227,7 +328,11 @@ impl FileChooserWindow {
             let scroll = self.grid_scroll.clone();
             let actual_viewport = scroll.bounds().size.height.as_f32();
             // Before the first layout, as the main grid assumes.
-            let viewport = if actual_viewport > 0.0 { actual_viewport } else { logical(200.0) };
+            let viewport = if actual_viewport > 0.0 {
+                actual_viewport
+            } else {
+                logical(200.0)
+            };
             let max_scroll = (rows_height + crate::ui::style::row_height() - viewport).max(0.0);
             let offset = (-scroll.offset().y.as_f32()).clamp(0.0, max_scroll);
             if scroll.offset().y.as_f32() != -offset {
@@ -235,22 +340,49 @@ impl FileChooserWindow {
             }
             // Uniform rows: the visible range follows from the offset alone.
             let start = ((offset.max(0.0) / row_height).floor() as usize).min(rows);
-            let end = (((offset + viewport + row_height) / row_height).ceil() as usize).min(rows).max(start);
-            let lines: Vec<AnyElement> = (start..end).map(|row| {
-                let cells: Vec<AnyElement> = (row * columns..((row + 1) * columns).min(self.shown.len()))
-                    .map(|position| self.render_card(position, card_width, theme, cx))
-                    .collect();
-                div().w_full().flex_none().h(px(row_height)).flex().items_start().children(cells).into_any_element()
-            }).collect();
+            let end = (((offset + viewport + row_height) / row_height).ceil() as usize)
+                .min(rows)
+                .max(start);
+            let lines: Vec<AnyElement> = (start..end)
+                .map(|row| {
+                    let cells: Vec<AnyElement> = (row * columns
+                        ..((row + 1) * columns).min(self.shown.len()))
+                        .map(|position| self.render_card(position, card_width, theme, cx))
+                        .collect();
+                    div()
+                        .w_full()
+                        .flex_none()
+                        .h(px(row_height))
+                        .flex()
+                        .items_start()
+                        .children(cells)
+                        .into_any_element()
+                })
+                .collect();
             let entity_id = cx.entity().entity_id();
             let list = div()
                 .id("file-chooser-grid")
-                .flex_1().min_h_0().flex().flex_col().pt_1().overflow_y_scroll().track_scroll(&scroll)
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .pt_1()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
                 .on_scroll_wheel(move |_, _, cx| cx.notify(entity_id))
                 .child(div().h(px(start as f32 * row_height)).flex_none())
                 .children(lines)
-                .child(div().h(px((rows_height - end as f32 * row_height).max(0.0))).flex_none())
-                .child(div().w_full().flex_none().h(px(crate::ui::style::row_height())));
+                .child(
+                    div()
+                        .h(px((rows_height - end as f32 * row_height).max(0.0)))
+                        .flex_none(),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .flex_none()
+                        .h(px(crate::ui::style::row_height())),
+                );
             // Derive the content from GPUI's measured scroll range when available, so the
             // thumb reaches the rail end exactly when the list cannot scroll further.
             let measured_max = scroll.max_offset().y.as_f32();
@@ -275,11 +407,27 @@ impl FileChooserWindow {
                 .child({
                     // The rail and the button back to the start, as the main grid's scroll zone.
                     let zone = div().absolute().top_0().bottom_0().right_0().w(rems(3.625));
-                    let rail = self.render_vertical_scrollbar(theme, super::scroll::GRID, scroll.clone(), actual_viewport.max(1.0), content_height, cx);
-                    let top = self.scroll_top_button(theme, scroll.clone(), actual_viewport.max(1.0), content_height, cx);
+                    let rail = self.render_vertical_scrollbar(
+                        theme,
+                        super::scroll::GRID,
+                        scroll.clone(),
+                        actual_viewport.max(1.0),
+                        content_height,
+                        cx,
+                    );
+                    let top = self.scroll_top_button(
+                        theme,
+                        scroll.clone(),
+                        actual_viewport.max(1.0),
+                        content_height,
+                        cx,
+                    );
                     self.scroll_zone(zone, cx).child(rail).child(top)
                 })
-                .on_mouse_down(MouseButton::Left, cx.listener(|this, event, window, cx| this.press_background(event, window, cx)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event, window, cx| this.press_background(event, window, cx)),
+                )
                 .into_any_element()
         };
         div()
@@ -290,9 +438,18 @@ impl FileChooserWindow {
             .flex_col()
             .relative()
             .pb(px(status_bar_height))
-            .on_scroll_wheel(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
-            .when_some(self.tooltip_owner(), |grid, owner| grid.child(crate::ui::components::tooltip::hover::region_container(
-                owner, super::FILES_REGION, px(0.0), px(status_bar_height), cx)))
+            .on_scroll_wheel(|_, window, cx| {
+                crate::ui::components::tooltip::hover::dismiss(window, cx)
+            })
+            .when_some(self.tooltip_owner(), |grid, owner| {
+                grid.child(crate::ui::components::tooltip::hover::region_container(
+                    owner,
+                    super::FILES_REGION,
+                    px(0.0),
+                    px(status_bar_height),
+                    cx,
+                ))
+            })
             .overflow_hidden()
             .bg(theme.active_background)
             .child(contents)

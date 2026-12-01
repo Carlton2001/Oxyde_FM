@@ -19,7 +19,12 @@ impl OpenManyConfirmation {
 }
 
 impl OxydeApp {
-    pub(super) fn ask_open_many(&mut self, pane_id: String, paths: Vec<(String, bool)>, cx: &mut Context<Self>) {
+    pub(super) fn ask_open_many(
+        &mut self,
+        pane_id: String,
+        paths: Vec<(String, bool)>,
+        cx: &mut Context<Self>,
+    ) {
         if self.open_many.is_some() {
             return;
         }
@@ -33,8 +38,15 @@ impl OxydeApp {
     }
 
     /// Opens the items, or leaves them as they are.
-    pub(crate) fn resolve_open_many(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(confirmation) = self.open_many.take() else { return };
+    pub(crate) fn resolve_open_many(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(confirmation) = self.open_many.take() else {
+            return;
+        };
         window.focus(&self.focus_handle, cx);
         if open {
             for (path, is_dir) in confirmation.paths {

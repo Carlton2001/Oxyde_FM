@@ -93,7 +93,9 @@ pub fn redo_failure(error: &CommandError) -> (Message, String) {
 }
 
 pub fn path_load_status(error: &CommandError) -> crate::ui::workspace::TabLoadStatus {
-    if let Some(failure) = oxyde_lib::models::error::ArchiveListingFailure::from_message(&error.to_string()) {
+    if let Some(failure) =
+        oxyde_lib::models::error::ArchiveListingFailure::from_message(&error.to_string())
+    {
         return crate::ui::workspace::TabLoadStatus::ArchiveListing(failure);
     }
     if let Some(failure) =
@@ -109,8 +111,12 @@ pub fn path_load_status(error: &CommandError) -> crate::ui::workspace::TabLoadSt
 /// Technical details remain available in logs instead of leaking OS error strings to users.
 pub fn path_load_message(error: &CommandError) -> Message {
     match oxyde_lib::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Required) => return Message::ArchivePasswordRequired,
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Wrong) => return Message::ArchivePasswordRejected,
+        Some(oxyde_lib::models::error::ArchivePasswordFailure::Required) => {
+            return Message::ArchivePasswordRequired
+        }
+        Some(oxyde_lib::models::error::ArchivePasswordFailure::Wrong) => {
+            return Message::ArchivePasswordRejected
+        }
         None => {}
     }
     if oxyde_lib::models::error::ServerNoAnswer::from_message(&error.to_string()) {
@@ -129,8 +135,12 @@ pub fn rename_message(error: &CommandError) -> Message {
         return Message::ArchiveSourceChanged;
     }
     match oxyde_lib::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Required) => return Message::ArchivePasswordRequired,
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Wrong) => return Message::ArchivePasswordRejected,
+        Some(oxyde_lib::models::error::ArchivePasswordFailure::Required) => {
+            return Message::ArchivePasswordRequired
+        }
+        Some(oxyde_lib::models::error::ArchivePasswordFailure::Wrong) => {
+            return Message::ArchivePasswordRejected
+        }
         None => {}
     }
     match error {
@@ -145,8 +155,13 @@ pub fn rename_message(error: &CommandError) -> Message {
 /// The system's text is in its language; its code is not. Oxyde's own errors say it in English.
 fn already_exists(message: &str) -> bool {
     // ERROR_FILE_EXISTS and ERROR_ALREADY_EXISTS on Windows, EEXIST elsewhere.
-    let codes: &[&str] = if cfg!(windows) { &["(os error 80)", "(os error 183)"] } else { &["(os error 17)"] };
-    codes.iter().any(|code| message.contains(code)) || message.to_ascii_lowercase().contains("already exists")
+    let codes: &[&str] = if cfg!(windows) {
+        &["(os error 80)", "(os error 183)"]
+    } else {
+        &["(os error 17)"]
+    };
+    codes.iter().any(|code| message.contains(code))
+        || message.to_ascii_lowercase().contains("already exists")
 }
 
 #[cfg(test)]
@@ -155,10 +170,17 @@ mod tests {
     #[test]
     fn a_listing_given_up_on_its_server_says_so_in_every_language() {
         use crate::ui::i18n::{I18n, Language};
-        let error = CommandError::IoError(oxyde_lib::models::error::ServerNoAnswer { path: "/run/user/1000/gvfs/x".into() }.to_string());
+        let error = CommandError::IoError(
+            oxyde_lib::models::error::ServerNoAnswer {
+                path: "/run/user/1000/gvfs/x".into(),
+            }
+            .to_string(),
+        );
         assert_eq!(path_load_message(&error), Message::PathServerNoAnswer);
         for language in Language::ALL {
-            assert!(!I18n::for_language(language).text(Message::PathServerNoAnswer).contains("path-error"));
+            assert!(!I18n::for_language(language)
+                .text(Message::PathServerNoAnswer)
+                .contains("path-error"));
         }
     }
     #[test]
@@ -457,7 +479,9 @@ mod tests {
         // A localized system text still carries its code.
         let code = if cfg!(windows) { 183 } else { 17 };
         assert_eq!(
-            rename_message(&CommandError::IoError(format!("Impossible de créer un fichier déjà existant. (os error {code})"))),
+            rename_message(&CommandError::IoError(format!(
+                "Impossible de créer un fichier déjà existant. (os error {code})"
+            ))),
             Message::RenameAlreadyExists
         );
     }

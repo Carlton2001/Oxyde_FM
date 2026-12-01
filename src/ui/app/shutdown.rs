@@ -1,5 +1,8 @@
 //! Retain physical cleanup beyond GPUI's short quit-hook grace period.
-use futures::{future::{BoxFuture, Shared}, FutureExt};
+use futures::{
+    future::{BoxFuture, Shared},
+    FutureExt,
+};
 use oxyde_lib::models::HistoryManager;
 use std::sync::{Arc, Mutex};
 
@@ -18,13 +21,19 @@ impl PendingCleanup {
             if let Err(error) = worker.await {
                 log::error!("Shutdown cleanup failed: {error}");
             }
-        }.boxed().shared();
+        }
+        .boxed()
+        .shared();
         *self.0.lock().unwrap_or_else(|error| error.into_inner()) = Some(cleanup.clone());
         cleanup
     }
 
     fn finish(&self) {
-        let cleanup = self.0.lock().unwrap_or_else(|error| error.into_inner()).take();
+        let cleanup = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         if let Some(cleanup) = cleanup {
             futures::executor::block_on(cleanup);
         }
@@ -59,7 +68,10 @@ impl super::OxydeApp {
     /// folders (`staging_journal`), then says where.
     pub(crate) fn recover_interrupted_operations(&mut self, cx: &mut gpui::Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let recovered = cx.background_executor().spawn(async { oxyde_lib::systems::staging_journal::recover() }).await;
+            let recovered = cx
+                .background_executor()
+                .spawn(async { oxyde_lib::systems::staging_journal::recover() })
+                .await;
             if recovered.removed.is_empty() {
                 return;
             }

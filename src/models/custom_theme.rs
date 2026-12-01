@@ -27,8 +27,19 @@ pub struct CustomTheme {
 
 impl CustomTheme {
     pub fn new(id: String, name: String, base: ThemeId, colors: [u32; 6]) -> Self {
-        let [background, active_background, sidebar, surface, text, accent] = colors.map(format_hex_color);
-        Self { id, name, base: base.as_str().into(), background, active_background, sidebar, surface, text, accent }
+        let [background, active_background, sidebar, surface, text, accent] =
+            colors.map(format_hex_color);
+        Self {
+            id,
+            name,
+            base: base.as_str().into(),
+            background,
+            active_background,
+            sidebar,
+            surface,
+            text,
+            accent,
+        }
     }
 
     pub fn base(&self) -> ThemeId {
@@ -38,13 +49,21 @@ impl CustomTheme {
     /// Seeds in the order background, active background, sidebar, surface, text, accent.
     /// A field edited by hand into an invalid value keeps the base theme's color.
     pub fn colors(&self, fallback: [u32; 6]) -> [u32; 6] {
-        let fields = [&self.background, &self.active_background, &self.sidebar, &self.surface, &self.text, &self.accent];
+        let fields = [
+            &self.background,
+            &self.active_background,
+            &self.sidebar,
+            &self.surface,
+            &self.text,
+            &self.accent,
+        ];
         std::array::from_fn(|index| parse_hex_color(fields[index]).unwrap_or(fallback[index]))
     }
 
     /// Next free identifier, stable across renames.
     pub fn next_id(existing: &[CustomTheme]) -> String {
-        let next = existing.iter()
+        let next = existing
+            .iter()
             .filter_map(|theme| theme.id.strip_prefix("theme-")?.parse::<u64>().ok())
             .max()
             .map_or(1, |last| last.saturating_add(1));

@@ -67,7 +67,10 @@ fn links_conflict_as_single_items_including_broken_targets() {
         target.to_string_lossy().into_owned(),
     )
     .unwrap();
-    let names: Vec<_> = conflicts.iter().map(|conflict| conflict.name.as_str()).collect();
+    let names: Vec<_> = conflicts
+        .iter()
+        .map(|conflict| conflict.name.as_str())
+        .collect();
     assert_eq!(names, ["folder", "broken"]);
 }
 
@@ -79,7 +82,9 @@ fn a_broken_link_at_the_destination_is_a_conflict_on_windows_too() {
     std::fs::create_dir_all(&source).unwrap();
     std::fs::create_dir_all(&target).unwrap();
     std::fs::write(source.join("report.pdf"), b"source").unwrap();
-    if let Err(error) = std::os::windows::fs::symlink_file(root.path().join("missing"), target.join("report.pdf")) {
+    if let Err(error) =
+        std::os::windows::fs::symlink_file(root.path().join("missing"), target.join("report.pdf"))
+    {
         eprintln!("symbolic links unavailable: {error}");
         return;
     }

@@ -3,7 +3,9 @@
 //! favorite found missing is unavailable: dimmed, its tooltip says why and it opens
 //! nothing, while its menu still removes it and it still reorders.
 use super::menus::favorite_context_menu;
-use crate::ui::app::{ContextMenuContent, ContextMenuInstance, FileDragData, FileDropTargetExt, OxydeApp, PlaceList};
+use crate::ui::app::{
+    ContextMenuContent, ContextMenuInstance, FileDragData, FileDropTargetExt, OxydeApp, PlaceList,
+};
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
@@ -35,23 +37,54 @@ pub(super) fn render_header(
         .flex()
         .items_center()
         .hover(move |s| s.bg(theme.hover))
-        .when(show_tooltips, |d| d.shared_tooltip(h.clone(), HoverRegion::DirectoryTree, "favorites".to_string(), cx, Tooltip::text(name.clone())))
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| h.update(cx, |this, cx| this.toggle_favorites_expanded(cx)))
+        .when(show_tooltips, |d| {
+            d.shared_tooltip(
+                h.clone(),
+                HoverRegion::DirectoryTree,
+                "favorites".to_string(),
+                cx,
+                Tooltip::text(name.clone()),
+            )
+        })
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            h.update(cx, |this, cx| this.toggle_favorites_expanded(cx))
+        })
         .child(
             div()
-                .w_4().h_4().mr_1()
-                .flex().items_center().justify_center().flex_shrink_0()
-                .child(svg()
-                    .path(if is_expanded { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" })
-                    .size_full()
-                    .text_color(theme.text)),
+                .w_4()
+                .h_4()
+                .mr_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .child(
+                    svg()
+                        .path(if is_expanded {
+                            "icons/chevron-down.svg"
+                        } else {
+                            "icons/chevron-right.svg"
+                        })
+                        .size_full()
+                        .text_color(theme.text),
+                ),
         )
         .child(
-            div().w_4().h_4().mr_2().flex().items_center().justify_center().flex_shrink_0()
+            div()
+                .w_4()
+                .h_4()
+                .mr_2()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
                 .child(svg().path("icons/star.svg").size_4().text_color(theme.text)),
         )
         .child(
-            div().flex_1().min_w_0().truncate()
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
                 .text_color(theme.text)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(name),
@@ -75,13 +108,37 @@ pub(super) struct FavoriteRow<'a> {
 }
 
 impl FavoriteRow<'_> {
-    pub(super) fn render(self, h: &Entity<OxydeApp>, theme: OxydeTheme, cx: &mut App) -> AnyElement {
-        let FavoriteRow { item, missing, index, row_w, show_tooltips, selected, moving, shift } = self;
+    pub(super) fn render(
+        self,
+        h: &Entity<OxydeApp>,
+        theme: OxydeTheme,
+        cx: &mut App,
+    ) -> AnyElement {
+        let FavoriteRow {
+            item,
+            missing,
+            index,
+            row_w,
+            show_tooltips,
+            selected,
+            moving,
+            shift,
+        } = self;
         let path = item.path.clone();
         let name = item.name.clone();
-        let hov_bg = if selected { theme.selection_hover } else { theme.hover };
+        let hov_bg = if selected {
+            theme.selection_hover
+        } else {
+            theme.hover
+        };
         let tooltip = if missing {
-            Tooltip::with_meta(name.clone(), format!("{path}\n{}", cx.i18n().text(Message::SidebarFavoriteMissing)))
+            Tooltip::with_meta(
+                name.clone(),
+                format!(
+                    "{path}\n{}",
+                    cx.i18n().text(Message::SidebarFavoriteMissing)
+                ),
+            )
         } else {
             Tooltip::with_meta(name.clone(), path.clone())
         };
@@ -96,13 +153,32 @@ impl FavoriteRow<'_> {
             .when(name.starts_with('.') && !missing, |d| d.opacity(0.75))
             .when(missing, |d| d.opacity(UNAVAILABLE_OPACITY))
             .relative()
-            .when(selected, |d| d.bg(theme.selected).child(div().absolute().left_0().top_0().bottom_0().w(rems(0.1875)).bg(theme.accent)))
+            .when(selected, |d| {
+                d.bg(theme.selected).child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(rems(0.1875))
+                        .bg(theme.accent),
+                )
+            })
             .when(moving, |d| d.opacity(0.0))
             .hover(move |s| s.bg(hov_bg))
-            .when(show_tooltips, |d| d.shared_tooltip(h.clone(), HoverRegion::DirectoryTree, format!("favorite:{path}"), cx, tooltip))
+            .when(show_tooltips, |d| {
+                d.shared_tooltip(
+                    h.clone(),
+                    HoverRegion::DirectoryTree,
+                    format!("favorite:{path}"),
+                    cx,
+                    tooltip,
+                )
+            })
             // A press opens the folder and may start a reorder; a missing one only reorders.
             .on_mouse_down(MouseButton::Left, {
-                let h = h.clone(); let p = path.clone();
+                let h = h.clone();
+                let p = path.clone();
                 move |event: &MouseDownEvent, _, cx| {
                     let pointer = event.position;
                     h.update(cx, |this, cx| {
@@ -115,17 +191,21 @@ impl FavoriteRow<'_> {
                     });
                 }
             })
-            .when(!missing, |d| d.on_mouse_down(MouseButton::Middle, {
-                let h = h.clone(); let p = path.clone();
-                move |_, _, cx| {
-                    h.update(cx, |this, cx| {
-                        let id = this.state.active_pane_id.clone();
-                        this.add_tab(&id, p.clone(), false, cx);
-                    });
-                }
-            }))
+            .when(!missing, |d| {
+                d.on_mouse_down(MouseButton::Middle, {
+                    let h = h.clone();
+                    let p = path.clone();
+                    move |_, _, cx| {
+                        h.update(cx, |this, cx| {
+                            let id = this.state.active_pane_id.clone();
+                            this.add_tab(&id, p.clone(), false, cx);
+                        });
+                    }
+                })
+            })
             .on_mouse_down(MouseButton::Right, {
-                let h = h.clone(); let p = path.clone();
+                let h = h.clone();
+                let p = path.clone();
                 move |event, _, cx| {
                     let items = favorite_context_menu(cx.i18n(), h.clone(), p.clone(), missing);
                     h.update(cx, |this, cx| {
@@ -146,35 +226,66 @@ impl FavoriteRow<'_> {
                 }
             })
             .child(
-                div().w_4().h_4().mr_2().flex().items_center().justify_center().flex_shrink_0()
-                    .child(svg().path("icons/star.svg").size_4().text_color(theme.accent)),
+                div()
+                    .w_4()
+                    .h_4()
+                    .mr_2()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_shrink_0()
+                    .child(
+                        svg()
+                            .path("icons/star.svg")
+                            .size_4()
+                            .text_color(theme.accent),
+                    ),
             )
-            .child(div().flex_1().min_w_0().truncate().text_color(theme.text).child(name));
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme.text)
+                    .child(name),
+            );
         // Files dropped on a favorite go into it, as on a pinned folder.
-        let row = if missing { row } else {
+        let row = if missing {
+            row
+        } else {
             row.external_file_drop(h.clone(), path.clone())
                 .drag_over::<FileDragData>({
-                    let h = h.clone(); let target = path.clone();
+                    let h = h.clone();
+                    let target = path.clone();
                     move |style, data, _, cx| {
-                        if h.update(cx, |this, cx| this.note_drag_target(&data.paths, &target, cx)) {
+                        if h.update(cx, |this, cx| {
+                            this.note_drag_target(&data.paths, &target, cx)
+                        }) {
                             return style;
                         }
                         style.bg(theme.drag_hover)
                     }
                 })
                 .on_drop({
-                    let h = h.clone(); let target = path.clone();
+                    let h = h.clone();
+                    let target = path.clone();
                     move |data: &FileDragData, _, cx| {
                         let paths = data.paths.clone();
-                        h.update(cx, |this, cx| this.execute_file_drop(paths.to_vec(), target.clone(), cx));
+                        h.update(cx, |this, cx| {
+                            this.execute_file_drop(paths.to_vec(), target.clone(), cx)
+                        });
                     }
                 })
         };
         // Keyed by position too, as the pinned rows: a row at a new place starts settled.
-        div().relative().child(row).with_spring(
-            SharedString::from(format!("sb-fav-shift-{path}-{index}")),
-            crate::ui::elements::motion::glide(shift),
-            |row, y| row.top(px(y)),
-        ).into_any_element()
+        div()
+            .relative()
+            .child(row)
+            .with_spring(
+                SharedString::from(format!("sb-fav-shift-{path}-{index}")),
+                crate::ui::elements::motion::glide(shift),
+                |row, y| row.top(px(y)),
+            )
+            .into_any_element()
     }
 }

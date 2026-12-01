@@ -25,15 +25,21 @@ pub(crate) fn from_zip<R: Read>(file: &zip::read::ZipFile<'_, R>) -> Option<Time
                 nanos: (ticks % 10_000_000) as u32 * 100,
             })
         }
-        zip::ExtraField::ExtendedTimestamp(extended) => extended
-            .mod_time()
-            .map(|seconds| Timestamp { seconds: i64::from(seconds), nanos: 0 }),
+        zip::ExtraField::ExtendedTimestamp(extended) => {
+            extended.mod_time().map(|seconds| Timestamp {
+                seconds: i64::from(seconds),
+                nanos: 0,
+            })
+        }
         _ => None,
     });
     utc.or_else(|| {
         let naive = chrono::NaiveDateTime::try_from(file.last_modified()?).ok()?;
         let time = Local.from_local_datetime(&naive).earliest()?;
-        Some(Timestamp { seconds: time.timestamp(), nanos: 0 })
+        Some(Timestamp {
+            seconds: time.timestamp(),
+            nanos: 0,
+        })
     })
 }
 

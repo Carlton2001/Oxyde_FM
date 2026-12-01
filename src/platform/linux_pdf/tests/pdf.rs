@@ -2,15 +2,24 @@ use super::*;
 
 /// Red pages of `(width, height, rotation)` in points.
 pub(super) fn write_pdf(path: &Path, pages: &[(u32, u32, u32)]) {
-    let kids: Vec<String> = (0..pages.len()).map(|index| format!("{} 0 R", 3 + index * 2)).collect();
+    let kids: Vec<String> = (0..pages.len())
+        .map(|index| format!("{} 0 R", 3 + index * 2))
+        .collect();
     let mut objects = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-        format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), pages.len()),
+        format!(
+            "<< /Type /Pages /Kids [{}] /Count {} >>",
+            kids.join(" "),
+            pages.len()
+        ),
     ];
     for (index, (width, height, rotation)) in pages.iter().enumerate() {
         let content = format!("1 0 0 rg 0 0 {width} {height} re f\n");
         objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotation} /Resources << >> /Contents {} 0 R >>", 4 + index * 2));
-        objects.push(format!("<< /Length {} >>\nstream\n{content}endstream", content.len()));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{content}endstream",
+            content.len()
+        ));
     }
     let mut pdf = b"%PDF-1.4\n".to_vec();
     let mut offsets = Vec::new();
@@ -19,11 +28,19 @@ pub(super) fn write_pdf(path: &Path, pages: &[(u32, u32, u32)]) {
         pdf.extend_from_slice(format!("{} 0 obj\n{object}\nendobj\n", index + 1).as_bytes());
     }
     let xref = pdf.len();
-    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    pdf.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
     for offset in offsets {
         pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
     }
-    pdf.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes());
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
     std::fs::write(path, pdf).unwrap();
 }
 
@@ -67,7 +84,9 @@ fn preview_modes_render_the_first_page_at_their_side() {
     let path = directory.path().join("modes.pdf");
     write_pdf(&path, &[(200, 100, 0), (50, 50, 0)]);
     for (mode, size) in [("pdf", (1024, 512)), ("pdf-grid", (128, 64))] {
-        let Reply::Images { frames, .. } = decode(mode, &path) else { panic!("{mode} gave no image") };
+        let Reply::Images { frames, .. } = decode(mode, &path) else {
+            panic!("{mode} gave no image")
+        };
         assert_eq!(frames[0].buffer().dimensions(), size);
     }
     assert!(matches!(decode("image", &path), Reply::Error { .. }));

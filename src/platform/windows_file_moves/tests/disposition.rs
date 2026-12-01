@@ -21,7 +21,11 @@ fn a_child_held_by_another_process_leaves_its_parent_removable() {
     std::fs::create_dir(&folder).unwrap();
     let child = folder.join("held.txt");
     std::fs::write(&child, b"x").unwrap();
-    let holder = OpenOptions::new().read(true).share_mode(7).open(&child).unwrap();
+    let holder = OpenOptions::new()
+        .read(true)
+        .share_mode(7)
+        .open(&child)
+        .unwrap();
     remove(&open_for_delete(&child)).unwrap();
     remove(&open_for_delete(&folder)).unwrap();
     drop(holder);

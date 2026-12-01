@@ -86,7 +86,10 @@ fn same_link(link: &crate::models::transaction::HistoryLink, current: &fs::File)
     match platform().source_link_target(current, &metadata) {
         Some(Ok(target)) if target == link.target && identity.matches(current)? => Ok(()),
         Some(Err(error)) => Err(error),
-        _ => Err(super::history_move::move_identity_failure(&link.source, true)),
+        _ => Err(super::history_move::move_identity_failure(
+            &link.source,
+            true,
+        )),
     }
 }
 fn move_journal_link(
@@ -231,7 +234,8 @@ impl Journal {
                     (to, result)
                 }
                 Effect::MovedLink(link) => {
-                    let result = move_journal_link(&mut self.directories, &link, &link.path, &link.source);
+                    let result =
+                        move_journal_link(&mut self.directories, &link, &link.path, &link.source);
                     (link.path, result)
                 }
                 Effect::Removed {
@@ -282,13 +286,15 @@ pub(crate) fn redo(details: &TransactionDetails) -> Result<(), CommandError> {
     super::history_renamed_dirs::apply(details, true)
         .and_then(|renamed| redo_with(details, &mut Native).map_err(|error| renamed.revert(error)))
         .map_err(|error| match CommandError::from(error) {
-            CommandError::HistoryIdentity(failure) => CommandError::HistoryMove(HistoryMoveFailure {
-                issue: match failure.issue {
-                    crate::models::error::HistoryIdentityIssue::Changed => Issue::Changed,
-                    crate::models::error::HistoryIdentityIssue::Unverified => Issue::Unverified,
-                },
-                detail: failure.path,
-            }),
+            CommandError::HistoryIdentity(failure) => {
+                CommandError::HistoryMove(HistoryMoveFailure {
+                    issue: match failure.issue {
+                        crate::models::error::HistoryIdentityIssue::Changed => Issue::Changed,
+                        crate::models::error::HistoryIdentityIssue::Unverified => Issue::Unverified,
+                    },
+                    detail: failure.path,
+                })
+            }
             other => other,
         })
 }
@@ -332,7 +338,12 @@ fn redo_with(details: &TransactionDetails, checkpoint: &mut impl Checkpoint) -> 
         .map(PathBuf::from)
         .collect();
     // By depth, then by path, so that every duplicate sits next to its twin for dedup.
-    created.sort_by(|left, right| left.components().count().cmp(&right.components().count()).then_with(|| left.cmp(right)));
+    created.sort_by(|left, right| {
+        left.components()
+            .count()
+            .cmp(&right.components().count())
+            .then_with(|| left.cmp(right))
+    });
     created.dedup();
     let mut removed: Vec<_> = moved_dirs
         .iter()
@@ -370,7 +381,11 @@ fn redo_with(details: &TransactionDetails, checkpoint: &mut impl Checkpoint) -> 
     let mut paths = created.clone();
     for link in &links {
         for path in [&link.source, &link.path] {
-            paths.push(path.parent().ok_or_else(|| io::Error::other("Move Redo path has no parent"))?.to_path_buf());
+            paths.push(
+                path.parent()
+                    .ok_or_else(|| io::Error::other("Move Redo path has no parent"))?
+                    .to_path_buf(),
+            );
         }
     }
     for (source, destination) in moved.iter().chain(moved_dirs) {
@@ -439,7 +454,10 @@ fn redo_with(details: &TransactionDetails, checkpoint: &mut impl Checkpoint) -> 
         }
         for link in &links {
             let parents = journal.directories.file_parents(&link.source)?;
-            same_link(link, &platform().track_source_item(parents.directory(), &link.source)?)?;
+            same_link(
+                link,
+                &platform().track_source_item(parents.directory(), &link.source)?,
+            )?;
             if fs::symlink_metadata(&link.path).is_ok() {
                 return Err(failure(Issue::Conflict, link.path.to_string_lossy()));
             }

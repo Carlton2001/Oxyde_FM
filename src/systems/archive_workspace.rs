@@ -3,12 +3,12 @@
 #[path = "archive_workspace/native_commit.rs"]
 mod native_commit;
 #[cfg(test)]
-use crate::commands::archive::{
-    extract_iso_file_for_open, extract_seven_file_for_open,
-    extract_tar_file_for_open, extract_zip_file_for_open,
-};
-#[cfg(test)]
 use crate::commands::archive::extract_open_archive_with_budget;
+#[cfg(test)]
+use crate::commands::archive::{
+    extract_iso_file_for_open, extract_seven_file_for_open, extract_tar_file_for_open,
+    extract_zip_file_for_open,
+};
 use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
 use crate::utils::archive::{resolve_virtual_path, ArchiveFormat};
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
@@ -17,15 +17,25 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
 
 type MutationMutex = Arc<Mutex<()>>;
-pub(crate) fn commit_group(workspaces: &ArchiveWorkspaces, archives: &[PathBuf], op: &Arc<Mutex<FileOperation>>, retained: &HashMap<PathBuf, std::fs::File>) -> Result<(), String> {
+pub(crate) fn commit_group(
+    workspaces: &ArchiveWorkspaces,
+    archives: &[PathBuf],
+    op: &Arc<Mutex<FileOperation>>,
+    retained: &HashMap<PathBuf, std::fs::File>,
+) -> Result<(), String> {
     #[cfg(all(target_os = "windows", not(test)))]
     {
-        let mut prepared = archives.iter().map(|archive| workspaces.0[archive].prepare_native(op, retained)).collect::<Result<Vec<_>, _>>()?;
+        let mut prepared = archives
+            .iter()
+            .map(|archive| workspaces.0[archive].prepare_native(op, retained))
+            .collect::<Result<Vec<_>, _>>()?;
         native_commit::publish_all(&mut prepared, op)
     }
     #[cfg(any(not(target_os = "windows"), test))]
     {
-        for archive in archives { workspaces.0[archive].commit_with_retained(op, retained)?; }
+        for archive in archives {
+            workspaces.0[archive].commit_with_retained(op, retained)?;
+        }
         Ok(())
     }
 }
@@ -38,8 +48,15 @@ struct WorkspaceDirectory {
 }
 #[cfg(all(target_os = "windows", not(test)))]
 impl WorkspaceDirectory {
-    fn new(owner: super::archive_owned_tree::OwnedTree) -> Self { Self { path: owner.path().into(), owner: Arc::new(Mutex::new(owner)) } }
-    fn path(&self) -> &Path { &self.path }
+    fn new(owner: super::archive_owned_tree::OwnedTree) -> Self {
+        Self {
+            path: owner.path().into(),
+            owner: Arc::new(Mutex::new(owner)),
+        }
+    }
+    fn path(&self) -> &Path {
+        &self.path
+    }
 }
 static MUTATION_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -136,13 +153,26 @@ impl ArchiveWorkspace {
     ) -> Result<Self, String> {
         Self::open_controlled(archive, checkpoint, limits, None)
     }
-    fn open_controlled(archive: PathBuf, checkpoint: &dyn Fn() -> std::io::Result<()>, limits: ArchiveLimits, op: Option<&Arc<Mutex<FileOperation>>>) -> Result<Self, String> {
+    fn open_controlled(
+        archive: PathBuf,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+        limits: ArchiveLimits,
+        op: Option<&Arc<Mutex<FileOperation>>>,
+    ) -> Result<Self, String> {
         #[cfg(not(test))]
-        let _io_cancellation = super::archive_io::watch_io(op, limits.max_duration).map_err(|error| error.to_string())?;
+        let _io_cancellation = super::archive_io::watch_io(op, limits.max_duration)
+            .map_err(|error| error.to_string())?;
         #[cfg(any(not(target_os = "windows"), test))]
-        let directory = tempfile::tempdir_in(crate::app_paths::temporary_dir().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let directory =
+            tempfile::tempdir_in(crate::app_paths::temporary_dir().map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
         #[cfg(all(target_os = "windows", not(test)))]
-        let directory = WorkspaceDirectory::new(super::archive_owned_tree::OwnedTree::temporary(&crate::app_paths::temporary_dir().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?);
+        let directory = WorkspaceDirectory::new(
+            super::archive_owned_tree::OwnedTree::temporary(
+                &crate::app_paths::temporary_dir().map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?,
+        );
         Self::open_in_directory_controlled(archive, checkpoint, limits, directory, op)
     }
 
@@ -155,18 +185,32 @@ impl ArchiveWorkspace {
     ) -> Result<Self, String> {
         Self::open_in_directory_controlled(archive, checkpoint, limits, directory, None)
     }
-    fn open_in_directory_controlled(archive: PathBuf, checkpoint: &dyn Fn() -> std::io::Result<()>, limits: ArchiveLimits, directory: WorkspaceDirectory, _op: Option<&Arc<Mutex<FileOperation>>>) -> Result<Self, String> {
-        let archive = crate::utils::path_security::validate_path(&archive.to_string_lossy()).map_err(|e| e.to_string())?;
+    fn open_in_directory_controlled(
+        archive: PathBuf,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+        limits: ArchiveLimits,
+        directory: WorkspaceDirectory,
+        _op: Option<&Arc<Mutex<FileOperation>>>,
+    ) -> Result<Self, String> {
+        let archive = crate::utils::path_security::validate_path(&archive.to_string_lossy())
+            .map_err(|e| e.to_string())?;
         let display_archive = archive.clone();
         let parents = super::path_parents::HeldParents::new(&archive).map_err(|e| e.to_string())?;
         let archive = parents.resolved_path(&archive).map_err(|e| e.to_string())?;
         let budget = ArchiveBudget::new(limits);
         budget.checkpoint(checkpoint).map_err(|e| e.to_string())?;
-        let mut source = crate::platform::platform().open_archive_source(&archive, false).map_err(|e| e.to_string())?;
+        let mut source = crate::platform::platform()
+            .open_archive_source(&archive, false)
+            .map_err(|e| e.to_string())?;
         let metadata = source.metadata().map_err(|e| e.to_string())?;
-        let original_identity = crate::platform::platform().file_identity(&source).map_err(|e| e.to_string())?;
-        let original_hash = fingerprint(&mut source, checkpoint, &budget).map_err(|e| e.to_string())?;
-        let original_provenance = crate::platform::platform().read_archive_output_provenance(parents.directory(), &source, &archive).map_err(|e| e.to_string())?;
+        let original_identity = crate::platform::platform()
+            .file_identity(&source)
+            .map_err(|e| e.to_string())?;
+        let original_hash =
+            fingerprint(&mut source, checkpoint, &budget).map_err(|e| e.to_string())?;
+        let original_provenance = crate::platform::platform()
+            .read_archive_output_provenance(parents.directory(), &source, &archive)
+            .map_err(|e| e.to_string())?;
         use std::io::{Seek, SeekFrom};
         source.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
         #[cfg(test)]
@@ -179,12 +223,29 @@ impl ArchiveWorkspace {
         )
         .map_err(|e| e.to_string())?;
         #[cfg(all(target_os = "windows", not(test)))]
-        super::archive_io::decode(&archive, source.try_clone().map_err(|e| e.to_string())?, &mut directory.owner.lock().unwrap(), None, &budget, _op).map_err(|e| e.to_string())?;
+        super::archive_io::decode(
+            &archive,
+            source.try_clone().map_err(|e| e.to_string())?,
+            &mut directory.owner.lock().unwrap(),
+            None,
+            &budget,
+            _op,
+        )
+        .map_err(|e| e.to_string())?;
         // The temporary directory goes away by itself; later edits work on plain files.
         #[cfg(all(not(target_os = "windows"), not(test)))]
         {
-            let mut owner = super::archive_owned_tree::OwnedTree::new(directory.path(), false).map_err(|e| e.to_string())?;
-            super::archive_io::decode(&archive, source.try_clone().map_err(|e| e.to_string())?, &mut owner, None, &budget, _op).map_err(|e| e.to_string())?;
+            let mut owner = super::archive_owned_tree::OwnedTree::new(directory.path(), false)
+                .map_err(|e| e.to_string())?;
+            super::archive_io::decode(
+                &archive,
+                source.try_clone().map_err(|e| e.to_string())?,
+                &mut owner,
+                None,
+                &budget,
+                _op,
+            )
+            .map_err(|e| e.to_string())?;
             owner.hand_over();
         }
         // Never follow archive-provided links when copying or rebuilding a workspace.
@@ -193,17 +254,30 @@ impl ArchiveWorkspace {
                 return Err("Archive links are not supported for file operations".into());
             }
         }
-        let original_file = crate::platform::platform().open_archive_source(&archive, true).map_err(|e| e.to_string())?;
+        let original_file = crate::platform::platform()
+            .open_archive_source(&archive, true)
+            .map_err(|e| e.to_string())?;
         // The decoder used the held source, even if a parent was retargeted.
-        if crate::platform::platform().file_identity(&original_file).map_err(|e| e.to_string())? != original_identity {
+        if crate::platform::platform()
+            .file_identity(&original_file)
+            .map_err(|e| e.to_string())?
+            != original_identity
+        {
             return Err(crate::models::error::ArchiveSourceConflict.to_string());
         }
         // Windows protects source data for the initial read: its share mode
         // refuses writers, except perhaps through a network redirector. Elsewhere
         // validate it again before accepting the temporary view.
-        let reread = !cfg!(target_os = "windows") || crate::platform::platform().is_network_path(&archive);
-        if (reread && fingerprint(&mut source, checkpoint, &budget).map_err(|e| e.to_string())? != original_hash)
-            || crate::platform::platform().read_archive_output_provenance(parents.directory(), &source, &archive).map_err(|e| e.to_string())? != original_provenance {
+        let reread =
+            !cfg!(target_os = "windows") || crate::platform::platform().is_network_path(&archive);
+        if (reread
+            && fingerprint(&mut source, checkpoint, &budget).map_err(|e| e.to_string())?
+                != original_hash)
+            || crate::platform::platform()
+                .read_archive_output_provenance(parents.directory(), &source, &archive)
+                .map_err(|e| e.to_string())?
+                != original_provenance
+        {
             return Err(crate::models::error::ArchiveSourceConflict.to_string());
         }
         #[cfg(all(target_os = "windows", not(test)))]
@@ -233,150 +307,240 @@ impl ArchiveWorkspace {
         Ok(self.root().join(relative))
     }
     #[cfg(all(target_os = "windows", not(test)))]
-    pub fn cleanup_owner(&self) -> std::sync::Weak<Mutex<super::archive_owned_tree::OwnedTree>> { Arc::downgrade(&self.directory.owner) }
+    pub fn cleanup_owner(&self) -> std::sync::Weak<Mutex<super::archive_owned_tree::OwnedTree>> {
+        Arc::downgrade(&self.directory.owner)
+    }
     #[cfg(all(target_os = "windows", not(test)))]
-    pub fn forget_removed(&self, path: &Path, identity: crate::platform::FileIdentity) -> std::io::Result<()> { self.directory.owner.lock().unwrap().forget_removed(path, identity) }
+    pub fn forget_removed(
+        &self,
+        path: &Path,
+        identity: crate::platform::FileIdentity,
+    ) -> std::io::Result<()> {
+        self.directory
+            .owner
+            .lock()
+            .unwrap()
+            .forget_removed(path, identity)
+    }
     /// Keeps the error kind: an existing name lets the caller number the next one.
     pub fn create_directory(&self, internal: &str) -> std::io::Result<()> {
         let path = self.path(internal).map_err(std::io::Error::other)?;
         #[cfg(all(target_os = "windows", not(test)))]
-        { self.directory.owner.lock().unwrap().create_directory(&path) }
+        {
+            self.directory.owner.lock().unwrap().create_directory(&path)
+        }
         #[cfg(any(not(target_os = "windows"), test))]
-        { std::fs::create_dir(path) }
+        {
+            std::fs::create_dir(path)
+        }
     }
-    pub fn rename(&self, source: &Path, destination: &Path, checkpoint: &mut dyn FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    pub fn rename(
+        &self,
+        source: &Path,
+        destination: &Path,
+        checkpoint: &mut dyn FnMut() -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         #[cfg(all(target_os = "windows", not(test)))]
         {
-            self.directory.owner.lock().unwrap().validate_rename(source, destination, checkpoint)?;
+            self.directory.owner.lock().unwrap().validate_rename(
+                source,
+                destination,
+                checkpoint,
+            )?;
             let mut rename = self.rename.lock().unwrap();
-            if rename.is_some() { return Err(std::io::Error::other("Workspace rename already prepared")); }
-            *rename = Some((source.strip_prefix(self.root()).map_err(std::io::Error::other)?.into(), destination.strip_prefix(self.root()).map_err(std::io::Error::other)?.into()));
+            if rename.is_some() {
+                return Err(std::io::Error::other("Workspace rename already prepared"));
+            }
+            *rename = Some((
+                source
+                    .strip_prefix(self.root())
+                    .map_err(std::io::Error::other)?
+                    .into(),
+                destination
+                    .strip_prefix(self.root())
+                    .map_err(std::io::Error::other)?
+                    .into(),
+            ));
             Ok(())
         }
         #[cfg(any(not(target_os = "windows"), test))]
-        { super::item_rename::rename_with_checkpoint(source, destination, checkpoint) }
+        {
+            super::item_rename::rename_with_checkpoint(source, destination, checkpoint)
+        }
     }
-    pub fn remove(&self, path: &Path, checkpoint: &mut dyn FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    pub fn remove(
+        &self,
+        path: &Path,
+        checkpoint: &mut dyn FnMut() -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         #[cfg(all(target_os = "windows", not(test)))]
-        { self.directory.owner.lock().unwrap().remove_selected(path, checkpoint) }
+        {
+            self.directory
+                .owner
+                .lock()
+                .unwrap()
+                .remove_selected(path, checkpoint)
+        }
         #[cfg(any(not(target_os = "windows"), test))]
-        { checkpoint()?; if path.is_dir() { std::fs::remove_dir_all(path) } else if path.exists() { std::fs::remove_file(path) } else { Ok(()) } }
+        {
+            checkpoint()?;
+            if path.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else if path.exists() {
+                std::fs::remove_file(path)
+            } else {
+                Ok(())
+            }
+        }
     }
 
     pub fn commit(&self, op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
         self.commit_with_retained(op, &HashMap::new())
     }
-    pub fn commit_with_retained(&self, op: &Arc<Mutex<FileOperation>>, retained: &HashMap<PathBuf, std::fs::File>) -> Result<(), String> {
+    pub fn commit_with_retained(
+        &self,
+        op: &Arc<Mutex<FileOperation>>,
+        retained: &HashMap<PathBuf, std::fs::File>,
+    ) -> Result<(), String> {
         #[cfg(all(target_os = "windows", not(test)))]
-        { self.commit_native(op, retained)}
+        {
+            self.commit_native(op, retained)
+        }
         #[cfg(any(not(target_os = "windows"), test))]
         {
-        if !writable(&self.archive) {
-            return Err("This archive format is read-only".into());
-        }
-        let parent = self.archive.parent().ok_or("Invalid archive path")?;
-        let output = tempfile::tempdir_in(parent).map_err(|e| e.to_string())?;
-        let destination = output
-            .path()
-            .join(self.archive.file_name().ok_or("Invalid archive name")?);
-        let sources = std::fs::read_dir(self.root())
-            .map_err(|e| e.to_string())?
-            .map(|e| e.map(|e| e.path()))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-        let original_destination = op.lock().unwrap().destination.clone();
-        let original_quality = op.lock().unwrap().compression_quality.clone();
-        let extension = self
-            .archive
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("zip")
-            .to_ascii_lowercase();
-        let quality = op
-            .lock()
-            .unwrap()
-            .archive_qualities
-            .get(&extension)
-            .cloned()
-            .unwrap_or_else(|| original_quality.clone());
-        op.lock().unwrap().compression_quality = quality;
-        // The rebuild is written beside the original: it keeps the original's password.
-        op.lock().unwrap().archive_password = crate::utils::archive_password::for_archive(&self.archive);
-        let result = FileOperationManager::perform_compress_retained(op, sources, Some(destination.clone()), retained);
-        op.lock().unwrap().archive_password = None;
-        op.lock().unwrap().destination = original_destination;
-        op.lock().unwrap().compression_quality = original_quality;
-        result?;
-        FileOperationManager::archive_checkpoint(op)?;
-        let mut original = crate::platform::platform()
-            .open_file_for_move(&self.archive)
-            .map_err(|e| e.to_string())?;
-        let metadata = original.metadata().map_err(|e| e.to_string())?;
-        if !metadata.is_file() || crate::platform::platform().file_attributes(&metadata, "").2
-            || metadata.len() != self.length || metadata.modified().ok() != self.modified
-            || crate::platform::platform().file_identity(&original).map_err(|e| e.to_string())? != self.original_identity
-            || fingerprint(&mut original, &|| FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other), &ArchiveBudget::new(ArchiveLimits::WORKSPACE)).map_err(|e| e.to_string())? != self.original_hash
-            || crate::platform::platform().read_file_provenance(&self.archive).map_err(|e| e.to_string())? != self.original_provenance {
-            return Err(crate::models::error::ArchiveSourceConflict.to_string());
-        }
-        if let Some(data) = crate::platform::platform()
-            .read_file_provenance(&self.archive)
-            .map_err(|e| e.to_string())?
-        {
-            crate::platform::platform()
-                .write_file_provenance(&destination, &data)
+            if !writable(&self.archive) {
+                return Err("This archive format is read-only".into());
+            }
+            let parent = self.archive.parent().ok_or("Invalid archive path")?;
+            let output = tempfile::tempdir_in(parent).map_err(|e| e.to_string())?;
+            let destination = output
+                .path()
+                .join(self.archive.file_name().ok_or("Invalid archive name")?);
+            let sources = std::fs::read_dir(self.root())
+                .map_err(|e| e.to_string())?
+                .map(|e| e.map(|e| e.path()))
+                .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| e.to_string())?;
-        }
-        FileOperationManager::archive_checkpoint(op)?;
-        let backup = parent.join(format!(".oxyde-{}.archive-backup", uuid::Uuid::new_v4()));
-        let rebuilt = crate::platform::platform()
-            .open_file_for_move(&destination)
-            .map_err(|e| e.to_string())?;
-        crate::platform::platform()
-            .rename_open_file_exclusive(&original, &self.archive, &backup)
-            .map_err(|e| e.to_string())?;
-        if let Err(error) = crate::platform::platform().rename_open_file_exclusive(
-            &rebuilt,
-            &destination,
-            &self.archive,
-        ) {
-            return match crate::platform::platform().rename_open_file_exclusive(
-                &original,
-                &backup,
+            let original_destination = op.lock().unwrap().destination.clone();
+            let original_quality = op.lock().unwrap().compression_quality.clone();
+            let extension = self
+                .archive
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("zip")
+                .to_ascii_lowercase();
+            let quality = op
+                .lock()
+                .unwrap()
+                .archive_qualities
+                .get(&extension)
+                .cloned()
+                .unwrap_or_else(|| original_quality.clone());
+            op.lock().unwrap().compression_quality = quality;
+            // The rebuild is written beside the original: it keeps the original's password.
+            op.lock().unwrap().archive_password =
+                crate::utils::archive_password::for_archive(&self.archive);
+            let result = FileOperationManager::perform_compress_retained(
+                op,
+                sources,
+                Some(destination.clone()),
+                retained,
+            );
+            op.lock().unwrap().archive_password = None;
+            op.lock().unwrap().destination = original_destination;
+            op.lock().unwrap().compression_quality = original_quality;
+            result?;
+            FileOperationManager::archive_checkpoint(op)?;
+            let mut original = crate::platform::platform()
+                .open_file_for_move(&self.archive)
+                .map_err(|e| e.to_string())?;
+            let metadata = original.metadata().map_err(|e| e.to_string())?;
+            if !metadata.is_file()
+                || crate::platform::platform().file_attributes(&metadata, "").2
+                || metadata.len() != self.length
+                || metadata.modified().ok() != self.modified
+                || crate::platform::platform()
+                    .file_identity(&original)
+                    .map_err(|e| e.to_string())?
+                    != self.original_identity
+                || fingerprint(
+                    &mut original,
+                    &|| FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
+                    &ArchiveBudget::new(ArchiveLimits::WORKSPACE),
+                )
+                .map_err(|e| e.to_string())?
+                    != self.original_hash
+                || crate::platform::platform()
+                    .read_file_provenance(&self.archive)
+                    .map_err(|e| e.to_string())?
+                    != self.original_provenance
+            {
+                return Err(crate::models::error::ArchiveSourceConflict.to_string());
+            }
+            if let Some(data) = crate::platform::platform()
+                .read_file_provenance(&self.archive)
+                .map_err(|e| e.to_string())?
+            {
+                crate::platform::platform()
+                    .write_file_provenance(&destination, &data)
+                    .map_err(|e| e.to_string())?;
+            }
+            FileOperationManager::archive_checkpoint(op)?;
+            let backup = parent.join(format!(".oxyde-{}.archive-backup", uuid::Uuid::new_v4()));
+            let rebuilt = crate::platform::platform()
+                .open_file_for_move(&destination)
+                .map_err(|e| e.to_string())?;
+            crate::platform::platform()
+                .rename_open_file_exclusive(&original, &self.archive, &backup)
+                .map_err(|e| e.to_string())?;
+            if let Err(error) = crate::platform::platform().rename_open_file_exclusive(
+                &rebuilt,
+                &destination,
                 &self.archive,
             ) {
-                Ok(()) => Err(error.to_string()),
-                Err(restore) => Err(format!(
-                    "{error}; original kept at {}: {restore}",
+                return match crate::platform::platform().rename_open_file_exclusive(
+                    &original,
+                    &backup,
+                    &self.archive,
+                ) {
+                    Ok(()) => Err(error.to_string()),
+                    Err(restore) => Err(format!(
+                        "{error}; original kept at {}: {restore}",
+                        backup.display()
+                    )),
+                };
+            }
+            // Outside Windows nothing kept other programs from writing to the original since
+            // its fingerprint: if one did, its version comes back in place of the rebuild.
+            let written = original
+                .metadata()
+                .map_err(|e| e.to_string())
+                .map(|now| now.len() != self.length || now.modified().ok() != self.modified)?;
+            if written {
+                let platform = crate::platform::platform();
+                let restored = platform
+                    .rename_open_file_exclusive(&rebuilt, &self.archive, &destination)
+                    .and_then(|()| {
+                        platform.rename_open_file_exclusive(&original, &backup, &self.archive)
+                    });
+                return Err(match restored {
+                    Ok(()) => crate::models::error::ArchiveSourceConflict.to_string(),
+                    Err(restore) => format!(
+                        "{}; original kept at {}: {restore}",
+                        crate::models::error::ArchiveSourceConflict,
+                        backup.display()
+                    ),
+                });
+            }
+            if let Err(error) = crate::platform::platform().remove_open_file(&original, &backup) {
+                log::warn!(
+                    "Archive updated, original backup retained at {}: {error}",
                     backup.display()
-                )),
-            };
-        }
-        // Outside Windows nothing kept other programs from writing to the original since
-        // its fingerprint: if one did, its version comes back in place of the rebuild.
-        let written = original.metadata().map_err(|e| e.to_string())
-            .map(|now| now.len() != self.length || now.modified().ok() != self.modified)?;
-        if written {
-            let platform = crate::platform::platform();
-            let restored = platform.rename_open_file_exclusive(&rebuilt, &self.archive, &destination)
-                .and_then(|()| platform.rename_open_file_exclusive(&original, &backup, &self.archive));
-            return Err(match restored {
-                Ok(()) => crate::models::error::ArchiveSourceConflict.to_string(),
-                Err(restore) => format!("{}; original kept at {}: {restore}",
-                    crate::models::error::ArchiveSourceConflict, backup.display()),
-            });
-        }
-        if let Err(error) = crate::platform::platform().remove_open_file(&original, &backup) {
-            log::warn!(
-                "Archive updated, original backup retained at {}: {error}",
-                backup.display()
-            );
-        }
-        Ok(())
+                );
+            }
+            Ok(())
         }
     }
-
-
 }
 
 /// Streaming, cancellable fingerprinting on the same opened file used for
@@ -394,7 +558,9 @@ fn fingerprint(
         budget.checkpoint(checkpoint)?;
         let count = file.read(&mut buffer)?;
         budget.check_time()?;
-        if count == 0 {return Ok(hasher.finalize());}
+        if count == 0 {
+            return Ok(hasher.finalize());
+        }
         hasher.update(&buffer[..count]);
     }
 }
@@ -481,33 +647,43 @@ pub fn external_file(path: &Path) -> Result<PathBuf, crate::models::CommandError
     super::archive_recovery::scope(|| external_file_inner(path))
 }
 fn external_file_inner(path: &Path) -> Result<PathBuf, crate::models::CommandError> {
-    let Some((archive, internal)) = virtual_source(path) else { return Ok(path.to_path_buf()); };
+    let Some((archive, internal)) = virtual_source(path) else {
+        return Ok(path.to_path_buf());
+    };
     let cache = super::archive_open_cache::CacheEntry::new()?;
     #[cfg(all(target_os = "windows", not(test)))]
     let result = {
         let mut owner = super::archive_owned_tree::OwnedTree::new(cache.payload(), false)?;
         cache.attach_recovery(&mut owner);
-        let destination = prepare_selection_owned(archive, &internal, &mut owner, ArchiveLimits::OPEN_FILE).map_err(crate::models::CommandError::ArchiveError)?;
+        let destination =
+            prepare_selection_owned(archive, &internal, &mut owner, ArchiveLimits::OPEN_FILE)
+                .map_err(crate::models::CommandError::ArchiveError)?;
         cache.finish_owned(destination, owner)
     };
     #[cfg(all(not(target_os = "windows"), not(test)))]
     let result = {
         let mut owner = super::archive_owned_tree::OwnedTree::new(cache.payload(), false)?;
-        let destination = prepare_selection_owned(archive, &internal, &mut owner, ArchiveLimits::OPEN_FILE).map_err(crate::models::CommandError::ArchiveError)?;
+        let destination =
+            prepare_selection_owned(archive, &internal, &mut owner, ArchiveLimits::OPEN_FILE)
+                .map_err(crate::models::CommandError::ArchiveError)?;
         owner.hand_over();
         cache.finish(destination)
     };
     #[cfg(test)]
     let result = {
-    let destination = prepare_selection(archive, &internal, cache.payload()).map_err(crate::models::CommandError::ArchiveError)?;
-    cache.finish(destination)
+        let destination = prepare_selection(archive, &internal, cache.payload())
+            .map_err(crate::models::CommandError::ArchiveError)?;
+        cache.finish(destination)
     };
     result.map_err(|error| {
         log::warn!("Archive cache admission failed: {error}");
         let issue = if error.kind() == std::io::ErrorKind::WouldBlock {
             crate::models::error::ArchiveCacheIssue::Busy
         } else {
-            error.get_ref().and_then(|e| e.downcast_ref::<crate::models::error::ArchiveCacheIssue>()).copied()
+            error
+                .get_ref()
+                .and_then(|e| e.downcast_ref::<crate::models::error::ArchiveCacheIssue>())
+                .copied()
                 .unwrap_or(crate::models::error::ArchiveCacheIssue::Unavailable)
         };
         crate::models::CommandError::ArchiveCache(issue)
@@ -526,60 +702,89 @@ fn prepare_selection_with_limits(
     target: &Path,
     limits: ArchiveLimits,
 ) -> Result<PathBuf, String> {
-    Ok(if ArchiveFormat::from_path(&archive) == Some(ArchiveFormat::Zip) {
-        extract_zip_file_for_open(&archive, internal, target, limits).map_err(|e| e.to_string())?
-    } else if ArchiveFormat::from_path(&archive) == Some(ArchiveFormat::Iso) {
-        extract_iso_file_for_open(&archive, internal, target, limits).map_err(|e| e.to_string())?
-    } else if ArchiveFormat::from_path(&archive) == Some(ArchiveFormat::SevenZip) {
-        extract_seven_file_for_open(&archive, internal, target, limits).map_err(|e| e.to_string())?
-    } else if ArchiveFormat::from_path(&archive).is_some_and(ArchiveFormat::is_tar) {
-        extract_tar_file_for_open(&archive, internal, target, limits).map_err(|e| e.to_string())?
-    } else {
-        #[cfg(any(not(target_os = "windows"), test))]
-        let directory = tempfile::Builder::new().prefix(".oxyde-work-").tempdir_in(target).map_err(|e| e.to_string())?;
-        #[cfg(all(target_os = "windows", not(test)))]
-        let directory = super::archive_owned_tree::OwnedTree::temporary(target).map_err(|e| e.to_string())?;
-        let workspace = ArchiveWorkspace::open_in_directory(archive, &|| Ok(()), limits, directory)?;
-        let source = workspace.path(internal)?;
-        if !source.is_file() {
-            return Err("Archive item is not a file".into());
-        }
-        let root = crate::utils::archive_security::ExtractionRoot::new(target)
-            .map_err(|e| e.to_string())?;
-        let name = source
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or("Invalid file name")?;
-        let destination = root.destination(name, false).map_err(|e| e.to_string())?;
-        let mut input = std::fs::File::open(source).map_err(|e| e.to_string())?;
-        let mut output = crate::platform::platform()
-            .create_archive_file(&destination.path)
-            .map_err(|e| e.to_string())?;
-        ArchiveBudget::new(limits)
-            .copy(&mut input, &mut output, &|| Ok(()))
-            .map_err(|e| e.to_string())?;
-        if let Some(data) = crate::platform::platform()
-            .read_file_provenance(&workspace.archive)
-            .map_err(|e| e.to_string())?
-        {
-            crate::platform::platform()
-                .write_file_provenance(&destination.path, &data)
+    Ok(
+        if ArchiveFormat::from_path(&archive) == Some(ArchiveFormat::Zip) {
+            extract_zip_file_for_open(&archive, internal, target, limits)
+                .map_err(|e| e.to_string())?
+        } else if ArchiveFormat::from_path(&archive) == Some(ArchiveFormat::Iso) {
+            extract_iso_file_for_open(&archive, internal, target, limits)
+                .map_err(|e| e.to_string())?
+        } else if ArchiveFormat::from_path(&archive) == Some(ArchiveFormat::SevenZip) {
+            extract_seven_file_for_open(&archive, internal, target, limits)
+                .map_err(|e| e.to_string())?
+        } else if ArchiveFormat::from_path(&archive).is_some_and(ArchiveFormat::is_tar) {
+            extract_tar_file_for_open(&archive, internal, target, limits)
+                .map_err(|e| e.to_string())?
+        } else {
+            #[cfg(any(not(target_os = "windows"), test))]
+            let directory = tempfile::Builder::new()
+                .prefix(".oxyde-work-")
+                .tempdir_in(target)
                 .map_err(|e| e.to_string())?;
-        }
-        destination.path.clone()
-    })
+            #[cfg(all(target_os = "windows", not(test)))]
+            let directory = super::archive_owned_tree::OwnedTree::temporary(target)
+                .map_err(|e| e.to_string())?;
+            let workspace =
+                ArchiveWorkspace::open_in_directory(archive, &|| Ok(()), limits, directory)?;
+            let source = workspace.path(internal)?;
+            if !source.is_file() {
+                return Err("Archive item is not a file".into());
+            }
+            let root = crate::utils::archive_security::ExtractionRoot::new(target)
+                .map_err(|e| e.to_string())?;
+            let name = source
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or("Invalid file name")?;
+            let destination = root.destination(name, false).map_err(|e| e.to_string())?;
+            let mut input = std::fs::File::open(source).map_err(|e| e.to_string())?;
+            let mut output = crate::platform::platform()
+                .create_archive_file(&destination.path)
+                .map_err(|e| e.to_string())?;
+            ArchiveBudget::new(limits)
+                .copy(&mut input, &mut output, &|| Ok(()))
+                .map_err(|e| e.to_string())?;
+            if let Some(data) = crate::platform::platform()
+                .read_file_provenance(&workspace.archive)
+                .map_err(|e| e.to_string())?
+            {
+                crate::platform::platform()
+                    .write_file_provenance(&destination.path, &data)
+                    .map_err(|e| e.to_string())?;
+            }
+            destination.path.clone()
+        },
+    )
 }
 
 /// Explicit fallback chosen in Oxyde: publish a permanent copy without using
 /// the managed cache or overwriting an existing destination.
 #[cfg(not(test))]
-fn prepare_selection_owned(archive: PathBuf, internal: &str, target: &mut super::archive_owned_tree::OwnedTree, limits: ArchiveLimits) -> Result<PathBuf, String> {
-    let requested = crate::utils::archive_security::relative_archive_path(internal).map_err(|e| e.to_string())?;
-    if requested.as_os_str().is_empty() { return Err("Archive item is not a file".into()); }
+fn prepare_selection_owned(
+    archive: PathBuf,
+    internal: &str,
+    target: &mut super::archive_owned_tree::OwnedTree,
+    limits: ArchiveLimits,
+) -> Result<PathBuf, String> {
+    let requested = crate::utils::archive_security::relative_archive_path(internal)
+        .map_err(|e| e.to_string())?;
+    if requested.as_os_str().is_empty() {
+        return Err("Archive item is not a file".into());
+    }
     let parents = super::path_parents::HeldParents::new(&archive).map_err(|e| e.to_string())?;
     let source = parents.resolved_path(&archive).map_err(|e| e.to_string())?;
-    let file = crate::platform::platform().open_archive_source(&source, false).map_err(|e| e.to_string())?;
-    super::archive_io::decode(&source, file, target, Some(internal), &ArchiveBudget::new(limits), None).map_err(|e| e.to_string())?;
+    let file = crate::platform::platform()
+        .open_archive_source(&source, false)
+        .map_err(|e| e.to_string())?;
+    super::archive_io::decode(
+        &source,
+        file,
+        target,
+        Some(internal),
+        &ArchiveBudget::new(limits),
+        None,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(target.path().join(requested))
 }
 
@@ -588,22 +793,35 @@ pub fn export_file(path: &Path, folder: &Path) -> Result<PathBuf, crate::models:
 }
 fn export_file_inner(path: &Path, folder: &Path) -> Result<PathBuf, crate::models::CommandError> {
     use crate::models::CommandError;
-    let (archive, internal) = virtual_source(path).ok_or_else(|| CommandError::ArchiveError("Archive file not found".into()))?;
+    let (archive, internal) = virtual_source(path)
+        .ok_or_else(|| CommandError::ArchiveError("Archive file not found".into()))?;
     let _folder_guard = super::path_parents::HeldParents::new(&folder.join(".oxyde-extract"))?;
     #[cfg(test)]
-    let staging = tempfile::Builder::new().prefix(".oxyde-extract-").tempdir_in(folder)?;
+    let staging = tempfile::Builder::new()
+        .prefix(".oxyde-extract-")
+        .tempdir_in(folder)?;
     #[cfg(not(test))]
     let mut staging = super::archive_owned_tree::OwnedTree::temporary(folder)?;
     #[cfg(not(test))]
-    let selected = prepare_selection_owned(archive, &internal, &mut staging, ArchiveLimits::OPEN_FILE).map_err(CommandError::ArchiveError)?;
+    let selected =
+        prepare_selection_owned(archive, &internal, &mut staging, ArchiveLimits::OPEN_FILE)
+            .map_err(CommandError::ArchiveError)?;
     #[cfg(test)]
-    let selected = prepare_selection(archive, &internal, staging.path()).map_err(CommandError::ArchiveError)?;
-    let name = selected.file_name().ok_or_else(|| CommandError::PathError("File has no name".into()))?;
+    let selected = prepare_selection(archive, &internal, staging.path())
+        .map_err(CommandError::ArchiveError)?;
+    let name = selected
+        .file_name()
+        .ok_or_else(|| CommandError::PathError("File has no name".into()))?;
     let stem = selected.file_stem().unwrap_or(name).to_string_lossy();
     for index in 0..1000 {
-        let destination = if index == 0 { folder.join(name) } else {
+        let destination = if index == 0 {
+            folder.join(name)
+        } else {
             let mut name = format!("{stem} ({index})");
-            if let Some(extension) = selected.extension() { name.push('.'); name.push_str(&extension.to_string_lossy()); }
+            if let Some(extension) = selected.extension() {
+                name.push('.');
+                name.push_str(&extension.to_string_lossy());
+            }
             folder.join(name)
         };
         match super::file_copy::copy(&selected, &destination, false, &mut |_| Ok(())) {
@@ -612,7 +830,9 @@ fn export_file_inner(path: &Path, folder: &Path) -> Result<PathBuf, crate::model
             Err(error) => return Err(error.into()),
         }
     }
-    Err(CommandError::PathError("No unused destination name was available".into()))
+    Err(CommandError::PathError(
+        "No unused destination name was available".into(),
+    ))
 }
 
 #[cfg(test)]
@@ -631,20 +851,47 @@ mod tests {
             let archive = fixture.path().join(format!("selection-{solid}.7z"));
             let mut writer = ArchiveWriter::create(&archive).unwrap();
             if solid {
-                writer.push_archive_entries(
-                    vec![ArchiveEntry::new_file("selected.txt"), ArchiveEntry::new_file("other.txt")],
-                    vec![SourceReader::new(&b"safe"[..]), SourceReader::new(&b"unselected file exceeds four bytes"[..])],
-                ).unwrap();
+                writer
+                    .push_archive_entries(
+                        vec![
+                            ArchiveEntry::new_file("selected.txt"),
+                            ArchiveEntry::new_file("other.txt"),
+                        ],
+                        vec![
+                            SourceReader::new(&b"safe"[..]),
+                            SourceReader::new(&b"unselected file exceeds four bytes"[..]),
+                        ],
+                    )
+                    .unwrap();
             } else {
-                writer.push_archive_entry(ArchiveEntry::new_file("selected.txt"), Some(&b"safe"[..])).unwrap();
-                writer.push_archive_entry(ArchiveEntry::new_file("other.txt"), Some(&b"unselected file exceeds four bytes"[..])).unwrap();
+                writer
+                    .push_archive_entry(ArchiveEntry::new_file("selected.txt"), Some(&b"safe"[..]))
+                    .unwrap();
+                writer
+                    .push_archive_entry(
+                        ArchiveEntry::new_file("other.txt"),
+                        Some(&b"unselected file exceeds four bytes"[..]),
+                    )
+                    .unwrap();
             }
             writer.finish().unwrap();
-            let limits = ArchiveLimits { max_bytes: 4, ..ArchiveLimits::OPEN_FILE };
+            let limits = ArchiveLimits {
+                max_bytes: 4,
+                ..ArchiveLimits::OPEN_FILE
+            };
             let full = tempfile::tempdir().unwrap();
-            assert!(ArchiveWorkspace::open_in_directory(archive.clone(), &|| Ok(()), limits, full).is_err());
+            assert!(
+                ArchiveWorkspace::open_in_directory(archive.clone(), &|| Ok(()), limits, full)
+                    .is_err()
+            );
             let target = tempfile::tempdir().unwrap();
-            let selected = prepare_selection_with_limits(archive.clone(), "selected.txt", target.path(), limits).unwrap();
+            let selected = prepare_selection_with_limits(
+                archive.clone(),
+                "selected.txt",
+                target.path(),
+                limits,
+            )
+            .unwrap();
             assert_eq!(std::fs::read(selected).unwrap(), b"safe");
             assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 1);
             let output = tempfile::tempdir().unwrap();
@@ -652,7 +899,10 @@ mod tests {
             let exported = export_file(&archive.join("selected.txt"), output.path()).unwrap();
             assert_eq!(exported.file_name().unwrap(), "selected (1).txt");
             assert_eq!(std::fs::read(exported).unwrap(), b"safe");
-            assert_eq!(std::fs::read(output.path().join("selected.txt")).unwrap(), b"foreign");
+            assert_eq!(
+                std::fs::read(output.path().join("selected.txt")).unwrap(),
+                b"foreign"
+            );
         }
     }
 
@@ -661,11 +911,18 @@ mod tests {
         let fixture = tempfile::tempdir().unwrap();
         let archive = fixture.path().join("disc.iso");
         crate::commands::archive::test_iso_image(&archive);
-        let limits = ArchiveLimits { max_bytes: 4, ..ArchiveLimits::OPEN_FILE };
+        let limits = ArchiveLimits {
+            max_bytes: 4,
+            ..ArchiveLimits::OPEN_FILE
+        };
         let full = tempfile::tempdir().unwrap();
-        assert!(ArchiveWorkspace::open_in_directory(archive.clone(), &|| Ok(()), limits, full).is_err());
+        assert!(
+            ArchiveWorkspace::open_in_directory(archive.clone(), &|| Ok(()), limits, full).is_err()
+        );
         let target = tempfile::tempdir().unwrap();
-        let selected = prepare_selection_with_limits(archive.clone(), "ROOT.TXT", target.path(), limits).unwrap();
+        let selected =
+            prepare_selection_with_limits(archive.clone(), "ROOT.TXT", target.path(), limits)
+                .unwrap();
         assert_eq!(std::fs::read(selected).unwrap(), b"root");
         assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 1);
         let output = tempfile::tempdir().unwrap();
@@ -673,7 +930,10 @@ mod tests {
         let exported = export_file(&archive.join("ROOT.TXT"), output.path()).unwrap();
         assert_eq!(exported.file_name().unwrap(), "ROOT (1).TXT");
         assert_eq!(std::fs::read(exported).unwrap(), b"root");
-        assert_eq!(std::fs::read(output.path().join("ROOT.TXT")).unwrap(), b"foreign");
+        assert_eq!(
+            std::fs::read(output.path().join("ROOT.TXT")).unwrap(),
+            b"foreign"
+        );
     }
 
     #[test]
@@ -693,18 +953,25 @@ mod tests {
             &mutation_operation("fast"),
             vec![selected.clone(), other.clone()],
             Some(plain_archive.clone()),
-        ).unwrap();
+        )
+        .unwrap();
         let plain_bytes = std::fs::read(&plain_archive).unwrap();
-        for extension in ["tar", "tar.zst", "tar.gz", "tar.xz", "tar.bz2", "tgz", "txz", "tbz2"] {
+        for extension in [
+            "tar", "tar.zst", "tar.gz", "tar.xz", "tar.bz2", "tgz", "txz", "tbz2",
+        ] {
             let archive = fixture.path().join(format!("selection.{extension}"));
-            let mut reader: Box<dyn std::io::Read + '_> = match ArchiveFormat::from_path(&archive).unwrap() {
+            let mut reader: Box<dyn std::io::Read + '_> = match ArchiveFormat::from_path(&archive)
+                .unwrap()
+            {
                 ArchiveFormat::Tar => Box::new(&plain_bytes[..]),
                 ArchiveFormat::TarGz => Box::new(flate2::read::GzEncoder::new(
-                    &plain_bytes[..], flate2::Compression::fast(),
+                    &plain_bytes[..],
+                    flate2::Compression::fast(),
                 )),
                 ArchiveFormat::TarXz => Box::new(xz2::read::XzEncoder::new(&plain_bytes[..], 1)),
                 ArchiveFormat::TarBz2 => Box::new(bzip2::read::BzEncoder::new(
-                    &plain_bytes[..], bzip2::Compression::fast(),
+                    &plain_bytes[..],
+                    bzip2::Compression::fast(),
                 )),
                 ArchiveFormat::TarZst => Box::new(std::io::Cursor::new(
                     zstd::stream::encode_all(&plain_bytes[..], 1).unwrap(),
@@ -715,13 +982,18 @@ mod tests {
             reader.read_to_end(&mut contents).unwrap();
             std::fs::write(&archive, contents).unwrap();
             let full = tempfile::tempdir().unwrap();
-            assert!(ArchiveWorkspace::open_in_directory(
-                archive.clone(), &|| Ok(()), limits, full,
-            ).is_err());
+            assert!(
+                ArchiveWorkspace::open_in_directory(archive.clone(), &|| Ok(()), limits, full,)
+                    .is_err()
+            );
             let target = tempfile::tempdir().unwrap();
             let result = prepare_selection_with_limits(
-                archive.clone(), "selected.txt", target.path(), limits,
-            ).unwrap();
+                archive.clone(),
+                "selected.txt",
+                target.path(),
+                limits,
+            )
+            .unwrap();
             assert_eq!(std::fs::read(&result).unwrap(), b"safe");
             assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 1);
             let output = tempfile::tempdir().unwrap();
@@ -729,7 +1001,10 @@ mod tests {
             let permanent = export_file(&archive.join("selected.txt"), output.path()).unwrap();
             assert_eq!(permanent.file_name().unwrap(), "selected (1).txt");
             assert_eq!(std::fs::read(permanent).unwrap(), b"safe");
-            assert_eq!(std::fs::read(output.path().join("selected.txt")).unwrap(), b"foreign content");
+            assert_eq!(
+                std::fs::read(output.path().join("selected.txt")).unwrap(),
+                b"foreign content"
+            );
             assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), 2);
         }
     }
@@ -737,7 +1012,12 @@ mod tests {
     fn zip_bytes(contents: &[u8]) -> Vec<u8> {
         use std::io::Write;
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        zip.start_file("document.txt", zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).unwrap();
+        zip.start_file(
+            "document.txt",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .unwrap();
         zip.write_all(contents).unwrap();
         zip.finish().unwrap().into_inner()
     }
@@ -749,10 +1029,22 @@ mod tests {
         use std::io::Write;
         file.write_all(&vec![42u8; 128 * 1024]).unwrap();
         let calls = std::cell::Cell::new(0);
-        let error = fingerprint(&mut file, &|| {
-            calls.set(calls.get() + 1);
-            if calls.get() > 1 {Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"))} else {Ok(())}
-        }, &ArchiveBudget::new(ArchiveLimits::WORKSPACE)).unwrap_err();
+        let error = fingerprint(
+            &mut file,
+            &|| {
+                calls.set(calls.get() + 1);
+                if calls.get() > 1 {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::Interrupted,
+                        "cancelled",
+                    ))
+                } else {
+                    Ok(())
+                }
+            },
+            &ArchiveBudget::new(ArchiveLimits::WORKSPACE),
+        )
+        .unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::Interrupted);
         assert_eq!(file.stream_position().unwrap(), 64 * 1024);
     }
@@ -764,17 +1056,26 @@ mod tests {
         let archive = base.path().join("archive.zip");
         std::fs::write(&archive, zip_bytes(b"before")).unwrap();
         let attempted = std::cell::Cell::new(false);
-        let workspace = ArchiveWorkspace::open_with_checkpoint(archive.clone(), &|| {
-            // The first checkpoint precedes opening the source. Test once the
-            // source is protected, during the first fingerprint read.
-            if !attempted.get() && std::fs::File::options().write(true).open(&archive).is_err() {
-                attempted.set(true);
-                assert!(std::fs::rename(&archive, base.path().join("redirected.zip")).is_err());
-            }
-            Ok(())
-        }, ArchiveLimits::WORKSPACE).unwrap();
+        let workspace = ArchiveWorkspace::open_with_checkpoint(
+            archive.clone(),
+            &|| {
+                // The first checkpoint precedes opening the source. Test once the
+                // source is protected, during the first fingerprint read.
+                if !attempted.get() && std::fs::File::options().write(true).open(&archive).is_err()
+                {
+                    attempted.set(true);
+                    assert!(std::fs::rename(&archive, base.path().join("redirected.zip")).is_err());
+                }
+                Ok(())
+            },
+            ArchiveLimits::WORKSPACE,
+        )
+        .unwrap();
         assert!(attempted.get());
-        assert_eq!(std::fs::read(workspace.root().join("document.txt")).unwrap(), b"before");
+        assert_eq!(
+            std::fs::read(workspace.root().join("document.txt")).unwrap(),
+            b"before"
+        );
         std::fs::write(&archive, zip_bytes(b"edited")).unwrap();
     }
 
@@ -785,13 +1086,30 @@ mod tests {
         std::fs::write(&source, b"held source").unwrap();
         for extension in ["zip", "7z", "tar", "tar.zst"] {
             let archive = base.path().join(format!("archive.{extension}"));
-            FileOperationManager::perform_compress(&mutation_operation("fast"), vec![source.clone()], Some(archive.clone())).unwrap();
-            let file = crate::platform::platform().open_archive_source(&archive, true).unwrap();
+            FileOperationManager::perform_compress(
+                &mutation_operation("fast"),
+                vec![source.clone()],
+                Some(archive.clone()),
+            )
+            .unwrap();
+            let file = crate::platform::platform()
+                .open_archive_source(&archive, true)
+                .unwrap();
             std::fs::rename(&archive, base.path().join(format!("moved.{extension}"))).unwrap();
             std::fs::write(&archive, b"replacement is not an archive").unwrap();
             let target = base.path().join(format!("target-{extension}"));
-            extract_open_archive_with_budget(&archive, file, &target.to_string_lossy(), &|| Ok(()), &ArchiveBudget::new(ArchiveLimits::WORKSPACE)).unwrap();
-            assert_eq!(std::fs::read(target.join("document.txt")).unwrap(), b"held source");
+            extract_open_archive_with_budget(
+                &archive,
+                file,
+                &target.to_string_lossy(),
+                &|| Ok(()),
+                &ArchiveBudget::new(ArchiveLimits::WORKSPACE),
+            )
+            .unwrap();
+            assert_eq!(
+                std::fs::read(target.join("document.txt")).unwrap(),
+                b"held source"
+            );
         }
     }
 
@@ -807,7 +1125,12 @@ mod tests {
         let workspace = ArchiveWorkspace::open(archive.clone()).unwrap();
         std::fs::write(workspace.root().join("added.txt"), b"local addition").unwrap();
         std::fs::write(&archive, &edited).unwrap();
-        std::fs::File::options().write(true).open(&archive).unwrap().set_modified(modified).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&archive)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
         let error = workspace.commit(&mutation_operation("fast")).unwrap_err();
         assert!(error.contains("Archive changed"), "{error}");
         assert_eq!(std::fs::read(&archive).unwrap(), edited);
@@ -824,7 +1147,12 @@ mod tests {
         std::fs::write(workspace.root().join("added.txt"), b"local addition").unwrap();
         let replacement = base.path().join("replacement.zip");
         std::fs::write(&replacement, &original).unwrap();
-        std::fs::File::options().write(true).open(&replacement).unwrap().set_modified(modified).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&replacement)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
         let moved_original = base.path().join("moved-original.zip");
         std::fs::rename(&archive, &moved_original).unwrap();
         std::fs::rename(&replacement, &archive).unwrap();
@@ -844,20 +1172,40 @@ mod tests {
         std::fs::write(folder.join("document.txt"), b"existing document").unwrap();
         for extension in ["zip", "tar.zst"] {
             let archive = base.path().join(format!("archive.{extension}"));
-            FileOperationManager::perform_compress(&mutation_operation("fast"), vec![source.clone()], Some(archive.clone())).unwrap();
+            FileOperationManager::perform_compress(
+                &mutation_operation("fast"),
+                vec![source.clone()],
+                Some(archive.clone()),
+            )
+            .unwrap();
             let original = std::fs::read(&archive).unwrap();
             #[cfg(target_os = "windows")]
-            crate::platform::platform().write_file_provenance(&archive, b"[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+            crate::platform::platform()
+                .write_file_provenance(&archive, b"[ZoneTransfer]\r\nZoneId=3\r\n")
+                .unwrap();
             let virtual_path = archive.join("document.txt");
             let exported = export_file(&virtual_path, &folder).unwrap();
             assert_eq!(exported.parent(), Some(folder.as_path()));
             assert_ne!(exported, folder.join("document.txt"));
             assert_eq!(std::fs::read(&exported).unwrap(), b"archive contents");
-            assert_eq!(std::fs::read(folder.join("document.txt")).unwrap(), b"existing document");
+            assert_eq!(
+                std::fs::read(folder.join("document.txt")).unwrap(),
+                b"existing document"
+            );
             assert_eq!(std::fs::read(&archive).unwrap(), original);
-            assert!(std::fs::read_dir(&folder).unwrap().all(|entry| entry.unwrap().file_type().unwrap().is_file()));
+            assert!(std::fs::read_dir(&folder).unwrap().all(|entry| entry
+                .unwrap()
+                .file_type()
+                .unwrap()
+                .is_file()));
             #[cfg(target_os = "windows")]
-            assert_eq!(crate::platform::platform().read_file_provenance(&exported).unwrap().unwrap(), b"[ZoneTransfer]\r\nZoneId=3\r\n");
+            assert_eq!(
+                crate::platform::platform()
+                    .read_file_provenance(&exported)
+                    .unwrap()
+                    .unwrap(),
+                b"[ZoneTransfer]\r\nZoneId=3\r\n"
+            );
         }
     }
 
@@ -870,13 +1218,22 @@ mod tests {
         let source = base.path().join("file.txt");
         std::fs::write(&source, b"safe").unwrap();
         let archive = parent.join("archive.zip");
-        FileOperationManager::perform_compress(&mutation_operation("fast"), vec![source], Some(archive.clone())).unwrap();
+        FileOperationManager::perform_compress(
+            &mutation_operation("fast"),
+            vec![source],
+            Some(archive.clone()),
+        )
+        .unwrap();
         let workspace = ArchiveWorkspace::open(archive.clone()).unwrap();
         assert!(std::fs::rename(&parent, base.path().join("replaced")).is_err());
         std::fs::write(workspace.root().join("added.txt"), b"added").unwrap();
         workspace.commit(&mutation_operation("fast")).unwrap();
         drop(workspace);
-        let listing = crate::commands::archive::list_archive_contents(archive.to_string_lossy().into_owned(), String::new()).unwrap();
+        let listing = crate::commands::archive::list_archive_contents(
+            archive.to_string_lossy().into_owned(),
+            String::new(),
+        )
+        .unwrap();
         assert!(listing.iter().any(|entry| entry.name == "added.txt"));
         std::fs::rename(parent, base.path().join("released")).unwrap();
     }

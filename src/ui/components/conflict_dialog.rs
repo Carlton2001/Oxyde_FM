@@ -61,9 +61,15 @@ impl Default for ConflictDialogState {
     }
 }
 impl ConflictDialogState {
-    pub(crate) fn is_advanced(&self) -> bool { self.advanced }
-    pub(crate) fn reset_focus(&mut self) { self.focus = None; }
-    pub(crate) fn focus_handle(&self) -> Option<FocusHandle> { self.focus.clone() }
+    pub(crate) fn is_advanced(&self) -> bool {
+        self.advanced
+    }
+    pub(crate) fn reset_focus(&mut self) {
+        self.focus = None;
+    }
+    pub(crate) fn focus_handle(&self) -> Option<FocusHandle> {
+        self.focus.clone()
+    }
 }
 pub(crate) fn render_conflict_dialog(
     pending_state: &mut PendingFileOperation,
@@ -115,12 +121,20 @@ pub(crate) fn render_conflict_dialog(
         pending.dialog.input = Some(input.clone());
     }
     let advanced = pending.dialog.advanced;
-    let max_width = (crate::ui::components::client_decorations::content_bounds(window).size.width / window.rem_size()).max(2.0);
+    let max_width = (crate::ui::components::client_decorations::content_bounds(window)
+        .size
+        .width
+        / window.rem_size())
+    .max(2.0);
     pending.dialog.width = max_width;
     let width = pending.dialog.width.min(max_width);
     let sidebar_width = pending.dialog.sidebar_width.min(max_sidebar_width(width));
     if advanced && pending.dialog.depth.is_none() {
-        let depth = pending.conflicts.iter().map(|c| rules::ancestors(&c.source.path).count()).min();
+        let depth = pending
+            .conflicts
+            .iter()
+            .map(|c| rules::ancestors(&c.source.path).count())
+            .min();
         pending.dialog.depth = Some(depth.unwrap_or(0));
     }
     let rows = visible(pending);

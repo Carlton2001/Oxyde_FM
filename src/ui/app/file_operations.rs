@@ -13,8 +13,14 @@ pub(crate) struct DeleteRetry {
     pub(crate) permanent: bool,
 }
 
-fn actionable_transfer_paths(paths: Vec<String>, resolutions: &std::collections::HashMap<String, oxyde_lib::models::ConflictAction>) -> Vec<String> {
-    paths.into_iter().filter(|path| resolutions.get(path) != Some(&oxyde_lib::models::ConflictAction::Skip)).collect()
+fn actionable_transfer_paths(
+    paths: Vec<String>,
+    resolutions: &std::collections::HashMap<String, oxyde_lib::models::ConflictAction>,
+) -> Vec<String> {
+    paths
+        .into_iter()
+        .filter(|path| resolutions.get(path) != Some(&oxyde_lib::models::ConflictAction::Skip))
+        .collect()
 }
 
 #[cfg(test)]
@@ -29,8 +35,12 @@ impl OxydeApp {
         // The disabled button tells why; the shortcut says it the same way.
         if let Some(block) = self.history.summary().undo_blocked {
             let message = match block {
-                oxyde_lib::models::transaction::UndoBlock::Overwrite => Message::UndoOverwriteUnavailable,
-                oxyde_lib::models::transaction::UndoBlock::Archive => Message::UndoArchiveUnavailable,
+                oxyde_lib::models::transaction::UndoBlock::Overwrite => {
+                    Message::UndoOverwriteUnavailable
+                }
+                oxyde_lib::models::transaction::UndoBlock::Archive => {
+                    Message::UndoArchiveUnavailable
+                }
             };
             self.toast(ToastKind::Info, message, String::new(), 0, cx);
             cx.notify();
@@ -106,16 +116,22 @@ impl OxydeApp {
                     queued: std::sync::Mutex::new(Some(queued)),
                 };
                 let redo = tokio::task::spawn_blocking(move || {
-                    runtime.block_on(oxyde_lib::commands::ops::redo_last_action_shown(&history, &panel))
+                    runtime.block_on(oxyde_lib::commands::ops::redo_last_action_shown(
+                        &history, &panel,
+                    ))
                 });
                 let copy = shown.await.ok();
                 if let Some(id) = &copy {
-                    handle.update(&mut cx, |this, cx| this.watch_operation(id.clone(), true, cx));
+                    handle.update(&mut cx, |this, cx| {
+                        this.watch_operation(id.clone(), true, cx)
+                    });
                 }
                 let result = redo.await;
                 // Stopped from the panel, which shows it: the entry stays to redo.
                 let stopped = copy.as_ref().is_some_and(|id| {
-                    operations.operation_progress(id).is_some_and(|progress| progress.status == oxyde_lib::systems::file_ops::OpStatus::Cancelled)
+                    operations.operation_progress(id).is_some_and(|progress| {
+                        progress.status == oxyde_lib::systems::file_ops::OpStatus::Cancelled
+                    })
                 });
                 handle.update(&mut cx, |this, cx| {
                     this.history_operation_in_progress = false;
@@ -126,13 +142,24 @@ impl OxydeApp {
                         let (message, detail) = crate::ui::errors::redo_failure(error);
                         this.toast(ToastKind::Error, message, detail, 0, cx);
                     } else if let Err(error) = &result {
-                        this.toast(ToastKind::Error, Message::RedoFailed, format!("{error}"), 0, cx);
+                        this.toast(
+                            ToastKind::Error,
+                            Message::RedoFailed,
+                            format!("{error}"),
+                            0,
+                            cx,
+                        );
                     } else if matches!(result, Ok(Ok(Some(_)))) {
                         this.toast(ToastKind::Success, Message::ToastRedo, String::new(), 0, cx);
                     }
                     let refresh_files = matches!(&result, Ok(Ok(Some(_))))
-                        || matches!(&result, Ok(Err(oxyde_lib::models::CommandError::TrashError(_))) | Err(_));
-                    if refresh_files { this.refresh_all_tabs(cx); }
+                        || matches!(
+                            &result,
+                            Ok(Err(oxyde_lib::models::CommandError::TrashError(_))) | Err(_)
+                        );
+                    if refresh_files {
+                        this.refresh_all_tabs(cx);
+                    }
                     cx.notify();
                 });
             }
@@ -182,9 +209,13 @@ impl OxydeApp {
             async move {
                 let extracted = tokio::task::spawn_blocking(move || files.extract()).await;
                 handle.update(&mut cx, |this, cx| match extracted {
-                    Ok(Ok((paths, staging))) => {
-                        this.prepare_file_operation(paths, target_dir, false, Some(std::rc::Rc::new(staging)), cx)
-                    }
+                    Ok(Ok((paths, staging))) => this.prepare_file_operation(
+                        paths,
+                        target_dir,
+                        false,
+                        Some(std::rc::Rc::new(staging)),
+                        cx,
+                    ),
                     Ok(Err(error)) => {
                         log::warn!("Streamed drop failed: {error}");
                         this.report_notice((Message::PrepareFailed, error), None);
@@ -213,9 +244,12 @@ impl OxydeApp {
             return;
         }
         // Nothing leaves a read-only location: a move from there is a copy.
-        let is_move = is_move && !paths.iter().any(|path| {
-            std::path::Path::new(path).parent().is_some_and(|parent| self.is_read_only_path(&parent.to_string_lossy()))
-        });
+        let is_move = is_move
+            && !paths.iter().any(|path| {
+                std::path::Path::new(path)
+                    .parent()
+                    .is_some_and(|parent| self.is_read_only_path(&parent.to_string_lossy()))
+            });
         let Some(handle) = self.handle.clone() else {
             return;
         };
@@ -230,13 +264,18 @@ impl OxydeApp {
                 let runtime_for_check = runtime.clone();
                 let checked = tokio::task::spawn_blocking(move || {
                     if is_move {
-                        check_paths.retain(|source| !oxyde_lib::commands::ops::is_self_transfer(
-                            std::path::Path::new(source), std::path::Path::new(&check_destination)));
+                        check_paths.retain(|source| {
+                            !oxyde_lib::commands::ops::is_self_transfer(
+                                std::path::Path::new(source),
+                                std::path::Path::new(&check_destination),
+                            )
+                        });
                     }
-                    let response = runtime_for_check.block_on(oxyde_lib::commands::ops::check_conflicts(
-                        check_paths.clone(),
-                        check_destination,
-                    ))?;
+                    let response =
+                        runtime_for_check.block_on(oxyde_lib::commands::ops::check_conflicts(
+                            check_paths.clone(),
+                            check_destination,
+                        ))?;
                     Ok::<_, oxyde_lib::models::CommandError>((check_paths, response))
                 })
                 .await;
@@ -255,13 +294,15 @@ impl OxydeApp {
                             });
                         cx.notify();
                     }
-                    Ok(Ok((paths, _))) => {
-                        this.queue_file_operation(paths, target_dir, is_move, None, runtime, staging, cx)
-                    }
+                    Ok(Ok((paths, _))) => this.queue_file_operation(
+                        paths, target_dir, is_move, None, runtime, staging, cx,
+                    ),
                     Ok(Err(error)) => {
                         let error = format!("{error}");
                         // Looking for conflicts opens the archive: a refused password is asked here.
-                        if !this.retry_preparation_with_password(requested, target_dir, is_move, staging, &error, cx) {
+                        if !this.retry_preparation_with_password(
+                            requested, target_dir, is_move, staging, &error, cx,
+                        ) {
                             this.report_notice((Message::PrepareFailed, error), None);
                         }
                         cx.notify();
@@ -330,17 +371,29 @@ impl OxydeApp {
                         .timer(std::time::Duration::from_millis(200))
                         .await;
                     let Some(progress) = operations.operation_progress(&op_id) else {
-                        handle.update(&mut cx, |app, cx| app.resume_viewers_after_deletion(&op_id, true, cx));
+                        handle.update(&mut cx, |app, cx| {
+                            app.resume_viewers_after_deletion(&op_id, true, cx)
+                        });
                         break;
                     };
                     let changed = previous.as_ref() != Some(&progress);
                     if changed {
-                        cx.update(|cx| crate::ui::components::operations::sync_taskbar_progress(&operations, cx));
+                        cx.update(|cx| {
+                            crate::ui::components::operations::sync_taskbar_progress(
+                                &operations,
+                                cx,
+                            )
+                        });
                     }
                     let op_type = progress.op_type.clone();
                     let status = progress.status.clone();
                     previous = Some(progress);
-                    if quiet && matches!(status, OpStatus::Completed | OpStatus::Cancelled | OpStatus::Error(_)) {
+                    if quiet
+                        && matches!(
+                            status,
+                            OpStatus::Completed | OpStatus::Cancelled | OpStatus::Error(_)
+                        )
+                    {
                         handle.update(&mut cx, |_, cx| cx.notify());
                         break;
                     }
@@ -350,8 +403,9 @@ impl OxydeApp {
                         | OpStatus::Running
                         | OpStatus::Paused => {
                             handle.update(&mut cx, |app, cx| {
-                                if changed { cx.notify(); }
-                                else if let Some(panel) = &app.operations_panel_view {
+                                if changed {
+                                    cx.notify();
+                                } else if let Some(panel) = &app.operations_panel_view {
                                     // Keep detailed progress/ETA polling in its own window;
                                     // an unchanged badge must not redraw directory panes.
                                     panel.update(cx, |_, cx| cx.notify());
@@ -364,10 +418,12 @@ impl OxydeApp {
                             let outcomes = operations.operation_item_outcomes(&op_id);
                             let retry = {
                                 let (op_type, error) = (op_type.clone(), error.clone());
-                                tokio::task::spawn_blocking(move || delete_retry(outcomes?, &op_type, &error))
-                                    .await
-                                    .ok()
-                                    .flatten()
+                                tokio::task::spawn_blocking(move || {
+                                    delete_retry(outcomes?, &op_type, &error)
+                                })
+                                .await
+                                .ok()
+                                .flatten()
                             };
                             handle.update(&mut cx, |this, cx| {
                                 this.resume_viewers_after_deletion(&op_id, true, cx);
@@ -380,8 +436,19 @@ impl OxydeApp {
                                     return;
                                 }
                                 // The alert below reports the kept files; a toast would repeat it.
-                                let recovery = this.refresh_after_archive_recovery(&error, cx).is_some();
-                                this.report_notice((if recovery { Message::ArchiveRecoveryNotice } else { Message::TransferFailed }, error), retry);
+                                let recovery =
+                                    this.refresh_after_archive_recovery(&error, cx).is_some();
+                                this.report_notice(
+                                    (
+                                        if recovery {
+                                            Message::ArchiveRecoveryNotice
+                                        } else {
+                                            Message::TransferFailed
+                                        },
+                                        error,
+                                    ),
+                                    retry,
+                                );
                                 cx.notify();
                             });
                             break;
@@ -423,7 +490,9 @@ impl OxydeApp {
                 }
                 // Copied, failed or cancelled: the staged streamed files go.
                 handle.update(&mut cx, |this, _| this.drop_stagings.remove(&op_id));
-                cx.update(|cx| crate::ui::components::operations::sync_taskbar_progress(&operations, cx));
+                cx.update(|cx| {
+                    crate::ui::components::operations::sync_taskbar_progress(&operations, cx)
+                });
             }
         })
         .detach();
@@ -441,7 +510,13 @@ impl OxydeApp {
         let resolutions = pending.dialog.completed_resolutions(&pending.conflicts);
         let paths = actionable_transfer_paths(pending.paths, &resolutions);
         if paths.is_empty() {
-            self.toast(ToastKind::Info, Message::ToastTransferSkipped, String::new(), 0, cx);
+            self.toast(
+                ToastKind::Info,
+                Message::ToastTransferSkipped,
+                String::new(),
+                0,
+                cx,
+            );
             cx.notify();
             return;
         }
@@ -460,7 +535,10 @@ impl OxydeApp {
 
 /// Selected items a Trash/Delete operation did not finish, still on disk. Blocking.
 fn delete_retry(
-    outcomes: std::collections::HashMap<std::path::PathBuf, oxyde_lib::systems::file_ops::ItemOutcome>,
+    outcomes: std::collections::HashMap<
+        std::path::PathBuf,
+        oxyde_lib::systems::file_ops::ItemOutcome,
+    >,
     op_type: &oxyde_lib::systems::file_ops::FileOpType,
     error: &str,
 ) -> Option<DeleteRetry> {
@@ -477,11 +555,17 @@ fn delete_retry(
     let mut paths: Vec<String> = outcomes
         .into_iter()
         // A broken link is still there to delete.
-        .filter(|(path, outcome)| *outcome != ItemOutcome::Completed && std::fs::symlink_metadata(path).is_ok())
+        .filter(|(path, outcome)| {
+            *outcome != ItemOutcome::Completed && std::fs::symlink_metadata(path).is_ok()
+        })
         .map(|(path, _)| path.to_string_lossy().into_owned())
         .collect();
     paths.sort();
-    (!paths.is_empty()).then(|| DeleteRetry { detail: error.to_string(), paths, permanent })
+    (!paths.is_empty()).then(|| DeleteRetry {
+        detail: error.to_string(),
+        paths,
+        permanent,
+    })
 }
 
 impl OxydeApp {
@@ -494,7 +578,10 @@ impl OxydeApp {
         } else if self.queued_notices.len() < MAX_QUEUED_NOTICES {
             self.queued_notices.push_back((notice, retry));
         } else {
-            log::warn!("Operation notice dropped, {MAX_QUEUED_NOTICES} already wait: {}", notice.1);
+            log::warn!(
+                "Operation notice dropped, {MAX_QUEUED_NOTICES} already wait: {}",
+                notice.1
+            );
         }
     }
 

@@ -2,7 +2,13 @@ use super::{apply_order, merged_order, moved};
 use oxyde_lib::models::QuickAccessItem;
 
 fn items(paths: &[&str]) -> Vec<QuickAccessItem> {
-    paths.iter().map(|path| QuickAccessItem { name: path.to_string(), path: path.to_string() }).collect()
+    paths
+        .iter()
+        .map(|path| QuickAccessItem {
+            name: path.to_string(),
+            path: path.to_string(),
+        })
+        .collect()
 }
 
 fn paths(items: &[QuickAccessItem]) -> Vec<&str> {
@@ -19,9 +25,18 @@ fn saved_order_leads_and_new_pins_keep_the_system_order_after_it() {
 #[test]
 fn moves_before_or_after_the_target() {
     let list = items(&["/a", "/b", "/c"]);
-    assert_eq!(paths(&moved(&list, "/c", "/a", false).unwrap()), ["/c", "/a", "/b"]);
-    assert_eq!(paths(&moved(&list, "/a", "/c", true).unwrap()), ["/b", "/c", "/a"]);
-    assert_eq!(paths(&moved(&list, "/a", "/b", true).unwrap()), ["/b", "/a", "/c"]);
+    assert_eq!(
+        paths(&moved(&list, "/c", "/a", false).unwrap()),
+        ["/c", "/a", "/b"]
+    );
+    assert_eq!(
+        paths(&moved(&list, "/a", "/c", true).unwrap()),
+        ["/b", "/c", "/a"]
+    );
+    assert_eq!(
+        paths(&moved(&list, "/a", "/b", true).unwrap()),
+        ["/b", "/a", "/c"]
+    );
 }
 
 #[test]

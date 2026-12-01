@@ -19,8 +19,14 @@ const DISABLED: &str = "VK_LOADER_DRIVERS_DISABLE";
 /// Through these a user, the desktop ("Launch using Discrete Graphics Card") or a driver
 /// chooses the GPU. Any of them leaves the choice untouched.
 const USER_CHOICE: &[&str] = &[
-    "VK_LOADER_DRIVERS_SELECT", DISABLED, "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES",
-    "MESA_VK_DEVICE_SELECT", "DRI_PRIME", "__NV_PRIME_RENDER_OFFLOAD",
+    "VK_LOADER_DRIVERS_SELECT",
+    DISABLED,
+    "VK_DRIVER_FILES",
+    "VK_ICD_FILENAMES",
+    "VK_ADD_DRIVER_FILES",
+    "MESA_VK_DEVICE_SELECT",
+    "DRI_PRIME",
+    "__NV_PRIME_RENDER_OFFLOAD",
 ];
 
 static DISABLED_HERE: AtomicBool = AtomicBool::new(false);
@@ -45,18 +51,29 @@ struct Card {
 }
 
 fn read_cards(drm: &Path) -> Vec<Card> {
-    let Ok(entries) = fs::read_dir(drm) else { return Vec::new() };
-    let mut cards: Vec<Card> = entries.flatten()
+    let Ok(entries) = fs::read_dir(drm) else {
+        return Vec::new();
+    };
+    let mut cards: Vec<Card> = entries
+        .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            name.strip_prefix("card").is_some_and(|number| number.parse::<u32>().is_ok()).then_some(name)
+            name.strip_prefix("card")
+                .is_some_and(|number| number.parse::<u32>().is_ok())
+                .then_some(name)
         })
         .filter_map(|name| {
             let device = fs::canonicalize(drm.join(&name).join("device")).ok()?;
             let vendor = fs::read_to_string(device.join("vendor")).ok()?;
             let vendor = u16::from_str_radix(vendor.trim().trim_start_matches("0x"), 16).ok()?;
-            let asleep = fs::read_to_string(device.join("power/runtime_status")).is_ok_and(|status| status.trim() == "suspended");
-            Some(Card { name, vendor, device, asleep })
+            let asleep = fs::read_to_string(device.join("power/runtime_status"))
+                .is_ok_and(|status| status.trim() == "suspended");
+            Some(Card {
+                name,
+                vendor,
+                device,
+                asleep,
+            })
         })
         .collect();
     cards.sort_unstable_by(|a, b| a.name.cmp(&b.name));
@@ -72,8 +89,14 @@ fn card_of_node<'a>(cards: &'a [Card], dev_char: &Path, node: &str) -> Option<&'
 /// Each card's vendor and whether its drivers must stay: only the compositor's when it is
 /// known, otherwise every GPU that is awake.
 fn needed(cards: &[Card], rendering: Option<&Card>) -> Vec<(u16, bool)> {
-    cards.iter()
-        .map(|card| (card.vendor, rendering.map_or(!card.asleep, |chosen| chosen.device == card.device)))
+    cards
+        .iter()
+        .map(|card| {
+            (
+                card.vendor,
+                rendering.map_or(!card.asleep, |chosen| chosen.device == card.device),
+            )
+        })
         .collect()
 }
 
@@ -85,7 +108,11 @@ fn idle_drivers(gpus: &[(u16, bool)]) -> Option<String> {
     if kept.is_empty() {
         return None;
     }
-    let idle: BTreeSet<u16> = gpus.iter().map(|gpu| gpu.0).filter(|vendor| !kept.contains(vendor)).collect();
+    let idle: BTreeSet<u16> = gpus
+        .iter()
+        .map(|gpu| gpu.0)
+        .filter(|vendor| !kept.contains(vendor))
+        .collect();
     let globs: Vec<&str> = idle.into_iter().flat_map(drivers).copied().collect();
     (!globs.is_empty()).then(|| globs.join(","))
 }
@@ -93,16 +120,24 @@ fn idle_drivers(gpus: &[(u16, bool)]) -> Option<String> {
 /// Must run while the process has a single thread. Returns the disabled drivers and why,
 /// for the log.
 pub(super) fn prefer_display_gpu() -> Option<String> {
-    if USER_CHOICE.iter().any(|name| std::env::var_os(name).is_some()) {
+    if USER_CHOICE
+        .iter()
+        .any(|name| std::env::var_os(name).is_some())
+    {
         return None;
     }
     let cards = read_cards(Path::new("/sys/class/drm"));
     // One vendor leaves nothing to choose: the compositor need not be asked.
-    let vendors: BTreeSet<u16> = cards.iter().map(|card| card.vendor).filter(|vendor| !drivers(*vendor).is_empty()).collect();
+    let vendors: BTreeSet<u16> = cards
+        .iter()
+        .map(|card| card.vendor)
+        .filter(|vendor| !drivers(*vendor).is_empty())
+        .collect();
     if vendors.len() < 2 {
         return None;
     }
-    let rendering = compositor::main_device().and_then(|node| card_of_node(&cards, Path::new("/sys/dev/char"), &node));
+    let rendering = compositor::main_device()
+        .and_then(|node| card_of_node(&cards, Path::new("/sys/dev/char"), &node));
     let globs = idle_drivers(&needed(&cards, rendering))?;
     std::env::set_var(DISABLED, &globs);
     DISABLED_HERE.store(true, Ordering::Relaxed);

@@ -24,7 +24,10 @@ fn stamp(entry: &FileEntry) -> (u64, u64) {
 
 impl TypeCache {
     /// The listed files' known types, and the files still to type.
-    pub(super) fn split(&self, entries: &[FileEntry]) -> (HashMap<String, &'static str>, Vec<Pending>) {
+    pub(super) fn split(
+        &self,
+        entries: &[FileEntry],
+    ) -> (HashMap<String, &'static str>, Vec<Pending>) {
         let mut known = HashMap::new();
         let mut pending = Vec::new();
         for entry in entries.iter().filter(|entry| !entry.is_dir) {
@@ -51,10 +54,14 @@ impl TypeCache {
 /// Reads the types of `files`; blocking.
 pub(super) fn read(files: Vec<Pending>) -> Vec<(Pending, &'static str)> {
     let platform = oxyde_lib::platform::platform();
-    files.into_iter().filter_map(|file| {
-        let mime = platform.content_type(&oxyde_lib::utils::path_text::decode(&file.0), false)?;
-        Some((file, mime))
-    }).collect()
+    files
+        .into_iter()
+        .filter_map(|file| {
+            let mime =
+                platform.content_type(&oxyde_lib::utils::path_text::decode(&file.0), false)?;
+            Some((file, mime))
+        })
+        .collect()
 }
 
 #[cfg(test)]

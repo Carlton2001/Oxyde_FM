@@ -37,7 +37,11 @@ pub(super) fn open(path: &Path, allow_changes: bool) -> io::Result<File> {
 /// be renamed or replaced, so the volume itself identifies it.
 fn root_identity(file: &File, volume: u64) -> io::Result<FileIdentity> {
     if super::windows_final_path::is_volume_root(file)? {
-        return Ok(FileIdentity { volume, value: [0; 16], kind: 3 });
+        return Ok(FileIdentity {
+            volume,
+            value: [0; 16],
+            kind: 3,
+        });
     }
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
@@ -53,7 +57,10 @@ fn zero_identity(file: &File, volume: u64) -> io::Result<FileIdentity> {
     if volume == 0 {
         use std::os::windows::ffi::OsStrExt;
         let path = super::windows_final_path::final_name(file, GETFINALPATHNAMEBYHANDLE_FLAGS(0));
-        if let Some(identity) = path.ok().and_then(|path| path_identity(&path.encode_wide().collect::<Vec<_>>())) {
+        if let Some(identity) = path
+            .ok()
+            .and_then(|path| path_identity(&path.encode_wide().collect::<Vec<_>>()))
+        {
             return Ok(identity);
         }
     }
@@ -98,7 +105,11 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
         Ok(()) if extended.FileId.Identifier == [0; 16] => {
             zero_identity(file, extended.VolumeSerialNumber)
         }
-        Ok(()) => Ok(FileIdentity { volume: extended.VolumeSerialNumber, value: extended.FileId.Identifier, kind: 1 }),
+        Ok(()) => Ok(FileIdentity {
+            volume: extended.VolumeSerialNumber,
+            value: extended.FileId.Identifier,
+            kind: 1,
+        }),
         // Older filesystem drivers may provide only the legacy 64-bit identity.
         Err(error) if matches!(error.raw_os_error(), Some(1 | 50 | 87)) => {
             let mut basic = BY_HANDLE_FILE_INFORMATION::default();
@@ -120,11 +131,11 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
 }
 
 #[cfg(test)]
-#[path = "windows_archive_source/tests/retention.rs"]
-mod tests;
+#[path = "windows_archive_source/tests/path_identity.rs"]
+mod path_identity_tests;
 #[cfg(test)]
 #[path = "windows_archive_source/tests/roots.rs"]
 mod root_tests;
 #[cfg(test)]
-#[path = "windows_archive_source/tests/path_identity.rs"]
-mod path_identity_tests;
+#[path = "windows_archive_source/tests/retention.rs"]
+mod tests;

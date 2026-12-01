@@ -1,11 +1,22 @@
 use super::{selection, IdList};
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
-use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFindLastID, SHOpenFolderAndSelectItems, SHParseDisplayName};
+use windows::Win32::UI::Shell::{
+    ILCreateFromPathW, ILFindLastID, SHOpenFolderAndSelectItems, SHParseDisplayName,
+};
 
 fn id_list(path: &str) -> IdList {
     let mut item = std::ptr::null_mut();
-    unsafe { SHParseDisplayName(PCWSTR(HSTRING::from(path).as_ptr()), None, &mut item, 0, None) }.unwrap();
+    unsafe {
+        SHParseDisplayName(
+            PCWSTR(HSTRING::from(path).as_ptr()),
+            None,
+            &mut item,
+            0,
+            None,
+        )
+    }
+    .unwrap();
     IdList(item)
 }
 
@@ -44,12 +55,20 @@ fn the_file_a_program_shows_in_the_folder_is_the_selection() {
     for named in [Named::ThroughKnownFolder, Named::ThroughDrive] {
         let folder = tempfile::tempdir().unwrap();
         let folder = folder.path().canonicalize().unwrap();
-        let folder = folder.to_str().unwrap().trim_start_matches(r"\\?\").to_owned();
+        let folder = folder
+            .to_str()
+            .unwrap()
+            .trim_start_matches(r"\\?\")
+            .to_owned();
         let file = format!(r"{folder}\report.txt");
         std::fs::write(&file, b"").unwrap();
         let asked = {
             let (folder, file) = (folder.clone(), file.clone());
-            move || drop(std::thread::spawn(move || show_in_folder(&folder, &file, named)))
+            move || {
+                drop(std::thread::spawn(move || {
+                    show_in_folder(&folder, &file, named)
+                }))
+            }
         };
         let started = std::time::Instant::now();
         assert_eq!(selection(&folder, asked), [file]);

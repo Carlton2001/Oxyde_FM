@@ -3,13 +3,13 @@ use std::io::{self, ErrorKind};
 use std::os::windows::io::FromRawHandle;
 use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
 use std::path::Path;
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
-    COPY_FILE_COPY_SYMLINK, COPY_FILE_FAIL_IF_EXISTS, COPYPROGRESSROUTINE_PROGRESS, CopyFileExW,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE, FlushFileBuffers,
+    CopyFileExW, FlushFileBuffers, COPYPROGRESSROUTINE_PROGRESS, COPY_FILE_COPY_SYMLINK,
+    COPY_FILE_FAIL_IF_EXISTS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
     LPPROGRESS_ROUTINE_CALLBACK_REASON, PROGRESS_CONTINUE, PROGRESS_STOP,
 };
-use windows::core::PCWSTR;
 
 fn io_error(error: windows::core::Error) -> io::Error {
     io::Error::from_raw_os_error((error.code().0 as u32 & 0xffff) as i32)
@@ -59,7 +59,9 @@ unsafe extern "system" fn callback(
         // Flush each completed stream while the native write handle is still
         // open, before CopyFileEx applies the final dates and readonly attribute.
         if stream_copied == stream_size {
-            let _timer = crate::systems::copy_diagnostics::Timer::start(crate::systems::copy_diagnostics::Phase::Flush);
+            let _timer = crate::systems::copy_diagnostics::Timer::start(
+                crate::systems::copy_diagnostics::Phase::Flush,
+            );
             unsafe { FlushFileBuffers(destination) }.map_err(io_error)?;
             if stream == 1 && context.main_written.is_none() {
                 let borrowed =
@@ -123,8 +125,20 @@ struct ObjectBasicInformation {
 }
 #[link(name = "ntdll")]
 unsafe extern "system" {
-    fn NtQueryObject(handle: *mut std::ffi::c_void, class: u32, information: *mut ObjectBasicInformation, length: u32, returned: *mut u32) -> i32;
-    fn NtQueryInformationFile(handle: *mut std::ffi::c_void, status: *mut IoStatusBlock, information: *mut u32, length: u32, class: u32) -> i32;
+    fn NtQueryObject(
+        handle: *mut std::ffi::c_void,
+        class: u32,
+        information: *mut ObjectBasicInformation,
+        length: u32,
+        returned: *mut u32,
+    ) -> i32;
+    fn NtQueryInformationFile(
+        handle: *mut std::ffi::c_void,
+        status: *mut IoStatusBlock,
+        information: *mut u32,
+        length: u32,
+        class: u32,
+    ) -> i32;
 }
 
 /// The creation handle CopyFileEx passes to its callback reads the output and shares
@@ -139,10 +153,19 @@ pub(super) fn writer_verifies(writer: &File) -> bool {
     let mut basic = ObjectBasicInformation::default();
     // ObjectBasicInformation; FileModeInformation.
     let granted = unsafe {
-        NtQueryObject(handle, 0, &mut basic, std::mem::size_of::<ObjectBasicInformation>() as u32, std::ptr::null_mut())
+        NtQueryObject(
+            handle,
+            0,
+            &mut basic,
+            std::mem::size_of::<ObjectBasicInformation>() as u32,
+            std::ptr::null_mut(),
+        )
     } >= 0
         && basic.granted_access & FILE_READ_DATA != 0;
-    let mut status = IoStatusBlock { status: 0, information: 0 };
+    let mut status = IoStatusBlock {
+        status: 0,
+        information: 0,
+    };
     let mut mode = 0u32;
     granted
         && unsafe { NtQueryInformationFile(handle, &mut status, &mut mode, 4, 16) } >= 0

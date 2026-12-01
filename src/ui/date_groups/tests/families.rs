@@ -49,10 +49,24 @@ fn families_cover_case_compound_extensions_and_unknown_files() {
 #[test]
 fn linux_packages_show_the_installer_icon() {
     use crate::ui::components::icons::{get_icon_type, IconType};
-    for name in ["a.rpm", "a.deb", "a.AppImage", "a.flatpak", "a.snap", "a-1-x86_64.pkg.tar.zst"] {
-        assert_eq!(get_icon_type(name, false, None, false, false), IconType::Package, "{name}");
+    for name in [
+        "a.rpm",
+        "a.deb",
+        "a.AppImage",
+        "a.flatpak",
+        "a.snap",
+        "a-1-x86_64.pkg.tar.zst",
+    ] {
+        assert_eq!(
+            get_icon_type(name, false, None, false, false),
+            IconType::Package,
+            "{name}"
+        );
     }
-    assert_eq!(get_icon_type("backup.tar.zst", false, None, false, false), IconType::Archive);
+    assert_eq!(
+        get_icon_type("backup.tar.zst", false, None, false, false),
+        IconType::Archive
+    );
 }
 
 #[test]

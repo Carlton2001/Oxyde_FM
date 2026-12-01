@@ -7,13 +7,17 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 pub(super) fn locations(arguments: impl Iterator<Item = OsString>, current: &Path) -> Vec<String> {
-    arguments.filter_map(|argument| {
-        let found = argument.to_str().and_then(|argument| location(argument, current));
-        if found.is_none() {
-            log::warn!("Ignoring startup location {argument:?}");
-        }
-        found
-    }).collect()
+    arguments
+        .filter_map(|argument| {
+            let found = argument
+                .to_str()
+                .and_then(|argument| location(argument, current));
+            if found.is_none() {
+                log::warn!("Ignoring startup location {argument:?}");
+            }
+            found
+        })
+        .collect()
 }
 
 /// A named location: a local path, absolute or from `current`, or a URI for GIO.
@@ -32,7 +36,9 @@ fn named(argument: &str, current: &Path) -> Option<Named> {
             if !path.starts_with('/') {
                 return None;
             }
-            Named::Path(PathBuf::from(percent_decode_str(path).decode_utf8().ok()?.into_owned()))
+            Named::Path(PathBuf::from(
+                percent_decode_str(path).decode_utf8().ok()?.into_owned(),
+            ))
         }
         Some((scheme, _)) if is_scheme(scheme) => Named::Uri(argument.to_owned()),
         _ => Named::Path(current.join(argument)),
@@ -57,26 +63,38 @@ fn location(argument: &str, current: &Path) -> Option<String> {
     };
     // Before the first window: nothing is on screen yet that a slow mount could freeze.
     let metadata = std::fs::metadata(&path).ok()?;
-    plain(if metadata.is_dir() { path.as_path() } else { path.parent()? })
+    plain(if metadata.is_dir() {
+        path.as_path()
+    } else {
+        path.parent()?
+    })
 }
 
 /// Folders to show, as FileManager1's `ShowFolders` and a second launch name them.
 pub(super) fn folders(uris: &[String]) -> Vec<String> {
-    uris.iter().filter_map(|uri| location(uri, Path::new("/"))).collect()
+    uris.iter()
+        .filter_map(|uri| location(uri, Path::new("/")))
+        .collect()
 }
 
 /// Existing local items to select in their folder, as FileManager1's `ShowItems` and
 /// `ShowItemProperties` name them. Other schemes have no folder Oxyde can list here.
 pub(super) fn items(uris: &[String]) -> Vec<String> {
-    uris.iter().filter_map(|uri| match named(uri, Path::new("/"))? {
-        Named::Path(path) if path.is_absolute() && std::fs::symlink_metadata(&path).is_ok() => plain(&path),
-        _ => None,
-    }).collect()
+    uris.iter()
+        .filter_map(|uri| match named(uri, Path::new("/"))? {
+            Named::Path(path) if path.is_absolute() && std::fs::symlink_metadata(&path).is_ok() => {
+                plain(&path)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn is_scheme(scheme: &str) -> bool {
     scheme.starts_with(|first: char| first.is_ascii_alphabetic())
-        && scheme.chars().all(|part| part.is_ascii_alphanumeric() || matches!(part, '+' | '-' | '.'))
+        && scheme
+            .chars()
+            .all(|part| part.is_ascii_alphanumeric() || matches!(part, '+' | '-' | '.'))
 }
 
 #[cfg(test)]

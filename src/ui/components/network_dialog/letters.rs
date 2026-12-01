@@ -20,7 +20,11 @@ pub(super) fn render(
     let content_h = rem_pixels(entry).as_f32() * 26.0;
     let mut choices = crate::ui::components::select_menu::surface(theme)
         .id("network-letter-options")
-        .w(crate::ui::components::select_menu::list_width(dialog.letter_bounds.map_or(px(0.0), |bounds| bounds.size.width)))
+        .w(crate::ui::components::select_menu::list_width(
+            dialog
+                .letter_bounds
+                .map_or(px(0.0), |bounds| bounds.size.width),
+        ))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .h(viewport + crate::ui::components::select_menu::chrome());
@@ -67,29 +71,34 @@ pub(super) fn render(
                 }
             });
         });
-        let row = crate::ui::components::select_menu::choice(div().id(("network-letter-option", index)), theme, selected, !used)
-            .on_click(move |_, _, cx| {
-                h.update(cx, |view, cx| {
-                    if let Some(dialog) = &mut view.network_dialog {
-                        if !used && !dialog.busy {
-                            dialog.letter = Some(value.clone());
-                            dialog.letter_open = false;
-                            cx.notify();
-                        }
+        let row = crate::ui::components::select_menu::choice(
+            div().id(("network-letter-option", index)),
+            theme,
+            selected,
+            !used,
+        )
+        .on_click(move |_, _, cx| {
+            h.update(cx, |view, cx| {
+                if let Some(dialog) = &mut view.network_dialog {
+                    if !used && !dialog.busy {
+                        dialog.letter = Some(value.clone());
+                        dialog.letter_open = false;
+                        cx.notify();
                     }
-                })
+                }
             })
-            .child(format!("{character}:"))
-            .when_some(description, |row, description| {
-                row.child(
-                    div()
-                        .flex_1()
-                        .text_align(TextAlign::Right)
-                        .text_size(rems(0.6875))
-                        .text_ellipsis()
-                        .child(description),
-                )
-            });
+        })
+        .child(format!("{character}:"))
+        .when_some(description, |row, description| {
+            row.child(
+                div()
+                    .flex_1()
+                    .text_align(TextAlign::Right)
+                    .text_size(rems(0.6875))
+                    .text_ellipsis()
+                    .child(description),
+            )
+        });
         rows = rows.child(if used || dialog.busy {
             row.into_any_element()
         } else {
@@ -102,26 +111,28 @@ pub(super) fn render(
             .into_any_element()
         });
     }
-    choices = choices.child(div().relative().size_full().child(rows).child(crate::ui::components::select_menu::scrollbar_overlay().child(render_scrollbar_on_track(
-        theme,
-        handle.clone(),
-        ScrollbarAxis::Vertical,
-        viewport_h,
-        content_h,
-        dialog.letter_scroll.offset().y.as_f32().abs(),
-        dialog.letter_scroll_drag.is_some(),
-        "network-letters".into(),
-        None,
-        crate::ui::components::select_menu::scrollbar_track_size(viewport_h),
-        crate::ui::components::select_menu::scrollbar_track_shape(),
-        dialog.letter_scroll.clone(),
-        |view, track, viewport, content, position, cx| {
-            if let Some(dialog) = &mut view.network_dialog {
-                dialog.letter_scroll_drag = Some((track, viewport, content));
-                update_letter_scroll(view, position, cx);
-            }
-        },
-    ))));
+    choices = choices.child(div().relative().size_full().child(rows).child(
+        crate::ui::components::select_menu::scrollbar_overlay().child(render_scrollbar_on_track(
+            theme,
+            handle.clone(),
+            ScrollbarAxis::Vertical,
+            viewport_h,
+            content_h,
+            dialog.letter_scroll.offset().y.as_f32().abs(),
+            dialog.letter_scroll_drag.is_some(),
+            "network-letters".into(),
+            None,
+            crate::ui::components::select_menu::scrollbar_track_size(viewport_h),
+            crate::ui::components::select_menu::scrollbar_track_shape(),
+            dialog.letter_scroll.clone(),
+            |view, track, viewport, content, position, cx| {
+                if let Some(dialog) = &mut view.network_dialog {
+                    dialog.letter_scroll_drag = Some((track, viewport, content));
+                    update_letter_scroll(view, position, cx);
+                }
+            },
+        )),
+    ));
     let mouse = handle.clone();
     choices = choices.child(
         canvas(

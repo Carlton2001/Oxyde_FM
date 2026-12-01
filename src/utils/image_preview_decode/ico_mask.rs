@@ -6,7 +6,9 @@
 /// when every pixel's alpha is zero and the entry decoded is a 32-bit BMP. Anything
 /// else (an image with alpha, a PNG entry) is left as decoded.
 pub(crate) fn apply_legacy_mask(data: &[u8], image: image::DynamicImage) -> image::DynamicImage {
-    let image::DynamicImage::ImageRgba8(mut pixels) = image else { return image };
+    let image::DynamicImage::ImageRgba8(mut pixels) = image else {
+        return image;
+    };
     if pixels.pixels().any(|pixel| pixel[3] != 0) {
         return image::DynamicImage::ImageRgba8(pixels);
     }
@@ -22,8 +24,14 @@ pub(crate) fn apply_legacy_mask(data: &[u8], image: image::DynamicImage) -> imag
 /// The AND mask of the 32-bit BMP entry of `width` by `height`, top row first: true
 /// where the icon is transparent.
 fn mask(data: &[u8], width: u32, height: u32) -> Option<Vec<bool>> {
-    let read_u16 = |at: usize| data.get(at..at + 2).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]));
-    let read_u32 = |at: usize| data.get(at..at + 4).map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+    let read_u16 = |at: usize| {
+        data.get(at..at + 2)
+            .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+    };
+    let read_u32 = |at: usize| {
+        data.get(at..at + 4)
+            .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    };
     if read_u16(0)? != 0 || read_u16(2)? != 1 {
         return None;
     }
@@ -36,7 +44,8 @@ fn mask(data: &[u8], width: u32, height: u32) -> Option<Vec<bool>> {
         let header = usize::try_from(read_u32(offset)?).ok()?;
         let bmp_width = usize::try_from(read_u32(offset + 4)?).ok()?;
         let bmp_height = usize::try_from(read_u32(offset + 8)?).ok()? / 2;
-        if header < 40 || bmp_width != width || bmp_height != height || read_u16(offset + 14)? != 32 {
+        if header < 40 || bmp_width != width || bmp_height != height || read_u16(offset + 14)? != 32
+        {
             return None;
         }
         let colors = offset.checked_add(header)?;

@@ -2,6 +2,7 @@
 //! rows with name, file size and date, and the chevron on the right. The
 //! size and date columns give way to the name when the Viewer is narrow.
 use super::{ArchiveInfo, Chevron, Count, Failure, Folder, Level, Row, Totals, Tree};
+use crate::ui::style::TabularFigures;
 use crate::ui::{
     app::viewer::Viewer,
     components::tooltip::{NativeTooltipExt, Tooltip},
@@ -9,7 +10,6 @@ use crate::ui::{
     i18n::{FluentArgs, I18nContext, Message},
     theme::ThemeContext,
 };
-use crate::ui::style::TabularFigures;
 use gpui::{prelude::*, *};
 use std::{cell::Cell, rc::Rc};
 
@@ -57,7 +57,10 @@ fn counts(totals: &Totals, cx: &App) -> Vec<SharedString> {
 fn archive_line(info: &ArchiveInfo, cx: &App) -> Option<SharedString> {
     let mut args = FluentArgs::new();
     args.set("percent", info.percent()?);
-    Some(cx.i18n().text_with_args(Message::ViewerTreeArchiveRatio, &args))
+    Some(
+        cx.i18n()
+            .text_with_args(Message::ViewerTreeArchiveRatio, &args),
+    )
 }
 
 /// Summary lines, computed once per render and drawn as the list's first item.
@@ -67,14 +70,28 @@ struct Summary {
 }
 
 fn summary(tree: &Tree, folder: &Folder, cx: &App) -> Summary {
-    let mut lines = tree.totals.as_ref().map(|totals| counts(totals, cx)).unwrap_or_default();
+    let mut lines = tree
+        .totals
+        .as_ref()
+        .map(|totals| counts(totals, cx))
+        .unwrap_or_default();
     if !folder.complete {
         let mut args = FluentArgs::new();
-        args.set("number", format_number(super::READ_PER_FOLDER as u64, cx.i18n().language()));
+        args.set(
+            "number",
+            format_number(super::READ_PER_FOLDER as u64, cx.i18n().language()),
+        );
         lines.push(cx.i18n().text_with_args(Message::ViewerTreeUnsorted, &args));
     }
-    lines.extend(tree.archive.as_ref().and_then(|info| archive_line(info, cx)));
-    let password = tree.archive.filter(|info| info.password).map(|_| cx.i18n().text(Message::ViewerTreePassword));
+    lines.extend(
+        tree.archive
+            .as_ref()
+            .and_then(|info| archive_line(info, cx)),
+    );
+    let password = tree
+        .archive
+        .filter(|info| info.password)
+        .map(|_| cx.i18n().text(Message::ViewerTreePassword));
     Summary { lines, password }
 }
 
@@ -107,7 +124,13 @@ fn summary_element(summary: &Summary, cx: &App) -> Div {
                     .flex()
                     .items_center()
                     .gap(rems(0.375))
-                    .child(svg().path("icons/key.svg").size(rems(0.875)).flex_none().text_color(theme.text_muted))
+                    .child(
+                        svg()
+                            .path("icons/key.svg")
+                            .size(rems(0.875))
+                            .flex_none()
+                            .text_color(theme.text_muted),
+                    )
                     .child(item(text)),
             )
         })
@@ -130,16 +153,32 @@ fn note(depth: usize, text: SharedString, cx: &App) -> Div {
 /// The sidebar tree's toggle, before the icon; the row's click folds it.
 fn toggle(index: usize, state: Chevron, cx: &App) -> AnyElement {
     let theme = *cx.theme();
-    let slot = div().id(("viewer-tree-toggle", index)).w_4().h_4().mr_1().flex_none().flex().items_center().justify_center();
+    let slot = div()
+        .id(("viewer-tree-toggle", index))
+        .w_4()
+        .h_4()
+        .mr_1()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center();
     let icon = match state {
         Chevron::None => return slot.into_any_element(),
         Chevron::Expanded => "icons/chevron-down.svg",
         Chevron::Collapsed | Chevron::Disabled => "icons/chevron-right.svg",
     };
     let enabled = state != Chevron::Disabled;
-    slot.child(svg().path(icon).size_full().text_color(theme.text).when(!enabled, |icon| icon.opacity(0.35)))
-        .when(!enabled, |slot| slot.fixed_tooltip(Tooltip::text(cx.i18n().text(Message::ViewerTreeRowLimit))))
-        .into_any_element()
+    slot.child(
+        svg()
+            .path(icon)
+            .size_full()
+            .text_color(theme.text)
+            .when(!enabled, |icon| icon.opacity(0.35)),
+    )
+    .when(!enabled, |slot| {
+        slot.fixed_tooltip(Tooltip::text(cx.i18n().text(Message::ViewerTreeRowLimit)))
+    })
+    .into_any_element()
 }
 
 /// A column at the pane's size, aligned by its minimum width but never cut.
@@ -173,11 +212,17 @@ impl Columns {
     fn for_width(width: Pixels, rem: Pixels) -> Self {
         // Zero before the first layout: show everything, as in a wide Viewer.
         if width <= px(0.0) {
-            return Self { size: true, date: true };
+            return Self {
+                size: true,
+                date: true,
+            };
         }
         let fixed = PADDING.to_pixels(rem) + rems(0.5 + 1.25 + 1.5).to_pixels(rem);
         let room = (width - fixed) / rem;
-        Self { size: room >= Self::NAME + Self::SIZE, date: room >= Self::NAME + Self::SIZE + Self::DATE }
+        Self {
+            size: room >= Self::NAME + Self::SIZE,
+            date: room >= Self::NAME + Self::SIZE + Self::DATE,
+        }
     }
 }
 
@@ -195,14 +240,20 @@ fn entry_row(
 ) -> AnyElement {
     let theme = *cx.theme();
     let language = cx.i18n().language();
-    let size = if file.is_dir { String::new() } else { format_size(file.size, false, true, language) };
+    let size = if file.is_dir {
+        String::new()
+    } else {
+        format_size(file.size, false, true, language)
+    };
     let date = if file.modified > 0 {
         format_date(file.modified, crate::ui::format::date_format(cx))
     } else {
         String::new()
     };
     let icon = match crate::ui::components::icons::entry_icon(file) {
-        crate::ui::components::icons::IconType::Folder if state == Chevron::Expanded && !system_icons => {
+        crate::ui::components::icons::IconType::Folder
+            if state == Chevron::Expanded && !system_icons =>
+        {
             crate::ui::components::icons::IconType::FolderOpen
         }
         icon => icon,
@@ -219,9 +270,25 @@ fn entry_row(
         .flex()
         .items_center()
         .overflow_hidden()
-        .child(div().flex_shrink(1.0).min_w_0().truncate().font_weight(FontWeight::MEDIUM).text_color(theme.text).child(file.name.clone()))
+        .child(
+            div()
+                .flex_shrink(1.0)
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text)
+                .child(file.name.clone()),
+        )
         .when(subfolders, |name| {
-            name.child(div().ml_2().flex_none().child(svg().path("icons/chevron-right.svg").size_3().text_color(theme.text).opacity(0.5)))
+            name.child(
+                div().ml_2().flex_none().child(
+                    svg()
+                        .path("icons/chevron-right.svg")
+                        .size_3()
+                        .text_color(theme.text)
+                        .opacity(0.5),
+                ),
+            )
         });
     div()
         .id(("viewer-tree-row", index))
@@ -247,26 +314,51 @@ fn entry_row(
             }
         })
         .child(toggle(index, state, cx))
-        .child(div().flex_none().mr_2().when(dimmed, |d| d.opacity(0.75)).child(crate::ui::components::icons::render_file_icon(
-            file.path.clone(),
-            icon,
-            rems(1.0),
-            &theme,
-            system_icons,
-            false,
-        )))
+        .child(
+            div()
+                .flex_none()
+                .mr_2()
+                .when(dimmed, |d| d.opacity(0.75))
+                .child(crate::ui::components::icons::render_file_icon(
+                    file.path.clone(),
+                    icon,
+                    rems(1.0),
+                    &theme,
+                    system_icons,
+                    false,
+                )),
+        )
         .child(name.when(dimmed, |d| d.opacity(0.75)))
-        .when(columns.size, |row| row.child(column(size, rems(5.5), true, cx).when(dimmed, |d| d.opacity(0.75))))
-        .when(columns.date, |row| row.child(column(date, rems(8.0), false, cx).when(dimmed, |d| d.opacity(0.75))))
+        .when(columns.size, |row| {
+            row.child(column(size, rems(5.5), true, cx).when(dimmed, |d| d.opacity(0.75)))
+        })
+        .when(columns.date, |row| {
+            row.child(column(date, rems(8.0), false, cx).when(dimmed, |d| d.opacity(0.75)))
+        })
         .into_any_element()
 }
 
-fn more_row(index: usize, folder: String, count: usize, exact: bool, depth: usize, viewer: WeakEntity<Viewer>, cx: &App) -> AnyElement {
+fn more_row(
+    index: usize,
+    folder: String,
+    count: usize,
+    exact: bool,
+    depth: usize,
+    viewer: WeakEntity<Viewer>,
+    cx: &App,
+) -> AnyElement {
     let theme = *cx.theme();
     let mut args = FluentArgs::new();
     args.set("count", count);
     args.set("number", format_number(count as u64, cx.i18n().language()));
-    let text = cx.i18n().text_with_args(if exact { Message::ViewerTreeMore } else { Message::ViewerTreeMoreAtLeast }, &args);
+    let text = cx.i18n().text_with_args(
+        if exact {
+            Message::ViewerTreeMore
+        } else {
+            Message::ViewerTreeMoreAtLeast
+        },
+        &args,
+    );
     note(depth, text, cx)
         .id(("viewer-tree-more", index))
         .hover(move |style| style.bg(theme.control_hover))
@@ -280,17 +372,28 @@ fn more_row(index: usize, folder: String, count: usize, exact: bool, depth: usiz
 }
 
 impl Viewer {
-    pub(in crate::ui::app::viewer) fn render_tree(&self, tree: &Tree, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::ui::app::viewer) fn render_tree(
+        &self,
+        tree: &Tree,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let folder = match tree.root_level() {
             Some(Level::Ready(folder)) => folder,
-            Some(Level::Failed(Failure::Locked)) => return centered(cx.i18n().text(Message::ViewerTreeLocked), cx),
-            Some(Level::Failed(Failure::Unreadable)) | None => return centered(cx.i18n().text(Message::ViewerTreeFailed), cx),
+            Some(Level::Failed(Failure::Locked)) => {
+                return centered(cx.i18n().text(Message::ViewerTreeLocked), cx)
+            }
+            Some(Level::Failed(Failure::Unreadable)) | None => {
+                return centered(cx.i18n().text(Message::ViewerTreeFailed), cx)
+            }
             Some(Level::Loading) => return centered(cx.i18n().text(Message::ViewerLoading), cx),
         };
         let header = summary_element(&summary(tree, folder, cx), cx);
         let rows = tree.rows.clone();
         let viewer = cx.entity().downgrade();
-        let system_icons = self.owner.upgrade().is_some_and(|owner| owner.read(cx).use_system_icons());
+        let system_icons = self
+            .owner
+            .upgrade()
+            .is_some_and(|owner| owner.read(cx).use_system_icons());
         // Measured by a canvas laid out before the list in the same frame.
         let width = Rc::new(Cell::new(px(0.0)));
         let measured = width.clone();
@@ -304,11 +407,37 @@ impl Viewer {
             let viewer = viewer.clone();
             let columns = Columns::for_width(width.get(), window.rem_size());
             match rows.get(index) {
-                Some(Row::Entry { file, depth, chevron, subfolders }) => entry_row(index, file, *depth, *chevron, *subfolders, system_icons, columns, viewer, cx),
-                Some(Row::Loading { depth }) => note(*depth, cx.i18n().text(Message::ViewerTreeLoading), cx).into_any_element(),
-                Some(Row::Failed { depth }) => note(*depth, cx.i18n().text(Message::ViewerTreeFailed), cx).into_any_element(),
-                Some(Row::Empty { depth }) => note(*depth, cx.i18n().text(Message::ViewerTreeEmpty), cx).into_any_element(),
-                Some(Row::More { folder, count, exact, depth }) => more_row(index, folder.clone(), *count, *exact, *depth, viewer, cx),
+                Some(Row::Entry {
+                    file,
+                    depth,
+                    chevron,
+                    subfolders,
+                }) => entry_row(
+                    index,
+                    file,
+                    *depth,
+                    *chevron,
+                    *subfolders,
+                    system_icons,
+                    columns,
+                    viewer,
+                    cx,
+                ),
+                Some(Row::Loading { depth }) => {
+                    note(*depth, cx.i18n().text(Message::ViewerTreeLoading), cx).into_any_element()
+                }
+                Some(Row::Failed { depth }) => {
+                    note(*depth, cx.i18n().text(Message::ViewerTreeFailed), cx).into_any_element()
+                }
+                Some(Row::Empty { depth }) => {
+                    note(*depth, cx.i18n().text(Message::ViewerTreeEmpty), cx).into_any_element()
+                }
+                Some(Row::More {
+                    folder,
+                    count,
+                    exact,
+                    depth,
+                }) => more_row(index, folder.clone(), *count, *exact, *depth, viewer, cx),
                 None => div().into_any_element(),
             }
         })
@@ -319,7 +448,14 @@ impl Viewer {
             .flex()
             .flex_col()
             .child(header)
-            .child(div().relative().flex_1().min_h_0().child(measure).child(self.with_scrollbar(body.into_any_element(), cx)))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(measure)
+                    .child(self.with_scrollbar(body.into_any_element(), cx)),
+            )
             .into_any_element()
     }
 }

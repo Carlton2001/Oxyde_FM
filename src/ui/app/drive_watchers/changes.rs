@@ -1,6 +1,6 @@
 use crate::ui::paths::paths_match;
-use oxyde_lib::utils::path_text::{decode, encode};
 use notify::{Config, Event, EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+use oxyde_lib::utils::path_text::{decode, encode};
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -91,7 +91,11 @@ struct Observed {
 
 impl Observed {
     fn of(root: &str, event: &Event) -> Self {
-        let mut observed = Self { rescan: false, listing: false, children: Vec::new() };
+        let mut observed = Self {
+            rescan: false,
+            listing: false,
+            children: Vec::new(),
+        };
         if event.need_rescan() || event.paths.is_empty() {
             observed.rescan = true;
             return observed;
@@ -153,7 +157,10 @@ impl DirectoryWatcher {
         #[cfg(target_os = "linux")]
         if !recursive {
             let kind = match polled_volume {
-                Some(volume) => shared::Kind::Poll { interval, volume: volume.to_owned() },
+                Some(volume) => shared::Kind::Poll {
+                    interval,
+                    volume: volume.to_owned(),
+                },
                 None => shared::Kind::Inotify,
             };
             if let Some(registration) = shared::watch(path, kind, changes.clone())? {
@@ -192,7 +199,11 @@ impl DirectoryWatcher {
             // tree those reads overflow the kernel queue before the installation
             // returns. The installation's own gap check already covers that time.
             if matches!(&result, Ok(event) if event.need_rescan())
-                && callback_installed.get().is_none_or(|installed: &std::time::Instant| installed.elapsed() < INSTALLATION_SETTLE)
+                && callback_installed
+                    .get()
+                    .is_none_or(|installed: &std::time::Instant| {
+                        installed.elapsed() < INSTALLATION_SETTLE
+                    })
             {
                 return;
             }
@@ -245,11 +256,16 @@ impl DirectoryWatcher {
 
     pub(in crate::ui::app) fn release(mut self, path: &str) -> Result<(), String> {
         // Linux also has a shared backend; Windows only owns its watcher.
-        #[cfg_attr(not(target_os = "linux"), allow(clippy::infallible_destructuring_match))]
+        #[cfg_attr(
+            not(target_os = "linux"),
+            allow(clippy::infallible_destructuring_match)
+        )]
         let watcher = match &mut self.backend {
             Backend::Own(watcher) => watcher,
             #[cfg(target_os = "linux")]
-            Backend::Shared(registration) => return registration.take().map_or(Ok(()), shared::release),
+            Backend::Shared(registration) => {
+                return registration.take().map_or(Ok(()), shared::release)
+            }
         };
         // A failed unwatch must not skip the barrier below: the watcher is dropped anyway.
         let unwatched = watcher

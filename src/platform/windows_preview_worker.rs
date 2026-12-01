@@ -19,13 +19,23 @@ const MEMORY_BYTES: usize = 512 * 1024 * 1024;
 // a separate 1GiB video envelope restores decoding without removing the bound.
 const VIDEO_MEMORY_BYTES: usize = 1024 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(15);
-mod image_session;
 mod icon_session;
-pub(super) fn shutdown_image_session() { image_session::shutdown(); }
-pub(super) fn warm_viewer_images() { image_session::warm_viewer(); }
-pub(super) fn release_viewer_images() { image_session::release_viewer(); }
-pub(super) fn shutdown_icon_session() { icon_session::shutdown(); }
-pub(super) fn reset_icon_session() { icon_session::reset(); }
+mod image_session;
+pub(super) fn shutdown_image_session() {
+    image_session::shutdown();
+}
+pub(super) fn warm_viewer_images() {
+    image_session::warm_viewer();
+}
+pub(super) fn release_viewer_images() {
+    image_session::release_viewer();
+}
+pub(super) fn shutdown_icon_session() {
+    icon_session::shutdown();
+}
+pub(super) fn reset_icon_session() {
+    icon_session::reset();
+}
 pub(super) fn initialize() -> io::Result<()> {
     use windows::Win32::UI::HiDpi::*;
     // The headless executable has not created any UI/DPI-dependent resource.
@@ -160,15 +170,24 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
     // A name with a lone surrogate arrives as `path_text`'s text.
     let path = &*crate::utils::path_text::decoded(path);
     let session_input = |path: &Path| {
-        crate::utils::path_text::encode(path).len() + 5 <= crate::commands::icon_session_worker::MAX_INPUT
+        crate::utils::path_text::encode(path).len() + 5
+            <= crate::commands::icon_session_worker::MAX_INPUT
     };
     if mode == "audio-cover" || mode == "audio-cover-thumbnail" {
-        return image_session::run(path, if mode == "audio-cover-thumbnail" {
-            image_session::AUDIO_THUMBNAIL_KIND
-        } else { image_session::AUDIO_KIND });
+        return image_session::run(
+            path,
+            if mode == "audio-cover-thumbnail" {
+                image_session::AUDIO_THUMBNAIL_KIND
+            } else {
+                image_session::AUDIO_KIND
+            },
+        );
     }
     if mode == "audio-metadata" {
-        return run_audio_metadata_in(&std::env::current_exe()?.with_file_name("oxyde-image-worker.exe"), path);
+        return run_audio_metadata_in(
+            &std::env::current_exe()?.with_file_name("oxyde-image-worker.exe"),
+            path,
+        );
     }
     if (mode == "icon-small" || mode == "icon-large") && session_input(path) {
         return icon_session::run(path, mode == "icon-large");
@@ -176,8 +195,12 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
     if mode == "image-viewer" {
         return image_session::run(path, image_session::VIEWER_KIND);
     }
-    if mode == "image" { return image_session::run(path, 0); }
-    if mode == "image-thumbnail" { return image_session::run(path, 1); }
+    if mode == "image" {
+        return image_session::run(path, 0);
+    }
+    if mode == "image-thumbnail" {
+        return image_session::run(path, 1);
+    }
     if mode == "pdf" || mode == "pdf-thumbnail" {
         if session_input(path) {
             return icon_session::run_pdf(path, mode == "pdf-thumbnail");
@@ -206,15 +229,26 @@ fn run_audio_metadata_in(executable: &Path, path: &Path) -> io::Result<Vec<u8>> 
     let source = super::platform().retain_archive_source(path)?;
     let mut command = Command::new(executable);
     command.arg(crate::commands::audio_handle_worker::FLAG);
-    supervise_source(command, &source.file, DEADLINE, MEMORY_BYTES,
-        crate::utils::audio_metadata::MAX_REPLY, &|| Ok(()))
+    supervise_source(
+        command,
+        &source.file,
+        DEADLINE,
+        MEMORY_BYTES,
+        crate::utils::audio_metadata::MAX_REPLY,
+        &|| Ok(()),
+    )
 }
 
 #[cfg(test)]
 #[path = "windows_preview_worker/tests/audio_metadata.rs"]
 mod audio_metadata_tests;
 
-pub(super) fn run_image_mode_in(executable: &Path, path: &Path, deadline: Duration, thumbnail: bool) -> io::Result<Vec<u8>> {
+pub(super) fn run_image_mode_in(
+    executable: &Path,
+    path: &Path,
+    deadline: Duration,
+    thumbnail: bool,
+) -> io::Result<Vec<u8>> {
     let source = crate::platform::platform().retain_archive_source(path)?;
     if source.file.metadata()?.len()
         > crate::utils::image_preview_decode::POLICY.encoded_bytes as u64
@@ -225,7 +259,11 @@ pub(super) fn run_image_mode_in(executable: &Path, path: &Path, deadline: Durati
         ));
     }
     let mut command = Command::new(executable);
-    command.arg(if thumbnail { crate::commands::image_handle_worker::THUMBNAIL_FLAG } else { crate::commands::image_handle_worker::FLAG });
+    command.arg(if thumbnail {
+        crate::commands::image_handle_worker::THUMBNAIL_FLAG
+    } else {
+        crate::commands::image_handle_worker::FLAG
+    });
     supervise_source(
         command,
         &source.file,
@@ -247,11 +285,18 @@ pub(super) fn run_office_text_in(
 ) -> io::Result<Vec<u8>> {
     let source = crate::platform::platform().retain_archive_source(path)?;
     let mut command = Command::new(executable);
-    let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("");
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
     // The hint selects the complete Viewer document; it grants no extra authority.
     command
         .arg("--oxyde-office-text-handle-worker-v1")
-        .arg(if document { format!("document:{extension}") } else { extension.to_owned() });
+        .arg(if document {
+            format!("document:{extension}")
+        } else {
+            extension.to_owned()
+        });
     supervise_source(
         command,
         &source.file,
@@ -346,7 +391,15 @@ pub(super) fn supervise_source(
     max_reply: usize,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> io::Result<Vec<u8>> {
-    supervise_source_with_input(command, source, deadline, memory_bytes, max_reply, &[], checkpoint)
+    supervise_source_with_input(
+        command,
+        source,
+        deadline,
+        memory_bytes,
+        max_reply,
+        &[],
+        checkpoint,
+    )
 }
 
 /// As `supervise_source`, writing `request` after the start gate: a few bytes the
@@ -482,7 +535,9 @@ pub(super) fn stream(
     if cancelled() {
         return Ok(());
     }
-    let _slot = VIDEO_SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _slot = VIDEO_SLOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if cancelled() {
         return Ok(());
     }

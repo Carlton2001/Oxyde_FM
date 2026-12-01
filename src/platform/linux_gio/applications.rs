@@ -41,18 +41,28 @@ fn id_of(gio: &Gio, application: Object) -> String {
 }
 
 /// Identifiers of the applications GIO lists for each type, kept when every type lists them.
-fn common(gio: &'static Gio, types: &[String], list: unsafe extern "C" fn(*const std::ffi::c_char) -> *mut GList) -> Vec<(String, Owned)> {
+fn common(
+    gio: &'static Gio,
+    types: &[String],
+    list: unsafe extern "C" fn(*const std::ffi::c_char) -> *mut GList,
+) -> Vec<(String, Owned)> {
     let mut shared: Option<Vec<(String, Owned)>> = None;
     for content_type in types {
         let name = text(content_type);
         // SAFETY: a type name; the list is taken whole.
         let found = unsafe { applications(gio, list(name.as_ptr())) };
-        let found: Vec<_> = found.into_iter().map(|app| (id_of(gio, app.1), app)).filter(|(id, _)| !id.is_empty()).collect();
+        let found: Vec<_> = found
+            .into_iter()
+            .map(|app| (id_of(gio, app.1), app))
+            .filter(|(id, _)| !id.is_empty())
+            .collect();
         shared = Some(match shared {
             None => found,
             Some(kept) => {
                 let ids: HashSet<_> = found.iter().map(|(id, _)| id.clone()).collect();
-                kept.into_iter().filter(|(id, _)| ids.contains(id)).collect()
+                kept.into_iter()
+                    .filter(|(id, _)| ids.contains(id))
+                    .collect()
             }
         });
     }
@@ -65,7 +75,9 @@ fn shared_default(gio: &'static Gio, types: &[String]) -> Option<String> {
     for content_type in types {
         let name = text(content_type);
         // SAFETY: a type name; the application returned is owned.
-        let app = Owned::new(gio, unsafe { (gio.g_app_info_get_default_for_type)(name.as_ptr(), 0) })?;
+        let app = Owned::new(gio, unsafe {
+            (gio.g_app_info_get_default_for_type)(name.as_ptr(), 0)
+        })?;
         let id = id_of(gio, app.1);
         if default.get_or_insert_with(|| id.clone()) != &id {
             return None;
@@ -97,7 +109,13 @@ pub(in crate::platform) fn choices(paths: &[String]) -> Result<Vec<ApplicationCh
     let groups = [
         (ApplicationFit::Recommended, recommended),
         (ApplicationFit::Related, all),
-        (ApplicationFit::Other, every.into_iter().map(|app| (id_of(gio, app.1), app)).collect()),
+        (
+            ApplicationFit::Other,
+            every
+                .into_iter()
+                .map(|app| (id_of(gio, app.1), app))
+                .collect(),
+        ),
     ];
     for (fit, group) in groups {
         let start = found.len();
@@ -110,28 +128,56 @@ pub(in crate::platform) fn choices(paths: &[String]) -> Result<Vec<ApplicationCh
             found.push(choice(gio, id, &app, is_default, fit, &icons));
         }
         if fit != ApplicationFit::Recommended {
-            found[start..].sort_by_cached_key(|choice: &ApplicationChoice| choice.name.to_lowercase());
+            found[start..]
+                .sort_by_cached_key(|choice: &ApplicationChoice| choice.name.to_lowercase());
         }
     }
     // The default leads, as the application opening the files now.
     if let Some(index) = found.iter().position(|choice| choice.is_default) {
         let default = found.remove(index);
-        found.insert(0, ApplicationChoice { fit: ApplicationFit::Recommended, ..default });
+        found.insert(
+            0,
+            ApplicationChoice {
+                fit: ApplicationFit::Recommended,
+                ..default
+            },
+        );
     }
     Ok(found)
 }
 
-fn choice(gio: &Gio, id: String, app: &Owned, is_default: bool, fit: ApplicationFit, icons: &IconFolders) -> ApplicationChoice {
+fn choice(
+    gio: &Gio,
+    id: String,
+    app: &Owned,
+    is_default: bool,
+    fit: ApplicationFit,
+    icons: &IconFolders,
+) -> ApplicationChoice {
     // SAFETY: a live application; its name and icon belong to it, the icon text is copied.
     let (name, icon) = unsafe {
         let name = borrowed((gio.g_app_info_get_display_name)(app.1));
         let icon = (gio.g_app_info_get_icon)(app.1);
-        let icon = if icon.is_null() { None } else { taken(gio, (gio.g_icon_to_string)(icon)) };
+        let icon = if icon.is_null() {
+            None
+        } else {
+            taken(gio, (gio.g_icon_to_string)(icon))
+        };
         (name, icon)
     };
-    let name = if name.is_empty() { id.trim_end_matches(".desktop").to_owned() } else { name };
+    let name = if name.is_empty() {
+        id.trim_end_matches(".desktop").to_owned()
+    } else {
+        name
+    };
     let icon = icon.and_then(|icon| icon_file(&String::from_utf8_lossy(&icon), icons));
-    ApplicationChoice { id, name, icon, is_default, fit }
+    ApplicationChoice {
+        id,
+        name,
+        icon,
+        is_default,
+        fit,
+    }
 }
 
 /// The folders an application icon is looked for in, in order, each read once for the
@@ -141,18 +187,34 @@ struct IconFolders(Vec<(PathBuf, HashSet<std::ffi::OsString>)>);
 impl IconFolders {
     fn new() -> Self {
         let mut bases = vec![dirs::data_dir().unwrap_or_default()];
-        let data_dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|dirs| !dirs.is_empty())
+        let data_dirs = std::env::var("XDG_DATA_DIRS")
+            .ok()
+            .filter(|dirs| !dirs.is_empty())
             .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
         bases.extend(std::env::split_paths(&data_dirs));
         let home_icons = dirs::home_dir().map(|home| home.join(".icons"));
-        const SIZES: [&str; 10] = ["scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48", "32x32", "24x24", "16x16"];
-        let themes = home_icons.into_iter().chain(bases.iter().map(|base| base.join("icons")));
-        let sized = themes.flat_map(|theme| SIZES.map(|size| theme.join("hicolor").join(size).join("apps")));
+        const SIZES: [&str; 10] = [
+            "scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48", "32x32",
+            "24x24", "16x16",
+        ];
+        let themes = home_icons
+            .into_iter()
+            .chain(bases.iter().map(|base| base.join("icons")));
+        let sized = themes
+            .flat_map(|theme| SIZES.map(|size| theme.join("hicolor").join(size).join("apps")));
         let pixmaps = bases.iter().map(|base| base.join("pixmaps"));
-        Self(sized.chain(pixmaps).filter_map(|folder| {
-            let names = std::fs::read_dir(&folder).ok()?.filter_map(|entry| Some(entry.ok()?.file_name())).collect();
-            Some((folder, names))
-        }).collect())
+        Self(
+            sized
+                .chain(pixmaps)
+                .filter_map(|folder| {
+                    let names = std::fs::read_dir(&folder)
+                        .ok()?
+                        .filter_map(|entry| Some(entry.ok()?.file_name()))
+                        .collect();
+                    Some((folder, names))
+                })
+                .collect(),
+        )
     }
 }
 
@@ -186,7 +248,11 @@ fn icon_file(icon: &str, folders: &IconFolders) -> Option<PathBuf> {
 /// Opens `paths` with the application `id`. Once it has started, `remember` makes it the
 /// default for their types, as « Always use for this file type »; otherwise it is
 /// recorded as last used, which GIO then recommends. One that fails is neither.
-pub(in crate::platform) fn launch(id: &str, paths: &[String], remember: bool) -> Result<(), String> {
+pub(in crate::platform) fn launch(
+    id: &str,
+    paths: &[String],
+    remember: bool,
+) -> Result<(), String> {
     let gio = gio().ok_or("GIO is unavailable")?;
     let name = text(id);
     // SAFETY: an identifier; the application returned is owned.
@@ -198,9 +264,16 @@ pub(in crate::platform) fn launch(id: &str, paths: &[String], remember: bool) ->
         let mut error = std::ptr::null_mut();
         // SAFETY: a live application and a type name; a failure is reported, not fatal.
         unsafe {
-            let set = if remember { gio.g_app_info_set_as_default_for_type } else { gio.g_app_info_set_as_last_used_for_type };
+            let set = if remember {
+                gio.g_app_info_set_as_default_for_type
+            } else {
+                gio.g_app_info_set_as_last_used_for_type
+            };
             if set(app.1, content_type.as_ptr(), &mut error) == 0 && !error.is_null() {
-                log::warn!("Cannot record {id} for a file type: {}", failure(gio, error).message);
+                log::warn!(
+                    "Cannot record {id} for a file type: {}",
+                    failure(gio, error).message
+                );
             }
         }
     }
@@ -208,50 +281,83 @@ pub(in crate::platform) fn launch(id: &str, paths: &[String], remember: bool) ->
 }
 
 fn start(gio: &'static Gio, app: &Owned, id: &str, paths: &[String]) -> Result<(), String> {
-    let uris: Vec<_> = paths.iter().map(|path| {
-        let path = text(path);
-        // SAFETY: a path; the file is owned and its URI copied.
-        let file = Owned::new(gio, unsafe { (gio.g_file_new_for_path)(path.as_ptr()) });
-        file.and_then(|file| unsafe { taken(gio, (gio.g_file_get_uri)(file.1)) })
-            .map(|uri| std::ffi::CString::new(uri).unwrap_or_default())
-            .unwrap_or_default()
-    }).collect();
+    let uris: Vec<_> = paths
+        .iter()
+        .map(|path| {
+            let path = text(path);
+            // SAFETY: a path; the file is owned and its URI copied.
+            let file = Owned::new(gio, unsafe { (gio.g_file_new_for_path)(path.as_ptr()) });
+            file.and_then(|file| unsafe { taken(gio, (gio.g_file_get_uri)(file.1)) })
+                .map(|uri| std::ffi::CString::new(uri).unwrap_or_default())
+                .unwrap_or_default()
+        })
+        .collect();
     // GIO only reads the list: its cells live here.
-    let mut cells: Vec<GList> = uris.iter().map(|uri| GList {
-        data: uri.as_ptr().cast_mut().cast(),
-        next: std::ptr::null_mut(),
-        prev: std::ptr::null_mut(),
-    }).collect();
+    let mut cells: Vec<GList> = uris
+        .iter()
+        .map(|uri| GList {
+            data: uri.as_ptr().cast_mut().cast(),
+            next: std::ptr::null_mut(),
+            prev: std::ptr::null_mut(),
+        })
+        .collect();
     let base = cells.as_mut_ptr();
     for index in 0..cells.len() {
         // SAFETY: indices within `cells`, which is not moved while linked.
         unsafe {
-            (*base.add(index)).next = if index + 1 < cells.len() { base.add(index + 1) } else { std::ptr::null_mut() };
-            (*base.add(index)).prev = if index > 0 { base.add(index - 1) } else { std::ptr::null_mut() };
+            (*base.add(index)).next = if index + 1 < cells.len() {
+                base.add(index + 1)
+            } else {
+                std::ptr::null_mut()
+            };
+            (*base.add(index)).prev = if index > 0 {
+                base.add(index - 1)
+            } else {
+                std::ptr::null_mut()
+            };
         }
     }
     // SAFETY: a new context, released at the end of this call.
     let context = Owned::new(gio, unsafe { (gio.g_app_launch_context_new)() });
-    if let (Some(context), Some(variable)) = (&context, crate::platform::linux_gpu::own_variable()) {
+    if let (Some(context), Some(variable)) = (&context, crate::platform::linux_gpu::own_variable())
+    {
         // Applications choose their GPU for themselves, as from the desktop.
         let variable = text(variable);
         // SAFETY: a live context.
         unsafe { (gio.g_app_launch_context_unsetenv)(context.1, variable.as_ptr()) };
     }
     let mut error = std::ptr::null_mut();
-    let list = if cells.is_empty() { std::ptr::null_mut() } else { base };
-    let context = context.as_ref().map_or(std::ptr::null_mut(), |context| context.1);
+    let list = if cells.is_empty() {
+        std::ptr::null_mut()
+    } else {
+        base
+    };
+    let context = context
+        .as_ref()
+        .map_or(std::ptr::null_mut(), |context| context.1);
     // SAFETY: the application, a desktop entry, the list and the context outlive the call;
     // GIO reaps the spawned process itself, or asks a D-Bus activatable application to open
     // the files. The setup only restores the open file limit, by system calls.
     let launched = unsafe {
-        (gio.g_desktop_app_info_launch_uris_as_manager)(app.1, list, context, SPAWN_SEARCH_PATH,
-            Some(crate::platform::linux_open_files::restore_in_child), std::ptr::null_mut(),
-            std::ptr::null(), std::ptr::null_mut(), &mut error)
+        (gio.g_desktop_app_info_launch_uris_as_manager)(
+            app.1,
+            list,
+            context,
+            SPAWN_SEARCH_PATH,
+            Some(crate::platform::linux_open_files::restore_in_child),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            &mut error,
+        )
     };
     if launched == 0 {
         // SAFETY: GIO filled the error on failure.
-        return Err(if error.is_null() { format!("{id} did not start") } else { unsafe { failure(gio, error) }.message });
+        return Err(if error.is_null() {
+            format!("{id} did not start")
+        } else {
+            unsafe { failure(gio, error) }.message
+        });
     }
     Ok(())
 }
@@ -267,7 +373,9 @@ const FOLDER_TYPE: &str = "inode/directory";
 fn folder_default(gio: &'static Gio) -> Option<String> {
     let folder = text(FOLDER_TYPE);
     // SAFETY: a type name; the application returned is owned.
-    let app = Owned::new(gio, unsafe { (gio.g_app_info_get_default_for_type)(folder.as_ptr(), 0) })?;
+    let app = Owned::new(gio, unsafe {
+        (gio.g_app_info_get_default_for_type)(folder.as_ptr(), 0)
+    })?;
     Some(id_of(gio, app.1)).filter(|id| !id.is_empty())
 }
 
@@ -296,14 +404,19 @@ fn in_path(program: &str, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     if program.components().count() != 1 {
         return None;
     }
-    std::env::split_paths(path?).filter(|folder| folder.is_absolute())
-        .map(|folder| folder.join(&program)).find(|candidate| candidate.is_file())
+    std::env::split_paths(path?)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(&program))
+        .find(|candidate| candidate.is_file())
 }
 
 /// GIO gives the program as `Exec` wrote it: a quoted path, as `install.sh` writes for
 /// spaces, keeps its quotes. The Desktop Entry specification's quoting is undone here.
 fn unquoted(program: &str) -> String {
-    let Some(inner) = program.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) else {
+    let Some(inner) = program
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    else {
         return program.to_owned();
     };
     let mut text = String::with_capacity(inner.len());
@@ -328,21 +441,36 @@ pub(in crate::platform) fn opens_folders() -> Option<bool> {
 /// application it replaces. Turned off, gives folders back to `previous` when it is
 /// still installed, or forgets the user's folder associations so the system's default,
 /// Nautilus or Dolphin, returns.
-pub(in crate::platform) fn open_folders(enabled: bool, previous: Option<&str>) -> Result<Option<String>, String> {
+pub(in crate::platform) fn open_folders(
+    enabled: bool,
+    previous: Option<&str>,
+) -> Result<Option<String>, String> {
     let gio = gio().ok_or("GIO is unavailable")?;
     let folder = text(FOLDER_TYPE);
     let replaced = folder_default(gio).filter(|id| id != OXYDE_ENTRY);
     let target = if enabled {
-        Some(desktop_entry(gio, OXYDE_ENTRY).ok_or_else(|| format!("No application {OXYDE_ENTRY}"))?)
+        Some(
+            desktop_entry(gio, OXYDE_ENTRY)
+                .ok_or_else(|| format!("No application {OXYDE_ENTRY}"))?,
+        )
     } else {
-        previous.filter(|id| *id != OXYDE_ENTRY).and_then(|id| desktop_entry(gio, id))
+        previous
+            .filter(|id| *id != OXYDE_ENTRY)
+            .and_then(|id| desktop_entry(gio, id))
     };
     match target {
         Some(app) => {
             let mut error = std::ptr::null_mut();
             // SAFETY: a live application and a type name; GIO fills the error on failure.
-            if unsafe { (gio.g_app_info_set_as_default_for_type)(app.1, folder.as_ptr(), &mut error) } == 0 {
-                return Err(if error.is_null() { "Cannot change the default for folders".into() } else { unsafe { failure(gio, error) }.message });
+            if unsafe {
+                (gio.g_app_info_set_as_default_for_type)(app.1, folder.as_ptr(), &mut error)
+            } == 0
+            {
+                return Err(if error.is_null() {
+                    "Cannot change the default for folders".into()
+                } else {
+                    unsafe { failure(gio, error) }.message
+                });
             }
         }
         // SAFETY: a type name.

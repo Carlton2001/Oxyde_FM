@@ -9,9 +9,15 @@ pub struct Limits {
     pub side: u32,
 }
 /// Tooltips, thumbnails, icons and Viewer PDF pages.
-pub const PREVIEW: Limits = Limits { pixels: 32 * 1024 * 1024, side: 2048 };
+pub const PREVIEW: Limits = Limits {
+    pixels: 32 * 1024 * 1024,
+    side: 2048,
+};
 /// Full-resolution Viewer images, up to the usual GPU texture side.
-pub const VIEWER: Limits = Limits { pixels: 256 * 1024 * 1024, side: 16384 };
+pub const VIEWER: Limits = Limits {
+    pixels: 256 * 1024 * 1024,
+    side: 16384,
+};
 pub const MAX_PIXELS: usize = PREVIEW.pixels;
 pub const MAX_REPLY: usize = MAX_PIXELS + 16 * 1024;
 pub const VIEWER_MAX_REPLY: usize = VIEWER.pixels + 16 * 1024;
@@ -22,9 +28,16 @@ const MAX_FRAMES: usize = super::image_preview_decode::VIEWER_POLICY.frame_count
 
 pub enum Reply {
     /// `natural_size` is the intrinsic display size of a vector source.
-    Images { frames: Vec<Frame>, limited: bool, natural_size: Option<(u32, u32)> },
+    Images {
+        frames: Vec<Frame>,
+        limited: bool,
+        natural_size: Option<(u32, u32)>,
+    },
     Text(String),
-    Error { limit: bool, detail: String },
+    Error {
+        limit: bool,
+        detail: String,
+    },
 }
 
 fn invalid() -> io::Error {
@@ -54,11 +67,18 @@ fn layout(width: u32, height: u32, limits: Limits) -> io::Result<usize> {
 pub fn encode(reply: Reply, out: &mut impl Write) -> io::Result<()> {
     out.write_all(b"OXYP1")?;
     match reply {
-        Reply::Images { frames, limited, natural_size } => {
+        Reply::Images {
+            frames,
+            limited,
+            natural_size,
+        } => {
             if frames.is_empty() || frames.len() > MAX_FRAMES {
                 return Err(invalid());
             }
-            out.write_all(&[0, u8::from(limited) | if natural_size.is_some() { 2 } else { 0 }])?;
+            out.write_all(&[
+                0,
+                u8::from(limited) | if natural_size.is_some() { 2 } else { 0 },
+            ])?;
             if let Some((width, height)) = natural_size {
                 natural_side(width)?;
                 natural_side(height)?;
@@ -115,7 +135,11 @@ pub fn decode_with(bytes: &[u8], limits: Limits) -> io::Result<Reply> {
 /// tens of megapixels is not held twice.
 pub fn decode_owned_with(mut bytes: Vec<u8>, limits: Limits) -> io::Result<Reply> {
     match layout_of(&bytes, limits)? {
-        Layout::Images { frames, limited, natural_size } if frames.len() == 1 => {
+        Layout::Images {
+            frames,
+            limited,
+            natural_size,
+        } if frames.len() == 1 => {
             let span = &frames[0];
             bytes.truncate(span.start + span.length);
             bytes.drain(..span.start);
@@ -158,30 +182,53 @@ struct Span {
 
 /// A checked reply whose pixels and text are still in its bytes.
 enum Layout {
-    Images { frames: Vec<Span>, limited: bool, natural_size: Option<(u32, u32)> },
+    Images {
+        frames: Vec<Span>,
+        limited: bool,
+        natural_size: Option<(u32, u32)>,
+    },
     Text(std::ops::Range<usize>),
-    Error { limit: bool, detail: std::ops::Range<usize> },
+    Error {
+        limit: bool,
+        detail: std::ops::Range<usize>,
+    },
 }
 
 fn build(layout: Layout, bytes: &[u8]) -> io::Result<Reply> {
     // Text ranges were checked as UTF-8 by layout_of.
     let text = |range: std::ops::Range<usize>| {
-        std::str::from_utf8(&bytes[range]).map(str::to_owned).map_err(|_| invalid())
+        std::str::from_utf8(&bytes[range])
+            .map(str::to_owned)
+            .map_err(|_| invalid())
     };
     Ok(match layout {
-        Layout::Images { frames, limited, natural_size } => {
+        Layout::Images {
+            frames,
+            limited,
+            natural_size,
+        } => {
             let mut images = Vec::with_capacity(frames.len());
             for span in frames {
                 let mut owned = Vec::new();
-                owned.try_reserve_exact(span.length).map_err(io::Error::other)?;
+                owned
+                    .try_reserve_exact(span.length)
+                    .map_err(io::Error::other)?;
                 owned.extend_from_slice(&bytes[span.start..span.start + span.length]);
-                let image = RgbaImage::from_raw(span.width, span.height, owned).ok_or_else(invalid)?;
+                let image =
+                    RgbaImage::from_raw(span.width, span.height, owned).ok_or_else(invalid)?;
                 images.push(Frame::from_parts(image, 0, 0, span.delay));
             }
-            Reply::Images { frames: images, limited, natural_size }
+            Reply::Images {
+                frames: images,
+                limited,
+                natural_size,
+            }
         }
         Layout::Text(range) => Reply::Text(text(range)?),
-        Layout::Error { limit, detail } => Reply::Error { limit, detail: text(detail)? },
+        Layout::Error { limit, detail } => Reply::Error {
+            limit,
+            detail: text(detail)?,
+        },
     })
 }
 
@@ -200,7 +247,10 @@ fn layout_of(bytes: &[u8], limits: Limits) -> io::Result<Layout> {
                 return Err(invalid());
             }
             let natural_size = if flag[0] & 2 != 0 {
-                Some((natural_side(number(&mut input)?)?, natural_side(number(&mut input)?)?))
+                Some((
+                    natural_side(number(&mut input)?)?,
+                    natural_side(number(&mut input)?)?,
+                ))
             } else {
                 None
             };
@@ -307,7 +357,12 @@ mod tests {
             &mut bytes,
         )
         .unwrap();
-        let Reply::Images { frames, limited, natural_size } = decode(&bytes).unwrap() else {
+        let Reply::Images {
+            frames,
+            limited,
+            natural_size,
+        } = decode(&bytes).unwrap()
+        else {
             panic!()
         };
         assert!(limited);

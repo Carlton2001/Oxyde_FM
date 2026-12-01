@@ -13,7 +13,13 @@ impl OxydeApp {
         let i18n = cx.i18n();
         TaskbarMenu {
             category: i18n.text(Message::SidebarQuickAccess).to_string(),
-            pinned: self.state.pinned_items.iter().filter(|item| !item.name.is_empty()).map(|item| (item.name.clone(), item.path.clone())).collect(),
+            pinned: self
+                .state
+                .pinned_items
+                .iter()
+                .filter(|item| !item.name.is_empty())
+                .map(|item| (item.name.clone(), item.path.clone()))
+                .collect(),
         }
     }
 
@@ -27,7 +33,9 @@ impl OxydeApp {
                 let platform = oxyde_lib::platform::platform();
                 platform.set_taskbar_menu(&menu);
                 platform.refresh_folder_menus(&label);
-            }).await;
-        }).detach();
+            })
+            .await;
+        })
+        .detach();
     }
 }

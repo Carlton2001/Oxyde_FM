@@ -8,10 +8,25 @@ pub(crate) fn radio(theme: OxydeTheme, selected: bool) -> Div {
         .flex_none()
         .rounded_full()
         .border(rems(0.0625))
-        .border_color(if selected { theme.accent } else { theme.checkbox_border })
-        .bg(if selected { theme.accent } else { theme.surface })
+        .border_color(if selected {
+            theme.accent
+        } else {
+            theme.checkbox_border
+        })
+        .bg(if selected {
+            theme.accent
+        } else {
+            theme.surface
+        })
         .flex()
         .items_center()
         .justify_center()
-        .when(selected, |d| d.child(div().size(rems(0.375)).rounded_full().bg(theme.text_on_accent)))
+        .when(selected, |d| {
+            d.child(
+                div()
+                    .size(rems(0.375))
+                    .rounded_full()
+                    .bg(theme.text_on_accent),
+            )
+        })
 }

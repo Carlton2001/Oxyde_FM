@@ -39,7 +39,14 @@ const TAR_SUFFIXES: [(&str, ArchiveFormat); 14] = [
 /// A name split before its compound TAR suffix, whatever the case: `Backup.TAR.GZ`
 /// gives `("Backup", "TAR.GZ")`. None when the name has no such suffix.
 pub fn split_compound_tar_suffix(name: &str) -> Option<(&str, &str)> {
-    const COMPOUND: [&str; 6] = [".tar.zst", ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.lz4", ".tar.lzma"];
+    const COMPOUND: [&str; 6] = [
+        ".tar.zst",
+        ".tar.gz",
+        ".tar.xz",
+        ".tar.bz2",
+        ".tar.lz4",
+        ".tar.lzma",
+    ];
     let lower = name.to_ascii_lowercase();
     let suffix = COMPOUND.iter().find(|suffix| lower.ends_with(**suffix))?;
     let (stem, suffix) = name.split_at(name.len() - suffix.len());
@@ -50,7 +57,10 @@ impl ArchiveFormat {
     pub fn from_path(path: &Path) -> Option<Self> {
         let name = path.file_name()?.to_str()?.to_lowercase();
         // Compound TAR suffixes first: `.gz` alone is a single compressed file.
-        if let Some((_, format)) = TAR_SUFFIXES.iter().find(|(suffix, _)| name.ends_with(suffix)) {
+        if let Some((_, format)) = TAR_SUFFIXES
+            .iter()
+            .find(|(suffix, _)| name.ends_with(suffix))
+        {
             return Some(*format);
         }
         let ext = path.extension()?.to_str()?.to_lowercase();
@@ -121,8 +131,14 @@ pub fn split_virtual_path(path: &str) -> Option<(PathBuf, String)> {
 /// Includes the archive root itself (empty internal path). Performs filesystem I/O.
 pub fn resolve_virtual_path(path: &Path) -> Option<(PathBuf, String)> {
     path.ancestors().find_map(|candidate| {
-        if !is_archive(candidate) || !candidate.is_file() { return None; }
-        let internal = path.strip_prefix(candidate).ok()?.to_string_lossy().replace('\\', "/");
+        if !is_archive(candidate) || !candidate.is_file() {
+            return None;
+        }
+        let internal = path
+            .strip_prefix(candidate)
+            .ok()?
+            .to_string_lossy()
+            .replace('\\', "/");
         Some((candidate.to_path_buf(), internal))
     })
 }

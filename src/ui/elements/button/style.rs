@@ -21,7 +21,11 @@ pub fn button_style(
     let (background, foreground, hover) = match variant {
         ButtonVariant::Secondary => (theme.control_hover, theme.text, theme.selected),
         ButtonVariant::Primary => (theme.accent, theme.text_on_accent, theme.accent),
-        ButtonVariant::Danger => (theme.danger_background, theme.text_on_danger, theme.danger_hover),
+        ButtonVariant::Danger => (
+            theme.danger_background,
+            theme.text_on_danger,
+            theme.danger_hover,
+        ),
     };
     let filled = matches!(variant, ButtonVariant::Primary | ButtonVariant::Danger);
     let secondary = matches!(variant, ButtonVariant::Secondary);
@@ -29,7 +33,11 @@ pub fn button_style(
         .bg(background)
         // Reserve the focus stroke in every variant.
         .border(rems(0.0625))
-        .border_color(if secondary { theme.border } else { transparent_black() })
+        .border_color(if secondary {
+            theme.border
+        } else {
+            transparent_black()
+        })
         .text_color(if enabled {
             foreground
         } else {
@@ -39,7 +47,11 @@ pub fn button_style(
         .when(enabled, |d| {
             d.hover(move |s| {
                 let s = s.bg(hover);
-                let s = if secondary { s.border_color(theme.accent.opacity(0.5)) } else { s };
+                let s = if secondary {
+                    s.border_color(theme.accent.opacity(0.5))
+                } else {
+                    s
+                };
                 if filled {
                     s.opacity(0.85)
                 } else {

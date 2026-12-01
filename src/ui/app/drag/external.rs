@@ -52,7 +52,11 @@ fn paths(data: &ExternalPaths) -> Rc<Vec<String>> {
     CONVERTED.with_borrow_mut(|cached| {
         let source = data.paths();
         let same = cached.source.len() == source.len()
-            && cached.source.iter().zip(source).all(|(old, new)| old.as_os_str() == new.as_os_str());
+            && cached
+                .source
+                .iter()
+                .zip(source)
+                .all(|(old, new)| old.as_os_str() == new.as_os_str());
         if !same {
             *cached = Converted {
                 source: source.to_vec(),
@@ -141,7 +145,12 @@ fn choose_effect(
 }
 
 /// Nothing is dropped where nothing can be written: the source shows a refusal.
-fn drop_effect(paths: &[String], target: &str, modifiers: Modifiers, app: &OxydeApp) -> FileDropEffect {
+fn drop_effect(
+    paths: &[String],
+    target: &str,
+    modifiers: Modifiers,
+    app: &OxydeApp,
+) -> FileDropEffect {
     if app.refuses_drop(target) {
         return FileDropEffect::None;
     }
@@ -173,8 +182,12 @@ pub(crate) trait FileDropTargetExt: InteractiveElement + Sized {
             let app = app.clone();
             let target = target.clone();
             move |style, data, window, cx| {
-                if drop_effect(&transfer_paths(data, &target), &target, window.modifiers(), app.read(cx))
-                    == FileDropEffect::None
+                if drop_effect(
+                    &transfer_paths(data, &target),
+                    &target,
+                    window.modifiers(),
+                    app.read(cx),
+                ) == FileDropEffect::None
                 {
                     style
                 } else {

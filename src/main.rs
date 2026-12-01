@@ -11,24 +11,39 @@ static SHUTDOWN_FINISHED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_STAGE: std::sync::Mutex<&str> = std::sync::Mutex::new("not started");
 
 pub(crate) fn trace_shutdown_stage(stage: &'static str) {
-    if let Ok(mut current) = SHUTDOWN_STAGE.lock() { *current = stage; }
+    if let Ok(mut current) = SHUTDOWN_STAGE.lock() {
+        *current = stage;
+    }
     log::info!("shutdown: {stage}");
 }
 
 pub(crate) fn trace_shutdown_request(source: &'static str) {
     log::info!("shutdown requested: {source}");
-    if SHUTDOWN_STARTED.swap(true, Ordering::SeqCst) { return; }
+    if SHUTDOWN_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
     trace_shutdown_stage("waiting for GPUI quit hook");
     // Independent of GPUI and Tokio: still reports if either executor is stuck.
-    if let Err(error) = std::thread::Builder::new().name("shutdown-diagnostics".into()).spawn(|| {
-        let started = std::time::Instant::now();
-        while !SHUTDOWN_FINISHED.load(Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            if SHUTDOWN_FINISHED.load(Ordering::SeqCst) { break; }
-            let stage = SHUTDOWN_STAGE.lock().map(|stage| *stage).unwrap_or("unknown");
-            log::warn!("shutdown still pending after {:?}; last stage: {stage}", started.elapsed());
-        }
-    }) {
+    if let Err(error) = std::thread::Builder::new()
+        .name("shutdown-diagnostics".into())
+        .spawn(|| {
+            let started = std::time::Instant::now();
+            while !SHUTDOWN_FINISHED.load(Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if SHUTDOWN_FINISHED.load(Ordering::SeqCst) {
+                    break;
+                }
+                let stage = SHUTDOWN_STAGE
+                    .lock()
+                    .map(|stage| *stage)
+                    .unwrap_or("unknown");
+                log::warn!(
+                    "shutdown still pending after {:?}; last stage: {stage}",
+                    started.elapsed()
+                );
+            }
+        })
+    {
         log::warn!("Cannot start shutdown diagnostics: {error}");
     }
 }
@@ -49,7 +64,9 @@ impl std::io::Write for SessionLog {
         }
         if buffer.len() as u64 > self.left {
             self.left = 0;
-            self.file.write_all(b"Log size limit reached: this session's later messages are dropped.\n")?;
+            self.file.write_all(
+                b"Log size limit reached: this session's later messages are dropped.\n",
+            )?;
             return Ok(buffer.len());
         }
         self.left -= buffer.len() as u64;
@@ -57,51 +74,86 @@ impl std::io::Write for SessionLog {
         Ok(buffer.len())
     }
 
-    fn flush(&mut self) -> std::io::Result<()> { self.file.flush() }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
 }
 
 fn initialize_logging() {
     use std::io::Write;
-    let mut logger = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"));
-    logger.filter_module("oxyde", log::LevelFilter::Info)
+    let mut logger =
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"));
+    logger
+        .filter_module("oxyde", log::LevelFilter::Info)
         .filter_module("oxyde_lib", log::LevelFilter::Info)
         .format(|buffer, record| {
             // GPUI's `log_err` names no target outside a `crates/` tree: name its line instead.
             let location = record.target().is_empty().then(|| {
-                format!("{}:{}", record.file().unwrap_or("?"), record.line().unwrap_or(0))
+                format!(
+                    "{}:{}",
+                    record.file().unwrap_or("?"),
+                    record.line().unwrap_or(0)
+                )
             });
-            writeln!(buffer, "{} [{:?}] {} {}: {}", buffer.timestamp_millis(), std::thread::current().id(),
-                record.level(), location.as_deref().unwrap_or(record.target()), record.args())
+            writeln!(
+                buffer,
+                "{} [{:?}] {} {}: {}",
+                buffer.timestamp_millis(),
+                std::thread::current().id(),
+                record.level(),
+                location.as_deref().unwrap_or(record.target()),
+                record.args()
+            )
         });
-    let log_file = oxyde_lib::models::ConfigManager::config_path().ok().and_then(|config| {
-        let directory = config.parent()?;
-        std::fs::create_dir_all(directory).ok()?;
-        let path = directory.join("oxyde.log");
-        // Only when no other Oxyde writes the log: a later launch handed to the running
-        // one must not rename the file under it.
-        let writers = std::fs::OpenOptions::new().create(true).truncate(false).write(true)
-            .open(directory.join("oxyde.log.lock")).ok();
-        let alone = writers.as_ref().is_some_and(|lock| lock.try_lock().is_ok());
-        if alone && std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 2 * 1024 * 1024) {
-            let previous = directory.join("oxyde.previous.log");
-            let _ = std::fs::remove_file(&previous);
-            let _ = std::fs::rename(&path, previous);
-        }
-        // Each process writing the log holds the lock shared until it exits.
-        if let Some(lock) = writers {
-            let _ = lock.unlock();
-            if lock.lock_shared().is_ok() {
-                std::mem::forget(lock);
+    let log_file = oxyde_lib::models::ConfigManager::config_path()
+        .ok()
+        .and_then(|config| {
+            let directory = config.parent()?;
+            std::fs::create_dir_all(directory).ok()?;
+            let path = directory.join("oxyde.log");
+            // Only when no other Oxyde writes the log: a later launch handed to the running
+            // one must not rename the file under it.
+            let writers = std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(directory.join("oxyde.log.lock"))
+                .ok();
+            let alone = writers.as_ref().is_some_and(|lock| lock.try_lock().is_ok());
+            if alone
+                && std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 2 * 1024 * 1024)
+            {
+                let previous = directory.join("oxyde.previous.log");
+                let _ = std::fs::remove_file(&previous);
+                let _ = std::fs::rename(&path, previous);
             }
-        }
-        std::fs::OpenOptions::new().create(true).append(true).open(&path).ok().map(|file| (path, file))
-    });
+            // Each process writing the log holds the lock shared until it exits.
+            if let Some(lock) = writers {
+                let _ = lock.unlock();
+                if lock.lock_shared().is_ok() {
+                    std::mem::forget(lock);
+                }
+            }
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .ok()
+                .map(|file| (path, file))
+        });
     let path = log_file.as_ref().map(|(path, _)| path.clone());
     if let Some((_, file)) = log_file {
-        logger.target(env_logger::Target::Pipe(Box::new(SessionLog { file, left: LOG_SESSION_LIMIT })));
+        logger.target(env_logger::Target::Pipe(Box::new(SessionLog {
+            file,
+            left: LOG_SESSION_LIMIT,
+        })));
     }
     logger.init();
-    log::info!("session start; pid={}; version={}; log={path:?}", std::process::id(), env!("CARGO_PKG_VERSION"));
+    log::info!(
+        "session start; pid={}; version={}; log={path:?}",
+        std::process::id(),
+        env!("CARGO_PKG_VERSION")
+    );
     let previous_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         log::error!("panic: {info}");
@@ -126,7 +178,8 @@ fn restore_folder_handler() {
     platform.withdraw_from_folder_menus();
     platform.withdraw_from_file_choosers();
     if platform.opens_folders_by_default() == Some(true) {
-        let kept = oxyde_lib::models::ConfigManager::config_path().ok()
+        let kept = oxyde_lib::models::ConfigManager::config_path()
+            .ok()
             .and_then(|path| oxyde_lib::models::ConfigManager::read_from_path(&path).ok())
             .and_then(|config| config.folder_handler_before);
         if let Err(error) = platform.open_folders_by_default(false, kept.as_deref()) {
@@ -141,19 +194,33 @@ fn main() {
     // start can remove those an ended process left.
     oxyde_lib::systems::staging_journal::enable();
     #[cfg(target_os = "windows")]
-    if oxyde_lib::commands::icon_session_worker::run_if_requested() { return; }
+    if oxyde_lib::commands::icon_session_worker::run_if_requested() {
+        return;
+    }
     #[cfg(target_os = "windows")]
-    if oxyde_lib::commands::archive_io_worker::run_if_requested() { return; }
+    if oxyde_lib::commands::archive_io_worker::run_if_requested() {
+        return;
+    }
     #[cfg(target_os = "windows")]
-    if oxyde_lib::commands::archive_worker::run_if_requested() { return; }
-    if crate::ui::preview_worker::run_if_requested() { return; }
+    if oxyde_lib::commands::archive_worker::run_if_requested() {
+        return;
+    }
+    if crate::ui::preview_worker::run_if_requested() {
+        return;
+    }
     let idle_gpus = oxyde_lib::platform::platform().prefer_display_gpu();
     let open_file_limit = oxyde_lib::platform::platform().raise_open_file_limit();
     if let Err(error) = oxyde_lib::app_paths::initialize() {
         let platform = oxyde_lib::platform::platform();
         let locale = platform.regional_locale().unwrap_or_default();
         let i18n = crate::ui::i18n::I18n::for_language(crate::ui::i18n::Language::from_id(&locale));
-        platform.show_startup_error("Oxyde", &format!("{}\n\n{error}", i18n.text(crate::ui::i18n::Message::StorageUnavailable)));
+        platform.show_startup_error(
+            "Oxyde",
+            &format!(
+                "{}\n\n{error}",
+                i18n.text(crate::ui::i18n::Message::StorageUnavailable)
+            ),
+        );
         return;
     }
     initialize_logging();
@@ -165,7 +232,8 @@ fn main() {
     let startup_locations = oxyde_lib::platform::platform().startup_locations();
     let for_file_chooser = oxyde_lib::platform::platform().started_for_file_chooser();
     // A later launch hands its locations to the running Oxyde and opens no window.
-    let instance_requests = match oxyde_lib::platform::platform().claim_instance(&startup_locations) {
+    let instance_requests = match oxyde_lib::platform::platform().claim_instance(&startup_locations)
+    {
         oxyde_lib::platform::InstanceClaim::Forwarded => {
             if for_file_chooser {
                 log::info!("file chooser portal handed to the running Oxyde");
@@ -210,14 +278,21 @@ fn main() {
         None => (oxyde_lib::models::AppConfig::default(), true),
     };
 
-    let initialize_date_format = oxyde_lib::models::preferences::DateFormat::from_id(&config.date_format).is_none();
+    let initialize_date_format =
+        oxyde_lib::models::preferences::DateFormat::from_id(&config.date_format).is_none();
     let date_format = oxyde_lib::models::preferences::DateFormat::from_id(&config.date_format)
-        .unwrap_or_else(|| oxyde_lib::models::preferences::DateFormat::for_locale(
-            &oxyde_lib::platform::platform().regional_locale().unwrap_or_default()));
+        .unwrap_or_else(|| {
+            oxyde_lib::models::preferences::DateFormat::for_locale(
+                &oxyde_lib::platform::platform()
+                    .regional_locale()
+                    .unwrap_or_default(),
+            )
+        });
     config.date_format = date_format.as_str().into();
     // The shared native folder icons are ready before any file list is painted.
     // No file operation blocks navigation: the first window does not exist yet.
-    let folder_icons = crate::ui::components::icons::prepare_system_folder_icons(config.use_system_icons);
+    let folder_icons =
+        crate::ui::components::icons::prepare_system_folder_icons(config.use_system_icons);
     let asset_source = crate::ui::assets::EmbeddedAssetSource::new();
     gpui_platform::application()
         .with_assets(asset_source)
@@ -259,18 +334,25 @@ fn main() {
                     // Another process may own the session: show only what this one received.
                     None => this.show_only_locations(&startup_locations),
                 }
-                if initialize_date_format && !load_failed { this.save_preferences(cx); }
+                if initialize_date_format && !load_failed {
+                    this.save_preferences(cx);
+                }
                 this.recover_interrupted_operations(cx);
             });
             if for_file_chooser {
                 // Started by the bus for the portal: an Oxyde left without a window, and
                 // without a call to answer, does not stay in the background.
                 cx.spawn(async move |cx| {
-                    cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
-                    cx.update(|cx| if cx.windows().is_empty() {
-                        crate::ui::app::main_window::end_when_unused(cx);
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(30))
+                        .await;
+                    cx.update(|cx| {
+                        if cx.windows().is_empty() {
+                            crate::ui::app::main_window::end_when_unused(cx);
+                        }
                     });
-                }).detach();
+                })
+                .detach();
             } else if crate::ui::app::main_window::open(app, cx).is_none() {
                 // Once the event loop runs: on Linux, starting it forgets an earlier quit,
                 // which left a process without a window holding the instance name.
@@ -315,7 +397,9 @@ mod tests {
             release_rx.recv().unwrap();
             finished_tx.send(()).unwrap();
         });
-        started_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
 
         let (shutdown_tx, shutdown_rx) = std::sync::mpsc::channel();
         let shutdown = std::thread::spawn(move || {
@@ -327,8 +411,13 @@ mod tests {
         // Keep the worker blocked until the deadline, then release it even on
         // failure so a regression fails the test instead of hanging the suite.
         release_tx.send(()).unwrap();
-        finished_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        finished_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
         shutdown.join().unwrap();
-        assert!(result.is_ok(), "runtime shutdown waited for a blocked worker");
+        assert!(
+            result.is_ok(),
+            "runtime shutdown waited for a blocked worker"
+        );
     }
 }

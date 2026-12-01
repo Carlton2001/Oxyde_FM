@@ -1,6 +1,6 @@
+use crate::utils::change_signal::ChangeSignal;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::Path;
-use crate::utils::change_signal::ChangeSignal;
 use std::sync::Arc;
 
 /// Watching the parent survives creation/replacement of AutomaticDestinations files.

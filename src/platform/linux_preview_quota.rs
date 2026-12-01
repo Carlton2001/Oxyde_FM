@@ -23,7 +23,11 @@ pub(super) struct Policy {
 impl Default for Policy {
     /// As on Windows.
     fn default() -> Self {
-        Self { bytes: 256 * 1024 * 1024, entries: 4096, entry_bytes: 4 * 1024 * 1024 }
+        Self {
+            bytes: 256 * 1024 * 1024,
+            entries: 4096,
+            entry_bytes: 4 * 1024 * 1024,
+        }
     }
 }
 
@@ -43,14 +47,21 @@ fn entry(folder: &OwnedFd, name: &OsStr) -> rustix::io::Result<rustix::fs::Stat>
 }
 
 /// Regular files of the folder: their total size and count, and those Oxyde may evict.
-fn scan(folder: &OwnedFd, destination: &OsStr, temporary: &OsStr) -> io::Result<(u64, usize, Vec<Entry>)> {
-    let abandoned = SystemTime::now().checked_sub(ABANDONED).and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+fn scan(
+    folder: &OwnedFd,
+    destination: &OsStr,
+    temporary: &OsStr,
+) -> io::Result<(u64, usize, Vec<Entry>)> {
+    let abandoned = SystemTime::now()
+        .checked_sub(ABANDONED)
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |time| time.as_secs() as i64);
     let mut listing = rustix::fs::Dir::read_from(folder)?;
     let (mut total, mut count, mut candidates) = (0u64, 0usize, Vec::new());
     while let Some(read) = listing.read() {
         let name = OsStr::from_bytes(read?.file_name().to_bytes()).to_os_string();
-        if name == "." || name == ".." || name == LEASE || name == temporary || name == destination {
+        if name == "." || name == ".." || name == LEASE || name == temporary || name == destination
+        {
             continue;
         }
         let stat = match entry(folder, &name) {
@@ -66,7 +77,13 @@ fn scan(folder: &OwnedFd, destination: &OsStr, temporary: &OsStr) -> io::Result<
         count += 1;
         let staging = recognized_staging(&name);
         if recognized(&name) || (staging && stat.st_mtime < abandoned) {
-            candidates.push(Entry { name, bytes, modified: (stat.st_mtime, stat.st_mtime_nsec as i64), inode: stat.st_ino, staging });
+            candidates.push(Entry {
+                name,
+                bytes,
+                modified: (stat.st_mtime, stat.st_mtime_nsec as i64),
+                inode: stat.st_ino,
+                staging,
+            });
         }
     }
     Ok((total, count, candidates))
@@ -75,38 +92,67 @@ fn scan(folder: &OwnedFd, destination: &OsStr, temporary: &OsStr) -> io::Result<
 /// Removes the entry unless it changed since the scan.
 fn evict(folder: &OwnedFd, candidate: &Entry) -> bool {
     let unchanged = entry(folder, &candidate.name).is_ok_and(|stat| {
-        (stat.st_ino, stat.st_size as u64, (stat.st_mtime, stat.st_mtime_nsec as i64))
-            == (candidate.inode, candidate.bytes, candidate.modified)
+        (
+            stat.st_ino,
+            stat.st_size as u64,
+            (stat.st_mtime, stat.st_mtime_nsec as i64),
+        ) == (candidate.inode, candidate.bytes, candidate.modified)
     });
     unchanged && rustix::fs::unlinkat(folder, candidate.name.as_os_str(), AtFlags::empty()).is_ok()
 }
 
 /// Makes room for `incoming` bytes beside `destination`, whose previous version is
 /// replaced. The lease returned keeps other writers out until the entry is published.
-pub(super) fn admit(folder: &OwnedFd, destination: &OsStr, temporary: &OsStr, incoming: u64, policy: Policy) -> io::Result<OwnedFd> {
+pub(super) fn admit(
+    folder: &OwnedFd,
+    destination: &OsStr,
+    temporary: &OsStr,
+    incoming: u64,
+    policy: Policy,
+) -> io::Result<OwnedFd> {
     if incoming > policy.entry_bytes || incoming > policy.bytes || policy.entries == 0 {
-        return Err(io::Error::other("Preview cache entry exceeds its disk budget"));
+        return Err(io::Error::other(
+            "Preview cache entry exceeds its disk budget",
+        ));
     }
-    let lease = rustix::fs::openat(folder, LEASE, OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::from_raw_mode(0o600))?;
+    let lease = rustix::fs::openat(
+        folder,
+        LEASE,
+        OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::from_raw_mode(0o600),
+    )?;
     // Another writer holds it through its scan and publication: wait a little rather
     // than leave this entry uncached, to be generated again at every visit.
     let started = std::time::Instant::now();
     loop {
         match rustix::fs::flock(lease.as_fd(), FlockOperation::NonBlockingLockExclusive) {
             Ok(()) => break,
-            Err(Errno::WOULDBLOCK) if started.elapsed() < LEASE_WAIT => std::thread::sleep(Duration::from_millis(10)),
-            Err(Errno::WOULDBLOCK) => return Err(io::Error::new(io::ErrorKind::WouldBlock, "Preview cache is being maintained")),
+            Err(Errno::WOULDBLOCK) if started.elapsed() < LEASE_WAIT => {
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            Err(Errno::WOULDBLOCK) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "Preview cache is being maintained",
+                ))
+            }
             Err(error) => return Err(error.into()),
         }
     }
     let (mut bytes, mut entries, mut candidates) = scan(folder, destination, temporary)?;
-    let fits = |entries: usize, bytes: u64| entries < policy.entries && bytes.saturating_add(incoming) <= policy.bytes;
+    let fits = |entries: usize, bytes: u64| {
+        entries < policy.entries && bytes.saturating_add(incoming) <= policy.bytes
+    };
     if fits(entries, bytes) {
         return Ok(lease);
     }
     // Abandoned staging files first, then the oldest entries.
-    candidates.sort_by(|a, b| b.staging.cmp(&a.staging).then(a.modified.cmp(&b.modified)).then(a.name.cmp(&b.name)));
+    candidates.sort_by(|a, b| {
+        b.staging
+            .cmp(&a.staging)
+            .then(a.modified.cmp(&b.modified))
+            .then(a.name.cmp(&b.name))
+    });
     for candidate in candidates {
         if evict(folder, &candidate) {
             bytes -= candidate.bytes;
@@ -116,19 +162,31 @@ pub(super) fn admit(folder: &OwnedFd, destination: &OsStr, temporary: &OsStr, in
             }
         }
     }
-    Err(io::Error::other("Preview cache disk budget is occupied by other files"))
+    Err(io::Error::other(
+        "Preview cache disk budget is occupied by other files",
+    ))
 }
 
 /// `admit` for a cache file about to replace `path` from its sibling `temporary`; nothing
 /// for a name the quota does not own.
-pub(super) fn admit_beside(path: &std::path::Path, temporary: &std::path::Path, incoming: u64) -> io::Result<Option<OwnedFd>> {
-    let (Some(folder), Some(destination), Some(temporary)) = (path.parent(), path.file_name(), temporary.file_name()) else {
+pub(super) fn admit_beside(
+    path: &std::path::Path,
+    temporary: &std::path::Path,
+    incoming: u64,
+) -> io::Result<Option<OwnedFd>> {
+    let (Some(folder), Some(destination), Some(temporary)) =
+        (path.parent(), path.file_name(), temporary.file_name())
+    else {
         return Err(io::Error::other("Cache has no folder"));
     };
     if !recognized(destination) {
         return Ok(None);
     }
-    let folder = rustix::fs::open(folder, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())?;
+    let folder = rustix::fs::open(
+        folder,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
     admit(&folder, destination, temporary, incoming, Policy::default()).map(Some)
 }
 

@@ -12,7 +12,9 @@ fn open_directory(path: &Path) -> File {
 /// Set `OXYDE_TEST_FAT_ROOT` to the root of a FAT32 or exFAT volume, e.g. `G:\`.
 #[test]
 fn a_fat_volume_root_is_identified_by_its_volume() {
-    let Some(root) = std::env::var_os("OXYDE_TEST_FAT_ROOT") else { return };
+    let Some(root) = std::env::var_os("OXYDE_TEST_FAT_ROOT") else {
+        return;
+    };
     let root = Path::new(&root);
     let first = identity(&open_directory(root)).unwrap();
     assert_eq!(first, identity(&open_directory(root)).unwrap());
@@ -23,8 +25,14 @@ fn a_fat_volume_root_is_identified_by_its_volume() {
 #[test]
 fn an_ordinary_folder_is_not_taken_for_a_volume_root() {
     let folder = tempfile::tempdir().unwrap();
-    assert!(!crate::platform::windows_final_path::is_volume_root(&open_directory(folder.path())).unwrap());
+    assert!(
+        !crate::platform::windows_final_path::is_volume_root(&open_directory(folder.path()))
+            .unwrap()
+    );
     let system = std::env::var_os("SystemDrive").unwrap();
     let root = format!("{}\\", system.to_string_lossy());
-    assert!(crate::platform::windows_final_path::is_volume_root(&open_directory(Path::new(&root))).unwrap());
+    assert!(
+        crate::platform::windows_final_path::is_volume_root(&open_directory(Path::new(&root)))
+            .unwrap()
+    );
 }

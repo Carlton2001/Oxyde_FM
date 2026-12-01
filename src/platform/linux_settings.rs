@@ -8,7 +8,11 @@ const CONNECTION_EDITOR: Program = ("nm-connection-editor", &[]);
 
 /// What shows the network settings under `desktop` (`XDG_CURRENT_DESKTOP`), best first.
 fn network_settings(desktop: &str) -> Vec<Program> {
-    let on = |name: &str| desktop.split(':').any(|part| part.eq_ignore_ascii_case(name));
+    let on = |name: &str| {
+        desktop
+            .split(':')
+            .any(|part| part.eq_ignore_ascii_case(name))
+    };
     let mut programs = Vec::new();
     if on("GNOME") {
         programs.push(("gnome-control-center", &["network"][..]));
@@ -34,7 +38,11 @@ pub(super) fn open_network_settings() {
             let mut command = Command::new(program);
             super::linux_gpu::leave_out_of(&mut command);
             super::linux_open_files::leave_out_of(&mut command);
-            command.args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            command
+                .args(arguments)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
             match command.spawn() {
                 Ok(mut child) => {
                     let _ = child.wait();

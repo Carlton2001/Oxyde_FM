@@ -5,7 +5,9 @@ use std::cell::RefCell;
 fn texts_differing_by_digits_are_shaped_once() {
     let shaped = RefCell::new(Vec::new());
     let width = widest_tabular(
-        ["1,5 Ko", "9,2 Ko", "12,5 Ko", "3 o"].into_iter().map(String::from),
+        ["1,5 Ko", "9,2 Ko", "12,5 Ko", "3 o"]
+            .into_iter()
+            .map(String::from),
         |text| {
             shaped.borrow_mut().push(text.to_owned());
             text.chars().count() as f32

@@ -48,7 +48,8 @@ fn create_data_object(paths: &[PathBuf], cut: bool) -> Result<IDataObject, Strin
         let enumerator: IEnumShellItems = folder
             .BindToHandler(None, &BHID_EnumItems)
             .map_err(|error| error.to_string())?;
-        let wanted: std::collections::HashSet<String> = paths.iter().map(|path| normalize(path)).collect();
+        let wanted: std::collections::HashSet<String> =
+            paths.iter().map(|path| normalize(path)).collect();
         let mut selected = Vec::new();
         loop {
             let mut items = [None];

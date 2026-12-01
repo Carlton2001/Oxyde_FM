@@ -12,7 +12,10 @@ pub(super) const CREATED: &str = "# Written by Oxyde from ";
 const CREATED_ALONE: &str = "# Written by Oxyde; the system had no portal configuration.";
 
 fn section(line: &str) -> Option<&str> {
-    line.trim().strip_prefix('[')?.strip_suffix(']').map(str::trim)
+    line.trim()
+        .strip_prefix('[')?
+        .strip_suffix(']')
+        .map(str::trim)
 }
 
 /// The value of `key` on a `key=value` line.
@@ -22,7 +25,10 @@ fn value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 fn split(value: &str) -> impl Iterator<Item = &str> {
-    value.split(';').map(str::trim).filter(|portal| !portal.is_empty())
+    value
+        .split(';')
+        .map(str::trim)
+        .filter(|portal| !portal.is_empty())
 }
 
 fn joined<'a>(portals: impl Iterator<Item = &'a str>) -> String {
@@ -45,7 +51,8 @@ fn preferred<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 
 /// Portals asked for FileChooser, in order: its own line, otherwise the default.
 pub(super) fn portals(text: &str) -> Vec<String> {
-    preferred(text, KEY).or_else(|| preferred(text, "default"))
+    preferred(text, KEY)
+        .or_else(|| preferred(text, "default"))
         .map(|value| split(value).map(str::to_owned).collect())
         .unwrap_or_default()
 }
@@ -72,7 +79,10 @@ pub(super) fn with_portal(text: &str, id: &str) -> String {
             }
         } else if current.as_deref() == Some(SECTION) {
             if let (false, Some(value)) = (replaced, value(line, KEY)) {
-                lines.push(format!("{KEY}={id};{}", joined(split(value).filter(|portal| *portal != id))));
+                lines.push(format!(
+                    "{KEY}={id};{}",
+                    joined(split(value).filter(|portal| *portal != id))
+                ));
                 replaced = true;
                 continue;
             }
@@ -83,7 +93,9 @@ pub(super) fn with_portal(text: &str, id: &str) -> String {
         lines.push(line.to_owned());
     }
     if !replaced {
-        let fallback = preferred(text, "default").map(|value| joined(split(value).filter(|portal| *portal != id))).unwrap_or_default();
+        let fallback = preferred(text, "default")
+            .map(|value| joined(split(value).filter(|portal| *portal != id)))
+            .unwrap_or_default();
         let added = [ADDED.to_owned(), format!("{KEY}={id};{fallback}")];
         match end_of_preferred {
             Some(index) => {
@@ -143,7 +155,9 @@ pub(super) fn created_alone() -> String {
 pub(super) fn empty_creation(text: &str) -> bool {
     let mut lines = text.lines();
     lines.next() == Some(CREATED_ALONE)
-        && lines.map(str::trim).all(|line| line.is_empty() || line.starts_with('#') || section(line).is_some())
+        && lines
+            .map(str::trim)
+            .all(|line| line.is_empty() || line.starts_with('#') || section(line).is_some())
 }
 
 /// The configuration a file Oxyde wrote came from, and the rest of the file.

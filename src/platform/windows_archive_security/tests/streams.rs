@@ -18,7 +18,9 @@ fn local_volumes_keep_the_internet_mark() {
 /// streams: a FAT32 or exFAT drive, or `\wsl.localhost\<distribution>\tmp`.
 #[test]
 fn volumes_without_streams_carry_no_mark_and_refuse_nothing() {
-    let Some(folder) = std::env::var_os("OXYDE_TEST_NO_STREAMS") else { return };
+    let Some(folder) = std::env::var_os("OXYDE_TEST_NO_STREAMS") else {
+        return;
+    };
     let root = tempfile::tempdir_in(folder).unwrap();
     let held = hold_directory(root.path()).unwrap();
     assert!(!has_named_streams(&held).unwrap());

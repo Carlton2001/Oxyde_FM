@@ -22,15 +22,25 @@ fn grid_cache_reuses_disk_pixels_beyond_32_cards_and_checks_revisions() {
         let path = root.path().join(format!("{index}.mp3"));
         std::fs::write(&path, b"audio revision").unwrap();
         let path = path.to_str().unwrap();
-        let pixels = super::load_grid(path, None, || Ok(image(128, 64, [20, 40, 80, 255]))).unwrap();
-        if index == 0 { first = Some((path.to_owned(), pixels)); }
+        let pixels =
+            super::load_grid(path, None, || Ok(image(128, 64, [20, 40, 80, 255]))).unwrap();
+        if index == 0 {
+            first = Some((path.to_owned(), pixels));
+        }
     }
     let (path, original) = first.unwrap();
-    let stamp = oxyde_lib::models::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap()).unwrap();
-    let cached = super::load_grid(&path, Some(&stamp), || panic!("Must not reload the disk thumbnail")).unwrap();
+    let stamp =
+        oxyde_lib::models::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap()).unwrap();
+    let cached = super::load_grid(&path, Some(&stamp), || {
+        panic!("Must not reload the disk thumbnail")
+    })
+    .unwrap();
     assert!(Arc::ptr_eq(&original, &cached));
     std::fs::write(&path, b"different revision with new cover").unwrap();
-    assert!(super::load_grid(&path, Some(&stamp), || panic!("Stale listing must be rejected")).is_err());
+    assert!(super::load_grid(&path, Some(&stamp), || panic!(
+        "Stale listing must be rejected"
+    ))
+    .is_err());
     let updated = super::load_grid(&path, None, || Ok(image(128, 64, [80, 40, 20, 255]))).unwrap();
     assert!(!Arc::ptr_eq(&original, &updated));
     super::invalidate(&path);
@@ -45,20 +55,31 @@ fn hover_cache_reports_valid_hits_and_keeps_its_quota_separate_from_grid() {
     std::fs::write(&path, b"first revision").unwrap();
     let path = path.to_str().unwrap();
     assert!(!super::may_have_cached(path));
-    let (original, cached) = super::with_cache(path, false, None, || Ok(image(512, 256, [1, 2, 3, 255]))).unwrap();
+    let (original, cached) =
+        super::with_cache(path, false, None, || Ok(image(512, 256, [1, 2, 3, 255]))).unwrap();
     assert!(!cached);
     assert!(super::may_have_cached(path));
     for index in 0..64 {
         let grid = root.path().join(format!("grid-{index}.mp3"));
         std::fs::write(&grid, b"source").unwrap();
-        super::load_grid(grid.to_str().unwrap(), None, || Ok(image(128, 64, [1, 2, 3, 255]))).unwrap();
+        super::load_grid(grid.to_str().unwrap(), None, || {
+            Ok(image(128, 64, [1, 2, 3, 255]))
+        })
+        .unwrap();
     }
-    let (hit, cached) = super::with_cache(path, false, None, || panic!("Hover must not extract the cover again")).unwrap();
+    let (hit, cached) = super::with_cache(path, false, None, || {
+        panic!("Hover must not extract the cover again")
+    })
+    .unwrap();
     assert!(cached);
     assert!(Arc::ptr_eq(&original, &hit));
     std::fs::write(path, b"changed revision").unwrap();
-    let (_, cached) = super::with_cache(path, false, None, || Ok(image(512, 256, [3, 2, 1, 255]))).unwrap();
-    assert!(!cached, "Changed sources must not bypass the fresh-preview delay");
+    let (_, cached) =
+        super::with_cache(path, false, None, || Ok(image(512, 256, [3, 2, 1, 255]))).unwrap();
+    assert!(
+        !cached,
+        "Changed sources must not bypass the fresh-preview delay"
+    );
     super::invalidate(path);
     assert!(!super::may_have_cached(path));
 }
@@ -93,5 +114,8 @@ fn a_full_pool_sweeps_dropped_covers_before_refusing_a_new_one() {
         drop(pool.share_hashed(image(1, 1, index.to_le_bytes())));
     }
     let kept = pool.share_hashed(image(2, 2, [1, 2, 3, 4]));
-    assert!(Arc::ptr_eq(&kept, &pool.share_hashed(image(2, 2, [1, 2, 3, 4]))));
+    assert!(Arc::ptr_eq(
+        &kept,
+        &pool.share_hashed(image(2, 2, [1, 2, 3, 4]))
+    ));
 }

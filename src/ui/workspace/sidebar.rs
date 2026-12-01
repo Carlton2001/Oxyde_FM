@@ -8,17 +8,25 @@ impl WorkspaceState {
 
         // Oxyde's favorites head the places, above the home folder.
         if !self.favorites.items.is_empty() {
-            new_items.push(SidebarItem::Favorites { is_expanded: self.favorites.expanded });
+            new_items.push(SidebarItem::Favorites {
+                is_expanded: self.favorites.expanded,
+            });
             if self.favorites.expanded {
                 for item in &self.favorites.items {
                     let missing = self.favorites.missing.contains(&item.path);
-                    new_items.push(SidebarItem::Favorite { item: item.clone(), missing });
+                    new_items.push(SidebarItem::Favorite {
+                        item: item.clone(),
+                        missing,
+                    });
                 }
             }
         }
 
         // As in Nautilus, the home folder heads the bookmarks without being one of them.
-        let home = dirs::home_dir().map(|home| QuickAccessItem { name: String::new(), path: home.to_string_lossy().into_owned() });
+        let home = dirs::home_dir().map(|home| QuickAccessItem {
+            name: String::new(),
+            path: home.to_string_lossy().into_owned(),
+        });
         if home.is_some() || !self.pinned_items.is_empty() {
             new_items.push(SidebarItem::Header(Message::SidebarQuickAccess));
             for item in home.iter().chain(&self.pinned_items) {
@@ -43,12 +51,18 @@ impl WorkspaceState {
             }
         }
         for volume in &self.unmounted_volumes {
-            new_items.push(SidebarItem::Volume { volume: volume.clone() });
+            new_items.push(SidebarItem::Volume {
+                volume: volume.clone(),
+            });
         }
 
         new_items.push(SidebarItem::Header(Message::SidebarLocations));
         let wsl_root = oxyde_lib::platform::WSL_ROOT;
-        if self.sidebar_nodes.get(wsl_root).is_some_and(|nodes| !nodes.is_empty()) {
+        if self
+            .sidebar_nodes
+            .get(wsl_root)
+            .is_some_and(|nodes| !nodes.is_empty())
+        {
             let is_expanded = self.expanded_paths.contains(wsl_root);
             new_items.push(SidebarItem::Linux { is_expanded });
             if is_expanded {

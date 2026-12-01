@@ -9,21 +9,31 @@ impl OxydeApp {
     pub(crate) fn refresh_folder_handler(&mut self, cx: &mut Context<Self>) {
         let revision = self.system_setting_revision;
         cx.spawn(async move |this, cx| {
-            let state = tokio::task::spawn_blocking(|| oxyde_lib::platform::platform().opens_folders_by_default())
-                .await.ok().flatten();
+            let state = tokio::task::spawn_blocking(|| {
+                oxyde_lib::platform::platform().opens_folders_by_default()
+            })
+            .await
+            .ok()
+            .flatten();
             let _ = this.update(cx, |this, cx| {
-                if !this.changing_folder_handler && this.system_setting_revision == revision && this.opens_folders != state {
+                if !this.changing_folder_handler
+                    && this.system_setting_revision == revision
+                    && this.opens_folders != state
+                {
                     this.opens_folders = state;
                     cx.notify();
                 }
             });
-        }).detach();
+        })
+        .detach();
     }
 
     /// Makes Oxyde the default for folders, remembering the application it replaces, or
     /// gives folders back to that application.
     pub(crate) fn toggle_folder_handler(&mut self, cx: &mut Context<Self>) {
-        let Some(current) = self.opens_folders else { return };
+        let Some(current) = self.opens_folders else {
+            return;
+        };
         if self.changing_folder_handler {
             return;
         }
@@ -36,8 +46,12 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
                 let platform = oxyde_lib::platform::platform();
-                (platform.open_folders_by_default(enabled, previous.as_deref()), platform.opens_folders_by_default())
-            }).await;
+                (
+                    platform.open_folders_by_default(enabled, previous.as_deref()),
+                    platform.opens_folders_by_default(),
+                )
+            })
+            .await;
             let _ = this.update(cx, |this, cx| {
                 this.changing_folder_handler = false;
                 match result {
@@ -63,6 +77,7 @@ impl OxydeApp {
                 }
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 }

@@ -11,15 +11,26 @@ const TABLE: &str = "\
 
 #[test]
 fn mount_points_are_unescaped_sorted_and_unique() {
-    assert_eq!(points(&entries(TABLE)), ["/", "/home", "/mnt/share", "/run/media/user/My Key"]);
+    assert_eq!(
+        points(&entries(TABLE)),
+        ["/", "/home", "/mnt/share", "/run/media/user/My Key"]
+    );
 }
 
 #[test]
 fn entries_keep_the_filesystem_type_and_source_after_optional_fields() {
     let entries = entries(TABLE);
-    let share = entries.iter().find(|entry| entry.point == "/mnt/share").unwrap();
-    assert_eq!((share.fs_type.as_str(), share.source.as_str()), ("cifs", "//server/My Share"));
-    assert!(entries.iter().all(|entry| entry.point != "net:[4026531840]"));
+    let share = entries
+        .iter()
+        .find(|entry| entry.point == "/mnt/share")
+        .unwrap();
+    assert_eq!(
+        (share.fs_type.as_str(), share.source.as_str()),
+        ("cifs", "//server/My Share")
+    );
+    assert!(entries
+        .iter()
+        .all(|entry| entry.point != "net:[4026531840]"));
 }
 
 #[test]
@@ -37,11 +48,17 @@ fn read_only_comes_from_the_mount_or_its_filesystem() {
 24 22 0:23 / /mnt/disc rw,nosuid - iso9660 /dev/sr0 ro
 25 22 0:24 / /mnt/rows rw,nosuid - ext4 /dev/sdb1 rw,errors=remount-ro
 ";
-    let flags: Vec<_> = entries(table).into_iter().map(|entry| (entry.point, entry.read_only)).collect();
-    assert_eq!(flags, [
-        ("/".to_string(), true),
-        ("/var".to_string(), false),
-        ("/mnt/disc".to_string(), true),
-        ("/mnt/rows".to_string(), false),
-    ]);
+    let flags: Vec<_> = entries(table)
+        .into_iter()
+        .map(|entry| (entry.point, entry.read_only))
+        .collect();
+    assert_eq!(
+        flags,
+        [
+            ("/".to_string(), true),
+            ("/var".to_string(), false),
+            ("/mnt/disc".to_string(), true),
+            ("/mnt/rows".to_string(), false),
+        ]
+    );
 }

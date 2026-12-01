@@ -30,7 +30,11 @@ pub(super) fn render(
 ) -> AnyElement {
     let label = name(volume, cx.i18n());
     let size = crate::ui::format::format_size(volume.size, false, false, cx.i18n().language());
-    let details = [volume.file_system.as_deref(), Some(size.as_str())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let details = [volume.file_system.as_deref(), Some(size.as_str())]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
     let id = volume.id.clone();
     div()
         .id(SharedString::from(format!("sb-vol-{}", volume.id)))
@@ -40,10 +44,15 @@ pub(super) fn render(
         .flex()
         .items_center()
         .hover(move |style| style.bg(theme.hover))
-        .when(show_tooltips, |row| row.shared_tooltip(
-            h.clone(), HoverRegion::DirectoryTree, format!("volume:{}", volume.id), cx,
-            Tooltip::text(format!("{label}\n{details}")),
-        ))
+        .when(show_tooltips, |row| {
+            row.shared_tooltip(
+                h.clone(),
+                HoverRegion::DirectoryTree,
+                format!("volume:{}", volume.id),
+                cx,
+                Tooltip::text(format!("{label}\n{details}")),
+            )
+        })
         .on_mouse_down(MouseButton::Left, {
             let h = h.clone();
             move |_, _, cx| h.update(cx, |this, cx| this.mount_volume(id.clone(), cx))
@@ -51,14 +60,30 @@ pub(super) fn render(
         // Keeps the label aligned with the drives, which have a chevron.
         .child(div().w_4().h_4().mr_1().flex_shrink_0())
         .child(
-            div().w_4().h_4().mr_2().flex().items_center().justify_center().flex_shrink_0()
-                .child(svg()
-                    .path(if volume.removable { "icons/usb.svg" } else { "icons/hard-drive.svg" })
-                    .size_4()
-                    .text_color(theme.text_muted)),
+            div()
+                .w_4()
+                .h_4()
+                .mr_2()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .child(
+                    svg()
+                        .path(if volume.removable {
+                            "icons/usb.svg"
+                        } else {
+                            "icons/hard-drive.svg"
+                        })
+                        .size_4()
+                        .text_color(theme.text_muted),
+                ),
         )
         .child(
-            div().flex_1().min_w_0().truncate()
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
                 .text_color(theme.text_muted)
                 .when(mounting, |label| label.opacity(0.6))
                 .child(label),

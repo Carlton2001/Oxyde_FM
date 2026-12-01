@@ -1,5 +1,5 @@
-pub(crate) mod measurements;
 mod geometry;
+pub(crate) mod measurements;
 mod pane;
 mod scroll;
 mod split_drop;

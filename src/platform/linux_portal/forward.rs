@@ -22,7 +22,10 @@ async fn connection() -> zbus::Result<&'static zbus::Connection> {
 /// Withdraws the request the fallback portal serves at `path`.
 pub(super) async fn close(backend: &str, path: &OwnedObjectPath) {
     let result = match connection().await {
-        Ok(connection) => connection.call_method(Some(backend), path, Some(REQUEST), "Close", &()).await.map(drop),
+        Ok(connection) => connection
+            .call_method(Some(backend), path, Some(REQUEST), "Close", &())
+            .await
+            .map(drop),
         Err(error) => Err(error),
     };
     if let Err(error) = result {
@@ -32,7 +35,12 @@ pub(super) async fn close(backend: &str, path: &OwnedObjectPath) {
 
 /// Asks `backend` to answer `method`; withdraws it when the portal that called leaves
 /// `watched`, Oxyde's own connection.
-pub(super) async fn ask(backend: &str, method: &str, call: &Call, watched: &zbus::Connection) -> (u32, Options) {
+pub(super) async fn ask(
+    backend: &str,
+    method: &str,
+    call: &Call,
+    watched: &zbus::Connection,
+) -> (u32, Options) {
     let connection = match connection().await {
         Ok(connection) => connection,
         Err(error) => {
@@ -40,8 +48,22 @@ pub(super) async fn ask(backend: &str, method: &str, call: &Call, watched: &zbus
             return (ENDED, Options::new());
         }
     };
-    let arguments = (&call.handle, &call.app_id, &call.parent_window, &call.title, &call.options);
-    let answer = connection.call_method(Some(backend), PATH, Some(super::INTERFACE), method, &arguments).fuse();
+    let arguments = (
+        &call.handle,
+        &call.app_id,
+        &call.parent_window,
+        &call.title,
+        &call.options,
+    );
+    let answer = connection
+        .call_method(
+            Some(backend),
+            PATH,
+            Some(super::INTERFACE),
+            method,
+            &arguments,
+        )
+        .fuse();
     let abandoned = call.abandoned(watched).fuse();
     let (mut answer, mut abandoned) = (std::pin::pin!(answer), std::pin::pin!(abandoned));
     futures::select_biased! {

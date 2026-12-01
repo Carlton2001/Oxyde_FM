@@ -13,7 +13,14 @@ impl FileOperationManager {
         is_move: bool,
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Result<(), String> {
-        Self::perform_archive_transfer_with(op, sources, destination, is_move, resolutions, &mut || Ok(()))
+        Self::perform_archive_transfer_with(
+            op,
+            sources,
+            destination,
+            is_move,
+            resolutions,
+            &mut || Ok(()),
+        )
     }
 
     pub(super) fn perform_archive_transfer_with(
@@ -47,7 +54,9 @@ impl FileOperationManager {
             sources
                 .iter()
                 // The archive itself, or a folder that holds it: its copy would contain an older self.
-                .any(|source| std::fs::canonicalize(source).is_ok_and(|source| archive.starts_with(&source)))
+                .any(|source| {
+                    std::fs::canonicalize(source).is_ok_and(|source| archive.starts_with(&source))
+                })
         }) {
             return Err("Cannot put an archive inside itself".into());
         }
@@ -74,7 +83,13 @@ impl FileOperationManager {
             .map(|workspace| (workspace.root().to_path_buf(), workspace.archive.clone()))
             .collect();
         #[cfg(all(target_os = "windows", not(test)))]
-        { op.lock().unwrap().archive_owned_roots = workspaces.0.values().map(|workspace| (workspace.root().to_path_buf(), workspace.cleanup_owner())).collect(); }
+        {
+            op.lock().unwrap().archive_owned_roots = workspaces
+                .0
+                .values()
+                .map(|workspace| (workspace.root().to_path_buf(), workspace.cleanup_owner()))
+                .collect();
+        }
         Self::archive_checkpoint(op)?;
         let mapped_resolutions = resolutions
             .map(|resolutions| {
@@ -88,9 +103,11 @@ impl FileOperationManager {
                     .collect::<Result<HashMap<_, _>, _>>()
             })
             .transpose()?;
-        let deferred_moves = is_move.then(|| Arc::new(Mutex::new(
-            crate::systems::archive_move_sources::ArchiveMoveSources::default(),
-        )));
+        let deferred_moves = is_move.then(|| {
+            Arc::new(Mutex::new(
+                crate::systems::archive_move_sources::ArchiveMoveSources::default(),
+            ))
+        });
         let trash_entries = platform().trash_transfer_entries(&real_sources)?;
         // Until here only private views were written: a failure, a refused password
         // among them, left every source untouched.
@@ -119,17 +136,25 @@ impl FileOperationManager {
         // Stage removals only for files that were actually copied. Skipped conflicts stay put.
         if is_move {
             let mut moves = deferred_moves.as_ref().unwrap().lock().unwrap();
-            moves.verify_all(&mut || Self::archive_checkpoint(op).map_err(std::io::Error::other))
+            moves
+                .verify_all(&mut || Self::archive_checkpoint(op).map_err(std::io::Error::other))
                 .map_err(|error| error.to_string())?;
-            moves.remove_matching_observed(&|source| workspaces.display(source) != source,
-                &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-                &mut |source, _identity| {
-                    #[cfg(all(target_os = "windows", not(test)))]
-                    for workspace in workspaces.0.values() { if source.starts_with(workspace.root()) { workspace.forget_removed(source, _identity)?; } }
-                    #[cfg(any(not(target_os = "windows"), test))]
-                    let _ = source;
-                    Ok(())
-                })
+            moves
+                .remove_matching_observed(
+                    &|source| workspaces.display(source) != source,
+                    &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
+                    &mut |source, _identity| {
+                        #[cfg(all(target_os = "windows", not(test)))]
+                        for workspace in workspaces.0.values() {
+                            if source.starts_with(workspace.root()) {
+                                workspace.forget_removed(source, _identity)?;
+                            }
+                        }
+                        #[cfg(any(not(target_os = "windows"), test))]
+                        let _ = source;
+                        Ok(())
+                    },
+                )
                 .map_err(|error| error.to_string())?;
             drop(moves);
             for (source, _) in &copied {
@@ -139,42 +164,70 @@ impl FileOperationManager {
                     }
                 }
             }
-            deferred_moves.as_ref().unwrap().lock().unwrap().remove_directories_matching_observed(
-                &|source| workspaces.display(source) != source,
-                &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-                &mut |source, _, _identity| {
-                    for (archive, workspace) in &workspaces.0 {
-                        if source.starts_with(workspace.root()) {
-                            #[cfg(all(target_os = "windows", not(test)))]
-                            workspace.forget_removed(source, _identity)?;
-                            changed.insert(archive.clone());
+            deferred_moves
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .remove_directories_matching_observed(
+                    &|source| workspaces.display(source) != source,
+                    &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
+                    &mut |source, _, _identity| {
+                        for (archive, workspace) in &workspaces.0 {
+                            if source.starts_with(workspace.root()) {
+                                #[cfg(all(target_os = "windows", not(test)))]
+                                workspace.forget_removed(source, _identity)?;
+                                changed.insert(archive.clone());
+                            }
                         }
-                    }
-                    Ok(())
-                },
-            ).map_err(|error| error.to_string())?;
+                        Ok(())
+                    },
+                )
+                .map_err(|error| error.to_string())?;
         }
-        let retained_outputs = deferred_moves.as_ref().map(|moves| moves.lock().unwrap().retained_outputs())
-            .transpose().map_err(|error| error.to_string())?.unwrap_or_default();
+        let retained_outputs = deferred_moves
+            .as_ref()
+            .map(|moves| moves.lock().unwrap().retained_outputs())
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .unwrap_or_default();
         // Prepare every replacement before any original is moved. Stable order
         // keeps the destination first, with rollback across the complete group.
-        if let Some(archive) = &target_archive { changed.remove(archive); }
+        if let Some(archive) = &target_archive {
+            changed.remove(archive);
+        }
         let mut remaining: Vec<_> = changed.into_iter().collect();
         remaining.sort();
         let ordered: Vec<_> = target_archive.iter().cloned().chain(remaining).collect();
-        crate::systems::archive_workspace::commit_group(&workspaces, &ordered, op, &retained_outputs)?;
+        crate::systems::archive_workspace::commit_group(
+            &workspaces,
+            &ordered,
+            op,
+            &retained_outputs,
+        )?;
         drop(retained_outputs);
         if is_move {
             // Sources have remained held since copy, including during reconstruction.
-            deferred_moves.as_ref().unwrap().lock().unwrap().remove_matching(
-                &|source| workspaces.display(source) == source,
-                &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-            ).map_err(|error| error.to_string())?;
-            deferred_moves.as_ref().unwrap().lock().unwrap().remove_directories_matching(
-                &|source| workspaces.display(source) == source,
-                &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-                &mut |_, _| {},
-            ).map_err(|error| error.to_string())?;
+            deferred_moves
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .remove_matching(&|source| workspaces.display(source) == source, &mut || {
+                    Self::archive_checkpoint(op).map_err(std::io::Error::other)
+                })
+                .map_err(|error| error.to_string())?;
+            deferred_moves
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .remove_directories_matching(
+                    &|source| workspaces.display(source) == source,
+                    &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
+                    &mut |_, _| {},
+                )
+                .map_err(|error| error.to_string())?;
         }
         // These effects are not filesystem Undo entries: their paths may belong to a
         // temporary view. A copy into a real folder keeps what it wrote there, for Undo.
@@ -210,7 +263,10 @@ impl FileOperationManager {
         for source in sources {
             match crate::utils::archive::resolve_virtual_path(source) {
                 Some((archive, internal)) if !internal.is_empty() => {
-                    virtual_sources.entry(archive).or_default().push((source.clone(), internal));
+                    virtual_sources
+                        .entry(archive)
+                        .or_default()
+                        .push((source.clone(), internal));
                 }
                 _ => real_sources.push(source.clone()),
             }
@@ -223,7 +279,9 @@ impl FileOperationManager {
             Self::remove_archive_entries(op, archive, &entries)?;
             let mut locked = op.lock().unwrap();
             for (source, _) in entries {
-                locked.item_outcomes.insert(source, super::ItemOutcome::Completed);
+                locked
+                    .item_outcomes
+                    .insert(source, super::ItemOutcome::Completed);
             }
         }
         Ok(Some(real_sources))
@@ -246,7 +304,8 @@ impl FileOperationManager {
         let workspace = ArchiveWorkspace::open_for_operation(archive, op)?;
         {
             let mut locked = op.lock().unwrap();
-            locked.archive_path_mappings = vec![(workspace.root().to_path_buf(), workspace.archive.clone())];
+            locked.archive_path_mappings =
+                vec![(workspace.root().to_path_buf(), workspace.archive.clone())];
             // Opened, so unlocked: from here the archive may be rewritten.
             for (source, _) in entries {
                 locked.item_started(source);
@@ -255,7 +314,11 @@ impl FileOperationManager {
         for (_, internal) in entries {
             Self::archive_checkpoint(op)?;
             let path = workspace.path(internal)?;
-            workspace.remove(&path, &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other)).map_err(|e| e.to_string())?;
+            workspace
+                .remove(&path, &mut || {
+                    Self::archive_checkpoint(op).map_err(std::io::Error::other)
+                })
+                .map_err(|e| e.to_string())?;
         }
         workspace.commit(op)
     }

@@ -16,7 +16,12 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 /// Characters a `.trashinfo` path keeps unescaped, as the trash crate writes them.
-const KEPT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'/').remove(b'-').remove(b'.').remove(b'_').remove(b'~');
+const KEPT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'/')
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 /// Names tried before giving up on a crowded trash.
 const NAMES: usize = 10_000;
 
@@ -52,8 +57,12 @@ fn located(path: &Path, error: impl Into<io::Error>) -> io::Error {
 }
 
 fn directory(path: &Path) -> io::Result<OwnedFd> {
-    rustix::fs::open(path, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())
-        .map_err(|error| located(path, error))
+    rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(|error| located(path, error))
 }
 
 /// `name` in `parent`, created private when missing; never a link.
@@ -124,8 +133,15 @@ fn trash_for(folder: &Path, place: Place) -> io::Result<(PathBuf, OwnedFd)> {
 
 /// The record of an item deleted from `original`, now.
 fn record(original: &Path) -> String {
-    let path: String = utf8_percent_encode(&String::from_utf8_lossy(original.as_os_str().as_bytes()), KEPT).collect();
-    format!("[Trash Info]\nPath={path}\nDeletionDate={}\n", chrono::Local::now().format("%Y-%m-%dT%H:%M:%S"))
+    let path: String = utf8_percent_encode(
+        &String::from_utf8_lossy(original.as_os_str().as_bytes()),
+        KEPT,
+    )
+    .collect();
+    format!(
+        "[Trash Info]\nPath={path}\nDeletionDate={}\n",
+        chrono::Local::now().format("%Y-%m-%dT%H:%M:%S")
+    )
 }
 
 /// `name`, then `name.2`, `name.3`… as the trash crate numbers its entries.
@@ -139,7 +155,13 @@ fn candidate(name: &OsStr, index: usize) -> OsString {
 
 /// Renames without replacing; file systems without `RENAME_NOREPLACE` take an empty
 /// placeholder that the rename replaces, as the trash crate does.
-fn rename_new(parent: &OwnedFd, name: &OsStr, files: &OwnedFd, target: &OsStr, directory: bool) -> rustix::io::Result<()> {
+fn rename_new(
+    parent: &OwnedFd,
+    name: &OsStr,
+    files: &OwnedFd,
+    target: &OsStr,
+    directory: bool,
+) -> rustix::io::Result<()> {
     match rustix::fs::renameat_with(parent, name, files, target, RenameFlags::NOREPLACE) {
         Err(Errno::INVAL | Errno::NOSYS) => {}
         result => return result,
@@ -147,28 +169,52 @@ fn rename_new(parent: &OwnedFd, name: &OsStr, files: &OwnedFd, target: &OsStr, d
     if directory {
         rustix::fs::mkdirat(files, target, Mode::from_raw_mode(0o700))?;
     } else {
-        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        drop(rustix::fs::openat(files, target, flags, Mode::from_raw_mode(0o600))?);
+        let flags =
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        drop(rustix::fs::openat(
+            files,
+            target,
+            flags,
+            Mode::from_raw_mode(0o600),
+        )?);
     }
     rustix::fs::renameat(parent, name, files, target).inspect_err(|_| {
-        let flags = if directory { AtFlags::REMOVEDIR } else { AtFlags::empty() };
+        let flags = if directory {
+            AtFlags::REMOVEDIR
+        } else {
+            AtFlags::empty()
+        };
         let _ = rustix::fs::unlinkat(files, target, flags);
     })
 }
 
 /// Moves `path` to its trash. With `expected`, refuses another object found there.
-pub(in crate::platform) fn send(path: &Path, expected: Option<HistoryFileIdentity>) -> Result<Sent, SendError> {
+pub(in crate::platform) fn send(
+    path: &Path,
+    expected: Option<HistoryFileIdentity>,
+) -> Result<Sent, SendError> {
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
-        return Err(io::Error::other(format!("{}: not an item that can be trashed", path.display())).into());
+        return Err(io::Error::other(format!(
+            "{}: not an item that can be trashed",
+            path.display()
+        ))
+        .into());
     };
     let folder = std::fs::canonicalize(folder).map_err(|error| located(folder, error))?;
     let original = folder.join(name);
     if super::inside_trash(&original) {
-        return Err(io::Error::other(format!("{}: already in the trash", original.display())).into());
+        return Err(
+            io::Error::other(format!("{}: already in the trash", original.display())).into(),
+        );
     }
     let parent = directory(&folder)?;
-    let item = rustix::fs::openat(&parent, name, OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
-        .map_err(|error| located(&original, error))?;
+    let item = rustix::fs::openat(
+        &parent,
+        name,
+        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(|error| located(&original, error))?;
     let held = status_of(&item)?;
     let identity = HistoryFileIdentity::from_file(&File::from(item.try_clone()?))?;
     if expected.is_some_and(|expected| expected != identity) {
@@ -182,25 +228,44 @@ pub(in crate::platform) fn send(path: &Path, expected: Option<HistoryFileIdentit
         let entry = candidate(name, index);
         let mut record_name = entry.clone();
         record_name.push(".trashinfo");
-        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        let record = match rustix::fs::openat(&info, &record_name, flags, Mode::from_raw_mode(0o600)) {
-            Ok(record) => record,
-            Err(Errno::EXIST) => continue,
-            Err(error) => return Err(located(&trash.join("info").join(&record_name), error).into()),
+        let flags =
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let record =
+            match rustix::fs::openat(&info, &record_name, flags, Mode::from_raw_mode(0o600)) {
+                Ok(record) => record,
+                Err(Errno::EXIST) => continue,
+                Err(error) => {
+                    return Err(located(&trash.join("info").join(&record_name), error).into())
+                }
+            };
+        let forget = || {
+            let _ = rustix::fs::unlinkat(&info, &record_name, AtFlags::empty());
         };
-        let forget = || { let _ = rustix::fs::unlinkat(&info, &record_name, AtFlags::empty()); };
         if let Err(error) = File::from(record).write_all(content.as_bytes()) {
             forget();
             return Err(located(&trash.join("info").join(&record_name), error).into());
         }
         // The residual race of a path-based rename: the object is checked once more.
         let current = rustix::fs::statat(&parent, name, AtFlags::SYMLINK_NOFOLLOW);
-        if current.is_err_and(|error| error != Errno::NOENT) || current.as_ref().is_ok_and(|stat| stat.st_ino != held.inode) {
+        if current.is_err_and(|error| error != Errno::NOENT)
+            || current.as_ref().is_ok_and(|stat| stat.st_ino != held.inode)
+        {
             forget();
             return Err(SendError::Changed);
         }
-        match rename_new(&parent, name, &files, &entry, held.kind == FileType::Directory) {
-            Ok(()) => return Ok(Sent { content: trash.join("files").join(&entry), identity }),
+        match rename_new(
+            &parent,
+            name,
+            &files,
+            &entry,
+            held.kind == FileType::Directory,
+        ) {
+            Ok(()) => {
+                return Ok(Sent {
+                    content: trash.join("files").join(&entry),
+                    identity,
+                })
+            }
             Err(Errno::EXIST | Errno::NOTEMPTY) => forget(),
             Err(error) => {
                 forget();
@@ -208,16 +273,27 @@ pub(in crate::platform) fn send(path: &Path, expected: Option<HistoryFileIdentit
             }
         }
     }
-    Err(io::Error::other(format!("{}: the trash has no free name for this item", original.display())).into())
+    Err(io::Error::other(format!(
+        "{}: the trash has no free name for this item",
+        original.display()
+    ))
+    .into())
 }
 
 impl SendError {
     /// As the trash crate reported it: access refusals name the item.
     pub(in crate::platform) fn message(&self, path: &Path) -> String {
         match self {
-            Self::Changed => crate::models::error::HistoryDeleteFailure { changed: true, path: path.to_string_lossy().into_owned() }.to_string(),
+            Self::Changed => crate::models::error::HistoryDeleteFailure {
+                changed: true,
+                path: path.to_string_lossy().into_owned(),
+            }
+            .to_string(),
             Self::Refused(error) if matches!(error.kind(), io::ErrorKind::PermissionDenied) => {
-                crate::models::error::DeleteAccessDenied { path: path.to_string_lossy().into_owned() }.to_string()
+                crate::models::error::DeleteAccessDenied {
+                    path: path.to_string_lossy().into_owned(),
+                }
+                .to_string()
             }
             Self::Refused(error) => error.to_string(),
         }

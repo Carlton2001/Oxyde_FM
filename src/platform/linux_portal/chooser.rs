@@ -7,7 +7,10 @@
 //! applies its own fallback only to a backend that is missing: a failing Oxyde would
 //! otherwise leave the application without a file chooser.
 use super::pending::{self, Pending};
-use crate::platform::{FileChooserAnswer, FileChooserChoice, FileChooserExtras, FileChooserParent, FileChooserPurpose, FileChooserRequest, FileTypeFilter, FileTypePattern, InstanceMessage, InstanceRequest};
+use crate::platform::{
+    FileChooserAnswer, FileChooserChoice, FileChooserExtras, FileChooserParent, FileChooserPurpose,
+    FileChooserRequest, FileTypeFilter, FileTypePattern, InstanceMessage, InstanceRequest,
+};
 use futures::channel::{mpsc::UnboundedSender, oneshot};
 use futures::{FutureExt, StreamExt};
 use std::collections::HashMap;
@@ -43,15 +46,27 @@ impl serde::Serialize for Results {
 }
 
 fn reply(response: u32, values: Options, pending: Pending) -> (u32, Results) {
-    (response, Results { values, _pending: pending })
+    (
+        response,
+        Results {
+            values,
+            _pending: pending,
+        },
+    )
 }
 
 fn flag(options: &Options, name: &str) -> bool {
-    options.get(name).and_then(|value| bool::try_from(value).ok()).unwrap_or(false)
+    options
+        .get(name)
+        .and_then(|value| bool::try_from(value).ok())
+        .unwrap_or(false)
 }
 
 fn text(options: &Options, name: &str) -> Option<String> {
-    options.get(name).and_then(|value| <&str>::try_from(value).ok()).map(str::to_owned)
+    options
+        .get(name)
+        .and_then(|value| <&str>::try_from(value).ok())
+        .map(str::to_owned)
 }
 
 /// A type filter as the portal writes it, `(sa(us))`: a name, then rules that are a
@@ -63,32 +78,47 @@ fn raw_filter(value: &OwnedValue) -> Option<RawFilter> {
 }
 
 fn raw_filters(options: &Options) -> Vec<RawFilter> {
-    options.get("filters").and_then(|value| <Vec<RawFilter>>::try_from(value.try_clone().ok()?).ok()).unwrap_or_default()
+    options
+        .get("filters")
+        .and_then(|value| <Vec<RawFilter>>::try_from(value.try_clone().ok()?).ok())
+        .unwrap_or_default()
 }
 
 /// The filters to offer and the one shown first: `current_filter` when the list holds
 /// it; alone when the application gives no list, as the specification allows; else
 /// added at the end of the list.
-pub(super) fn offered_filters(mut filters: Vec<RawFilter>, current: Option<RawFilter>) -> (Vec<RawFilter>, Option<usize>) {
+pub(super) fn offered_filters(
+    mut filters: Vec<RawFilter>,
+    current: Option<RawFilter>,
+) -> (Vec<RawFilter>, Option<usize>) {
     let Some(current) = current else {
         let first = (!filters.is_empty()).then_some(0);
         return (filters, first);
     };
-    let position = filters.iter().position(|filter| *filter == current).unwrap_or_else(|| {
-        filters.push(current);
-        filters.len() - 1
-    });
+    let position = filters
+        .iter()
+        .position(|filter| *filter == current)
+        .unwrap_or_else(|| {
+            filters.push(current);
+            filters.len() - 1
+        });
     (filters, Some(position))
 }
 
 /// A raw filter in Oxyde's terms, its unknown rules left out.
 pub(super) fn type_filter((name, rules): &RawFilter) -> FileTypeFilter {
-    let patterns = rules.iter().filter_map(|(kind, pattern)| match kind {
-        0 => Some(FileTypePattern::Glob(pattern.clone())),
-        1 => Some(FileTypePattern::MimeType(pattern.clone())),
-        _ => None,
-    }).collect();
-    FileTypeFilter { name: name.clone(), patterns }
+    let patterns = rules
+        .iter()
+        .filter_map(|(kind, pattern)| match kind {
+            0 => Some(FileTypePattern::Glob(pattern.clone())),
+            1 => Some(FileTypePattern::MimeType(pattern.clone())),
+            _ => None,
+        })
+        .collect();
+    FileTypeFilter {
+        name: name.clone(),
+        patterns,
+    }
 }
 
 /// A nul-terminated byte string, as the portal sends paths and names.
@@ -102,7 +132,9 @@ fn bytes(mut bytes: Vec<u8>) -> std::ffi::OsString {
 
 /// An absolute path option, `current_folder` or `current_file`.
 fn path(options: &Options, name: &str) -> Option<PathBuf> {
-    let path = PathBuf::from(bytes(<Vec<u8>>::try_from(options.get(name)?.try_clone().ok()?).ok()?));
+    let path = PathBuf::from(bytes(
+        <Vec<u8>>::try_from(options.get(name)?.try_clone().ok()?).ok()?,
+    ));
     path.is_absolute().then_some(path)
 }
 
@@ -110,7 +142,10 @@ fn path(options: &Options, name: &str) -> Option<PathBuf> {
 /// then `current_folder`.
 fn suggestions(options: &Options) -> Vec<PathBuf> {
     let saved = path(options, "current_file").and_then(|file| file.parent().map(Path::to_path_buf));
-    saved.into_iter().chain(path(options, "current_folder")).collect()
+    saved
+        .into_iter()
+        .chain(path(options, "current_folder"))
+        .collect()
 }
 
 /// The first suggestion that is a folder. Reads the disk: off the bus's executor.
@@ -123,13 +158,26 @@ fn first_folder(suggestions: Vec<PathBuf>) -> Option<PathBuf> {
 fn purpose(method: &str, options: &Options) -> FileChooserPurpose {
     match method {
         "SaveFile" => {
-            let saved = path(options, "current_file").and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned()));
-            FileChooserPurpose::Save { name: saved.or_else(|| text(options, "current_name")).unwrap_or_default() }
+            let saved = path(options, "current_file").and_then(|file| {
+                file.file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            });
+            FileChooserPurpose::Save {
+                name: saved
+                    .or_else(|| text(options, "current_name"))
+                    .unwrap_or_default(),
+            }
         }
         "SaveFiles" => {
-            let names = options.get("files").and_then(|value| <Vec<Vec<u8>>>::try_from(value.try_clone().ok()?).ok()).unwrap_or_default();
+            let names = options
+                .get("files")
+                .and_then(|value| <Vec<Vec<u8>>>::try_from(value.try_clone().ok()?).ok())
+                .unwrap_or_default();
             FileChooserPurpose::SaveFiles {
-                names: names.into_iter().filter_map(|name| Path::new(&bytes(name)).file_name().map(ToOwned::to_owned)).collect(),
+                names: names
+                    .into_iter()
+                    .filter_map(|name| Path::new(&bytes(name)).file_name().map(ToOwned::to_owned))
+                    .collect(),
             }
         }
         _ => FileChooserPurpose::Open,
@@ -141,7 +189,10 @@ fn purpose(method: &str, options: &Options) -> FileChooserPurpose {
 type RawChoice = (String, String, Vec<(String, String)>, String);
 
 fn raw_choices(options: &Options) -> Vec<RawChoice> {
-    options.get("choices").and_then(|value| <Vec<RawChoice>>::try_from(value.try_clone().ok()?).ok()).unwrap_or_default()
+    options
+        .get("choices")
+        .and_then(|value| <Vec<RawChoice>>::try_from(value.try_clone().ok()?).ok())
+        .unwrap_or_default()
 }
 
 /// A raw choice in Oxyde's terms. An answer given first that is not offered becomes
@@ -153,8 +204,16 @@ pub(super) fn choice((id, label, options, initial): RawChoice) -> FileChooserCho
         Some(_) if options.iter().any(|(option, _)| *option == initial) => initial,
         Some((first, _)) => first.clone(),
     };
-    let options = options.into_iter().map(|(id, label)| (id, without_mnemonics(&label))).collect();
-    FileChooserChoice { id, label: without_mnemonics(&label), options, initial }
+    let options = options
+        .into_iter()
+        .map(|(id, label)| (id, without_mnemonics(&label)))
+        .collect();
+    FileChooserChoice {
+        id,
+        label: without_mnemonics(&label),
+        options,
+        initial,
+    }
 }
 
 /// A GTK label without its mnemonic marks: `_Open` reads `Open`, `__` an underscore.
@@ -174,24 +233,50 @@ pub(super) fn without_mnemonics(label: &str) -> String {
 
 /// Bytes a path keeps in a URI, as GLib's `g_filename_to_uri` keeps them.
 const PATH_BYTES: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
-    .remove(b'-').remove(b'.').remove(b'_').remove(b'~').remove(b'/')
-    .remove(b'!').remove(b'$').remove(b'&').remove(b'\'').remove(b'(').remove(b')')
-    .remove(b'*').remove(b'+').remove(b',').remove(b';').remove(b'=').remove(b':').remove(b'@');
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~')
+    .remove(b'/')
+    .remove(b'!')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')')
+    .remove(b'*')
+    .remove(b'+')
+    .remove(b',')
+    .remove(b';')
+    .remove(b'=')
+    .remove(b':')
+    .remove(b'@');
 
 /// The application's window, from the portal's `x11:<hex id>` or `wayland:<handle>`;
 /// nothing for an empty or unknown form.
 pub(super) fn parent_window(text: &str) -> Option<FileChooserParent> {
     if let Some(id) = text.strip_prefix("x11:") {
-        let digits = id.strip_prefix("0x").or_else(|| id.strip_prefix("0X")).unwrap_or(id);
-        return u32::from_str_radix(digits, 16).ok().filter(|&id| id != 0).map(FileChooserParent::X11);
+        let digits = id
+            .strip_prefix("0x")
+            .or_else(|| id.strip_prefix("0X"))
+            .unwrap_or(id);
+        return u32::from_str_radix(digits, 16)
+            .ok()
+            .filter(|&id| id != 0)
+            .map(FileChooserParent::X11);
     }
-    text.strip_prefix("wayland:").filter(|handle| !handle.is_empty()).map(|handle| FileChooserParent::Wayland(handle.to_owned()))
+    text.strip_prefix("wayland:")
+        .filter(|handle| !handle.is_empty())
+        .map(|handle| FileChooserParent::Wayland(handle.to_owned()))
 }
 
 /// The `file://` URI of a local path, its bytes kept whatever their encoding.
 pub(super) fn uri(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
-    format!("file://{}", percent_encoding::percent_encode(path.as_os_str().as_bytes(), PATH_BYTES))
+    format!(
+        "file://{}",
+        percent_encoding::percent_encode(path.as_os_str().as_bytes(), PATH_BYTES)
+    )
 }
 
 /// How long Oxyde's interface may take to show its window, a start for the call
@@ -208,8 +293,16 @@ impl Withdraw {
 
     /// Whether the window was still to answer: false when already withdrawn.
     fn withdraw(&self) -> bool {
-        let sender = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
-        sender.map(|sender| { let _ = sender.send(()); }).is_some()
+        let sender = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        sender
+            .map(|sender| {
+                let _ = sender.send(());
+            })
+            .is_some()
     }
 }
 
@@ -247,20 +340,44 @@ pub(super) struct Call {
 }
 
 impl Call {
-    fn new(header: &zbus::message::Header<'_>, handle: OwnedObjectPath, app_id: String, parent_window: String, title: String, options: Options) -> Self {
+    fn new(
+        header: &zbus::message::Header<'_>,
+        handle: OwnedObjectPath,
+        app_id: String,
+        parent_window: String,
+        title: String,
+        options: Options,
+    ) -> Self {
         let caller = header.sender().map(|sender| sender.to_string());
-        Self { handle, app_id, parent_window, title, options, caller }
+        Self {
+            handle,
+            app_id,
+            parent_window,
+            title,
+            options,
+            caller,
+        }
     }
 
     /// Resolves once the portal that called has left the bus, as when it restarts:
     /// nobody waits for the answer any more. Never when that cannot be watched.
     pub(super) async fn abandoned(&self, connection: &zbus::Connection) {
-        let Some(caller) = self.caller.as_deref() else { return futures::future::pending().await };
+        let Some(caller) = self.caller.as_deref() else {
+            return futures::future::pending().await;
+        };
         let watched = async {
-            let bus = zbus::fdo::DBusProxy::builder(connection).cache_properties(zbus::proxy::CacheProperties::No).build().await?;
-            let mut changes = bus.receive_name_owner_changed_with_args(&[(0, caller)]).await?;
+            let bus = zbus::fdo::DBusProxy::builder(connection)
+                .cache_properties(zbus::proxy::CacheProperties::No)
+                .build()
+                .await?;
+            let mut changes = bus
+                .receive_name_owner_changed_with_args(&[(0, caller)])
+                .await?;
             // Subscribed first, so that a departure in between is not missed.
-            if !bus.name_has_owner(zbus::names::BusName::try_from(caller)?).await? {
+            if !bus
+                .name_has_owner(zbus::names::BusName::try_from(caller)?)
+                .await?
+            {
                 return Ok(true);
             }
             while let Some(change) = changes.next().await {
@@ -282,14 +399,25 @@ impl Call {
 }
 
 /// Hands the call to the portal after Oxyde's, which answers it.
-async fn forward(method: &str, call: &Call, server: &ObjectServer, connection: &zbus::Connection) -> (u32, Options) {
+async fn forward(
+    method: &str,
+    call: &Call,
+    server: &ObjectServer,
+    connection: &zbus::Connection,
+) -> (u32, Options) {
     // Configuration files, perhaps on a slow home folder: off the bus executor.
     let Some(backend) = blocking::unblock(super::fallback).await else {
         log::warn!("No portal after Oxyde chooses files for {method}");
         return (ENDED, Options::new());
     };
     let handle = &call.handle;
-    if let Err(error) = server.at(handle, Request(Withdrawal::Forwarded(backend.clone(), handle.clone()))).await {
+    if let Err(error) = server
+        .at(
+            handle,
+            Request(Withdrawal::Forwarded(backend.clone(), handle.clone())),
+        )
+        .await
+    {
         log::warn!("Cannot serve the request of {method}: {error}");
     }
     let answer = super::forward::ask(&backend, method, call, connection).await;
@@ -309,7 +437,11 @@ enum Outcome {
 }
 
 /// Waits for the window's answer, its showing in time and the portal's presence.
-async fn outcome(shown: oneshot::Receiver<()>, answered: oneshot::Receiver<Option<FileChooserAnswer>>, abandoned: impl std::future::Future<Output = ()>) -> Outcome {
+async fn outcome(
+    shown: oneshot::Receiver<()>,
+    answered: oneshot::Receiver<Option<FileChooserAnswer>>,
+    abandoned: impl std::future::Future<Output = ()>,
+) -> Outcome {
     let mut shown = shown.fuse();
     let mut answered = answered.fuse();
     let mut late = FutureExt::fuse(async_io::Timer::after(SHOWING_LIMIT));
@@ -343,27 +475,44 @@ fn chosen_values(chosen: FileChooserAnswer, filters: &[RawFilter], asked: bool) 
         values.insert("uris".into(), uris);
     }
     // The filter shown, which the application may keep for next time.
-    let shown = chosen.filter.and_then(|position| filters.get(position)).cloned();
+    let shown = chosen
+        .filter
+        .and_then(|position| filters.get(position))
+        .cloned();
     if let Some(filter) = shown.and_then(|filter| OwnedValue::try_from(Value::from(filter)).ok()) {
         values.insert("current_filter".into(), filter);
     }
-    if let Some(choices) = asked.then(|| OwnedValue::try_from(Value::from(chosen.choices)).ok()).flatten() {
+    if let Some(choices) = asked
+        .then(|| OwnedValue::try_from(Value::from(chosen.choices)).ok())
+        .flatten()
+    {
         values.insert("choices".into(), choices);
     }
     values
 }
 
-pub(in crate::platform) struct FileChooser(pub(in crate::platform) UnboundedSender<InstanceMessage>);
+pub(in crate::platform) struct FileChooser(
+    pub(in crate::platform) UnboundedSender<InstanceMessage>,
+);
 
 impl FileChooser {
     /// Asks Oxyde's interface for a window that answers `method`.
-    async fn open_in_window(&self, method: &str, call: Call, server: &ObjectServer, connection: &zbus::Connection) -> (u32, Results) {
+    async fn open_in_window(
+        &self,
+        method: &str,
+        call: Call,
+        server: &ObjectServer,
+        connection: &zbus::Connection,
+    ) -> (u32, Results) {
         let mut pending = Pending::start();
         let (answer, answered) = oneshot::channel();
         let (withdraw, withdrawn) = oneshot::channel();
         let (shown, showing) = oneshot::channel();
         let withdraw = Withdraw::new(withdraw);
-        if let Err(error) = server.at(&call.handle, Request(Withdrawal::Window(withdraw.clone()))).await {
+        if let Err(error) = server
+            .at(&call.handle, Request(Withdrawal::Window(withdraw.clone())))
+            .await
+        {
             log::warn!("Cannot serve the request of {method}: {error}");
         }
         log::info!("{method} for {:?}", call.app_id);
@@ -373,8 +522,14 @@ impl FileChooser {
         let current_folder = blocking::unblock(move || first_folder(suggested)).await;
         let opening = method == "OpenFile";
         // Saving several files chooses their folder, without type filters.
-        let (filters, current_filter) = if method == "SaveFiles" { (Vec::new(), None) }
-            else { offered_filters(raw_filters(options), options.get("current_filter").and_then(raw_filter)) };
+        let (filters, current_filter) = if method == "SaveFiles" {
+            (Vec::new(), None)
+        } else {
+            offered_filters(
+                raw_filters(options),
+                options.get("current_filter").and_then(raw_filter),
+            )
+        };
         let request = FileChooserRequest {
             purpose: purpose(method, options),
             title: call.title.clone(),
@@ -387,14 +542,20 @@ impl FileChooser {
             default_extension: None,
             choices: raw_choices(options).into_iter().map(choice).collect(),
             // Each application starts where it last chose.
-            extras: FileChooserExtras { client: Some(call.app_id.clone()).filter(|app| !app.is_empty()), ..Default::default() },
+            extras: FileChooserExtras {
+                client: Some(call.app_id.clone()).filter(|app| !app.is_empty()),
+                ..Default::default()
+            },
             parent: parent_window(&call.parent_window),
             answer,
             withdrawn,
             shown: Some(shown),
         };
         let asked = !request.choices.is_empty();
-        let message = InstanceMessage { request: InstanceRequest::ChooseFile(Box::new(request)), activation_token: None };
+        let message = InstanceMessage {
+            request: InstanceRequest::ChooseFile(Box::new(request)),
+            activation_token: None,
+        };
         let outcome = if self.0.unbounded_send(message).is_err() {
             Outcome::Unserved("Oxyde's interface has gone")
         } else {
@@ -402,7 +563,9 @@ impl FileChooser {
         };
         let _ = server.remove::<Request, _>(&call.handle).await;
         match outcome {
-            Outcome::Answered(Some(chosen)) => reply(SUCCESS, chosen_values(chosen, &filters, asked), pending),
+            Outcome::Answered(Some(chosen)) => {
+                reply(SUCCESS, chosen_values(chosen, &filters, asked), pending)
+            }
             Outcome::Answered(None) => reply(CANCELLED, Options::new(), pending),
             Outcome::Closed => reply(ENDED, Options::new(), pending),
             Outcome::Abandoned => {
@@ -438,7 +601,8 @@ impl FileChooser {
         #[zbus(connection)] connection: &zbus::Connection,
     ) -> (u32, Results) {
         let call = Call::new(&header, handle, app_id, parent_window, title, options);
-        self.open_in_window("OpenFile", call, server, connection).await
+        self.open_in_window("OpenFile", call, server, connection)
+            .await
     }
 
     #[zbus(out_args("response", "results"))]
@@ -455,7 +619,8 @@ impl FileChooser {
         #[zbus(connection)] connection: &zbus::Connection,
     ) -> (u32, Results) {
         let call = Call::new(&header, handle, app_id, parent_window, title, options);
-        self.open_in_window("SaveFile", call, server, connection).await
+        self.open_in_window("SaveFile", call, server, connection)
+            .await
     }
 
     #[zbus(out_args("response", "results"))]
@@ -472,7 +637,8 @@ impl FileChooser {
         #[zbus(connection)] connection: &zbus::Connection,
     ) -> (u32, Results) {
         let call = Call::new(&header, handle, app_id, parent_window, title, options);
-        self.open_in_window("SaveFiles", call, server, connection).await
+        self.open_in_window("SaveFiles", call, server, connection)
+            .await
     }
 }
 

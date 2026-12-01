@@ -10,7 +10,10 @@ enum NewItem {
     Template(std::sync::Arc<oxyde_lib::platform::ShellNewTemplate>),
     /// A template copied as `name` (Linux).
     #[cfg(not(target_os = "windows"))]
-    Document { template: std::sync::Arc<std::path::Path>, name: std::sync::Arc<str> },
+    Document {
+        template: std::sync::Arc<std::path::Path>,
+        name: std::sync::Arc<str>,
+    },
 }
 
 impl OxydeApp {
@@ -138,7 +141,9 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.active_location_is_virtual() || self.is_read_only_location(&self.state.active_pane_id, &path) {
+        if self.active_location_is_virtual()
+            || self.is_read_only_location(&self.state.active_pane_id, &path)
+        {
             return;
         }
         // Rename and breadcrumb editing share the same input entity.
@@ -349,11 +354,21 @@ impl OxydeApp {
             async move {
                 let runtime = tokio::runtime::Handle::current();
                 let result = tokio::task::spawn_blocking(move || {
-                    let result = runtime.block_on(oxyde_lib::commands::io::rename_item_controlled_with_identity(
-                        old_path.clone(), new_path.clone(), quality, cancel,
-                    ));
+                    let result = runtime.block_on(
+                        oxyde_lib::commands::io::rename_item_controlled_with_identity(
+                            old_path.clone(),
+                            new_path.clone(),
+                            quality,
+                            cancel,
+                        ),
+                    );
                     if let Ok(Some(identity)) = &result {
-                        oxyde_lib::commands::io::record_captured_rename(&rename_history, &old_path, &new_path, *identity);
+                        oxyde_lib::commands::io::record_captured_rename(
+                            &rename_history,
+                            &old_path,
+                            &new_path,
+                            *identity,
+                        );
                     }
                     result.map(|_| ())
                 })
@@ -406,7 +421,12 @@ impl OxydeApp {
                                 // Renaming inside a protected archive rebuilds it: once
                                 // unlocked, the same name is submitted again.
                                 let archive = super::archive_password::archive_of(&path_for_check);
-                                this.ask_archive_password(&archive, &error.to_string(), |this, cx| this.submit_rename(cx), cx);
+                                this.ask_archive_password(
+                                    &archive,
+                                    &error.to_string(),
+                                    |this, cx| this.submit_rename(cx),
+                                    cx,
+                                );
                             }
                             cx.notify();
                         }
@@ -457,8 +477,12 @@ impl OxydeApp {
         let is_dir = matches!(item, NewItem::Folder);
         if let Some(pane) = self.state.layout.find_pane(pane_id) {
             let current_path = pane.active_tab().path.clone();
-            if current_path.starts_with("search://") || Self::location_is_virtual(&current_path)
-                || self.is_read_only_location(pane_id, &current_path) { return; }
+            if current_path.starts_with("search://")
+                || Self::location_is_virtual(&current_path)
+                || self.is_read_only_location(pane_id, &current_path)
+            {
+                return;
+            }
             let (name_key, numbered_key) = if is_dir {
                 (Message::NewFolderName, Message::NewFolderNumbered)
             } else {
@@ -477,7 +501,8 @@ impl OxydeApp {
                         move || {
                             let i18n = I18n::for_language(language);
                             let folder = std::path::Path::new(&current_path);
-                            let in_archive = oxyde_lib::utils::archive::resolve_virtual_path(folder).is_some();
+                            let in_archive =
+                                oxyde_lib::utils::archive::resolve_virtual_path(folder).is_some();
                             let name = |counter: usize| {
                                 if counter == 0 {
                                     i18n.text(name_key).to_string()
@@ -491,7 +516,9 @@ impl OxydeApp {
                             #[cfg(target_os = "windows")]
                             if let NewItem::Template(template) = item {
                                 if in_archive {
-                                    return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
+                                    return Err(std::io::Error::from(
+                                        std::io::ErrorKind::InvalidInput,
+                                    ));
                                 }
                                 // As Explorer: the registration's own name, or New and the type.
                                 let base = template.item_name.clone().unwrap_or_else(|| {
@@ -511,24 +538,45 @@ impl OxydeApp {
                                         .replace(['\u{2068}', '\u{2069}'], "")
                                 };
                                 let platform = oxyde_lib::platform::platform();
-                                return match platform.create_shell_new_file(folder, &template, &mut (0..).map(template_name)) {
+                                return match platform.create_shell_new_file(
+                                    folder,
+                                    &template,
+                                    &mut (0..).map(template_name),
+                                ) {
                                     // A type name unfit for a file name falls back to Oxyde's.
-                                    Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
-                                        platform.create_shell_new_file(folder, &template, &mut (0..).map(name))
+                                    Err(error)
+                                        if error.kind() == std::io::ErrorKind::InvalidInput =>
+                                    {
+                                        platform.create_shell_new_file(
+                                            folder,
+                                            &template,
+                                            &mut (0..).map(name),
+                                        )
                                     }
                                     result => result,
                                 }
                                 .map(|path| Some((path, None, false)));
                             }
                             #[cfg(not(target_os = "windows"))]
-                            if let NewItem::Document { template, name: document } = item {
+                            if let NewItem::Document {
+                                template,
+                                name: document,
+                            } = item
+                            {
                                 if in_archive {
-                                    return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
+                                    return Err(std::io::Error::from(
+                                        std::io::ErrorKind::InvalidInput,
+                                    ));
                                 }
                                 // The template's name, numbered before its extension.
                                 let document = std::path::Path::new(&*document);
-                                let stem = document.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                                let extension = document.extension()
+                                let stem = document
+                                    .file_stem()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .into_owned();
+                                let extension = document
+                                    .extension()
                                     .map(|extension| format!(".{}", extension.to_string_lossy()))
                                     .unwrap_or_default();
                                 let document_name = |counter: usize| {
@@ -538,15 +586,29 @@ impl OxydeApp {
                                     let mut args = FluentArgs::new();
                                     args.set("name", stem.as_str());
                                     args.set("number", counter);
-                                    let numbered = i18n.text_with_args(Message::NewItemNumbered, &args)
+                                    let numbered = i18n
+                                        .text_with_args(Message::NewItemNumbered, &args)
                                         .replace(['\u{2068}', '\u{2069}'], "");
                                     format!("{numbered}{extension}")
                                 };
                                 let platform = oxyde_lib::platform::platform();
-                                return match platform.create_from_document_template(folder, &template, &mut (0..).map(document_name)) {
+                                return match platform.create_from_document_template(
+                                    folder,
+                                    &template,
+                                    &mut (0..).map(document_name),
+                                ) {
                                     // A name the file system refuses falls back to Oxyde's.
-                                    Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => platform
-                                        .create_from_document_template(folder, &template, &mut (0..).map(|counter| format!("{}{extension}", name(counter)))),
+                                    Err(error)
+                                        if error.kind() == std::io::ErrorKind::InvalidInput =>
+                                    {
+                                        platform.create_from_document_template(
+                                            folder,
+                                            &template,
+                                            &mut (0..).map(|counter| {
+                                                format!("{}{extension}", name(counter))
+                                            }),
+                                        )
+                                    }
                                     result => result,
                                 }
                                 .map(|path| Some((path, None, false)));
@@ -587,7 +649,11 @@ impl OxydeApp {
                                 cx,
                             );
                             if is_dir && !in_archive {
-                                this.history.push(new_folder_transaction(&folder_path, identity, current_path));
+                                this.history.push(new_folder_transaction(
+                                    &folder_path,
+                                    identity,
+                                    current_path,
+                                ));
                             }
                             this.refresh_all_tabs(cx);
                             this.state.refresh_sidebar();
@@ -600,7 +666,13 @@ impl OxydeApp {
                                 this.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
                             }
                         }
-                        Err(error) => this.toast(ToastKind::Error, Message::ToastFailed, error.to_string(), 0, cx),
+                        Err(error) => this.toast(
+                            ToastKind::Error,
+                            Message::ToastFailed,
+                            error.to_string(),
+                            0,
+                            cx,
+                        ),
                     });
                 }
             })
@@ -639,7 +711,11 @@ impl OxydeApp {
         self.request_tab_files(&pane_id, index, directory, false, cx);
     }
 
-    pub(super) fn prepare_created_item_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn prepare_created_item_rename(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some((tab_id, path, is_dir)) = self.created_item_rename.clone() {
             let pane_id = self.state.active_pane_id.clone();
             let width = self
@@ -667,8 +743,18 @@ impl OxydeApp {
                         let cards = tab.view_mode.cards();
                         let columns = tab.card_columns(width);
                         let file = &tab.filtered_files()[index];
-                        tab.collapsed_groups.remove(&crate::ui::date_groups::group_for_file(file, tab.grouping(), chrono::Local::now().date_naive()));
-                        let rows = crate::ui::date_groups::display_rows(tab.filtered_files(), tab.grouping(), &tab.collapsed_groups, columns);
+                        tab.collapsed_groups
+                            .remove(&crate::ui::date_groups::group_for_file(
+                                file,
+                                tab.grouping(),
+                                chrono::Local::now().date_naive(),
+                            ));
+                        let rows = crate::ui::date_groups::display_rows(
+                            tab.filtered_files(),
+                            tab.grouping(),
+                            &tab.collapsed_groups,
+                            columns,
+                        );
                         if let Some(row) = rows.iter().position(|row| matches!(row, crate::ui::date_groups::DisplayRow::Files(indices) if indices.contains(&index))) {
                             if cards.is_some() {
                                 let y = crate::ui::date_groups::content_height(&rows[..row], cards);
@@ -690,12 +776,29 @@ impl OxydeApp {
 
 /// Shows the renamed item once its listing arrives, scrolling only if it is out of view.
 pub(super) fn reveal_renamed_item(tab: &mut crate::ui::workspace::TabState, width: f32) {
-    let Some(path) = tab.pending_rename_reveal.take() else { return; };
-    let Some(index) = tab.filtered_files().iter().position(|file| file.path == path) else { return; };
-    let group = crate::ui::date_groups::group_for_file(&tab.filtered_files()[index], tab.grouping(), chrono::Local::now().date_naive());
+    let Some(path) = tab.pending_rename_reveal.take() else {
+        return;
+    };
+    let Some(index) = tab
+        .filtered_files()
+        .iter()
+        .position(|file| file.path == path)
+    else {
+        return;
+    };
+    let group = crate::ui::date_groups::group_for_file(
+        &tab.filtered_files()[index],
+        tab.grouping(),
+        chrono::Local::now().date_naive(),
+    );
     tab.collapsed_groups.remove(&group);
     let columns = tab.card_columns(width);
-    let rows = crate::ui::date_groups::display_rows(tab.filtered_files(), tab.grouping(), &tab.collapsed_groups, columns);
+    let rows = crate::ui::date_groups::display_rows(
+        tab.filtered_files(),
+        tab.grouping(),
+        &tab.collapsed_groups,
+        columns,
+    );
     super::selection::scroll_row_into_view(tab, &rows, index);
 }
 
@@ -708,8 +811,11 @@ fn initial_selection_len(name: &str, is_dir: bool, extension: Option<&str>) -> u
             return stem.len();
         }
     }
-    std::path::Path::new(name).file_stem().and_then(|stem| stem.to_str())
-        .map(str::len).unwrap_or(name.len())
+    std::path::Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .map(str::len)
+        .unwrap_or(name.len())
 }
 
 #[cfg(test)]

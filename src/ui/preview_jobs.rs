@@ -173,8 +173,12 @@ pub(crate) fn load_media<T, E>(
     cancellation: Cancellation,
     work: impl FnOnce() -> Result<T, E> + Send + 'static,
 ) -> impl Future<Output = Result<Option<T>, String>> + Send
-where T: Send + 'static, E: Display + Send + 'static {
-    let runtime = Handle::try_current().map_err(|error| format!("Preview runtime unavailable: {error}"));
+where
+    T: Send + 'static,
+    E: Display + Send + 'static,
+{
+    let runtime =
+        Handle::try_current().map_err(|error| format!("Preview runtime unavailable: {error}"));
     async move { media_queue().run(runtime?, Some(cancellation), work).await }
 }
 
@@ -184,24 +188,37 @@ fn icon_queue() -> &'static PreviewQueue {
 }
 
 /// Explicit Viewer requests must not wait behind a directory's thumbnails.
-pub(crate) fn load_viewer<T, E>(work: impl FnOnce() -> Result<T, E> + Send + 'static)
-    -> impl Future<Output = Result<T, String>> + Send
-where T: Send + 'static, E: Display + Send + 'static {
+pub(crate) fn load_viewer<T, E>(
+    work: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> impl Future<Output = Result<T, String>> + Send
+where
+    T: Send + 'static,
+    E: Display + Send + 'static,
+{
     static QUEUE: OnceLock<PreviewQueue> = OnceLock::new();
     load_on(QUEUE.get_or_init(|| PreviewQueue::new(1)), work)
 }
 
 /// Hover requests bypass bulk grid admissions, while sharing codec sessions.
 /// A read that never returns does not stop the next hovers for good.
-pub(crate) fn load_hover<T, E>(work: impl FnOnce() -> Result<T, E> + Send + 'static)
-    -> impl Future<Output = Result<T, String>> + Send
-where T: Send + 'static, E: Display + Send + 'static {
+pub(crate) fn load_hover<T, E>(
+    work: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> impl Future<Output = Result<T, String>> + Send
+where
+    T: Send + 'static,
+    E: Display + Send + 'static,
+{
     static QUEUE: OnceLock<PreviewQueue> = OnceLock::new();
     static STUCK: OnceLock<Arc<Semaphore>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| PreviewQueue::new(1));
     let spares = STUCK.get_or_init(|| Arc::new(Semaphore::new(MAX_STUCK_HOVER_JOBS)));
-    let runtime = Handle::try_current().map_err(|error| format!("Preview runtime unavailable: {error}"));
-    async move { queue.run_with_deadline(runtime?, HOVER_DEADLINE, spares, work).await }
+    let runtime =
+        Handle::try_current().map_err(|error| format!("Preview runtime unavailable: {error}"));
+    async move {
+        queue
+            .run_with_deadline(runtime?, HOVER_DEADLINE, spares, work)
+            .await
+    }
 }
 
 /// Construct on the UI thread where main's Tokio handle is entered. The returned

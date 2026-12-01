@@ -11,7 +11,8 @@ pub(super) struct GList {
     pub prev: *mut GList,
 }
 
-pub(super) type ReadyCallback = unsafe extern "C" fn(source: Object, result: Object, data: *mut c_void);
+pub(super) type ReadyCallback =
+    unsafe extern "C" fn(source: Object, result: Object, data: *mut c_void);
 /// Runs in a child GLib spawns, between fork and exec.
 pub(super) type ChildSetup = unsafe extern "C" fn(data: *mut c_void);
 
@@ -88,5 +89,10 @@ library! { Gio from "libgio-2.0.so.0" {
 
 pub(super) fn gio() -> Option<&'static Gio> {
     static GIO: std::sync::OnceLock<Option<Gio>> = std::sync::OnceLock::new();
-    GIO.get_or_init(|| Gio::load().inspect_err(|error| log::warn!("GIO unavailable: {error}")).ok()).as_ref()
+    GIO.get_or_init(|| {
+        Gio::load()
+            .inspect_err(|error| log::warn!("GIO unavailable: {error}"))
+            .ok()
+    })
+    .as_ref()
 }

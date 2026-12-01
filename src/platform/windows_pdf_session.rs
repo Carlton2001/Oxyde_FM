@@ -21,7 +21,9 @@ const CLOSE_DOCUMENT: u32 = u32::MAX;
 const DOCUMENT_CLOSED: &str = "pdf-document-closed";
 mod previews;
 
-pub(super) fn run_previews() -> io::Result<()> { previews::run() }
+pub(super) fn run_previews() -> io::Result<()> {
+    previews::run()
+}
 
 fn frame(reply: Reply, output: &mut impl Write) -> io::Result<()> {
     let mut bytes = Vec::new();
@@ -32,7 +34,10 @@ fn frame(reply: Reply, output: &mut impl Write) -> io::Result<()> {
 }
 
 fn error_reply(error: CommandError) -> Reply {
-    Reply::Error { limit: false, detail: error.to_string() }
+    Reply::Error {
+        limit: false,
+        detail: error.to_string(),
+    }
 }
 
 /// Worker side: page sizes first, then one frame per requested page.
@@ -47,7 +52,10 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
     };
     let sizes = super::windows_pdf_thumbnail::sizes_of(&document);
     let opened = sizes.is_ok();
-    frame(sizes.map(Reply::Text).unwrap_or_else(error_reply), &mut output)?;
+    frame(
+        sizes.map(Reply::Text).unwrap_or_else(error_reply),
+        &mut output,
+    )?;
     if !opened {
         return Ok(());
     }
@@ -67,7 +75,11 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
             index,
             super::windows_pdf_thumbnail::VIEWER_SIDE,
         )
-        .map(|image| Reply::Images { frames: vec![image::Frame::new(image)], limited: false, natural_size: None })
+        .map(|image| Reply::Images {
+            frames: vec![image::Frame::new(image)],
+            limited: false,
+            natural_size: None,
+        })
         .unwrap_or_else(error_reply);
         frame(reply, &mut output)?;
     }
@@ -88,9 +100,18 @@ impl Session {
 
     fn open_in(executable: &Path, path: &Path) -> Result<Self, CommandError> {
         let mut command = Command::new(executable);
-        command.arg("--oxyde-preview-worker-v1").arg("pdf-session").arg(path);
-        let (worker, output, input) = Worker::start_duplex_checked(command, MEMORY_BYTES, &|| Ok(()))?;
-        let mut session = Self { worker: Some(worker), output, input, sizes: Vec::new() };
+        command
+            .arg("--oxyde-preview-worker-v1")
+            .arg("pdf-session")
+            .arg(path);
+        let (worker, output, input) =
+            Worker::start_duplex_checked(command, MEMORY_BYTES, &|| Ok(()))?;
+        let mut session = Self {
+            worker: Some(worker),
+            output,
+            input,
+            sizes: Vec::new(),
+        };
         let text = match session.reply(DEADLINE)? {
             Reply::Text(text) => text,
             Reply::Error { detail, .. } => return Err(CommandError::Other(detail)),
@@ -114,20 +135,38 @@ impl Session {
         Ok(preview_protocol::decode(&bytes)?)
     }
 
-    fn read_exact(&mut self, mut buffer: &mut [u8], started: Instant, deadline: Duration) -> io::Result<()> {
+    fn read_exact(
+        &mut self,
+        mut buffer: &mut [u8],
+        started: Instant,
+        deadline: Duration,
+    ) -> io::Result<()> {
         while !buffer.is_empty() {
             let mut available = 0;
             unsafe {
-                PeekNamedPipe(HANDLE(self.output.as_raw_handle()), None, 0, None, Some(&mut available), None)
+                PeekNamedPipe(
+                    HANDLE(self.output.as_raw_handle()),
+                    None,
+                    0,
+                    None,
+                    Some(&mut available),
+                    None,
+                )
             }
             .map_err(io::Error::other)?;
             if available == 0 {
-                let worker = self.worker.as_mut().ok_or_else(|| io::Error::other("PDF session is closed"))?;
+                let worker = self
+                    .worker
+                    .as_mut()
+                    .ok_or_else(|| io::Error::other("PDF session is closed"))?;
                 if worker.child.try_wait()?.is_some() {
                     return Err(io::Error::other("PDF session worker exited"));
                 }
                 if started.elapsed() > deadline {
-                    return Err(io::Error::new(io::ErrorKind::TimedOut, "PDF session response exceeded its deadline"));
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "PDF session response exceeded its deadline",
+                    ));
                 }
                 std::thread::sleep(Duration::from_millis(5));
                 continue;
@@ -142,7 +181,9 @@ impl Session {
 
 impl super::PdfSession for Session {
     fn close(&mut self) -> Result<(), CommandError> {
-        if self.worker.is_none() { return Ok(()); }
+        if self.worker.is_none() {
+            return Ok(());
+        }
         let result = (|| {
             self.input.write_all(&CLOSE_DOCUMENT.to_le_bytes())?;
             self.input.flush()?;
@@ -155,9 +196,12 @@ impl super::PdfSession for Session {
             if let Some(worker) = &self.worker {
                 // Give the worker its normal exit after releasing COM. A failed
                 // handshake/exit still uses Worker's bounded kill-and-reap path.
-                unsafe { windows::Win32::System::Threading::WaitForSingleObject(
-                    HANDLE(worker.child.as_raw_handle()), 1000,
-                ); }
+                unsafe {
+                    windows::Win32::System::Threading::WaitForSingleObject(
+                        HANDLE(worker.child.as_raw_handle()),
+                        1000,
+                    );
+                }
             }
         }
         drop(self.worker.take());
@@ -170,9 +214,14 @@ impl super::PdfSession for Session {
 
     fn page(&mut self, index: u32) -> Result<image::RgbaImage, CommandError> {
         if self.worker.is_none() || index == CLOSE_DOCUMENT {
-            return Err(CommandError::Other("PDF session is closed or page is out of range".into()));
+            return Err(CommandError::Other(
+                "PDF session is closed or page is out of range".into(),
+            ));
         }
-        let sent = self.input.write_all(&index.to_le_bytes()).and_then(|()| self.input.flush());
+        let sent = self
+            .input
+            .write_all(&index.to_le_bytes())
+            .and_then(|()| self.input.flush());
         let reply = match sent {
             Ok(()) => self.reply(DEADLINE),
             Err(error) => Err(error.into()),
@@ -187,7 +236,9 @@ impl super::PdfSession for Session {
             }
         };
         match reply {
-            Reply::Images { mut frames, .. } if frames.len() == 1 => Ok(frames.remove(0).into_buffer()),
+            Reply::Images { mut frames, .. } if frames.len() == 1 => {
+                Ok(frames.remove(0).into_buffer())
+            }
             Reply::Error { detail, .. } => Err(CommandError::Other(detail)),
             _ => Err(CommandError::Other("Unexpected PDF session reply".into())),
         }
@@ -220,7 +271,10 @@ mod tests {
         for (index, (width, height)) in pages.iter().enumerate() {
             let content = format!("1 0 0 rg 0 0 {width} {height} re f\n");
             objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << >> /Contents {} 0 R >>", 4 + index * 2));
-            objects.push(format!("<< /Length {} >>\nstream\n{content}endstream", content.len()));
+            objects.push(format!(
+                "<< /Length {} >>\nstream\n{content}endstream",
+                content.len()
+            ));
         }
         let mut pdf = b"%PDF-1.4\n".to_vec();
         let mut offsets = Vec::new();
@@ -229,12 +283,18 @@ mod tests {
             pdf.extend_from_slice(format!("{} 0 obj\n{object}\nendobj\n", index + 1).as_bytes());
         }
         let xref = pdf.len();
-        pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+        pdf.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+        );
         for offset in offsets {
             pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
         }
         pdf.extend_from_slice(
-            format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
         );
         std::fs::write(path, pdf).unwrap();
     }
@@ -242,7 +302,10 @@ mod tests {
     #[test]
     fn session_keeps_the_document_open_across_page_requests() {
         let executable = crate::platform::built_binary::path("oxyde.exe");
-        assert!(executable.is_file(), "Build oxyde.exe before native worker tests");
+        assert!(
+            executable.is_file(),
+            "Build oxyde.exe before native worker tests"
+        );
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("two.pdf");
         write_pdf(&path);
@@ -254,8 +317,12 @@ mod tests {
         let first = session.page(0).unwrap();
         assert!(first.height() > first.width());
         assert!(session.page(2).is_err());
-        assert!(session.page(0).is_ok(), "A page error must not close the session");
+        assert!(
+            session.page(0).is_ok(),
+            "A page error must not close the session"
+        );
         drop(session);
-        std::fs::remove_file(&path).expect("Closing the native PDF session must release its source file");
+        std::fs::remove_file(&path)
+            .expect("Closing the native PDF session must release its source file");
     }
 }

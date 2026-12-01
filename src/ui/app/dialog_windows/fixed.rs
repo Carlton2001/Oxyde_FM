@@ -17,7 +17,11 @@ impl DialogKind {
     pub(super) fn fixed_width(self) -> f32 {
         match self {
             // Forms; confirmations and notices keep the narrower width.
-            Self::Rename | Self::Network | Self::RemoteLogin | Self::ArchivePassword | Self::OpenWith => 30.0,
+            Self::Rename
+            | Self::Network
+            | Self::RemoteLogin
+            | Self::ArchivePassword
+            | Self::OpenWith => 30.0,
             _ => 27.5,
         }
     }
@@ -26,7 +30,9 @@ impl DialogKind {
         match self {
             Self::Rename => app.editing_path.is_some() && !app.inline_rename,
             // The force prompt replaces the drive dialog while it is shown.
-            Self::Network => app.network_dialog.is_some() && app.network_force_confirmation.is_none(),
+            Self::Network => {
+                app.network_dialog.is_some() && app.network_force_confirmation.is_none()
+            }
             Self::NetworkForce => app.network_force_confirmation.is_some(),
             Self::RemoteLogin => app.remote_login.is_some(),
             Self::ArchivePassword => app.archive_password.is_some(),
@@ -42,14 +48,31 @@ impl DialogKind {
 
     pub(super) fn initial_focus(self, app: &OxydeApp, cx: &App) -> Option<FocusHandle> {
         match self {
-            Self::Rename => app.editing_view.as_ref().map(|input| input.read(cx).focus_handle.clone()),
-            Self::Network => app.network_dialog.as_ref().map(|dialog| dialog.focus.clone()),
-            Self::NetworkForce => app.network_force_confirmation.as_ref().map(|c| c.focus.clone()),
+            Self::Rename => app
+                .editing_view
+                .as_ref()
+                .map(|input| input.read(cx).focus_handle.clone()),
+            Self::Network => app
+                .network_dialog
+                .as_ref()
+                .map(|dialog| dialog.focus.clone()),
+            Self::NetworkForce => app
+                .network_force_confirmation
+                .as_ref()
+                .map(|c| c.focus.clone()),
             Self::RemoteLogin => app.remote_login.as_ref().map(|login| login.initial.clone()),
-            Self::ArchivePassword => app.archive_password.as_ref().map(|prompt| prompt.input.read(cx).focus_handle.clone()),
-            Self::OpenWith => app.open_with.as_ref().map(|prompt| prompt.input.read(cx).focus_handle.clone()),
+            Self::ArchivePassword => app
+                .archive_password
+                .as_ref()
+                .map(|prompt| prompt.input.read(cx).focus_handle.clone()),
+            Self::OpenWith => app
+                .open_with
+                .as_ref()
+                .map(|prompt| prompt.input.read(cx).focus_handle.clone()),
             Self::TrashDelete => app.pending_trash_delete.as_ref().map(|p| p.focus.clone()),
-            Self::SettingsConfirmation => app.settings_confirmation.as_ref().map(|c| c.focus.clone()),
+            Self::SettingsConfirmation => {
+                app.settings_confirmation.as_ref().map(|c| c.focus.clone())
+            }
             Self::QuitConfirmation => app.quit_confirmation.as_ref().map(|c| c.focus.clone()),
             Self::OpenMany => app.open_many.as_ref().map(|c| c.focus.clone()),
             _ => None,
@@ -71,7 +94,11 @@ impl DialogKind {
                 app.cancel_rename(cx);
             }
             Self::Network => {
-                if app.network_dialog.as_ref().is_some_and(|dialog| dialog.busy) {
+                if app
+                    .network_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| dialog.busy)
+                {
                     return false;
                 }
                 app.cancel_network_dialog(window, cx);
@@ -85,7 +112,11 @@ impl DialogKind {
             Self::Notice => app.dismiss_notice(),
             // Closing it keeps Oxyde open; once cancelling, it stays until the end.
             Self::QuitConfirmation => {
-                if app.quit_confirmation.as_ref().is_some_and(|confirmation| confirmation.cancelling) {
+                if app
+                    .quit_confirmation
+                    .as_ref()
+                    .is_some_and(|confirmation| confirmation.cancelling)
+                {
                     return false;
                 }
                 app.resolve_quit_confirmation(false, window, cx);
@@ -123,19 +154,47 @@ impl DialogKind {
         window: &mut Window,
         cx: &mut Context<OxydeApp>,
     ) -> AnyElement {
-        use crate::ui::components::{archive_password_dialog, network_dialog, open_with_dialog, remote_login_dialog, rename_dialog, settings};
+        use crate::ui::components::{
+            archive_password_dialog, network_dialog, open_with_dialog, remote_login_dialog,
+            rename_dialog, settings,
+        };
         match self {
-            Self::Rename => rename_dialog::render_rename_dialog(app, owner, window, cx).into_any_element(),
-            Self::Network => network_dialog::render_network_dialog(app, owner, window, cx).into_any_element(),
-            Self::NetworkForce => network_dialog::render_force_confirmation(app, owner, window, cx).into_any_element(),
-            Self::RemoteLogin => remote_login_dialog::render_remote_login_dialog(app, owner, window, cx).into_any_element(),
-            Self::ArchivePassword => archive_password_dialog::render_archive_password_dialog(app, owner, window, cx).into_any_element(),
-            Self::OpenWith => open_with_dialog::render_open_with_dialog(app, owner, window, cx).into_any_element(),
-            Self::TrashDelete => super::super::trash_settings::render_delete_confirmation(app, owner, window, cx).into_any_element(),
-            Self::SettingsConfirmation => settings::render_settings_confirmation(app, owner, window, cx).into_any_element(),
+            Self::Rename => {
+                rename_dialog::render_rename_dialog(app, owner, window, cx).into_any_element()
+            }
+            Self::Network => {
+                network_dialog::render_network_dialog(app, owner, window, cx).into_any_element()
+            }
+            Self::NetworkForce => {
+                network_dialog::render_force_confirmation(app, owner, window, cx).into_any_element()
+            }
+            Self::RemoteLogin => {
+                remote_login_dialog::render_remote_login_dialog(app, owner, window, cx)
+                    .into_any_element()
+            }
+            Self::ArchivePassword => {
+                archive_password_dialog::render_archive_password_dialog(app, owner, window, cx)
+                    .into_any_element()
+            }
+            Self::OpenWith => {
+                open_with_dialog::render_open_with_dialog(app, owner, window, cx).into_any_element()
+            }
+            Self::TrashDelete => {
+                super::super::trash_settings::render_delete_confirmation(app, owner, window, cx)
+                    .into_any_element()
+            }
+            Self::SettingsConfirmation => {
+                settings::render_settings_confirmation(app, owner, window, cx).into_any_element()
+            }
             Self::Notice => render_notice(app, owner, focus, window, cx).into_any_element(),
-            Self::QuitConfirmation => crate::ui::components::quit_confirmation::render(app, owner, window, cx).into_any_element(),
-            Self::OpenMany => crate::ui::components::open_many_confirmation::render(app, owner, window, cx).into_any_element(),
+            Self::QuitConfirmation => {
+                crate::ui::components::quit_confirmation::render(app, owner, window, cx)
+                    .into_any_element()
+            }
+            Self::OpenMany => {
+                crate::ui::components::open_many_confirmation::render(app, owner, window, cx)
+                    .into_any_element()
+            }
             Self::Trash | Self::Conflict => div().into_any_element(),
         }
     }

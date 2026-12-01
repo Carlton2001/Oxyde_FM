@@ -11,7 +11,10 @@ pub(super) fn read(directory: &Path) -> HashSet<String> {
     let Ok(file) = crate::utils::open_regular::open_regular(&directory.join(".hidden")) else {
         return HashSet::new();
     };
-    if !file.metadata().is_ok_and(|metadata| metadata.is_file() && metadata.len() <= MAX_LIST_BYTES) {
+    if !file
+        .metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= MAX_LIST_BYTES)
+    {
         return HashSet::new();
     }
     let mut bytes = Vec::new();
@@ -22,7 +25,10 @@ pub(super) fn read(directory: &Path) -> HashSet<String> {
 }
 
 fn parse(text: &str) -> HashSet<String> {
-    text.split('\n').filter(|name| !name.is_empty()).map(str::to_owned).collect()
+    text.split('\n')
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]

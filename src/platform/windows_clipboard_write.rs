@@ -205,7 +205,11 @@ pub(super) fn file_bytes(paths: &[String]) -> Vec<u8> {
         // refuses: its NUL would end the list there.
         let units = crate::utils::path_text::wide(path).unwrap_or_else(|_| vec![0]);
         for unit in units {
-            let unit = if unit == u16::from(b'/') { u16::from(b'\\') } else { unit };
+            let unit = if unit == u16::from(b'/') {
+                u16::from(b'\\')
+            } else {
+                unit
+            };
             bytes.extend_from_slice(&unit.to_le_bytes());
         }
     }
@@ -240,7 +244,8 @@ fn set_files_with(api: &dyn ClipboardApi, paths: &[String], cut: bool) -> Result
         return publish(api, &mut []);
     }
     for path in paths {
-        crate::utils::path_text::wide(path).map_err(|error| CommandError::PathError(error.to_string()))?;
+        crate::utils::path_text::wide(path)
+            .map_err(|error| CommandError::PathError(error.to_string()))?;
     }
     // Prepare both formats before changing the previous clipboard contents.
     let format = api.effect_format()?;

@@ -80,7 +80,14 @@ fn renaming_moves_the_held_file_from_its_current_folder() {
     fs::rename(&folder, &relocated).unwrap();
     fs::create_dir(&folder).unwrap();
     fs::write(&source, b"replacement").unwrap();
-    rename_file(&file, &source, &held(&target), &target.join("arrived"), false).unwrap();
+    rename_file(
+        &file,
+        &source,
+        &held(&target),
+        &target.join("arrived"),
+        false,
+    )
+    .unwrap();
     assert_eq!(fs::read(target.join("arrived")).unwrap(), b"held");
     assert_eq!(fs::read(&source).unwrap(), b"replacement");
     assert!(!relocated.join("source").exists());
@@ -133,17 +140,28 @@ fn an_empty_folder_goes_only_if_it_is_the_expected_one() {
 /// images: `OXYDE_TEST_PUBLISH=<writable folders>`.
 #[test]
 fn publication_is_exclusive_on_every_listed_file_system() {
-    let Some(folders) = std::env::var_os("OXYDE_TEST_PUBLISH") else { return };
+    let Some(folders) = std::env::var_os("OXYDE_TEST_PUBLISH") else {
+        return;
+    };
     for base in std::env::split_paths(&folders) {
         let root = tempfile::tempdir_in(&base).unwrap();
-        let (source, taken, free) = (root.path().join("source"), root.path().join("taken"), root.path().join("free"));
+        let (source, taken, free) = (
+            root.path().join("source"),
+            root.path().join("taken"),
+            root.path().join("free"),
+        );
         fs::write(&source, b"source").unwrap();
         fs::write(&taken, b"taken").unwrap();
         let parent = held(root.path());
         // Held as operations hold it, without reading: FUSE then forgets it once unnamed.
         let file = open_file(&parent, &source, false).unwrap();
         let error = rename_file(&file, &source, &parent, &taken, false).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{}", base.display());
+        assert_eq!(
+            error.kind(),
+            io::ErrorKind::AlreadyExists,
+            "{}",
+            base.display()
+        );
         rename_file(&file, &source, &parent, &free, false).unwrap();
         assert_eq!(fs::read(&free).unwrap(), b"source", "{}", base.display());
         assert!(!source.exists(), "{}", base.display());

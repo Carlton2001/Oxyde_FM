@@ -12,43 +12,67 @@ pub(crate) fn pointer_drag<T: 'static>(
 ) -> impl IntoElement {
     let movement = std::rc::Rc::new(movement);
     let release = std::rc::Rc::new(release);
-    canvas(|_, _, _| (), move |_, _, window, _| {
-        let moving = handle.clone();
-        let movement = movement.clone();
-        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-            if phase == DispatchPhase::Capture {
-                moving.update(cx, |view, cx| movement(view, event, cx));
-            }
-        });
-        let released = handle.clone();
-        let release = release.clone();
-        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-            if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                released.update(cx, |view, cx| release(view, cx));
-            }
-        });
-    }).absolute().size_0()
+    canvas(
+        |_, _, _| (),
+        move |_, _, window, _| {
+            let moving = handle.clone();
+            let movement = movement.clone();
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    moving.update(cx, |view, cx| movement(view, event, cx));
+                }
+            });
+            let released = handle.clone();
+            let release = release.clone();
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                    released.update(cx, |view, cx| release(view, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 /// Resize content-sized tool windows after layout, avoiding layout re-entry.
 pub(crate) fn content_height_limit(window: &Window, cx: &App) -> Pixels {
-    window.display(cx).map(|display| (display.visible_bounds().size.height
-        - rems(5.0).to_pixels(window.rem_size())).max(px(100.0)))
+    window
+        .display(cx)
+        .map(|display| {
+            (display.visible_bounds().size.height - rems(5.0).to_pixels(window.rem_size()))
+                .max(px(100.0))
+        })
         .unwrap_or(px(900.0))
 }
 
 pub(crate) fn fit_content_height(height: Pixels, window: &mut Window, cx: &App) {
-    fit_content_height_at_width(height, super::client_decorations::content_bounds(window).size.width, window, cx);
+    fit_content_height_at_width(
+        height,
+        super::client_decorations::content_bounds(window).size.width,
+        window,
+        cx,
+    );
 }
 
 /// Sizes are those of the content; the Linux shadow margin is added around them.
-pub(crate) fn fit_content_height_at_width(height: Pixels, width: Pixels, window: &mut Window, cx: &App) {
+pub(crate) fn fit_content_height_at_width(
+    height: Pixels,
+    width: Pixels,
+    window: &mut Window,
+    cx: &App,
+) {
     let target = height.ceil().min(content_height_limit(window, cx));
     let shown = super::client_decorations::content_bounds(window).size;
     // Linux sizes are whole pixels, and a pixel of content past the frame would cover its corners.
-    let tolerance = if cfg!(target_os = "linux") { px(0.5) } else { px(1.0) };
-    if ((shown.height - target).abs() > tolerance
-        || (shown.width - width).abs() > tolerance) && target > px(0.0) {
+    let tolerance = if cfg!(target_os = "linux") {
+        px(0.5)
+    } else {
+        px(1.0)
+    };
+    if ((shown.height - target).abs() > tolerance || (shown.width - width).abs() > tolerance)
+        && target > px(0.0)
+    {
         let outer = super::client_decorations::window_size_for(size(width, target), window);
         window.on_next_frame(move |window, _| {
             window.resize(outer);
@@ -101,7 +125,9 @@ pub(crate) fn install_icon(path: &'static str, window: &mut Window) {
                 .map(|bytes| bytes.into_owned())
         });
         if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
-            if let Err(error) = oxyde_lib::platform::platform().install_pointer_capture(handle.as_raw()) {
+            if let Err(error) =
+                oxyde_lib::platform::platform().install_pointer_capture(handle.as_raw())
+            {
                 log::warn!("Cannot install tool pointer capture: {error}");
             }
             if let Some(icon) = icon {
@@ -119,7 +145,16 @@ pub(crate) fn header(
     cx: &App,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    header_frame(icon.into(), title, window, allow_resize, cx, None, None, on_close)
+    header_frame(
+        icon.into(),
+        title,
+        window,
+        allow_resize,
+        cx,
+        None,
+        None,
+        on_close,
+    )
 }
 
 /// A header whose title reveals its full form, such as a path, in a fixed tooltip.
@@ -133,7 +168,16 @@ pub(crate) fn header_with_title_tooltip(
     actions: Option<AnyElement>,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    header_frame(icon.into(), title, window, allow_resize, cx, actions, tooltip, on_close)
+    header_frame(
+        icon.into(),
+        title,
+        window,
+        allow_resize,
+        cx,
+        actions,
+        tooltip,
+        on_close,
+    )
 }
 
 pub(crate) fn header_with_actions(
@@ -145,7 +189,16 @@ pub(crate) fn header_with_actions(
     actions: impl IntoElement,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    header_frame(icon.into(), title, window, allow_resize, cx, Some(actions.into_any_element()), None, on_close)
+    header_frame(
+        icon.into(),
+        title,
+        window,
+        allow_resize,
+        cx,
+        Some(actions.into_any_element()),
+        None,
+        on_close,
+    )
 }
 
 fn header_frame(
@@ -172,37 +225,66 @@ fn header_frame(
         .bg(theme.surface)
         .border_b(rems(0.0625))
         .border_color(theme.border)
-        .child(div().size_full().flex().items_center()
-            .opacity(super::backdrop::content_opacity(window, cx))
-        .child(window_controls(Side::Left, window.is_maximized(), allow_resize, corners.top_left, muted, cx, on_close.clone()))
-        .child(
-            div().px(rems(0.75)).child(
-                svg()
-                    .path(icon)
-                    .size(rems(1.0))
-                    .text_color(theme.text),
-            ),
-        )
         .child(
             div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
+                .size_full()
                 .flex()
                 .items_center()
-                .window_control_area(WindowControlArea::Drag)
-                .client_drag_area()
-                .font_weight(FontWeight::BOLD)
-                .when(muted, |title| title.text_color(theme.text_muted))
-                .child(div().id("tool-window-title").min_w_0().truncate()
-                    .when_some(title_tooltip, |title, tooltip| {
-                        title.fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(tooltip))
-                    })
-                    .child(title)),
+                .opacity(super::backdrop::content_opacity(window, cx))
+                .child(window_controls(
+                    Side::Left,
+                    window.is_maximized(),
+                    allow_resize,
+                    corners.top_left,
+                    muted,
+                    cx,
+                    on_close.clone(),
+                ))
+                .child(
+                    div()
+                        .px(rems(0.75))
+                        .child(svg().path(icon).size(rems(1.0)).text_color(theme.text)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .window_control_area(WindowControlArea::Drag)
+                        .client_drag_area()
+                        .font_weight(FontWeight::BOLD)
+                        .when(muted, |title| title.text_color(theme.text_muted))
+                        .child(
+                            div()
+                                .id("tool-window-title")
+                                .min_w_0()
+                                .truncate()
+                                .when_some(title_tooltip, |title, tooltip| {
+                                    title.fixed_tooltip(
+                                        crate::ui::components::tooltip::Tooltip::text(tooltip),
+                                    )
+                                })
+                                .child(title),
+                        ),
+                )
+                // Buttons touch each other, then leave the main title bar's space before the window controls.
+                .when_some(actions, |header, actions| {
+                    header
+                        .child(actions)
+                        .child(div().w(rems(0.5)).h_full().flex_none())
+                })
+                .child(window_controls(
+                    Side::Right,
+                    window.is_maximized(),
+                    allow_resize,
+                    corners.top_right,
+                    muted,
+                    cx,
+                    on_close,
+                )),
         )
-        // Buttons touch each other, then leave the main title bar's space before the window controls.
-        .when_some(actions, |header, actions| header.child(actions).child(div().w(rems(0.5)).h_full().flex_none()))
-        .child(window_controls(Side::Right, window.is_maximized(), allow_resize, corners.top_right, muted, cx, on_close)))
 }
 
 /// A button of a secondary window's title bar, drawn as those of the main title
@@ -217,10 +299,20 @@ pub(crate) fn title_button(
 ) -> Stateful<Div> {
     use crate::ui::elements::bar_button;
     let theme = *cx.theme();
-    bar_button::fill(bar_button::cell(id, super::title_bar::TITLEBAR_H), enabled, false, theme)
-        .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(tooltip))
-        .when(enabled, |button| button.on_mouse_down(MouseButton::Left, action))
-        .child(bar_button::icon(icon, bar_button::icon_color(enabled, false, theme)))
+    bar_button::fill(
+        bar_button::cell(id, super::title_bar::TITLEBAR_H),
+        enabled,
+        false,
+        theme,
+    )
+    .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(tooltip))
+    .when(enabled, |button| {
+        button.on_mouse_down(MouseButton::Left, action)
+    })
+    .child(bar_button::icon(
+        icon,
+        bar_button::icon_color(enabled, false, theme),
+    ))
 }
 
 /// Shared secondary-window footer, matching the recycle-bin properties modal.
@@ -235,7 +327,13 @@ pub(crate) fn section(label: SharedString, icon: Option<&'static str>, cx: &App)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.text_muted)
         .when_some(icon, |title, icon| {
-            title.child(svg().path(icon).size(rems(0.8125)).flex_none().text_color(theme.text))
+            title.child(
+                svg()
+                    .path(icon)
+                    .size(rems(0.8125))
+                    .flex_none()
+                    .text_color(theme.text),
+            )
         })
         .child(label.to_uppercase())
 }
@@ -263,12 +361,20 @@ pub(crate) fn action_button(
     cx: &App,
 ) -> Stateful<Div> {
     use crate::ui::elements::button::{action, button_style, ButtonVariant};
-    action(button_style(div().id(id), *cx.theme(),
-        if primary { ButtonVariant::Primary } else { ButtonVariant::Secondary }, true))
-        .tab_index(0)
-        // Callers may supply icon/text children instead of the built-in label.
-        // An empty text child still introduces an extra flex gap before them.
-        .when(!label.is_empty(), |button| button.child(label))
+    action(button_style(
+        div().id(id),
+        *cx.theme(),
+        if primary {
+            ButtonVariant::Primary
+        } else {
+            ButtonVariant::Secondary
+        },
+        true,
+    ))
+    .tab_index(0)
+    // Callers may supply icon/text children instead of the built-in label.
+    // An empty text child still introduces an extra flex gap before them.
+    .when(!label.is_empty(), |button| button.child(label))
 }
 
 /// Retire owned surfaces before their native owner is destroyed.

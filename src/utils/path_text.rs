@@ -129,7 +129,10 @@ pub fn wide(path: impl AsRef<Path>) -> std::io::Result<Vec<u16>> {
     if units.contains(&0) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            format!("Unrepresentable path [{}]", display(&path.to_string_lossy())),
+            format!(
+                "Unrepresentable path [{}]",
+                display(&path.to_string_lossy())
+            ),
         ));
     }
     units.push(0);
@@ -173,7 +176,10 @@ pub fn without_verbatim_prefix(text: &str) -> String {
         return format!(r"\\{rest}");
     }
     match text.strip_prefix(r"\\?\") {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') && rest.as_bytes()[0].is_ascii_alphabetic() => {
+        Some(rest)
+            if rest.as_bytes().get(1) == Some(&b':')
+                && rest.as_bytes()[0].is_ascii_alphabetic() =>
+        {
             rest.to_owned()
         }
         _ => text.to_owned(),

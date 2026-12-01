@@ -31,7 +31,10 @@ fn retry_takes_only_untouched_sources_with_their_decisions_and_settings() {
     op.status = OpStatus::Error("password".into());
 
     let retry = op.untouched_retry().unwrap();
-    assert_eq!(retry.sources, vec![PathBuf::from("second"), PathBuf::from("third")]);
+    assert_eq!(
+        retry.sources,
+        vec![PathBuf::from("second"), PathBuf::from("third")]
+    );
     assert_eq!(retry.destination, Some(PathBuf::from("target")));
     let resolutions = retry.resolutions.unwrap();
     assert_eq!(resolutions.len(), 1);
@@ -77,7 +80,10 @@ fn deletion_in_several_archives_runs_again_for_the_archive_refused_only() {
     let done = directory.path().join("a.zip");
     FileOperationManager::perform_compress(
         &mutation_operation("normal"),
-        vec![content.path().join("keep.txt"), content.path().join("remove.txt")],
+        vec![
+            content.path().join("keep.txt"),
+            content.path().join("remove.txt"),
+        ],
         Some(done.clone()),
     )
     .unwrap();
@@ -86,7 +92,12 @@ fn deletion_in_several_archives_runs_again_for_the_archive_refused_only() {
     std::fs::write(&refused, b"not an archive").unwrap();
 
     let sources = vec![refused.join("remove.txt"), done.join("remove.txt")];
-    let operation = Arc::new(Mutex::new(FileOperation::new(FileOpType::Delete, sources.clone(), None, None)));
+    let operation = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Delete,
+        sources.clone(),
+        None,
+        None,
+    )));
     {
         let mut locked = operation.lock().unwrap();
         locked.item_tracking_atomic = true;

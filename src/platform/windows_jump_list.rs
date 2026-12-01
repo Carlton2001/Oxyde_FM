@@ -15,18 +15,25 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PSCoerceToCanonicalValue};
 use windows::Win32::UI::Shell::{
-    DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, SHGetStockIconInfo,
-    SetCurrentProcessExplicitAppUserModelID, ShellLink,
-    SHGSI_ICONLOCATION, SHSTOCKICONINFO, SIID_FOLDER,
+    DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW,
+    SHGetStockIconInfo, SetCurrentProcessExplicitAppUserModelID, ShellLink, SHGSI_ICONLOCATION,
+    SHSTOCKICONINFO, SIID_FOLDER,
 };
 
 /// The identity of the Setup's shortcuts (`AppUserModelID` in `oxyde.iss`); a debug
 /// build keeps a button and a menu of its own.
-const IDENTITY: &str = if cfg!(debug_assertions) { "Oxyde.GPUI.Windows.Devel" } else { "Oxyde.GPUI.Windows" };
+const IDENTITY: &str = if cfg!(debug_assertions) {
+    "Oxyde.GPUI.Windows.Devel"
+} else {
+    "Oxyde.GPUI.Windows"
+};
 /// More folders than the menu shows are left out by the system; these are sent at most.
 const FOLDERS: usize = 20;
 /// The title a shortcut shows in the menu.
-const TITLE: PROPERTYKEY = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0xf29f85e0_4ff9_1068_ab91_08002b27b3d9), pid: 2 };
+const TITLE: PROPERTYKEY = PROPERTYKEY {
+    fmtid: windows::core::GUID::from_u128(0xf29f85e0_4ff9_1068_ab91_08002b27b3d9),
+    pid: 2,
+};
 
 /// The command line that opens `folder`. A root ends with a separator, which would
 /// escape the closing quote: Oxyde reads `C:"` as the root it was.
@@ -37,9 +44,14 @@ fn arguments(folder: &str) -> String {
 /// The folders to list: those with a path Oxyde can be started on, without the ones
 /// the user removed from the menu, which the system refuses to list again.
 fn listed<'a>(pinned: &'a [(String, String)], removed: &[String]) -> Vec<&'a (String, String)> {
-    pinned.iter()
+    pinned
+        .iter()
         .filter(|(_, path)| std::path::Path::new(path).is_absolute())
-        .filter(|(_, path)| !removed.iter().any(|removed| removed.eq_ignore_ascii_case(&arguments(path))))
+        .filter(|(_, path)| {
+            !removed
+                .iter()
+                .any(|removed| removed.eq_ignore_ascii_case(&arguments(path)))
+        })
         .take(FOLDERS)
         .collect()
 }
@@ -52,7 +64,10 @@ impl Program {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.SetPath(&self.0)?;
             link.SetArguments(&HSTRING::from(arguments))?;
-            let mut stock = SHSTOCKICONINFO { cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32, ..Default::default() };
+            let mut stock = SHSTOCKICONINFO {
+                cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32,
+                ..Default::default()
+            };
             if SHGetStockIconInfo(SIID_FOLDER, SHGSI_ICONLOCATION, &mut stock).is_ok() {
                 link.SetIconLocation(PCWSTR(stock.szPath.as_ptr()), stock.iIcon)?;
             }
@@ -73,19 +88,25 @@ fn collection() -> windows::core::Result<IObjectCollection> {
 /// The command lines of the shortcuts the user removed since the last list.
 fn removed(shortcuts: &IObjectArray) -> Vec<String> {
     unsafe {
-        (0..shortcuts.GetCount().unwrap_or(0)).filter_map(|index| {
-            let link: IShellLinkW = shortcuts.GetAt(index).ok()?;
-            let mut arguments = vec![0u16; 32768];
-            link.GetArguments(&mut arguments).ok()?;
-            let length = arguments.iter().position(|unit| *unit == 0).unwrap_or(arguments.len());
-            Some(String::from_utf16_lossy(&arguments[..length]))
-        }).collect()
+        (0..shortcuts.GetCount().unwrap_or(0))
+            .filter_map(|index| {
+                let link: IShellLinkW = shortcuts.GetAt(index).ok()?;
+                let mut arguments = vec![0u16; 32768];
+                link.GetArguments(&mut arguments).ok()?;
+                let length = arguments
+                    .iter()
+                    .position(|unit| *unit == 0)
+                    .unwrap_or(arguments.len());
+                Some(String::from_utf16_lossy(&arguments[..length]))
+            })
+            .collect()
     }
 }
 
 /// Gives the process its identity. Before its first window, which takes it.
 pub(super) fn identify() {
-    if let Err(error) = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(IDENTITY)) } {
+    if let Err(error) = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(IDENTITY)) }
+    {
         log::warn!("Cannot set the application identity: {error}");
     }
 }
@@ -96,14 +117,18 @@ pub(super) fn set(menu: &TaskbarMenu) -> windows::core::Result<()> {
 
 fn write(menu: &TaskbarMenu, identity: &str) -> windows::core::Result<()> {
     let _apartment = ComApartment::sta_or_existing()?;
-    let program = std::env::current_exe().map_err(|error| windows::core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string()))?;
+    let program = std::env::current_exe().map_err(|error| {
+        windows::core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string())
+    })?;
     let program = Program(HSTRING::from(program.as_os_str()));
     unsafe {
-        let list: ICustomDestinationList = CoCreateInstance(&DestinationList, None, CLSCTX_INPROC_SERVER)?;
+        let list: ICustomDestinationList =
+            CoCreateInstance(&DestinationList, None, CLSCTX_INPROC_SERVER)?;
         list.SetAppID(&HSTRING::from(identity))?;
         let mut shown = 0u32;
         let removed = removed(&list.BeginList::<IObjectArray>(&mut shown)?);
-        let folders = listed(&menu.pinned, &removed).into_iter()
+        let folders = listed(&menu.pinned, &removed)
+            .into_iter()
             .map(|(name, path)| program.shortcut(&arguments(path), name))
             .collect::<windows::core::Result<Vec<_>>>()?;
         let category = collection()?;
@@ -112,7 +137,10 @@ fn write(menu: &TaskbarMenu, identity: &str) -> windows::core::Result<()> {
         }
         let tasks = collection()?;
         if !folders.is_empty() {
-            if let Err(error) = list.AppendCategory(&HSTRING::from(menu.category.as_str()), &category.cast::<IObjectArray>()?) {
+            if let Err(error) = list.AppendCategory(
+                &HSTRING::from(menu.category.as_str()),
+                &category.cast::<IObjectArray>()?,
+            ) {
                 // Recently opened items are turned off: only tasks are listed.
                 log::info!("Pinned folders listed as taskbar tasks: {error}");
                 // No line under them: Windows 11 draws it from edge to edge, unlike

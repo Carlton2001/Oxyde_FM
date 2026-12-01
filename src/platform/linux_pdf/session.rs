@@ -32,9 +32,20 @@ pub(in crate::platform) fn thumbnail(path: &Path, grid: bool) -> Result<RgbaImag
 
 fn thumbnail_in(executable: &Path, path: &Path, grid: bool) -> Result<RgbaImage, CommandError> {
     let side = if grid { GRID_SIDE } else { HOVER_SIDE };
-    let mut worker = Worker::start(executable, if grid { "pdf-grid" } else { "pdf" }, Some(path), MEMORY_BYTES)?;
+    let mut worker = Worker::start(
+        executable,
+        if grid { "pdf-grid" } else { "pdf" },
+        Some(path),
+        MEMORY_BYTES,
+    )?;
     let bytes = worker.read_to_end(preview_protocol::MAX_REPLY, Instant::now() + DEADLINE)?;
-    single_image(preview_protocol::decode_with(&bytes, Limits { pixels: (side * side * 4) as usize, side })?)
+    single_image(preview_protocol::decode_with(
+        &bytes,
+        Limits {
+            pixels: (side * side * 4) as usize,
+            side,
+        },
+    )?)
 }
 
 pub(in crate::platform) struct Session {
@@ -49,7 +60,10 @@ impl Session {
 
     fn open_in(executable: &Path, path: &Path) -> Result<Self, CommandError> {
         let worker = Worker::start(executable, "pdf-session", Some(path), MEMORY_BYTES)?;
-        let mut session = Self { worker: Some(worker), sizes: Vec::new() };
+        let mut session = Self {
+            worker: Some(worker),
+            sizes: Vec::new(),
+        };
         let text = match session.reply(DEADLINE)? {
             Reply::Text(text) => text,
             Reply::Error { detail, .. } => return Err(CommandError::Other(detail)),
@@ -60,7 +74,9 @@ impl Session {
     }
 
     fn worker(&mut self) -> Result<&mut Worker, CommandError> {
-        self.worker.as_mut().ok_or_else(|| CommandError::Other("PDF session is closed".into()))
+        self.worker
+            .as_mut()
+            .ok_or_else(|| CommandError::Other("PDF session is closed".into()))
     }
 
     /// One length-prefixed frame, giving up when the worker stalls or exits.

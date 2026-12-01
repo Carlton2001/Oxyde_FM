@@ -86,7 +86,9 @@ mod tests {
 
     #[test]
     fn html_selection_never_packs_its_companion_and_both_modes_disable_connected_items() {
-        use windows::Win32::UI::Shell::{FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_WANTNUKEWARNING};
+        use windows::Win32::UI::Shell::{
+            FOF_ALLOWUNDO, FOF_NO_CONNECTED_ELEMENTS, FOF_WANTNUKEWARNING,
+        };
         let source = PathBuf::from(r"C:\fixtures\Page.html");
         let buffer = source_buffer(&[source]).unwrap();
         assert_eq!(

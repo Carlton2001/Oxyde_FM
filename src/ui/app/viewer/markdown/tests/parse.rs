@@ -42,7 +42,11 @@ fn local_images_resolve_relative_paths_and_remote_images_keep_alt_text() {
         assert!(local_image("C:/docs/readme.md", destination).is_none());
     }
     for device in ["NUL", "images/con.png", "COM1.jpg"] {
-        assert_eq!(local_image("C:/docs/readme.md", device).is_none(), cfg!(windows), "{device}");
+        assert_eq!(
+            local_image("C:/docs/readme.md", device).is_none(),
+            cfg!(windows),
+            "{device}"
+        );
     }
     assert!(local_image("C:/docs/readme.md", "./images/a.png").is_some());
 }
@@ -54,7 +58,9 @@ fn raw_html_stays_literal_and_all_style_offsets_are_utf8_boundaries() {
         "readme.md",
     );
     assert!(blocks.iter().any(|block| block.text.contains("<script>")));
-    assert!(blocks.iter().any(|block| matches!(block.kind, Kind::Quote(None))));
+    assert!(blocks
+        .iter()
+        .any(|block| matches!(block.kind, Kind::Quote(None))));
     for block in blocks {
         for span in block.spans {
             assert!(span.range.end <= block.text.len());
@@ -190,39 +196,84 @@ fn html_code_elements_render_as_code() {
     assert!(code.contains("a < b"));
     assert!(code.contains("<b>"));
     assert!(!inline.text.contains("<kbd>"));
-    let block = blocks.iter().find(|block| matches!(block.kind, Kind::Code)).expect("code block");
+    let block = blocks
+        .iter()
+        .find(|block| matches!(block.kind, Kind::Code))
+        .expect("code block");
     assert_eq!(block.text, "fn main() {\n    let x = 1 < 2;\n}");
     assert_eq!(blocks.last().unwrap().text, "After");
     assert_eq!(html_code_tag("<br/>"), None);
     assert_eq!(html_code_tag("</CODE>"), Some(false));
 }
 
-
 #[test]
 fn task_items_replace_the_bullet_with_their_box() {
-    let (blocks, _) = parse("- [ ] todo\n- [x] done\n  - [ ] nested\n- plain", "C:/docs/readme.md");
+    let (blocks, _) = parse(
+        "- [ ] todo\n- [x] done\n  - [ ] nested\n- plain",
+        "C:/docs/readme.md",
+    );
     let texts: Vec<_> = blocks.iter().map(|block| block.text.as_str()).collect();
-    let task = |text: &str| blocks.iter().find(|block| block.text == text).and_then(|block| block.task);
-    assert_eq!(task("todo"), Some(Task { checked: false, depth: 0 }));
-    assert_eq!(task("done"), Some(Task { checked: true, depth: 0 }));
-    assert_eq!(task("nested"), Some(Task { checked: false, depth: 1 }));
+    let task = |text: &str| {
+        blocks
+            .iter()
+            .find(|block| block.text == text)
+            .and_then(|block| block.task)
+    };
+    assert_eq!(
+        task("todo"),
+        Some(Task {
+            checked: false,
+            depth: 0
+        })
+    );
+    assert_eq!(
+        task("done"),
+        Some(Task {
+            checked: true,
+            depth: 0
+        })
+    );
+    assert_eq!(
+        task("nested"),
+        Some(Task {
+            checked: false,
+            depth: 1
+        })
+    );
     assert_eq!(task("• plain"), None);
     assert!(texts.contains(&"• plain"));
 }
 
 #[test]
 fn plain_text_addresses_become_links_but_not_inside_code() {
-    let (blocks, _) = parse("Visit www.example.com. Or `www.code.org`.", "C:/docs/readme.md");
+    let (blocks, _) = parse(
+        "Visit www.example.com. Or `www.code.org`.",
+        "C:/docs/readme.md",
+    );
     let block = &blocks[0];
-    let linked: Vec<_> = block.spans.iter().filter(|span| span.link).map(|span| &block.text[span.range.clone()]).collect();
+    let linked: Vec<_> = block
+        .spans
+        .iter()
+        .filter(|span| span.link)
+        .map(|span| &block.text[span.range.clone()])
+        .collect();
     assert_eq!(linked, ["www.example.com"]);
 }
 
 #[test]
 fn alerts_get_a_title_and_footnotes_close_the_document() {
-    let (blocks, _) = parse("> [!WARNING]\n> Careful.\n\nText[^b] and[^a].\n\n[^a]: First.\n\n[^b]: Second.\n\nEnd.", "C:/docs/readme.md");
-    assert!(matches!(blocks[0].kind, Kind::AlertTitle(BlockQuoteKind::Warning)));
-    assert!(matches!(blocks[1].kind, Kind::Quote(Some(BlockQuoteKind::Warning))) && blocks[1].text == "Careful.");
+    let (blocks, _) = parse(
+        "> [!WARNING]\n> Careful.\n\nText[^b] and[^a].\n\n[^a]: First.\n\n[^b]: Second.\n\nEnd.",
+        "C:/docs/readme.md",
+    );
+    assert!(matches!(
+        blocks[0].kind,
+        Kind::AlertTitle(BlockQuoteKind::Warning)
+    ));
+    assert!(
+        matches!(blocks[1].kind, Kind::Quote(Some(BlockQuoteKind::Warning)))
+            && blocks[1].text == "Careful."
+    );
     assert_eq!(blocks[2].text, "Text[1] and[2].");
     assert_eq!(blocks[3].text, "End.");
     assert!(matches!(blocks[4].kind, Kind::Rule));
@@ -232,7 +283,10 @@ fn alerts_get_a_title_and_footnotes_close_the_document() {
 
 #[test]
 fn table_rows_carry_their_column_alignment() {
-    let (blocks, _) = parse("| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |", "C:/docs/readme.md");
+    let (blocks, _) = parse(
+        "| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |",
+        "C:/docs/readme.md",
+    );
     assert!(matches!(&blocks[1].kind, Kind::TableRow(false, alignments)
         if alignments[..] == [Alignment::Left, Alignment::Center, Alignment::Right]));
 }
@@ -245,7 +299,10 @@ fn unclosed_tag_ending_with_multibyte_char_does_not_panic() {
 
 #[test]
 fn a_heading_goes_on_after_an_image_it_starts_with() {
-    let (blocks, _) = parse("# ![badge](https://example.org/b.svg) Title", "C:/docs/readme.md");
+    let (blocks, _) = parse(
+        "# ![badge](https://example.org/b.svg) Title",
+        "C:/docs/readme.md",
+    );
     assert!(matches!(blocks[0].kind, Kind::Image(None)));
     assert!(matches!(blocks[1].kind, Kind::Heading(1)));
     assert_eq!(blocks[1].text.trim(), "Title");

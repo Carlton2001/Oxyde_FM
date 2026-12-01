@@ -1,6 +1,10 @@
 //! Fit the video and controls using this frame's bounds, without a second render.
 use super::Viewer;
-use crate::ui::{elements::motion, i18n::{I18nContext, Message}, theme::ThemeContext};
+use crate::ui::{
+    elements::motion,
+    i18n::{I18nContext, Message},
+    theme::ThemeContext,
+};
 use gpui::{prelude::*, *};
 use std::sync::{atomic::Ordering, Arc};
 
@@ -46,16 +50,25 @@ impl Viewer {
         });
         VideoLayout {
             labels,
-            frame: self.media.as_ref().and_then(|media| media.frame.lock().ok()?.clone()),
+            frame: self
+                .media
+                .as_ref()
+                .and_then(|media| media.frame.lock().ok()?.clone()),
             fullscreen: window.is_fullscreen(),
             floating_bar: floating_bar && self.fullscreen_controls_visible(),
             viewer: cx.entity().downgrade(),
             bar: if floating_bar {
                 let visible = self.fullscreen_controls_visible();
                 self.render_fullscreen_bar(cx)
-                    .with_spring("fullscreen-controls-presence", motion::presence(visible).from(0.0), |bar, progress| {
-                        bar.opacity(progress).relative().top(rems((1.0 - progress) * 0.375))
-                    })
+                    .with_spring(
+                        "fullscreen-controls-presence",
+                        motion::presence(visible).from(0.0),
+                        |bar, progress| {
+                            bar.opacity(progress)
+                                .relative()
+                                .top(rems((1.0 - progress) * 0.375))
+                        },
+                    )
                     .into_any_element()
             } else {
                 self.render_media_bar(cx).into_any_element()
@@ -67,20 +80,27 @@ impl Viewer {
             },
             placeholder: {
                 let missing = info.filter(|info| info.video_decoder_missing());
-                (self.blocked || missing.is_some()).then(|| div()
-                    .size_full()
-                    .bg(rgb(0x000000))
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .flex().items_center().justify_center()
-                    .p(rems(1.0))
-                    .text_color(rgb(0xffffff))
-                    .text_center()
-                    .map(|placeholder| match missing.filter(|_| !self.blocked) {
-                        Some(info) => placeholder.child(super::media_labels::missing_codec_notice(&info, cx)),
-                        None => placeholder.child(super::content_render::wrapping(cx.i18n().text(Message::ViewerVisualPaused))),
-                    })
-                    .into_any_element())
+                (self.blocked || missing.is_some()).then(|| {
+                    div()
+                        .size_full()
+                        .bg(rgb(0x000000))
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .p(rems(1.0))
+                        .text_color(rgb(0xffffff))
+                        .text_center()
+                        .map(|placeholder| match missing.filter(|_| !self.blocked) {
+                            Some(info) => placeholder
+                                .child(super::media_labels::missing_codec_notice(&info, cx)),
+                            None => placeholder.child(super::content_render::wrapping(
+                                cx.i18n().text(Message::ViewerVisualPaused),
+                            )),
+                        })
+                        .into_any_element()
+                })
             },
         }
     }
@@ -127,35 +147,71 @@ impl Element for VideoLayout {
         window: &mut Window,
         cx: &mut App,
     ) -> Bounds<Pixels> {
-        let bar_height = if self.fullscreen { px(0.0) } else { crate::ui::scale::rem_pixels(rems(2.5625)) };
+        let bar_height = if self.fullscreen {
+            px(0.0)
+        } else {
+            crate::ui::scale::rem_pixels(rems(2.5625))
+        };
         let labels_height = match &mut self.labels {
-            Some(labels) => labels
-                .layout_as_root(size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::MinContent), window, cx)
-                .height,
+            Some(labels) => {
+                labels
+                    .layout_as_root(
+                        size(
+                            AvailableSpace::Definite(bounds.size.width),
+                            AvailableSpace::MinContent,
+                        ),
+                        window,
+                        cx,
+                    )
+                    .height
+            }
             None => px(0.0),
         };
         let video = fitted_video(bounds, self.ratio, bar_height + labels_height);
-        let Bounds { origin, size: Size { width, height } } = video;
+        let Bounds {
+            origin,
+            size: Size { width, height },
+        } = video;
         if self.floating_bar {
             let bar = super::fullscreen_controls::fullscreen_bar_bounds(bounds);
-            self.bar.layout_as_root(size(AvailableSpace::Definite(bar.size.width), AvailableSpace::Definite(bar.size.height)), window, cx);
+            self.bar.layout_as_root(
+                size(
+                    AvailableSpace::Definite(bar.size.width),
+                    AvailableSpace::Definite(bar.size.height),
+                ),
+                window,
+                cx,
+            );
             self.bar.prepaint_at(bar.origin, window, cx);
         }
-        if !self.fullscreen { self.bar.layout_as_root(
-            size(
-                AvailableSpace::Definite(width),
-                AvailableSpace::Definite(bar_height),
-            ),
-            window,
-            cx,
-        );
-        self.bar
-            .prepaint_at(origin + point(px(0.0), height), window, cx); }
+        if !self.fullscreen {
+            self.bar.layout_as_root(
+                size(
+                    AvailableSpace::Definite(width),
+                    AvailableSpace::Definite(bar_height),
+                ),
+                window,
+                cx,
+            );
+            self.bar
+                .prepaint_at(origin + point(px(0.0), height), window, cx);
+        }
         if let Some(labels) = &mut self.labels {
-            labels.prepaint_at(point(bounds.origin.x, origin.y + height + bar_height), window, cx);
+            labels.prepaint_at(
+                point(bounds.origin.x, origin.y + height + bar_height),
+                window,
+                cx,
+            );
         }
         if let Some(placeholder) = &mut self.placeholder {
-            placeholder.layout_as_root(size(AvailableSpace::Definite(width), AvailableSpace::Definite(height)), window, cx);
+            placeholder.layout_as_root(
+                size(
+                    AvailableSpace::Definite(width),
+                    AvailableSpace::Definite(height),
+                ),
+                window,
+                cx,
+            );
             placeholder.prepaint_at(origin, window, cx);
         }
         video
@@ -171,18 +227,24 @@ impl Element for VideoLayout {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let _ = self
-            .viewer
-            .update(cx, |this, cx| {
-                this.place_media(*video, window, cx);
-                if self.fullscreen { this.place_fullscreen_controls(bounds, window, cx); }
-            });
+        let _ = self.viewer.update(cx, |this, cx| {
+            this.place_media(*video, window, cx);
+            if self.fullscreen {
+                this.place_fullscreen_controls(bounds, window, cx);
+            }
+        });
         if let Some(frame) = self.frame.take().filter(|_| self.placeholder.is_none()) {
             let _ = window.paint_image(*video, *video, Corners::default(), frame, 0, false);
         }
-        if let Some(placeholder) = &mut self.placeholder { placeholder.paint(window, cx); }
-        if !self.fullscreen || self.floating_bar { self.bar.paint(window, cx); }
-        if let Some(labels) = &mut self.labels { labels.paint(window, cx); }
+        if let Some(placeholder) = &mut self.placeholder {
+            placeholder.paint(window, cx);
+        }
+        if !self.fullscreen || self.floating_bar {
+            self.bar.paint(window, cx);
+        }
+        if let Some(labels) = &mut self.labels {
+            labels.paint(window, cx);
+        }
     }
 }
 
@@ -190,10 +252,14 @@ fn fitted_video(bounds: Bounds<Pixels>, ratio: f32, reserved_height: Pixels) -> 
     let available_height = (bounds.size.height - reserved_height).max(px(0.0));
     let width = bounds.size.width.min(available_height * ratio).max(px(0.0));
     let height = width / ratio;
-    Bounds::new(bounds.origin + point(
-        (bounds.size.width - width) / 2.0,
-        (available_height - height) / 2.0,
-    ), size(width, height))
+    Bounds::new(
+        bounds.origin
+            + point(
+                (bounds.size.width - width) / 2.0,
+                (available_height - height) / 2.0,
+            ),
+        size(width, height),
+    )
 }
 
 #[cfg(test)]

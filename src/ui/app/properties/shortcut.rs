@@ -2,8 +2,8 @@ use super::PropertiesWindow;
 use super::{general, PropertiesDialog};
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
-use gpui::*;
 use crate::ui::theme::ThemeContext;
+use gpui::*;
 
 pub(super) fn fields(
     mut body: Div,
@@ -35,55 +35,55 @@ pub(super) fn fields(
     }
     let picker = handle.clone();
     let measure = handle.clone();
-    body =
-        body.child(general::divider(theme))
-            .child(crate::ui::components::modal::responsive_form_row(
-                cx.i18n().text(Message::ShortcutRun),
-                crate::ui::components::select_menu::trigger(
-                    "shortcut-run",
-                    cx.i18n().text(run_window_message(dialog.run_window)),
-                    false,
-                    !dialog.saving,
-                    cx,
-                )
-                    .track_focus(&dialog.run_focus)
-                    .focus(move |style| style.border_color(theme.accent))
-                    .flex_1()
-                    .child(
-                        canvas(
-                            |bounds, _, _| bounds,
-                            move |bounds, _, _, cx| {
-                                measure.update(cx, |this, _| {
-                                    if let Some(dialog) = &mut this.properties_dialog {
-                                        dialog.run_bounds = Some(bounds);
-                                    }
-                                })
-                            },
-                        )
-                        .absolute()
-                        .inset_0()
-                        .size_full(),
-                    )
-                    .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                        picker.update(cx, |this, cx| {
-                            if let Some(dialog) = &mut this.properties_dialog {
-                                if !dialog.saving {
-                                    window.focus(&dialog.run_focus, cx);
-                                    dialog.run_menu = dialog.run_menu.is_none().then_some(
-                                        dialog
-                                            .run_bounds
-                                            .map(crate::ui::components::select_menu::list_origin)
-                                            .unwrap_or(event.position),
-                                    );
-                                    cx.notify();
-                                }
-                            }
-                        });
-                    }),
-                rems(6.0),
-                compact,
+    body = body.child(general::divider(theme)).child(
+        crate::ui::components::modal::responsive_form_row(
+            cx.i18n().text(Message::ShortcutRun),
+            crate::ui::components::select_menu::trigger(
+                "shortcut-run",
+                cx.i18n().text(run_window_message(dialog.run_window)),
+                false,
+                !dialog.saving,
                 cx,
-            ));
+            )
+            .track_focus(&dialog.run_focus)
+            .focus(move |style| style.border_color(theme.accent))
+            .flex_1()
+            .child(
+                canvas(
+                    |bounds, _, _| bounds,
+                    move |bounds, _, _, cx| {
+                        measure.update(cx, |this, _| {
+                            if let Some(dialog) = &mut this.properties_dialog {
+                                dialog.run_bounds = Some(bounds);
+                            }
+                        })
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                picker.update(cx, |this, cx| {
+                    if let Some(dialog) = &mut this.properties_dialog {
+                        if !dialog.saving {
+                            window.focus(&dialog.run_focus, cx);
+                            dialog.run_menu = dialog.run_menu.is_none().then_some(
+                                dialog
+                                    .run_bounds
+                                    .map(crate::ui::components::select_menu::list_origin)
+                                    .unwrap_or(event.position),
+                            );
+                            cx.notify();
+                        }
+                    }
+                });
+            }),
+            rems(6.0),
+            compact,
+            cx,
+        ),
+    );
     body
 }
 
@@ -95,19 +95,57 @@ pub(super) fn run_menu(
     window: &mut Window,
     cx: &mut Context<PropertiesWindow>,
 ) -> Div {
-    if let Some(position) = dialog.run_menu.filter(|_| crate::ui::components::popup::supported(window, cx)) {
-        let bounds = dialog.run_bounds.unwrap_or(Bounds::new(position, size(px(0.0), px(0.0))));
-        crate::ui::components::popup::show("shortcut-run", crate::ui::components::popup::PopupAnchor::element(bounds), handle.clone(), window, cx,
-            |view| view.properties_dialog.as_ref().is_some_and(|dialog| dialog.run_menu.is_some() && dialog.tab == super::PropertiesTab::Shortcut),
+    if let Some(position) = dialog
+        .run_menu
+        .filter(|_| crate::ui::components::popup::supported(window, cx))
+    {
+        let bounds = dialog
+            .run_bounds
+            .unwrap_or(Bounds::new(position, size(px(0.0), px(0.0))));
+        crate::ui::components::popup::show(
+            "shortcut-run",
+            crate::ui::components::popup::PopupAnchor::element(bounds),
+            handle.clone(),
+            window,
+            cx,
+            |view| {
+                view.properties_dialog.as_ref().is_some_and(|dialog| {
+                    dialog.run_menu.is_some() && dialog.tab == super::PropertiesTab::Shortcut
+                })
+            },
             |view, _, cx| {
-                let (mode, width) = view.properties_dialog.as_ref().map_or((1, px(0.0)), |dialog| (dialog.run_window, dialog.run_bounds.map_or(px(0.0), |bounds| bounds.size.width)));
+                let (mode, width) =
+                    view.properties_dialog
+                        .as_ref()
+                        .map_or((1, px(0.0)), |dialog| {
+                            (
+                                dialog.run_window,
+                                dialog
+                                    .run_bounds
+                                    .map_or(px(0.0), |bounds| bounds.size.width),
+                            )
+                        });
                 run_choices(&cx.entity(), *cx.theme(), mode, width, cx).into_any_element()
             },
-            |view, _, cx| { if let Some(dialog) = &mut view.properties_dialog { dialog.run_menu = None; cx.notify(); } });
+            |view, _, cx| {
+                if let Some(dialog) = &mut view.properties_dialog {
+                    dialog.run_menu = None;
+                    cx.notify();
+                }
+            },
+        );
         return body;
     }
     if let Some(position) = dialog.run_menu {
-        let menu = run_choices(handle, theme, dialog.run_window, dialog.run_bounds.map_or(px(0.0), |bounds| bounds.size.width), cx);
+        let menu = run_choices(
+            handle,
+            theme,
+            dialog.run_window,
+            dialog
+                .run_bounds
+                .map_or(px(0.0), |bounds| bounds.size.width),
+            cx,
+        );
         let close = handle.clone();
         body = body.child(deferred(
             anchored()
@@ -116,7 +154,10 @@ pub(super) fn run_menu(
                 .child(menu.on_mouse_down_out(move |event, _, cx| {
                     close.update(cx, |this, cx| {
                         if let Some(dialog) = &mut this.properties_dialog {
-                            if dialog.run_bounds.is_some_and(|bounds| bounds.contains(&event.position)) {
+                            if dialog
+                                .run_bounds
+                                .is_some_and(|bounds| bounds.contains(&event.position))
+                            {
                                 return;
                             }
                             dialog.run_menu = None;
@@ -129,38 +170,55 @@ pub(super) fn run_menu(
     body
 }
 
-fn run_choices(handle: &Entity<PropertiesWindow>, theme: OxydeTheme, selected_mode: i32, width: Pixels, cx: &mut Context<PropertiesWindow>) -> Div {
-        let mut menu = crate::ui::components::select_menu::surface(theme)
-            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-            .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_move(|_, _, cx| cx.stop_propagation())
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-            .w(crate::ui::components::select_menu::list_width(width));
-        for mode in [1, 3, 7] {
-            let choice = handle.clone();
-            let key_choice = handle.clone();
-            let key_action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| { key_choice.update(cx, |this, cx| { if let Some(dialog) = &mut this.properties_dialog { dialog.run_window = mode; dialog.run_menu = None; cx.notify(); } }); });
-            menu = menu.child(
-                crate::ui::components::popup::keyboard::item(crate::ui::components::select_menu::choice(
-                    div().id(("shortcut-run-mode", mode as usize)),
-                    theme,
-                    selected_mode == mode,
-                    true,
-                )
-                    .child(cx.i18n().text(run_window_message(mode)))
-                    .on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        choice.update(cx, |this, cx| {
-                            if let Some(dialog) = &mut this.properties_dialog {
-                                dialog.run_window = mode;
-                                dialog.run_menu = None;
-                                cx.notify();
-                            }
-                        })
-                    }), key_action, None, None),
-            );
-        }
-        menu
+fn run_choices(
+    handle: &Entity<PropertiesWindow>,
+    theme: OxydeTheme,
+    selected_mode: i32,
+    width: Pixels,
+    cx: &mut Context<PropertiesWindow>,
+) -> Div {
+    let mut menu = crate::ui::components::select_menu::surface(theme)
+        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+        .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_move(|_, _, cx| cx.stop_propagation())
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .w(crate::ui::components::select_menu::list_width(width));
+    for mode in [1, 3, 7] {
+        let choice = handle.clone();
+        let key_choice = handle.clone();
+        let key_action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+            key_choice.update(cx, |this, cx| {
+                if let Some(dialog) = &mut this.properties_dialog {
+                    dialog.run_window = mode;
+                    dialog.run_menu = None;
+                    cx.notify();
+                }
+            });
+        });
+        menu = menu.child(crate::ui::components::popup::keyboard::item(
+            crate::ui::components::select_menu::choice(
+                div().id(("shortcut-run-mode", mode as usize)),
+                theme,
+                selected_mode == mode,
+                true,
+            )
+            .child(cx.i18n().text(run_window_message(mode)))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                choice.update(cx, |this, cx| {
+                    if let Some(dialog) = &mut this.properties_dialog {
+                        dialog.run_window = mode;
+                        dialog.run_menu = None;
+                        cx.notify();
+                    }
+                })
+            }),
+            key_action,
+            None,
+            None,
+        ));
+    }
+    menu
 }
 
 fn run_window_message(mode: i32) -> Message {

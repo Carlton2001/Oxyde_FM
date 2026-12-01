@@ -30,7 +30,9 @@ impl ScrollbarState for Viewer {
 
 impl Viewer {
     pub(super) fn list_scroll_maximum(&self) -> f32 {
-        let Some(list) = self.list_state() else { return 0.0 };
+        let Some(list) = self.list_state() else {
+            return 0.0;
+        };
         let maximum = list.max_offset_for_scrollbar().y.as_f32();
         // GPUI's scrollbar maximum excludes list padding, also reachable when
         // dragging to the bottom: one rem at each end, less for the tree's rows.
@@ -57,12 +59,22 @@ impl Viewer {
     }
 
     fn drag_to(&mut self, position: Point<Pixels>) {
-        let Some((axis, track, viewport, content)) = &self.scroll.drag else { return };
+        let Some((axis, track, viewport, content)) = &self.scroll.drag else {
+            return;
+        };
         let (axis, viewport, content) = (*axis, *viewport, *content);
-        let Some(origin) = self.scroll.origins.get(track).copied() else { return };
+        let Some(origin) = self.scroll.origins.get(track).copied() else {
+            return;
+        };
         match axis {
             ScrollbarAxis::Vertical => {
-                let offset = crate::ui::components::scrollbar::drag_scrolled(viewport, content, viewport, position.y.as_f32() - origin.y, self.scroll.grab);
+                let offset = crate::ui::components::scrollbar::drag_scrolled(
+                    viewport,
+                    content,
+                    viewport,
+                    position.y.as_f32() - origin.y,
+                    self.scroll.grab,
+                );
                 if let Some(list) = self.list_state() {
                     list.set_offset_from_scrollbar(point(px(0.0), px(-offset)));
                 }
@@ -119,12 +131,21 @@ impl Viewer {
 
     /// Overlays the rail on the right edge.
     pub(super) fn with_scrollbar(&self, content: AnyElement, cx: &mut Context<Self>) -> AnyElement {
-        let Some(list) = self.list_state() else { return content };
+        let Some(list) = self.list_state() else {
+            return content;
+        };
         let bounds = list.viewport_bounds();
         let viewport = bounds.size.height.as_f32();
         let maximum = self.list_scroll_maximum();
         let scrolled = -list.scroll_px_offset_for_scrollbar().y.as_f32();
-        let vertical = self.rail(ScrollbarAxis::Vertical, viewport, viewport + maximum, scrolled, list.clone(), cx);
+        let vertical = self.rail(
+            ScrollbarAxis::Vertical,
+            viewport,
+            viewport + maximum,
+            scrolled,
+            list.clone(),
+            cx,
+        );
         let handle = cx.entity();
         let movement = handle.clone();
         let wheel = handle.clone();
@@ -132,7 +153,8 @@ impl Viewer {
         let hover = handle.clone();
         let scroll_zone = crate::ui::components::scrollbar::scroll_top::hover_zone(
             div().absolute().top_0().bottom_0().right_0().w(rems(3.625)),
-            "viewer-scroll-zone".into(), move |hovered, _, cx| {
+            "viewer-scroll-zone".into(),
+            move |hovered, _, cx| {
                 hover.update(cx, |this, cx| {
                     if this.scroll.hovered != *hovered {
                         this.scroll.hovered = *hovered;
@@ -141,20 +163,25 @@ impl Viewer {
                 });
             },
         )
-            .child(vertical)
-            .child(crate::ui::components::scrollbar::scroll_top::button(
-                *cx.theme(), format!("viewer-{:?}", handle.entity_id()), self.scroll.hovered,
-                &self.scroll.top_anchor, scrolled, viewport, viewport + maximum,
-                move |_, _, cx| {
-                    return_top.update(cx, |this, cx| {
-                        this.end_drag();
-                        if let Some(list) = this.list_state() {
-                            list.set_offset_from_scrollbar(point(px(0.0), px(0.0)));
-                        }
-                        cx.notify();
-                    });
-                },
-            ));
+        .child(vertical)
+        .child(crate::ui::components::scrollbar::scroll_top::button(
+            *cx.theme(),
+            format!("viewer-{:?}", handle.entity_id()),
+            self.scroll.hovered,
+            &self.scroll.top_anchor,
+            scrolled,
+            viewport,
+            viewport + maximum,
+            move |_, _, cx| {
+                return_top.update(cx, |this, cx| {
+                    this.end_drag();
+                    if let Some(list) = this.list_state() {
+                        list.set_offset_from_scrollbar(point(px(0.0), px(0.0)));
+                    }
+                    cx.notify();
+                });
+            },
+        ));
         div()
             .id("viewer-scroll")
             .size_full()
@@ -164,33 +191,43 @@ impl Viewer {
             .child(div().size_full().pr(TRACK_WIDTH).child(content))
             .child(scroll_zone)
             .child(
-                canvas(|_, _, _| (), move |_, _, window, _| {
-                    let moving = movement.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                        if phase != DispatchPhase::Capture || moving.read(cx).scroll.drag.is_none() {
-                            return;
-                        }
-                        let position = crate::ui::components::popup::owner_point(window, cx, event.position);
-                        moving.update(cx, |this, cx| {
-                            if event.dragging() {
-                                this.drag_to(position);
-                            } else {
-                                this.end_drag();
+                canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        let moving = movement.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                            if phase != DispatchPhase::Capture
+                                || moving.read(cx).scroll.drag.is_none()
+                            {
+                                return;
                             }
-                            cx.notify();
-                        });
-                    });
-                    let release = movement.clone();
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                            release.update(cx, |this, cx| {
-                                if this.end_drag() {
-                                    cx.notify();
+                            let position = crate::ui::components::popup::owner_point(
+                                window,
+                                cx,
+                                event.position,
+                            );
+                            moving.update(cx, |this, cx| {
+                                if event.dragging() {
+                                    this.drag_to(position);
+                                } else {
+                                    this.end_drag();
                                 }
+                                cx.notify();
                             });
-                        }
-                    });
-                })
+                        });
+                        let release = movement.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Capture && event.button == MouseButton::Left
+                            {
+                                release.update(cx, |this, cx| {
+                                    if this.end_drag() {
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        });
+                    },
+                )
                 .absolute()
                 .size_0(),
             )

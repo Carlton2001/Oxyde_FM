@@ -26,10 +26,13 @@ impl QuickAccess for WindowsQuickAccess {
         )
     }
 
-    fn watch(&self, revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>)
-        -> Result<Option<Box<dyn Send>>, String> {
+    fn watch(
+        &self,
+        revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>,
+    ) -> Result<Option<Box<dyn Send>>, String> {
         let root = std::env::var_os("APPDATA").ok_or("APPDATA is unavailable")?;
         let recent = std::path::PathBuf::from(root).join("Microsoft/Windows/Recent");
-        crate::systems::quick_access_watcher::watch(&recent, revision).map(|watcher| Some(Box::new(watcher) as Box<dyn Send>))
+        crate::systems::quick_access_watcher::watch(&recent, revision)
+            .map(|watcher| Some(Box::new(watcher) as Box<dyn Send>))
     }
 }

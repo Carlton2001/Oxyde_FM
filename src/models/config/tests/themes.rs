@@ -3,16 +3,26 @@ use crate::models::custom_theme::CustomTheme;
 use crate::models::preferences::ThemeId;
 
 fn theme(id: &str) -> CustomTheme {
-    CustomTheme::new(id.into(), "Mine".into(), ThemeId::Dark, [0x101010, 0x202020, 0x303030, 0x404040, 0xf0f0f0, 0x3080ff])
+    CustomTheme::new(
+        id.into(),
+        "Mine".into(),
+        ThemeId::Dark,
+        [0x101010, 0x202020, 0x303030, 0x404040, 0xf0f0f0, 0x3080ff],
+    )
 }
 
 #[test]
 fn custom_themes_live_outside_the_configuration_and_survive_its_removal() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let config = AppConfig { custom_themes: vec![theme("theme-1")], ..AppConfig::default() };
+    let config = AppConfig {
+        custom_themes: vec![theme("theme-1")],
+        ..AppConfig::default()
+    };
     ConfigManager::write_to_path(&path, &config).unwrap();
-    assert!(!std::fs::read_to_string(&path).unwrap().contains("custom_themes"));
+    assert!(!std::fs::read_to_string(&path)
+        .unwrap()
+        .contains("custom_themes"));
     assert!(ConfigManager::themes_path(&path).exists());
 
     std::fs::remove_file(&path).unwrap();
@@ -24,14 +34,18 @@ fn custom_themes_live_outside_the_configuration_and_survive_its_removal() {
 fn themes_stored_in_older_configurations_move_to_their_own_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let legacy = serde_json::json!({"theme": "custom:theme-1", "custom_themes": [theme("theme-1")]});
+    let legacy =
+        serde_json::json!({"theme": "custom:theme-1", "custom_themes": [theme("theme-1")]});
     std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
     let config = ConfigManager::read_from_path(&path).unwrap();
     assert_eq!(config.custom_themes, vec![theme("theme-1")]);
 
     ConfigManager::write_to_path(&path, &config).unwrap();
     std::fs::write(&path, "{}").unwrap();
-    assert_eq!(ConfigManager::read_from_path(&path).unwrap().custom_themes, vec![theme("theme-1")]);
+    assert_eq!(
+        ConfigManager::read_from_path(&path).unwrap().custom_themes,
+        vec![theme("theme-1")]
+    );
 }
 
 #[test]
@@ -45,16 +59,25 @@ fn a_corrupt_themes_file_is_set_aside_and_the_settings_still_load() {
     assert!(config.show_hidden);
     assert!(config.custom_themes.is_empty());
     // The user's file is kept, not replaced by the next write.
-    assert_eq!(std::fs::read_to_string(themes.with_file_name("themes.json.invalid")).unwrap(), "{broken");
+    assert_eq!(
+        std::fs::read_to_string(themes.with_file_name("themes.json.invalid")).unwrap(),
+        "{broken"
+    );
     ConfigManager::write_to_path(&path, &config).unwrap();
-    assert_eq!(std::fs::read_to_string(themes.with_file_name("themes.json.invalid")).unwrap(), "{broken");
+    assert_eq!(
+        std::fs::read_to_string(themes.with_file_name("themes.json.invalid")).unwrap(),
+        "{broken"
+    );
 }
 
 #[test]
 fn unchanged_files_are_not_replaced_on_save() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
-    let mut config = AppConfig { custom_themes: vec![theme("theme-1")], ..AppConfig::default() };
+    let mut config = AppConfig {
+        custom_themes: vec![theme("theme-1")],
+        ..AppConfig::default()
+    };
     ConfigManager::write_to_path(&path, &config).unwrap();
     let themes = ConfigManager::themes_path(&path);
     // A read-only file would refuse its replacement on Windows.
@@ -63,7 +86,10 @@ fn unchanged_files_are_not_replaced_on_save() {
     std::fs::set_permissions(&themes, permissions.clone()).unwrap();
     config.show_hidden = !config.show_hidden;
     ConfigManager::write_to_path(&path, &config).unwrap();
-    assert_eq!(ConfigManager::read_from_path(&path).unwrap().show_hidden, config.show_hidden);
+    assert_eq!(
+        ConfigManager::read_from_path(&path).unwrap().show_hidden,
+        config.show_hidden
+    );
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(false);
     std::fs::set_permissions(&themes, permissions).unwrap();

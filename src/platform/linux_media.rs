@@ -2,7 +2,9 @@
 //! itself and sends video frames on its clock, which the UI paints, as Wayland gives
 //! GPUI no way to place a foreign surface. This module is the parent side.
 use super::linux_worker::Worker;
-use super::viewer_media::{decode_media_info, decode_media_report, ViewerMediaControl, MEDIA_FAILED, MEDIA_REPORT_BYTES};
+use super::viewer_media::{
+    decode_media_info, decode_media_report, ViewerMediaControl, MEDIA_FAILED, MEDIA_REPORT_BYTES,
+};
 use std::io;
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -46,7 +48,8 @@ impl Command {
     }
 
     fn decode(bytes: &[u8; Self::BYTES]) -> Self {
-        let number = |range: std::ops::Range<usize>| u32::from_le_bytes(bytes[range].try_into().unwrap());
+        let number =
+            |range: std::ops::Range<usize>| u32::from_le_bytes(bytes[range].try_into().unwrap());
         Self {
             paused: bytes[0] != 0,
             seek_id: number(1..5),
@@ -67,20 +70,27 @@ fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) ->
     let mut sent = None;
     let mut heard = Instant::now();
     while !control.is_cancelled() {
-        let command = control.command.lock().map(|command| Command {
-            paused: command.paused,
-            seek_id: command.seek_id,
-            seek_ms: command.seek_ms,
-            width: command.rect[2].max(0) as u32,
-            height: command.rect[3].max(0) as u32,
-        }).map_err(|_| io::Error::other("Media command lock poisoned"))?;
+        let command = control
+            .command
+            .lock()
+            .map(|command| Command {
+                paused: command.paused,
+                seek_id: command.seek_id,
+                seek_ms: command.seek_ms,
+                width: command.rect[2].max(0) as u32,
+                height: command.rect[3].max(0) as u32,
+            })
+            .map_err(|_| io::Error::other("Media command lock poisoned"))?;
         if sent != Some(command) {
             worker.send(&command.encode())?;
             sent = Some(command);
         }
         if !worker.readable(COMMAND_POLL)? {
             if heard.elapsed() > HEARTBEAT {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "Media worker stopped reporting"));
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "Media worker stopped reporting",
+                ));
             }
             continue;
         }
@@ -100,21 +110,26 @@ fn receive(worker: &mut Worker, control: &ViewerMediaControl, seek_id: u32) -> i
         REPORT if length == MEDIA_REPORT_BYTES + 4 => {
             let mut packet = [0; MEDIA_REPORT_BYTES + 4];
             worker.read_exact(&mut packet, deadline)?;
-            let report: &[u8; MEDIA_REPORT_BYTES] = packet[..MEDIA_REPORT_BYTES].try_into().unwrap();
+            let report: &[u8; MEDIA_REPORT_BYTES] =
+                packet[..MEDIA_REPORT_BYTES].try_into().unwrap();
             if report[0] == super::viewer_media::MEDIA_INFO {
-                let info = decode_media_info(report).ok_or_else(|| io::Error::other("Invalid media info"))?;
+                let info = decode_media_info(report)
+                    .ok_or_else(|| io::Error::other("Invalid media info"))?;
                 control.set_info(info);
                 return Ok(());
             }
-            let (status, position, duration, [width, height]) =
-                decode_media_report(report).ok_or_else(|| io::Error::other("Invalid media report"))?;
+            let (status, position, duration, [width, height]) = decode_media_report(report)
+                .ok_or_else(|| io::Error::other("Invalid media report"))?;
             control.status.store(status, Ordering::Release);
             // A position from before the latest seek would pull the progress bar back.
             if u32::from_le_bytes(packet[MEDIA_REPORT_BYTES..].try_into().unwrap()) == seek_id {
                 control.position_ms.store(position, Ordering::Release);
             }
             control.duration_ms.store(duration, Ordering::Release);
-            control.video_dimensions.store(u64::from(width) << 32 | u64::from(height), Ordering::Release);
+            control.video_dimensions.store(
+                u64::from(width) << 32 | u64::from(height),
+                Ordering::Release,
+            );
             if status == MEDIA_FAILED {
                 return Err(io::Error::other("Media playback failed"));
             }
@@ -124,13 +139,16 @@ fn receive(worker: &mut Worker, control: &ViewerMediaControl, seek_id: u32) -> i
             worker.read_exact(&mut size, deadline)?;
             let width = u32::from_le_bytes(size[..4].try_into().unwrap());
             let height = u32::from_le_bytes(size[4..].try_into().unwrap());
-            if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height)
-                || length != 8 + width as usize * height as usize * 4 {
+            if !(1..=MAX_SIDE).contains(&width)
+                || !(1..=MAX_SIDE).contains(&height)
+                || length != 8 + width as usize * height as usize * 4
+            {
                 return Err(io::Error::other("Invalid media frame"));
             }
             let mut pixels = vec![0; length - 8];
             worker.read_exact(&mut pixels, deadline)?;
-            let frame = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| io::Error::other("Invalid media frame"))?;
+            let frame = image::RgbaImage::from_raw(width, height, pixels)
+                .ok_or_else(|| io::Error::other("Invalid media frame"))?;
             if let Ok(mut slot) = control.frame.lock() {
                 *slot = Some(frame);
             }

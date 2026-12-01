@@ -2,10 +2,13 @@
 //! its content, so that one losing its search permission is still walked. Links are
 //! never followed, other file systems never entered, and each item is changed
 //! through the descriptor whose type was checked.
-use super::chmod;
 use super::super::linux_mount_place::{status_of, Place};
+use super::chmod;
 use crate::models::permissions::Levels;
-use rustix::{fs::{FileType, Mode, OFlags}, io::Errno};
+use rustix::{
+    fs::{FileType, Mode, OFlags},
+    io::Errno,
+};
 use std::{
     ffi::OsStr,
     fmt::Display,
@@ -23,7 +26,8 @@ pub(super) struct Outcome {
 impl Outcome {
     fn fail(&mut self, path: &Path, error: impl Display) {
         self.failed += 1;
-        self.first.get_or_insert_with(|| format!("{}: {error}", path.display()));
+        self.first
+            .get_or_insert_with(|| format!("{}: {error}", path.display()));
     }
 }
 
@@ -36,11 +40,21 @@ struct Frame {
 }
 
 fn frame(fd: OwnedFd, path: PathBuf, own: Option<(OwnedFd, u32)>) -> rustix::io::Result<Frame> {
-    Ok(Frame { dir: rustix::fs::Dir::read_from(&fd)?, fd, path, own })
+    Ok(Frame {
+        dir: rustix::fs::Dir::read_from(&fd)?,
+        fd,
+        path,
+        own,
+    })
 }
 
 fn open_directory(item: &OwnedFd) -> rustix::io::Result<OwnedFd> {
-    rustix::fs::openat(item, ".", OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())
+    rustix::fs::openat(
+        item,
+        ".",
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
 }
 
 /// Sets `mode` unless the item has it, and checks the file system kept it.
@@ -92,8 +106,13 @@ pub(super) fn apply(
             continue;
         }
         let path = top.path.join(OsStr::from_bytes(name.to_bytes()));
-        let opened = rustix::fs::openat(&top.fd, name, OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
-            .and_then(|item| status_of(&item).map(|status| (item, status)));
+        let opened = rustix::fs::openat(
+            &top.fd,
+            name,
+            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .and_then(|item| status_of(&item).map(|status| (item, status)));
         let (item, status) = match opened {
             Ok(opened) => opened,
             // Removed since the listing.
@@ -108,7 +127,13 @@ pub(super) fn apply(
         }
         let current = status.mode & 0o7777;
         match status.kind {
-            FileType::RegularFile => set(&item, current, change.mode(current, false), &path, &mut outcome),
+            FileType::RegularFile => set(
+                &item,
+                current,
+                change.mode(current, false),
+                &path,
+                &mut outcome,
+            ),
             FileType::Directory => {
                 let mode = change.mode(current, true);
                 let directory = match open_directory(&item) {
@@ -119,7 +144,9 @@ pub(super) fn apply(
                     }
                     opened => opened,
                 };
-                match directory.and_then(|directory| frame(directory, path.clone(), Some((item, mode)))) {
+                match directory
+                    .and_then(|directory| frame(directory, path.clone(), Some((item, mode))))
+                {
                     Ok(frame) => stack.push(frame),
                     Err(error) => outcome.fail(&path, std::io::Error::from(error)),
                 }

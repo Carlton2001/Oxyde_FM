@@ -37,12 +37,21 @@ fn small_members_reuse_encoder_threads_within_admission() {
         while jobs.full(10, 2) {
             jobs.drain_one(&mut writer, &|| Ok(())).unwrap();
         }
-        jobs.push(empty_entry(id, format!("f{id}"), false, 10), vec![b'a'; 10], 6)
-            .unwrap();
+        jobs.push(
+            empty_entry(id, format!("f{id}"), false, 10),
+            vec![b'a'; 10],
+            6,
+        )
+        .unwrap();
     }
     jobs.drain(&mut writer, &|| Ok(())).unwrap();
     assert!(jobs.pool.workers.len() <= 2);
-    assert_eq!(zip::ZipArchive::new(writer.finish().unwrap()).unwrap().len(), 50);
+    assert_eq!(
+        zip::ZipArchive::new(writer.finish().unwrap())
+            .unwrap()
+            .len(),
+        50
+    );
 }
 
 #[test]

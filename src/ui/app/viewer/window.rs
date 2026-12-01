@@ -17,12 +17,14 @@ pub(crate) fn close_viewer_windows(cx: &mut App) -> bool {
     let mut closed = false;
     for handle in cx.windows() {
         if let Some(handle) = handle.downcast::<ViewerWindow>() {
-            closed |= handle.update(cx, |view, window, cx| {
-                view.viewer.update(cx, |viewer, _| viewer.media = None);
-                super::media_overlay::release_surface_overlays(window);
-                tool_window::close_transients(window, cx);
-                window.remove_window();
-            }).is_ok();
+            closed |= handle
+                .update(cx, |view, window, cx| {
+                    view.viewer.update(cx, |viewer, _| viewer.media = None);
+                    super::media_overlay::release_surface_overlays(window);
+                    tool_window::close_transients(window, cx);
+                    window.remove_window();
+                })
+                .is_ok();
         }
     }
     closed
@@ -150,15 +152,24 @@ impl Render for ViewerWindow {
         }
         let theme = *cx.theme();
         // The file name titles the window; its full path stays in a tooltip.
-        let file = self.viewer.read(cx).file.as_ref().map(|file| (file.name.clone(), file.path.clone()));
-        let title: SharedString = file.as_ref().map(|(name, _)| name.clone().into())
+        let file = self
+            .viewer
+            .read(cx)
+            .file
+            .as_ref()
+            .map(|file| (file.name.clone(), file.path.clone()));
+        let title: SharedString = file
+            .as_ref()
+            .map(|(name, _)| name.clone().into())
             .unwrap_or_else(|| cx.i18n().text(Message::ViewerTitle));
         if self.title != title {
             window.set_window_title(title.as_ref());
             self.title = title.clone();
         }
         // The title bar carries the display options; no action bar remains.
-        let options = self.viewer.update(cx, |viewer, cx| viewer.render_display_options(cx));
+        let options = self
+            .viewer
+            .update(cx, |viewer, cx| viewer.render_display_options(cx));
         let root = div()
             .size_full()
             .flex()
@@ -169,28 +180,32 @@ impl Render for ViewerWindow {
             .text_color(theme.text)
             .font_weight(FontWeight::NORMAL)
             .text_size(rems(0.8125))
-            .when(!window.is_fullscreen(), |root| root.child(tool_window::header_with_title_tooltip(
-                "icons/eye.svg",
-                title,
-                file.map(|(_, path)| path.into()),
-                window,
-                true,
-                cx,
-                Some(options.into_any_element()),
-                |window, cx| {
-                    super::media_overlay::release_surface_overlays(window);
-                    tool_window::close_transients(window, cx);
-                    window.remove_window();
-                },
-            )))
+            .when(!window.is_fullscreen(), |root| {
+                root.child(tool_window::header_with_title_tooltip(
+                    "icons/eye.svg",
+                    title,
+                    file.map(|(_, path)| path.into()),
+                    window,
+                    true,
+                    cx,
+                    Some(options.into_any_element()),
+                    |window, cx| {
+                        super::media_overlay::release_surface_overlays(window);
+                        tool_window::close_transients(window, cx);
+                        window.remove_window();
+                    },
+                ))
+            })
             // An absolute box gives the Viewer a definite size: percentage
             // heights inside a flex item would follow the image's natural size.
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .relative()
-                    .child(div().absolute().inset_0().size_full().child(self.viewer.clone())),
+                div().flex_1().min_h_0().relative().child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .child(self.viewer.clone()),
+                ),
             );
         crate::ui::components::client_decorations::frame(root, theme.border, window, cx)
     }

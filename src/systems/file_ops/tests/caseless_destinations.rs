@@ -4,7 +4,9 @@ use super::*;
 /// `OXYDE_TEST_CASELESS=<mount>[:<mount>…]`.
 #[test]
 fn names_differing_by_case_collide_where_the_destination_ignores_case() {
-    let Some(mounts) = std::env::var_os("OXYDE_TEST_CASELESS") else { return };
+    let Some(mounts) = std::env::var_os("OXYDE_TEST_CASELESS") else {
+        return;
+    };
     for mount in std::env::split_paths(&mounts) {
         let sources = tempfile::tempdir().unwrap();
         let target = tempfile::tempdir_in(&mount).unwrap();
@@ -22,7 +24,11 @@ fn names_differing_by_case_collide_where_the_destination_ignores_case() {
             None,
         )
         .unwrap_err();
-        assert!(error.contains("Transfer destination collision"), "{}: {error}", mount.display());
+        assert!(
+            error.contains("Transfer destination collision"),
+            "{}: {error}",
+            mount.display()
+        );
         assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 0);
     }
 }

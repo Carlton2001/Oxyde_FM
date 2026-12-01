@@ -16,5 +16,8 @@ fn service_file_passes_its_argument_after_the_program() {
 
 #[test]
 fn the_service_file_is_named_after_oxyde() {
-    assert_eq!(SERVICE_FILE, "io.github.Carlton2001.Oxyde.FileManager1.service");
+    assert_eq!(
+        SERVICE_FILE,
+        "io.github.Carlton2001.Oxyde.FileManager1.service"
+    );
 }

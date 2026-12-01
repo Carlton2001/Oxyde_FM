@@ -15,14 +15,19 @@ pub(super) struct Span {
 }
 
 /// Cuts a line of `len` bytes where the selection or the composition starts or ends.
-pub(super) fn spans(len: usize, selected: &Range<usize>, marked: Option<&Range<usize>>) -> Vec<Span> {
+pub(super) fn spans(
+    len: usize,
+    selected: &Range<usize>,
+    marked: Option<&Range<usize>>,
+) -> Vec<Span> {
     let mut cuts = vec![0, len, selected.start.min(len), selected.end.min(len)];
     if let Some(marked) = marked {
         cuts.extend([marked.start.min(len), marked.end.min(len)]);
     }
     cuts.sort_unstable();
     cuts.dedup();
-    let within = |range: &Range<usize>, start: usize, end: usize| range.start <= start && end <= range.end;
+    let within =
+        |range: &Range<usize>, start: usize, end: usize| range.start <= start && end <= range.end;
     cuts.windows(2)
         .map(|cut| Span {
             len: cut[1] - cut[0],
@@ -34,7 +39,11 @@ pub(super) fn spans(len: usize, selected: &Range<usize>, marked: Option<&Range<u
 
 /// Where a composition stands once the bytes of `edited` give way to `inserted` bytes, or
 /// `None` when the edit reaches into it.
-pub(super) fn shift_marked(marked: &Range<usize>, edited: &Range<usize>, inserted: usize) -> Option<Range<usize>> {
+pub(super) fn shift_marked(
+    marked: &Range<usize>,
+    edited: &Range<usize>,
+    inserted: usize,
+) -> Option<Range<usize>> {
     if edited.end <= marked.start {
         let start = marked.start - edited.len() + inserted;
         Some(start..start + marked.len())
@@ -118,11 +127,19 @@ impl TextInput {
     /// Replaces `range` with `text` from the field itself (keys, clipboard): a composition
     /// elsewhere follows the text around it, one the edit reaches into ends.
     pub(super) fn splice(&mut self, range: Range<usize>, text: &str) {
-        self.marked_range = self.marked_range.take().and_then(|marked| shift_marked(&marked, &range, text.len()));
+        self.marked_range = self
+            .marked_range
+            .take()
+            .and_then(|marked| shift_marked(&marked, &range, text.len()));
         replace(&mut self.content, range, text);
     }
 
-    fn apply_ime_selection(&mut self, selected: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    fn apply_ime_selection(
+        &mut self,
+        selected: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.selection_anchor = selected.start;
         self.selected_range = selected;
         self.selection_reversed = false;
@@ -142,7 +159,14 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         let target = range_utf16.map(|range| self.range_from_utf16(range));
-        let selected = compose(&mut self.content, &mut self.marked_range, self.selected_range.clone(), target, text, caret_utf16);
+        let selected = compose(
+            &mut self.content,
+            &mut self.marked_range,
+            self.selected_range.clone(),
+            target,
+            text,
+            caret_utf16,
+        );
         self.apply_ime_selection(selected, window, cx);
     }
 
@@ -154,7 +178,13 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         let target = range_utf16.map(|range| self.range_from_utf16(range));
-        if let Some(selected) = commit(&mut self.content, &mut self.marked_range, self.selected_range.clone(), target, text) {
+        if let Some(selected) = commit(
+            &mut self.content,
+            &mut self.marked_range,
+            self.selected_range.clone(),
+            target,
+            text,
+        ) {
             self.apply_ime_selection(selected, window, cx);
         }
     }

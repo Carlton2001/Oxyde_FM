@@ -58,10 +58,17 @@ pub(crate) fn admit(image: &Arc<RenderImage>) -> Result<(), String> {
 
 /// Retained logical pixels; includes images shared with caches and render frames.
 pub(crate) fn diagnostic_snapshot() -> Option<(usize, usize)> {
-    let Some(budget) = BUDGET.get() else { return Some((0, 0)) };
+    let Some(budget) = BUDGET.get() else {
+        return Some((0, 0));
+    };
     budget.try_lock().ok().map(|budget| {
-        budget.images.iter().filter(|entry| entry.image.strong_count() > 0)
-            .fold((0, 0), |(count, bytes), entry| (count + 1, bytes + entry.bytes))
+        budget
+            .images
+            .iter()
+            .filter(|entry| entry.image.strong_count() > 0)
+            .fold((0, 0), |(count, bytes), entry| {
+                (count + 1, bytes + entry.bytes)
+            })
     })
 }
 

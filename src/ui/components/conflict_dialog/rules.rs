@@ -21,7 +21,9 @@ impl ConflictDialogState {
         indices: &[usize],
         action: ConflictAction,
     ) {
-        let Some(&index) = indices.first() else { return };
+        let Some(&index) = indices.first() else {
+            return;
+        };
         let first = self.advanced && !self.opposite_initialized;
         if first {
             self.opposite_initialized = true;
@@ -107,7 +109,8 @@ pub(super) fn category(c: &ConflictEntry) -> usize {
     }
 }
 pub(super) fn parent(path: &str) -> &str {
-    path.rfind(std::path::is_separator).map_or("", |i| &path[..=i])
+    path.rfind(std::path::is_separator)
+        .map_or("", |i| &path[..=i])
 }
 pub(super) fn ancestors(path: &str) -> impl Iterator<Item = &str> {
     let mut remaining = path;
@@ -190,19 +193,36 @@ mod tests {
         let sep = std::path::MAIN_SEPARATOR;
         let path = |parts: &[&str]| parts.join(&sep.to_string());
         let mut state = ConflictDialogState::default();
-        state.resolutions.insert(path(&["", "folder"]), ConflictAction::Skip);
-        assert_eq!(decision(&state, &path(&["", "folder", "sub", "file"])), Some(ConflictAction::Skip));
+        state
+            .resolutions
+            .insert(path(&["", "folder"]), ConflictAction::Skip);
+        assert_eq!(
+            decision(&state, &path(&["", "folder", "sub", "file"])),
+            Some(ConflictAction::Skip)
+        );
         assert_eq!(decision(&state, &path(&["", "folder-other", "file"])), None);
-        state.resolutions.insert(path(&["", "folder", "sub"]), ConflictAction::Replace);
-        assert_eq!(decision(&state, &path(&["", "folder", "sub", "file"])), Some(ConflictAction::Replace));
-        state.resolutions.insert(path(&["", "folder", "sub", "file"]), ConflictAction::Skip);
-        assert_eq!(decision(&state, &path(&["", "folder", "sub", "file"])), Some(ConflictAction::Skip));
+        state
+            .resolutions
+            .insert(path(&["", "folder", "sub"]), ConflictAction::Replace);
+        assert_eq!(
+            decision(&state, &path(&["", "folder", "sub", "file"])),
+            Some(ConflictAction::Replace)
+        );
+        state
+            .resolutions
+            .insert(path(&["", "folder", "sub", "file"]), ConflictAction::Skip);
+        assert_eq!(
+            decision(&state, &path(&["", "folder", "sub", "file"])),
+            Some(ConflictAction::Skip)
+        );
     }
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn a_backslash_is_part_of_a_linux_name() {
         let mut state = ConflictDialogState::default();
-        state.resolutions.insert("/x/a".into(), ConflictAction::Skip);
+        state
+            .resolutions
+            .insert("/x/a".into(), ConflictAction::Skip);
         assert_eq!(decision(&state, "/x/a\\b"), None);
         assert_eq!(super::parent("/x/a\\b"), "/x/");
     }

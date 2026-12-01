@@ -15,7 +15,9 @@ impl Render for Probe {
             Content::Image(image, _) => Some(image.clone()),
             _ => None,
         };
-        div().size_full().children(image.map(|image| img(image).size(px(64.0))))
+        div()
+            .size_full()
+            .children(image.map(|image| img(image).size(px(64.0))))
     }
 }
 
@@ -71,5 +73,9 @@ fn native_viewer_releases_image_from_current_window() {
             }).unwrap();
         });
     });
-    assert!(failures.borrow().is_empty(), "{}", failures.borrow().join("\n"));
+    assert!(
+        failures.borrow().is_empty(),
+        "{}",
+        failures.borrow().join("\n")
+    );
 }

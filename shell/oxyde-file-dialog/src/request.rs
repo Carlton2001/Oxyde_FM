@@ -75,11 +75,26 @@ pub(crate) fn text(asked: &Asked) -> String {
         text.push_str(value);
         text.push('\n');
     };
-    line("purpose", if asked.saving { "save" } else if asked.folders { "folder" } else { "open" });
+    line(
+        "purpose",
+        if asked.saving {
+            "save"
+        } else if asked.folders {
+            "folder"
+        } else {
+            "open"
+        },
+    );
     if asked.multiple {
         line("multiple", "1");
     }
-    let values = [("title", &asked.title), ("accept", &asked.accept), ("name", &asked.name), ("folder", &asked.folder), ("extension", &asked.extension)];
+    let values = [
+        ("title", &asked.title),
+        ("accept", &asked.accept),
+        ("name", &asked.name),
+        ("folder", &asked.folder),
+        ("extension", &asked.extension),
+    ];
     for (key, value) in values {
         if let Some(value) = value.as_deref().filter(|value| !value.is_empty()) {
             line(key, &plain(value));
@@ -95,35 +110,67 @@ pub(crate) fn text(asked: &Asked) -> String {
         line("filter-index", &asked.filter.to_string());
     }
     for choice in &asked.choices {
-        line("choice", &format!("{}\t{}\t{}", choice.id, choice.initial, plain(&choice.label)));
+        line(
+            "choice",
+            &format!(
+                "{}\t{}\t{}",
+                choice.id,
+                choice.initial,
+                plain(&choice.label)
+            ),
+        );
         for (item, label) in &choice.options {
-            line("option", &format!("{}\t{item}\t{}", choice.id, plain(label)));
+            line(
+                "option",
+                &format!("{}\t{item}\t{}", choice.id, plain(label)),
+            );
         }
     }
-    let labels = [("name-label", &asked.name_label), ("cancel-label", &asked.cancel_label)];
+    let labels = [
+        ("name-label", &asked.name_label),
+        ("cancel-label", &asked.cancel_label),
+    ];
     for (key, value) in labels {
         if let Some(value) = value.as_deref().filter(|value| !value.is_empty()) {
             line(key, &plain(value));
         }
     }
     let options = [
-        ("show-hidden", asked.show_hidden), ("no-overwrite-prompt", asked.no_overwrite_prompt), ("strict-types", asked.strict_types),
-        ("no-read-only", asked.no_read_only), ("needs-interaction", asked.needs_interaction), ("hide-pinned", asked.hide_pinned),
+        ("show-hidden", asked.show_hidden),
+        ("no-overwrite-prompt", asked.no_overwrite_prompt),
+        ("strict-types", asked.strict_types),
+        ("no-read-only", asked.no_read_only),
+        ("needs-interaction", asked.needs_interaction),
+        ("hide-pinned", asked.hide_pinned),
     ];
     for (key, _) in options.iter().filter(|(_, set)| *set) {
         line(key, "1");
     }
     for (top, path) in &asked.places {
-        line("place", &format!("{}\t{}", if *top { "top" } else { "bottom" }, plain(path)));
+        line(
+            "place",
+            &format!("{}\t{}", if *top { "top" } else { "bottom" }, plain(path)),
+        );
     }
-    let folders = [("client", &asked.client), ("default-folder", &asked.default_folder)];
+    let folders = [
+        ("client", &asked.client),
+        ("default-folder", &asked.default_folder),
+    ];
     for (key, value) in folders {
         if let Some(value) = value.as_deref().filter(|value| !value.is_empty()) {
             line(key, &plain(value));
         }
     }
     for field in &asked.fields {
-        line("edit", &format!("{}\t{}\t{}", field.id, plain(&field.text), plain(&field.label)));
+        line(
+            "edit",
+            &format!(
+                "{}\t{}\t{}",
+                field.id,
+                plain(&field.text),
+                plain(&field.label)
+            ),
+        );
     }
     for note in &asked.notes {
         line("note", &plain(note));
@@ -163,9 +210,14 @@ pub(crate) fn answer(text: &str) -> Result<Option<Answer>, ()> {
     for line in lines {
         match line.split_once('\t') {
             Some(("path", path)) if !path.is_empty() => answer.paths.push(path.to_owned()),
-            Some(("filter", filter)) => answer.filter = filter.parse().ok().filter(|filter| *filter > 0),
+            Some(("filter", filter)) => {
+                answer.filter = filter.parse().ok().filter(|filter| *filter > 0)
+            }
             Some(("choice", choice)) => {
-                if let Some((id, value)) = choice.split_once('\t').and_then(|(id, value)| Some((id.parse().ok()?, value))) {
+                if let Some((id, value)) = choice
+                    .split_once('\t')
+                    .and_then(|(id, value)| Some((id.parse().ok()?, value)))
+                {
                     answer.choices.push((id, value.to_owned()));
                 }
             }
@@ -184,17 +236,49 @@ mod tests {
 
     #[test]
     fn a_request_names_only_what_was_asked() {
-        let asked = Asked { title: Some("Open\ta\nfile".into()), owner: 42, filters: vec![("Text".into(), "*.txt;*.md".into())], filter: 1, ..Default::default() };
+        let asked = Asked {
+            title: Some("Open\ta\nfile".into()),
+            owner: 42,
+            filters: vec![("Text".into(), "*.txt;*.md".into())],
+            filter: 1,
+            ..Default::default()
+        };
         assert_eq!(text(&asked), "purpose\topen\ntitle\tOpen a file\nowner\t42\nfilter\tText\t*.txt;*.md\nfilter-index\t1\n");
-        let asked = Asked { saving: true, name: Some("a.txt".into()), extension: Some("txt".into()), ..Default::default() };
+        let asked = Asked {
+            saving: true,
+            name: Some("a.txt".into()),
+            extension: Some("txt".into()),
+            ..Default::default()
+        };
         assert_eq!(text(&asked), "purpose\tsave\nname\ta.txt\nextension\ttxt\n");
-        let asked = Asked { folders: true, multiple: true, folder: Some(r"C:\Users".into()), ..Default::default() };
-        assert_eq!(text(&asked), "purpose\tfolder\nmultiple\t1\nfolder\tC:\\Users\n");
+        let asked = Asked {
+            folders: true,
+            multiple: true,
+            folder: Some(r"C:\Users".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            text(&asked),
+            "purpose\tfolder\nmultiple\t1\nfolder\tC:\\Users\n"
+        );
         let choices = vec![
-            AskedChoice { id: 7, label: "Encoding".into(), options: vec![(1, "UTF-8".into()), (2, "ANSI".into())], initial: "2".into() },
-            AskedChoice { id: 9, label: "Read\tonly".into(), options: Vec::new(), initial: "false".into() },
+            AskedChoice {
+                id: 7,
+                label: "Encoding".into(),
+                options: vec![(1, "UTF-8".into()), (2, "ANSI".into())],
+                initial: "2".into(),
+            },
+            AskedChoice {
+                id: 9,
+                label: "Read\tonly".into(),
+                options: Vec::new(),
+                initial: "false".into(),
+            },
         ];
-        let asked = Asked { choices, ..Default::default() };
+        let asked = Asked {
+            choices,
+            ..Default::default()
+        };
         assert_eq!(text(&asked), "purpose\topen\nchoice\t7\t2\tEncoding\noption\t7\t1\tUTF-8\noption\t7\t2\tANSI\nchoice\t9\tfalse\tRead only\n");
     }
 
@@ -209,9 +293,18 @@ mod tests {
             places: vec![(true, r"C:\Work".into()), (false, r"D:\Old".into())],
             client: Some("app.exe:{1}".into()),
             default_folder: Some(r"C:\Users".into()),
-            fields: vec![AskedField { id: 4, label: "Author".into(), text: "a\tb".into() }],
+            fields: vec![AskedField {
+                id: 4,
+                label: "Author".into(),
+                text: "a\tb".into(),
+            }],
             notes: vec!["Signed only".into()],
-            accept_menu: Some(AskedChoice { id: 12, label: String::new(), options: vec![(1, "Open".into()), (2, "Open read-only".into())], initial: "1".into() }),
+            accept_menu: Some(AskedChoice {
+                id: 12,
+                label: String::new(),
+                options: vec![(1, "Open".into()), (2, "Open read-only".into())],
+                initial: "1".into(),
+            }),
             disabled: vec![4],
             ..Default::default()
         };
@@ -223,9 +316,27 @@ mod tests {
     #[test]
     fn an_answer_is_a_choice_a_cancellation_or_nothing_usable() {
         assert_eq!(answer("cancel\n"), Ok(None));
-        assert_eq!(answer("ok\nfilter\t2\npath\tC:\\a.txt\npath\tC:\\b.txt\n"), Ok(Some(Answer { paths: vec![r"C:\a.txt".into(), r"C:\b.txt".into()], filter: Some(2), choices: Vec::new() })));
-        assert_eq!(answer("ok\npath\tC:\\a.txt\nchoice\t7\t1\nchoice\tx\t1\n").map(|answer| answer.map(|answer| answer.choices)), Ok(Some(vec![(7, "1".into())])));
-        assert_eq!(answer("ok\npath\tC:\\a.txt\n"), Ok(Some(Answer { paths: vec![r"C:\a.txt".into()], filter: None, choices: Vec::new() })));
+        assert_eq!(
+            answer("ok\nfilter\t2\npath\tC:\\a.txt\npath\tC:\\b.txt\n"),
+            Ok(Some(Answer {
+                paths: vec![r"C:\a.txt".into(), r"C:\b.txt".into()],
+                filter: Some(2),
+                choices: Vec::new()
+            }))
+        );
+        assert_eq!(
+            answer("ok\npath\tC:\\a.txt\nchoice\t7\t1\nchoice\tx\t1\n")
+                .map(|answer| answer.map(|answer| answer.choices)),
+            Ok(Some(vec![(7, "1".into())]))
+        );
+        assert_eq!(
+            answer("ok\npath\tC:\\a.txt\n"),
+            Ok(Some(Answer {
+                paths: vec![r"C:\a.txt".into()],
+                filter: None,
+                choices: Vec::new()
+            }))
+        );
         assert_eq!(answer("ok\n"), Err(()));
         assert_eq!(answer(""), Err(()));
         assert_eq!(answer("shown\n"), Err(()));

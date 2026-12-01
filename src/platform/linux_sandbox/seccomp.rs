@@ -38,16 +38,67 @@ const CLONE_NEWUSER: u64 = 0x1000_0000;
 const TERMINAL_INJECTION: [u64; 2] = [0x5412, 0x541c];
 
 const REFUSED: &[&str] = &[
-    "acct", "add_key", "adjtimex", "bpf", "chroot", "clock_adjtime", "clock_settime", "delete_module",
-    "fanotify_init", "finit_module", "get_mempolicy", "init_module", "io_uring_enter", "io_uring_register",
-    "io_uring_setup", "ioperm", "iopl", "kcmp", "kexec_file_load", "kexec_load", "keyctl", "lookup_dcookie",
-    "mbind", "migrate_pages", "mount", "move_pages", "name_to_handle_at", "nfsservctl", "open_by_handle_at",
-    "perf_event_open", "pivot_root", "process_vm_readv", "process_vm_writev", "ptrace", "quotactl", "reboot",
-    "request_key", "set_mempolicy", "setns", "settimeofday", "swapoff", "swapon", "syslog", "umount",
-    "umount2", "unshare", "uselib", "userfaultfd", "vm86", "vm86old",
+    "acct",
+    "add_key",
+    "adjtimex",
+    "bpf",
+    "chroot",
+    "clock_adjtime",
+    "clock_settime",
+    "delete_module",
+    "fanotify_init",
+    "finit_module",
+    "get_mempolicy",
+    "init_module",
+    "io_uring_enter",
+    "io_uring_register",
+    "io_uring_setup",
+    "ioperm",
+    "iopl",
+    "kcmp",
+    "kexec_file_load",
+    "kexec_load",
+    "keyctl",
+    "lookup_dcookie",
+    "mbind",
+    "migrate_pages",
+    "mount",
+    "move_pages",
+    "name_to_handle_at",
+    "nfsservctl",
+    "open_by_handle_at",
+    "perf_event_open",
+    "pivot_root",
+    "process_vm_readv",
+    "process_vm_writev",
+    "ptrace",
+    "quotactl",
+    "reboot",
+    "request_key",
+    "set_mempolicy",
+    "setns",
+    "settimeofday",
+    "swapoff",
+    "swapon",
+    "syslog",
+    "umount",
+    "umount2",
+    "unshare",
+    "uselib",
+    "userfaultfd",
+    "vm86",
+    "vm86old",
 ];
 /// The newer mount interface, unknown to older kernels.
-const UNKNOWN: &[&str] = &["fsconfig", "fsmount", "fsopen", "fspick", "mount_setattr", "move_mount", "open_tree"];
+const UNKNOWN: &[&str] = &[
+    "fsconfig",
+    "fsmount",
+    "fsopen",
+    "fspick",
+    "mount_setattr",
+    "move_mount",
+    "open_tree",
+];
 
 fn errno(code: u32) -> u32 {
     0x0005_0000 | code
@@ -56,7 +107,14 @@ fn errno(code: u32) -> u32 {
 /// The compiled filter, or None, logged once, where libseccomp is missing.
 pub(super) fn filter() -> Option<&'static [u8]> {
     static FILTER: OnceLock<Option<Vec<u8>>> = OnceLock::new();
-    FILTER.get_or_init(|| compile(true).inspect_err(|error| log::warn!("Preview workers run without a system call filter: {error}")).ok())
+    FILTER
+        .get_or_init(|| {
+            compile(true)
+                .inspect_err(|error| {
+                    log::warn!("Preview workers run without a system call filter: {error}")
+                })
+                .ok()
+        })
         .as_deref()
 }
 
@@ -64,7 +122,14 @@ pub(super) fn filter() -> Option<&'static [u8]> {
 /// user's local sockets and that have none to reach.
 pub(super) fn filter_without_sockets() -> Option<&'static [u8]> {
     static FILTER: OnceLock<Option<Vec<u8>>> = OnceLock::new();
-    FILTER.get_or_init(|| compile(false).inspect_err(|error| log::warn!("Preview workers run without a system call filter: {error}")).ok())
+    FILTER
+        .get_or_init(|| {
+            compile(false)
+                .inspect_err(|error| {
+                    log::warn!("Preview workers run without a system call filter: {error}")
+                })
+                .ok()
+        })
         .as_deref()
 }
 
@@ -110,9 +175,20 @@ fn rules(library: &Seccomp, context: *mut c_void, local_sockets: bool) -> io::Re
             return Ok(());
         }
         // SAFETY: a valid context and `comparisons.len()` comparisons.
-        match unsafe { (library.seccomp_rule_add_array)(context, action, number, comparisons.len() as c_uint, comparisons.as_ptr()) } {
+        match unsafe {
+            (library.seccomp_rule_add_array)(
+                context,
+                action,
+                number,
+                comparisons.len() as c_uint,
+                comparisons.as_ptr(),
+            )
+        } {
             0 => Ok(()),
-            error => Err(io::Error::other(format!("libseccomp refused the rule on {name}: {}", io::Error::from_raw_os_error(-error)))),
+            error => Err(io::Error::other(format!(
+                "libseccomp refused the rule on {name}: {}",
+                io::Error::from_raw_os_error(-error)
+            ))),
         }
     };
     for name in REFUSED {
@@ -122,18 +198,54 @@ fn rules(library: &Seccomp, context: *mut c_void, local_sockets: bool) -> io::Re
         add(name, errno(ENOSYS), &[])?;
     }
     if local_sockets {
-        add("socket", errno(EAFNOSUPPORT), &[Comparison { argument: 0, operation: NOT_EQUAL, first: AF_UNIX, second: 0 }])?;
+        add(
+            "socket",
+            errno(EAFNOSUPPORT),
+            &[Comparison {
+                argument: 0,
+                operation: NOT_EQUAL,
+                first: AF_UNIX,
+                second: 0,
+            }],
+        )?;
     } else {
         add("socket", errno(EAFNOSUPPORT), &[])?;
     }
     // clone3 passes its flags in memory, which a filter cannot read: as Flatpak does, it
     // is unknown, and the C library falls back to clone, whose flags it can.
-    add("clone", errno(EPERM), &[Comparison { argument: 0, operation: MASKED_EQUAL, first: CLONE_NEWUSER, second: CLONE_NEWUSER }])?;
+    add(
+        "clone",
+        errno(EPERM),
+        &[Comparison {
+            argument: 0,
+            operation: MASKED_EQUAL,
+            first: CLONE_NEWUSER,
+            second: CLONE_NEWUSER,
+        }],
+    )?;
     add("clone3", errno(ENOSYS), &[])?;
     for request in TERMINAL_INJECTION {
-        add("ioctl", errno(EPERM), &[Comparison { argument: 1, operation: MASKED_EQUAL, first: 0xffff_ffff, second: request }])?;
+        add(
+            "ioctl",
+            errno(EPERM),
+            &[Comparison {
+                argument: 1,
+                operation: MASKED_EQUAL,
+                first: 0xffff_ffff,
+                second: request,
+            }],
+        )?;
     }
     // Reading the execution domain stays possible; changing it, to drop address
     // randomization for instance, does not.
-    add("personality", errno(EPERM), &[Comparison { argument: 0, operation: NOT_EQUAL, first: 0xffff_ffff, second: 0 }])
+    add(
+        "personality",
+        errno(EPERM),
+        &[Comparison {
+            argument: 0,
+            operation: NOT_EQUAL,
+            first: 0xffff_ffff,
+            second: 0,
+        }],
+    )
 }

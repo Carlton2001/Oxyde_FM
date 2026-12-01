@@ -59,25 +59,36 @@ pub trait Volumes: Send + Sync {
     /// Liste les points de montage / lecteurs disponibles.
     fn list(&self, skip_hardware_info: bool) -> Vec<DriveInfo>;
     /// Fast mount snapshot; detailed hardware/capacity queries run separately.
-    fn roots(&self) -> Vec<DriveInfo> { self.list(true) }
+    fn roots(&self) -> Vec<DriveInfo> {
+        self.list(true)
+    }
     /// Every mount point, hidden ones included, when roots alone do not separate volumes.
-    fn mount_points(&self) -> Vec<String> { Vec::new() }
+    fn mount_points(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// Which of `roots`, and of the mounts the list hides, refuse writes. Never stats a
     /// network drive.
     fn write_protection(&self, roots: &[DriveInfo]) -> WriteProtection {
         let platform = super::platform();
         WriteProtection {
-            mounts: roots.iter().map(|drive| {
-                let read_only = drive.drive_type != "remote"
-                    && platform.volume_is_read_only(std::path::Path::new(&drive.path));
-                (drive.path.clone(), read_only)
-            }).collect(),
+            mounts: roots
+                .iter()
+                .map(|drive| {
+                    let read_only = drive.drive_type != "remote"
+                        && platform.volume_is_read_only(std::path::Path::new(&drive.path));
+                    (drive.path.clone(), read_only)
+                })
+                .collect(),
             links: Vec::new(),
         }
     }
     /// The returned guard owns the registration. Callbacks only notify `revision`.
-    fn watch(&self, _revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>)
-        -> Result<Option<Box<dyn Send>>, String> { Ok(None) }
+    fn watch(
+        &self,
+        _revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>,
+    ) -> Result<Option<Box<dyn Send>>, String> {
+        Ok(None)
+    }
     /// Whether folders on `drive` are watched by polling rather than system events.
     /// Windows polls removable storage so that no handle blocks its ejection.
     fn polls(&self, drive: &DriveInfo) -> bool {
@@ -85,9 +96,14 @@ pub trait Volumes: Send + Sync {
     }
     /// Decided from the listed drive alone, without system calls.
     fn actions(&self, drive: &DriveInfo) -> DriveActions {
-        DriveActions { unmount: false, eject: drive.is_usb() }
+        DriveActions {
+            unmount: false,
+            eject: drive.is_usb(),
+        }
     }
-    fn unmounted(&self) -> Vec<UnmountedVolume> { Vec::new() }
+    fn unmounted(&self) -> Vec<UnmountedVolume> {
+        Vec::new()
+    }
     /// Mounts an `UnmountedVolume` and returns its mount point.
     fn mount(&self, _id: &str) -> Result<String, VolumeError> {
         Err(VolumeError::Other("Mounting is not supported".into()))

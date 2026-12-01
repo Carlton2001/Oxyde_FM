@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+#[cfg(target_os = "linux")]
+pub(super) mod applications;
 mod cancellation;
 mod library;
 pub(super) mod servers;
-#[cfg(target_os = "linux")]
-pub(super) mod applications;
 
 // GIOErrorEnum.
 const ALREADY_MOUNTED: i32 = 17;
@@ -26,16 +26,33 @@ const SHORTCUT: c_uint = 5;
 const MOUNTABLE: c_uint = 6;
 
 /// Schemes GVfs mounts that Oxyde opens, `network` being the neighborhood.
-const SCHEMES: &[&str] = &["smb", "sftp", "ftp", "ftps", "dav", "davs", "dav+sd", "davs+sd", "afp", "nfs", "network"];
+const SCHEMES: &[&str] = &[
+    "smb", "sftp", "ftp", "ftps", "dav", "davs", "dav+sd", "davs+sd", "afp", "nfs", "network",
+];
 /// An unattended call (listing, unmounting) gives up on a server that does not answer.
 const UNATTENDED: Duration = Duration::from_secs(30);
 const NO_ANSWER: &str = "The server did not answer in time";
 
 /// Mount types under the FUSE folder that the drive list shows as network shares.
-const NETWORK_MOUNTS: &[&str] = &["smb-share", "sftp", "ftp", "ftps", "dav", "davs", "dav+sd", "davs+sd", "afp-volume", "nfs"];
+const NETWORK_MOUNTS: &[&str] = &[
+    "smb-share",
+    "sftp",
+    "ftp",
+    "ftps",
+    "dav",
+    "davs",
+    "dav+sd",
+    "davs+sd",
+    "afp-volume",
+    "nfs",
+];
 
 pub(super) fn is_remote_uri(text: &str) -> bool {
-    text.split_once("://").is_some_and(|(scheme, _)| SCHEMES.iter().any(|known| scheme.eq_ignore_ascii_case(known)))
+    text.split_once("://").is_some_and(|(scheme, _)| {
+        SCHEMES
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+    })
 }
 
 /// A GVfs object, released when dropped.
@@ -114,7 +131,9 @@ unsafe fn borrowed(text: *const c_char) -> String {
         return String::new();
     }
     // SAFETY: GIO strings end with a NUL.
-    unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()
+    unsafe { CStr::from_ptr(text) }
+        .to_string_lossy()
+        .into_owned()
 }
 
 unsafe fn taken(gio: &Gio, text: *mut c_char) -> Option<Vec<u8>> {
@@ -141,30 +160,37 @@ fn file_for_uri(gio: &'static Gio, uri: &str) -> Result<Owned, RemoteError> {
 
 fn local_path(gio: &Gio, file: &Owned) -> Option<PathBuf> {
     // SAFETY: a live file; the path is copied then freed.
-    unsafe { taken(gio, (gio.g_file_get_path)(file.1)) }.map(|bytes| PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+    unsafe { taken(gio, (gio.g_file_get_path)(file.1)) }
+        .map(|bytes| PathBuf::from(std::ffi::OsString::from_vec(bytes)))
 }
 
 fn uri_of(gio: &Gio, file: Object) -> String {
     // SAFETY: a live file; the URI is copied then freed.
-    unsafe { taken(gio, (gio.g_file_get_uri)(file)) }.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+    unsafe { taken(gio, (gio.g_file_get_uri)(file)) }
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default()
 }
 
 /// Mounts the location when GVfs has not, asking `ask` whenever the server wants
 /// credentials, again after a refused answer. Setting `cancel` gives up.
 pub(super) fn connect(
-    uri: &str, ask: &mut dyn FnMut(&RemotePrompt) -> RemoteAnswer, cancel: &AtomicBool,
+    uri: &str,
+    ask: &mut dyn FnMut(&RemotePrompt) -> RemoteAnswer,
+    cancel: &AtomicBool,
 ) -> Result<RemoteLocation, RemoteError> {
     let gio = gio().ok_or(RemoteError::Unsupported)?;
     let file = file_for_uri(gio, uri)?;
     // The user may take their time with credentials, and cancels themselves.
     mount(gio, &file, ask, cancel, None)?;
-    Ok(match local_path(gio, &file).or_else(|| mount_root_path(uri)) {
-        Some(path) => {
-            appear(&path);
-            RemoteLocation::Local(path)
-        }
-        None => RemoteLocation::Browse(uri_of(gio, file.1)),
-    })
+    Ok(
+        match local_path(gio, &file).or_else(|| mount_root_path(uri)) {
+            Some(path) => {
+                appear(&path);
+                RemoteLocation::Local(path)
+            }
+            None => RemoteLocation::Browse(uri_of(gio, file.1)),
+        },
+    )
 }
 
 /// The FUSE path of a mounted share whose URI GIO cannot map: a DNS-SD WebDAV service,
@@ -172,7 +198,10 @@ pub(super) fn connect(
 /// once more than the URI the network list gives, and GIO then says it is not mounted.
 fn mount_root_path(uri: &str) -> Option<PathBuf> {
     let wanted = unescaped(uri);
-    mounts().into_iter().find(|mount| unescaped(&mount.uri) == wanted).map(|mount| mount.path)
+    mounts()
+        .into_iter()
+        .find(|mount| unescaped(&mount.uri) == wanted)
+        .map(|mount| mount.path)
 }
 
 /// A URI with every escaping level undone, without its trailing slash, for comparisons.
@@ -183,7 +212,10 @@ fn unescaped(uri: &str) -> String {
         let mut decoded = Vec::with_capacity(bytes.len());
         let mut index = 0;
         while index < bytes.len() {
-            let hex = bytes.get(index + 1..index + 3).and_then(|pair| std::str::from_utf8(pair).ok()).and_then(|pair| u8::from_str_radix(pair, 16).ok());
+            let hex = bytes
+                .get(index + 1..index + 3)
+                .and_then(|pair| std::str::from_utf8(pair).ok())
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok());
             match (bytes[index], hex) {
                 (b'%', Some(byte)) => {
                     decoded.push(byte);
@@ -228,13 +260,22 @@ struct Finished {
 
 /// `limit` bounds the whole mount, questions included.
 fn mount(
-    gio: &'static Gio, file: &Owned, ask: &mut dyn FnMut(&RemotePrompt) -> RemoteAnswer, cancel: &AtomicBool,
+    gio: &'static Gio,
+    file: &Owned,
+    ask: &mut dyn FnMut(&RemotePrompt) -> RemoteAnswer,
+    cancel: &AtomicBool,
     limit: Option<Duration>,
 ) -> Result<(), RemoteError> {
     let context = ThreadContext::new(gio);
     // SAFETY: a new object, released at the end of this call.
-    let operation = Owned::new(gio, unsafe { (gio.g_mount_operation_new)() }).ok_or(RemoteError::Unsupported)?;
-    let mut asking = Asking { gio, ask, asked: false, declined: false };
+    let operation = Owned::new(gio, unsafe { (gio.g_mount_operation_new)() })
+        .ok_or(RemoteError::Unsupported)?;
+    let mut asking = Asking {
+        gio,
+        ask,
+        asked: false,
+        declined: false,
+    };
     let finished = Finished::default();
     let watched = cancellation::watched(gio, cancel, limit, |cancellable| {
         // SAFETY: `asking` and `finished` outlive the loop that runs the callbacks; the
@@ -242,10 +283,31 @@ fn mount(
         unsafe {
             let data: *mut c_void = (&raw mut asking).cast();
             let handlers = [
-                (gio.g_signal_connect_data)(operation.1, c"ask-password".as_ptr(), ask_password as *const c_void, data, std::ptr::null(), 0),
-                (gio.g_signal_connect_data)(operation.1, c"ask-question".as_ptr(), ask_question as *const c_void, data, std::ptr::null(), 0),
+                (gio.g_signal_connect_data)(
+                    operation.1,
+                    c"ask-password".as_ptr(),
+                    ask_password as *const c_void,
+                    data,
+                    std::ptr::null(),
+                    0,
+                ),
+                (gio.g_signal_connect_data)(
+                    operation.1,
+                    c"ask-question".as_ptr(),
+                    ask_question as *const c_void,
+                    data,
+                    std::ptr::null(),
+                    0,
+                ),
             ];
-            (gio.g_file_mount_enclosing_volume)(file.1, 0, operation.1, cancellable, Some(mounted), (&raw const finished).cast_mut().cast());
+            (gio.g_file_mount_enclosing_volume)(
+                file.1,
+                0,
+                operation.1,
+                cancellable,
+                Some(mounted),
+                (&raw const finished).cast_mut().cast(),
+            );
             context.run_until(&|| finished.done.get());
             for handler in handlers {
                 (gio.g_signal_handler_disconnect)(operation.1, handler);
@@ -256,7 +318,10 @@ fn mount(
     .ok_or(RemoteError::Unsupported)?;
     match watched.result {
         None => Ok(()),
-        Some(Failure { code: Some(ALREADY_MOUNTED), .. }) => Ok(()),
+        Some(Failure {
+            code: Some(ALREADY_MOUNTED),
+            ..
+        }) => Ok(()),
         Some(_) if watched.expired => Err(RemoteError::Other(NO_ANSWER.into())),
         Some(_) if asking.declined => Err(RemoteError::Cancelled),
         Some(failure) => Err(remote_error(failure)),
@@ -269,7 +334,9 @@ unsafe extern "C" fn mounted(source: Object, result: Object, data: *mut c_void) 
         let finished = &*data.cast::<Finished>();
         let gio = gio().expect("GIO loaded before mounting");
         let mut error = std::ptr::null_mut();
-        if (gio.g_file_mount_enclosing_volume_finish)(source, result, &mut error) == 0 && !error.is_null() {
+        if (gio.g_file_mount_enclosing_volume_finish)(source, result, &mut error) == 0
+            && !error.is_null()
+        {
             finished.error.set(Some(failure(gio, error)));
         }
         finished.done.set(true);
@@ -277,8 +344,12 @@ unsafe extern "C" fn mounted(source: Object, result: Object, data: *mut c_void) 
 }
 
 unsafe extern "C" fn ask_password(
-    operation: Object, message: *const c_char, user: *const c_char, domain: *const c_char,
-    flags: c_uint, data: *mut c_void,
+    operation: Object,
+    message: *const c_char,
+    user: *const c_char,
+    domain: *const c_char,
+    flags: c_uint,
+    data: *mut c_void,
 ) {
     // SAFETY: `data` is the `Asking` of `mount`; GIO strings are NUL-terminated.
     unsafe {
@@ -299,7 +370,12 @@ unsafe extern "C" fn ask_password(
         let gio = asking.gio;
         // GMountOperationResult: handled, aborted.
         let reply = match (asking.ask)(&prompt) {
-            RemoteAnswer::Login { user, domain, password, save } => {
+            RemoteAnswer::Login {
+                user,
+                domain,
+                password,
+                save,
+            } => {
                 (gio.g_mount_operation_set_anonymous)(operation, 0);
                 (gio.g_mount_operation_set_username)(operation, text(&user).as_ptr());
                 (gio.g_mount_operation_set_domain)(operation, text(&domain).as_ptr());
@@ -324,7 +400,12 @@ unsafe extern "C" fn ask_password(
 }
 
 /// GVfs asks a question with choices, such as accepting an unknown SFTP host key.
-unsafe extern "C" fn ask_question(operation: Object, message: *const c_char, choices: *const *const c_char, data: *mut c_void) {
+unsafe extern "C" fn ask_question(
+    operation: Object,
+    message: *const c_char,
+    choices: *const *const c_char,
+    data: *mut c_void,
+) {
     // SAFETY: `data` is the `Asking` of `mount`; `choices` ends with a null pointer.
     unsafe {
         let asking = &mut *data.cast::<Asking>();
@@ -332,7 +413,11 @@ unsafe extern "C" fn ask_question(operation: Object, message: *const c_char, cho
         while !choices.is_null() && !(*choices.add(list.len())).is_null() {
             list.push(borrowed(*choices.add(list.len())));
         }
-        let prompt = RemotePrompt { message: borrowed(message), choices: list, ..Default::default() };
+        let prompt = RemotePrompt {
+            message: borrowed(message),
+            choices: list,
+            ..Default::default()
+        };
         let gio = asking.gio;
         // GVfs offers to go on first, then to give up.
         let reply = match (asking.ask)(&prompt) {
@@ -370,28 +455,47 @@ pub(super) fn children(uri: &str) -> Result<Vec<RemoteChild>, RemoteError> {
     let started = std::time::Instant::now();
     let never = AtomicBool::new(false);
     // A refresh or a reopened tab mounts again with saved credentials, never a prompt.
-    mount(gio, &parent, &mut |_| RemoteAnswer::Cancel, &never, Some(UNATTENDED))?;
+    mount(
+        gio,
+        &parent,
+        &mut |_| RemoteAnswer::Cancel,
+        &never,
+        Some(UNATTENDED),
+    )?;
     let limit = UNATTENDED.saturating_sub(started.elapsed());
-    let watched = cancellation::watched(gio, &never, Some(limit), |cancellable| enumerate(gio, &parent, uri, cancellable))
-        .ok_or(RemoteError::Unsupported)?;
+    let watched = cancellation::watched(gio, &never, Some(limit), |cancellable| {
+        enumerate(gio, &parent, uri, cancellable)
+    })
+    .ok_or(RemoteError::Unsupported)?;
     match watched.result {
         Err(_) if watched.expired => Err(RemoteError::Other(NO_ANSWER.into())),
         result => result,
     }
 }
 
-fn enumerate(gio: &'static Gio, parent: &Owned, uri: &str, cancellable: Object) -> Result<Vec<RemoteChild>, RemoteError> {
+fn enumerate(
+    gio: &'static Gio,
+    parent: &Owned,
+    uri: &str,
+    cancellable: Object,
+) -> Result<Vec<RemoteChild>, RemoteError> {
     // The neighborhood points at servers. A server's shares are named from its URI: their
     // target drops a non-default port and GIO's child of a server is `._share`.
-    let targets = uri.get(..10).is_some_and(|scheme| scheme.eq_ignore_ascii_case("network://"));
+    let targets = uri
+        .get(..10)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("network://"));
     let mut error = std::ptr::null_mut();
     // SAFETY: a live file; the enumerator and each info are released after use.
     unsafe {
         let enumerator = (gio.g_file_enumerate_children)(
-            parent.1, c"standard::name,standard::display-name,standard::type,standard::target-uri".as_ptr(),
-            0, cancellable, &mut error,
+            parent.1,
+            c"standard::name,standard::display-name,standard::type,standard::target-uri".as_ptr(),
+            0,
+            cancellable,
+            &mut error,
         );
-        let enumerator = Owned::new(gio, enumerator).ok_or_else(|| remote_error(failure(gio, error)))?;
+        let enumerator =
+            Owned::new(gio, enumerator).ok_or_else(|| remote_error(failure(gio, error)))?;
         let mut children = Vec::new();
         loop {
             let info = (gio.g_file_enumerator_next_file)(enumerator.1, cancellable, &mut error);
@@ -402,14 +506,24 @@ fn enumerate(gio: &'static Gio, parent: &Owned, uri: &str, cancellable: Object) 
                 return Ok(children);
             };
             let kind = (gio.g_file_info_get_file_type)(info.1);
-            let target = borrowed((gio.g_file_info_get_attribute_string)(info.1, c"standard::target-uri".as_ptr()));
+            let target = borrowed((gio.g_file_info_get_attribute_string)(
+                info.1,
+                c"standard::target-uri".as_ptr(),
+            ));
             let uri = if targets && !target.is_empty() {
                 target
-            } else if let Some((_, share)) = target.trim_end_matches('/').rsplit_once('/').filter(|_| kind == MOUNTABLE) {
+            } else if let Some((_, share)) = target
+                .trim_end_matches('/')
+                .rsplit_once('/')
+                .filter(|_| kind == MOUNTABLE)
+            {
                 // A share of this server, by the server URI that keeps its port.
                 format!("{}/{share}", uri.trim_end_matches('/'))
             } else {
-                let child = Owned::new(gio, (gio.g_file_get_child)(parent.1, (gio.g_file_info_get_name)(info.1)));
+                let child = Owned::new(
+                    gio,
+                    (gio.g_file_get_child)(parent.1, (gio.g_file_info_get_name)(info.1)),
+                );
                 child.map(|child| uri_of(gio, child.1)).unwrap_or_default()
             };
             if uri.is_empty() {
@@ -436,7 +550,9 @@ pub(super) struct RemoteMount {
 /// GVfs's FUSE view waits on a server that stopped answering for as long as it does,
 /// where GIO's own calls give up: a listing there gives up after `UNATTENDED`.
 pub(super) fn listing_limit(path: &Path) -> Option<Duration> {
-    fuse_root().is_some_and(|root| path.starts_with(root)).then_some(UNATTENDED)
+    fuse_root()
+        .is_some_and(|root| path.starts_with(root))
+        .then_some(UNATTENDED)
 }
 
 pub(super) fn fuse_root() -> Option<PathBuf> {
@@ -444,35 +560,53 @@ pub(super) fn fuse_root() -> Option<PathBuf> {
 }
 
 pub(super) fn network_mount_name(name: &std::ffi::OsStr) -> bool {
-    name.as_bytes().split(|&byte| byte == b':').next()
+    name.as_bytes()
+        .split(|&byte| byte == b':')
+        .next()
         .is_some_and(|kind| NETWORK_MOUNTS.iter().any(|known| known.as_bytes() == kind))
 }
 
 pub(super) fn mounts() -> Vec<RemoteMount> {
-    let (Some(gio), Some(root)) = (gio(), fuse_root()) else { return Vec::new() };
-    let Ok(entries) = std::fs::read_dir(&root) else { return Vec::new() };
-    entries.flatten()
+    let (Some(gio), Some(root)) = (gio(), fuse_root()) else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
         .filter(|entry| network_mount_name(&entry.file_name()))
         .filter_map(|entry| {
             let path = entry.path();
             let mount = enclosing_mount(gio, &path).ok()?;
             // SAFETY: a live mount; its name and root are copied then released.
             unsafe {
-                let name = taken(gio, (gio.g_mount_get_name)(mount.1)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())?;
+                let name = taken(gio, (gio.g_mount_get_name)(mount.1))
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())?;
                 let root = Owned::new(gio, (gio.g_mount_get_root)(mount.1))?;
-                Some(RemoteMount { path, name, uri: uri_of(gio, root.1) })
+                Some(RemoteMount {
+                    path,
+                    name,
+                    uri: uri_of(gio, root.1),
+                })
             }
         })
         .collect()
 }
 
 fn enclosing_mount(gio: &'static Gio, path: &Path) -> Result<Owned, Failure> {
-    let path = CString::new(path.as_os_str().as_bytes()).map_err(|_| Failure { code: None, message: "Invalid path".into() })?;
+    let path = CString::new(path.as_os_str().as_bytes()).map_err(|_| Failure {
+        code: None,
+        message: "Invalid path".into(),
+    })?;
     let mut error = std::ptr::null_mut();
     // SAFETY: GIO maps a FUSE path back to its GVfs mount; both objects are released.
     unsafe {
-        let file = Owned::new(gio, (gio.g_file_new_for_path)(path.as_ptr()))
-            .ok_or_else(|| Failure { code: None, message: "Invalid path".into() })?;
+        let file =
+            Owned::new(gio, (gio.g_file_new_for_path)(path.as_ptr())).ok_or_else(|| Failure {
+                code: None,
+                message: "Invalid path".into(),
+            })?;
         let mount = (gio.g_file_find_enclosing_mount)(file.1, std::ptr::null_mut(), &mut error);
         Owned::new(gio, mount).ok_or_else(|| failure(gio, error))
     }
@@ -483,23 +617,42 @@ pub(super) fn unmount(path: &Path) -> Result<(), VolumeError> {
     let gio = gio().ok_or_else(|| VolumeError::Other("GIO unavailable".into()))?;
     // GVfs no longer knows the share: unmounted meanwhile, by Nautilus for instance, while
     // its FUSE folder can linger a moment.
-    let Ok(mount) = enclosing_mount(gio, path) else { return Ok(()) };
+    let Ok(mount) = enclosing_mount(gio, path) else {
+        return Ok(());
+    };
     let context = ThreadContext::new(gio);
     let finished = Finished::default();
-    let watched = cancellation::watched(gio, &AtomicBool::new(false), Some(UNATTENDED), |cancellable| {
-        // SAFETY: `finished` outlives the loop that runs the callback.
-        unsafe {
-            (gio.g_mount_unmount_with_operation)(mount.1, 0, std::ptr::null_mut(), cancellable, Some(unmounted), (&raw const finished).cast_mut().cast());
-        }
-        context.run_until(&|| finished.done.get());
-        finished.error.take()
-    })
+    let watched = cancellation::watched(
+        gio,
+        &AtomicBool::new(false),
+        Some(UNATTENDED),
+        |cancellable| {
+            // SAFETY: `finished` outlives the loop that runs the callback.
+            unsafe {
+                (gio.g_mount_unmount_with_operation)(
+                    mount.1,
+                    0,
+                    std::ptr::null_mut(),
+                    cancellable,
+                    Some(unmounted),
+                    (&raw const finished).cast_mut().cast(),
+                );
+            }
+            context.run_until(&|| finished.done.get());
+            finished.error.take()
+        },
+    )
     .ok_or_else(|| VolumeError::Other("GIO unavailable".into()))?;
     match watched.result {
         None => Ok(()),
         Some(_) if watched.expired => Err(VolumeError::Other(NO_ANSWER.into())),
-        Some(Failure { code: Some(BUSY), .. }) => Err(VolumeError::Busy(Vec::new())),
-        Some(Failure { code: Some(CANCELLED | FAILED_HANDLED), .. }) => Err(VolumeError::Cancelled),
+        Some(Failure {
+            code: Some(BUSY), ..
+        }) => Err(VolumeError::Busy(Vec::new())),
+        Some(Failure {
+            code: Some(CANCELLED | FAILED_HANDLED),
+            ..
+        }) => Err(VolumeError::Cancelled),
         Some(failure) => Err(VolumeError::Other(failure.message)),
     }
 }
@@ -510,7 +663,9 @@ unsafe extern "C" fn unmounted(source: Object, result: Object, data: *mut c_void
         let finished = &*data.cast::<Finished>();
         let gio = gio().expect("GIO loaded before unmounting");
         let mut error = std::ptr::null_mut();
-        if (gio.g_mount_unmount_with_operation_finish)(source, result, &mut error) == 0 && !error.is_null() {
+        if (gio.g_mount_unmount_with_operation_finish)(source, result, &mut error) == 0
+            && !error.is_null()
+        {
             finished.error.set(Some(failure(gio, error)));
         }
         finished.done.set(true);

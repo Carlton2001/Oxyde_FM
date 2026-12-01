@@ -17,7 +17,12 @@ fn grid_sizes_step_and_stay_at_their_ends() {
 #[test]
 fn card_contents_fit_their_rows_and_cells() {
     set_reference(16);
-    for layout in [CardLayout::Grid(GridSize::Small), CardLayout::Grid(GridSize::Medium), CardLayout::Grid(GridSize::Large), CardLayout::Tiles] {
+    for layout in [
+        CardLayout::Grid(GridSize::Small),
+        CardLayout::Grid(GridSize::Medium),
+        CardLayout::Grid(GridSize::Large),
+        CardLayout::Tiles,
+    ] {
         let spec = layout.spec();
         assert!(spec.icon.0 <= spec.media.0);
         assert!(spec.thumbnail_height.0 <= spec.media.0);
@@ -32,6 +37,12 @@ fn card_contents_fit_their_rows_and_cells() {
         }
     }
     assert_eq!(CardLayout::Grid(GridSize::Medium).row_height(), 126.0);
-    assert!(CardLayout::Grid(GridSize::Small).row_height() < CardLayout::Grid(GridSize::Medium).row_height());
-    assert!(CardLayout::Grid(GridSize::Large).row_height() > CardLayout::Grid(GridSize::Medium).row_height());
+    assert!(
+        CardLayout::Grid(GridSize::Small).row_height()
+            < CardLayout::Grid(GridSize::Medium).row_height()
+    );
+    assert!(
+        CardLayout::Grid(GridSize::Large).row_height()
+            > CardLayout::Grid(GridSize::Medium).row_height()
+    );
 }

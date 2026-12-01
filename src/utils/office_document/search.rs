@@ -179,11 +179,16 @@ impl Text {
 /// The body and the other Word parts written in paragraphs: headers, footers,
 /// footnotes, endnotes and comments.
 fn word_text_part(name: &str) -> bool {
-    let Some(file) = name.strip_prefix("word/").filter(|file| !file.contains('/')) else {
+    let Some(file) = name
+        .strip_prefix("word/")
+        .filter(|file| !file.contains('/'))
+    else {
         return false;
     };
-    matches!(file, "document.xml" | "footnotes.xml" | "endnotes.xml" | "comments.xml")
-        || ((file.starts_with("header") || file.starts_with("footer")) && file.ends_with(".xml"))
+    matches!(
+        file,
+        "document.xml" | "footnotes.xml" | "endnotes.xml" | "comments.xml"
+    ) || ((file.starts_with("header") || file.starts_with("footer")) && file.ends_with(".xml"))
 }
 
 fn paragraphs(
@@ -261,7 +266,11 @@ fn sheet_extra_part(name: &str) -> bool {
 
 /// A note's runs, a chart's titles and labels (`a:t`), and the series names and
 /// categories it caches as text (`c:v` in `c:strCache`); cached numbers are left out.
-fn sheet_extra(xml: &str, output: &mut Text, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<()> {
+fn sheet_extra(
+    xml: &str,
+    output: &mut Text,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> io::Result<()> {
     let (mut in_text, mut cached_text) = (false, false);
     visit(xml, checkpoint, |text, name, tag, closing| {
         if in_text {
@@ -272,7 +281,9 @@ fn sheet_extra(xml: &str, output: &mut Text, checkpoint: &dyn Fn() -> io::Result
             "t" | "a:t" => in_text = !closing && !empty,
             "c:v" => in_text = cached_text && !closing && !empty,
             "c:strCache" => cached_text = !closing && !empty,
-            "comment" | "a:p" | "c:pt" if closing && !output.line.is_empty() => output.end_line()?,
+            "comment" | "a:p" | "c:pt" if closing && !output.line.is_empty() => {
+                output.end_line()?
+            }
             _ => {}
         }
         Ok(())

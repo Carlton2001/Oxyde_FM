@@ -58,14 +58,26 @@ impl Picker {
 
 pub(super) fn grid_frame(
     path: String,
-    frames: impl FnOnce(String, Box<dyn FnMut(RgbaImage, Duration) -> bool + Send>) -> Result<(), CommandError>,
+    frames: impl FnOnce(
+        String,
+        Box<dyn FnMut(RgbaImage, Duration) -> bool + Send>,
+    ) -> Result<(), CommandError>,
 ) -> Result<RgbaImage, CommandError> {
     let picker = Arc::new(Mutex::new(Picker::default()));
     let sink = picker.clone();
-    let result = frames(path, Box::new(move |image, pts| {
-        sink.lock().unwrap_or_else(std::sync::PoisonError::into_inner).offer(image, pts)
-    }));
-    let picker = std::mem::take(&mut *picker.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+    let result = frames(
+        path,
+        Box::new(move |image, pts| {
+            sink.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .offer(image, pts)
+        }),
+    );
+    let picker = std::mem::take(
+        &mut *picker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
     match (picker.finish(), result) {
         (Some(image), _) => Ok(image),
         (None, Err(error)) => Err(error),

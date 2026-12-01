@@ -33,8 +33,9 @@ pub fn list_trash_fallback() -> Result<Vec<TrashEntry>, CommandError> {
 }
 
 fn list_trash_from_shell(started: std::time::Instant) -> Result<Vec<TrashEntry>, CommandError> {
-    let trash_items =
-        crate::platform::platform().list_trash_items().map_err(CommandError::TrashError)?;
+    let trash_items = crate::platform::platform()
+        .list_trash_items()
+        .map_err(CommandError::TrashError)?;
 
     let enumerated = started.elapsed();
     let entries: Vec<TrashEntry> = trash_items

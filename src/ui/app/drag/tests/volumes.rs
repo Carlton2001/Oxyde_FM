@@ -2,7 +2,9 @@ use super::*;
 
 #[cfg(not(target_os = "windows"))]
 fn points() -> Vec<String> {
-    ["/", "/home", "/run/media/user/Key"].map(String::from).to_vec()
+    ["/", "/home", "/run/media/user/Key"]
+        .map(String::from)
+        .to_vec()
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -13,7 +15,10 @@ fn the_deepest_mount_point_owns_a_path() {
     assert_eq!(mount_of(&points, "/home"), Some("/home"));
     assert_eq!(mount_of(&points, "/home/user/file"), Some("/home"));
     assert_eq!(mount_of(&points, "/homework/file"), Some("/"));
-    assert_eq!(mount_of(&points, "/run/media/user/Key/a"), Some("/run/media/user/Key"));
+    assert_eq!(
+        mount_of(&points, "/run/media/user/Key/a"),
+        Some("/run/media/user/Key")
+    );
     assert_eq!(mount_of(&points, "relative"), None);
 }
 
@@ -22,7 +27,11 @@ fn the_deepest_mount_point_owns_a_path() {
 fn drops_across_mount_points_differ() {
     let points = points();
     assert!(!volumes_differ(&points, "/home/user/a", "/home/user/b"));
-    assert!(volumes_differ(&points, "/home/user/a", "/run/media/user/Key"));
+    assert!(volumes_differ(
+        &points,
+        "/home/user/a",
+        "/run/media/user/Key"
+    ));
     assert!(volumes_differ(&points, "/etc/a", "/home/user"));
     assert!(!volumes_differ(&points, "/etc/a", "/homework"));
 }
@@ -44,7 +53,10 @@ fn windows_folder_mounts_and_spellings_resolve_to_one_volume() {
 #[::core::prelude::v1::test]
 fn windows_roots_ignore_the_extended_prefix_and_case() {
     assert!(!roots_differ(r"\\?\C:\a", r"c:\b"));
-    assert!(!roots_differ(r"\\?\UNC\Server\Share\a", r"\\server\share\b"));
+    assert!(!roots_differ(
+        r"\\?\UNC\Server\Share\a",
+        r"\\server\share\b"
+    ));
     assert!(roots_differ(r"\\server\share\a", r"\\server\other\b"));
     assert!(roots_differ(r"C:\a", r"D:\a"));
 }

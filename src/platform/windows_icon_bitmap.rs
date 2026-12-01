@@ -199,7 +199,8 @@ impl DibSurface {
     /// Paints every pixel with `value`, before drawing over it.
     fn fill(&self, value: u32, layout: &IconLayout) {
         // The surface owns `pixel_count` aligned 32bpp pixels, and nothing else uses them now.
-        unsafe { std::slice::from_raw_parts_mut(self.bits.as_ptr(), layout.pixel_count) }.fill(value);
+        unsafe { std::slice::from_raw_parts_mut(self.bits.as_ptr(), layout.pixel_count) }
+            .fill(value);
     }
 
     fn draw(&self, icon: HICON, layout: &IconLayout) -> Result<(), String> {

@@ -1,6 +1,9 @@
 //! Worker side: plays the file, applies commands, reports and sends frames.
 use super::super::linux_gstreamer::{Player, PAUSED, PLAYING};
-use super::super::viewer_media::{encode_media_info, encode_media_report, MediaInfo, MEDIA_ENDED, MEDIA_FAILED, MEDIA_LOADING, MEDIA_PAUSED, MEDIA_PLAYING};
+use super::super::viewer_media::{
+    encode_media_info, encode_media_report, MediaInfo, MEDIA_ENDED, MEDIA_FAILED, MEDIA_LOADING,
+    MEDIA_PAUSED, MEDIA_PLAYING,
+};
 use super::{Command, FRAME, MAX_SIDE, REPORT};
 use std::ffi::{CStr, CString};
 use std::io::{self, Read, Write};
@@ -23,13 +26,27 @@ const SEEK_RETRY: Duration = Duration::from_secs(2);
 /// Frames scaled to the displayed size, without enlarging; the sink follows the clock,
 /// dropping a frame rather than delaying the sound when Oxyde falls behind.
 fn video_output(width: u32, height: u32) -> CString {
-    CString::new(format!("videoconvertscale name=source ! capsfilter name=size caps=\"{}\" ! \
-        appsink name=frames max-buffers=1 drop=true", caps(width, height))).expect("no NUL in caps")
+    CString::new(format!(
+        "videoconvertscale name=source ! capsfilter name=size caps=\"{}\" ! \
+        appsink name=frames max-buffers=1 drop=true",
+        caps(width, height)
+    ))
+    .expect("no NUL in caps")
 }
 
 fn caps(width: u32, height: u32) -> String {
-    let bound = |side: u32| if side == 0 { MAX_SIDE } else { side.clamp(16, MAX_SIDE) };
-    format!("video/x-raw,format=BGRA,pixel-aspect-ratio=1/1,width=[1,{}],height=[1,{}]", bound(width), bound(height))
+    let bound = |side: u32| {
+        if side == 0 {
+            MAX_SIDE
+        } else {
+            side.clamp(16, MAX_SIDE)
+        }
+    };
+    format!(
+        "video/x-raw,format=BGRA,pixel-aspect-ratio=1/1,width=[1,{}],height=[1,{}]",
+        bound(width),
+        bound(height)
+    )
 }
 
 fn packet(kind: u8, parts: &[&[u8]], output: &mut impl Write) -> io::Result<()> {
@@ -48,14 +65,34 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
         let mut bytes = [0; Command::BYTES];
-        while input.read_exact(&mut bytes).is_ok() && sender.send(Command::decode(&bytes)).is_ok() {}
+        while input.read_exact(&mut bytes).is_ok() && sender.send(Command::decode(&bytes)).is_ok() {
+        }
     });
-    let Ok(mut command) = commands.recv() else { return Ok(()) };
-    let mut output = io::stdout().lock();
-    let report = |status: u8, position: u64, duration: u64, size: [u32; 2], seek_id: u32, output: &mut io::StdoutLock| {
-        packet(REPORT, &[&encode_media_report(status, position, duration, size), &seek_id.to_le_bytes()], output)
+    let Ok(mut command) = commands.recv() else {
+        return Ok(());
     };
-    let player = match Player::open(path, PLAYER, &video_output(command.width, command.height), if command.paused { PAUSED } else { PLAYING }) {
+    let mut output = io::stdout().lock();
+    let report = |status: u8,
+                  position: u64,
+                  duration: u64,
+                  size: [u32; 2],
+                  seek_id: u32,
+                  output: &mut io::StdoutLock| {
+        packet(
+            REPORT,
+            &[
+                &encode_media_report(status, position, duration, size),
+                &seek_id.to_le_bytes(),
+            ],
+            output,
+        )
+    };
+    let player = match Player::open(
+        path,
+        PLAYER,
+        &video_output(command.width, command.height),
+        if command.paused { PAUSED } else { PLAYING },
+    ) {
         Ok(player) => player,
         Err(error) => {
             log::warn!("Viewer media worker: {error}");
@@ -67,7 +104,9 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
     let mut applied_seek: u32 = 0;
     let mut size = [0; 2];
     let mut shown = (0, 0);
-    let mut last_report = Instant::now().checked_sub(REPORT_INTERVAL).unwrap_or_else(Instant::now);
+    let mut last_report = Instant::now()
+        .checked_sub(REPORT_INTERVAL)
+        .unwrap_or_else(Instant::now);
     let mut resized: Option<Instant> = None;
     let mut position = Duration::from_millis(command.seek_ms);
     // The seek the player refused, and since when.
@@ -102,16 +141,34 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
         if let Some(described) = events.info {
             info = Some(described);
         }
-        if let Some(info) = info.as_mut().filter(|_| events.info.is_some() || newly_missing || events.error.is_some()) {
+        if let Some(info) = info
+            .as_mut()
+            .filter(|_| events.info.is_some() || newly_missing || events.error.is_some())
+        {
             // Streams without a decoder are left out of the selection: their codecs come from here.
             info.missing_decoders = missing.missing_decoders;
-            if info.video_codec == 0 { info.video_codec = missing.video_codec; }
-            if info.audio_codec == 0 { info.audio_codec = missing.audio_codec; }
-            packet(REPORT, &[&encode_media_info(info), &applied_seek.to_le_bytes()], &mut output)?;
+            if info.video_codec == 0 {
+                info.video_codec = missing.video_codec;
+            }
+            if info.audio_codec == 0 {
+                info.audio_codec = missing.audio_codec;
+            }
+            packet(
+                REPORT,
+                &[&encode_media_info(info), &applied_seek.to_le_bytes()],
+                &mut output,
+            )?;
         }
         if let Some(error) = events.error {
             log::warn!("Viewer media worker: {error}");
-            return report(MEDIA_FAILED, position.as_millis() as u64, 0, size, applied_seek, &mut output);
+            return report(
+                MEDIA_FAILED,
+                position.as_millis() as u64,
+                0,
+                size,
+                applied_seek,
+                &mut output,
+            );
         }
         loaded |= events.settled;
         ended |= events.ended;
@@ -132,7 +189,10 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
                     _ => refused.insert((command.seek_id, Instant::now())).1,
                 };
                 if since.elapsed() >= SEEK_RETRY {
-                    log::warn!("Viewer media worker: the player refused a seek to {} ms", command.seek_ms);
+                    log::warn!(
+                        "Viewer media worker: the player refused a seek to {} ms",
+                        command.seek_ms
+                    );
                     applied_seek = command.seek_id;
                     refused = None;
                 }
@@ -140,17 +200,32 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
         }
         if resized.is_some_and(|at| at.elapsed() >= RESIZE_SETTLE) {
             resized = None;
-            player.set_output_caps(&CString::new(caps(command.width, command.height)).expect("no NUL in caps"));
+            player.set_output_caps(
+                &CString::new(caps(command.width, command.height)).expect("no NUL in caps"),
+            );
         }
         let started = Instant::now();
         // A paused sink hands its frame over again: send it once.
-        let sample = player.pull(PULL_TIMEOUT, command.paused || ended)
+        let sample = player
+            .pull(PULL_TIMEOUT, command.paused || ended)
             .filter(|sample| sample.identity() != shown);
         if let Some(sample) = sample {
             shown = sample.identity();
             let (image, _) = sample.image(MAX_SIDE).map_err(io::Error::other)?;
-            size = player.source_size().map_or([image.width(), image.height()], |(width, height)| [width, height]);
-            packet(FRAME, &[&image.width().to_le_bytes(), &image.height().to_le_bytes(), image.as_raw()], &mut output)?;
+            size = player
+                .source_size()
+                .map_or([image.width(), image.height()], |(width, height)| {
+                    [width, height]
+                });
+            packet(
+                FRAME,
+                &[
+                    &image.width().to_le_bytes(),
+                    &image.height().to_le_bytes(),
+                    image.as_raw(),
+                ],
+                &mut output,
+            )?;
         } else if started.elapsed() < PULL_TIMEOUT / 4 {
             // Nothing new at once: paused, sound alone, or a sink not started yet.
             std::thread::sleep(PULL_TIMEOUT);
@@ -158,7 +233,11 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
         if last_report.elapsed() >= REPORT_INTERVAL {
             last_report = Instant::now();
             let duration = player.duration();
-            position = if ended { duration.unwrap_or(position) } else { player.position().unwrap_or(position) };
+            position = if ended {
+                duration.unwrap_or(position)
+            } else {
+                player.position().unwrap_or(position)
+            };
             let status = match () {
                 _ if ended => MEDIA_ENDED,
                 _ if !loaded => MEDIA_LOADING,
@@ -166,7 +245,14 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
                 _ => MEDIA_PLAYING,
             };
             let millis = |time: Duration| time.as_millis() as u64;
-            report(status, millis(position), duration.map_or(0, millis), size, applied_seek, &mut output)?;
+            report(
+                status,
+                millis(position),
+                duration.map_or(0, millis),
+                size,
+                applied_seek,
+                &mut output,
+            )?;
         }
     }
 }

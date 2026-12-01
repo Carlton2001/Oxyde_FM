@@ -48,13 +48,26 @@ pub(crate) struct Controls {
 
 /// A label without its mnemonic: `&File` reads `File`, `&&` an ampersand.
 fn plain_label(label: &str) -> String {
-    label.replace("&&", "\u{0}").replace('&', "").replace('\u{0}', "&").trim().trim_end_matches(':').trim().to_owned()
+    label
+        .replace("&&", "\u{0}")
+        .replace('&', "")
+        .replace('\u{0}', "&")
+        .trim()
+        .trim_end_matches(':')
+        .trim()
+        .to_owned()
 }
 
 impl Controls {
     fn add(&mut self, id: u32, kind: Kind, label: &str) {
         self.list.retain(|control| control.id != id);
-        self.list.push(Control { id, kind, label: plain_label(label), group: self.open, items: Vec::new() });
+        self.list.push(Control {
+            id,
+            kind,
+            label: plain_label(label),
+            group: self.open,
+            items: Vec::new(),
+        });
     }
 
     pub(crate) fn add_choice(&mut self, id: u32) {
@@ -105,7 +118,10 @@ impl Controls {
     }
 
     pub(crate) fn set_item_text(&mut self, id: u32, item: u32, label: &str) {
-        if let Some((_, known)) = self.control(id).and_then(|control| control.items.iter_mut().find(|(known, _)| *known == item)) {
+        if let Some((_, known)) = self
+            .control(id)
+            .and_then(|control| control.items.iter_mut().find(|(known, _)| *known == item))
+        {
             *known = plain_label(label);
         }
     }
@@ -129,11 +145,18 @@ impl Controls {
         if !control.label.is_empty() {
             return (control.label.clone(), None);
         }
-        let group = control.group.and_then(|group| self.list.iter().find(|known| known.id == group && known.kind == Kind::Group));
+        let group = control.group.and_then(|group| {
+            self.list
+                .iter()
+                .find(|known| known.id == group && known.kind == Kind::Group)
+        });
         if let Some(group) = group.filter(|group| !group.label.is_empty()) {
             return (group.label.clone(), None);
         }
-        self.list[..position].iter().enumerate().rev()
+        self.list[..position]
+            .iter()
+            .enumerate()
+            .rev()
             .take_while(|(_, known)| known.group == control.group)
             .find(|(_, known)| known.kind == Kind::Text)
             .map(|(text, known)| (known.label.clone(), Some(text)))
@@ -144,7 +167,9 @@ impl Controls {
     /// `inner` holds them.
     pub(crate) unsafe fn asked(&self, inner: &IFileDialogCustomize) -> AskedControls {
         let state = |state: windows::core::Result<windows::Win32::UI::Shell::CDCONTROLSTATEF>| {
-            state.map_or((false, false), |state| (state.0 & CDCS_VISIBLE.0 != 0, state.0 & CDCS_ENABLED.0 != 0))
+            state.map_or((false, false), |state| {
+                (state.0 & CDCS_VISIBLE.0 != 0, state.0 & CDCS_ENABLED.0 != 0)
+            })
         };
         let mut asked = AskedControls::default();
         // The texts that name a control rather than speak for themselves.
@@ -154,10 +179,17 @@ impl Controls {
             // Some Windows builds do not keep a state for the button's drop-down
             // (E_NOTIMPL): it is shown with the button.
             let (visible, enabled) = match inner.GetControlState(control.id) {
-                Err(error) if control.kind == Kind::OpenDropDown && error.code() == windows::Win32::Foundation::E_NOTIMPL => (true, true),
+                Err(error)
+                    if control.kind == Kind::OpenDropDown
+                        && error.code() == windows::Win32::Foundation::E_NOTIMPL =>
+                {
+                    (true, true)
+                }
                 known => state(known),
             };
-            let group_shown = control.group.is_none_or(|group| state(inner.GetControlState(group)) == (true, true));
+            let group_shown = control
+                .group
+                .is_none_or(|group| state(inner.GetControlState(group)) == (true, true));
             if !visible || !group_shown {
                 continue;
             }
@@ -166,20 +198,43 @@ impl Controls {
                 Kind::Text | Kind::Group | Kind::OpenDropDown => (String::new(), None),
                 _ => self.label_of(position),
             };
-            let asked_before = asked.choices.len() + asked.fields.len() + usize::from(asked.accept_menu.is_some());
+            let asked_before =
+                asked.choices.len() + asked.fields.len() + usize::from(asked.accept_menu.is_some());
             match control.kind {
                 Kind::Check => {
-                    let checked = inner.GetCheckButtonState(control.id).is_ok_and(|checked| checked.as_bool());
-                    asked.choices.push(AskedChoice { id: control.id, label, options: Vec::new(), initial: checked.to_string() });
+                    let checked = inner
+                        .GetCheckButtonState(control.id)
+                        .is_ok_and(|checked| checked.as_bool());
+                    asked.choices.push(AskedChoice {
+                        id: control.id,
+                        label,
+                        options: Vec::new(),
+                        initial: checked.to_string(),
+                    });
                 }
                 Kind::Choice | Kind::OpenDropDown => {
-                    let options: Vec<(u32, String)> = control.items.iter()
-                        .filter(|(item, _)| state(inner.GetControlItemState(control.id, *item)) == (true, true))
+                    let options: Vec<(u32, String)> = control
+                        .items
+                        .iter()
+                        .filter(|(item, _)| {
+                            state(inner.GetControlItemState(control.id, *item)) == (true, true)
+                        })
                         .cloned()
                         .collect();
-                    let selected = inner.GetSelectedControlItem(control.id).ok().filter(|selected| options.iter().any(|(item, _)| item == selected));
-                    let Some(initial) = selected.or_else(|| options.first().map(|(item, _)| *item)) else { continue };
-                    let choice = AskedChoice { id: control.id, label, options, initial: initial.to_string() };
+                    let selected = inner
+                        .GetSelectedControlItem(control.id)
+                        .ok()
+                        .filter(|selected| options.iter().any(|(item, _)| item == selected));
+                    let Some(initial) = selected.or_else(|| options.first().map(|(item, _)| *item))
+                    else {
+                        continue;
+                    };
+                    let choice = AskedChoice {
+                        id: control.id,
+                        label,
+                        options,
+                        initial: initial.to_string(),
+                    };
                     if control.kind == Kind::Choice {
                         asked.choices.push(choice);
                     } else {
@@ -187,17 +242,28 @@ impl Controls {
                     }
                 }
                 Kind::Edit => {
-                    let text = inner.GetEditBoxText(control.id).ok().filter(|text| !text.is_null()).map(|text| {
-                        let read = windows::core::PCWSTR(text).to_string().unwrap_or_default();
-                        windows::Win32::System::Com::CoTaskMemFree(Some(text.cast()));
-                        read
-                    }).unwrap_or_default();
-                    asked.fields.push(AskedField { id: control.id, label, text });
+                    let text = inner
+                        .GetEditBoxText(control.id)
+                        .ok()
+                        .filter(|text| !text.is_null())
+                        .map(|text| {
+                            let read = windows::core::PCWSTR(text).to_string().unwrap_or_default();
+                            windows::Win32::System::Com::CoTaskMemFree(Some(text.cast()));
+                            read
+                        })
+                        .unwrap_or_default();
+                    asked.fields.push(AskedField {
+                        id: control.id,
+                        label,
+                        text,
+                    });
                 }
                 Kind::Text => texts.push(position),
                 Kind::Group => {}
             }
-            let shown = asked.choices.len() + asked.fields.len() + usize::from(asked.accept_menu.is_some()) > asked_before;
+            let shown =
+                asked.choices.len() + asked.fields.len() + usize::from(asked.accept_menu.is_some())
+                    > asked_before;
             if shown {
                 naming.extend(text);
                 if !enabled {
@@ -205,8 +271,12 @@ impl Controls {
                 }
             }
         }
-        asked.notes = texts.into_iter().filter(|text| !naming.contains(text))
-            .map(|text| self.list[text].label.clone()).filter(|note| !note.is_empty()).collect();
+        asked.notes = texts
+            .into_iter()
+            .filter(|text| !naming.contains(text))
+            .map(|text| self.list[text].label.clone())
+            .filter(|note| !note.is_empty())
+            .collect();
         asked
     }
 
@@ -221,6 +291,8 @@ impl Controls {
     }
 
     fn is(&self, id: u32, kind: Kind) -> bool {
-        self.list.iter().any(|control| control.id == id && control.kind == kind)
+        self.list
+            .iter()
+            .any(|control| control.id == id && control.kind == kind)
     }
 }

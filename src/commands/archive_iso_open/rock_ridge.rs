@@ -19,7 +19,11 @@ pub(super) struct Fields {
 
 /// The bytes skipped before each system use area, when the root's `.` record opens
 /// with the SP entry that announces SUSP.
-pub(super) fn detect<R: Read + Seek>(image: &mut Image<'_, R>, root: &Record, block_size: u64) -> Option<usize> {
+pub(super) fn detect<R: Read + Seek>(
+    image: &mut Image<'_, R>,
+    root: &Record,
+    block_size: u64,
+) -> Option<usize> {
     let dot = first_record(image, root.extent.offset, block_size).ok()?;
     let sp = dot.system_use.get(..7)?;
     (sp[..4] == *b"SP\x07\x01" && sp[4..6] == [0xBE, 0xEF]).then_some(sp[6] as usize)
@@ -45,9 +49,15 @@ pub(super) fn fields<R: Read + Seek>(
             let data = &rest[4..length];
             match &rest[..2] {
                 // Flags 2 and 4 name the directory itself or its parent.
-                b"NM" if data.first().is_some_and(|flags| flags & 0b110 == 0) => name.extend_from_slice(&data[1..]),
+                b"NM" if data.first().is_some_and(|flags| flags & 0b110 == 0) => {
+                    name.extend_from_slice(&data[1..])
+                }
                 b"CE" if data.len() >= 24 => {
-                    next = Some((both_u32(&data[0..8])?, both_u32(&data[8..16])?, both_u32(&data[16..24])?));
+                    next = Some((
+                        both_u32(&data[0..8])?,
+                        both_u32(&data[8..16])?,
+                        both_u32(&data[16..24])?,
+                    ));
                 }
                 b"RE" => fields.relocated = true,
                 b"CL" if data.len() >= 8 => fields.child = Some(both_u32(&data[0..8])? as u64),
@@ -57,7 +67,9 @@ pub(super) fn fields<R: Read + Seek>(
             rest = &rest[length..];
         }
         let Some((block, offset, length)) = next else {
-            fields.name = (!name.is_empty()).then(|| String::from_utf8(name).ok()).flatten();
+            fields.name = (!name.is_empty())
+                .then(|| String::from_utf8(name).ok())
+                .flatten();
             return Ok(fields);
         };
         if u64::from(offset) + u64::from(length) > SECTOR {
@@ -74,8 +86,14 @@ pub(super) fn fields<R: Read + Seek>(
 }
 
 /// The directory a CL entry points to, from its own `.` record.
-pub(super) fn child_extent<R: Read + Seek>(image: &mut Image<'_, R>, block: u64, block_size: u64) -> io::Result<Extent> {
-    let offset = block.checked_mul(block_size).ok_or_else(|| invalid("Invalid Rock Ridge child link"))?;
+pub(super) fn child_extent<R: Read + Seek>(
+    image: &mut Image<'_, R>,
+    block: u64,
+    block_size: u64,
+) -> io::Result<Extent> {
+    let offset = block
+        .checked_mul(block_size)
+        .ok_or_else(|| invalid("Invalid Rock Ridge child link"))?;
     let dot = first_record(image, offset, block_size)?;
     if !dot.directory || !dot.final_extent || dot.raw_name != [0] {
         return Err(invalid("Invalid Rock Ridge child link"));
@@ -83,7 +101,11 @@ pub(super) fn child_extent<R: Read + Seek>(image: &mut Image<'_, R>, block: u64,
     Ok(dot.extent)
 }
 
-fn first_record<R: Read + Seek>(image: &mut Image<'_, R>, offset: u64, block_size: u64) -> io::Result<Record> {
+fn first_record<R: Read + Seek>(
+    image: &mut Image<'_, R>,
+    offset: u64,
+    block_size: u64,
+) -> io::Result<Record> {
     let mut bytes = [0u8; 255];
     image.read_at(offset, &mut bytes[..1])?;
     let length = bytes[0] as usize;

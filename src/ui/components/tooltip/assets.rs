@@ -33,8 +33,10 @@ pub(super) struct TooltipImageAsset;
 
 impl Asset for TooltipImageAsset {
     type Source = std::path::PathBuf;
-    type Output =
-        Result<(crate::ui::image_preview::PreviewImage, bool), crate::ui::image_preview::PreviewError>;
+    type Output = Result<
+        (crate::ui::image_preview::PreviewImage, bool),
+        crate::ui::image_preview::PreviewError,
+    >;
 
     fn load(
         source: Self::Source,

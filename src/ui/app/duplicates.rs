@@ -1,8 +1,8 @@
 mod lifecycle;
-mod results;
 mod presentation;
-mod search;
+mod results;
 mod scroll;
+mod search;
 mod sources;
 mod title_actions;
 mod window;
@@ -11,8 +11,13 @@ pub(crate) use lifecycle::close_duplicate_windows;
 
 use super::OxydeApp;
 use crate::ui::components::input::TextInput;
-use gpui::{AnyView, Entity, FocusHandle, ScrollHandle, Subscription, Task, UniformListScrollHandle, WeakEntity};
-use oxyde_lib::commands::duplicates::{cancel_find_duplicates, DuplicateGroup, DuplicateSearchState};
+use gpui::{
+    AnyView, Entity, FocusHandle, ScrollHandle, Subscription, Task, UniformListScrollHandle,
+    WeakEntity,
+};
+use oxyde_lib::commands::duplicates::{
+    cancel_find_duplicates, DuplicateGroup, DuplicateSearchState,
+};
 use std::{collections::HashSet, sync::Arc};
 
 pub struct DuplicateWindow {

@@ -1,7 +1,7 @@
 //! Type metadata for native New menu entries. The Shell still supplies the commands.
 
 use super::{
-    HKEY_CLASSES_ROOT, extensions, package_types, registration, registration_label, runs_program,
+    extensions, package_types, registration, registration_label, runs_program, HKEY_CLASSES_ROOT,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -46,7 +46,9 @@ impl ShellNewTypes {
     }
 
     pub(in crate::platform) fn extension(&self, label: &str) -> Option<&str> {
-        self.by_label.get(&label_key(label)).and_then(Option::as_deref)
+        self.by_label
+            .get(&label_key(label))
+            .and_then(Option::as_deref)
     }
 
     pub(in crate::platform) fn runs_program(&self, extension: &str) -> bool {

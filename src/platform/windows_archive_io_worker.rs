@@ -2,11 +2,9 @@
 use super::windows_worker_sandbox::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveSourceConflict};
 use crate::utils::archive_io_failure::{cancelled, checked_failure};
+use crate::utils::archive_io_protocol::{invalid, Control, Frame, Message, Operation, Wire};
 #[cfg(test)]
 use crate::utils::{archive_io_failure::failure, archive_io_protocol::FailureKind};
-use crate::utils::archive_io_protocol::{
-    invalid, Control, Frame, Message, Operation, Wire,
-};
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
@@ -122,7 +120,8 @@ pub(super) fn run(
             || error.kind() == io::ErrorKind::Interrupted
             || ArchiveLimitFailure::from_message(&error.to_string()).is_some()
             || ArchiveSourceConflict::from_message(&error.to_string())
-            || crate::models::error::ArchivePasswordFailure::from_message(&error.to_string()).is_some()
+            || crate::models::error::ArchivePasswordFailure::from_message(&error.to_string())
+                .is_some()
         {
             return error;
         }
@@ -483,7 +482,9 @@ mod tests {
             format: crate::utils::archive_io_protocol::Format::Zip,
             source_size: 0,
             selected: None,
-            stream_name: None, volumes: Vec::new(), manifest_only: false,
+            stream_name: None,
+            volumes: Vec::new(),
+            manifest_only: false,
             password: None,
             limits: crate::utils::archive_io_protocol::Limits {
                 entries: 1,

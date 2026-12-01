@@ -68,7 +68,12 @@ fn collapsed_groups_retain_members_in_both_presentations() {
     let archives = GroupKey::Family(FileFamily::Archives);
     tab.collapsed_groups.insert(archives.clone());
     for grid in [false, true] {
-        let presentation = tab.presentation(grid.then_some(crate::ui::style::CardLayout::Grid(crate::ui::style::GridSize::Medium)), if grid { 3 } else { 1 });
+        let presentation = tab.presentation(
+            grid.then_some(crate::ui::style::CardLayout::Grid(
+                crate::ui::style::GridSize::Medium,
+            )),
+            if grid { 3 } else { 1 },
+        );
         let indices = &presentation.groups[&archives];
         assert_eq!(indices.len(), 2);
         assert!(presentation

@@ -4,7 +4,9 @@ pub(crate) mod hover;
 pub(crate) mod keyboard;
 
 mod window;
-pub(crate) use window::{close_all, has_interactive_menu, show, show_passive, supported, supported_source};
+pub(crate) use window::{
+    close_all, has_interactive_menu, show, show_passive, supported, supported_source,
+};
 mod dropdown;
 pub(crate) use dropdown::text_menu;
 #[cfg(not(target_os = "windows"))]
@@ -145,7 +147,10 @@ pub(crate) fn anchored_surface_aligned<T: 'static>(
             let close = close.clone();
             show(
                 id.clone(),
-                PopupAnchor { open_left, ..PopupAnchor::element(bounds) },
+                PopupAnchor {
+                    open_left,
+                    ..PopupAnchor::element(bounds)
+                },
                 source.clone(),
                 window,
                 cx,
@@ -214,8 +219,15 @@ fn fallback_area(window: &Window, _: &App) -> Size<Pixels> {
 // display after its first frames.
 #[cfg(not(target_os = "windows"))]
 fn fallback_area(window: &Window, cx: &App) -> Size<Pixels> {
-    window.display(cx).map(|display| display.bounds().size)
-        .or_else(|| cx.displays().iter().map(|display| display.bounds().size).max_by_key(|area| area.height))
+    window
+        .display(cx)
+        .map(|display| display.bounds().size)
+        .or_else(|| {
+            cx.displays()
+                .iter()
+                .map(|display| display.bounds().size)
+                .max_by_key(|area| area.height)
+        })
         .unwrap_or(window.viewport_size())
 }
 

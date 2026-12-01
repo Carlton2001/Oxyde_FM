@@ -35,7 +35,11 @@ pub(super) fn render_frame(
     let cancel = handle.clone();
     window.set_window_title(&title);
     let header = crate::ui::components::tool_window::header(
-        "icons/copy-x.svg", title.clone().into(), window, advanced, cx,
+        "icons/copy-x.svg",
+        title.clone().into(),
+        window,
+        advanced,
+        cx,
         move |window, cx| {
             cancel.update(cx, |app, cx| app.cancel_pending_file_operation(cx));
             restore_focus(&cancel, window, cx);
@@ -155,8 +159,10 @@ pub(super) fn render_frame(
                         p.dialog.sidebar_resize = None;
                         return;
                     }
-                    p.dialog.sidebar_width =
-                        (initial_width + dx).clamp(super::MIN_SIDEBAR_WIDTH, super::max_sidebar_width(p.dialog.width));
+                    p.dialog.sidebar_width = (initial_width + dx).clamp(
+                        super::MIN_SIDEBAR_WIDTH,
+                        super::max_sidebar_width(p.dialog.width),
+                    );
                 });
             });
             let released = release_handle.clone();
@@ -193,10 +199,17 @@ pub(super) fn render_frame(
                 let key = event.keystroke.key.clone();
                 handle.update(cx, |app, cx| {
                     // The search field keeps its own arrows.
-                    let typing = app.pending_file_operations.front()
+                    let typing = app
+                        .pending_file_operations
+                        .front()
                         .and_then(|p| p.dialog.input.as_ref())
                         .is_some_and(|input| input.read(cx).focus_handle.is_focused(window));
-                    if !typing && app.pending_file_operations.front_mut().is_some_and(|p| super::controls::list_key(p, &key)) {
+                    if !typing
+                        && app
+                            .pending_file_operations
+                            .front_mut()
+                            .is_some_and(|p| super::controls::list_key(p, &key))
+                    {
                         cx.notify();
                     }
                 });

@@ -1,15 +1,30 @@
 use super::*;
 
 fn names(desktop: &str) -> Vec<&'static str> {
-    network_settings(desktop).into_iter().map(|(program, _)| program).collect()
+    network_settings(desktop)
+        .into_iter()
+        .map(|(program, _)| program)
+        .collect()
 }
 
 #[test]
 fn each_desktop_opens_its_own_settings_first() {
-    assert_eq!(names("GNOME"), ["gnome-control-center", "nm-connection-editor"]);
-    assert_eq!(names("ubuntu:GNOME"), ["gnome-control-center", "nm-connection-editor"]);
-    assert_eq!(names("KDE"), ["systemsettings", "systemsettings5", "nm-connection-editor"]);
-    assert_eq!(names("X-Cinnamon"), ["cinnamon-settings", "nm-connection-editor"]);
+    assert_eq!(
+        names("GNOME"),
+        ["gnome-control-center", "nm-connection-editor"]
+    );
+    assert_eq!(
+        names("ubuntu:GNOME"),
+        ["gnome-control-center", "nm-connection-editor"]
+    );
+    assert_eq!(
+        names("KDE"),
+        ["systemsettings", "systemsettings5", "nm-connection-editor"]
+    );
+    assert_eq!(
+        names("X-Cinnamon"),
+        ["cinnamon-settings", "nm-connection-editor"]
+    );
 }
 
 #[test]

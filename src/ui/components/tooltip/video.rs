@@ -76,13 +76,18 @@ mod video_cancellation_tests {
     fn video_clock_normalizes_initial_timestamp_and_restarts_short_clips() {
         let start = std::time::Instant::now();
         let mut clock = super::VideoClock::default();
-        assert_eq!(clock.presentation_time(Duration::from_secs(3600), start), Some(start));
+        assert_eq!(
+            clock.presentation_time(Duration::from_secs(3600), start),
+            Some(start)
+        );
         assert_eq!(
             clock.presentation_time(Duration::from_millis(3_600_100), start),
             Some(start + Duration::from_millis(100))
         );
-        assert_eq!(clock.presentation_time(Duration::from_secs(3600), start),
-            Some(start + Duration::from_millis(200)));
+        assert_eq!(
+            clock.presentation_time(Duration::from_secs(3600), start),
+            Some(start + Duration::from_millis(200))
+        );
     }
     use std::{sync::Arc, time::Duration};
     #[test]

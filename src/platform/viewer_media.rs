@@ -21,7 +21,12 @@ pub struct ViewerMediaCommand {
 /// Worker reports: status, position/duration in milliseconds, native video width/height.
 pub const MEDIA_REPORT_BYTES: usize = 25;
 
-pub fn encode_media_report(status: u8, position_ms: u64, duration_ms: u64, dimensions: [u32; 2]) -> [u8; MEDIA_REPORT_BYTES] {
+pub fn encode_media_report(
+    status: u8,
+    position_ms: u64,
+    duration_ms: u64,
+    dimensions: [u32; 2],
+) -> [u8; MEDIA_REPORT_BYTES] {
     let mut report = [0; MEDIA_REPORT_BYTES];
     report[0] = status;
     report[1..9].copy_from_slice(&position_ms.to_le_bytes());
@@ -33,20 +38,37 @@ pub fn encode_media_report(status: u8, position_ms: u64, duration_ms: u64, dimen
 
 pub fn decode_media_report(report: &[u8; MEDIA_REPORT_BYTES]) -> Option<(u8, u64, u64, [u32; 2])> {
     let status = report[0];
-    if !matches!(status, MEDIA_LOADING | MEDIA_PLAYING | MEDIA_PAUSED | MEDIA_ENDED | MEDIA_FAILED) {
+    if !matches!(
+        status,
+        MEDIA_LOADING | MEDIA_PLAYING | MEDIA_PAUSED | MEDIA_ENDED | MEDIA_FAILED
+    ) {
         return None;
     }
     let position = u64::from_le_bytes(report[1..9].try_into().ok()?);
     let duration = u64::from_le_bytes(report[9..17].try_into().ok()?);
-    Some((status, position, duration, [u32::from_le_bytes(report[17..21].try_into().ok()?), u32::from_le_bytes(report[21..25].try_into().ok()?)]))
+    Some((
+        status,
+        position,
+        duration,
+        [
+            u32::from_le_bytes(report[17..21].try_into().ok()?),
+            u32::from_le_bytes(report[21..25].try_into().ok()?),
+        ],
+    ))
 }
 
 /// A report slot carrying `MediaInfo` instead of progress, sent once streams are known.
 pub const MEDIA_INFO: u8 = b'I';
 
 /// Codecs both platforms recognize; anything else stays unnamed.
-pub const VIDEO_CODECS: [&str; 12] = ["H.264", "HEVC", "VP8", "VP9", "AV1", "MPEG-4", "MPEG-2", "MPEG-1", "WMV", "ProRes", "MJPEG", "Theora"];
-pub const AUDIO_CODECS: [&str; 13] = ["AAC", "MP3", "AC-3", "E-AC-3", "Opus", "Vorbis", "FLAC", "PCM", "DTS", "WMA", "ALAC", "MP2", "TrueHD"];
+pub const VIDEO_CODECS: [&str; 12] = [
+    "H.264", "HEVC", "VP8", "VP9", "AV1", "MPEG-4", "MPEG-2", "MPEG-1", "WMV", "ProRes", "MJPEG",
+    "Theora",
+];
+pub const AUDIO_CODECS: [&str; 13] = [
+    "AAC", "MP3", "AC-3", "E-AC-3", "Opus", "Vorbis", "FLAC", "PCM", "DTS", "WMA", "ALAC", "MP2",
+    "TrueHD",
+];
 
 /// Technical description of the playing file. Codecs are 1-based indices into
 /// `VIDEO_CODECS`/`AUDIO_CODECS`, 0 when absent or unknown.
@@ -67,10 +89,14 @@ pub const MISSING_AUDIO: u8 = 2;
 
 impl MediaInfo {
     pub fn video_codec_name(&self) -> Option<&'static str> {
-        VIDEO_CODECS.get(usize::from(self.video_codec).checked_sub(1)?).copied()
+        VIDEO_CODECS
+            .get(usize::from(self.video_codec).checked_sub(1)?)
+            .copied()
     }
     pub fn audio_codec_name(&self) -> Option<&'static str> {
-        AUDIO_CODECS.get(usize::from(self.audio_codec).checked_sub(1)?).copied()
+        AUDIO_CODECS
+            .get(usize::from(self.audio_codec).checked_sub(1)?)
+            .copied()
     }
     pub fn video_decoder_missing(&self) -> bool {
         self.missing_decoders & MISSING_VIDEO != 0
@@ -81,11 +107,17 @@ impl MediaInfo {
 }
 
 pub fn video_codec_index(name: &str) -> u8 {
-    VIDEO_CODECS.iter().position(|codec| *codec == name).map_or(0, |index| index as u8 + 1)
+    VIDEO_CODECS
+        .iter()
+        .position(|codec| *codec == name)
+        .map_or(0, |index| index as u8 + 1)
 }
 
 pub fn audio_codec_index(name: &str) -> u8 {
-    AUDIO_CODECS.iter().position(|codec| *codec == name).map_or(0, |index| index as u8 + 1)
+    AUDIO_CODECS
+        .iter()
+        .position(|codec| *codec == name)
+        .map_or(0, |index| index as u8 + 1)
 }
 
 pub fn encode_media_info(info: &MediaInfo) -> [u8; MEDIA_REPORT_BYTES] {
@@ -153,7 +185,9 @@ impl ViewerMediaControl {
     }
     pub fn wake(&self) {
         if let Ok(thread) = self.supervisor.lock() {
-            if let Some(thread) = thread.as_ref() { thread.unpark(); }
+            if let Some(thread) = thread.as_ref() {
+                thread.unpark();
+            }
         }
     }
 

@@ -54,14 +54,30 @@ impl Selection {
         {
             return Err(failure(Unavailable, &source, "Invalid trash selection"));
         }
-        let parents =
-            HeldParents::new(&source).map_err(|error| failure(Unavailable, &source, format!("stage=hold_source_parents: {error:?}")))?;
+        let parents = HeldParents::new(&source).map_err(|error| {
+            failure(
+                Unavailable,
+                &source,
+                format!("stage=hold_source_parents: {error:?}"),
+            )
+        })?;
         let metadata_path = source.with_file_name(format!("$I{}", &leaf[2..]));
         let mut metadata = super::platform()
             .open_copied_file(parents.directory(), &parents.resolved_path(&metadata_path)?)
-            .map_err(|error| failure(Unavailable, &metadata_path, format!("stage=open_metadata: {error:?}")))?;
-        let bytes = super::windows_trash::metadata_bytes(&mut metadata)
-            .map_err(|error| failure(Unavailable, &metadata_path, format!("stage=read_metadata: {error:?}")))?;
+            .map_err(|error| {
+                failure(
+                    Unavailable,
+                    &metadata_path,
+                    format!("stage=open_metadata: {error:?}"),
+                )
+            })?;
+        let bytes = super::windows_trash::metadata_bytes(&mut metadata).map_err(|error| {
+            failure(
+                Unavailable,
+                &metadata_path,
+                format!("stage=read_metadata: {error:?}"),
+            )
+        })?;
         let mut captured_original = super::windows_trash::parse_original_path(&bytes)
             .ok_or_else(|| failure(Unavailable, &metadata_path, "Invalid original path"))?;
         // Preserve the existing shortcut correction, before any native move.
@@ -93,9 +109,20 @@ impl Selection {
         }
         let payload = super::platform()
             .open_rename_item(parents.directory(), &parents.resolved_path(&source)?)
-            .map_err(|error| failure(Unavailable, &source, format!("stage=open_payload: {error:?}")))?;
-        let destination =
-            HeldParents::new(&original).map_err(|error| failure(Unavailable, &original, format!("stage=hold_destination_parents: {error:?}")))?;
+            .map_err(|error| {
+                failure(
+                    Unavailable,
+                    &source,
+                    format!("stage=open_payload: {error:?}"),
+                )
+            })?;
+        let destination = HeldParents::new(&original).map_err(|error| {
+            failure(
+                Unavailable,
+                &original,
+                format!("stage=hold_destination_parents: {error:?}"),
+            )
+        })?;
         Ok(Self {
             payload,
             metadata,
@@ -163,10 +190,12 @@ pub(super) fn restore_history(
     items: Vec<trash::TrashItem>,
     journal: &[crate::models::transaction::HistoryDeletedItem],
 ) -> Result<(), String> {
-    use crate::systems::history_delete::failure as history_failure;
     use crate::models::transaction::HistoryDeletedItem;
+    use crate::systems::history_delete::failure as history_failure;
     // The recorded object among the items, still the one the journal names.
-    let recorded = |entry: &HistoryDeletedItem, item: &trash::TrashItem| -> Result<Option<Selection>, String> {
+    let recorded = |entry: &HistoryDeletedItem,
+                    item: &trash::TrashItem|
+     -> Result<Option<Selection>, String> {
         let expected = entry
             .identity
             .ok_or_else(|| history_failure(&entry.path, false).to_string())?;
@@ -301,7 +330,8 @@ mod tests {
         let saved = fixture._root.path().join("original-payload");
         fs::rename(&fixture.source, &saved).unwrap();
         fs::write(&fixture.source, b"selected contents").unwrap();
-        let error = restore_history(vec![fixture.item.clone()], std::slice::from_ref(&entry)).unwrap_err();
+        let error =
+            restore_history(vec![fixture.item.clone()], std::slice::from_ref(&entry)).unwrap_err();
         assert_eq!(
             crate::models::error::HistoryDeleteFailure::from_message(&error),
             Some(true)
@@ -319,7 +349,11 @@ mod tests {
         let mut other = second.item.clone();
         other.original_parent = first.item.original_parent.clone();
         fs::write(&second.sidecar, metadata(&first.original, 2)).unwrap();
-        restore_history(vec![other, first.item.clone()], std::slice::from_ref(&entry)).unwrap();
+        restore_history(
+            vec![other, first.item.clone()],
+            std::slice::from_ref(&entry),
+        )
+        .unwrap();
         assert!(entry.is_restored());
         assert!(!first.source.exists());
         assert!(!first.sidecar.exists());
@@ -345,11 +379,9 @@ mod tests {
         assert_eq!(fs::read(&second.original).unwrap(), b"independent contents");
         fs::remove_file(&second.original).unwrap();
         restore_history(vec![first.item.clone(), second.item.clone()], &clone).unwrap();
-        assert!(
-            entries
-                .iter()
-                .all(crate::models::transaction::HistoryDeletedItem::is_restored)
-        );
+        assert!(entries
+            .iter()
+            .all(crate::models::transaction::HistoryDeletedItem::is_restored));
         assert_eq!(fs::read(&first.original).unwrap(), b"selected contents");
         assert_eq!(fs::read(&second.original).unwrap(), b"selected contents");
         restore_history(Vec::new(), &entries).unwrap();
@@ -380,11 +412,9 @@ mod tests {
                     fs::read(format!("{}:fixture", fixture.original.display())).unwrap(),
                     b"alternate stream"
                 );
-                assert!(
-                    proof
-                        .matches(&File::open(&fixture.original).unwrap())
-                        .unwrap()
-                );
+                assert!(proof
+                    .matches(&File::open(&fixture.original).unwrap())
+                    .unwrap());
             }
         }
     }
@@ -503,7 +533,7 @@ mod tests {
     }
     #[test]
     fn native_restore_uses_the_retained_destination_despite_junction_retargeting() {
-        use super::super::windows_reparse_tests::{Retarget, junction};
+        use super::super::windows_reparse_tests::{junction, Retarget};
         let fixture = Fixture::new("selected.txt", 2);
         let alias = fixture._root.path().join("alias");
         let foreign = fixture._root.path().join("foreign");
@@ -565,11 +595,18 @@ mod tests {
         let fixtures: Vec<_> = (0..=BATCH)
             .map(|index| Fixture::new(&format!("item-{index}.txt"), 2))
             .collect();
-        let items: Vec<_> = fixtures.iter().map(|fixture| fixture.item.clone()).collect();
+        let items: Vec<_> = fixtures
+            .iter()
+            .map(|fixture| fixture.item.clone())
+            .collect();
         fs::write(&fixtures[BATCH].sidecar, b"invalid").unwrap();
         assert!(restore(items.clone()).is_err());
         fixtures.iter().for_each(Fixture::preserved);
-        fs::write(&fixtures[BATCH].sidecar, metadata(&fixtures[BATCH].original, 2)).unwrap();
+        fs::write(
+            &fixtures[BATCH].sidecar,
+            metadata(&fixtures[BATCH].original, 2),
+        )
+        .unwrap();
         restore(items).unwrap();
         for fixture in &fixtures {
             assert_eq!(fs::read(&fixture.original).unwrap(), b"selected contents");
@@ -581,7 +618,9 @@ mod tests {
         let recorded: Vec<_> = entries.iter().map(journal).collect();
         let items = entries.iter().map(|fixture| fixture.item.clone()).collect();
         restore_history(items, &recorded).unwrap();
-        assert!(recorded.iter().all(crate::models::transaction::HistoryDeletedItem::is_restored));
+        assert!(recorded
+            .iter()
+            .all(crate::models::transaction::HistoryDeletedItem::is_restored));
         assert!(entries.iter().all(|fixture| fixture.original.exists()));
     }
     #[test]

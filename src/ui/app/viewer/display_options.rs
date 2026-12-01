@@ -74,40 +74,83 @@ impl Viewer {
             !markdown && self.syntax_highlighting,
             cx,
         )
-        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| this.toggle_display(markdown, cx)))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, _, cx| this.toggle_display(markdown, cx)),
+        )
     }
 
     pub(super) fn render_display_options(&self, cx: &mut Context<Self>) -> Div {
-        let markdown = self.file.as_ref().is_some_and(|file| is_markdown(&file.path));
-        div().h_full().flex().flex_none().items_center()
+        let markdown = self
+            .file
+            .as_ref()
+            .is_some_and(|file| is_markdown(&file.path));
+        div()
+            .h_full()
+            .flex()
+            .flex_none()
+            .items_center()
             .when(self.native_media, |bar| {
-                bar.child(bar_button(
-                    "viewer-autoplay",
-                    "icons/play.svg",
-                    Some(cx.i18n().text(Message::ViewerAutoplay)),
-                    cx.i18n().text(if self.media_autoplay {
-                        Message::ViewerDisableAutoplay
-                    } else { Message::ViewerEnableAutoplay }),
-                    self.media_autoplay,
-                    cx,
+                bar.child(
+                    bar_button(
+                        "viewer-autoplay",
+                        "icons/play.svg",
+                        Some(cx.i18n().text(Message::ViewerAutoplay)),
+                        cx.i18n().text(if self.media_autoplay {
+                            Message::ViewerDisableAutoplay
+                        } else {
+                            Message::ViewerEnableAutoplay
+                        }),
+                        self.media_autoplay,
+                        cx,
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| this.toggle_autoplay(cx)),
+                    ),
                 )
-                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.toggle_autoplay(cx))))
             })
             .when(markdown, |bar| {
                 let (icon, label, target) = if self.markdown_rendered {
-                    ("icons/eye.svg", Message::ViewerRendered, Message::ViewerCode)
+                    (
+                        "icons/eye.svg",
+                        Message::ViewerRendered,
+                        Message::ViewerCode,
+                    )
                 } else {
-                    ("icons/code.svg", Message::ViewerCode, Message::ViewerRendered)
+                    (
+                        "icons/code.svg",
+                        Message::ViewerCode,
+                        Message::ViewerRendered,
+                    )
                 };
-                bar.child(self.display_mode_button("viewer-markdown-mode", icon, label, target, true, cx))
+                bar.child(self.display_mode_button(
+                    "viewer-markdown-mode",
+                    icon,
+                    label,
+                    target,
+                    true,
+                    cx,
+                ))
             })
-            .when(!markdown && matches!(&self.content, Content::Text(text) if text.has_highlighting()), |bar| {
-                let target = if self.syntax_highlighting {
-                    Message::ViewerDisableHighlighting
-                } else {
-                    Message::ViewerEnableHighlighting
-                };
-                bar.child(self.display_mode_button("viewer-syntax-mode", "icons/file-code.svg", Message::ViewerHighlighted, target, false, cx))
-            })
+            .when(
+                !markdown
+                    && matches!(&self.content, Content::Text(text) if text.has_highlighting()),
+                |bar| {
+                    let target = if self.syntax_highlighting {
+                        Message::ViewerDisableHighlighting
+                    } else {
+                        Message::ViewerEnableHighlighting
+                    };
+                    bar.child(self.display_mode_button(
+                        "viewer-syntax-mode",
+                        "icons/file-code.svg",
+                        Message::ViewerHighlighted,
+                        target,
+                        false,
+                        cx,
+                    ))
+                },
+            )
     }
 }

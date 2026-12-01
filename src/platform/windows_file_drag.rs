@@ -16,7 +16,9 @@ use windows::{
         Foundation::*,
         System::{Com::IDataObject, Ole::*, SystemServices::*},
         UI::{
-            Input::KeyboardAndMouse::{GetAsyncKeyState, GetCapture, ReleaseCapture, VK_LBUTTON, VK_RBUTTON},
+            Input::KeyboardAndMouse::{
+                GetAsyncKeyState, GetCapture, ReleaseCapture, VK_LBUTTON, VK_RBUTTON,
+            },
             Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
             WindowsAndMessaging::*,
         },
@@ -81,9 +83,10 @@ pub(super) fn queue(
     callback: Box<dyn FnMut(FileDragFeedback)>,
 ) -> std::result::Result<(), String> {
     if paths.is_empty()
-        || paths
-            .iter()
-            .any(|path| crate::utils::path_text::wide(path).is_err() || !std::path::Path::new(path).is_absolute())
+        || paths.iter().any(|path| {
+            crate::utils::path_text::wide(path).is_err()
+                || !std::path::Path::new(path).is_absolute()
+        })
     {
         return Err("Invalid file drag paths".into());
     }
@@ -338,7 +341,11 @@ fn run(window: HWND, pending: Pending) {
     // Release can arrive between promotion and this posted message. Never start a
     // new drag after that release, including after switching applications.
     // The primary button, which is the physical right one when the buttons are swapped.
-    let primary = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON };
+    let primary = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 {
+        VK_RBUTTON
+    } else {
+        VK_LBUTTON
+    };
     if unsafe { GetAsyncKeyState(primary.0 as i32) } < 0
         && unsafe { IsWindow(Some(window)) }.as_bool()
     {

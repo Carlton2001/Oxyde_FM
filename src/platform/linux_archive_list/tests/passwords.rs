@@ -5,7 +5,10 @@ use crate::utils::archive_password::{forget, remember, ArchiveSecret};
 
 fn worker() -> PathBuf {
     let executable = crate::platform::built_binary::path("oxyde-archive-list-worker");
-    assert!(executable.is_file(), "Build the workers before these tests: cargo build --offline --bins");
+    assert!(
+        executable.is_file(),
+        "Build the workers before these tests: cargo build --offline --bins"
+    );
     executable
 }
 
@@ -21,19 +24,33 @@ fn encrypted_seven_zip_headers_list_with_the_remembered_password() {
     std::fs::write(source.join("docs/note.txt"), b"safe").unwrap();
     let archive = directory.path().join("locked.7z");
     sevenz_rust2::compress_to_path_encrypted(&source, &archive, "correct horse".into()).unwrap();
-    let verified = || verify_in(&worker(), &archive, DEADLINE).err()
-        .and_then(|error| ArchivePasswordFailure::from_message(&error.to_string()));
-    assert_eq!(refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))), Some(ArchivePasswordFailure::Required));
+    let verified = || {
+        verify_in(&worker(), &archive, DEADLINE)
+            .err()
+            .and_then(|error| ArchivePasswordFailure::from_message(&error.to_string()))
+    };
+    assert_eq!(
+        refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))),
+        Some(ArchivePasswordFailure::Required)
+    );
     assert_eq!(verified(), Some(ArchivePasswordFailure::Required));
     remember(&archive, ArchiveSecret::new("wrong".into()).unwrap());
-    assert_eq!(refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))), Some(ArchivePasswordFailure::Wrong));
+    assert_eq!(
+        refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))),
+        Some(ArchivePasswordFailure::Wrong)
+    );
     assert_eq!(verified(), Some(ArchivePasswordFailure::Wrong));
-    remember(&archive, ArchiveSecret::new("correct horse".into()).unwrap());
+    remember(
+        &archive,
+        ArchiveSecret::new("correct horse".into()).unwrap(),
+    );
     assert_eq!(verified(), None);
     let nested = list_in(&worker(), &archive, "docs", DEADLINE, &|| Ok(())).unwrap();
     assert_eq!(nested[0].name, "note.txt");
     let all = index_in(&worker(), &archive, DEADLINE, &|| Ok(())).unwrap();
-    assert!(all.iter().any(|entry| Path::new(&entry.path) == archive.join("docs/note.txt")));
+    assert!(all
+        .iter()
+        .any(|entry| Path::new(&entry.path) == archive.join("docs/note.txt")));
     forget(&archive);
 }
 
@@ -44,16 +61,32 @@ fn rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password() {
     let mut builder = rars::Builder::new(rars::ArchiveVersion::Rar50)
         .password(Some(b"correct horse".to_vec()))
         .header_encryption(true);
-    builder.add_bytes(b"docs/note.txt".to_vec(), b"safe".to_vec(), None, None).unwrap();
+    builder
+        .add_bytes(b"docs/note.txt".to_vec(), b"safe".to_vec(), None, None)
+        .unwrap();
     std::fs::write(&archive, builder.to_bytes().unwrap()).unwrap();
-    assert_eq!(refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))), Some(ArchivePasswordFailure::Required));
+    assert_eq!(
+        refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))),
+        Some(ArchivePasswordFailure::Required)
+    );
     remember(&archive, ArchiveSecret::new("wrong".into()).unwrap());
-    assert_eq!(refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))), Some(ArchivePasswordFailure::Wrong));
+    assert_eq!(
+        refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))),
+        Some(ArchivePasswordFailure::Wrong)
+    );
     assert!(verify_in(&worker(), &archive, DEADLINE).is_err());
-    remember(&archive, ArchiveSecret::new("correct horse".into()).unwrap());
-    assert_eq!(list_in(&worker(), &archive, "docs", DEADLINE, &|| Ok(())).unwrap()[0].name, "note.txt");
+    remember(
+        &archive,
+        ArchiveSecret::new("correct horse".into()).unwrap(),
+    );
+    assert_eq!(
+        list_in(&worker(), &archive, "docs", DEADLINE, &|| Ok(())).unwrap()[0].name,
+        "note.txt"
+    );
     assert!(verify_in(&worker(), &archive, DEADLINE).is_ok());
     let all = index_in(&worker(), &archive, DEADLINE, &|| Ok(())).unwrap();
-    assert!(all.iter().any(|entry| Path::new(&entry.path) == archive.join("docs/note.txt")));
+    assert!(all
+        .iter()
+        .any(|entry| Path::new(&entry.path) == archive.join("docs/note.txt")));
     forget(&archive);
 }

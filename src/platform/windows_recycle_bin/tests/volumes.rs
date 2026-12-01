@@ -37,7 +37,9 @@ fn path_letters_are_read_from_any_drive_path() {
 #[test]
 fn subst_drives_have_no_recycle_bin() {
     // Set up by hand: `subst Y: <folder>`, including a folder of a mounted ISO.
-    if super::super::windows_final_path::dos_device('Y').is_some_and(|device| device.starts_with(r"\??\")) {
+    if super::super::windows_final_path::dos_device('Y')
+        .is_some_and(|device| device.starts_with(r"\??\"))
+    {
         assert!(!available(Path::new(r"Y:\")));
     }
 }

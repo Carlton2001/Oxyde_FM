@@ -11,7 +11,9 @@ use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions}
 use crate::ui::workspace::SortDirection;
 use gpui::*;
 use oxyde_lib::models::FileEntry;
-use oxyde_lib::systems::file_ops::{FileOpType, FileOperationManager, ItemOutcome, OperationDetail};
+use oxyde_lib::systems::file_ops::{
+    FileOpType, FileOperationManager, ItemOutcome, OperationDetail,
+};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -62,7 +64,11 @@ impl Item {
             path: path.to_path_buf(),
             parent_key: parent.to_lowercase(),
             parent,
-            search: if shared_folder { name.to_lowercase() } else { full.to_lowercase() },
+            search: if shared_folder {
+                name.to_lowercase()
+            } else {
+                full.to_lowercase()
+            },
             name,
             entry,
         }
@@ -129,7 +135,10 @@ pub(super) fn arrange(
             Column::Name => Ordering::Equal,
             Column::Location => oxyde_lib::utils::compare_natural(&a.parent_key, &b.parent_key),
             // Folders before files, as the type column of the file list.
-            Column::Type => b.is_dir().cmp(&a.is_dir()).then_with(|| a.extension.cmp(&b.extension)),
+            Column::Type => b
+                .is_dir()
+                .cmp(&a.is_dir())
+                .then_with(|| a.extension.cmp(&b.extension)),
             Column::Size => a.size().cmp(&b.size()),
             Column::State => outcome::rank(outcomes.get(left).copied())
                 .cmp(&outcome::rank(outcomes.get(right).copied())),
@@ -147,8 +156,15 @@ pub(super) fn arrange(
 /// planned for it (a copy into its own folder is renamed), else under its own.
 /// The planned path is the engine's, often verbatim (`\\?\`): only its name is
 /// kept, so the main window finds the item under the folder it lists.
-fn moved_to(destinations: &HashMap<PathBuf, PathBuf>, folder: &Path, source: &Path) -> Option<PathBuf> {
-    let name = destinations.get(source).and_then(|planned| planned.file_name()).or_else(|| source.file_name())?;
+fn moved_to(
+    destinations: &HashMap<PathBuf, PathBuf>,
+    folder: &Path,
+    source: &Path,
+) -> Option<PathBuf> {
+    let name = destinations
+        .get(source)
+        .and_then(|planned| planned.file_name())
+        .or_else(|| source.file_name())?;
     Some(folder.join(name))
 }
 
@@ -235,7 +251,8 @@ impl Default for Items {
 /// A closed window stops the rows it was still reading.
 impl Drop for Items {
     fn drop(&mut self) {
-        self.load_cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.load_cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -289,7 +306,11 @@ impl OperationsPanelView {
             self.load_items(operation, false, cx);
         } else if !self.items.states.settled
             && self.items.states_task.is_none()
-            && (ended || self.items.states_at.is_none_or(|at| at.elapsed() >= STATES_INTERVAL))
+            && (ended
+                || self
+                    .items
+                    .states_at
+                    .is_none_or(|at| at.elapsed() >= STATES_INTERVAL))
         {
             self.refresh_states(cx);
         }
@@ -302,7 +323,9 @@ impl OperationsPanelView {
     /// Reads `operation`'s rows; `fresh` when it was just chosen, which also clears the
     /// selection and the scroll.
     fn load_items(&mut self, operation: &OperationDetail, fresh: bool, cx: &mut Context<Self>) {
-        let Some(manager) = self.manager(cx) else { return };
+        let Some(manager) = self.manager(cx) else {
+            return;
+        };
         let items = &mut self.items;
         items.settled = super::is_final(&operation.status);
         items.operation = Some(operation.id.clone());
@@ -320,7 +343,9 @@ impl OperationsPanelView {
         items.loading = true;
         items.arrange_task = None;
         items.states_task = None;
-        items.load_cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        items
+            .load_cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
         items.load_cancelled = cancelled.clone();
         let id = operation.id.clone();
@@ -343,8 +368,14 @@ impl OperationsPanelView {
                         // Another operation chosen: its disk reads stop here.
                         .take_while(|_| !cancelled.load(std::sync::atomic::Ordering::Relaxed))
                         .map(|source| {
-                            let moved = destination.as_ref().and_then(|folder| moved_to(&destinations, folder, source));
-                            Item::new(source, icons::resolve_entry(source, moved.as_deref()).ok(), shared_folder)
+                            let moved = destination
+                                .as_ref()
+                                .and_then(|folder| moved_to(&destinations, folder, source));
+                            Item::new(
+                                source,
+                                icons::resolve_entry(source, moved.as_deref()).ok(),
+                                shared_folder,
+                            )
                         })
                         .collect();
                     // Read after the disk reads, which can be long, so they are current.
@@ -367,7 +398,9 @@ impl OperationsPanelView {
                 this.items.states_at = Some(std::time::Instant::now());
                 this.items.revision += 1;
                 // A filter or a sort typed while loading was not applied to these rows.
-                if (&this.items.query, this.items.sort, this.items.direction) != (&launched, sort, direction) {
+                if (&this.items.query, this.items.sort, this.items.direction)
+                    != (&launched, sort, direction)
+                {
                     this.arrange_items(true, cx);
                 }
                 cx.notify();
@@ -378,7 +411,9 @@ impl OperationsPanelView {
 
     /// Reads the outcomes of the listed operation again, off the UI thread.
     fn refresh_states(&mut self, cx: &mut Context<Self>) {
-        let (Some(id), Some(manager)) = (self.items.operation.clone(), self.manager(cx)) else { return };
+        let (Some(id), Some(manager)) = (self.items.operation.clone(), self.manager(cx)) else {
+            return;
+        };
         self.items.states_at = Some(std::time::Instant::now());
         self.items.states_task = Some(cx.spawn(async move |this, cx| {
             let read = id.clone();
@@ -388,13 +423,18 @@ impl OperationsPanelView {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.items.states_task = None;
-                let Some(states) = states.filter(|_| this.items.operation.as_deref() == Some(id.as_str())) else {
+                let Some(states) =
+                    states.filter(|_| this.items.operation.as_deref() == Some(id.as_str()))
+                else {
                     return;
                 };
                 this.items.states = states;
                 if this.items.sort == Column::State
                     && this.items.arrange_task.is_none()
-                    && this.items.arranged_at.is_none_or(|at| at.elapsed() >= STATE_SORT_INTERVAL)
+                    && this
+                        .items
+                        .arranged_at
+                        .is_none_or(|at| at.elapsed() >= STATE_SORT_INTERVAL)
                 {
                     this.items.arranged_at = Some(std::time::Instant::now());
                     this.arrange_items(false, cx);
@@ -408,7 +448,11 @@ impl OperationsPanelView {
     /// `to_top` when the user changed the filter or the order, not when outcomes moved.
     fn arrange_items(&mut self, to_top: bool, cx: &mut Context<Self>) {
         let rows = self.items.rows.clone();
-        let (query, sort, direction) = (self.items.query.clone(), self.items.sort, self.items.direction);
+        let (query, sort, direction) = (
+            self.items.query.clone(),
+            self.items.sort,
+            self.items.direction,
+        );
         let outcomes = self.items.states.outcomes.clone();
         self.items.arrange_task = Some(cx.spawn(async move |this, cx| {
             let shown = cx
@@ -445,7 +489,9 @@ impl OperationsPanelView {
     /// window. A moved or copied item is looked for at its destination first, a
     /// compressed one in its archive; a deleted one leaves its former folder to open.
     fn reveal_item(&mut self, row: usize, cx: &mut Context<Self>) {
-        let Some(item) = self.items.rows.get(row) else { return };
+        let Some(item) = self.items.rows.get(row) else {
+            return;
+        };
         let source = item.path.clone();
         let mut candidates = Vec::new();
         match (&self.items.kind, &self.items.destination) {
@@ -470,7 +516,12 @@ impl OperationsPanelView {
                         .into_iter()
                         .find(|path| path.symlink_metadata().is_ok())
                         .and_then(|path| Some((path.parent()?.to_path_buf(), Some(path))))
-                        .or_else(|| source.parent().filter(|folder| folder.is_dir()).map(|folder| (folder.to_path_buf(), None)))
+                        .or_else(|| {
+                            source
+                                .parent()
+                                .filter(|folder| folder.is_dir())
+                                .map(|folder| (folder.to_path_buf(), None))
+                        })
                 })
                 .await;
             if let Some((folder, item)) = target {

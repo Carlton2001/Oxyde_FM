@@ -12,9 +12,15 @@ use std::{
     ffi::{OsStr, OsString},
     fs::File,
     io,
-    os::{fd::{AsFd, BorrowedFd, OwnedFd}, unix::ffi::OsStrExt},
+    os::{
+        fd::{AsFd, BorrowedFd, OwnedFd},
+        unix::ffi::OsStrExt,
+    },
     path::{Path, PathBuf},
-    sync::{atomic::{AtomicBool, Ordering}, mpsc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Mutex,
+    },
 };
 
 /// `BTRFS_SUPER_MAGIC`: its tree locks serialise concurrent removals.
@@ -47,7 +53,10 @@ enum Step {
 /// Measured: on Btrfs, removing several folders at once is about 10 % slower than one
 /// after the other; on ext4 it is 2.5 to 3 times faster.
 pub(super) fn parallel(path: &Path) -> bool {
-    let folder = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(path);
+    let folder = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(path);
     rustix::fs::statfs(folder).map_or(true, |stat| stat.f_type != BTRFS)
 }
 
@@ -57,7 +66,9 @@ fn located(path: &Path, error: impl Into<io::Error>) -> io::Error {
 }
 
 fn not_entered(path: &Path) -> io::Error {
-    io::Error::other(crate::models::error::MountNotEntered { path: path.to_string_lossy().into_owned() })
+    io::Error::other(crate::models::error::MountNotEntered {
+        path: path.to_string_lossy().into_owned(),
+    })
 }
 
 /// A mount point inside the folder `frame` holds, from the mount table. A Btrfs subvolume
@@ -74,15 +85,29 @@ fn mounted_inside(frame: &Frame) -> Option<PathBuf> {
 }
 
 /// Opens a child folder that `status` described, refusing a replacement or another mount.
-fn enter(parent: BorrowedFd, name: &OsStr, path: &Path, place: Place, inode: u64) -> io::Result<Frame> {
+fn enter(
+    parent: BorrowedFd,
+    name: &OsStr,
+    path: &Path,
+    place: Place,
+    inode: u64,
+) -> io::Result<Frame> {
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let fd = rustix::fs::openat(parent, name, flags, Mode::empty()).map_err(|error| located(path, error))?;
+    let fd = rustix::fs::openat(parent, name, flags, Mode::empty())
+        .map_err(|error| located(path, error))?;
     let opened = status_of(&fd).map_err(|error| located(path, error))?;
     if (opened.place, opened.inode) != (place, inode) {
-        return Err(located(path, io::Error::other("folder changed during deletion")));
+        return Err(located(
+            path,
+            io::Error::other("folder changed during deletion"),
+        ));
     }
     let dir = rustix::fs::Dir::new(fd).map_err(|error| located(path, error))?;
-    Ok(Frame { dir, path: path.to_path_buf(), removed: false })
+    Ok(Frame {
+        dir,
+        path: path.to_path_buf(),
+        removed: false,
+    })
 }
 
 /// Next child of `folder`: non-directories are removed in place, an ordinary subfolder
@@ -119,7 +144,12 @@ fn next_child(folder: &mut Frame, boundary: Place, checkpoint: Checkpoint) -> io
 }
 
 /// Removes `root` and everything under it; `holder` is the held parent of `root`.
-fn drain(root: Frame, holder: BorrowedFd, boundary: Place, checkpoint: Checkpoint) -> io::Result<()> {
+fn drain(
+    root: Frame,
+    holder: BorrowedFd,
+    boundary: Place,
+    checkpoint: Checkpoint,
+) -> io::Result<()> {
     let mut stack = vec![root];
     while let Some(top) = stack.last_mut() {
         match next_child(top, boundary, checkpoint)? {
@@ -129,7 +159,11 @@ fn drain(root: Frame, holder: BorrowedFd, boundary: Place, checkpoint: Checkpoin
             Step::End => {
                 // The folder looks empty: remove it through its own parent.
                 let mut done = stack.pop().expect("a frame");
-                let name = done.path.file_name().expect("a named folder").to_os_string();
+                let name = done
+                    .path
+                    .file_name()
+                    .expect("a named folder")
+                    .to_os_string();
                 checkpoint()?;
                 let parent = match stack.last() {
                     Some(frame) => frame.fd()?,
@@ -156,13 +190,21 @@ fn drain(root: Frame, holder: BorrowedFd, boundary: Place, checkpoint: Checkpoin
 
 /// `parent` holds the folder of `path`; `path` itself may be a file, a link or a folder.
 /// With several workers, the subfolders of a selected folder are removed in parallel.
-pub(super) fn remove(parent: &File, path: &Path, workers: usize, checkpoint: Checkpoint) -> io::Result<()> {
+pub(super) fn remove(
+    parent: &File,
+    path: &Path,
+    workers: usize,
+    checkpoint: Checkpoint,
+) -> io::Result<()> {
     let parent = parent.as_fd();
-    let name = path.file_name().ok_or_else(|| io::Error::other("Deletion path has no file name"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("Deletion path has no file name"))?;
     checkpoint()?;
     let item = status(parent, name).map_err(|error| located(path, error))?;
     if item.kind != FileType::Directory {
-        return rustix::fs::unlinkat(parent, name, AtFlags::empty()).map_err(|error| located(path, error));
+        return rustix::fs::unlinkat(parent, name, AtFlags::empty())
+            .map_err(|error| located(path, error));
     }
     // A selected mount point would be emptied before its own removal fails.
     let holder = status_of(parent).map_err(|error| located(path, error))?;
@@ -182,15 +224,27 @@ pub(super) fn remove(parent: &File, path: &Path, workers: usize, checkpoint: Che
 
 /// The calling thread lists the selected folder, removing its files and opening each
 /// subfolder; a bounded pool removes those subfolders. The selected folder goes last.
-fn remove_parallel(mut root: Frame, holder: BorrowedFd, boundary: Place, workers: usize, checkpoint: Checkpoint) -> io::Result<()> {
+fn remove_parallel(
+    mut root: Frame,
+    holder: BorrowedFd,
+    boundary: Place,
+    workers: usize,
+    checkpoint: Checkpoint,
+) -> io::Result<()> {
     // The workers remove their subfolders through a copy: the listing moves the original.
-    let shared: OwnedFd = root.fd()?.try_clone_to_owned().map_err(|error| located(&root.path, error))?;
+    let shared: OwnedFd = root
+        .fd()?
+        .try_clone_to_owned()
+        .map_err(|error| located(&root.path, error))?;
     let stop = AtomicBool::new(false);
     let failure = Mutex::new(None::<io::Error>);
     // Workers stop at their next checkpoint after any failure or cancellation.
     let guarded = || {
         if stop.load(Ordering::Relaxed) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "Deletion stopped"));
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Deletion stopped",
+            ));
         }
         checkpoint()
     };
@@ -206,14 +260,19 @@ fn remove_parallel(mut root: Frame, holder: BorrowedFd, boundary: Place, workers
                 }
                 if let Err(error) = drain(frame, shared.as_fd(), boundary, &guarded) {
                     stop.store(true, Ordering::Relaxed);
-                    failure.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert(error);
+                    failure
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .get_or_insert(error);
                 }
             });
         }
         let result = (|| -> io::Result<()> {
             loop {
                 match next_child(&mut root, boundary, &guarded)? {
-                    Step::Enter(child) => sender.send(child).map_err(|_| io::Error::other("Deletion workers stopped"))?,
+                    Step::Enter(child) => sender
+                        .send(child)
+                        .map_err(|_| io::Error::other("Deletion workers stopped"))?,
                     Step::Removed | Step::Skipped => {}
                     Step::End => return Ok(()),
                 }

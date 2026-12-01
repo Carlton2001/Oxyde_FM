@@ -33,7 +33,10 @@ impl Default for SelectedPaths {
 
 impl From<HashSet<String>> for SelectedPaths {
     fn from(paths: HashSet<String>) -> Self {
-        Self { paths, stamp: next_stamp() }
+        Self {
+            paths,
+            stamp: next_stamp(),
+        }
     }
 }
 

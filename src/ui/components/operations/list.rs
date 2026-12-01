@@ -5,11 +5,11 @@ use super::detail::{kind, source_summary, status_badge, status_label};
 use super::items::outcome::badge;
 use super::{is_final, OperationsPanelView};
 use crate::ui::components::scrollbar::{render_scrollbar_with_pointer, ScrollbarAxis};
-use crate::ui::elements::resize_separator::resize_separator;
-use crate::ui::scale::rem_pixels;
 use crate::ui::elements::progress_bar::progress_bar;
+use crate::ui::elements::resize_separator::resize_separator;
 use crate::ui::format::format_number;
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::scale::rem_pixels;
 use crate::ui::style::TabularFigures;
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
@@ -44,7 +44,15 @@ pub(super) fn fraction(progress: &OperationProgress) -> f32 {
 
 impl OperationsPanelView {
     /// A section title, as the Duplicates window's: icon, name in capitals, count.
-    fn render_section(&self, icon: &'static str, message: Message, count: usize, first: bool, theme: OxydeTheme, cx: &mut Context<Self>) -> Div {
+    fn render_section(
+        &self,
+        icon: &'static str,
+        message: Message,
+        count: usize,
+        first: bool,
+        theme: OxydeTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
         div()
             .flex_none()
             .when(!first, |title| title.mt(rems(1.25)))
@@ -55,14 +63,31 @@ impl OperationsPanelView {
             .text_size(rems(0.75))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.text_muted)
-            .child(svg().path(icon).size(rems(0.875)).flex_none().text_color(theme.text))
+            .child(
+                svg()
+                    .path(icon)
+                    .size(rems(0.875))
+                    .flex_none()
+                    .text_color(theme.text),
+            )
             .child(cx.i18n().text(message).to_uppercase())
-            .child(div().tabular_figures().child(format_number(count as u64, cx.i18n().language())))
+            .child(
+                div()
+                    .tabular_figures()
+                    .child(format_number(count as u64, cx.i18n().language())),
+            )
     }
 
     /// An operation: its kind and progress or state, its sources, and a bar while it
     /// runs. Selected as a Duplicates location: the selection fill, the name in accent.
-    fn render_operation_row(&self, summary: &OperationSummary, first: bool, last: bool, theme: OxydeTheme, cx: &mut Context<Self>) -> AnyElement {
+    fn render_operation_row(
+        &self,
+        summary: &OperationSummary,
+        first: bool,
+        last: bool,
+        theme: OxydeTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let progress = &summary.progress;
         let id = progress.id.clone();
         let selected = self.selected.as_deref() == Some(id.as_str());
@@ -71,7 +96,11 @@ impl OperationsPanelView {
         let fraction = fraction(progress);
         let finalizing = progress.status == OpStatus::Running && fraction >= 1.0;
         let paused = progress.status == OpStatus::Paused;
-        let color = if paused { theme.text_muted } else { theme.accent };
+        let color = if paused {
+            theme.text_muted
+        } else {
+            theme.accent
+        };
         // Running: how far it got; else its state, on its badge.
         let state = if running && !paused {
             div()
@@ -85,27 +114,49 @@ impl OperationsPanelView {
             let (fill, text) = status_badge(&progress.status, theme);
             badge(cx.i18n().text(status_label(&progress.status)), fill, text)
         };
-        let summary_text = source_summary(summary.first_source.as_deref(), summary.source_count, cx);
+        let summary_text =
+            source_summary(summary.first_source.as_deref(), summary.source_count, cx);
         let chosen = id.clone();
         div()
             .id(SharedString::from(format!("operation-row-{id}")))
             .flex_none()
             .when(first, |row| row.rounded_t(BOX_RADIUS))
             .when(last, |row| row.rounded_b(BOX_RADIUS))
-            .when(!last, |row| row.border_b(rems(0.0625)).border_color(theme.border))
+            .when(!last, |row| {
+                row.border_b(rems(0.0625)).border_color(theme.border)
+            })
             .px(rems(0.75))
             .py(rems(0.625))
             .flex()
             .items_center()
             .gap(rems(0.75))
-            .bg(if selected { theme.selected } else { theme.active_background })
-            .hover(move |style| style.bg(if selected { theme.selected } else { theme.hover }))
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                window.focus(&this.focus, cx);
-                this.selected = Some(chosen.clone());
-                cx.notify();
-            }))
-            .child(svg().path(icon).size(rems(0.875)).flex_none().text_color(theme.text))
+            .bg(if selected {
+                theme.selected
+            } else {
+                theme.active_background
+            })
+            .hover(move |style| {
+                style.bg(if selected {
+                    theme.selected
+                } else {
+                    theme.hover
+                })
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.focus, cx);
+                    this.selected = Some(chosen.clone());
+                    cx.notify();
+                }),
+            )
+            .child(
+                svg()
+                    .path(icon)
+                    .size(rems(0.875))
+                    .flex_none()
+                    .text_color(theme.text),
+            )
             .child(
                 div()
                     .flex_1()
@@ -130,12 +181,25 @@ impl OperationsPanelView {
                             .child(state),
                     )
                     .when_some(summary_text, |column, text| {
-                        column.child(div().truncate().text_size(rems(0.75)).text_color(theme.text_muted).child(text))
+                        column.child(
+                            div()
+                                .truncate()
+                                .text_size(rems(0.75))
+                                .text_color(theme.text_muted)
+                                .child(text),
+                        )
                     })
                     .when(running, |column| {
                         column.child(
                             div().pt(rems(0.25)).child(
-                                progress_bar(format!("operation-row-bar-{id}"), fraction, color, finalizing, cx).h(rems(0.1875)),
+                                progress_bar(
+                                    format!("operation-row-bar-{id}"),
+                                    fraction,
+                                    color,
+                                    finalizing,
+                                    cx,
+                                )
+                                .h(rems(0.1875)),
                             ),
                         )
                     }),
@@ -144,9 +208,17 @@ impl OperationsPanelView {
     }
 
     /// The sections and their scrollbar.
-    pub(super) fn render_list(&self, summaries: &[OperationSummary], width: f32, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_list(
+        &self,
+        summaries: &[OperationSummary],
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = *cx.theme();
-        let (running, finished): (Vec<_>, Vec<_>) = summaries.iter().rev().partition(|summary| !is_final(&summary.progress.status));
+        let (running, finished): (Vec<_>, Vec<_>) = summaries
+            .iter()
+            .rev()
+            .partition(|summary| !is_final(&summary.progress.status));
         let mut list = div()
             .id("operations-list")
             .size_full()
@@ -158,7 +230,11 @@ impl OperationsPanelView {
             .flex_col();
         let sections = [
             ("icons/play.svg", Message::OpsGroupRunning, &running),
-            ("icons/circle-check.svg", Message::OpsGroupFinished, &finished),
+            (
+                "icons/circle-check.svg",
+                Message::OpsGroupFinished,
+                &finished,
+            ),
         ];
         let mut first = true;
         for (icon, message, group) in sections {
@@ -171,7 +247,9 @@ impl OperationsPanelView {
             let rows = group
                 .iter()
                 .enumerate()
-                .map(|(index, summary)| self.render_operation_row(summary, index == 0, index + 1 == count, theme, cx))
+                .map(|(index, summary)| {
+                    self.render_operation_row(summary, index == 0, index + 1 == count, theme, cx)
+                })
                 .collect::<Vec<_>>();
             list = list.child(
                 div()
@@ -188,7 +266,10 @@ impl OperationsPanelView {
         let viewport = scroll.bounds().size.height.as_f32();
         let content = viewport + scroll.max_offset().y.as_f32();
         let entity_id = cx.entity().entity_id();
-        let dragging = self.scroll_drag.as_ref().is_some_and(|(track, _, _)| track.ends_with(super::view::LIST_TRACK));
+        let dragging = self
+            .scroll_drag
+            .as_ref()
+            .is_some_and(|(track, _, _)| track.ends_with(super::view::LIST_TRACK));
         div()
             .relative()
             .w(px(width))
@@ -196,13 +277,28 @@ impl OperationsPanelView {
             .h_full()
             .child(list)
             .child(
-                div().absolute().top_0().bottom_0().right_0().w(px(crate::ui::components::scrollbar::track_width()))
-                    .child(render_scrollbar_with_pointer(theme, cx.entity(), ScrollbarAxis::Vertical, viewport.max(1.0), content.max(1.0),
-                        -scroll.offset().y.as_f32(), dragging, super::view::LIST_TRACK.into(), None, scroll.clone(),
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .w(px(crate::ui::components::scrollbar::track_width()))
+                    .child(render_scrollbar_with_pointer(
+                        theme,
+                        cx.entity(),
+                        ScrollbarAxis::Vertical,
+                        viewport.max(1.0),
+                        content.max(1.0),
+                        -scroll.offset().y.as_f32(),
+                        dragging,
+                        super::view::LIST_TRACK.into(),
+                        None,
+                        scroll.clone(),
                         move |this: &mut Self, track, viewport, content, _, cx| {
                             this.scroll_drag = Some((track, viewport, content));
                             cx.notify(entity_id);
-                        })),
+                        },
+                    )),
             )
     }
 
@@ -218,7 +314,9 @@ impl OperationsPanelView {
     /// Keeps the width in the preferences once a drag or a double click settles it.
     fn save_list_width(&self, cx: &mut Context<Self>) {
         let width = self.list_width;
-        let _ = self.app.update(cx, |app, cx| app.set_operations_list_width(width, cx));
+        let _ = self
+            .app
+            .update(cx, |app, cx| app.set_operations_list_width(width, cx));
     }
 
     pub(super) fn finish_list_resize(&mut self, cx: &mut Context<Self>) {
@@ -230,7 +328,11 @@ impl OperationsPanelView {
     /// The edge between the list and the detail, a copy of the file chooser's sidebar
     /// edge (itself the main window's): dragged to resize, a double click restores
     /// the default width.
-    pub(super) fn render_list_edge(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_list_edge(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let width = self.list_display_width(window);
         let start = move |this: &mut Self, event: &MouseDownEvent, cx: &mut Context<Self>| {
             if event.click_count == 2 {
@@ -250,7 +352,12 @@ impl OperationsPanelView {
 
     /// The edge's drag, as the file chooser's sidebar.
     /// `viewport`: the window's width, which leaves the detail its minimum.
-    pub(super) fn resize_list(&mut self, event: &MouseMoveEvent, viewport: f32, cx: &mut Context<Self>) {
+    pub(super) fn resize_list(
+        &mut self,
+        event: &MouseMoveEvent,
+        viewport: f32,
+        cx: &mut Context<Self>,
+    ) {
         if !event.dragging() {
             self.finish_list_resize(cx);
             cx.notify();
@@ -258,7 +365,8 @@ impl OperationsPanelView {
         }
         // Kept within bounds as shown, so a drag past them does not linger in the setting.
         let shown = event.position.x.as_f32() - self.grab_offset;
-        let width = shown.clamp(rem_pixels(MIN_WIDTH).as_f32(), max_list_width(viewport)) / self.rem_px.max(1.0);
+        let width = shown.clamp(rem_pixels(MIN_WIDTH).as_f32(), max_list_width(viewport))
+            / self.rem_px.max(1.0);
         if self.list_width != Some(width) {
             self.list_width = Some(width);
             cx.notify();

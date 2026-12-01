@@ -7,7 +7,9 @@ use crate::models::CommandError;
 const MAX_SHARED_STRINGS: usize = 1_000_000;
 
 fn shared_strings(archive: &mut Archive) -> Vec<String> {
-    let Ok(xml) = entry(archive, "xl/sharedStrings.xml") else { return Vec::new() };
+    let Ok(xml) = entry(archive, "xl/sharedStrings.xml") else {
+        return Vec::new();
+    };
     let mut strings = Vec::new();
     let mut current = String::new();
     let (mut in_text, mut phonetic) = (false, false);
@@ -66,7 +68,9 @@ fn column(reference: &str) -> Option<usize> {
     let mut index = 0usize;
     let mut letters = 0;
     for c in reference.chars().take_while(char::is_ascii_alphabetic) {
-        index = index.checked_mul(26)?.checked_add((c.to_ascii_uppercase() as u8 - b'A') as usize + 1)?;
+        index = index
+            .checked_mul(26)?
+            .checked_add((c.to_ascii_uppercase() as u8 - b'A') as usize + 1)?;
         letters += 1;
     }
     (letters > 0).then(|| index - 1)
@@ -74,13 +78,18 @@ fn column(reference: &str) -> Option<usize> {
 
 pub(super) fn xlsx(archive: &mut Archive) -> Result<String, CommandError> {
     let strings = shared_strings(archive);
-    let mut builder = Builder { tag: "p", ..Default::default() };
+    let mut builder = Builder {
+        tag: "p",
+        ..Default::default()
+    };
     for (title, path) in worksheets(archive)? {
         if builder.full() {
             break;
         }
         builder.line("sheet", &title);
-        let Ok(xml) = entry(archive, &path) else { continue };
+        let Ok(xml) = entry(archive, &path) else {
+            continue;
+        };
         let mut value = String::new();
         let mut kind = String::new();
         let mut in_value = false;
@@ -94,7 +103,9 @@ pub(super) fn xlsx(archive: &mut Archive) -> Result<String, CommandError> {
                 ("row", false) => builder.start_row(),
                 ("row", true) => builder.end_row(),
                 ("c", false) => {
-                    let target = attribute(tag, "r").and_then(column).unwrap_or(builder.cells.len());
+                    let target = attribute(tag, "r")
+                        .and_then(column)
+                        .unwrap_or(builder.cells.len());
                     current = (target < MAX_CELLS).then_some(target);
                     while builder.cells.len() <= target && builder.cells.len() < MAX_CELLS {
                         builder.cell();
@@ -108,8 +119,19 @@ pub(super) fn xlsx(archive: &mut Archive) -> Result<String, CommandError> {
                     // One copy, into the cell: kept columns only.
                     if let Some(cell) = current.and_then(|index| builder.cells.get_mut(index)) {
                         let shown = match kind.as_str() {
-                            "s" => value.trim().parse::<usize>().ok().and_then(|index| strings.get(index)).map_or("", String::as_str),
-                            "b" => if value.trim() == "1" { "TRUE" } else { "FALSE" },
+                            "s" => value
+                                .trim()
+                                .parse::<usize>()
+                                .ok()
+                                .and_then(|index| strings.get(index))
+                                .map_or("", String::as_str),
+                            "b" => {
+                                if value.trim() == "1" {
+                                    "TRUE"
+                                } else {
+                                    "FALSE"
+                                }
+                            }
                             _ => value.as_str(),
                         };
                         cell.clear();

@@ -1,6 +1,6 @@
 use super::OxydeApp;
-use crate::ui::paths::paths_match;
 use crate::ui::i18n::Message;
+use crate::ui::paths::paths_match;
 use gpui::*;
 
 /// Whether a mounted image is the file at `path`, under any of its names
@@ -23,7 +23,9 @@ impl OxydeApp {
         let epoch = self.drive_refresh_epoch;
         self.disk_image_refresh_task = Some(cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
-                oxyde_lib::platform::platform().volumes().mounted_disk_images()
+                oxyde_lib::platform::platform()
+                    .volumes()
+                    .mounted_disk_images()
             })
             .await;
             let _ = this.update(cx, |this, cx| {
@@ -120,7 +122,13 @@ impl OxydeApp {
         self.context_menus.clear();
         if self.ejecting_drive {
             // One volume change at a time: say why this one does not start.
-            self.toast(super::ToastKind::Info, Message::VolumeChangeInProgress, String::new(), 0, cx);
+            self.toast(
+                super::ToastKind::Info,
+                Message::VolumeChangeInProgress,
+                String::new(),
+                0,
+                cx,
+            );
             cx.notify();
             return;
         }
@@ -132,7 +140,13 @@ impl OxydeApp {
                 .map(|image| image.roots.as_slice())
                 .unwrap_or_default();
             if image_operations_in_progress(&self.file_ops.list_operations(), roots) {
-                self.toast(super::ToastKind::Error, Message::DiskImageBusy, String::new(), 0, cx);
+                self.toast(
+                    super::ToastKind::Error,
+                    Message::DiskImageBusy,
+                    String::new(),
+                    0,
+                    cx,
+                );
                 cx.notify();
                 return;
             }
@@ -167,11 +181,7 @@ impl OxydeApp {
                 } else {
                     volumes.mount_disk_image(&path)
                 };
-                (
-                    outcome,
-                    volumes.list(false),
-                    volumes.mounted_disk_images(),
-                )
+                (outcome, volumes.list(false), volumes.mounted_disk_images())
             })
             .await;
             let _ = this.update(cx, |this, cx| {
@@ -188,17 +198,34 @@ impl OxydeApp {
                 };
                 match outcome {
                     Ok(roots) => {
-                        this.toast(super::ToastKind::Success, if unmount { Message::ToastUnmounted } else { Message::ToastMounted }, String::new(), 0, cx);
+                        this.toast(
+                            super::ToastKind::Success,
+                            if unmount {
+                                Message::ToastUnmounted
+                            } else {
+                                Message::ToastMounted
+                            },
+                            String::new(),
+                            0,
+                            cx,
+                        );
                         if let Some((pane, new_tab)) = open {
                             if let Some(root) = roots.into_iter().next() {
                                 this.open_directory_item(&pane, root, new_tab, cx);
                             } else {
-                                this.toast(super::ToastKind::Error, Message::DiskImageNoVolume, String::new(), 0, cx);
+                                this.toast(
+                                    super::ToastKind::Error,
+                                    Message::DiskImageNoVolume,
+                                    String::new(),
+                                    0,
+                                    cx,
+                                );
                             }
                         }
                     }
                     Err(error) => {
-                        this.toast(super::ToastKind::Error,
+                        this.toast(
+                            super::ToastKind::Error,
                             if unmount {
                                 Message::DiskImageUnmountFailed
                             } else if open.is_some() {
@@ -206,7 +233,10 @@ impl OxydeApp {
                             } else {
                                 Message::DiskImageMountFailed
                             },
-                            error, 0, cx);
+                            error,
+                            0,
+                            cx,
+                        );
                         this.refresh_disk_images(cx);
                     }
                 }

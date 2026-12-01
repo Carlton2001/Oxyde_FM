@@ -45,18 +45,26 @@ fn shift(index: usize, source: usize, target: usize, height: f32) -> f32 {
 }
 
 /// The vertical offset of every reorderable row during `reorder`, by path.
-pub(super) fn shifts(slots: &[Slot], reorder: &crate::ui::app::PinnedReorder) -> std::collections::HashMap<String, f32> {
+pub(super) fn shifts(
+    slots: &[Slot],
+    reorder: &crate::ui::app::PinnedReorder,
+) -> std::collections::HashMap<String, f32> {
     let source = slots.iter().position(|slot| slot.path == reorder.path);
     // Without a target yet, the room stays where the row was lifted.
-    let target = reorder.target.as_ref()
-        .and_then(|(path, after)| Some(slots.iter().position(|slot| slot.path == *path)? + usize::from(*after)));
-    slots.iter().enumerate().map(|(index, slot)| {
-        let offset = match (source, target) {
-            (Some(source), Some(target)) => shift(index, source, target, slots[source].height),
-            _ => 0.0,
-        };
-        (slot.path.clone(), offset)
-    }).collect()
+    let target = reorder.target.as_ref().and_then(|(path, after)| {
+        Some(slots.iter().position(|slot| slot.path == *path)? + usize::from(*after))
+    });
+    slots
+        .iter()
+        .enumerate()
+        .map(|(index, slot)| {
+            let offset = match (source, target) {
+                (Some(source), Some(target)) => shift(index, source, target, slots[source].height),
+                _ => 0.0,
+            };
+            (slot.path.clone(), offset)
+        })
+        .collect()
 }
 
 pub(super) fn overlay(
@@ -67,7 +75,12 @@ pub(super) fn overlay(
     theme: OxydeTheme,
 ) -> Option<AnyElement> {
     let reorder = view.pinned_reorder.as_ref()?;
-    let name = view.place_list(reorder.list).iter().find(|item| item.path == reorder.path)?.name.clone();
+    let name = view
+        .place_list(reorder.list)
+        .iter()
+        .find(|item| item.path == reorder.path)?
+        .name
+        .clone();
     let icon = match reorder.list {
         crate::ui::app::PlaceList::Pinned => "icons/pin.svg",
         crate::ui::app::PlaceList::Favorites => "icons/star.svg",
@@ -89,7 +102,13 @@ pub(super) fn overlay(
         .text_color(theme.text)
         .opacity(0.95)
         .shadow(crate::ui::style::rem_shadow(true))
-        .child(svg().path(icon).size_4().flex_none().text_color(theme.accent))
+        .child(
+            svg()
+                .path(icon)
+                .size_4()
+                .flex_none()
+                .text_color(theme.accent),
+        )
         .child(name);
     let (move_handle, up_handle, out_handle) = (handle.clone(), handle.clone(), handle);
     Some(
@@ -102,10 +121,16 @@ pub(super) fn overlay(
                 let bounds = scroll.bounds();
                 let y = (event.position.y - bounds.top() - scroll.offset().y).as_f32();
                 let target = target(&slots, y);
-                move_handle.update(cx, |this, cx| this.move_pinned_reorder(event.position, target, cx));
+                move_handle.update(cx, |this, cx| {
+                    this.move_pinned_reorder(event.position, target, cx)
+                });
             })
-            .on_mouse_up(MouseButton::Left, move |_, _, cx| up_handle.update(cx, |this, cx| this.release_pinned(true, cx)))
-            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| out_handle.update(cx, |this, cx| this.release_pinned(false, cx)))
+            .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                up_handle.update(cx, |this, cx| this.release_pinned(true, cx))
+            })
+            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                out_handle.update(cx, |this, cx| this.release_pinned(false, cx))
+            })
             .child(deferred(
                 anchored()
                     .position(point(list.left(), reorder.pointer.y - px(row_h / 2.0)))

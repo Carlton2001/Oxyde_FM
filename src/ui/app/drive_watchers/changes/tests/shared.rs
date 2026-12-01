@@ -82,7 +82,8 @@ fn polled_folders_share_one_instance_and_each_change_reaches_its_folder() {
             let folder = root.path().join(index.to_string());
             std::fs::create_dir(&folder).unwrap();
             let path = text(&folder);
-            let watcher = DirectoryWatcher::create(&path, Some("volume"), false, changes.clone()).unwrap();
+            let watcher =
+                DirectoryWatcher::create(&path, Some("volume"), false, changes.clone()).unwrap();
             (path, watcher)
         })
         .collect();
@@ -102,8 +103,13 @@ fn releasing_a_polled_folder_never_waits_for_its_volume() {
     let root = tempfile::tempdir().unwrap();
     let path = text(root.path());
     let changes: WatcherChanges = Default::default();
-    let kind = super::Kind::Poll { interval: Duration::from_millis(100), volume: path.clone() };
-    let registration = super::watch(&path, kind.clone(), changes.clone()).unwrap().unwrap();
+    let kind = super::Kind::Poll {
+        interval: Duration::from_millis(100),
+        volume: path.clone(),
+    };
+    let registration = super::watch(&path, kind.clone(), changes.clone())
+        .unwrap()
+        .unwrap();
     // A scan stuck on a server that no longer answers holds the volume's watcher.
     let shared = super::shared(&kind);
     let (held, hold) = std::sync::mpsc::channel();

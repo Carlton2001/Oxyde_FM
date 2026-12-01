@@ -129,10 +129,7 @@ fn copy_selected<R: Read>(
     let name = name
         .to_str()
         .ok_or_else(|| archive_error("Invalid archive entry encoding"))?;
-    if !file
-        || relative_archive_path(name)? != requested
-        || entry.size() != selected.size
-    {
+    if !file || relative_archive_path(name)? != requested || entry.size() != selected.size {
         return Err(archive_error(
             &crate::models::error::ArchiveSourceConflict.to_string(),
         ));
@@ -182,7 +179,12 @@ pub(crate) fn extract_tar_file_for_open(
 fn compressed_reader(source: File, format: &ArchiveFormat) -> io::Result<Box<dyn Read>> {
     format
         .tar_codec()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Unsupported compressed TAR format"))?
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Unsupported compressed TAR format",
+            )
+        })?
         .decoder(source)
 }
 

@@ -285,7 +285,11 @@ pub async fn find_duplicates(
             }
         });
 
-        report(DuplicateStage::Scanning, file_count.load(Ordering::Relaxed), 0);
+        report(
+            DuplicateStage::Scanning,
+            file_count.load(Ordering::Relaxed),
+            0,
+        );
         let initial_groups = Arc::try_unwrap(initial_groups)
             .unwrap()
             .into_inner()
@@ -419,27 +423,28 @@ pub async fn find_duplicates(
         hashed.store(0, Ordering::Relaxed);
         let hash_total = total_end;
         report(DuplicateStage::Hashing, 0, hash_total);
-        let partial_end_results: Vec<Option<(u64, blake3::Hash, PathBuf, blake3::Hash)>> = end_check_list
-            .into_par_iter()
-            .map(|(size, start, path)| {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    return None;
-                }
-                let lock = disk_lock(&path);
-                let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
-                let limit = if size > PARTIAL_HASH_SIZE as u64 {
-                    Some(PARTIAL_HASH_SIZE)
-                } else {
-                    None
-                };
-                let hash = hash_or_skip(calculate_hash(&path, limit, true, &cancel_flag))?;
-                let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
-                if count.is_multiple_of(20) {
-                    report(DuplicateStage::Hashing, count, hash_total);
-                }
-                Some((size, start, path, hash))
-            })
-            .collect();
+        let partial_end_results: Vec<Option<(u64, blake3::Hash, PathBuf, blake3::Hash)>> =
+            end_check_list
+                .into_par_iter()
+                .map(|(size, start, path)| {
+                    if cancel_flag.load(Ordering::Relaxed) {
+                        return None;
+                    }
+                    let lock = disk_lock(&path);
+                    let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
+                    let limit = if size > PARTIAL_HASH_SIZE as u64 {
+                        Some(PARTIAL_HASH_SIZE)
+                    } else {
+                        None
+                    };
+                    let hash = hash_or_skip(calculate_hash(&path, limit, true, &cancel_flag))?;
+                    let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
+                    if count.is_multiple_of(20) {
+                        report(DuplicateStage::Hashing, count, hash_total);
+                    }
+                    Some((size, start, path, hash))
+                })
+                .collect();
 
         if cancel_flag.load(Ordering::Relaxed) {
             return Ok(vec![]);

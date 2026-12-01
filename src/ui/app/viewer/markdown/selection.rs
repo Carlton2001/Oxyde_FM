@@ -24,8 +24,16 @@ impl Selection {
         if index < start.0 || index > end.0 {
             return None;
         }
-        let from = if index == start.0 { start.1.min(length) } else { 0 };
-        let to = if index == end.0 { end.1.min(length) } else { length };
+        let from = if index == start.0 {
+            start.1.min(length)
+        } else {
+            0
+        };
+        let to = if index == end.0 {
+            end.1.min(length)
+        } else {
+            length
+        };
         (from < to).then_some(from..to)
     }
 }
@@ -37,8 +45,13 @@ pub(super) fn with_selection(
     selected: Option<Range<usize>>,
     background: Hsla,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
-    let Some(selected) = selected else { return highlights };
-    let mark = |style: HighlightStyle| HighlightStyle { background_color: Some(background), ..style };
+    let Some(selected) = selected else {
+        return highlights;
+    };
+    let mark = |style: HighlightStyle| HighlightStyle {
+        background_color: Some(background),
+        ..style
+    };
     let mut result = Vec::with_capacity(highlights.len() + 3);
     let mut cursor = selected.start;
     for (range, style) in highlights {
@@ -75,8 +88,15 @@ impl Markdown {
         let parts: Vec<&str> = blocks
             .iter()
             .enumerate()
-            .filter(|(_, block)| !matches!(block.kind, Kind::Rule | Kind::Image(_) | Kind::AlertTitle(_)))
-            .filter_map(|(index, block)| Some(&block.text[selection.within(index, block.text.len())?]))
+            .filter(|(_, block)| {
+                !matches!(
+                    block.kind,
+                    Kind::Rule | Kind::Image(_) | Kind::AlertTitle(_)
+                )
+            })
+            .filter_map(|(index, block)| {
+                Some(&block.text[selection.within(index, block.text.len())?])
+            })
             .collect();
         (!parts.is_empty()).then(|| parts.join("\n"))
     }
@@ -85,8 +105,18 @@ impl Markdown {
 impl Viewer {
     /// A press (`start`) or a drag at `offset` in block `index`.
     /// `clicks` is 2 for a word, 3 for the whole block.
-    pub(in crate::ui::app::viewer) fn markdown_pointer(&mut self, index: usize, offset: usize, start: bool, extend: bool, clicks: usize, cx: &mut Context<Self>) {
-        let Content::Markdown(document) = &mut self.content else { return };
+    pub(in crate::ui::app::viewer) fn markdown_pointer(
+        &mut self,
+        index: usize,
+        offset: usize,
+        start: bool,
+        extend: bool,
+        clicks: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Content::Markdown(document) = &mut self.content else {
+            return;
+        };
         if !start && !document.selecting {
             return;
         }
@@ -105,13 +135,25 @@ impl Viewer {
         };
         let (from, to) = ((index, range.start), (index, range.end));
         let selection = match (start, document.selection) {
-            (true, Some(current)) if extend => Selection { head: (index, offset), ..current },
+            (true, Some(current)) if extend => Selection {
+                head: (index, offset),
+                ..current
+            },
             (true, _) => {
                 document.origin = (from, to);
-                Selection { anchor: from, head: to }
+                Selection {
+                    anchor: from,
+                    head: to,
+                }
             }
-            (false, _) if from < document.origin.0 => Selection { anchor: document.origin.1, head: from },
-            (false, _) => Selection { anchor: document.origin.0, head: to.max(document.origin.1) },
+            (false, _) if from < document.origin.0 => Selection {
+                anchor: document.origin.1,
+                head: from,
+            },
+            (false, _) => Selection {
+                anchor: document.origin.0,
+                head: to.max(document.origin.1),
+            },
         };
         document.selecting |= start;
         if document.selection != Some(selection) {
@@ -127,14 +169,23 @@ impl Viewer {
     }
 
     /// Ctrl+A and Ctrl+C on rendered Markdown; `false` when not handled.
-    pub(in crate::ui::app::viewer) fn markdown_shortcut(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        let Content::Markdown(document) = &mut self.content else { return false };
+    pub(in crate::ui::app::viewer) fn markdown_shortcut(
+        &mut self,
+        key: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Content::Markdown(document) = &mut self.content else {
+            return false;
+        };
         match key {
             "a" => {
                 let end = document.blocks.borrow().last().map_or((0, 0), |block| {
                     (document.blocks.borrow().len() - 1, block.text.len())
                 });
-                document.selection = Some(Selection { anchor: (0, 0), head: end });
+                document.selection = Some(Selection {
+                    anchor: (0, 0),
+                    head: end,
+                });
                 cx.notify();
                 true
             }

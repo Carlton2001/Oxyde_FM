@@ -27,7 +27,11 @@ pub(super) fn sized_cloud_status_icon(status: CloudStatus, theme: &OxydeTheme, s
         .child(
             svg()
                 .path(path)
-                .size(if pinned { rems(size.0 * 5.0 / 6.0) } else { size })
+                .size(if pinned {
+                    rems(size.0 * 5.0 / 6.0)
+                } else {
+                    size
+                })
                 .text_color(color),
         )
 }

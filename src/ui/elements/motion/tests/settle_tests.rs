@@ -2,7 +2,10 @@ use super::*;
 use gpui::SpringState;
 
 fn settle_ms(config: SpringConfig) -> f32 {
-    let start = SpringState { position: 0.0, velocity: 0.0 };
+    let start = SpringState {
+        position: 0.0,
+        velocity: 0.0,
+    };
     config.settle_time(start, 1.0, EPSILON).as_secs_f32() * 1000.0
 }
 
@@ -21,4 +24,3 @@ fn transitions_stay_brief_and_exit_faster() {
     assert!(enter <= 150.0, "enter settles in {enter} ms");
     assert!(exit < enter, "exit {exit} ms, enter {enter} ms");
 }
-

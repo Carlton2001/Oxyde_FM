@@ -726,8 +726,6 @@ pub enum Message {
     HistoryDeleteChanged,
     HistoryDeleteUnverified,
 
-
-
     NetworkMapDescription,
     NetworkMapHint,
     NetworkDisconnectDescription,
@@ -1010,7 +1008,9 @@ impl Message {
             Self::ThemeColorBackground => "theme-color-background",
             Self::ThemeColorBackgroundDescription => "theme-color-background-description",
             Self::ThemeColorActiveBackground => "theme-color-active-background",
-            Self::ThemeColorActiveBackgroundDescription => "theme-color-active-background-description",
+            Self::ThemeColorActiveBackgroundDescription => {
+                "theme-color-active-background-description"
+            }
             Self::ThemeColorSidebar => "theme-color-sidebar",
             Self::ThemeColorSidebarDescription => "theme-color-sidebar-description",
             Self::ThemeColorSurface => "theme-color-surface",
@@ -1056,14 +1056,20 @@ impl Message {
             Self::SettingsNetworkDescription => "settings-network-description",
             Self::SettingsSystemIntegration => "settings-system-integration",
             Self::SettingsDefaultFileManager => "settings-default-file-manager",
-            Self::SettingsDefaultFileManagerDescription => "settings-default-file-manager-description",
-            Self::SettingsDefaultFileManagerDescriptionWindows => "settings-default-file-manager-description-windows",
+            Self::SettingsDefaultFileManagerDescription => {
+                "settings-default-file-manager-description"
+            }
+            Self::SettingsDefaultFileManagerDescriptionWindows => {
+                "settings-default-file-manager-description-windows"
+            }
             Self::SettingsDefaultFileManagerError => "settings-default-file-manager-error",
             Self::ShellOpenInOxyde => "shell-open-in-oxyde",
             Self::SettingsFileChooser => "settings-file-chooser",
             Self::SettingsFileChooserDescription => "settings-file-chooser-description",
             Self::SettingsFileChooserWindows => "settings-file-chooser-windows",
-            Self::SettingsFileChooserDescriptionWindows => "settings-file-chooser-description-windows",
+            Self::SettingsFileChooserDescriptionWindows => {
+                "settings-file-chooser-description-windows"
+            }
             Self::SettingsFileChooserError => "settings-file-chooser-error",
             Self::FileChooserTitle => "file-chooser-title",
             Self::FileChooserFolderTitle => "file-chooser-folder-title",
@@ -1386,7 +1392,9 @@ impl Message {
             Self::DuplicateSizeRange => "duplicate-size-range",
             Self::QuickSearchArchiveSkippedDetail => "quick-search-archive-skipped-detail",
             Self::QuickSearchArchiveUnreadable => "quick-search-archive-unreadable",
-            Self::QuickSearchArchiveContentNotSearched => "quick-search-archive-content-not-searched",
+            Self::QuickSearchArchiveContentNotSearched => {
+                "quick-search-archive-content-not-searched"
+            }
             Self::QuickSearchArchiveDatesUnavailable => "quick-search-archive-dates-unavailable",
             Self::QuickSearchEmpty => "quick-search-empty",
             Self::QuickSearchFailed => "quick-search-failed",
@@ -1634,8 +1642,6 @@ impl Message {
             Self::TrashRestoreSummary => "trash-restore-summary",
             Self::HistoryDeleteChanged => "history-delete-changed",
             Self::HistoryDeleteUnverified => "history-delete-unverified",
-
-
 
             Self::NetworkMapDescription => "network-map-description",
             Self::NetworkMapHint => "network-map-hint",
@@ -1940,9 +1946,14 @@ impl I18n {
 
 /// A faulty message is drawn every frame: say so once per key, not at each frame.
 fn first_report(key: &str) -> bool {
-    static REPORTED: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
-    let mut reported = REPORTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    reported.get_or_insert_with(Default::default).insert(key.to_owned())
+    static REPORTED: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+        std::sync::Mutex::new(None);
+    let mut reported = REPORTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    reported
+        .get_or_insert_with(Default::default)
+        .insert(key.to_owned())
 }
 
 pub trait I18nContext {
@@ -1979,7 +1990,9 @@ mod tests {
 
     #[test]
     fn catalogs_preserve_all_keys_and_named_parameters() {
-        fn parameters(catalog: &str) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+        fn parameters(
+            catalog: &str,
+        ) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
             let variables = regex::Regex::new(r"\$([A-Za-z][A-Za-z0-9_-]*)").unwrap();
             let mut messages = std::collections::BTreeMap::new();
             let mut current = None;
@@ -1988,18 +2001,36 @@ mod tests {
                     current = line.split_once('=').map(|(key, _)| key.trim().to_owned());
                 }
                 if let Some(key) = &current {
-                    let args: &mut std::collections::BTreeSet<String> = messages.entry(key.clone()).or_default();
-                    args.extend(variables.captures_iter(line).map(|capture| capture[1].to_owned()));
+                    let args: &mut std::collections::BTreeSet<String> =
+                        messages.entry(key.clone()).or_default();
+                    args.extend(
+                        variables
+                            .captures_iter(line)
+                            .map(|capture| capture[1].to_owned()),
+                    );
                 }
             }
             messages
         }
         let expected = parameters(FRENCH);
-        for (locale, catalog) in [("en", ENGLISH), ("de", GERMAN), ("es", SPANISH), ("it", ITALIAN)] {
+        for (locale, catalog) in [
+            ("en", ENGLISH),
+            ("de", GERMAN),
+            ("es", SPANISH),
+            ("it", ITALIAN),
+        ] {
             let actual = parameters(catalog);
-            assert_eq!(actual.keys().collect::<Vec<_>>(), expected.keys().collect::<Vec<_>>(), "keys in {locale}");
+            assert_eq!(
+                actual.keys().collect::<Vec<_>>(),
+                expected.keys().collect::<Vec<_>>(),
+                "keys in {locale}"
+            );
             for (key, arguments) in &expected {
-                assert_eq!(actual.get(key), Some(arguments), "parameters of {key} in {locale}");
+                assert_eq!(
+                    actual.get(key),
+                    Some(arguments),
+                    "parameters of {key} in {locale}"
+                );
             }
         }
     }
@@ -2011,11 +2042,26 @@ mod tests {
             for count in [1, 2, 1000] {
                 let mut args = FluentArgs::new();
                 args.set("count", count);
-                args.set("number", crate::ui::format::format_number(count as u64, language));
-                for message in [Message::ToastNamesCopied, Message::ToastPathsCopied, Message::ToastRestored, Message::ToastPurged] {
-                    let pattern = i18n.active.get_message(message.key()).unwrap().value().unwrap();
+                args.set(
+                    "number",
+                    crate::ui::format::format_number(count as u64, language),
+                );
+                for message in [
+                    Message::ToastNamesCopied,
+                    Message::ToastPathsCopied,
+                    Message::ToastRestored,
+                    Message::ToastPurged,
+                ] {
+                    let pattern = i18n
+                        .active
+                        .get_message(message.key())
+                        .unwrap()
+                        .value()
+                        .unwrap();
                     let mut errors = Vec::new();
-                    let text = i18n.active.format_pattern(pattern, Some(&args), &mut errors);
+                    let text = i18n
+                        .active
+                        .format_pattern(pattern, Some(&args), &mut errors);
                     assert!(!text.is_empty());
                     assert!(errors.is_empty(), "{}: {errors:?}", message.key());
                 }
@@ -2093,7 +2139,6 @@ mod tests {
                 Message::ShortcutMaximized,
                 Message::ShortcutSaving,
                 Message::ShortcutInvalidTarget,
-
                 Message::EjectDrive,
                 Message::EjectDriveFailed,
                 Message::UnmountDrive,
@@ -2207,7 +2252,6 @@ mod tests {
                 Message::SettingsCacheCleared,
                 Message::SettingsCacheError,
                 Message::SettingsPreferencesReset,
-
                 Message::SettingsDateFormat,
                 Message::DateFormatUs,
                 Message::DateFormatEuropean,
@@ -2239,7 +2283,6 @@ mod tests {
                 Message::FileChooserReplacePrompt,
                 Message::FileChooserReplaceLocation,
                 Message::FileChooserReplaceWarning,
-
                 Message::ThemeDark,
                 Message::ThemeLight,
                 Message::SettingsFiles,
@@ -2271,7 +2314,6 @@ mod tests {
                 Message::UpdateInstall,
                 Message::UpdateDownload,
                 Message::UpdateDownloading,
-
                 Message::SettingsVersion,
                 Message::SettingsSaveError,
                 Message::SettingsLoadError,
@@ -2330,7 +2372,6 @@ mod tests {
                 Message::PropertiesUnreadable,
                 Message::PropertiesDrive,
                 Message::PropertiesFileSystem,
-
                 Message::MoreOptions,
                 Message::NewFolder,
                 Message::NewFile,
@@ -2467,7 +2508,6 @@ mod tests {
                 Message::AdvancedDatePlaceholder,
                 Message::AdvancedWeekdays,
                 Message::AdvancedMonths,
-
                 Message::QuickSearch,
                 Message::QuickSearchTooltip,
                 Message::QuickSearchTitle,
@@ -2509,7 +2549,6 @@ mod tests {
                 Message::DuplicateUnreadable,
                 Message::DuplicateSizeRange,
                 Message::DuplicateDisk,
-
                 Message::Undo,
                 Message::Redo,
                 Message::OpCopy,
@@ -2727,9 +2766,6 @@ mod tests {
                 Message::TrashRestoreUnavailable,
                 Message::HistoryDeleteChanged,
                 Message::HistoryDeleteUnverified,
-
-
-
                 Message::NetworkMapDescription,
                 Message::NetworkMapHint,
                 Message::NetworkDisconnectDescription,
@@ -2835,7 +2871,6 @@ mod tests {
                 Message::TrashRetentionError,
                 Message::TrashOriginalLocation,
                 Message::TrashDeletedAt,
-
                 Message::SizeTiny,
                 Message::SizeSmall,
                 Message::SizeMedium,
@@ -2859,7 +2894,6 @@ mod tests {
                 Message::GroupNoExtension,
                 Message::GroupOriginUnknown,
                 Message::GroupDateUnknown,
-
                 Message::GroupFolders,
                 Message::GroupArchives,
                 Message::GroupDiskImages,
@@ -2871,7 +2905,6 @@ mod tests {
                 Message::GroupCode,
                 Message::GroupScripts,
                 Message::GroupOther,
-
                 Message::DateGroupCount,
                 Message::DateToday,
                 Message::DateYesterday,
@@ -2943,11 +2976,11 @@ mod tests {
             args.set("current", 2);
             args.set("replace_count", 2);
             args.set("skip_count", 1);
-            args.set("replace_number", "2" );
-            args.set("skip_number", "1" );
+            args.set("replace_number", "2");
+            args.set("skip_number", "1");
             args.set("total", 3);
-            args.set("parent", "Documents" );
-            args.set("action", "Remplacer" );
+            args.set("parent", "Documents");
+            args.set("action", "Remplacer");
             args.set("used", "1 Ko");
             args.set("formatted", "2");
             args.set("count", 2);
@@ -3029,11 +3062,7 @@ mod tests {
     #[test]
     fn file_count_uses_french_plural_rules() {
         let i18n = I18n::default();
-        for (count, expected) in [
-            (0, "fichier"),
-            (1, "fichier"),
-            (2, "fichiers"),
-        ] {
+        for (count, expected) in [(0, "fichier"), (1, "fichier"), (2, "fichiers")] {
             let mut args = FluentArgs::new();
             args.set("count", count);
             args.set("number", count.to_string());
@@ -3117,14 +3146,19 @@ mod tests {
                 let mut args = FluentArgs::new();
                 args.set("count", count);
                 args.set("number", count.to_string());
-                let text = i18n.text_with_args(Message::StatusFiles, &args)
+                let text = i18n
+                    .text_with_args(Message::StatusFiles, &args)
                     .replace(['\u{2068}', '\u{2069}'], "");
-                assert_eq!(text, format!("{count} {}", if count == 1 { singular } else { plural }));
+                assert_eq!(
+                    text,
+                    format!("{count} {}", if count == 1 { singular } else { plural })
+                );
             }
             let mut args = FluentArgs::new();
             args.set("name", "Windows");
             for (message, suffix) in [(Message::ThemeLight, light), (Message::ThemeDark, dark)] {
-                let text = i18n.text_with_args(message, &args)
+                let text = i18n
+                    .text_with_args(message, &args)
                     .replace(['\u{2068}', '\u{2069}'], "");
                 assert_eq!(text, format!("Windows {suffix}"));
             }

@@ -61,11 +61,7 @@ pub(super) fn configure_menu(
     keyboard::register(window, coordinate_owner, interactive)?;
     unsafe {
         let style = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
-        SetWindowLongPtrW(
-            window,
-            GWL_EXSTYLE,
-            (style | WS_EX_NOACTIVATE.0) as isize,
-        );
+        SetWindowLongPtrW(window, GWL_EXSTYLE, (style | WS_EX_NOACTIVATE.0) as isize);
         if !SetWindowSubclass(owner, Some(owner_subclass), OWNER_SUBCLASS, 0).as_bool() {
             return Err("Cannot observe menu owner".into());
         }
@@ -86,8 +82,14 @@ unsafe extern "system" fn owner_subclass(
 ) -> LRESULT {
     if matches!(
         message,
-        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
-            | WM_NCLBUTTONDOWN | WM_NCRBUTTONDOWN | WM_NCMBUTTONDOWN | WM_NCXBUTTONDOWN
+        WM_LBUTTONDOWN
+            | WM_RBUTTONDOWN
+            | WM_MBUTTONDOWN
+            | WM_XBUTTONDOWN
+            | WM_NCLBUTTONDOWN
+            | WM_NCRBUTTONDOWN
+            | WM_NCMBUTTONDOWN
+            | WM_NCXBUTTONDOWN
             | WM_CLOSE
     ) {
         let menus: Vec<_> = MENUS.with(|menus| menus.borrow().iter().copied().collect());
@@ -99,7 +101,10 @@ unsafe extern "system" fn owner_subclass(
         for menu in menus {
             let menu = HWND(menu as *mut _);
             if unsafe { GetWindow(menu, GW_OWNER) }.ok() == Some(window) {
-                if matches!(message, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN) {
+                if matches!(
+                    message,
+                    WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
+                ) {
                     let anchor =
                         ANCHORS.with(|anchors| anchors.borrow().get(&(menu.0 as isize)).copied());
                     if let Some(((x, y, width, height), ..)) = anchor {
@@ -127,7 +132,8 @@ unsafe extern "system" fn owner_subclass(
                 }
                 // Close before the owner handles the click, so a newly opened
                 // menu cannot be dismissed by a delayed close of its predecessor.
-                dismissed |= keyboard::interactive(menu) && unsafe { IsWindowVisible(menu) }.as_bool();
+                dismissed |=
+                    keyboard::interactive(menu) && unsafe { IsWindowVisible(menu) }.as_bool();
                 unsafe {
                     SendMessageW(menu, WM_CLOSE, None, None);
                 }
@@ -289,7 +295,8 @@ unsafe extern "system" fn subclass(
                     window,
                     GWL_STYLE,
                     ((style | WS_POPUP.0)
-                        & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_BORDER.0 | WS_DLGFRAME.0)) as isize,
+                        & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_BORDER.0 | WS_DLGFRAME.0))
+                        as isize,
                 );
             }
             // Keep the prototype's native surface plain: no system halo and
@@ -341,9 +348,7 @@ unsafe extern "system" fn subclass(
             };
             return pointer::hit(window, point, keyboard::interactive(window));
         }
-        WM_MOUSEACTIVATE => {
-            return LRESULT(MA_NOACTIVATE as isize)
-        }
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_NCDESTROY => unsafe {
             keyboard::remove(window);
             ANCHORS.with(|anchors| anchors.borrow_mut().remove(&(window.0 as isize)));
@@ -433,9 +438,17 @@ fn shown(window: HWND) -> bool {
 fn cloak(window: HWND, cloaked: bool) {
     let value = windows::core::BOOL::from(cloaked);
     if let Err(error) = unsafe {
-        DwmSetWindowAttribute(window, DWMWA_CLOAK, std::ptr::from_ref(&value).cast(), std::mem::size_of_val(&value) as u32)
+        DwmSetWindowAttribute(
+            window,
+            DWMWA_CLOAK,
+            std::ptr::from_ref(&value).cast(),
+            std::mem::size_of_val(&value) as u32,
+        )
     } {
-        log::warn!("Cannot {} hover window: {error}", if cloaked { "cloak" } else { "uncloak" });
+        log::warn!(
+            "Cannot {} hover window: {error}",
+            if cloaked { "cloak" } else { "uncloak" }
+        );
     }
 }
 

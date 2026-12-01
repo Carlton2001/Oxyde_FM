@@ -1,7 +1,5 @@
 use super::TextInput;
-use crate::ui::components::scrollbar::{
-    render_scrollbar_on_track, ScrollbarAxis, ScrollbarState,
-};
+use crate::ui::components::scrollbar::{render_scrollbar_on_track, ScrollbarAxis, ScrollbarState};
 use crate::ui::theme::ThemeContext;
 use gpui::{prelude::*, *};
 use std::collections::HashMap;
@@ -33,7 +31,12 @@ fn update_drag(input: &mut TextInput, position: Point<Pixels>) {
     };
     let track_size = crate::ui::components::select_menu::scrollbar_track_size(*viewport);
     let scrolled = crate::ui::components::scrollbar::drag_scrolled(
-        *viewport, *content, track_size, position.y.as_f32() - origin.y, state.grab_offset);
+        *viewport,
+        *content,
+        track_size,
+        position.y.as_f32() - origin.y,
+        state.grab_offset,
+    );
     input
         .completion_scroll
         .0

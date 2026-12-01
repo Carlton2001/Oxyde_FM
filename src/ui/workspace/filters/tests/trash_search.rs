@@ -4,11 +4,20 @@ use crate::ui::workspace::FileUpdate;
 fn trash_tab() -> TabState {
     let mut tab = TabState::new("trash".into(), "trash://".into());
     tab.files = vec![
-        FileEntry { name: "Résumé annuel.txt".into(), path: "$R123456.txt".into(),
-            original_path: Some("Documents/Résumé annuel.txt".into()), ..Default::default() },
-        FileEntry { name: "Photo.jpg".into(), path: "$R654321.jpg".into(),
-            original_path: Some("Pictures/Photo.jpg".into()), ..Default::default() },
-    ].into();
+        FileEntry {
+            name: "Résumé annuel.txt".into(),
+            path: "$R123456.txt".into(),
+            original_path: Some("Documents/Résumé annuel.txt".into()),
+            ..Default::default()
+        },
+        FileEntry {
+            name: "Photo.jpg".into(),
+            path: "$R654321.jpg".into(),
+            original_path: Some("Pictures/Photo.jpg".into()),
+            ..Default::default()
+        },
+    ]
+    .into();
     tab
 }
 
@@ -40,9 +49,14 @@ fn trash_search_combines_with_column_filters_and_new_listing_batches() {
     tab.update_cache();
     assert!(tab.filtered_files().is_empty());
     tab.filter_name.clear();
-    let additions = vec![FileEntry { name: "Résumé mensuel.txt".into(),
-        path: "$R987654.txt".into(), ..Default::default() }];
-    let prepared = tab.preparation(FileUpdate::Append(additions.into())).calculate();
+    let additions = vec![FileEntry {
+        name: "Résumé mensuel.txt".into(),
+        path: "$R987654.txt".into(),
+        ..Default::default()
+    }];
+    let prepared = tab
+        .preparation(FileUpdate::Append(additions.into()))
+        .calculate();
     assert!(tab.apply_preparation(prepared));
     assert_eq!(tab.filtered_files().len(), 2);
     tab.path = "Documents".into();

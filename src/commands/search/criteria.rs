@@ -12,7 +12,11 @@ pub(super) enum SearchPattern {
 impl SearchPattern {
     pub(super) fn literal(query: String, case_sensitive: bool, ignore_accents: bool) -> Self {
         let query = normalize(&query, ignore_accents);
-        let query = if case_sensitive { query } else { query.to_lowercase() };
+        let query = if case_sensitive {
+            query
+        } else {
+            query.to_lowercase()
+        };
         Self::Literal(query, case_sensitive, ignore_accents)
     }
 

@@ -24,7 +24,15 @@ pub(crate) fn action(button: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::
 /// Mini chevron signalant qu’un bouton icône ouvre un menu, orienté vers son ouverture.
 pub(crate) fn menu_chevron(up: bool, color: gpui::Hsla) -> gpui::Svg {
     use gpui::{rems, svg, Styled};
-    svg().path(if up { "icons/chevron-up.svg" } else { "icons/chevron-down.svg" }).size(rems(0.625)).flex_none().text_color(color)
+    svg()
+        .path(if up {
+            "icons/chevron-up.svg"
+        } else {
+            "icons/chevron-down.svg"
+        })
+        .size(rems(0.625))
+        .flex_none()
+        .text_color(color)
 }
 
 use crate::ui::theme::ThemeContext;

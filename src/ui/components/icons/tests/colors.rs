@@ -4,7 +4,11 @@ use crate::ui::theme::ThemeId;
 #[test]
 fn pdf_color_depends_on_filename_and_preserves_other_text_documents() {
     let theme = OxydeTheme::light();
-    for path in [r"C:\Documents\REPORT.PDF", "/documents/report.pdf", "oxyde_ext_pdf"] {
+    for path in [
+        r"C:\Documents\REPORT.PDF",
+        "/documents/report.pdf",
+        "oxyde_ext_pdf",
+    ] {
         assert_eq!(
             file_icon_color(path, IconType::FileText, &theme),
             theme.file_icons.pdf
@@ -38,8 +42,14 @@ fn shell_new_file_types_share_the_existing_icon_and_palette() {
         ("gsheet", IconType::FileSpreadsheet, theme.text),
         ("gslides", IconType::FileStack, theme.text),
     ] {
-        assert_eq!(super::super::get_icon_type(&format!("new.{extension}"), false, None, false, false), icon);
-        assert_eq!(file_icon_color(&format!("oxyde_ext_{extension}"), icon, &theme), color);
+        assert_eq!(
+            super::super::get_icon_type(&format!("new.{extension}"), false, None, false, false),
+            icon
+        );
+        assert_eq!(
+            file_icon_color(&format!("oxyde_ext_{extension}"), icon, &theme),
+            color
+        );
     }
 }
 
@@ -82,8 +92,16 @@ fn links_show_their_kind_with_folder_and_link_colors() {
         ..Default::default()
     };
     for (entry, icon, color) in [
-        (link(true, false), IconType::FolderSymlink, theme.file_icons.folder),
-        (link(false, false), IconType::FileSymlink, theme.file_icons.code),
+        (
+            link(true, false),
+            IconType::FolderSymlink,
+            theme.file_icons.folder,
+        ),
+        (
+            link(false, false),
+            IconType::FileSymlink,
+            theme.file_icons.code,
+        ),
         (link(false, true), IconType::BrokenLink, theme.text_muted),
     ] {
         assert_eq!(super::super::entry_icon(&entry), icon);

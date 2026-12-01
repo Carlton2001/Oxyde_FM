@@ -61,13 +61,18 @@ fn preroll(player: &Player, deadline: std::time::Instant) -> Result<RgbaImage, C
             return Ok(sample.image(GRID_SIDE)?.0);
         }
         if std::time::Instant::now() >= deadline {
-            return Err(CommandError::Other("Video thumbnail exceeded its deadline".into()));
+            return Err(CommandError::Other(
+                "Video thumbnail exceeded its deadline".into(),
+            ));
         }
     }
 }
 
 /// Worker side: frames in a loop until `on_frame` declines one.
-pub(super) fn decode(path: &Path, on_frame: &mut dyn FnMut(RgbaImage, Duration) -> bool) -> Result<(), CommandError> {
+pub(super) fn decode(
+    path: &Path,
+    on_frame: &mut dyn FnMut(RgbaImage, Duration) -> bool,
+) -> Result<(), CommandError> {
     let player = Player::open(path, PLAYER, OUTPUT, PLAYING)?;
     let mut pts = Duration::ZERO;
     let mut looped_frame = false;
@@ -83,7 +88,8 @@ pub(super) fn decode(path: &Path, on_frame: &mut dyn FnMut(RgbaImage, Duration) 
             return Err(CommandError::Other("No video stream".into()));
         }
         ended |= events.ended;
-        if let Some(sample) = player.pull(if ended { Duration::ZERO } else { PULL_TIMEOUT }, false) {
+        if let Some(sample) = player.pull(if ended { Duration::ZERO } else { PULL_TIMEOUT }, false)
+        {
             let (image, at) = sample.image(SIDE)?;
             pts = at.unwrap_or(pts);
             looped_frame = true;
@@ -92,7 +98,9 @@ pub(super) fn decode(path: &Path, on_frame: &mut dyn FnMut(RgbaImage, Duration) 
             }
         } else if ended {
             if !looped_frame {
-                return Err(CommandError::Other("Video stream ended without a frame".into()));
+                return Err(CommandError::Other(
+                    "Video stream ended without a frame".into(),
+                ));
             }
             std::thread::sleep(LOOP_PAUSE);
             // Like the Windows reader opened again; READY keeps the file.

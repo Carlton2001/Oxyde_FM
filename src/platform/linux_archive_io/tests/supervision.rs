@@ -5,42 +5,91 @@ use std::path::PathBuf;
 
 fn worker() -> PathBuf {
     let executable = crate::platform::built_binary::path("oxyde-archive-io-worker");
-    assert!(executable.is_file(), "Build the workers before these tests: cargo build --offline --bins");
+    assert!(
+        executable.is_file(),
+        "Build the workers before these tests: cargo build --offline --bins"
+    );
     executable
 }
 
 fn limits() -> Limits {
-    Limits { entries: 10, bytes: 16 * 1024 * 1024, depth: 64, seconds: 120, decoded: 16 * 1024 * 1024 }
+    Limits {
+        entries: 10,
+        bytes: 16 * 1024 * 1024,
+        depth: 64,
+        seconds: 120,
+        decoded: 16 * 1024 * 1024,
+    }
 }
 
 fn entry(size: u64) -> Entry {
-    Entry { id: 0, name: "école.txt".into(), directory: false, size, mode: 0o644, modified: None, created: None, accessed: None }
+    Entry {
+        id: 0,
+        name: "école.txt".into(),
+        directory: false,
+        size,
+        mode: 0o644,
+        modified: None,
+        created: None,
+        accessed: None,
+    }
 }
 
 /// Runs the real encoder over one file and returns the archive it wrote.
-fn encoded(format: Format, content: &[u8], controls: &dyn Fn() -> io::Result<Control>) -> io::Result<Vec<u8>> {
-    let operation = Operation::Encode { format, quality: Quality::Fast, entries: 1, output_limit: 64 * 1024 * 1024, password: None, limits: limits() };
+fn encoded(
+    format: Format,
+    content: &[u8],
+    controls: &dyn Fn() -> io::Result<Control>,
+) -> io::Result<Vec<u8>> {
+    let operation = Operation::Encode {
+        format,
+        quality: Quality::Fast,
+        entries: 1,
+        output_limit: 64 * 1024 * 1024,
+        password: None,
+        limits: limits(),
+    };
     let output = RefCell::new(Vec::new());
     let mut handler = |frame: Frame| {
         frame.validate()?;
-        let ack = Frame::new(Message::Ack { pause: false, turbo: false });
+        let ack = Frame::new(Message::Ack {
+            pause: false,
+            turbo: false,
+        });
         Ok(match frame.message {
-            Message::Source { .. } => Frame::new(Message::Entry { entry: entry(content.len() as u64) }),
-            Message::Read { source, offset, length } => {
+            Message::Source { .. } => Frame::new(Message::Entry {
+                entry: entry(content.len() as u64),
+            }),
+            Message::Read {
+                source,
+                offset,
+                length,
+            } => {
                 let start = offset as usize;
-                Frame::data(Message::Bytes { source, offset }, content[start..start + length as usize].to_vec())
+                Frame::data(
+                    Message::Bytes { source, offset },
+                    content[start..start + length as usize].to_vec(),
+                )
             }
             Message::Write { offset } => {
                 let mut output = output.borrow_mut();
                 let end = offset as usize + frame.data.len();
-                if output.len() < end { output.resize(end, 0); }
+                if output.len() < end {
+                    output.resize(end, 0);
+                }
                 output[offset as usize..end].copy_from_slice(&frame.data);
                 ack
             }
             _ => ack,
         })
     };
-    run_in(&worker(), operation, controls, &mut handler, Duration::from_secs(60))?;
+    run_in(
+        &worker(),
+        operation,
+        controls,
+        &mut handler,
+        Duration::from_secs(60),
+    )?;
     Ok(output.into_inner())
 }
 
@@ -51,25 +100,60 @@ fn free() -> io::Result<Control> {
 #[test]
 fn the_worker_encodes_and_decodes_through_the_parent_alone() {
     let content: Vec<u8> = (0..1_500_000u32).map(|value| (value % 251) as u8).collect();
-    for format in [Format::Zip, Format::SevenZip, Format::Tar, Format::TarZst, Format::TarGz, Format::TarXz, Format::TarBz2, Format::TarLz4] {
+    for format in [
+        Format::Zip,
+        Format::SevenZip,
+        Format::Tar,
+        Format::TarZst,
+        Format::TarGz,
+        Format::TarXz,
+        Format::TarBz2,
+        Format::TarLz4,
+    ] {
         let archive = encoded(format, &content, &free).unwrap();
-        let operation = Operation::Decode { format, source_size: archive.len() as u64, selected: None, stream_name: None, volumes: Vec::new(), manifest_only: false, password: None, limits: limits() };
+        let operation = Operation::Decode {
+            format,
+            source_size: archive.len() as u64,
+            selected: None,
+            stream_name: None,
+            volumes: Vec::new(),
+            manifest_only: false,
+            password: None,
+            limits: limits(),
+        };
         let mut restored = Vec::new();
         let finished = Cell::new(false);
         let mut handler = |frame: Frame| {
             frame.validate()?;
             match frame.message {
-                Message::Read { source, offset, length } => {
+                Message::Read {
+                    source,
+                    offset,
+                    length,
+                } => {
                     let start = offset as usize;
-                    return Ok(Frame::data(Message::Bytes { source, offset }, archive[start..start + length as usize].to_vec()));
+                    return Ok(Frame::data(
+                        Message::Bytes { source, offset },
+                        archive[start..start + length as usize].to_vec(),
+                    ));
                 }
                 Message::Chunk { .. } => restored.extend_from_slice(&frame.data),
                 Message::Finished => finished.set(true),
                 _ => {}
             }
-            Ok(Frame::new(Message::Ack { pause: false, turbo: false }))
+            Ok(Frame::new(Message::Ack {
+                pause: false,
+                turbo: false,
+            }))
         };
-        run_in(&worker(), operation, &free, &mut handler, Duration::from_secs(60)).unwrap();
+        run_in(
+            &worker(),
+            operation,
+            &free,
+            &mut handler,
+            Duration::from_secs(60),
+        )
+        .unwrap();
         assert!(finished.get(), "{format:?}");
         assert!(restored == content, "{format:?}");
     }
@@ -78,7 +162,12 @@ fn the_worker_encodes_and_decodes_through_the_parent_alone() {
 #[test]
 fn a_confirmed_pause_stops_effects_and_does_not_count_against_the_deadline() {
     let started = Instant::now();
-    let controls = || Ok(Control { paused: started.elapsed() < Duration::from_millis(400), ..Control::default() });
+    let controls = || {
+        Ok(Control {
+            paused: started.elapsed() < Duration::from_millis(400),
+            ..Control::default()
+        })
+    };
     let archive = encoded(Format::Tar, b"contenu", &controls).unwrap();
     assert!(started.elapsed() >= Duration::from_millis(400));
     assert!(!archive.is_empty());
@@ -86,14 +175,26 @@ fn a_confirmed_pause_stops_effects_and_does_not_count_against_the_deadline() {
 
 #[test]
 fn cancellation_ends_the_session_as_interrupted() {
-    let error = encoded(Format::Tar, b"contenu", &|| Ok(Control { cancelled: true, ..Control::default() })).unwrap_err();
+    let error = encoded(Format::Tar, b"contenu", &|| {
+        Ok(Control {
+            cancelled: true,
+            ..Control::default()
+        })
+    })
+    .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     let calls = Cell::new(0);
     let late = || {
         calls.set(calls.get() + 1);
-        Ok(Control { cancelled: calls.get() > 3, ..Control::default() })
+        Ok(Control {
+            cancelled: calls.get() > 3,
+            ..Control::default()
+        })
     };
-    assert_eq!(encoded(Format::Zip, &[7; 1024], &late).unwrap_err().kind(), io::ErrorKind::Interrupted);
+    assert_eq!(
+        encoded(Format::Zip, &[7; 1024], &late).unwrap_err().kind(),
+        io::ErrorKind::Interrupted
+    );
 }
 
 /// A worker that does what the parent would never allow it to.
@@ -108,8 +209,28 @@ fn hostile(script: &str) -> PathBuf {
 }
 
 fn decode_with(executable: &Path, deadline: Duration) -> io::Result<Duration> {
-    let operation = Operation::Decode { format: Format::Tar, source_size: 0, selected: None, stream_name: None, volumes: Vec::new(), manifest_only: false, password: None, limits: limits() };
-    run_in(executable, operation, &free, &mut |_| Ok(Frame::new(Message::Ack { pause: false, turbo: false })), deadline)
+    let operation = Operation::Decode {
+        format: Format::Tar,
+        source_size: 0,
+        selected: None,
+        stream_name: None,
+        volumes: Vec::new(),
+        manifest_only: false,
+        password: None,
+        limits: limits(),
+    };
+    run_in(
+        executable,
+        operation,
+        &free,
+        &mut |_| {
+            Ok(Frame::new(Message::Ack {
+                pause: false,
+                turbo: false,
+            }))
+        },
+        deadline,
+    )
 }
 
 #[test]

@@ -1,8 +1,14 @@
 use super::{shift, target, Slot};
 
 fn slots() -> Vec<Slot> {
-    ["/a", "/b"].iter().enumerate()
-        .map(|(index, path)| Slot { top: 28.0 * (index + 1) as f32, height: 28.0, path: path.to_string() })
+    ["/a", "/b"]
+        .iter()
+        .enumerate()
+        .map(|(index, path)| Slot {
+            top: 28.0 * (index + 1) as f32,
+            height: 28.0,
+            path: path.to_string(),
+        })
         .collect()
 }
 

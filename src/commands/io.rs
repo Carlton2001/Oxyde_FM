@@ -13,7 +13,11 @@ pub async fn list_dir(
 }
 
 /// UI preparation supplies its own stable sort in the background.
-pub async fn list_dir_unsorted(path: String, show_hidden: Option<bool>, show_system: Option<bool>) -> Result<Vec<FileEntry>, CommandError> {
+pub async fn list_dir_unsorted(
+    path: String,
+    show_hidden: Option<bool>,
+    show_system: Option<bool>,
+) -> Result<Vec<FileEntry>, CommandError> {
     list_dir_impl(path, show_hidden, show_system, false, None).await
 }
 
@@ -73,19 +77,21 @@ async fn list_dir_impl(
         return Ok(entries);
     }
 
-    if path == "__network_vincinity__" || is_network_server(&path) || crate::platform::platform().is_remote_uri(&path) {
+    if path == "__network_vincinity__"
+        || is_network_server(&path)
+        || crate::platform::platform().is_remote_uri(&path)
+    {
         let network_path = path.clone();
-        let entries =
-            tokio::task::spawn_blocking(move || {
-                if network_path == "__network_vincinity__" {
-                    crate::platform::platform().list_network_vicinity()
-                } else {
-                    crate::platform::platform().list_network_shares(network_path.trim_end_matches('\\'))
-                }
-            })
-                .await
-                .map_err(|error| CommandError::IoError(error.to_string()))?
-                .map_err(CommandError::SystemError)?;
+        let entries = tokio::task::spawn_blocking(move || {
+            if network_path == "__network_vincinity__" {
+                crate::platform::platform().list_network_vicinity()
+            } else {
+                crate::platform::platform().list_network_shares(network_path.trim_end_matches('\\'))
+            }
+        })
+        .await
+        .map_err(|error| CommandError::IoError(error.to_string()))?
+        .map_err(CommandError::SystemError)?;
         return Ok(entries);
     }
 
@@ -103,7 +109,9 @@ pub fn is_network_server(path: &str) -> bool {
         return crate::platform::platform().is_remote_uri(path)
             && path.split_once("://").is_some_and(|(scheme, rest)| {
                 let server = rest.trim_end_matches('/');
-                !scheme.eq_ignore_ascii_case("network") && !server.is_empty() && !server.contains('/')
+                !scheme.eq_ignore_ascii_case("network")
+                    && !server.is_empty()
+                    && !server.contains('/')
             });
     }
     path.strip_prefix("\\\\").is_some_and(|tail| {
@@ -123,12 +131,18 @@ fn list_dir_blocking(
     if let Some((archive, internal)) = crate::utils::archive::resolve_virtual_path(&path_buf) {
         if archive.is_file() {
             let checkpoint = || match &cancelled {
-                Some(flag) if flag.load(std::sync::atomic::Ordering::Acquire) => Err(
-                    std::io::Error::new(std::io::ErrorKind::Interrupted, "Listing no longer wanted"),
-                ),
+                Some(flag) if flag.load(std::sync::atomic::Ordering::Acquire) => {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::Interrupted,
+                        "Listing no longer wanted",
+                    ))
+                }
                 _ => Ok(()),
             };
-            let probed = internal.is_empty().then(|| super::archive_probe::take(&archive)).flatten();
+            let probed = internal
+                .is_empty()
+                .then(|| super::archive_probe::take(&archive))
+                .flatten();
             let mut entries = match probed {
                 Some(entries) => entries,
                 None => crate::commands::archive::list_archive_contents_checked(
@@ -137,12 +151,16 @@ fn list_dir_blocking(
                     &checkpoint,
                 )?,
             };
-            if ordered { sort_file_entries(&mut entries); }
+            if ordered {
+                sort_file_entries(&mut entries);
+            }
             return Ok(entries);
         }
     }
     let (mut entries, _) = read_local_entries(&path_buf, &path, show_hidden, show_system, None)?;
-    if ordered { sort_file_entries(&mut entries); }
+    if ordered {
+        sort_file_entries(&mut entries);
+    }
     Ok(entries)
 }
 
@@ -194,8 +212,13 @@ fn read_local_entries(
         }
 
         let entry_path = entry.path();
-        let mut file_entry = crate::models::file_entry::file_entry_from_metadata(&entry_path, &metadata)
-            .with_cloud_status(cloud_status.as_ref().and_then(|probe| probe(&entry_path, &metadata)));
+        let mut file_entry =
+            crate::models::file_entry::file_entry_from_metadata(&entry_path, &metadata)
+                .with_cloud_status(
+                    cloud_status
+                        .as_ref()
+                        .and_then(|probe| probe(&entry_path, &metadata)),
+                );
         file_entry.is_hidden = is_hidden;
         entries.push(file_entry);
     }
@@ -207,7 +230,11 @@ fn read_local_entries(
 const MAX_UNREADABLE_ENTRIES: usize = 64;
 
 /// Counts an entry the directory could not give, and fails once there are too many.
-fn skip_unreadable_entry(unreadable: &mut usize, path: &str, error: std::io::Error) -> Result<(), CommandError> {
+fn skip_unreadable_entry(
+    unreadable: &mut usize,
+    path: &str,
+    error: std::io::Error,
+) -> Result<(), CommandError> {
     *unreadable += 1;
     if *unreadable > MAX_UNREADABLE_ENTRIES {
         return Err(CommandError::IoError(error.to_string()));
@@ -233,7 +260,9 @@ pub fn list_local_dir_bounded(
 /// one visible entry is found. Unreadable directories count as empty. Blocking.
 pub fn visible_contents(path: &str, show_hidden: bool, show_system: bool) -> (bool, bool) {
     let path_buf = crate::utils::path_text::decode(path);
-    let Ok(dir) = std::fs::read_dir(&path_buf) else { return (false, false) };
+    let Ok(dir) = std::fs::read_dir(&path_buf) else {
+        return (false, false);
+    };
     let attributes = crate::utils::visibility::DirectoryAttributes::load(&path_buf);
     let mut any = false;
     for entry in dir.filter_map(Result::ok) {
@@ -242,7 +271,9 @@ pub fn visible_contents(path: &str, show_hidden: bool, show_system: bool) -> (bo
         if any && !directory {
             continue;
         }
-        let Ok(metadata) = entry.metadata() else { continue };
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
         let name = entry.file_name().to_string_lossy().into_owned();
         let (hidden, system, _) = attributes.of(&metadata, &name);
         if crate::utils::visibility::is_visible(hidden, system, show_hidden, show_system) {
@@ -280,7 +311,9 @@ pub fn walk_contents(
     let mut totals = ContentTotals::default();
     let mut pending = vec![crate::utils::path_text::decode(path)];
     while let Some(directory) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else { continue };
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
         let attributes = crate::utils::visibility::DirectoryAttributes::load(&directory);
         for entry in entries.filter_map(Result::ok) {
             if cancelled.load(std::sync::atomic::Ordering::Relaxed)
@@ -290,7 +323,9 @@ pub fn walk_contents(
                 report(&totals);
                 return false;
             }
-            let Ok(metadata) = entry.metadata() else { continue };
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
             let name = entry.file_name().to_string_lossy().into_owned();
             let (hidden, system, _) = attributes.of(&metadata, &name);
             if !crate::utils::visibility::is_visible(hidden, system, show_hidden, show_system) {
@@ -388,31 +423,34 @@ pub fn record_captured_rename(
         return;
     }
     use crate::models::transaction::{Transaction, TransactionDetails, TransactionType};
-    history.push(Transaction::new(TransactionType::Rename, TransactionDetails {
-        paths: vec![new.to_owned()],
-        deleted_items: None,
-        target_dir: None,
-        old_path: Some(old.to_owned()),
-        new_path: Some(new.to_owned()),
-        created_files: None,
-        created_dirs: None,
-        overwritten_files: None,
-        moved_files: None,
-        moved_file_identities: None,
-        trash_metadata_backups: None,
-        renamed_item_identity: Some(identity),
-        moved_directory_identities: None,
-        moved_dirs: None,
-        copied_files: None,
-        copied_file_hashes: None,
-        copied_file_identities: None,
-        copied_directory_identities: None,
-        created_links: None,
-        moved_links: None,
-        directory_attributes: None,
-        renamed_dirs: None,
-        new_folder_identity: None,
-    }));
+    history.push(Transaction::new(
+        TransactionType::Rename,
+        TransactionDetails {
+            paths: vec![new.to_owned()],
+            deleted_items: None,
+            target_dir: None,
+            old_path: Some(old.to_owned()),
+            new_path: Some(new.to_owned()),
+            created_files: None,
+            created_dirs: None,
+            overwritten_files: None,
+            moved_files: None,
+            moved_file_identities: None,
+            trash_metadata_backups: None,
+            renamed_item_identity: Some(identity),
+            moved_directory_identities: None,
+            moved_dirs: None,
+            copied_files: None,
+            copied_file_hashes: None,
+            copied_file_identities: None,
+            copied_directory_identities: None,
+            created_links: None,
+            moved_links: None,
+            directory_attributes: None,
+            renamed_dirs: None,
+            new_folder_identity: None,
+        },
+    ));
 }
 
 /// Worker-only journal relocation; an independently replaced destination is never adopted.
@@ -435,19 +473,27 @@ pub fn record_created_folder_rename(
 }
 
 pub async fn rename_item_controlled(
-    old_path: String, new_path: String, quality: String,
+    old_path: String,
+    new_path: String,
+    quality: String,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<(), CommandError> {
-    rename_item_controlled_with_identity(old_path, new_path, quality, cancel).await.map(|_| ())
+    rename_item_controlled_with_identity(old_path, new_path, quality, cancel)
+        .await
+        .map(|_| ())
 }
 
 /// Local renames return a proof captured on their original handle. Archive renames
 /// do not create filesystem history and return None.
 pub async fn rename_item_controlled_with_identity(
-    old_path: String, new_path: String, quality: String,
+    old_path: String,
+    new_path: String,
+    quality: String,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Option<crate::models::transaction::HistoryFileIdentity>, CommandError> {
-    if cancel.load(std::sync::atomic::Ordering::Relaxed) { return Err(CommandError::IoError("Cancelled".into())); }
+    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(CommandError::IoError("Cancelled".into()));
+    }
     // Renaming is how a name that is not UTF-8 gets fixed, so both sides keep its bytes.
     let old_pb = validate_path(&old_path)?;
     let old_pb = crate::utils::path_text::decode(&old_pb.to_string_lossy());
@@ -455,51 +501,59 @@ pub async fn rename_item_controlled_with_identity(
     let new_pb = crate::utils::path_text::decode(&new_pb.to_string_lossy());
     if let Some((archive, internal)) = crate::systems::archive_workspace::virtual_source(&old_pb) {
         return crate::systems::archive_recovery::scope(|| {
-        use crate::systems::archive_workspace::{
-            mutation_operation, virtual_source, writable, ArchiveWorkspace, mutation_locks,
-        };
-        let Some((target_archive, target_internal)) = virtual_source(&new_pb) else {
-            return Err(CommandError::PathError(
-                "Rename must stay inside the archive".into(),
-            ));
-        };
-        if archive != target_archive || !writable(&archive) {
-            return Err(CommandError::ArchiveError(
-                "This archive format is read-only".into(),
-            ));
-        }
-        let locks = mutation_locks([archive.clone()]).map_err(CommandError::ArchiveError)?;
-        let operation = mutation_operation(&quality);
-        operation.lock().unwrap().cancel_flag = cancel;
-        let _lock = crate::systems::archive_workspace::lock_for_operation(&locks[0], &operation).map_err(CommandError::ArchiveError)?;
-        let workspace = ArchiveWorkspace::open_for_operation(archive, &operation).map_err(CommandError::ArchiveError)?;
-        let source = workspace.path(&internal).map_err(CommandError::PathError)?;
-        let destination = workspace
-            .path(&target_internal)
-            .map_err(CommandError::PathError)?;
-        validate_rename_target(&source, &destination)?;
-        workspace.rename(&source, &destination, &mut || {
-            crate::systems::file_ops::FileOperationManager::archive_checkpoint(&operation)
-                .map_err(std::io::Error::other)
-        })?;
-        workspace
-            .commit(&operation)
-            .map(|_| None)
-            .map_err(CommandError::ArchiveError)
+            use crate::systems::archive_workspace::{
+                mutation_locks, mutation_operation, virtual_source, writable, ArchiveWorkspace,
+            };
+            let Some((target_archive, target_internal)) = virtual_source(&new_pb) else {
+                return Err(CommandError::PathError(
+                    "Rename must stay inside the archive".into(),
+                ));
+            };
+            if archive != target_archive || !writable(&archive) {
+                return Err(CommandError::ArchiveError(
+                    "This archive format is read-only".into(),
+                ));
+            }
+            let locks = mutation_locks([archive.clone()]).map_err(CommandError::ArchiveError)?;
+            let operation = mutation_operation(&quality);
+            operation.lock().unwrap().cancel_flag = cancel;
+            let _lock =
+                crate::systems::archive_workspace::lock_for_operation(&locks[0], &operation)
+                    .map_err(CommandError::ArchiveError)?;
+            let workspace = ArchiveWorkspace::open_for_operation(archive, &operation)
+                .map_err(CommandError::ArchiveError)?;
+            let source = workspace.path(&internal).map_err(CommandError::PathError)?;
+            let destination = workspace
+                .path(&target_internal)
+                .map_err(CommandError::PathError)?;
+            validate_rename_target(&source, &destination)?;
+            workspace.rename(&source, &destination, &mut || {
+                crate::systems::file_ops::FileOperationManager::archive_checkpoint(&operation)
+                    .map_err(std::io::Error::other)
+            })?;
+            workspace
+                .commit(&operation)
+                .map(|_| None)
+                .map_err(CommandError::ArchiveError)
         });
     }
     validate_rename_shape(&old_pb, &new_pb)?;
     info!("Renaming {:?} to {:?}", old_pb, new_pb);
-    let identity = crate::systems::item_rename::rename_captured_with_checkpoint(&old_pb, &new_pb, None, &mut || {
-        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Interrupted,
-                "Cancelled",
-            ))
-        } else {
-            Ok(())
-        }
-    })?;
+    let identity = crate::systems::item_rename::rename_captured_with_checkpoint(
+        &old_pb,
+        &new_pb,
+        None,
+        &mut || {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "Cancelled",
+                ))
+            } else {
+                Ok(())
+            }
+        },
+    )?;
 
     Ok(identity)
 }
@@ -634,7 +688,9 @@ pub fn get_file_properties(path: String) -> Result<FileProperties, CommandError>
     // Check if this is a trash item and populate trash metadata
     #[cfg(not(target_os = "windows"))]
     let (original_path, deleted_time) = crate::commands::ops::trash_properties_metadata(&path_buf)
-        .map_or((None, None), |(original, deleted)| (Some(original), deleted));
+        .map_or((None, None), |(original, deleted)| {
+            (Some(original), deleted)
+        });
     #[cfg(target_os = "windows")]
     let (original_path, deleted_time) = if path.to_lowercase().contains("$recycle.bin") {
         // Try to get trash metadata
@@ -695,8 +751,16 @@ pub fn get_file_properties(path: String) -> Result<FileProperties, CommandError>
 
 /// Type of a listed item in the interface language, where the system has a MIME
 /// database. Reads the start of a file whose name says nothing.
-pub fn describe_mime_type(path: &str, is_dir: bool, language: crate::models::preferences::Language) -> Option<crate::models::MimeType> {
-    crate::platform::platform().mime_type(&crate::utils::path_text::decode(path), is_dir, language.as_str())
+pub fn describe_mime_type(
+    path: &str,
+    is_dir: bool,
+    language: crate::models::preferences::Language,
+) -> Option<crate::models::MimeType> {
+    crate::platform::platform().mime_type(
+        &crate::utils::path_text::decode(path),
+        is_dir,
+        language.as_str(),
+    )
 }
 
 /// Applies the Permissions tab; the platform checks it still reaches the object read.
@@ -708,14 +772,18 @@ pub async fn set_unix_permissions(
     use crate::models::permissions::PermissionError;
     let path = validate_path(&path).map_err(|error| PermissionError::Failed(error.to_string()))?;
     let path = crate::utils::path_text::decode(&path.to_string_lossy());
-    tokio::task::spawn_blocking(move || crate::platform::platform().set_unix_permissions(&path, &change, &cancel))
-        .await
-        .map_err(|error| PermissionError::Failed(error.to_string()))?
+    tokio::task::spawn_blocking(move || {
+        crate::platform::platform().set_unix_permissions(&path, &change, &cancel)
+    })
+    .await
+    .map_err(|error| PermissionError::Failed(error.to_string()))?
 }
 
 /// Levels Nautilus proposes for enclosed items, from the umask (`022` when unknown).
 pub fn enclosed_defaults() -> crate::models::permissions::Levels {
-    crate::models::permissions::Levels::from_umask(crate::platform::platform().umask().unwrap_or(0o022))
+    crate::models::permissions::Levels::from_umask(
+        crate::platform::platform().umask().unwrap_or(0o022),
+    )
 }
 
 /// Applies the Permissions tab of a selection, one item after the other, each with
@@ -723,7 +791,10 @@ pub fn enclosed_defaults() -> crate::models::permissions::Levels {
 pub async fn set_selection_permissions(
     changes: Vec<(String, crate::models::permissions::PermissionChange)>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> Vec<(String, Result<(), crate::models::permissions::PermissionError>)> {
+) -> Vec<(
+    String,
+    Result<(), crate::models::permissions::PermissionError>,
+)> {
     let mut results = Vec::with_capacity(changes.len());
     for (path, change) in changes {
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
@@ -780,10 +851,18 @@ mod size_scan_tests {
 
     #[test]
     fn excludes_system_branches_without_excluding_similar_user_names() {
-        for path in [r"C:\SYSTEM VOLUME INFORMATION\data", r"C:\Users\user\Microsoft\Windows\Containers\data"] {
+        for path in [
+            r"C:\SYSTEM VOLUME INFORMATION\data",
+            r"C:\Users\user\Microsoft\Windows\Containers\data",
+        ] {
             assert!(size_scan_excluded(std::path::Path::new(path)));
         }
-        for path in [r"C:\Windows", r"C:\Program Files", r"C:\System Volume Information backup", r"C:\Microsoft\Windows\Containers backup"] {
+        for path in [
+            r"C:\Windows",
+            r"C:\Program Files",
+            r"C:\System Volume Information backup",
+            r"C:\Microsoft\Windows\Containers backup",
+        ] {
             assert!(!size_scan_excluded(std::path::Path::new(path)));
         }
     }
@@ -794,9 +873,17 @@ mod size_scan_tests {
         std::fs::create_dir(root.path().join("normal")).unwrap();
         std::fs::create_dir(root.path().join("System Volume Information")).unwrap();
         std::fs::write(root.path().join("normal/file"), b"12345").unwrap();
-        std::fs::write(root.path().join("System Volume Information/ignored"), b"123456789").unwrap();
+        std::fs::write(
+            root.path().join("System Volume Information/ignored"),
+            b"123456789",
+        )
+        .unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let result = runtime.block_on(calculate_folder_size(root.path().to_string_lossy().into_owned())).unwrap();
+        let result = runtime
+            .block_on(calculate_folder_size(
+                root.path().to_string_lossy().into_owned(),
+            ))
+            .unwrap();
         assert_eq!(result.size, 5);
         assert_eq!(result.files_count, 1);
         assert_eq!(result.folders_count, 1);
@@ -813,9 +900,10 @@ mod size_scan_tests {
             }
         }
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let results = runtime.block_on(futures::future::join_all(["first", "second"].map(|name| {
-            calculate_folder_size(root.path().join(name).to_string_lossy().into_owned())
-        })));
+        let results =
+            runtime.block_on(futures::future::join_all(["first", "second"].map(|name| {
+                calculate_folder_size(root.path().join(name).to_string_lossy().into_owned())
+            })));
         for result in results {
             let result = result.unwrap();
             assert_eq!(result.size, 528);
@@ -825,9 +913,14 @@ mod size_scan_tests {
     }
 }
 
-pub async fn set_shortcut_info(path: String, info: crate::models::ShortcutInfo) -> Result<(), CommandError> {
+pub async fn set_shortcut_info(
+    path: String,
+    info: crate::models::ShortcutInfo,
+) -> Result<(), CommandError> {
     tokio::task::spawn_blocking(move || crate::platform::platform().set_shortcut_info(&path, &info))
-        .await.map_err(|error| CommandError::SystemError(error.to_string()))?.map_err(CommandError::SystemError)
+        .await
+        .map_err(|error| CommandError::SystemError(error.to_string()))?
+        .map_err(CommandError::SystemError)
 }
 
 #[cfg(test)]
@@ -842,7 +935,13 @@ mod directory_tests {
         for path in ["smb://server", "smb://server/", "sftp://user@host:22/"] {
             assert!(is_network_server(path));
         }
-        for path in ["smb://server/share", "smb:///", "network:///", "/srv/server", "\\\\server"] {
+        for path in [
+            "smb://server/share",
+            "smb:///",
+            "network:///",
+            "/srv/server",
+            "\\\\server",
+        ] {
             assert!(!is_network_server(path));
         }
     }
@@ -850,10 +949,25 @@ mod directory_tests {
     #[test]
     #[cfg(target_os = "windows")]
     fn network_server_detection_keeps_share_paths_in_the_file_system() {
-        for path in ["\\\\server", "\\\\server\\", "\\\\192.168.1.2", "\\\\SERVEUR", "\\\\SERVEUR\\"] {
+        for path in [
+            "\\\\server",
+            "\\\\server\\",
+            "\\\\192.168.1.2",
+            "\\\\SERVEUR",
+            "\\\\SERVEUR\\",
+        ] {
             assert!(is_network_server(path));
         }
-        for path in ["\\\\server\\share", "\\\\server\\share\\folder", "\\\\SERVEUR\\Partage commun", "\\\\", "\\\\?\\C:\\", "\\\\.\\pipe", "C:\\", "::{device}"] {
+        for path in [
+            "\\\\server\\share",
+            "\\\\server\\share\\folder",
+            "\\\\SERVEUR\\Partage commun",
+            "\\\\",
+            "\\\\?\\C:\\",
+            "\\\\.\\pipe",
+            "C:\\",
+            "::{device}",
+        ] {
             assert!(!is_network_server(path));
         }
     }
@@ -863,9 +977,7 @@ mod directory_tests {
         let root = tempfile::tempdir().unwrap();
         let missing = root.path().join("missing").to_string_lossy().into_owned();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        assert!(runtime
-            .block_on(list_dir(missing, None, None))
-            .is_err());
+        assert!(runtime.block_on(list_dir(missing, None, None)).is_err());
     }
 
     #[test]
@@ -887,7 +999,10 @@ mod directory_tests {
             .unwrap();
         let expected = ["child", "file.txt", "file2.txt", "File10.txt"];
         assert_eq!(
-            ordinary.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(),
+            ordinary
+                .iter()
+                .map(|entry| entry.name.as_str())
+                .collect::<Vec<_>>(),
             expected,
         );
         for format in ["zip", "7z", "tar", "tar.zst"] {
@@ -899,17 +1014,10 @@ mod directory_tests {
             )
             .unwrap();
             let root = runtime
-                .block_on(list_dir(
-                    archive.to_string_lossy().into_owned(),
-                    None,
-                    None,
-                ))
+                .block_on(list_dir(archive.to_string_lossy().into_owned(), None, None))
                 .unwrap();
             assert_eq!(root.len(), 1);
-            assert_eq!(
-                root[0].path,
-                archive.join("folder").to_string_lossy()
-            );
+            assert_eq!(root[0].path, archive.join("folder").to_string_lossy());
             let nested = runtime
                 .block_on(list_dir(
                     archive.join("folder/nested").to_string_lossy().into_owned(),
@@ -918,7 +1026,10 @@ mod directory_tests {
                 ))
                 .unwrap();
             assert_eq!(
-                nested.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(),
+                nested
+                    .iter()
+                    .map(|entry| entry.name.as_str())
+                    .collect::<Vec<_>>(),
                 expected,
             );
             assert_eq!(
@@ -943,7 +1054,14 @@ mod directory_tests {
         .unwrap();
         let original = fs::read(&archive).unwrap();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        assert!(runtime.block_on(rename_item_controlled(archive.join("file.txt").to_string_lossy().into_owned(), archive.join("renamed.txt").to_string_lossy().into_owned(), "normal".into(), cancel)).is_err());
+        assert!(runtime
+            .block_on(rename_item_controlled(
+                archive.join("file.txt").to_string_lossy().into_owned(),
+                archive.join("renamed.txt").to_string_lossy().into_owned(),
+                "normal".into(),
+                cancel
+            ))
+            .is_err());
         assert_eq!(fs::read(&archive).unwrap(), original);
     }
 

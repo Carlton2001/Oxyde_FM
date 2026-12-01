@@ -101,8 +101,13 @@ impl Cache {
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 
 pub(super) fn diagnostic_snapshot() -> Option<(usize, usize)> {
-    let Some(cache) = CACHE.get() else { return Some((0, 0)) };
-    cache.try_lock().ok().map(|cache| (cache.entries.len(), cache.bytes))
+    let Some(cache) = CACHE.get() else {
+        return Some((0, 0));
+    };
+    cache
+        .try_lock()
+        .ok()
+        .map(|cache| (cache.entries.len(), cache.bytes))
 }
 
 pub(super) fn invalidate(path: &str) {
@@ -119,11 +124,14 @@ pub(super) fn cached(path: &str) -> Option<Arc<RenderImage>> {
 
 // Presentation hint only; the worker must still validate the source signature.
 pub(super) fn may_have_cached(path: &str) -> bool {
-    CACHE.get().is_some_and(|cache| may_have_cached_in(cache, path))
+    CACHE
+        .get()
+        .is_some_and(|cache| may_have_cached_in(cache, path))
 }
 
 fn may_have_cached_in(cache: &Mutex<Cache>, path: &str) -> bool {
-    cache.try_lock()
+    cache
+        .try_lock()
         .map(|cache| cache.entries.iter().any(|entry| entry.key.path == path))
         .unwrap_or(true)
 }
@@ -139,7 +147,9 @@ pub(super) fn load(path: String) -> Result<(Arc<RenderImage>, bool), String> {
         }
     }
     log::debug!("Tooltip PDF decoded cache miss: {path}");
-    let pixels = oxyde_lib::platform::platform().pdf_thumbnail(path.clone()).map_err(|error| error.to_string())?;
+    let pixels = oxyde_lib::platform::platform()
+        .pdf_thumbnail(path.clone())
+        .map_err(|error| error.to_string())?;
     let bytes = pixels.as_raw().len();
     let image = Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]));
     crate::ui::preview_budget::admit(&image)?;

@@ -1,8 +1,8 @@
-use crate::ui::components::tooltip::NativeTooltipExt;
+use super::section;
 use super::PropertiesWindow;
 use super::PropertyPresentation;
-use super::section;
 use crate::ui::components::icons::{get_icon_type, render_file_icon};
+use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::format::{date_format, format_date, format_size};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
@@ -35,10 +35,16 @@ pub(super) fn label_width(
         Message::PropertiesLinkTarget,
     ]
     .into_iter()
-    .chain(presentation
-        .filter(|p| matches!(p.location_label, Message::TrashOriginalLocation))
-        .map(|_| Message::TrashOriginalLocation))
-    .chain(presentation.and_then(|p| p.deleted_time).map(|_| Message::TrashDeletedAt))
+    .chain(
+        presentation
+            .filter(|p| matches!(p.location_label, Message::TrashOriginalLocation))
+            .map(|_| Message::TrashOriginalLocation),
+    )
+    .chain(
+        presentation
+            .and_then(|p| p.deleted_time)
+            .map(|_| Message::TrashDeletedAt),
+    )
     .chain(has_file_system.then_some(Message::PropertiesFileSystem))
     .map(|message| {
         let label = cx.i18n().text(message);
@@ -63,7 +69,6 @@ pub(super) fn label_width(
     .fold(crate::ui::scale::rem_pixels(rems(5.5)).as_f32(), f32::max)
     .ceil()
 }
-
 
 /// The kind of disk, as a colored badge.
 fn media_badge(media: &str, theme: OxydeTheme) -> Div {
@@ -92,7 +97,13 @@ fn media_badge(media: &str, theme: OxydeTheme) -> Div {
 }
 
 /// Used space as a bar, then what is used and free, and the capacity.
-fn space_card(drive: &oxyde_lib::models::DriveInfo, label_width: Pixels, compact: bool, theme: OxydeTheme, cx: &App) -> Div {
+fn space_card(
+    drive: &oxyde_lib::models::DriveInfo,
+    label_width: Pixels,
+    compact: bool,
+    theme: OxydeTheme,
+    cx: &App,
+) -> Div {
     let language = cx.i18n().language();
     let used = drive.total_bytes.saturating_sub(drive.free_bytes);
     let fill = theme.drive_usage_color(drive.total_bytes, drive.free_bytes);
@@ -103,8 +114,17 @@ fn space_card(drive: &oxyde_lib::models::DriveInfo, label_width: Pixels, compact
             .gap(rems(0.375))
             .min_w_0()
             .child(div().size(rems(0.5)).rounded_full().flex_none().bg(color))
-            .child(div().text_color(theme.text_muted).whitespace_nowrap().child(cx.i18n().text(label)))
-            .child(div().whitespace_nowrap().child(format_size(size, false, false, language)))
+            .child(
+                div()
+                    .text_color(theme.text_muted)
+                    .whitespace_nowrap()
+                    .child(cx.i18n().text(label)),
+            )
+            .child(
+                div()
+                    .whitespace_nowrap()
+                    .child(format_size(size, false, false, language)),
+            )
     };
     let mut card = section::card(theme);
     if drive.total_bytes > 0 {
@@ -115,12 +135,15 @@ fn space_card(drive: &oxyde_lib::models::DriveInfo, label_width: Pixels, compact
                     .flex()
                     .items_center()
                     .gap(rems(0.75))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(crate::ui::elements::progress_bar::progress_bar("properties-space", ratio, fill, false, cx)),
-                    )
+                    .child(div().flex_1().min_w_0().child(
+                        crate::ui::elements::progress_bar::progress_bar(
+                            "properties-space",
+                            ratio,
+                            fill,
+                            false,
+                            cx,
+                        ),
+                    ))
                     .child(
                         div()
                             .flex_none()
@@ -135,7 +158,11 @@ fn space_card(drive: &oxyde_lib::models::DriveInfo, label_width: Pixels, compact
                     .gap_x(rems(1.25))
                     .gap_y(rems(0.25))
                     .child(legend(fill, Message::PropertiesUsed, used))
-                    .child(legend(theme.control_hover, Message::TrashAvailableSpace, drive.free_bytes)),
+                    .child(legend(
+                        theme.control_hover,
+                        Message::TrashAvailableSpace,
+                        drive.free_bytes,
+                    )),
             )
             .child(section::rule(theme));
     }
@@ -214,7 +241,10 @@ pub(super) fn render(
         } else {
             mime.description.clone()
         };
-        description.map_or_else(|| mime.name.clone(), |description| format!("{description} ({})", mime.name))
+        description.map_or_else(
+            || mime.name.clone(),
+            |description| format!("{description} ({})", mime.name),
+        )
     } else if p.is_dir {
         cx.i18n().text(Message::FileTypeFolder).to_string()
     } else {
@@ -224,7 +254,9 @@ pub(super) fn render(
             .unwrap_or_else(|| cx.i18n().text(Message::FileTypeFile).to_string())
     };
     let size = if dialog.calculating {
-        cx.i18n().text(Message::PropertiesCalculatingSize).to_string()
+        cx.i18n()
+            .text(Message::PropertiesCalculatingSize)
+            .to_string()
     } else {
         format_size(p.size, p.is_dir, p.is_calculated, cx.i18n().language())
     };
@@ -241,13 +273,16 @@ pub(super) fn render(
                 .items_center()
                 .gap(rems(0.5))
                 .child(text)
-                .when_some(drive.media_type.as_ref().filter(|media| !media.is_empty()), |line, media| {
-                    line.child(media_badge(media, theme))
-                })
+                .when_some(
+                    drive.media_type.as_ref().filter(|media| !media.is_empty()),
+                    |line, media| line.child(media_badge(media, theme)),
+                )
         }
         None => div().child(format!("{file_type} · {size}")),
     };
-    let mut body = body.gap(rems(1.25)).child(section::header(graphic, title, subtitle, theme));
+    let mut body = body
+        .gap(rems(1.25))
+        .child(section::header(graphic, title, subtitle, theme));
     if let Some(drive) = &dialog.drive {
         body = body.child(section::section(
             cx.i18n().text(Message::PropertiesSectionSpace),
@@ -259,25 +294,42 @@ pub(super) fn render(
             body = body.child(section::section(
                 cx.i18n().text(Message::PropertiesSectionDetails),
                 "icons/info.svg",
-                section::card(theme).child(row(cx.i18n().text(Message::ColumnLocation), drive.path.clone())),
+                section::card(theme).child(row(
+                    cx.i18n().text(Message::ColumnLocation),
+                    drive.path.clone(),
+                )),
                 theme,
             ));
         }
     } else {
         let mut details = section::card(theme);
         if let Some(target) = &p.link_target {
-            details = details.child(row(cx.i18n().text(Message::PropertiesLinkTarget), target.clone()));
+            details = details.child(row(
+                cx.i18n().text(Message::PropertiesLinkTarget),
+                target.clone(),
+            ));
         }
-        details = details.child(row(cx.i18n().text(presentation.location_label), super::location_text(presentation.location, cx.i18n())));
+        details = details.child(row(
+            cx.i18n().text(presentation.location_label),
+            super::location_text(presentation.location, cx.i18n()),
+        ));
         if let (Some(files), Some(folders)) = (p.files_count, p.folders_count) {
             let mut args = FluentArgs::new();
-            args.set("files", crate::ui::format::format_number(files, cx.i18n().language()));
-            args.set("folders", crate::ui::format::format_number(folders, cx.i18n().language()));
+            args.set(
+                "files",
+                crate::ui::format::format_number(files, cx.i18n().language()),
+            );
+            args.set(
+                "folders",
+                crate::ui::format::format_number(folders, cx.i18n().language()),
+            );
             args.set("file_count", files);
             args.set("folder_count", folders);
             details = details.child(row(
                 cx.i18n().text(Message::PropertiesContains),
-                cx.i18n().text_with_args(Message::PropertiesCounts, &args).to_string(),
+                cx.i18n()
+                    .text_with_args(Message::PropertiesCounts, &args)
+                    .to_string(),
             ));
         }
         body = body.child(section::section(
@@ -293,12 +345,23 @@ pub(super) fn render(
         (Message::ColumnModified, p.modified),
         (Message::PropertiesAccessed, p.accessed),
     ] {
-        dates = dates.child(row(cx.i18n().text(label), format_date(timestamp, date_format(cx))));
+        dates = dates.child(row(
+            cx.i18n().text(label),
+            format_date(timestamp, date_format(cx)),
+        ));
     }
     if let Some(timestamp) = presentation.deleted_time {
-        dates = dates.child(row(cx.i18n().text(Message::TrashDeletedAt), format_date(timestamp, date_format(cx))));
+        dates = dates.child(row(
+            cx.i18n().text(Message::TrashDeletedAt),
+            format_date(timestamp, date_format(cx)),
+        ));
     }
-    body.child(section::section(cx.i18n().text(Message::PropertiesSectionDates), "icons/calendar.svg", dates, theme))
+    body.child(section::section(
+        cx.i18n().text(Message::PropertiesSectionDates),
+        "icons/calendar.svg",
+        dates,
+        theme,
+    ))
 }
 
 pub(super) fn divider(theme: OxydeTheme) -> Div {

@@ -13,8 +13,14 @@ pub(super) use selection::word_at;
 mod syntax;
 
 pub(super) fn code_highlights(language: &str, text: &str) -> Vec<(std::ops::Range<usize>, u8)> {
-    syntax::highlight_within(&format!("block.{language}"), text, Some(std::time::Duration::from_millis(200))).into_iter()
-        .map(|span| (span.range, span.kind)).collect()
+    syntax::highlight_within(
+        &format!("block.{language}"),
+        text,
+        Some(std::time::Duration::from_millis(200)),
+    )
+    .into_iter()
+    .map(|span| (span.range, span.kind))
+    .collect()
 }
 
 /// Text kept in memory for display; a larger file shows its beginning. Below
@@ -85,7 +91,9 @@ fn continuation_indent(line: &str, columns: usize) -> usize {
     let mut indent = 0;
     for c in line.chars().take_while(|c| matches!(c, ' ' | '\t')) {
         indent = (indent + columns_of(c)).min(limit);
-        if indent == limit { break; }
+        if indent == limit {
+            break;
+        }
     }
     indent
 }
@@ -117,7 +125,9 @@ pub(super) fn wrap(text: &str, lines: &[Offset], columns: usize) -> Vec<Offset> 
                     breakable = Some(at + c.len_utf8());
                 }
             }
-            if next == end { break; }
+            if next == end {
+                break;
+            }
             row_start = next;
         }
     }
@@ -154,7 +164,13 @@ impl TextFile {
     }
 
     pub(super) fn rows(&self) -> Rows {
-        Rows { text: self.text.clone(), rows: self.rows.clone(), lines: self.lines.clone(), highlights: self.highlights.clone(), columns: self.columns }
+        Rows {
+            text: self.text.clone(),
+            rows: self.rows.clone(),
+            lines: self.lines.clone(),
+            highlights: self.highlights.clone(),
+            columns: self.columns,
+        }
     }
 
     pub(super) fn gutter_width(&self) -> Rems {
@@ -164,56 +180,111 @@ impl TextFile {
 
 impl Rows {
     fn indent(&self, index: usize) -> usize {
-        let Some(&start) = self.rows.get(index) else { return 0 };
-        let line = self.lines.partition_point(|line| *line <= start).saturating_sub(1);
+        let Some(&start) = self.rows.get(index) else {
+            return 0;
+        };
+        let line = self
+            .lines
+            .partition_point(|line| *line <= start)
+            .saturating_sub(1);
         let origin = self.lines[line];
-        if origin == start { return 0; }
+        if origin == start {
+            return 0;
+        }
         continuation_indent(&self.text[origin as usize..], self.columns)
     }
 
     pub(super) fn line_number(&self, index: usize) -> String {
-        self.rows.get(index).and_then(|start| self.lines.binary_search(start).ok())
-            .map(|line| (line + 1).to_string()).unwrap_or_default()
+        self.rows
+            .get(index)
+            .and_then(|start| self.lines.binary_search(start).ok())
+            .map(|line| (line + 1).to_string())
+            .unwrap_or_default()
     }
 
-    pub(super) fn styled_row(&self, index: usize, theme: &crate::ui::theme::OxydeTheme) -> StyledText {
+    pub(super) fn styled_row(
+        &self,
+        index: usize,
+        theme: &crate::ui::theme::OxydeTheme,
+    ) -> StyledText {
         let value = self.row(index).unwrap_or_default();
         StyledText::new(value).with_highlights(self.row_highlights(index, theme))
     }
 
-    fn row_highlights(&self, index: usize, theme: &crate::ui::theme::OxydeTheme) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
-        let Some(&start) = self.rows.get(index) else { return Vec::new() };
+    fn row_highlights(
+        &self,
+        index: usize,
+        theme: &crate::ui::theme::OxydeTheme,
+    ) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
+        let Some(&start) = self.rows.get(index) else {
+            return Vec::new();
+        };
         let start = start as usize;
-        let end = self.rows.get(index + 1).map_or(self.text.len(), |end| *end as usize);
+        let end = self
+            .rows
+            .get(index + 1)
+            .map_or(self.text.len(), |end| *end as usize);
         let source = self.text[start..end].trim_end_matches(['\n', '\r']);
         let end = start + source.len();
-        let chunk = self.highlights.partition_point(|chunk| chunk.last().is_none_or(|span| span.range.end <= start));
-        let first = self.highlights.get(chunk).map_or(0, |spans| spans.partition_point(|span| span.range.end <= start));
+        let chunk = self
+            .highlights
+            .partition_point(|chunk| chunk.last().is_none_or(|span| span.range.end <= start));
+        let first = self.highlights.get(chunk).map_or(0, |spans| {
+            spans.partition_point(|span| span.range.end <= start)
+        });
         let indent = self.indent(index);
-        let spans = self.highlights.iter().skip(chunk).enumerate()
+        let spans = self
+            .highlights
+            .iter()
+            .skip(chunk)
+            .enumerate()
             .flat_map(|(offset, spans)| spans[if offset == 0 { first } else { 0 }..].iter());
-        spans.take_while(|span| span.range.start < end).map(|span| {
-            let range = span.range.start.max(start) - start..span.range.end.min(end) - start;
-            let expanded = |offset| indent + offset + source[..offset].bytes().filter(|byte| *byte == b'\t').count() * (TAB_COLUMNS - 1);
-            let color = match span.kind {
-                1 => theme.text_muted,
-                2 => theme.success_text,
-                3 => theme.warning_text,
-                4 => theme.accent,
-                5 => theme.file_icons.code,
-                7 => theme.accent,
-                _ => theme.error,
-            };
-            (expanded(range.start)..expanded(range.end), HighlightStyle { color: Some(color), ..Default::default() })
-        }).collect()
+        spans
+            .take_while(|span| span.range.start < end)
+            .map(|span| {
+                let range = span.range.start.max(start) - start..span.range.end.min(end) - start;
+                let expanded = |offset| {
+                    indent
+                        + offset
+                        + source[..offset]
+                            .bytes()
+                            .filter(|byte| *byte == b'\t')
+                            .count()
+                            * (TAB_COLUMNS - 1)
+                };
+                let color = match span.kind {
+                    1 => theme.text_muted,
+                    2 => theme.success_text,
+                    3 => theme.warning_text,
+                    4 => theme.accent,
+                    5 => theme.file_icons.code,
+                    7 => theme.accent,
+                    _ => theme.error,
+                };
+                (
+                    expanded(range.start)..expanded(range.end),
+                    HighlightStyle {
+                        color: Some(color),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect()
     }
 
     /// Displayed row, without its line ending; tabs become spaces.
     pub(super) fn row(&self, index: usize) -> Option<SharedString> {
         let start = *self.rows.get(index)? as usize;
-        let end = self.rows.get(index + 1).map_or(self.text.len(), |end| *end as usize);
+        let end = self
+            .rows
+            .get(index + 1)
+            .map_or(self.text.len(), |end| *end as usize);
         let row = self.text[start..end].trim_end_matches(['\n', '\r']);
-        Some(SharedString::from(format!("{}{}", " ".repeat(self.indent(index)), row.replace('\t', &" ".repeat(TAB_COLUMNS)))))
+        Some(SharedString::from(format!(
+            "{}{}",
+            " ".repeat(self.indent(index)),
+            row.replace('\t', &" ".repeat(TAB_COLUMNS))
+        )))
     }
 }
 
@@ -259,7 +330,9 @@ impl Viewer {
     /// the first visible row's text in view.
     pub(super) fn sync_text_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_highlighting(cx);
-        let Content::Text(text) = &mut self.content else { return };
+        let Content::Text(text) = &mut self.content else {
+            return;
+        };
         let rem = window.rem_size();
         let height = ROW_HEIGHT.to_pixels(rem);
         if text.row_height != height {
@@ -273,7 +346,10 @@ impl Viewer {
             return;
         }
         let font = window.text_style().font();
-        let font = Font { family: "JetBrains Mono".into(), ..font };
+        let font = Font {
+            family: "JetBrains Mono".into(),
+            ..font
+        };
         let system = window.text_system();
         let advance = system
             .advance(system.resolve_font(&font), TEXT_SIZE.to_pixels(rem), 'm')
@@ -282,30 +358,45 @@ impl Viewer {
         text.advance = advance;
         let usable = width - TEXT_PADDING.to_pixels(rem) * 2.0 - text.gutter_width().to_pixels(rem);
         let columns = ((usable / advance).floor() as usize).max(1);
-        if text.columns == columns || text.wrapping.as_ref().is_some_and(|(pending, _)| *pending == columns) {
+        if text.columns == columns
+            || text
+                .wrapping
+                .as_ref()
+                .is_some_and(|(pending, _)| *pending == columns)
+        {
             return;
         }
         let (source, lines) = (text.text.clone(), text.lines.clone());
         let generation = self.generation;
-        let work = cx.background_executor().spawn(async move { wrap(&source, &lines, columns) });
+        let work = cx
+            .background_executor()
+            .spawn(async move { wrap(&source, &lines, columns) });
         let task = cx.spawn(async move |this, cx| {
             let rows = work.await;
             let _ = this.update(cx, |this, cx| {
                 if this.generation != generation {
                     return;
                 }
-                let Content::Text(text) = &mut this.content else { return };
+                let Content::Text(text) = &mut this.content else {
+                    return;
+                };
                 // Keep the text at the top of the view, whatever its new row.
                 let top = text.list.logical_scroll_top().item_ix;
                 let anchor = text.rows.get(top).copied().unwrap_or(0);
                 // Free the old rows before publishing the new ones.
                 text.rows = Arc::new(Vec::new());
-                let row = rows.partition_point(|start| *start <= anchor).saturating_sub(1);
+                let row = rows
+                    .partition_point(|start| *start <= anchor)
+                    .saturating_sub(1);
                 text.rows = Arc::new(rows);
                 text.columns = columns;
                 text.wrapping = None;
-                text.list.reset_with_uniform_height(text.rows.len(), text.row_height);
-                text.list.scroll_to(ListOffset { item_ix: row, offset_in_item: px(0.0) });
+                text.list
+                    .reset_with_uniform_height(text.rows.len(), text.row_height);
+                text.list.scroll_to(ListOffset {
+                    item_ix: row,
+                    offset_in_item: px(0.0),
+                });
                 cx.notify();
             });
         });
@@ -318,13 +409,19 @@ impl Viewer {
     /// chunk by chunk; dropping the content (another file) stops it.
     fn sync_highlighting(&mut self, cx: &mut Context<Self>) {
         use futures::StreamExt;
-        let Content::Text(text) = &mut self.content else { return };
-        let Some(path) = text.highlight_path.take() else { return };
+        let Content::Text(text) = &mut self.content else {
+            return;
+        };
+        let Some(path) = text.highlight_path.take() else {
+            return;
+        };
         let source = text.text.clone();
         let generation = self.generation;
         let (sender, mut chunks) = futures::channel::mpsc::unbounded();
         let work = cx.background_executor().spawn(async move {
-            syntax::highlight_progressively(&path, &source, |chunk| sender.unbounded_send(chunk).is_ok());
+            syntax::highlight_progressively(&path, &source, |chunk| {
+                sender.unbounded_send(chunk).is_ok()
+            });
         });
         text.highlighting = Some(cx.spawn(async move |this, cx| {
             let _work = work;
@@ -333,7 +430,9 @@ impl Viewer {
                     if this.generation != generation {
                         return false;
                     }
-                    let Content::Text(text) = &mut this.content else { return false };
+                    let Content::Text(text) = &mut this.content else {
+                        return false;
+                    };
                     if !chunk.is_empty() {
                         Arc::make_mut(&mut text.highlights).push(chunk.into());
                         cx.notify();

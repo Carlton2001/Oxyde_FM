@@ -1,31 +1,31 @@
 use std::fs::Metadata;
 
 pub mod archive;
-pub mod archive_listing_protocol;
 pub(crate) mod archive_io_failure;
 pub mod archive_io_protocol;
+pub mod archive_io_state;
+pub mod archive_io_stream;
+pub(crate) mod archive_limits;
+pub mod archive_listing_protocol;
 #[doc(hidden)]
 pub mod archive_mutation_test;
-pub mod archive_io_stream;
-pub mod archive_io_state;
-pub(crate) mod archive_limits;
 #[doc(hidden)]
 pub use archive_limits::ArchiveLimits;
-pub mod archive_password;
-pub mod archive_volumes;
-pub mod archive_security;
 pub mod archive_codec;
-pub(crate) mod tar_members;
-pub mod disk_image;
-pub mod path_security;
-pub mod path_text;
-pub mod legacy_text;
-pub mod change_signal;
-pub mod open_regular;
-pub mod preview;
-pub mod preview_protocol;
+pub mod archive_password;
+pub mod archive_security;
+pub mod archive_volumes;
 pub mod audio_metadata;
 pub(crate) mod base64_bytes;
+pub mod change_signal;
+pub mod disk_image;
+pub mod legacy_text;
+pub mod open_regular;
+pub mod path_security;
+pub mod path_text;
+pub mod preview;
+pub mod preview_protocol;
+pub(crate) mod tar_members;
 pub(crate) mod visibility;
 
 pub mod hardware {
@@ -161,7 +161,7 @@ mod tests {
     }
 }
 pub mod image_preview_decode;
-pub mod office_preview;
 pub mod office_document;
+pub mod office_preview;
 #[cfg(any(target_os = "windows", not(test)))]
 pub(crate) mod tar_fidelity;

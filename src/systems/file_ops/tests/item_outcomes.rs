@@ -153,7 +153,12 @@ fn real_move_records_directory_completion_after_removal() {
 fn an_item_inside_a_removed_selected_folder_completes_with_it() {
     let mut op = FileOperation::new(
         FileOpType::Trash,
-        vec!["folder".into(), "folder/inner".into(), "other".into(), "other/inner".into()],
+        vec![
+            "folder".into(),
+            "folder/inner".into(),
+            "other".into(),
+            "other/inner".into(),
+        ],
         None,
         None,
     );
@@ -164,5 +169,8 @@ fn an_item_inside_a_removed_selected_folder_completes_with_it() {
     op.status = OpStatus::Error(String::new());
     let outcomes = op.snapshot_item_outcomes();
     assert_eq!(outcomes[Path::new("folder/inner")], ItemOutcome::Completed);
-    assert_eq!(outcomes[Path::new("other/inner")], ItemOutcome::NotProcessed);
+    assert_eq!(
+        outcomes[Path::new("other/inner")],
+        ItemOutcome::NotProcessed
+    );
 }

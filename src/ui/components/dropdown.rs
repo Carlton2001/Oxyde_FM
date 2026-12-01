@@ -1,12 +1,11 @@
-use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::app::OxydeApp;
-use crate::ui::i18n::{I18n, I18nContext, Message};
 use crate::ui::components::scrollbar::{render_scrollbar_with_pointer, ScrollbarAxis};
+use crate::ui::i18n::{I18n, I18nContext, Message};
+use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::style::TabularFigures;
 use gpui::prelude::*;
 use gpui::*;
 use std::rc::Rc;
-
 
 fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) -> Option<&'static str> {
     match item.icon {
@@ -14,12 +13,25 @@ fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) -> Option<&'s
         Some(IconName::Redo) => return Some(super::history_actions::REDO_SHORTCUT),
         _ => {}
     }
-    [(Message::Open, "Enter"), (Message::OpenTerminal, "Ctrl+."), (Message::Cut, "Ctrl+X"),
-        (Message::Rename, "F2"), (Message::Delete, "Del"),
-        (Message::Properties, "Alt+Enter"), (Message::Paste, "Ctrl+V"),
-        (Message::NewFolder, "Ctrl+Shift+N"), (Message::Copy, "Ctrl+C"), (Message::CopyName, "Ctrl+Alt+C"),
-        (Message::CopyPath, "Ctrl+Shift+C"), (Message::TrashDeletePermanent, if shift { "Shift+Del" } else { "Del" })].into_iter()
-        .find_map(|(message, shortcut)| (item.label == i18n.text(message).as_ref()).then_some(shortcut))
+    [
+        (Message::Open, "Enter"),
+        (Message::OpenTerminal, "Ctrl+."),
+        (Message::Cut, "Ctrl+X"),
+        (Message::Rename, "F2"),
+        (Message::Delete, "Del"),
+        (Message::Properties, "Alt+Enter"),
+        (Message::Paste, "Ctrl+V"),
+        (Message::NewFolder, "Ctrl+Shift+N"),
+        (Message::Copy, "Ctrl+C"),
+        (Message::CopyName, "Ctrl+Alt+C"),
+        (Message::CopyPath, "Ctrl+Shift+C"),
+        (
+            Message::TrashDeletePermanent,
+            if shift { "Shift+Del" } else { "Del" },
+        ),
+    ]
+    .into_iter()
+    .find_map(|(message, shortcut)| (item.label == i18n.text(message).as_ref()).then_some(shortcut))
 }
 
 #[cfg(test)]
@@ -41,12 +53,21 @@ pub enum IconName {
     CheckboxMixed,
     /// A filter value: its check, then the icon of the files it stands for, from `path`
     /// (the system's when `system`).
-    CheckboxFile { checked: bool, path: String, icon: crate::ui::components::icons::IconType, system: bool },
+    CheckboxFile {
+        checked: bool,
+        path: String,
+        icon: crate::ui::components::icons::IconType,
+        system: bool,
+    },
     Folder,
     #[cfg(not(target_os = "windows"))]
     FolderOpen,
     NativeFolder(String),
-    FileType { path: String, icon: crate::ui::components::icons::IconType, system: bool },
+    FileType {
+        path: String,
+        icon: crate::ui::components::icons::IconType,
+        system: bool,
+    },
     #[cfg(target_os = "windows")]
     ShellIcon(std::sync::Arc<RenderImage>),
     /// An image file, such as an application's icon; the window icon when missing.
@@ -216,7 +237,8 @@ impl DropdownItem {
 }
 
 #[derive(IntoElement)]
-pub struct GenericDropdown<T: crate::ui::components::scrollbar::ScrollbarState + 'static = OxydeApp> {
+pub struct GenericDropdown<T: crate::ui::components::scrollbar::ScrollbarState + 'static = OxydeApp>
+{
     pub id: ElementId,
     pub items: Vec<DropdownItem>,
     /// Keep labels aligned when some rows have no icon.
@@ -241,14 +263,26 @@ pub struct GenericDropdown<T: crate::ui::components::scrollbar::ScrollbarState +
     pub on_hover_change: Option<Rc<dyn Fn(bool, &mut App)>>,
 }
 
-impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce for GenericDropdown<T> {
+impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
+    for GenericDropdown<T>
+{
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         use crate::ui::theme::OxydeTheme;
         let theme = *OxydeTheme::global(cx);
         for item in &mut self.items {
-            if matches!(item.icon, Some(IconName::Trash)) &&
-                [Message::Delete, Message::TrashDeletePermanent].iter().any(|message| item.label == cx.i18n().text(*message).as_ref()) {
-                item.label = cx.i18n().text(if window.modifiers().shift { Message::TrashDeletePermanent } else { Message::Delete }).to_string();
+            if matches!(item.icon, Some(IconName::Trash))
+                && [Message::Delete, Message::TrashDeletePermanent]
+                    .iter()
+                    .any(|message| item.label == cx.i18n().text(*message).as_ref())
+            {
+                item.label = cx
+                    .i18n()
+                    .text(if window.modifiers().shift {
+                        Message::TrashDeletePermanent
+                    } else {
+                        Message::Delete
+                    })
+                    .to_string();
             }
         }
 
@@ -260,7 +294,11 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
         let chevron_color: Hsla = theme.icon_disabled; // ~20% white for chevron arrow
 
         // Menus have a floor of their own; a list opened from a button takes `min_width`.
-        let mut calculated_width: f32 = if self.min_width.is_some() { 0.0 } else { logical(180.0) };
+        let mut calculated_width: f32 = if self.min_width.is_some() {
+            0.0
+        } else {
+            logical(180.0)
+        };
 
         let text_system = window.text_system();
         let font = window.text_style().font();
@@ -286,44 +324,98 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
             } else {
                 0.0
             };
-            let split_copy = self.is_context_menu && item.has_submenu
+            let split_copy = self.is_context_menu
+                && item.has_submenu
                 && item.label == cx.i18n().text(Message::Copy).as_ref();
-            let chevron_width = if item.has_submenu { logical(if split_copy { 23.0 } else { 14.0 }) } else { 0.0 };
+            let chevron_width = if item.has_submenu {
+                logical(if split_copy { 23.0 } else { 14.0 })
+            } else {
+                0.0
+            };
             let shortcut_width = if self.is_context_menu {
-                context_shortcut(item, cx.i18n(), window.modifiers().shift).map_or(0.0, |shortcut| {
-                    text_system.shape_line(shortcut.into(), rem_pixels(rems(0.75)), &[TextRun {
-                        len: shortcut.len(), font: font.clone(), color: theme.text_muted,
-                        background_color: None, underline: None, strikethrough: None,
-                    }], None).width.as_f32() + logical(16.0)
-                })
-            } else { 0.0 };
+                context_shortcut(item, cx.i18n(), window.modifiers().shift).map_or(
+                    0.0,
+                    |shortcut| {
+                        text_system
+                            .shape_line(
+                                shortcut.into(),
+                                rem_pixels(rems(0.75)),
+                                &[TextRun {
+                                    len: shortcut.len(),
+                                    font: font.clone(),
+                                    color: theme.text_muted,
+                                    background_color: None,
+                                    underline: None,
+                                    strikethrough: None,
+                                }],
+                                None,
+                            )
+                            .width
+                            .as_f32()
+                            + logical(16.0)
+                    },
+                )
+            } else {
+                0.0
+            };
             let badge_width = item.badge.as_ref().map_or(0.0, |badge| {
                 let line = text_system.shape_line(
-                    badge.clone().into(), rem_pixels(rems(0.6875)),
+                    badge.clone().into(),
+                    rem_pixels(rems(0.6875)),
                     &[TextRun {
-                        len: badge.len(), font: Font { features: crate::ui::style::TNUM.clone(), ..font.clone() }, color: theme.text_muted,
-                        background_color: None, underline: None, strikethrough: None,
-                    }], None,
+                        len: badge.len(),
+                        font: Font {
+                            features: crate::ui::style::TNUM.clone(),
+                            ..font.clone()
+                        },
+                        color: theme.text_muted,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    }],
+                    None,
                 );
                 line.width.as_f32().max(logical(12.0)) + logical(16.0)
             });
             // Row padding (16) + optional icon slot + optional submenu arrow.
-            calculated_width =
-                calculated_width.max(line.width.as_f32() + logical(16.0) + icon_width + chevron_width + badge_width + shortcut_width);
+            calculated_width = calculated_width.max(
+                line.width.as_f32()
+                    + logical(16.0)
+                    + icon_width
+                    + chevron_width
+                    + badge_width
+                    + shortcut_width,
+            );
         }
 
         // A field-only popup has no scrollbar gutter; keep its editor centered.
-        let right_padding = if self.is_context_menu && !self.items.is_empty() { logical(5.0) } else { logical(4.0) };
-        let requested_width = self.width.unwrap_or(calculated_width)
+        let right_padding = if self.is_context_menu && !self.items.is_empty() {
+            logical(5.0)
+        } else {
+            logical(4.0)
+        };
+        let requested_width = self
+            .width
+            .unwrap_or(calculated_width)
             .max(self.min_width.unwrap_or(0.0) - logical(4.0) - right_padding);
-        let outer_width = (requested_width + logical(4.0) + right_padding)
-            .min((crate::ui::components::popup::available_size(window, cx).width.as_f32() - logical(16.0)).max(1.0));
+        let outer_width = (requested_width + logical(4.0) + right_padding).min(
+            (crate::ui::components::popup::available_size(window, cx)
+                .width
+                .as_f32()
+                - logical(16.0))
+            .max(1.0),
+        );
         let width = (outer_width - logical(4.0) - right_padding).max(1.0);
 
         // Report computed width including the menu's horizontal padding.
         if let Some(on_width) = self.on_width_calculated.take() {
-            let origin = crate::ui::components::popup::owner_point(window, cx, point(px(0.0), px(0.0)));
-            let end = crate::ui::components::popup::owner_point(window, cx, point(px(outer_width), px(0.0)));
+            let origin =
+                crate::ui::components::popup::owner_point(window, cx, point(px(0.0), px(0.0)));
+            let end = crate::ui::components::popup::owner_point(
+                window,
+                cx,
+                point(px(outer_width), px(0.0)),
+            );
             (on_width)(end.x - origin.x, cx);
         }
 
@@ -333,7 +425,10 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
         let is_dragging = self.is_dragging;
         let on_drag = self.on_drag.clone();
 
-        let item_h: f32 = crate::ui::scale::device_snapped(crate::ui::style::menu_item_height(), window.scale_factor());
+        let item_h: f32 = crate::ui::scale::device_snapped(
+            crate::ui::style::menu_item_height(),
+            window.scale_factor(),
+        );
         // Draw separators between action rows rather than reserving a full row.
         let mut separator_before = Vec::new();
         let mut original_indices = Vec::new();
@@ -352,10 +447,20 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
         }
         self.items = visible_items;
         let item_count = self.items.len();
-        let maximum = crate::ui::style::menu_list_max_height(crate::ui::components::popup::available_size(window, cx).height.as_f32(), self.header.is_some(), self.max_height);
-        let separator_height = crate::ui::scale::device_snapped(crate::ui::style::menu_separator_height(), window.scale_factor());
+        let maximum = crate::ui::style::menu_list_max_height(
+            crate::ui::components::popup::available_size(window, cx)
+                .height
+                .as_f32(),
+            self.header.is_some(),
+            self.max_height,
+        );
+        let separator_height = crate::ui::scale::device_snapped(
+            crate::ui::style::menu_separator_height(),
+            window.scale_factor(),
+        );
         let separator_count = separator_before.iter().filter(|value| **value).count();
-        let viewport_h = (item_count as f32 * item_h + separator_count as f32 * separator_height).min(maximum);
+        let viewport_h =
+            (item_count as f32 * item_h + separator_count as f32 * separator_height).min(maximum);
         let content_h = item_count as f32 * item_h + separator_count as f32 * separator_height;
         let has_scrollbar = content_h > viewport_h;
 
@@ -371,7 +476,14 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
 
         let framed = self.header.is_some() || self.footer.is_some();
         let mut scrollbar = has_scrollbar.then(|| {
-            let current_scroll = scroll_handle.0.borrow().base_handle.offset().y.as_f32().abs();
+            let current_scroll = scroll_handle
+                .0
+                .borrow()
+                .base_handle
+                .offset()
+                .y
+                .as_f32()
+                .abs();
             render_scrollbar_with_pointer(
                 theme,
                 h_app_copy,
@@ -380,7 +492,10 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
                 content_h,
                 current_scroll,
                 is_dragging,
-                format!("context-menu-scrollbar-{:?}", window.window_handle().window_id()),
+                format!(
+                    "context-menu-scrollbar-{:?}",
+                    window.window_handle().window_id()
+                ),
                 None,
                 base_scroll_handle.clone(),
                 move |this, tid, vh, ch, _, cx| {

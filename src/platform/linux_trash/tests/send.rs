@@ -19,7 +19,16 @@ fn discard(content: &Path) {
 fn record_of(content: &Path) -> String {
     let mut record = content.file_name().unwrap().to_os_string();
     record.push(".trashinfo");
-    std::fs::read_to_string(content.parent().unwrap().parent().unwrap().join("info").join(record)).unwrap()
+    std::fs::read_to_string(
+        content
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("info")
+            .join(record),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -32,7 +41,10 @@ fn an_item_goes_to_a_new_entry_with_its_record() {
     assert_eq!(std::fs::read(&sent.content).unwrap(), b"first");
     let record = record_of(&sent.content);
     assert!(record.starts_with("[Trash Info]\nPath=/"), "{record}");
-    assert!(record.contains("m%C3%AAme%20nom.txt\nDeletionDate="), "{record}");
+    assert!(
+        record.contains("m%C3%AAme%20nom.txt\nDeletionDate="),
+        "{record}"
+    );
     // The same name again takes the next free entry.
     std::fs::write(&first, b"second").unwrap();
     let again = send(&first, None).unwrap();
@@ -40,8 +52,15 @@ fn an_item_goes_to_a_new_entry_with_its_record() {
     assert_eq!(std::fs::read(&again.content).unwrap(), b"second");
     let listed = trash::os_limited::list().unwrap();
     for content in [&sent.content, &again.content] {
-        assert!(listed.iter().any(|item| super::super::content_path(item).as_deref() == Some(content.as_path())
-            && item.original_path() == first), "{content:?}");
+        assert!(
+            listed
+                .iter()
+                .any(
+                    |item| super::super::content_path(item).as_deref() == Some(content.as_path())
+                        && item.original_path() == first
+                ),
+            "{content:?}"
+        );
         discard(content);
     }
 }
@@ -55,7 +74,10 @@ fn another_object_in_the_expected_place_stays() {
     std::fs::remove_file(&path).unwrap();
     std::fs::write(root.path().join("other"), b"keeps the inode busy").unwrap();
     std::fs::write(&path, b"replacement").unwrap();
-    assert!(matches!(send(&path, Some(expected)), Err(SendError::Changed)));
+    assert!(matches!(
+        send(&path, Some(expected)),
+        Err(SendError::Changed)
+    ));
     assert_eq!(std::fs::read(&path).unwrap(), b"replacement");
     let current = HistoryFileIdentity::from_file(&File::open(&path).unwrap()).unwrap();
     let sent = send(&path, Some(current)).unwrap();
@@ -72,9 +94,15 @@ fn folders_and_links_go_whole_and_unfollowed() {
     std::os::unix::fs::symlink(&tree, &link).unwrap();
     let link_sent = send(&link, None).unwrap();
     assert!(tree.join("sub/file").exists());
-    assert!(std::fs::symlink_metadata(&link_sent.content).unwrap().file_type().is_symlink());
+    assert!(std::fs::symlink_metadata(&link_sent.content)
+        .unwrap()
+        .file_type()
+        .is_symlink());
     let tree_sent = send(&tree, None).unwrap();
-    assert_eq!(std::fs::read(tree_sent.content.join("sub/file")).unwrap(), b"inside");
+    assert_eq!(
+        std::fs::read(tree_sent.content.join("sub/file")).unwrap(),
+        b"inside"
+    );
     discard(&link_sent.content);
     discard(&tree_sent.content);
 }
@@ -97,7 +125,16 @@ fn another_file_system_uses_its_own_trash() {
     let root = tempfile::tempdir().unwrap();
     let target = std::ffi::CString::new(root.path().as_os_str().as_bytes()).unwrap();
     // SAFETY: a path and constant strings for a tmpfs mount.
-    if unsafe { libc::mount(c"tmpfs".as_ptr(), target.as_ptr(), c"tmpfs".as_ptr(), 0, std::ptr::null()) } != 0 {
+    if unsafe {
+        libc::mount(
+            c"tmpfs".as_ptr(),
+            target.as_ptr(),
+            c"tmpfs".as_ptr(),
+            0,
+            std::ptr::null(),
+        )
+    } != 0
+    {
         return;
     }
     let deep = root.path().join("a/b");

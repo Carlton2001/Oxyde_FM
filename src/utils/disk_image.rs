@@ -33,7 +33,9 @@ pub(crate) fn mountable(path: &Path) -> bool {
 }
 
 fn extension(path: &Path) -> Option<String> {
-    path.extension().and_then(|extension| extension.to_str()).map(str::to_ascii_lowercase)
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
 }
 
 #[cfg(test)]
@@ -56,9 +58,17 @@ mod tests {
         ] {
             assert!(!is_disk_image(&root.path().join(name)));
         }
-        assert_eq!(needs_mount_for_browsing(&root.path().join("disk.vhdx")), cfg!(target_os = "windows"));
+        assert_eq!(
+            needs_mount_for_browsing(&root.path().join("disk.vhdx")),
+            cfg!(target_os = "windows")
+        );
         assert!(!needs_mount_for_browsing(&root.path().join("disc.iso")));
-        assert!(mountable(&root.path().join("disc.ISO")) && mountable(&root.path().join("disc.img")));
-        assert_eq!(mountable(&root.path().join("disk.vhd")), cfg!(target_os = "windows"));
+        assert!(
+            mountable(&root.path().join("disc.ISO")) && mountable(&root.path().join("disc.img"))
+        );
+        assert_eq!(
+            mountable(&root.path().join("disk.vhd")),
+            cfg!(target_os = "windows")
+        );
     }
 }

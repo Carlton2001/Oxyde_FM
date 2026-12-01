@@ -4,10 +4,16 @@ use super::initial_selection_len;
 fn archive_selection_excludes_the_complete_extension() {
     for extension in ["zip", "7z", "tar", "tar.zst"] {
         let name = format!("rapport.v2.{extension}");
-        assert_eq!(&name[..initial_selection_len(&name, false, Some(extension))], "rapport.v2");
+        assert_eq!(
+            &name[..initial_selection_len(&name, false, Some(extension))],
+            "rapport.v2"
+        );
     }
     let name = "été.tar.zst";
-    assert_eq!(&name[..initial_selection_len(name, false, Some("tar.zst"))], "été");
+    assert_eq!(
+        &name[..initial_selection_len(name, false, Some("tar.zst"))],
+        "été"
+    );
 }
 
 #[test]

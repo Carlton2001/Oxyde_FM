@@ -3,10 +3,10 @@ use super::windows_registry::{open, string, subkey_names};
 use super::windows_user_token::current_user_sid;
 use crate::models::QuickAccessItem;
 use std::path::Path;
-use windows::Win32::Globalization::{CSTR_EQUAL, CompareStringOrdinal};
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
 use windows::Win32::System::Registry::{HKEY, HKEY_LOCAL_MACHINE};
 use windows::Win32::UI::Shell::SHLoadIndirectString;
-use windows::core::{HSTRING, PCWSTR, w};
 
 const SYNC_ROOT_MANAGER: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\SyncRootManager";

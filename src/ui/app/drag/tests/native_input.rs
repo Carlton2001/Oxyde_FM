@@ -12,22 +12,45 @@ impl Render for Probe {
         let source = cx.entity();
         let app = self.app.clone();
         div().size_full().child(self.app.clone()).child(
-            div().id("drag-probe-source").absolute().top_0().left_0().size(px(80.0))
+            div()
+                .id("drag-probe-source")
+                .absolute()
+                .top_0()
+                .left_0()
+                .size(px(80.0))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_drag(super::super::FileDragData {
-                    paths: std::rc::Rc::new(vec!["C:/probe.txt".into()]), source_pane_id: "probe".into(), from_trash: false,
-                }, move |_, offset, window, cx| {
-                    let ghost = cx.new(|cx| FileDragPreview::new(
-                        vec!["C:/probe.txt".into()], offset, false, false, app.clone(), window, cx,
-                    ));
-                    source.update(cx, |probe, _| probe.preview = Some(ghost.clone()));
-                    ghost
-                }),
+                .on_drag(
+                    super::super::FileDragData {
+                        paths: std::rc::Rc::new(vec!["C:/probe.txt".into()]),
+                        source_pane_id: "probe".into(),
+                        from_trash: false,
+                    },
+                    move |_, offset, window, cx| {
+                        let ghost = cx.new(|cx| {
+                            FileDragPreview::new(
+                                vec!["C:/probe.txt".into()],
+                                offset,
+                                false,
+                                false,
+                                app.clone(),
+                                window,
+                                cx,
+                            )
+                        });
+                        source.update(cx, |probe, _| probe.preview = Some(ghost.clone()));
+                        ghost
+                    },
+                ),
         )
     }
 }
 
-fn step(handle: WindowHandle<Probe>, stage: usize, failures: Rc<RefCell<Vec<String>>>, cx: &mut App) {
+fn step(
+    handle: WindowHandle<Probe>,
+    stage: usize,
+    failures: Rc<RefCell<Vec<String>>>,
+    cx: &mut App,
+) {
     AnyWindowHandle::from(handle).update(cx, |root, window, cx| {
         window.draw(cx).clear(cx);
         let position = point(px(30.0), px(30.0));
@@ -80,19 +103,38 @@ fn native_drag_ghost_tracks_modifiers_without_pointer_movement() {
     let _runtime = runtime.enter();
     let failures = Rc::new(RefCell::new(Vec::new()));
     let result = failures.clone();
-    gpui_platform::application().with_assets(crate::ui::assets::EmbeddedAssetSource::new()).run(move |cx| {
-        crate::ui::assets::EmbeddedAssetSource::new().load_fonts(cx).expect("fonts");
-        cx.set_global(OxydeTheme::for_id(crate::ui::theme::ThemeId::from_id("dark")));
-        cx.set_global(crate::ui::i18n::I18n::default());
-        cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-        let app = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
-        app.update(cx, |this, _| this.handle = Some(app.clone()));
-        let handle = cx.open_window(WindowOptions {
-            show: true, focus: false,
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(Point::default(), size(px(800.0), px(600.0))))),
-            ..Default::default()
-        }, |_, cx| cx.new(|_| Probe { app, preview: None })).expect("probe window");
-        cx.defer(move |cx| step(handle, 0, result, cx));
-    });
-    assert!(failures.borrow().is_empty(), "{}", failures.borrow().join("\n"));
+    gpui_platform::application()
+        .with_assets(crate::ui::assets::EmbeddedAssetSource::new())
+        .run(move |cx| {
+            crate::ui::assets::EmbeddedAssetSource::new()
+                .load_fonts(cx)
+                .expect("fonts");
+            cx.set_global(OxydeTheme::for_id(crate::ui::theme::ThemeId::from_id(
+                "dark",
+            )));
+            cx.set_global(crate::ui::i18n::I18n::default());
+            cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
+            let app = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+            app.update(cx, |this, _| this.handle = Some(app.clone()));
+            let handle = cx
+                .open_window(
+                    WindowOptions {
+                        show: true,
+                        focus: false,
+                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                            Point::default(),
+                            size(px(800.0), px(600.0)),
+                        ))),
+                        ..Default::default()
+                    },
+                    |_, cx| cx.new(|_| Probe { app, preview: None }),
+                )
+                .expect("probe window");
+            cx.defer(move |cx| step(handle, 0, result, cx));
+        });
+    assert!(
+        failures.borrow().is_empty(),
+        "{}",
+        failures.borrow().join("\n")
+    );
 }

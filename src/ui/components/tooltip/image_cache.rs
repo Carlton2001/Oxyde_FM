@@ -13,8 +13,13 @@ const MAX_BYTES: usize = 64 * 1024 * 1024;
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 
 pub(super) fn diagnostic_snapshot() -> Option<(usize, usize)> {
-    let Some(cache) = CACHE.get() else { return Some((0, 0)) };
-    cache.try_lock().ok().map(|cache| (cache.entries.len(), cache.bytes))
+    let Some(cache) = CACHE.get() else {
+        return Some((0, 0));
+    };
+    cache
+        .try_lock()
+        .ok()
+        .map(|cache| (cache.entries.len(), cache.bytes))
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -63,7 +68,11 @@ impl Cache {
     }
     fn invalidate(&mut self, path: &Path) {
         self.revision += 1;
-        if let Some(index) = self.entries.iter().position(|entry| entry.signature.path == path) {
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|entry| entry.signature.path == path)
+        {
             self.remove(index);
         }
     }
@@ -130,15 +139,22 @@ fn cached_load_with_status(
     if let Some(signature) = signature {
         if Signature::read(path).as_ref() == Some(&signature) {
             let mut cache = cache.lock().unwrap();
-            if cache.revision == revision { cache.insert(signature, preview.clone()); }
+            if cache.revision == revision {
+                cache.insert(signature, preview.clone());
+            }
         }
     }
     Ok((preview, false))
 }
 
-pub(super) fn load(path: &Path, renderer: &SvgRenderer) -> Result<(PreviewImage, bool), PreviewError> {
+pub(super) fn load(
+    path: &Path,
+    renderer: &SvgRenderer,
+) -> Result<(PreviewImage, bool), PreviewError> {
     let cache = CACHE.get_or_init(|| Mutex::new(Cache::new(MAX_ENTRIES, MAX_BYTES)));
-    cached_load_with_status(cache, path, || crate::ui::image_preview::load_path(path, renderer))
+    cached_load_with_status(cache, path, || {
+        crate::ui::image_preview::load_path(path, renderer)
+    })
 }
 
 pub(super) fn cached(path: &Path) -> Option<PreviewImage> {
@@ -149,21 +165,35 @@ pub(super) fn cached(path: &Path) -> Option<PreviewImage> {
 // Presentation hint only: never publish these pixels without worker validation.
 // A busy cache is treated as a possible hit to avoid a transient loading flash.
 pub(super) fn may_have_cached(path: &Path) -> bool {
-    CACHE.get().is_some_and(|cache| may_have_cached_in(cache, path))
+    CACHE
+        .get()
+        .is_some_and(|cache| may_have_cached_in(cache, path))
 }
 
 fn may_have_cached_in(cache: &Mutex<Cache>, path: &Path) -> bool {
-    cache.try_lock()
-        .map(|cache| cache.entries.iter().any(|entry| entry.signature.path == path))
+    cache
+        .try_lock()
+        .map(|cache| {
+            cache
+                .entries
+                .iter()
+                .any(|entry| entry.signature.path == path)
+        })
         .unwrap_or(true)
 }
 
 pub(super) fn invalidate(path: &Path) {
-    if let Some(cache) = CACHE.get() { cache.lock().unwrap().invalidate(path); }
+    if let Some(cache) = CACHE.get() {
+        cache.lock().unwrap().invalidate(path);
+    }
 }
 
 #[cfg(test)]
-fn cached_load(cache: &Mutex<Cache>, path: &Path, decode: impl FnOnce() -> Result<PreviewImage, PreviewError>) -> Result<PreviewImage, PreviewError> {
+fn cached_load(
+    cache: &Mutex<Cache>,
+    path: &Path,
+    decode: impl FnOnce() -> Result<PreviewImage, PreviewError>,
+) -> Result<PreviewImage, PreviewError> {
     cached_load_with_status(cache, path, decode).map(|(preview, _)| preview)
 }
 

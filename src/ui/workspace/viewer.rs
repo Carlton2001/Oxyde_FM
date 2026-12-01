@@ -35,7 +35,8 @@ impl WorkspaceState {
     }
 
     pub(crate) fn is_viewer_pane(&self, pane_id: &str) -> bool {
-        self.find_pane(pane_id).is_some_and(|pane| pane.active_tab().is_viewer())
+        self.find_pane(pane_id)
+            .is_some_and(|pane| pane.active_tab().is_viewer())
     }
 
     pub(crate) fn viewer_pane_id(&self, tab_id: &str) -> Option<String> {

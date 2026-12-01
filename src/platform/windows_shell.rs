@@ -117,14 +117,15 @@ fn run_powershell(script: &str, path: impl AsRef<std::ffi::OsStr>) -> Result<(),
             .map_err(|error| CommandError::SystemError(error.to_string()))?,
     );
     command
-    .arg("-NoProfile")
-    .arg("-NonInteractive")
-    .arg("-Command")
-    .arg(script)
-    .env("OXYDE_SHELL_TARGET", path)
-    .creation_flags(0x08000000);
-    let output = super::windows_process_launch::output(command)
-    .map_err(|error| CommandError::SystemError(format!("PowerShell failed to start: {error}")))?;
+        .arg("-NoProfile")
+        .arg("-NonInteractive")
+        .arg("-Command")
+        .arg(script)
+        .env("OXYDE_SHELL_TARGET", path)
+        .creation_flags(0x08000000);
+    let output = super::windows_process_launch::output(command).map_err(|error| {
+        CommandError::SystemError(format!("PowerShell failed to start: {error}"))
+    })?;
     if output.status.success() {
         return Ok(());
     }
@@ -196,8 +197,14 @@ fn with_context_menu<T>(
         IContextMenu, IShellFolder, SHBindToParent, SHParseDisplayName,
     };
 
-    let path = paths.first().ok_or_else(|| CommandError::SystemError("Empty Shell selection".into()))?;
-    if is_background && paths.len() != 1 { return Err(CommandError::SystemError("Background menu requires one folder".into())); }
+    let path = paths
+        .first()
+        .ok_or_else(|| CommandError::SystemError("Empty Shell selection".into()))?;
+    if is_background && paths.len() != 1 {
+        return Err(CommandError::SystemError(
+            "Background menu requires one folder".into(),
+        ));
+    }
     let path_u16 = super::windows_shell_selection::shell_wide(path)?;
 
     unsafe {
@@ -355,7 +362,10 @@ fn with_menu_snapshot<T>(
                         },
                     );
                     // "Open in Oxyde" (`windows_folder_handler/menu.rs`) means nothing inside Oxyde.
-                    if verb.as_deref().is_some_and(|verb| verb.eq_ignore_ascii_case("Oxyde")) {
+                    if verb
+                        .as_deref()
+                        .is_some_and(|verb| verb.eq_ignore_ascii_case("Oxyde"))
+                    {
                         continue;
                     }
                     if !is_new_menu {
@@ -433,7 +443,7 @@ pub(super) fn execute_native_menu_item(
 
     with_context_menu(&paths, is_background, |context_menu| {
         let main_hwnd = HWND::default(); // needs proper HWND for full functionality
-        // We MUST call QueryContextMenu before InvokeCommand so the extension knows what IDs we are talking about
+                                         // We MUST call QueryContextMenu before InvokeCommand so the extension knows what IDs we are talking about
         let menu = query_menu(context_menu, CMF_NORMAL | CMF_EXPLORE | CMF_CANRENAME)?;
         let hmenu = menu.0;
 
@@ -472,8 +482,8 @@ pub(super) fn execute_native_menu_item(
         }
         init_all_submenus(hmenu, cm2.as_ref(), cm3.as_ref());
 
-        invoke_menu_with(id as u32, main_hwnd, |info| {
-            unsafe { context_menu.InvokeCommand(info) }
+        invoke_menu_with(id as u32, main_hwnd, |info| unsafe {
+            context_menu.InvokeCommand(info)
         })
     })
 }
@@ -588,7 +598,9 @@ pub(super) fn execute_shell_verb_by_canonical_name(
     if path_u16.len() == 3 && path_u16[1] == u16::from(b':') {
         path_u16.insert(2, u16::from(b'\\'));
     }
-    let path_norm = <std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(&path_u16[..path_u16.len() - 1]);
+    let path_norm = <std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(
+        &path_u16[..path_u16.len() - 1],
+    );
 
     unsafe {
         let _com = ComApartment::sta_or_existing()
@@ -881,11 +893,17 @@ function New-Object {{ param($ComObject) return $global:shell }}
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("sample.txt");
         std::fs::write(&file, b"sample").unwrap();
-        let items = get_native_context_menu_items(vec![file.to_string_lossy().into_owned()], false).unwrap();
+        let items = get_native_context_menu_items(vec![file.to_string_lossy().into_owned()], false)
+            .unwrap();
         assert!(
-            items.iter().any(|item| item.has_submenu && item.verb.as_deref() == Some("openas")),
+            items
+                .iter()
+                .any(|item| item.has_submenu && item.verb.as_deref() == Some("openas")),
             "{:?}",
-            items.iter().map(|item| (&item.label, &item.verb)).collect::<Vec<_>>()
+            items
+                .iter()
+                .map(|item| (&item.label, &item.verb))
+                .collect::<Vec<_>>()
         );
     }
 }

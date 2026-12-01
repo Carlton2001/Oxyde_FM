@@ -52,7 +52,12 @@ impl PermissionChange {
     }
 
     pub fn is_empty(&self) -> bool {
-        (self.mode, self.owner, self.group) == (self.expected.mode, self.expected.owner.id, self.expected.group.id)
+        (self.mode, self.owner, self.group)
+            == (
+                self.expected.mode,
+                self.expected.owner.id,
+                self.expected.group.id,
+            )
             && self.enclosed.is_empty()
     }
 }
@@ -79,7 +84,10 @@ impl Levels {
             let mode = if is_dir { 0o777 } else { 0o666 } & !umask;
             PermissionClass::ALL.map(|class| Access::of(mode, is_dir, class))
         };
-        Self { files: levels(false), folders: levels(true) }
+        Self {
+            files: levels(false),
+            folders: levels(true),
+        }
     }
 
     /// The mode an item receives.
@@ -88,7 +96,9 @@ impl Levels {
         PermissionClass::ALL
             .into_iter()
             .zip(levels)
-            .fold(mode, |mode, (class, level)| level.map_or(mode, |level| level.apply(mode, is_dir, class)))
+            .fold(mode, |mode, (class, level)| {
+                level.map_or(mode, |level| level.apply(mode, is_dir, class))
+            })
     }
 }
 
@@ -156,8 +166,15 @@ impl Access {
     /// The levels offered for a class. As in Nautilus, the owner is never offered None.
     pub fn choices(is_dir: bool, class: PermissionClass) -> &'static [Access] {
         match (is_dir, class) {
-            (true, PermissionClass::Owner) => &[Self::ListFiles, Self::AccessFiles, Self::CreateDelete],
-            (true, _) => &[Self::None, Self::ListFiles, Self::AccessFiles, Self::CreateDelete],
+            (true, PermissionClass::Owner) => {
+                &[Self::ListFiles, Self::AccessFiles, Self::CreateDelete]
+            }
+            (true, _) => &[
+                Self::None,
+                Self::ListFiles,
+                Self::AccessFiles,
+                Self::CreateDelete,
+            ],
             (false, PermissionClass::Owner) => &[Self::ReadOnly, Self::ReadWrite],
             (false, _) => &[Self::None, Self::ReadOnly, Self::ReadWrite],
         }
@@ -183,7 +200,9 @@ impl Access {
                 _ => return None,
             }
         };
-        Self::choices(is_dir, class).contains(&level).then_some(level)
+        Self::choices(is_dir, class)
+            .contains(&level)
+            .then_some(level)
     }
 
     /// The mode with this level for the class. A file keeps its execution bit.
@@ -208,16 +227,26 @@ pub fn executable(mode: u32) -> bool {
 
 /// Nautilus sets or clears the three execution bits together.
 pub fn with_executable(mode: u32, executable: bool) -> u32 {
-    if executable { mode | 0o111 } else { mode & !0o111 }
+    if executable {
+        mode | 0o111
+    } else {
+        mode & !0o111
+    }
 }
 
 /// The class bits all these modes share, as one of them; None when they differ.
 /// A file's execution bit is not part of its level, so it is not compared.
-pub fn shared(modes: impl IntoIterator<Item = u32>, is_dir: bool, class: PermissionClass) -> Option<u32> {
+pub fn shared(
+    modes: impl IntoIterator<Item = u32>,
+    is_dir: bool,
+    class: PermissionClass,
+) -> Option<u32> {
     let mask = if is_dir { 0o7 } else { READ | WRITE } << class.shift();
     let mut modes = modes.into_iter();
     let first = modes.next()?;
-    modes.all(|mode| mode & mask == first & mask).then_some(first)
+    modes
+        .all(|mode| mode & mask == first & mask)
+        .then_some(first)
 }
 
 /// `rwx` text of a class, for a combination outside the levels.

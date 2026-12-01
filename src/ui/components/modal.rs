@@ -30,19 +30,27 @@ pub(crate) fn responsive_form_row(
         .items_center()
         .gap(rems(0.75))
         .min_w_0()
-        .when(stacked, |row| row.flex_col().items_stretch().gap(rems(0.375)))
-        .when(!stacked || !label.is_empty(), |row| row.child(
+        .when(stacked, |row| {
+            row.flex_col().items_stretch().gap(rems(0.375))
+        })
+        .when(!stacked || !label.is_empty(), |row| {
+            row.child(
+                div()
+                    .w(width)
+                    .when(stacked, |label| label.w_full())
+                    .flex_none()
+                    .text_size(rems(0.8125))
+                    .text_color(cx.theme().text_muted)
+                    .child(label),
+            )
+        })
+        .child(
             div()
-                .w(width)
-                .when(stacked, |label| label.w_full())
-                .flex_none()
-                .text_size(rems(0.8125))
-                .text_color(cx.theme().text_muted)
-                .child(label),
-        ))
-        .child(div().min_w_0()
-            .when(!stacked, |value| value.flex_1())
-            .when(stacked, |value| value.w_full()).child(value))
+                .min_w_0()
+                .when(!stacked, |value| value.flex_1())
+                .when(stacked, |value| value.w_full())
+                .child(value),
+        )
 }
 
 /// The message of a refused field, under it and aligned to its right edge: the field
@@ -56,7 +64,13 @@ pub(crate) fn field_error(message: SharedString, theme: crate::ui::theme::OxydeT
         .gap(rems(0.375))
         .text_size(rems(0.75))
         .text_color(theme.error)
-        .child(svg().path("icons/circle-x.svg").size(rems(0.75)).flex_none().text_color(theme.error))
+        .child(
+            svg()
+                .path("icons/circle-x.svg")
+                .size(rems(0.75))
+                .flex_none()
+                .text_color(theme.error),
+        )
         // A long message wraps inside the field's width instead of running past its start.
         .child(div().min_w_0().text_right().child(message))
 }
@@ -139,7 +153,11 @@ impl Modal {
 impl RenderOnce for Modal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let height_limit = if self.fill_window { super::client_decorations::content_bounds(window).size.height } else {
+        let height_limit = if self.fill_window {
+            super::client_decorations::content_bounds(window)
+                .size
+                .height
+        } else {
             crate::ui::components::tool_window::content_height_limit(window, cx)
         };
         let fill_window = self.fill_window;
@@ -150,38 +168,85 @@ impl RenderOnce for Modal {
             // Same title bar as Properties and the other secondary windows.
             window.set_window_title(title.as_ref());
             super::tool_window::header(
-                self.title_icon.unwrap_or_default(), title, window, false, cx,
-                move |window, cx| if let Some(close) = &on_close { close(window, cx) },
-            ).into_any_element()
+                self.title_icon.unwrap_or_default(),
+                title,
+                window,
+                false,
+                cx,
+                move |window, cx| {
+                    if let Some(close) = &on_close {
+                        close(window, cx)
+                    }
+                },
+            )
+            .into_any_element()
         });
-        let body = super::scroll_area::scroll_area((self.id.clone(), "body-scroll"),
+        let body = super::scroll_area::scroll_area(
+            (self.id.clone(), "body-scroll"),
             div().when(fill_window, |frame| frame.flex_1()),
-            div().id("modal-body").px(self.body_padding.0).py(self.body_padding.1)
-                .flex().flex_col().gap(rems(0.375))
-                .when(fill_window, |body| body.flex_1()).child(self.body), false, window, cx);
+            div()
+                .id("modal-body")
+                .px(self.body_padding.0)
+                .py(self.body_padding.1)
+                .flex()
+                .flex_col()
+                .gap(rems(0.375))
+                .when(fill_window, |body| body.flex_1())
+                .child(self.body),
+            false,
+            window,
+            cx,
+        );
         let corners = super::client_decorations::inner_corners(window);
-        div().id(self.id).relative().w_full().max_h(height_limit)
+        div()
+            .id(self.id)
+            .relative()
+            .w_full()
+            .max_h(height_limit)
             // Its background reaches all four corners: the header's rounding alone leaves it square.
-            .rounded_tl(corners.top_left).rounded_tr(corners.top_right)
-            .rounded_bl(corners.bottom_left).rounded_br(corners.bottom_right)
+            .rounded_tl(corners.top_left)
+            .rounded_tr(corners.top_right)
+            .rounded_bl(corners.bottom_left)
+            .rounded_br(corners.bottom_right)
             .when(fill_window, |frame| frame.h_full())
-            .flex().flex_col().bg(theme.active_background)
-            .text_color(theme.text).text_size(rems(0.8125)).line_height(relative(1.25))
+            .flex()
+            .flex_col()
+            .bg(theme.active_background)
+            .text_color(theme.text)
+            .text_size(rems(0.8125))
+            .line_height(relative(1.25))
             .child(header)
             .child(body)
-            .when(!self.actions.is_empty(), |frame| frame.child(
-                super::tool_window::footer(cx).children(self.actions)))
-            .child(canvas(|bounds, _, _| bounds, move |_, bounds, window, cx| {
-                // The laid-out width only follows the window: chasing it, snapped to device
-                // pixels, would widen the window frame after frame at fractional scales.
-                if !fill_window {
-                    match content_width {
-                        Some(width) => crate::ui::components::tool_window::fit_content_height_at_width(
-                            bounds.size.height, width, window, cx),
-                        None => crate::ui::components::tool_window::fit_content_height(
-                            bounds.size.height, window, cx),
-                    }
-                }
-            }).absolute().size_full())
+            .when(!self.actions.is_empty(), |frame| {
+                frame.child(super::tool_window::footer(cx).children(self.actions))
+            })
+            .child(
+                canvas(
+                    |bounds, _, _| bounds,
+                    move |_, bounds, window, cx| {
+                        // The laid-out width only follows the window: chasing it, snapped to device
+                        // pixels, would widen the window frame after frame at fractional scales.
+                        if !fill_window {
+                            match content_width {
+                                Some(width) => {
+                                    crate::ui::components::tool_window::fit_content_height_at_width(
+                                        bounds.size.height,
+                                        width,
+                                        window,
+                                        cx,
+                                    )
+                                }
+                                None => crate::ui::components::tool_window::fit_content_height(
+                                    bounds.size.height,
+                                    window,
+                                    cx,
+                                ),
+                            }
+                        }
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
     }
 }

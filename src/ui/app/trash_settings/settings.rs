@@ -1,5 +1,5 @@
-use crate::ui::components::input::{InputAppearance, TextInputOptions};
 use super::*;
+use crate::ui::components::input::{InputAppearance, TextInputOptions};
 
 impl OxydeApp {
     pub(crate) fn open_trash_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -75,8 +75,11 @@ impl OxydeApp {
                     .list(true)
                     .into_iter()
                     // Drives with a Recycle Bin: Windows has none on USB sticks or SUBST drives.
-                    .filter(|drive| matches!(drive.drive_type.as_str(), "fixed" | "removable")
-                        && oxyde_lib::platform::platform().has_recycle_bin(std::path::Path::new(&drive.path)))
+                    .filter(|drive| {
+                        matches!(drive.drive_type.as_str(), "fixed" | "removable")
+                            && oxyde_lib::platform::platform()
+                                .has_recycle_bin(std::path::Path::new(&drive.path))
+                    })
                     .collect();
                 // What can be read shows; the first failure is reported beside it.
                 let mut failure = None;
@@ -95,7 +98,10 @@ impl OxydeApp {
                             configs.push(config);
                         }
                         Err(error) => {
-                            log::warn!("Cannot read the Recycle Bin settings of {}: {error}", drive.path);
+                            log::warn!(
+                                "Cannot read the Recycle Bin settings of {}: {error}",
+                                drive.path
+                            );
                             failure.get_or_insert(error);
                         }
                     }
@@ -245,7 +251,9 @@ impl OxydeApp {
             let result = tokio::task::spawn_blocking(move || {
                 let mut saved = Vec::new();
                 for config in changed {
-                    if let Err(error) = oxyde_lib::platform::platform().set_recycle_bin_config(config.clone()) {
+                    if let Err(error) =
+                        oxyde_lib::platform::platform().set_recycle_bin_config(config.clone())
+                    {
                         return (saved, Some(error));
                     }
                     saved.push(config);
@@ -254,7 +262,8 @@ impl OxydeApp {
             })
             .await;
             let _ = this.update(cx, |this, cx| {
-                let (saved, failure) = result.unwrap_or_else(|error| (Vec::new(), Some(error.to_string())));
+                let (saved, failure) =
+                    result.unwrap_or_else(|error| (Vec::new(), Some(error.to_string())));
                 // What was written is the state now, whether the rest failed or not.
                 this.trash_delete_policy.saved(&saved);
                 match failure {
@@ -267,7 +276,11 @@ impl OxydeApp {
                         if let Some(dialog) = &mut this.trash_settings {
                             dialog.busy = false;
                             for config in &saved {
-                                if let Some(initial) = dialog.initial.iter_mut().find(|initial| initial.drive_path == config.drive_path) {
+                                if let Some(initial) = dialog
+                                    .initial
+                                    .iter_mut()
+                                    .find(|initial| initial.drive_path == config.drive_path)
+                                {
                                     *initial = config.clone();
                                 }
                             }

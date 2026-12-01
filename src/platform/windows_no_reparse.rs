@@ -70,7 +70,9 @@ pub(super) fn open(
 
 fn refuses_reparse(error: &io::Error) -> bool {
     error.raw_os_error() == Some(ERROR_REPARSE_POINT_ENCOUNTERED)
-        || error.get_ref().is_some_and(|inner| inner.to_string() == REPARSE_OBJECT_REFUSED)
+        || error
+            .get_ref()
+            .is_some_and(|inner| inner.to_string() == REPARSE_OBJECT_REFUSED)
 }
 
 const REPARSE_OBJECT_REFUSED: &str = "Native lookup refuses a reparse object";
@@ -90,7 +92,15 @@ fn open_absolute(
     // One native lookup elsewhere. Even where `\??\C:` is accepted (Windows 11),
     // other links can be refused (`\??\UNC`, mapped drives): a refusal may be
     // such a link or a real reparse point, and the walk decides.
-    match open_name(native_name(absolute), std::ptr::null_mut(), Some(directory), access, sharing, disposition, true) {
+    match open_name(
+        native_name(absolute),
+        std::ptr::null_mut(),
+        Some(directory),
+        access,
+        sharing,
+        disposition,
+        true,
+    ) {
         Err(error) if error.raw_os_error() == Some(ERROR_REPARSE_POINT_ENCOUNTERED) => {
             open_by_components(absolute, directory, access, sharing, disposition)
         }
@@ -122,7 +132,16 @@ fn kernel() -> Kernel {
         root.push("\\");
         let root = std::path::PathBuf::from(root);
         // FILE_READ_ATTRIBUTES, all sharing, FILE_OPEN.
-        match create_file(native_name(&root), std::ptr::null_mut(), Some(true), 0x80, 7, 1, true, 0x80) {
+        match create_file(
+            native_name(&root),
+            std::ptr::null_mut(),
+            Some(true),
+            0x80,
+            7,
+            1,
+            true,
+            0x80,
+        ) {
             Ok(_) => Kernel::DriveLinksAccepted,
             Err(error) => match error.raw_os_error() {
                 Some(ERROR_REPARSE_POINT_ENCOUNTERED) => Kernel::DriveLinksRefused,
@@ -159,7 +178,15 @@ fn open_by_components(
         }
     }
     let Some((last, parents)) = names.split_last() else {
-        return open_name(native_name(&root), std::ptr::null_mut(), Some(directory), access, sharing, disposition, false);
+        return open_name(
+            native_name(&root),
+            std::ptr::null_mut(),
+            Some(directory),
+            access,
+            sharing,
+            disposition,
+            false,
+        );
     };
     // FILE_TRAVERSE | FILE_READ_ATTRIBUTES, all sharing. A network server
     // refuses any open of a folder the user may only traverse: the walk then
@@ -172,7 +199,15 @@ fn open_by_components(
             && *network.get_or_init(|| super::hardware::is_network_path(absolute))
     };
     let mut prefix = root.clone();
-    let mut parent = match open_name(native_name(&root), std::ptr::null_mut(), Some(true), 0x20 | 0x80, 7, 1, false) {
+    let mut parent = match open_name(
+        native_name(&root),
+        std::ptr::null_mut(),
+        Some(true),
+        0x20 | 0x80,
+        7,
+        1,
+        false,
+    ) {
         Err(error) if denied(&error) => None,
         result => Some(result?),
     };
@@ -194,8 +229,22 @@ fn open_by_components(
 
 /// Below a network folder that cannot be opened: the server resolves the path, and
 /// only the object reached is checked.
-fn open_full_name(path: &Path, directory: bool, access: u32, sharing: u32, disposition: u32) -> io::Result<File> {
-    let file = open_name(native_name(path), std::ptr::null_mut(), Some(directory), access, sharing, disposition, false)?;
+fn open_full_name(
+    path: &Path,
+    directory: bool,
+    access: u32,
+    sharing: u32,
+    disposition: u32,
+) -> io::Result<File> {
+    let file = open_name(
+        native_name(path),
+        std::ptr::null_mut(),
+        Some(directory),
+        access,
+        sharing,
+        disposition,
+        false,
+    )?;
     if file.metadata()?.file_attributes() & 0x400 != 0 {
         return Err(io::Error::other(REPARSE_OBJECT_REFUSED));
     }
@@ -270,7 +319,15 @@ pub(super) fn open_provenance_stream(parent: &File, leaf: &OsStr) -> io::Result<
 pub(super) fn read_provenance_stream(parent: &File, leaf: &OsStr) -> io::Result<File> {
     let mut name = leaf_name(leaf)?;
     name.extend(":Zone.Identifier".encode_utf16());
-    open_name(name, parent.as_raw_handle(), Some(false), windows::Win32::Foundation::GENERIC_READ.0, 7, 1, true)
+    open_name(
+        name,
+        parent.as_raw_handle(),
+        Some(false),
+        windows::Win32::Foundation::GENERIC_READ.0,
+        7,
+        1,
+        true,
+    )
 }
 
 /// Exclusively create one child of an already retained directory.

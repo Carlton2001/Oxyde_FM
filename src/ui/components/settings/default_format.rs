@@ -10,7 +10,9 @@ const FORMATS: [(&str, &str); 8] = OxydeApp::ARCHIVE_FORMATS;
 
 fn choices(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> AnyElement {
     let theme = *cx.theme();
-    let trigger = view.archive_format_bounds.map_or(px(0.0), |bounds| bounds.size.width);
+    let trigger = view
+        .archive_format_bounds
+        .map_or(px(0.0), |bounds| bounds.size.width);
     crate::ui::components::select_menu::surface(theme)
         .w(crate::ui::components::select_menu::list_width(trigger))
         .children(FORMATS.map(|(format, label)| {
@@ -57,9 +59,15 @@ pub(super) fn render(
         .find(|(format, _)| *format == view.default_archive_format())
         .unwrap()
         .1;
-    let control = crate::ui::components::select_menu::trigger("default-archive-format", label, false, true, cx)
-        .w(rems(8.0))
-        .child(
+    let control = crate::ui::components::select_menu::trigger(
+        "default-archive-format",
+        label,
+        false,
+        true,
+        cx,
+    )
+    .w(rems(8.0))
+    .child(
         canvas(
             |bounds, _, _| bounds,
             move |_, bounds, window, cx| {

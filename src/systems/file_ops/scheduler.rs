@@ -1,5 +1,6 @@
 use super::{
-    FileOpType, FileOperation, FileOperationManager, OpStatus, OperationScheduler, ScheduledOperation,
+    FileOpType, FileOperation, FileOperationManager, OpStatus, OperationScheduler,
+    ScheduledOperation,
 };
 use crate::models::HistoryManager;
 use std::collections::HashSet;
@@ -23,14 +24,19 @@ impl<'a> PathSet<'a> {
                 ancestors.insert(&path[..index]);
             }
         }
-        Self { exact: paths.iter().map(String::as_str).collect(), ancestors }
+        Self {
+            exact: paths.iter().map(String::as_str).collect(),
+            ancestors,
+        }
     }
 
     fn overlaps(&self, others: &[String]) -> bool {
         others.iter().any(|path| {
             self.exact.contains(path.as_str())
                 || self.ancestors.contains(path.as_str())
-                || path.match_indices('/').any(|(index, _)| self.exact.contains(&path[..index]))
+                || path
+                    .match_indices('/')
+                    .any(|(index, _)| self.exact.contains(&path[..index]))
         })
     }
 }
@@ -43,7 +49,11 @@ struct Reservation {
 
 impl Drop for Reservation {
     fn drop(&mut self) {
-        let mut waiting = self.scheduler.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut waiting = self
+            .scheduler
+            .waiting
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         waiting.remove(&self.id);
         drop(waiting);
         self.scheduler
@@ -192,7 +202,10 @@ impl FileOperationManager {
                 op_clone.lock().unwrap().status = OpStatus::Cancelled;
                 return;
             };
-            let _reservation = Reservation { scheduler: scheduler.clone(), id: scheduled_id.clone() };
+            let _reservation = Reservation {
+                scheduler: scheduler.clone(),
+                id: scheduled_id.clone(),
+            };
             let mut permit = Some(initial_permit);
             let operation = op_clone.clone();
             let mut execution = Box::pin(async move {
@@ -317,7 +330,8 @@ impl FileOperationManager {
                         }
                         // `\\?\C:\x` and `C:\x` reserve the same path.
                         std::path::Component::Prefix(prefix) => parts.push(match prefix.kind() {
-                            std::path::Prefix::Disk(letter) | std::path::Prefix::VerbatimDisk(letter) => {
+                            std::path::Prefix::Disk(letter)
+                            | std::path::Prefix::VerbatimDisk(letter) => {
                                 format!("{}:", char::from(letter))
                             }
                             std::path::Prefix::UNC(server, share)

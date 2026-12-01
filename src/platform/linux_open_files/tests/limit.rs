@@ -13,5 +13,8 @@ fn programs_started_receive_the_limit_oxyde_received() {
     command.args(["-c", "ulimit -Sn"]);
     leave_out_of(&mut command);
     let output = command.output().unwrap();
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), received.to_string());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        received.to_string()
+    );
 }

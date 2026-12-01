@@ -115,7 +115,9 @@ pub(super) fn plan_controlled(
                 break;
             };
             if source_entry.link().is_some() {
-                return Err(crate::models::error::ArchiveLinkRefusal::error(source_entry.path()));
+                return Err(crate::models::error::ArchiveLinkRefusal::error(
+                    source_entry.path(),
+                ));
             }
             let relative = source_entry
                 .path()
@@ -138,7 +140,8 @@ pub(super) fn plan_controlled(
                     .filter(|n| *n <= crate::utils::archive_io_state::MAX_MANIFEST_NAMES)
                     .ok_or_else(crate::utils::archive_io_protocol::invalid)?;
                 if !names.insert(name_key(
-                    &crate::utils::archive_security::relative_archive_path(&name)?.to_string_lossy(),
+                    &crate::utils::archive_security::relative_archive_path(&name)?
+                        .to_string_lossy(),
                 )) {
                     return Err(io::Error::other("Ambiguous archive source names"));
                 }
@@ -325,7 +328,11 @@ mod tests {
 /// Two archive names that would land on one file: whatever the case on Windows, where
 /// extraction folds it (as M36 does when reading), exactly elsewhere.
 fn name_key(name: &str) -> String {
-    if cfg!(target_os = "windows") { name.to_lowercase() } else { name.to_owned() }
+    if cfg!(target_os = "windows") {
+        name.to_lowercase()
+    } else {
+        name.to_owned()
+    }
 }
 
 /// "E" for the root of drive E:.

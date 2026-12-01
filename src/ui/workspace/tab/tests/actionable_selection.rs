@@ -2,12 +2,20 @@ use super::*;
 use std::sync::Arc;
 
 fn entry(path: &str) -> FileEntry {
-    FileEntry { path: path.into(), name: path.rsplit('/').next().unwrap().into(), ..Default::default() }
+    FileEntry {
+        path: path.into(),
+        name: path.rsplit('/').next().unwrap().into(),
+        ..Default::default()
+    }
 }
 
 fn tab() -> TabState {
     let mut tab = TabState::new("test".into(), "C:/folder".into());
-    tab.files = Arc::new(["C:/folder/a.txt", "C:/folder/b.txt", "C:/folder/c.log"].map(entry).to_vec());
+    tab.files = Arc::new(
+        ["C:/folder/a.txt", "C:/folder/b.txt", "C:/folder/c.log"]
+            .map(entry)
+            .to_vec(),
+    );
     tab.update_cache();
     tab
 }
@@ -26,6 +34,11 @@ fn a_filter_hides_selected_entries_from_actions() {
 #[test]
 fn a_vanished_entry_is_never_acted_on_and_order_follows_the_list() {
     let mut tab = tab();
-    tab.selected_paths = ["C:/folder/c.log", "C:/folder/a.txt", "C:/folder/gone.txt"].map(String::from).into();
-    assert_eq!(tab.actionable_selection(), ["C:/folder/a.txt", "C:/folder/c.log"]);
+    tab.selected_paths = ["C:/folder/c.log", "C:/folder/a.txt", "C:/folder/gone.txt"]
+        .map(String::from)
+        .into();
+    assert_eq!(
+        tab.actionable_selection(),
+        ["C:/folder/a.txt", "C:/folder/c.log"]
+    );
 }

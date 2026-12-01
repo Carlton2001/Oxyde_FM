@@ -221,9 +221,9 @@ impl OxydeApp {
                             this.publish_cloud_badges(finished, request, cx)
                         })
                         .is_err()
-                    {
-                        return;
-                    }
+                {
+                    return;
+                }
                 if !remaining.is_empty() {
                     if !refreshed_while_waiting {
                         let paths = remaining.keys().cloned().collect::<Vec<_>>();

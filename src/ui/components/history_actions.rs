@@ -20,11 +20,25 @@ pub(super) fn operation_label(i18n: &I18n, message: Message, operation: Transact
     i18n.text_with_args(message, &args).to_string()
 }
 
-pub(super) fn insert_menu_items(items: &mut Vec<DropdownItem>, i18n: &I18n, handle: Entity<OxydeApp>, view: &OxydeApp) {
-    let position = items.iter().position(|item| {
-        [Message::Rename, Message::Delete, Message::Properties, Message::MoreOptions].into_iter()
+pub(super) fn insert_menu_items(
+    items: &mut Vec<DropdownItem>,
+    i18n: &I18n,
+    handle: Entity<OxydeApp>,
+    view: &OxydeApp,
+) {
+    let position = items
+        .iter()
+        .position(|item| {
+            [
+                Message::Rename,
+                Message::Delete,
+                Message::Properties,
+                Message::MoreOptions,
+            ]
+            .into_iter()
             .any(|message| item.label == i18n.text(message).as_ref())
-    }).unwrap_or(items.len());
+        })
+        .unwrap_or(items.len());
     items.splice(position..position, menu_items(i18n, handle, view));
 }
 
@@ -44,10 +58,15 @@ fn menu_items(i18n: &I18n, handle: Entity<OxydeApp>, view: &OxydeApp) -> Vec<Dro
         let item = DropdownItem::new(label, move |_, cx| {
             handle.update(cx, |view, cx| {
                 view.context_menus.clear();
-                if undo { view.execute_undo(cx); } else { view.execute_redo(cx); }
+                if undo {
+                    view.execute_undo(cx);
+                } else {
+                    view.execute_redo(cx);
+                }
                 cx.notify();
             });
-        }).icon(icon);
+        })
+        .icon(icon);
         Some(item)
     })
     .collect()

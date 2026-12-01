@@ -38,9 +38,7 @@ impl Results {
         indices: &[usize],
         collapsed: &HashSet<usize>,
     ) -> Self {
-        let mut result = Self {
-            ..Self::default()
-        };
+        let mut result = Self { ..Self::default() };
         for &index in indices {
             let group = &groups[index];
             let expanded = !collapsed.contains(&index);

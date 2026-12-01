@@ -1,23 +1,27 @@
-mod details;
-mod details_row;
-mod filters;
-mod filter_status;
-mod grid;
-mod grid_scroll;
-mod grid_card;
 mod card_body;
 mod cloud_status;
+mod details;
+mod details_row;
+mod filter_status;
+mod filters;
+mod grid;
+mod grid_card;
+mod grid_scroll;
+mod group_header;
 mod headers;
 mod presentation;
-mod group_header;
-mod selection_button;
 mod scroll_top;
+mod selection_button;
 mod thumbnails;
 
-pub(crate) use filters::{filter_entries_from, filter_facets, filter_summary, filters_summary, FilterEntry, FilterFacets};
 use cloud_status::cloud_status_icon;
 pub(crate) use cloud_status::cloud_status_message;
-pub(crate) use presentation::{file_type_display, file_type_label, network_category, network_entry};
+pub(crate) use filters::{
+    filter_entries_from, filter_facets, filter_summary, filters_summary, FilterEntry, FilterFacets,
+};
+pub(crate) use presentation::{
+    file_type_display, file_type_label, network_category, network_entry,
+};
 pub(crate) use thumbnails::{clear_grid_thumbnails, render_grid_thumbnail, supports_thumbnail};
 
 use crate::ui::app::OxydeApp;
@@ -28,9 +32,14 @@ use gpui::prelude::*;
 use gpui::*;
 
 use crate::ui::style::STATUS_BAR_HEIGHT;
-fn status_bar_height() -> f32 { rem_pixels(STATUS_BAR_HEIGHT).as_f32() }
+fn status_bar_height() -> f32 {
+    rem_pixels(STATUS_BAR_HEIGHT).as_f32()
+}
 
-pub(crate) fn protected_folder_message(message: String, theme: &crate::ui::theme::OxydeTheme) -> Div {
+pub(crate) fn protected_folder_message(
+    message: String,
+    theme: &crate::ui::theme::OxydeTheme,
+) -> Div {
     div()
         .flex()
         .flex_col()
@@ -38,8 +47,19 @@ pub(crate) fn protected_folder_message(message: String, theme: &crate::ui::theme
         .gap(rems(1.0))
         .px(rems(1.0))
         .text_color(theme.text_muted)
-        .child(svg().path("icons/ban.svg").size(rems(3.5)).text_color(theme.text_muted))
-        .child(div().text_size(rems(0.8125)).text_align(TextAlign::Center).italic().child(message))
+        .child(
+            svg()
+                .path("icons/ban.svg")
+                .size(rems(3.5))
+                .text_color(theme.text_muted),
+        )
+        .child(
+            div()
+                .text_size(rems(0.8125))
+                .text_align(TextAlign::Center)
+                .italic()
+                .child(message),
+        )
 }
 
 /// Vertical rail placement (top, height) matching the measured list viewport,

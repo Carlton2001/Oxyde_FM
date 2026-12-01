@@ -3,7 +3,10 @@
 use gpui::{App, Global, RenderImage, Task};
 use std::{
     collections::HashMap,
-    sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex, OnceLock, Weak},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, OnceLock, Weak,
+    },
     time::Duration,
 };
 
@@ -15,11 +18,17 @@ static EVENT: Mutex<&'static str> = Mutex::new("startup");
 
 pub(crate) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("OXYDE_MEMORY_DIAGNOSTICS").is_some_and(|value| value == "1"))
+    *ENABLED.get_or_init(|| {
+        std::env::var_os("OXYDE_MEMORY_DIAGNOSTICS").is_some_and(|value| value == "1")
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum State { Decoded, Shown, Retired }
+pub(crate) enum State {
+    Decoded,
+    Shown,
+    Retired,
+}
 
 struct Entry {
     image: Weak<RenderImage>,
@@ -45,7 +54,8 @@ struct Pixels {
 
 impl Registry {
     fn track(&mut self, image: &Arc<RenderImage>, state: State) {
-        self.entries.retain(|_, entry| entry.image.strong_count() > 0);
+        self.entries
+            .retain(|_, entry| entry.image.strong_count() > 0);
         if let Some(entry) = self.entries.get_mut(&image.id.0) {
             entry.state = state;
             return;
@@ -54,17 +64,33 @@ impl Registry {
             self.dropped += 1;
             return;
         }
-        let bytes = (0..image.frame_count()).filter_map(|frame| image.as_bytes(frame)).map(<[u8]>::len).sum();
-        self.entries.insert(image.id.0, Entry { image: Arc::downgrade(image), bytes, state });
+        let bytes = (0..image.frame_count())
+            .filter_map(|frame| image.as_bytes(frame))
+            .map(<[u8]>::len)
+            .sum();
+        self.entries.insert(
+            image.id.0,
+            Entry {
+                image: Arc::downgrade(image),
+                bytes,
+                state,
+            },
+        );
     }
 
     fn snapshot(&mut self) -> Pixels {
-        self.entries.retain(|_, entry| entry.image.strong_count() > 0);
-        let mut pixels = Pixels { untracked_registrations: self.dropped, ..Default::default() };
+        self.entries
+            .retain(|_, entry| entry.image.strong_count() > 0);
+        let mut pixels = Pixels {
+            untracked_registrations: self.dropped,
+            ..Default::default()
+        };
         for entry in self.entries.values() {
             pixels.live_images += 1;
             pixels.live_bytes += entry.bytes;
-            if entry.state == State::Decoded { pixels.pending_bytes += entry.bytes; }
+            if entry.state == State::Decoded {
+                pixels.pending_bytes += entry.bytes;
+            }
             if entry.state == State::Retired {
                 pixels.retired_images += 1;
                 pixels.retired_bytes += entry.bytes;
@@ -75,7 +101,9 @@ impl Registry {
 }
 
 pub(crate) fn track(image: &Arc<RenderImage>, state: State) {
-    if !enabled() { return; }
+    if !enabled() {
+        return;
+    }
     if let Ok(mut registry) = REGISTRY.get_or_init(Default::default).try_lock() {
         registry.track(image, state);
     } else {
@@ -87,7 +115,10 @@ pub(crate) fn track(image: &Arc<RenderImage>, state: State) {
 fn pixels() -> Option<Pixels> {
     let mut snapshot = match REGISTRY.get() {
         None => Some(Pixels::default()),
-        Some(registry) => registry.try_lock().ok().map(|mut registry| registry.snapshot()),
+        Some(registry) => registry
+            .try_lock()
+            .ok()
+            .map(|mut registry| registry.snapshot()),
     };
     if let Some(pixels) = snapshot.as_mut() {
         pixels.untracked_registrations += MISSED.load(Ordering::Relaxed) as usize;
@@ -98,7 +129,9 @@ fn pixels() -> Option<Pixels> {
 pub(crate) fn checkpoint(event: &'static str) {
     if enabled() {
         REVISION.fetch_add(1, Ordering::Relaxed);
-        if let Ok(mut current) = EVENT.try_lock() { *current = event; }
+        if let Ok(mut current) = EVENT.try_lock() {
+            *current = event;
+        }
     }
 }
 
@@ -112,11 +145,15 @@ fn sample(reason: &str) {
     log::info!("memory-sample: reason={reason}; last_event={event:?}; process_bytes={process:?}; viewer_pixels={viewer:?}; preview_budget_entries_bytes={preview_budget:?}; tooltip_cache_entries_bytes={tooltip_caches:?}; audio_cache_unique_entries_bytes={audio_cache:?}");
 }
 
-struct Monitor { _task: Task<()> }
+struct Monitor {
+    _task: Task<()>,
+}
 impl Global for Monitor {}
 
 pub(crate) fn start(cx: &mut App) {
-    if !enabled() || cx.has_global::<Monitor>() { return; }
+    if !enabled() || cx.has_global::<Monitor>() {
+        return;
+    }
     log::info!("memory diagnostics enabled; byte totals overlap; None means busy/unavailable; GPU atlas and heap allocations are not measured individually");
     let executor = cx.background_executor().clone();
     let task = executor.clone().spawn(async move {

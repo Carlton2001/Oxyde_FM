@@ -23,8 +23,18 @@ fn reducing_a_large_source_keeps_only_a_new_small_pixel_buffer() {
 
 #[test]
 fn a_damaged_animation_keeps_the_frames_read_before_the_damage() {
-    let frame = || Ok(Frame::new(RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]))));
-    let damage = || Err(image::ImageError::IoError(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)));
+    let frame = || {
+        Ok(Frame::new(RgbaImage::from_pixel(
+            4,
+            4,
+            image::Rgba([1, 2, 3, 255]),
+        )))
+    };
+    let damage = || {
+        Err(image::ImageError::IoError(std::io::Error::from(
+            std::io::ErrorKind::UnexpectedEof,
+        )))
+    };
     let (frames, _) = collect_frames(vec![frame(), frame(), damage()].into_iter(), POLICY).unwrap();
     assert_eq!(frames.len(), 2);
     assert!(collect_frames(vec![damage()].into_iter(), POLICY).is_err());

@@ -22,8 +22,8 @@ use windows::{
     Win32::{
         Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::{BeginPaint, ClientToScreen, EndPaint, PAINTSTRUCT},
-        System::LibraryLoader::GetModuleHandleW,
         Media::MediaFoundation::*,
+        System::LibraryLoader::GetModuleHandleW,
         System::Pipes::PeekNamedPipe,
         UI::WindowsAndMessaging::*,
     },
@@ -101,10 +101,13 @@ fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) ->
             let amount = output.read(&mut bytes[..(available as usize).min(REPORT_FRAME * 8)])?;
             pending.extend_from_slice(&bytes[..amount]);
             while pending.len() >= REPORT_FRAME {
-                let report: [u8; MEDIA_REPORT_BYTES] =
-                    pending[..MEDIA_REPORT_BYTES].try_into().expect("report length");
+                let report: [u8; MEDIA_REPORT_BYTES] = pending[..MEDIA_REPORT_BYTES]
+                    .try_into()
+                    .expect("report length");
                 let seek_id = u32::from_le_bytes(
-                    pending[MEDIA_REPORT_BYTES..REPORT_FRAME].try_into().expect("seek length"),
+                    pending[MEDIA_REPORT_BYTES..REPORT_FRAME]
+                        .try_into()
+                        .expect("seek length"),
                 );
                 pending.drain(..REPORT_FRAME);
                 if report[0] == super::viewer_media::MEDIA_INFO {
@@ -121,7 +124,10 @@ fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) ->
                     control.position_ms.store(position, Ordering::Release);
                 }
                 control.duration_ms.store(duration, Ordering::Release);
-                control.video_dimensions.store((u64::from(dimensions[0]) << 32) | u64::from(dimensions[1]), Ordering::Release);
+                control.video_dimensions.store(
+                    (u64::from(dimensions[0]) << 32) | u64::from(dimensions[1]),
+                    Ordering::Release,
+                );
                 if status == MEDIA_FAILED {
                     return Err(io::Error::other("System codecs could not play the media"));
                 }
@@ -176,7 +182,8 @@ impl IMFMediaEngineNotify_Impl for EngineEvents_Impl {
 struct Platform;
 impl Platform {
     fn start() -> io::Result<Self> {
-        unsafe { MFStartup(MF_SDK_VERSION << 16 | MF_API_VERSION, MFSTARTUP_FULL) }.map_err(native)?;
+        unsafe { MFStartup(MF_SDK_VERSION << 16 | MF_API_VERSION, MFSTARTUP_FULL) }
+            .map_err(native)?;
         Ok(Self)
     }
 }
@@ -205,17 +212,20 @@ impl Engine {
     fn create(path: &Path, surface: HWND, events: IMFMediaEngineNotify) -> io::Result<Self> {
         use windows::core::Interface;
         unsafe {
-            let factory: IMFMediaEngineClassFactory = windows::Win32::System::Com::CoCreateInstance(
-                &CLSID_MFMediaEngineClassFactory,
-                None,
-                windows::Win32::System::Com::CLSCTX_INPROC_SERVER,
-            )
-            .map_err(native)?;
+            let factory: IMFMediaEngineClassFactory =
+                windows::Win32::System::Com::CoCreateInstance(
+                    &CLSID_MFMediaEngineClassFactory,
+                    None,
+                    windows::Win32::System::Com::CLSCTX_INPROC_SERVER,
+                )
+                .map_err(native)?;
             let mut attributes = None;
             MFCreateAttributes(&mut attributes, 2).map_err(native)?;
             let attributes =
                 attributes.ok_or_else(|| io::Error::other("Missing media engine attributes"))?;
-            attributes.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &events).map_err(native)?;
+            attributes
+                .SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &events)
+                .map_err(native)?;
             attributes
                 .SetUINT64(&MF_MEDIA_ENGINE_PLAYBACK_HWND, surface.0 as usize as u64)
                 .map_err(native)?;
@@ -229,7 +239,9 @@ impl Engine {
             // Playback starts once metadata is loaded, after any resume seek.
             engine
                 .engine
-                .SetSource(&windows::core::BSTR::from_wide(&crate::utils::path_text::hstring(path)?))
+                .SetSource(&windows::core::BSTR::from_wide(
+                    &crate::utils::path_text::hstring(path)?,
+                ))
                 .map_err(native)?;
             Ok(engine)
         }
@@ -238,13 +250,27 @@ impl Engine {
     /// Position and duration in milliseconds; an unknown duration is zero.
     fn progress(&self) -> (u64, u64) {
         let milliseconds = |seconds: f64| {
-            if seconds.is_finite() && seconds > 0.0 { (seconds * 1000.0) as u64 } else { 0 }
+            if seconds.is_finite() && seconds > 0.0 {
+                (seconds * 1000.0) as u64
+            } else {
+                0
+            }
         };
-        unsafe { (milliseconds(self.engine.GetCurrentTime()), milliseconds(self.engine.GetDuration())) }
+        unsafe {
+            (
+                milliseconds(self.engine.GetCurrentTime()),
+                milliseconds(self.engine.GetDuration()),
+            )
+        }
     }
 
     fn place(&self, width: i32, height: i32) {
-        let target = RECT { left: 0, top: 0, right: width.max(1), bottom: height.max(1) };
+        let target = RECT {
+            left: 0,
+            top: 0,
+            right: width.max(1),
+            bottom: height.max(1),
+        };
         unsafe {
             let _ = self.extended.UpdateVideoStream(None, Some(&target), None);
         }
@@ -266,7 +292,12 @@ static REPAINT: AtomicBool = AtomicBool::new(false);
 /// The video renderer owns every pixel of this surface. A GDI control class
 /// (such as STATIC) paints its own background over the presented frames,
 /// which leaves a stale image while audio continues.
-unsafe extern "system" fn surface_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn surface_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     match message {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEMOVE => {
@@ -279,7 +310,10 @@ unsafe extern "system" fn surface_proc(hwnd: HWND, message: u32, wparam: WPARAM,
                     y: (lparam.0 >> 16) as i16 as i32,
                 };
                 if unsafe { ClientToScreen(hwnd, &mut position) }.as_bool()
-                    && unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(owner, &mut position) }.as_bool()
+                    && unsafe {
+                        windows::Win32::Graphics::Gdi::ScreenToClient(owner, &mut position)
+                    }
+                    .as_bool()
                 {
                     let coordinates = LPARAM(
                         ((position.x as u16 as u32) | ((position.y as u16 as u32) << 16)) as isize,
@@ -325,7 +359,9 @@ pub(super) fn surface_class() -> io::Result<windows::core::PCWSTR> {
 /// stay above it. Its own overlays are owned by it and remain above.
 fn lower_above_owner(surface: HWND, owner: HWND) {
     unsafe {
-        let Ok(above) = GetWindow(owner, GW_HWNDPREV) else { return };
+        let Ok(above) = GetWindow(owner, GW_HWNDPREV) else {
+            return;
+        };
         if above == surface {
             return;
         }
@@ -335,8 +371,15 @@ fn lower_above_owner(surface: HWND, owner: HWND) {
         for _ in 0..8 {
             match GetWindow(current, GW_OWNER) {
                 Ok(next) if next == owner => {
-                    let _ = SetWindowPos(surface, Some(above), 0, 0, 0, 0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                    let _ = SetWindowPos(
+                        surface,
+                        Some(above),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                    );
                     return;
                 }
                 Ok(next) => current = next,
@@ -356,9 +399,17 @@ fn create_surface(owner: HWND) -> io::Result<Surface> {
             // GPUI's composition is above child HWNDs. An enabled, nonactivating
             // owned popup displays video and explicitly routes pointer input.
             WS_POPUP,
-            0, 0, 1, 1,
-            Some(owner), None, None, None,
-        ).map(Surface).map_err(native)
+            0,
+            0,
+            1,
+            1,
+            Some(owner),
+            None,
+            None,
+            None,
+        )
+        .map(Surface)
+        .map_err(native)
     }
 }
 
@@ -426,7 +477,9 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
         let mut applied = None;
         let mut applied_controls = 0;
         let started = Instant::now();
-        let mut heartbeat = Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now);
+        let mut heartbeat = Instant::now()
+            .checked_sub(Duration::from_secs(1))
+            .unwrap_or_else(Instant::now);
         let mut output = io::stdout().lock();
         // The engine is created paused; the first command decides playback.
         let mut paused = true;
@@ -455,7 +508,8 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
                 checked_video = true;
                 // The placement may already be current; size the stream now.
                 applied = None;
-                let _ = status.compare_exchange(0, MEDIA_PAUSED, Ordering::AcqRel, Ordering::Acquire);
+                let _ =
+                    status.compare_exchange(0, MEDIA_PAUSED, Ordering::AcqRel, Ordering::Acquire);
             }
             // Dragging the track issues a seek per pointer move. Overlapping
             // SetCurrentTime calls can stall the video renderer while audio
@@ -464,7 +518,10 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
                 && command.seek_id != applied_seek
                 && !player.engine.IsSeeking().as_bool()
             {
-                player.engine.SetCurrentTime(command.seek_ms as f64 / 1000.0).map_err(native)?;
+                player
+                    .engine
+                    .SetCurrentTime(command.seek_ms as f64 / 1000.0)
+                    .map_err(native)?;
                 applied_seek = command.seek_id;
                 // Seeking after the end makes the media playable again.
                 if status.load(Ordering::Acquire) == MEDIA_ENDED {
@@ -474,7 +531,10 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
             }
             let value = status.load(Ordering::Acquire);
             if value == MEDIA_FAILED || (value == 0 && started.elapsed() > LOAD_DEADLINE) {
-                output.write_all(&report_frame(encode_media_report(MEDIA_FAILED, 0, 0, [0, 0]), applied_seek))?;
+                output.write_all(&report_frame(
+                    encode_media_report(MEDIA_FAILED, 0, 0, [0, 0]),
+                    applied_seek,
+                ))?;
                 output.flush()?;
                 return Err(io::Error::other("System media playback failed"));
             }
@@ -506,7 +566,8 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
                 && windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(parent).as_bool();
             let placement = (origin.x, origin.y, width, height, visible);
             let controls = HWND(command.controls as usize as *mut _);
-            let has_controls = command.controls != 0 && IsWindow(Some(controls)).as_bool()
+            let has_controls = command.controls != 0
+                && IsWindow(Some(controls)).as_bool()
                 && GetWindow(controls, GW_OWNER).ok() == Some(parent);
             let current_controls = if has_controls { command.controls } else { 0 };
             if applied != Some(placement) || applied_controls != current_controls {
@@ -519,15 +580,29 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
                     origin.y,
                     width.max(1),
                     height.max(1),
-                    SWP_NOACTIVATE | SWP_NOOWNERZORDER | if has_controls { SET_WINDOW_POS_FLAGS(0) } else { SWP_NOZORDER },
+                    SWP_NOACTIVATE
+                        | SWP_NOOWNERZORDER
+                        | if has_controls {
+                            SET_WINDOW_POS_FLAGS(0)
+                        } else {
+                            SWP_NOZORDER
+                        },
                 )
                 .map_err(native)?;
                 if visibility_changed {
                     let _ =
                         ShowWindow(surface.0, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
                     if visible && has_controls {
-                        SetWindowPos(surface.0, Some(controls), 0, 0, 0, 0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER).map_err(native)?;
+                        SetWindowPos(
+                            surface.0,
+                            Some(controls),
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                        )
+                        .map_err(native)?;
                     }
                 }
                 if !has_controls {
@@ -552,7 +627,13 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
             if checked_video && !info_sent && info_request.is_none() {
                 let (sender, receiver) = std::sync::mpsc::channel();
                 let source = path.to_path_buf();
-                if std::thread::Builder::new().name("media-info".into()).spawn(move || { let _ = sender.send(info::read(&source)); }).is_ok() {
+                if std::thread::Builder::new()
+                    .name("media-info".into())
+                    .spawn(move || {
+                        let _ = sender.send(info::read(&source));
+                    })
+                    .is_ok()
+                {
                     info_request = Some(receiver);
                 } else {
                     info_sent = true;
@@ -561,13 +642,18 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
             if let Some(Ok(read)) = info_request.as_ref().map(|receiver| receiver.try_recv()) {
                 info_request = None;
                 info_sent = true;
-                output.write_all(&report_frame(super::viewer_media::encode_media_info(&read), applied_seek))?;
+                output.write_all(&report_frame(
+                    super::viewer_media::encode_media_info(&read),
+                    applied_seek,
+                ))?;
                 output.flush()?;
             }
             if heartbeat.elapsed() >= Duration::from_millis(100) {
                 let (position, duration) = player.progress();
                 let (mut width, mut height) = (0, 0);
-                let _ = player.engine.GetNativeVideoSize(Some(&mut width), Some(&mut height));
+                let _ = player
+                    .engine
+                    .GetNativeVideoSize(Some(&mut width), Some(&mut height));
                 output.write_all(&report_frame(
                     encode_media_report(value, position, duration, [width, height]),
                     applied_seek,

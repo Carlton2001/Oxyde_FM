@@ -11,8 +11,14 @@ fn transfer(kind: FileOpType, source: &Path, target: &Path) -> Arc<HistoryManage
         Some(target.to_path_buf()),
         None,
     )));
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
-    runtime.block_on(FileOperationManager::execute_operation(history.clone(), op.clone()));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(FileOperationManager::execute_operation(
+        history.clone(),
+        op.clone(),
+    ));
     assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
     history
 }
@@ -28,7 +34,11 @@ fn dated_file(folder: &Path) -> (PathBuf, SystemTime, SystemTime) {
         .write(true)
         .open(&source)
         .unwrap()
-        .set_times(std::fs::FileTimes::new().set_accessed(accessed).set_modified(modified))
+        .set_times(
+            std::fs::FileTimes::new()
+                .set_accessed(accessed)
+                .set_modified(modified),
+        )
         .unwrap();
     (source, accessed, modified)
 }
@@ -54,9 +64,13 @@ fn a_copy_keeps_mode_and_dates_through_its_verification() {
 #[::core::prelude::v1::test]
 fn a_move_to_another_volume_keeps_mode_and_dates() {
     use std::os::unix::fs::MetadataExt;
-    let Ok(other) = tempfile::tempdir_in("/dev/shm") else { return };
+    let Ok(other) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
     let root = tempfile::tempdir().unwrap();
-    if std::fs::metadata(root.path()).unwrap().dev() == std::fs::metadata(other.path()).unwrap().dev() {
+    if std::fs::metadata(root.path()).unwrap().dev()
+        == std::fs::metadata(other.path()).unwrap().dev()
+    {
         return;
     }
     let (source, accessed, modified) = dated_file(root.path());
@@ -68,7 +82,11 @@ fn a_move_to_another_volume_keeps_mode_and_dates() {
 fn set_dates(path: &Path, accessed: SystemTime, modified: SystemTime) {
     std::fs::File::open(path)
         .unwrap()
-        .set_times(std::fs::FileTimes::new().set_accessed(accessed).set_modified(modified))
+        .set_times(
+            std::fs::FileTimes::new()
+                .set_accessed(accessed)
+                .set_modified(modified),
+        )
         .unwrap();
 }
 
@@ -95,7 +113,10 @@ fn assert_folder(path: &Path, mode: u32, accessed: SystemTime, modified: SystemT
 }
 
 fn assert_copied_folders(copied: &Path, [older, newer]: [SystemTime; 2]) {
-    assert_eq!(std::fs::read(copied.join("locked/note.txt")).unwrap(), b"note");
+    assert_eq!(
+        std::fs::read(copied.join("locked/note.txt")).unwrap(),
+        b"note"
+    );
     assert_folder(copied, 0o700, newer, newer);
     // The owner keeps write access, so Undo can still empty it.
     assert_folder(&copied.join("locked"), 0o750, newer, older);
@@ -119,9 +140,13 @@ fn copied_folders_keep_their_mode_and_dates_through_undo_and_redo() {
     let copied = target.join("private");
     assert_copied_folders(&copied, dates);
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    runtime.block_on(crate::commands::ops::undo_last_action(&history)).unwrap();
+    runtime
+        .block_on(crate::commands::ops::undo_last_action(&history))
+        .unwrap();
     assert!(copied.symlink_metadata().is_err());
-    runtime.block_on(crate::commands::ops::redo_last_action(&history)).unwrap();
+    runtime
+        .block_on(crate::commands::ops::redo_last_action(&history))
+        .unwrap();
     assert_copied_folders(&copied, dates);
     unlock(root.path());
 }
@@ -135,14 +160,24 @@ fn a_folder_merged_into_keeps_its_own_mode_and_dates() {
     std::fs::create_dir_all(&existing).unwrap();
     std::fs::set_permissions(&existing, std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut resolutions = HashMap::new();
-    resolutions.insert(source.to_string_lossy().into_owned(), ConflictAction::Replace);
+    resolutions.insert(
+        source.to_string_lossy().into_owned(),
+        ConflictAction::Replace,
+    );
     let op = Arc::new(Mutex::new(FileOperation::new(
         FileOpType::Copy,
         vec![source.clone()],
         Some(target.clone()),
         None,
     )));
-    FileOperationManager::perform_copy(&op, vec![source], Some(target.clone()), false, Some(resolutions)).unwrap();
+    FileOperationManager::perform_copy(
+        &op,
+        vec![source],
+        Some(target.clone()),
+        false,
+        Some(resolutions),
+    )
+    .unwrap();
     let metadata = std::fs::metadata(&existing).unwrap();
     assert_eq!(metadata.permissions().mode() & 0o7777, 0o755);
     assert_ne!(metadata.modified().unwrap(), older);
@@ -160,10 +195,14 @@ fn move_round_trip(source_root: &Path, target: &Path) {
     assert!(source.symlink_metadata().is_err());
     assert_copied_folders(&moved, dates);
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    runtime.block_on(crate::commands::ops::undo_last_action(&history)).unwrap();
+    runtime
+        .block_on(crate::commands::ops::undo_last_action(&history))
+        .unwrap();
     assert!(moved.symlink_metadata().is_err());
     assert_copied_folders(&source, dates);
-    runtime.block_on(crate::commands::ops::redo_last_action(&history)).unwrap();
+    runtime
+        .block_on(crate::commands::ops::redo_last_action(&history))
+        .unwrap();
     assert!(source.symlink_metadata().is_err());
     assert_copied_folders(&moved, dates);
 }
@@ -171,9 +210,13 @@ fn move_round_trip(source_root: &Path, target: &Path) {
 #[::core::prelude::v1::test]
 fn folders_moved_to_another_volume_keep_their_mode_and_dates_through_undo_and_redo() {
     use std::os::unix::fs::MetadataExt;
-    let Ok(other) = tempfile::tempdir_in("/dev/shm") else { return };
+    let Ok(other) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
     let root = tempfile::tempdir().unwrap();
-    if std::fs::metadata(root.path()).unwrap().dev() == std::fs::metadata(other.path()).unwrap().dev() {
+    if std::fs::metadata(root.path()).unwrap().dev()
+        == std::fs::metadata(other.path()).unwrap().dev()
+    {
         return;
     }
     move_round_trip(root.path(), other.path());

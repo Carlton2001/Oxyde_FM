@@ -25,7 +25,10 @@ pub(crate) fn redo(links: &[HistoryLink]) -> io::Result<()> {
         if link.path.symlink_metadata().is_ok() {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
-                format!("Cannot redo copy; destination already exists: {}", link.path.display()),
+                format!(
+                    "Cannot redo copy; destination already exists: {}",
+                    link.path.display()
+                ),
             ));
         }
     }
@@ -58,7 +61,11 @@ pub(crate) fn redo(links: &[HistoryLink]) -> io::Result<()> {
     Ok(())
 }
 
-fn remove_created(parents: &HeldParents, link: &HistoryLink, created: &std::fs::File) -> io::Result<()> {
+fn remove_created(
+    parents: &HeldParents,
+    link: &HistoryLink,
+    created: &std::fs::File,
+) -> io::Result<()> {
     let expected = platform().file_identity(created)?;
     platform().remove_link(parents.directory(), &link.path, &mut |current| {
         if platform().file_identity(current)? == expected {

@@ -36,11 +36,18 @@ fn span(anchor: usize, caret: usize) -> (Range<usize>, bool) {
 }
 
 fn previous_boundary(text: &str, index: usize) -> usize {
-    text.grapheme_indices(true).rev().map(|(i, _)| i).find(|i| *i < index).unwrap_or(0)
+    text.grapheme_indices(true)
+        .rev()
+        .map(|(i, _)| i)
+        .find(|i| *i < index)
+        .unwrap_or(0)
 }
 
 fn next_boundary(text: &str, index: usize) -> usize {
-    text.grapheme_indices(true).map(|(i, _)| i).find(|i| *i > index).unwrap_or(text.len())
+    text.grapheme_indices(true)
+        .map(|(i, _)| i)
+        .find(|i| *i > index)
+        .unwrap_or(text.len())
 }
 
 /// Characters selected per tick past an edge: one at the edge, one more per rem beyond.
@@ -63,7 +70,11 @@ pub(super) fn follow_drag(input: &Entity<TextInput>, window: &mut Window, cx: &A
 
 impl TextInput {
     fn caret(&self) -> usize {
-        if self.selection_reversed { self.selected_range.start } else { self.selected_range.end }
+        if self.selection_reversed {
+            self.selected_range.start
+        } else {
+            self.selected_range.end
+        }
     }
 
     fn select_span(&mut self, anchor: usize, caret: usize) {
@@ -75,7 +86,11 @@ impl TextInput {
 
     /// Moves the free end of the selection, the other one staying.
     fn extend_to(&mut self, caret: usize, cx: &mut Context<Self>) {
-        let anchor = if self.selection_reversed { self.selected_range.end } else { self.selected_range.start };
+        let anchor = if self.selection_reversed {
+            self.selected_range.end
+        } else {
+            self.selected_range.start
+        };
         self.select_span(anchor, caret);
         self.reset_blinking(cx);
     }
@@ -110,7 +125,9 @@ impl TextInput {
             return;
         }
         self.drag.pointer = Some(event.position);
-        let Some(bounds) = self.last_bounds else { return };
+        let Some(bounds) = self.last_bounds else {
+            return;
+        };
         let outside = self.beyond_edge().is_some();
         // Past an edge, the timer moves the caret; the pointer only sets it on the way out.
         if !outside || self.drag.autoscroll.is_none() {
@@ -122,7 +139,10 @@ impl TextInput {
         if outside && self.drag.autoscroll.is_none() {
             self.drag.autoscroll = Some(cx.spawn(async move |this, cx| loop {
                 cx.background_executor().timer(AUTOSCROLL_TICK).await;
-                if !this.update(cx, |this, cx| this.autoscroll_step(cx)).unwrap_or(false) {
+                if !this
+                    .update(cx, |this, cx| this.autoscroll_step(cx))
+                    .unwrap_or(false)
+                {
                     break;
                 }
             }));
@@ -149,7 +169,11 @@ impl TextInput {
         };
         let mut caret = self.caret();
         for _ in 0..autoscroll_steps(beyond, rem_pixels(rems(1.0)).as_f32()) {
-            caret = if beyond < 0.0 { previous_boundary(&self.content, caret) } else { next_boundary(&self.content, caret) };
+            caret = if beyond < 0.0 {
+                previous_boundary(&self.content, caret)
+            } else {
+                next_boundary(&self.content, caret)
+            };
         }
         self.select_span(self.selection_anchor, caret);
         self.cursor_visible = self.selected_range.is_empty();

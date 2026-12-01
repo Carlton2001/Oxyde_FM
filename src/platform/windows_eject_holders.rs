@@ -15,7 +15,9 @@ const KERNEL_PROCESS: &str = "System";
 
 /// Names of the processes that vetoed the ejection of `node` requested at `started`.
 pub(super) fn holders(node: u32, started: Instant) -> Vec<String> {
-    let Some(device) = device_id(node) else { return Vec::new() };
+    let Some(device) = device_id(node) else {
+        return Vec::new();
+    };
     for attempt in 0..ATTEMPTS {
         if attempt > 0 {
             std::thread::sleep(ATTEMPT_DELAY);
@@ -36,7 +38,10 @@ fn device_id(node: u32) -> Option<String> {
     if unsafe { CM_Get_Device_IDW(node, &mut buffer, 0) } != CR_SUCCESS {
         return None;
     }
-    let end = buffer.iter().position(|unit| *unit == 0).unwrap_or(buffer.len());
+    let end = buffer
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(buffer.len());
     Some(String::from_utf16_lossy(&buffer[..end]))
 }
 
@@ -71,7 +76,10 @@ fn vetoes(device: &str, age: Duration) -> windows::core::Result<Vec<String>> {
             PCWSTR(query.as_ptr()),
             EvtQueryChannelPath.0 | EvtQueryReverseDirection.0,
         )?);
-        let context = Handle(EvtCreateRenderContext(Some(&paths), EvtRenderContextValues.0)?);
+        let context = Handle(EvtCreateRenderContext(
+            Some(&paths),
+            EvtRenderContextValues.0,
+        )?);
         let mut events = [0isize; 16];
         loop {
             let mut returned = 0;
@@ -124,9 +132,15 @@ unsafe fn text(value: &EVT_VARIANT) -> Option<String> {
 
 /// Sorted executable names. The kernel process only says something when it is alone.
 fn names(processes: Vec<String>) -> Vec<String> {
-    let names: BTreeSet<String> = processes.iter().map(|process| executable(process).to_string()).collect();
+    let names: BTreeSet<String> = processes
+        .iter()
+        .map(|process| executable(process).to_string())
+        .collect();
     if names.len() > 1 {
-        return names.into_iter().filter(|name| name != KERNEL_PROCESS).collect();
+        return names
+            .into_iter()
+            .filter(|name| name != KERNEL_PROCESS)
+            .collect();
     }
     names.into_iter().collect()
 }

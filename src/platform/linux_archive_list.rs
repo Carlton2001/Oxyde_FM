@@ -24,10 +24,15 @@ fn failed() -> CommandError {
 }
 
 fn executable() -> Result<PathBuf, CommandError> {
-    Ok(std::env::current_exe().map_err(|_| failed())?.with_file_name("oxyde-archive-list-worker"))
+    Ok(std::env::current_exe()
+        .map_err(|_| failed())?
+        .with_file_name("oxyde-archive-list-worker"))
 }
 
-fn admission(slot: &'static Mutex<()>, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<MutexGuard<'static, ()>, CommandError> {
+fn admission(
+    slot: &'static Mutex<()>,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<MutexGuard<'static, ()>, CommandError> {
     loop {
         checkpoint()?;
         match slot.try_lock() {
@@ -40,12 +45,19 @@ fn admission(slot: &'static Mutex<()>, checkpoint: &dyn Fn() -> io::Result<()>) 
 }
 
 /// A listing the user left stops waiting and stops its worker, freeing the slot.
-pub(super) fn list(path: &Path, internal: &str, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<FileEntry>, CommandError> {
+pub(super) fn list(
+    path: &Path,
+    internal: &str,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
     let _slot = admission(&SLOT, checkpoint)?;
     list_in(&executable()?, path, internal, DEADLINE, checkpoint)
 }
 
-pub(super) fn index(path: &Path, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<FileEntry>, CommandError> {
+pub(super) fn index(
+    path: &Path,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
     let _slot = admission(&SEARCH_SLOT, checkpoint)?;
     index_in(&executable()?, path, DEADLINE, checkpoint)
 }
@@ -61,49 +73,100 @@ fn verify_in(executable: &Path, path: &Path, deadline: Duration) -> Result<(), C
     archive_listing_protocol::decode_index(&bytes, path, &|| Ok(())).map(drop)
 }
 
-fn list_in(executable: &Path, path: &Path, internal: &str, deadline: Duration, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<FileEntry>, CommandError> {
-    let bytes = confined(executable, LIST_FLAG, Some(internal), path, deadline, checkpoint)?;
-    archive_listing_protocol::decode(&bytes, path, internal).map(|entries| stream_member(path, entries))
+fn list_in(
+    executable: &Path,
+    path: &Path,
+    internal: &str,
+    deadline: Duration,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
+    let bytes = confined(
+        executable,
+        LIST_FLAG,
+        Some(internal),
+        path,
+        deadline,
+        checkpoint,
+    )?;
+    archive_listing_protocol::decode(&bytes, path, internal)
+        .map(|entries| stream_member(path, entries))
 }
 
 /// The sandbox names the document `source.gz`: restore the member's real name.
 fn stream_member(path: &Path, mut entries: Vec<FileEntry>) -> Vec<FileEntry> {
-    if let (Some(ArchiveFormat::Stream(_)), Some(name), [entry]) =
-        (ArchiveFormat::from_path(path), crate::utils::archive::stream_member_name(path), entries.as_mut_slice())
-    {
+    if let (Some(ArchiveFormat::Stream(_)), Some(name), [entry]) = (
+        ArchiveFormat::from_path(path),
+        crate::utils::archive::stream_member_name(path),
+        entries.as_mut_slice(),
+    ) {
         entry.path = path.join(&name).to_string_lossy().into_owned();
         entry.name = name;
     }
     entries
 }
 
-fn index_in(executable: &Path, path: &Path, deadline: Duration, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<FileEntry>, CommandError> {
+fn index_in(
+    executable: &Path,
+    path: &Path,
+    deadline: Duration,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
     let bytes = confined(executable, INDEX_FLAG, None, path, deadline, checkpoint)?;
-    archive_listing_protocol::decode_index(&bytes, path, checkpoint).map(|entries| stream_member(path, entries))
+    archive_listing_protocol::decode_index(&bytes, path, checkpoint)
+        .map(|entries| stream_member(path, entries))
 }
 
-fn confined(executable: &Path, flag: &str, internal: Option<&str>, path: &Path, deadline: Duration, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<u8>, CommandError> {
+fn confined(
+    executable: &Path,
+    flag: &str,
+    internal: Option<&str>,
+    path: &Path,
+    deadline: Duration,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<u8>, CommandError> {
     checkpoint()?;
-    let reply = Worker::launch(executable, Profile::Codec, Some(path), MEMORY_BYTES, |command, source| {
-        command.arg(flag);
-        command.args(source);
-        command.args(internal);
-    }).and_then(|mut worker| {
+    let reply = Worker::launch(
+        executable,
+        Profile::Codec,
+        Some(path),
+        MEMORY_BYTES,
+        |command, source| {
+            command.arg(flag);
+            command.args(source);
+            command.args(internal);
+        },
+    )
+    .and_then(|mut worker| {
         let secret = crate::utils::archive_password::for_archive(path);
         let mut frame = Vec::new();
         crate::utils::archive_password::send(&mut frame, secret.as_ref())?;
         worker.send(&zeroize::Zeroizing::new(frame))?;
         Ok(worker)
-    }).and_then(|mut worker| worker.read_to_end_checked(archive_listing_protocol::MAX_REPLY, Instant::now() + deadline, checkpoint));
+    })
+    .and_then(|mut worker| {
+        worker.read_to_end_checked(
+            archive_listing_protocol::MAX_REPLY,
+            Instant::now() + deadline,
+            checkpoint,
+        )
+    });
     reply.map_err(|error| {
         log::warn!("Confined archive metadata worker failed: {error}");
         match error.kind() {
             io::ErrorKind::Interrupted => CommandError::IoError(error.to_string()),
             io::ErrorKind::TimedOut => CommandError::ArchiveError(
-                ArchiveLimitFailure { kind: ArchiveLimitKind::Seconds, limit: deadline.as_secs() }.to_string(),
+                ArchiveLimitFailure {
+                    kind: ArchiveLimitKind::Seconds,
+                    limit: deadline.as_secs(),
+                }
+                .to_string(),
             ),
-            io::ErrorKind::FileTooLarge => CommandError::ArchiveError(ArchiveListingFailure::MetadataLimit.to_string()),
-            io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied => CommandError::IoError(error.to_string()),
+            io::ErrorKind::FileTooLarge => {
+                CommandError::ArchiveError(ArchiveListingFailure::MetadataLimit.to_string())
+            }
+            io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied => {
+                CommandError::IoError(error.to_string())
+            }
             _ => failed(),
         }
     })

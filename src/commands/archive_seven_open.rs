@@ -9,9 +9,9 @@ use crate::utils::{archive_limits::BudgetReader, archive_security::ExtractionRoo
 use sevenz_rust2::{Archive, ArchiveEntry, Password};
 #[cfg(test)]
 use sevenz_rust2::{ArchiveReader, BlockDecoder};
-use std::fs::File;
 #[cfg(test)]
 use std::fs;
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 #[cfg(test)]
@@ -100,7 +100,12 @@ fn indexed_with_limits(
 ) -> Result<Vec<FileEntry>, CommandError> {
     let parents = HeldParents::new(archive_path)?;
     let resolved = parents.resolved_path(archive_path)?;
-    indexed_file(archive_path, platform().open_archive_source(&resolved, false)?, limits, checkpoint)
+    indexed_file(
+        archive_path,
+        platform().open_archive_source(&resolved, false)?,
+        limits,
+        checkpoint,
+    )
 }
 pub(super) fn indexed_file(
     archive_path: &Path,
@@ -116,7 +121,9 @@ pub(super) fn indexed_file(
     };
     // Encrypted headers hide even the names: listing needs the password too.
     let secret = crate::utils::archive_password::for_archive(archive_path);
-    let password = secret.as_ref().map_or_else(Password::empty, |secret| secret.seven());
+    let password = secret
+        .as_ref()
+        .map_or_else(Password::empty, |secret| secret.seven());
     let archive = Archive::read(&mut source, &password)
         .map_err(|error| archive_error_with(error, secret.is_some()))?;
     budget.check_entry_count(archive.files.len())?;

@@ -1,5 +1,5 @@
 //! Walk/delete retained objects without reopening a pathname or following links.
-use std::ffi::{OsString, c_void};
+use std::ffi::{c_void, OsString};
 use std::fs::File;
 use std::io;
 use std::os::windows::{ffi::OsStringExt, fs::MetadataExt, io::AsRawHandle};
@@ -68,7 +68,12 @@ struct Names {
 
 impl Names {
     fn new(bytes: usize) -> Self {
-        Self { buffer: vec![0; bytes.div_ceil(4)], filled: 0, offset: None, first: true }
+        Self {
+            buffer: vec![0; bytes.div_ceil(4)],
+            filled: 0,
+            offset: None,
+            first: true,
+        }
     }
 
     fn fill(&mut self, reader: &File) -> io::Result<bool> {
@@ -97,7 +102,9 @@ impl Names {
             return Ok(false);
         }
         if result < 0 {
-            return Err(io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(result) } as i32));
+            return Err(io::Error::from_raw_os_error(
+                unsafe { RtlNtStatusToDosError(result) } as i32,
+            ));
         }
         let size = status.information;
         if !(12..=capacity).contains(&size) {
@@ -122,7 +129,8 @@ impl Names {
             }
         };
         // Aligned owned storage, bounded by the checked number of returned bytes.
-        let bytes = unsafe { std::slice::from_raw_parts(self.buffer.as_ptr().cast::<u8>(), self.filled) };
+        let bytes =
+            unsafe { std::slice::from_raw_parts(self.buffer.as_ptr().cast::<u8>(), self.filled) };
         let entry = &bytes[offset..];
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Invalid directory entry");
         if entry.len() < 12 {
@@ -138,7 +146,9 @@ impl Names {
             return Err(invalid());
         }
         let mut wide = entry[12..12 + length]
-            .as_chunks::<2>().0.iter()
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_le_bytes(*pair))
             .collect::<Vec<_>>();
         // The WebDAV redirector counts a terminating NUL in every name length.
@@ -194,7 +204,11 @@ pub(super) fn remove(
         return super::windows_file_moves::remove(&selected);
     }
     let reader = directory_reader(parent, leaf)?;
-    let root = Directory { object: selected, reader, names: Names::new(WALK_BUFFER) };
+    let root = Directory {
+        object: selected,
+        reader,
+        names: Names::new(WALK_BUFFER),
+    };
     if workers <= 1 {
         return traverse(root, checkpoint);
     }
@@ -214,7 +228,10 @@ fn remove_parallel(
     // Workers stop at their next checkpoint after any failure or cancellation.
     let guarded = || {
         if stop.load(Ordering::Relaxed) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "Deletion stopped"));
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Deletion stopped",
+            ));
         }
         checkpoint()
     };
@@ -228,20 +245,29 @@ fn remove_parallel(
         }
         if let Err(error) = traverse(directory, &guarded) {
             stop.store(true, Ordering::Relaxed);
-            failure.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert(error);
+            failure
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .get_or_insert(error);
         }
     };
     let (object, result) = std::thread::scope(|scope| {
         // Workers start with the subfolders they take: deleting many folders
         // that hold only files starts no thread.
         let mut started = 0;
-        let Directory { object, reader, mut names } = root;
+        let Directory {
+            object,
+            reader,
+            mut names,
+        } = root;
         let result = traverse_children(&object, &reader, &mut names, &guarded, &mut |child| {
             if started < workers {
                 scope.spawn(worker);
                 started += 1;
             }
-            sender.send(child).map_err(|_| io::Error::other("Deletion workers stopped"))
+            sender
+                .send(child)
+                .map_err(|_| io::Error::other("Deletion workers stopped"))
         });
         if result.is_err() {
             stop.store(true, Ordering::Relaxed);
@@ -307,17 +333,18 @@ fn remove_or_open(
     let metadata = child.metadata()?;
     if metadata.is_dir() && metadata.file_attributes() & 0x400 == 0 {
         let reader = directory_reader(parent, name)?;
-        return Ok(Some(Directory { object: child, reader, names: Names::new(WALK_BUFFER) }));
+        return Ok(Some(Directory {
+            object: child,
+            reader,
+            names: Names::new(WALK_BUFFER),
+        }));
     }
     checkpoint()?;
     super::windows_file_moves::remove(&child)?;
     Ok(None)
 }
 
-fn traverse(
-    root: Directory,
-    checkpoint: &(dyn Fn() -> io::Result<()> + Sync),
-) -> io::Result<()> {
+fn traverse(root: Directory, checkpoint: &(dyn Fn() -> io::Result<()> + Sync)) -> io::Result<()> {
     let mut stack = vec![root];
     // Stack space, buffers and handles scale with depth, not with the number
     // of children. No Rust recursion on untrusted trees.

@@ -2,13 +2,27 @@ use super::*;
 use std::fs;
 use std::io::{Read, Seek};
 
-fn copied(content: &[u8], shared_output: bool) -> (tempfile::TempDir, std::path::PathBuf, CopiedFile) {
+fn copied(
+    content: &[u8],
+    shared_output: bool,
+) -> (tempfile::TempDir, std::path::PathBuf, CopiedFile) {
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("source");
     let destination = root.path().join("destination");
     fs::write(&source, content).unwrap();
     let parents = super::super::path_parents::HeldParents::new(&destination).unwrap();
-    let output = copy_with_parents_observed(&source, &destination, false, None, None, parents, &mut |_| Ok(()), None, shared_output).unwrap();
+    let output = copy_with_parents_observed(
+        &source,
+        &destination,
+        false,
+        None,
+        None,
+        parents,
+        &mut |_| Ok(()),
+        None,
+        shared_output,
+    )
+    .unwrap();
     (root, destination, output)
 }
 

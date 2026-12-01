@@ -19,7 +19,10 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 
 fn assert_link(path: &Path, target: &str) {
-    assert!(path.symlink_metadata().unwrap().file_type().is_symlink(), "{path:?}");
+    assert!(
+        path.symlink_metadata().unwrap().file_type().is_symlink(),
+        "{path:?}"
+    );
     assert_eq!(std::fs::read_link(path).unwrap(), Path::new(target));
 }
 
@@ -56,15 +59,21 @@ fn copied_links_keep_their_targets_and_undo_and_redo_follow_them() {
         assert_link(&copied.join("broken"), "missing");
         assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
 
-        crate::commands::ops::undo_last_action(&history).await.unwrap();
+        crate::commands::ops::undo_last_action(&history)
+            .await
+            .unwrap();
         assert!(copied.symlink_metadata().is_err());
         assert_eq!(std::fs::read(outside.join("witness")).unwrap(), b"outside");
         assert_link(&source.join("to-folder"), outside.to_str().unwrap());
 
-        crate::commands::ops::redo_last_action(&history).await.unwrap();
+        crate::commands::ops::redo_last_action(&history)
+            .await
+            .unwrap();
         assert_link(&copied.join("to-file"), "data.txt");
         assert_link(&copied.join("broken"), "missing");
-        crate::commands::ops::undo_last_action(&history).await.unwrap();
+        crate::commands::ops::undo_last_action(&history)
+            .await
+            .unwrap();
         assert!(copied.symlink_metadata().is_err());
     });
 }
@@ -84,7 +93,9 @@ fn undo_keeps_a_link_replaced_since_the_copy() {
         // same clock tick, and no identity can tell them apart.
         std::fs::rename(&link, root.path().join("aside")).unwrap();
         symlink("data.txt", &link).unwrap();
-        assert!(crate::commands::ops::undo_last_action(&history).await.is_err());
+        assert!(crate::commands::ops::undo_last_action(&history)
+            .await
+            .is_err());
         assert_link(&link, "data.txt");
         assert_eq!(history.get_state().undo_stack.len(), 1);
     });
@@ -95,8 +106,14 @@ fn a_link_copied_into_its_own_folder_gets_a_copy_name() {
     let root = tempfile::tempdir().unwrap();
     let (source, _) = linked_folder(root.path());
     let op = copy_operation(vec![source.join("broken")], &source);
-    FileOperationManager::perform_copy(&op, vec![source.join("broken")], Some(source.clone()), false, None)
-        .unwrap();
+    FileOperationManager::perform_copy(
+        &op,
+        vec![source.join("broken")],
+        Some(source.clone()),
+        false,
+        None,
+    )
+    .unwrap();
     let names: Vec<_> = std::fs::read_dir(&source)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -115,15 +132,26 @@ fn a_broken_link_at_the_destination_is_a_conflict() {
     let link = source.join("to-file");
     symlink("elsewhere", target.join("to-file")).unwrap();
     let op = copy_operation(vec![link.clone()], &target);
-    FileOperationManager::perform_copy(&op, vec![link.clone()], Some(target.clone()), false, None).unwrap();
+    FileOperationManager::perform_copy(&op, vec![link.clone()], Some(target.clone()), false, None)
+        .unwrap();
     assert_link(&target.join("to-file"), "elsewhere");
 
-    let resolutions = HashMap::from([(link.to_string_lossy().into_owned(), ConflictAction::Replace)]);
+    let resolutions =
+        HashMap::from([(link.to_string_lossy().into_owned(), ConflictAction::Replace)]);
     let op = copy_operation(vec![link.clone()], &target);
-    FileOperationManager::perform_copy(&op, vec![link.clone()], Some(target.clone()), false, Some(resolutions))
-        .unwrap();
+    FileOperationManager::perform_copy(
+        &op,
+        vec![link.clone()],
+        Some(target.clone()),
+        false,
+        Some(resolutions),
+    )
+    .unwrap();
     assert_link(&target.join("to-file"), "data.txt");
-    assert_eq!(op.lock().unwrap().overwritten_files, vec![target.join("to-file")]);
+    assert_eq!(
+        op.lock().unwrap().overwritten_files,
+        vec![target.join("to-file")]
+    );
     assert_eq!(std::fs::read_dir(&target).unwrap().count(), 1);
 }
 
@@ -134,9 +162,17 @@ fn a_link_cannot_replace_a_folder() {
     let link = source.join("to-file");
     std::fs::create_dir(target.join("to-file")).unwrap();
     std::fs::write(target.join("to-file/kept"), b"kept").unwrap();
-    let resolutions = HashMap::from([(link.to_string_lossy().into_owned(), ConflictAction::Replace)]);
+    let resolutions =
+        HashMap::from([(link.to_string_lossy().into_owned(), ConflictAction::Replace)]);
     let op = copy_operation(vec![link.clone()], &target);
-    assert!(FileOperationManager::perform_copy(&op, vec![link], Some(target.clone()), false, Some(resolutions)).is_err());
+    assert!(FileOperationManager::perform_copy(
+        &op,
+        vec![link],
+        Some(target.clone()),
+        false,
+        Some(resolutions)
+    )
+    .is_err());
     assert_eq!(std::fs::read(target.join("to-file/kept")).unwrap(), b"kept");
     assert_eq!(std::fs::read_dir(&target).unwrap().count(), 1);
 }
@@ -174,15 +210,21 @@ fn move_round_trip(source_root: &Path, target_root: &Path) {
         assert!(source.symlink_metadata().is_err());
         assert_linked_folder(&moved, &outside);
 
-        crate::commands::ops::undo_last_action(&history).await.unwrap();
+        crate::commands::ops::undo_last_action(&history)
+            .await
+            .unwrap();
         assert!(moved.symlink_metadata().is_err());
         assert_linked_folder(&source, &outside);
 
-        crate::commands::ops::redo_last_action(&history).await.unwrap();
+        crate::commands::ops::redo_last_action(&history)
+            .await
+            .unwrap();
         assert!(source.symlink_metadata().is_err());
         assert_linked_folder(&moved, &outside);
 
-        crate::commands::ops::undo_last_action(&history).await.unwrap();
+        crate::commands::ops::undo_last_action(&history)
+            .await
+            .unwrap();
         assert_linked_folder(&source, &outside);
     });
 }
@@ -196,7 +238,9 @@ fn moved_links_keep_their_targets_and_undo_and_redo_follow_them() {
 #[::core::prelude::v1::test]
 fn links_moved_to_another_volume_are_recreated_then_removed() {
     use std::os::unix::fs::MetadataExt;
-    let Ok(other) = tempfile::tempdir_in("/dev/shm") else { return };
+    let Ok(other) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
     let root = tempfile::tempdir().unwrap();
     let device = |path: &Path| std::fs::metadata(path).unwrap().dev();
     // Fedora mounts /tmp and /dev/shm separately: a rename between them fails.
@@ -218,7 +262,9 @@ fn undo_keeps_a_moved_link_replaced_since_the_move() {
         assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
         std::fs::remove_file(&link).unwrap();
         symlink("data.txt", &link).unwrap();
-        assert!(crate::commands::ops::undo_last_action(&history).await.is_err());
+        assert!(crate::commands::ops::undo_last_action(&history)
+            .await
+            .is_err());
         assert_link(&link, "data.txt");
         assert!(source.join("to-file").symlink_metadata().is_err());
     });
@@ -235,7 +281,11 @@ fn compressing_links_is_refused_before_any_archive_exists() {
         Some(archive.clone()),
         None,
     )));
-    let error = FileOperationManager::perform_compress(&op, vec![source], Some(archive)).unwrap_err();
-    assert!(crate::models::error::ArchiveLinkRefusal::from_message(&error).is_some(), "{error}");
+    let error =
+        FileOperationManager::perform_compress(&op, vec![source], Some(archive)).unwrap_err();
+    assert!(
+        crate::models::error::ArchiveLinkRefusal::from_message(&error).is_some(),
+        "{error}"
+    );
     assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
 }

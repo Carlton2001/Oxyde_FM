@@ -19,7 +19,11 @@ pub(super) struct Output {
 
 /// Runs `command` without input. Past `timeout`, its process group is killed and the
 /// result is `TimedOut`; past `limit` bytes of output, `FileTooLarge`.
-pub(super) fn output_within(mut command: Command, timeout: Duration, limit: usize) -> io::Result<Output> {
+pub(super) fn output_within(
+    mut command: Command,
+    timeout: Duration,
+    limit: usize,
+) -> io::Result<Output> {
     let deadline = Instant::now() + timeout;
     let mut child = command
         .stdin(Stdio::null())
@@ -54,7 +58,12 @@ pub(super) fn output_within(mut command: Command, timeout: Duration, limit: usiz
         expired
     });
     let mut stdout = Vec::new();
-    let read = child.stdout.take().expect("piped stdout").take(limit as u64 + 1).read_to_end(&mut stdout);
+    let read = child
+        .stdout
+        .take()
+        .expect("piped stdout")
+        .take(limit as u64 + 1)
+        .read_to_end(&mut stdout);
     let too_large = stdout.len() > limit;
     if too_large {
         kill();
@@ -74,18 +83,30 @@ pub(super) fn output_within(mut command: Command, timeout: Duration, limit: usiz
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    let wait = deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(100));
+    let wait = deadline
+        .saturating_duration_since(Instant::now())
+        .max(Duration::from_millis(100));
     let stderr = errors.recv_timeout(wait).unwrap_or_default();
 
     let tool = command.get_program().to_string_lossy().into_owned();
     if expired {
-        return Err(io::Error::new(io::ErrorKind::TimedOut, format!("{tool} did not finish in time")));
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("{tool} did not finish in time"),
+        ));
     }
     if too_large {
-        return Err(io::Error::new(io::ErrorKind::FileTooLarge, format!("{tool} output exceeds its size limit")));
+        return Err(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            format!("{tool} output exceeds its size limit"),
+        ));
     }
     read?;
-    Ok(Output { status, stdout, stderr })
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 #[cfg(test)]

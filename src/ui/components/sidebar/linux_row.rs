@@ -1,9 +1,9 @@
 use super::menus::linux_context_menu;
-use crate::ui::paths::paths_match;
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp};
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::paths::paths_match;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -20,10 +20,16 @@ pub(super) fn render(
     cx: &mut App,
 ) -> AnyElement {
     let is_sel = selected.is_some_and(|path| paths_match(path, WSL_ROOT));
-    let hov_bg = if is_sel { theme.selection_hover } else { theme.hover };
+    let hov_bg = if is_sel {
+        theme.selection_hover
+    } else {
+        theme.hover
+    };
     let name = cx.i18n().text(Message::SidebarLinux).to_string();
     let toggle = |h: &Entity<OxydeApp>, cx: &mut App| {
-        h.update(cx, |this, cx| this.toggle_sidebar_path(WSL_ROOT.to_string(), cx));
+        h.update(cx, |this, cx| {
+            this.toggle_sidebar_path(WSL_ROOT.to_string(), cx)
+        });
     };
     div()
         .id("sb-linux")
@@ -33,9 +39,27 @@ pub(super) fn render(
         .flex()
         .items_center()
         .relative()
-        .when(is_sel, |d| d.bg(theme.selected).child(div().absolute().left_0().top_0().bottom_0().w(rems(0.1875)).bg(theme.accent)))
+        .when(is_sel, |d| {
+            d.bg(theme.selected).child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .bottom_0()
+                    .w(rems(0.1875))
+                    .bg(theme.accent),
+            )
+        })
         .hover(move |s| s.bg(hov_bg))
-        .when(show_tooltips, |d| d.shared_tooltip(h.clone(), HoverRegion::DirectoryTree, "linux".to_string(), cx, Tooltip::text(name.clone())))
+        .when(show_tooltips, |d| {
+            d.shared_tooltip(
+                h.clone(),
+                HoverRegion::DirectoryTree,
+                "linux".to_string(),
+                cx,
+                Tooltip::text(name.clone()),
+            )
+        })
         .on_mouse_down(MouseButton::Left, {
             let h = h.clone();
             move |event, _, cx| {
@@ -83,23 +107,44 @@ pub(super) fn render(
         })
         .child(
             div()
-                .w_4().h_4().mr_1()
-                .flex().items_center().justify_center().flex_shrink_0()
+                .w_4()
+                .h_4()
+                .mr_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     cx.stop_propagation();
                     toggle(&h, cx);
                 })
-                .child(svg()
-                    .path(if is_expanded { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" })
-                    .size_full()
-                    .text_color(theme.text)),
+                .child(
+                    svg()
+                        .path(if is_expanded {
+                            "icons/chevron-down.svg"
+                        } else {
+                            "icons/chevron-right.svg"
+                        })
+                        .size_full()
+                        .text_color(theme.text),
+                ),
         )
         .child(
-            div().w_4().h_4().mr_2().flex().items_center().justify_center().flex_shrink_0()
+            div()
+                .w_4()
+                .h_4()
+                .mr_2()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
                 .child(svg().path("icons/box.svg").size_4().text_color(theme.text)),
         )
         .child(
-            div().flex_1().min_w_0().truncate()
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
                 .text_color(theme.text)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(name),

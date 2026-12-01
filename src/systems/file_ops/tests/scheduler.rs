@@ -53,13 +53,21 @@ fn controls_and_dismissal_target_only_one_operation() {
         OpStatus::Paused
     );
     assert!(manager.get_operation(&first_id).unwrap().turbo);
-    assert!(manager.get_operation(&first_id).unwrap().turbo_flag.load(Ordering::Relaxed));
+    assert!(manager
+        .get_operation(&first_id)
+        .unwrap()
+        .turbo_flag
+        .load(Ordering::Relaxed));
     assert_eq!(
         manager.get_operation(&second_id).unwrap().status,
         OpStatus::Queued
     );
     assert!(!manager.get_operation(&second_id).unwrap().turbo);
-    assert!(!manager.get_operation(&second_id).unwrap().turbo_flag.load(Ordering::Relaxed));
+    assert!(!manager
+        .get_operation(&second_id)
+        .unwrap()
+        .turbo_flag
+        .load(Ordering::Relaxed));
     assert!(manager.cancel_operation(&second_id));
     assert_eq!(
         manager.get_operation(&second_id).unwrap().status,
@@ -370,7 +378,6 @@ fn verbatim_and_plain_paths_reserve_the_same_items() {
         FileOperation::new(FileOpType::Delete, vec![PathBuf::from(source)], None, None)
     };
     for (left, right) in [
-
         (r"\\?\C:\Data\x", r"c:\data\x"),
         (r"\\?\UNC\server\share\x", r"\\SERVER\share\x"),
     ] {

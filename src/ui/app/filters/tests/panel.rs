@@ -5,10 +5,34 @@ use crate::ui::workspace::SizeRange;
 #[test]
 fn size_bounds_reopen_in_the_largest_unit_reading_at_least_one() {
     assert_eq!(size_unit(&SizeRange::default()), 2);
-    assert_eq!(size_unit(&SizeRange { min: Some(500), max: None }), 1);
-    assert_eq!(size_unit(&SizeRange { min: Some(10 * 1024), max: None }), 1);
-    assert_eq!(size_unit(&SizeRange { min: None, max: Some(5 * 1024 * 1024) }), 2);
-    assert_eq!(size_unit(&SizeRange { min: Some(1024), max: Some(3 * 1024 * 1024 * 1024) }), 3);
+    assert_eq!(
+        size_unit(&SizeRange {
+            min: Some(500),
+            max: None
+        }),
+        1
+    );
+    assert_eq!(
+        size_unit(&SizeRange {
+            min: Some(10 * 1024),
+            max: None
+        }),
+        1
+    );
+    assert_eq!(
+        size_unit(&SizeRange {
+            min: None,
+            max: Some(5 * 1024 * 1024)
+        }),
+        2
+    );
+    assert_eq!(
+        size_unit(&SizeRange {
+            min: Some(1024),
+            max: Some(3 * 1024 * 1024 * 1024)
+        }),
+        3
+    );
 }
 
 #[test]

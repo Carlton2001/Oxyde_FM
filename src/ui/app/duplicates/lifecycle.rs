@@ -1,5 +1,5 @@
-use super::DuplicateWindow;
 use super::super::OxydeApp;
+use super::DuplicateWindow;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use gpui::*;
@@ -12,10 +12,12 @@ pub(crate) fn close_duplicate_windows(cx: &mut App) -> bool {
     let mut closed = false;
     for handle in cx.windows() {
         if let Some(handle) = handle.downcast::<DuplicateWindow>() {
-            closed |= handle.update(cx, |this, window, _| {
-                cancel_find_duplicates(&this.cancellation);
-                window.remove_window();
-            }).is_ok();
+            closed |= handle
+                .update(cx, |this, window, _| {
+                    cancel_find_duplicates(&this.cancellation);
+                    window.remove_window();
+                })
+                .is_ok();
         }
     }
     closed
@@ -61,21 +63,36 @@ impl OxydeApp {
                 return;
             }
             // A second request in the same turn finds the window the first one opened.
-            if cx.windows().iter().any(|handle| handle.downcast::<DuplicateWindow>().is_some()) {
+            if cx
+                .windows()
+                .iter()
+                .any(|handle| handle.downcast::<DuplicateWindow>().is_some())
+            {
                 return;
             }
             let result = cx.open_window(
                 WindowOptions {
                     app_id: Some(crate::ui::APP_ID.into()),
                     window_decorations: crate::ui::window_decorations(),
-                    window_bounds: Some(crate::ui::app::tool_geometry::restore("icons/copy.svg", Bounds::new(
-                        point(px(160.0), px(140.0)),
-                        size(
-                            px(dimensions[0].clamp(660.0, 1800.0).max(crate::ui::scale::logical(660.0))),
-                            px(dimensions[1].clamp(420.0, 1100.0).max(crate::ui::scale::logical(420.0))),
+                    window_bounds: Some(crate::ui::app::tool_geometry::restore(
+                        "icons/copy.svg",
+                        Bounds::new(
+                            point(px(160.0), px(140.0)),
+                            size(
+                                px(dimensions[0]
+                                    .clamp(660.0, 1800.0)
+                                    .max(crate::ui::scale::logical(660.0))),
+                                px(dimensions[1]
+                                    .clamp(420.0, 1100.0)
+                                    .max(crate::ui::scale::logical(420.0))),
+                            ),
                         ),
-                    ), cx)),
-                    window_min_size: Some(size(px(crate::ui::scale::logical(660.0)), px(crate::ui::scale::logical(420.0)))),
+                        cx,
+                    )),
+                    window_min_size: Some(size(
+                        px(crate::ui::scale::logical(660.0)),
+                        px(crate::ui::scale::logical(420.0)),
+                    )),
                     titlebar: Some(TitlebarOptions {
                         appears_transparent: true,
                         title: Some(title),
@@ -124,7 +141,11 @@ impl DuplicateWindow {
             && root != "__network_vincinity__";
         let mut selected = HashSet::new();
         if let Some(drive) = valid_root
-            .then(|| drives.iter().find(|d| crate::ui::paths::paths_match(&d.path, &root)))
+            .then(|| {
+                drives
+                    .iter()
+                    .find(|d| crate::ui::paths::paths_match(&d.path, &root))
+            })
             .flatten()
         {
             // The current folder is a drive root already listed.
@@ -185,7 +206,8 @@ impl DuplicateWindow {
                     .await;
                 let _ = this.update(cx, |this, cx| {
                     let _ = this.owner.update(cx, |owner, cx| {
-                        owner.config.duplicate_search_window_size = Some(serde_json::json!(dimensions));
+                        owner.config.duplicate_search_window_size =
+                            Some(serde_json::json!(dimensions));
                         owner.save_preferences(cx);
                     });
                 });

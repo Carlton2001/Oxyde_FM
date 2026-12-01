@@ -7,7 +7,9 @@ fn rows(text: &str, columns: usize) -> Vec<&str> {
         .iter()
         .enumerate()
         .map(|(index, start)| {
-            let end = starts.get(index + 1).map_or(text.len(), |end| *end as usize);
+            let end = starts
+                .get(index + 1)
+                .map_or(text.len(), |end| *end as usize);
             text[*start as usize..end].trim_end_matches(['\n', '\r'])
         })
         .collect()
@@ -15,7 +17,10 @@ fn rows(text: &str, columns: usize) -> Vec<&str> {
 
 #[test]
 fn every_line_is_kept_and_words_wrap_at_spaces() {
-    assert_eq!(rows("hello wide world\r\nnext", 11), ["hello wide ", "world", "next"]);
+    assert_eq!(
+        rows("hello wide world\r\nnext", 11),
+        ["hello wide ", "world", "next"]
+    );
     assert_eq!(rows("a\n\nb\n", 10), ["a", "", "b"]);
     assert_eq!(rows("", 10), [""]);
 }
@@ -30,7 +35,7 @@ fn words_longer_than_a_row_break_inside_and_wide_characters_count_twice() {
 
 #[test]
 fn line_numbers_skip_continuations_and_styling_expands_tabs() {
-    use super::{Rows, syntax};
+    use super::{syntax, Rows};
     use std::sync::Arc;
     let text = "\tété long\nnext";
     let lines = line_starts(text);
@@ -38,7 +43,10 @@ fn line_numbers_skip_continuations_and_styling_expands_tabs() {
         text: Arc::new(text.into()),
         rows: Arc::new(wrap(text, &lines, 8)),
         lines: Arc::new(lines),
-        highlights: Arc::new(vec![Arc::from([syntax::Span { range: 0..7, kind: 2 }])]),
+        highlights: Arc::new(vec![Arc::from([syntax::Span {
+            range: 0..7,
+            kind: 2,
+        }])]),
         columns: 8,
     };
     assert_eq!(rows.line_number(0), "1");
@@ -48,12 +56,14 @@ fn line_numbers_skip_continuations_and_styling_expands_tabs() {
     let highlights = rows.row_highlights(0, &crate::ui::theme::OxydeTheme::dark());
     assert_eq!(highlights.len(), 1);
     assert_eq!(highlights[0].0, 0..10);
-    assert!(rows.row_highlights(1, &crate::ui::theme::OxydeTheme::dark()).is_empty());
+    assert!(rows
+        .row_highlights(1, &crate::ui::theme::OxydeTheme::dark())
+        .is_empty());
 }
 
 #[test]
 fn highlights_are_clipped_to_each_wrapped_utf8_row() {
-    use super::{Rows, syntax};
+    use super::{syntax, Rows};
     use std::sync::Arc;
     let text = "éété";
     let lines = line_starts(text);
@@ -61,7 +71,10 @@ fn highlights_are_clipped_to_each_wrapped_utf8_row() {
         text: Arc::new(text.into()),
         rows: Arc::new(wrap(text, &lines, 2)),
         lines: Arc::new(lines),
-        highlights: Arc::new(vec![Arc::from([syntax::Span { range: 0..text.len(), kind: 2 }])]),
+        highlights: Arc::new(vec![Arc::from([syntax::Span {
+            range: 0..text.len(),
+            kind: 2,
+        }])]),
         columns: 2,
     };
     let theme = crate::ui::theme::OxydeTheme::light();
@@ -71,16 +84,23 @@ fn highlights_are_clipped_to_each_wrapped_utf8_row() {
 
 #[test]
 fn wrapped_rows_preserve_indent_and_shift_syntax_ranges() {
-    use super::{Rows, syntax};
+    use super::{syntax, Rows};
     use std::sync::Arc;
-    for (source, columns, indent) in [("    alpha beta gamma", 12, 4), ("\talpha beta gamma", 12, 4), ("        alpha beta", 6, 3)] {
+    for (source, columns, indent) in [
+        ("    alpha beta gamma", 12, 4),
+        ("\talpha beta gamma", 12, 4),
+        ("        alpha beta", 6, 3),
+    ] {
         let lines = line_starts(source);
         let starts = wrap(source, &lines, columns);
         let rows = Rows {
             text: Arc::new(source.into()),
             rows: Arc::new(starts),
             lines: Arc::new(lines),
-            highlights: Arc::new(vec![Arc::from([syntax::Span { range: 0..source.len(), kind: 2 }])]),
+            highlights: Arc::new(vec![Arc::from([syntax::Span {
+                range: 0..source.len(),
+                kind: 2,
+            }])]),
             columns,
         };
         assert!(rows.rows.len() > 1);
@@ -89,21 +109,37 @@ fn wrapped_rows_preserve_indent_and_shift_syntax_ranges() {
             assert!(row.starts_with(&" ".repeat(indent)));
             assert!(row.chars().count() <= columns);
             assert_eq!(rows.line_number(index), "");
-            assert_eq!(rows.row_highlights(index, &crate::ui::theme::OxydeTheme::dark())[0].0.start, indent);
+            assert_eq!(
+                rows.row_highlights(index, &crate::ui::theme::OxydeTheme::dark())[0]
+                    .0
+                    .start,
+                indent
+            );
         }
     }
 }
 
 #[test]
 fn wrapping_never_loses_source_bytes_in_narrow_panes() {
-    for source in ["    alpha beta gamma\n  next", "\t日本語の texte\r\n", "            ", "éé abc"] {
+    for source in [
+        "    alpha beta gamma\n  next",
+        "\t日本語の texte\r\n",
+        "            ",
+        "éé abc",
+    ] {
         for columns in 1..20 {
             let starts = wrap(source, &line_starts(source), columns);
             assert!(starts.windows(2).all(|pair| pair[0] < pair[1]));
-            let restored: String = starts.iter().enumerate().map(|(index, &start)| {
-                let end = starts.get(index + 1).map_or(source.len(), |end| *end as usize);
-                &source[start as usize..end]
-            }).collect();
+            let restored: String = starts
+                .iter()
+                .enumerate()
+                .map(|(index, &start)| {
+                    let end = starts
+                        .get(index + 1)
+                        .map_or(source.len(), |end| *end as usize);
+                    &source[start as usize..end]
+                })
+                .collect();
             assert_eq!(restored, source);
         }
     }
@@ -122,7 +158,7 @@ fn a_named_pipe_is_refused_instead_of_blocking_the_viewer() {
 
 #[test]
 fn a_row_reads_its_highlights_across_analysis_chunks() {
-    use super::{Rows, syntax};
+    use super::{syntax, Rows};
     use std::sync::Arc;
     let text = "one two three\nfour";
     let lines = line_starts(text);
@@ -131,16 +167,39 @@ fn a_row_reads_its_highlights_across_analysis_chunks() {
         rows: Arc::new(wrap(text, &lines, 80)),
         lines: Arc::new(lines),
         highlights: Arc::new(vec![
-            Arc::from([syntax::Span { range: 0..3, kind: 2 }]),
-            Arc::from([syntax::Span { range: 4..7, kind: 2 }, syntax::Span { range: 8..13, kind: 2 }]),
-            Arc::from([syntax::Span { range: 14..18, kind: 2 }]),
+            Arc::from([syntax::Span {
+                range: 0..3,
+                kind: 2,
+            }]),
+            Arc::from([
+                syntax::Span {
+                    range: 4..7,
+                    kind: 2,
+                },
+                syntax::Span {
+                    range: 8..13,
+                    kind: 2,
+                },
+            ]),
+            Arc::from([syntax::Span {
+                range: 14..18,
+                kind: 2,
+            }]),
         ]),
         columns: 80,
     };
     let theme = crate::ui::theme::OxydeTheme::dark();
-    let first: Vec<_> = rows.row_highlights(0, &theme).into_iter().map(|(range, _)| range).collect();
+    let first: Vec<_> = rows
+        .row_highlights(0, &theme)
+        .into_iter()
+        .map(|(range, _)| range)
+        .collect();
     assert_eq!(first, [0..3, 4..7, 8..13]);
-    let second: Vec<_> = rows.row_highlights(1, &theme).into_iter().map(|(range, _)| range).collect();
+    let second: Vec<_> = rows
+        .row_highlights(1, &theme)
+        .into_iter()
+        .map(|(range, _)| range)
+        .collect();
     assert_eq!(second, vec![0..4]);
 }
 

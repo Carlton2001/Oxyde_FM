@@ -103,7 +103,8 @@ impl ArchiveWorkspace {
         };
         op.lock().unwrap().compression_quality = quality;
         // The rebuild is written beside the original: it keeps the original's password.
-        op.lock().unwrap().archive_password = crate::utils::archive_password::for_archive(&self.archive);
+        op.lock().unwrap().archive_password =
+            crate::utils::archive_password::for_archive(&self.archive);
         let rename = self.rename.lock().unwrap();
         let result = FileOperationManager::perform_compress_workspace(
             op,

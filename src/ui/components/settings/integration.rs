@@ -14,7 +14,11 @@ pub(super) fn available(view: &OxydeApp) -> bool {
     view.opens_folders.is_some() || view.chooses_files.is_some()
 }
 
-pub(super) fn integration_choices(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> Vec<AnyElement> {
+pub(super) fn integration_choices(
+    view: &OxydeApp,
+    handle: Entity<OxydeApp>,
+    cx: &App,
+) -> Vec<AnyElement> {
     let theme = *cx.theme();
     let i18n = cx.i18n();
     let mut rows = Vec::new();
@@ -39,7 +43,11 @@ pub(super) fn integration_choices(view: &OxydeApp, handle: Entity<OxydeApp>, cx:
             "settings-file-chooser",
             // On Windows the dialogs are replaced for each application that asks, and
             // some keep the system's: the option says it is experimental.
-            i18n.text(if cfg!(target_os = "windows") { Message::SettingsFileChooserWindows } else { Message::SettingsFileChooser }),
+            i18n.text(if cfg!(target_os = "windows") {
+                Message::SettingsFileChooserWindows
+            } else {
+                Message::SettingsFileChooser
+            }),
             i18n.text(if cfg!(target_os = "windows") {
                 Message::SettingsFileChooserDescriptionWindows
             } else {
@@ -77,7 +85,13 @@ fn option_row(
         .rounded(rems(0.3125))
         .hover(|style| style.bg(theme.control_hover))
         // Level with the label's first line.
-        .child(div().pt(rems(0.125)).child(crate::ui::elements::checkbox::checkbox(theme, checked, false)))
+        .child(
+            div()
+                .pt(rems(0.125))
+                .child(crate::ui::elements::checkbox::checkbox(
+                    theme, checked, false,
+                )),
+        )
         .child(
             div()
                 .flex_1()
@@ -86,8 +100,19 @@ fn option_row(
                 .flex_col()
                 .gap(rems(0.125))
                 .child(div().child(label))
-                .child(div().text_size(rems(0.75)).text_color(theme.text_muted).child(description)),
+                .child(
+                    div()
+                        .text_size(rems(0.75))
+                        .text_color(theme.text_muted)
+                        .child(description),
+                ),
         )
         .on_mouse_down(MouseButton::Left, move |_, _, cx| action(cx));
-    crate::ui::components::popup::keyboard::item(row, Rc::new(move |_, cx| key_action(cx)), None, None).into_any_element()
+    crate::ui::components::popup::keyboard::item(
+        row,
+        Rc::new(move |_, cx| key_action(cx)),
+        None,
+        None,
+    )
+    .into_any_element()
 }

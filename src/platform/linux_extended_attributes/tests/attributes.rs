@@ -20,7 +20,11 @@ fn acl_with_named_user(mode: u32) -> Vec<u8> {
 }
 
 fn names(attributes: &ExtendedAttributes) -> Vec<String> {
-    attributes.0.iter().map(|(name, _)| name.to_string_lossy().into_owned()).collect()
+    attributes
+        .0
+        .iter()
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .collect()
 }
 
 #[test]
@@ -29,21 +33,47 @@ fn a_copied_file_keeps_user_attributes_and_its_acl_but_not_other_namespaces() {
     let source = root.path().join("source");
     std::fs::write(&source, b"data").unwrap();
     std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o640)).unwrap();
-    rustix::fs::setxattr(&source, "user.xdg.origin.url", b"https://example.org", rustix::fs::XattrFlags::empty()).unwrap();
+    rustix::fs::setxattr(
+        &source,
+        "user.xdg.origin.url",
+        b"https://example.org",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .unwrap();
     let acl = acl_with_named_user(0o640);
-    rustix::fs::setxattr(&source, "system.posix_acl_access", &acl, rustix::fs::XattrFlags::empty()).unwrap();
+    rustix::fs::setxattr(
+        &source,
+        "system.posix_acl_access",
+        &acl,
+        rustix::fs::XattrFlags::empty(),
+    )
+    .unwrap();
     let kept = read(&File::open(&source).unwrap()).unwrap();
     let mut kept_names = names(&kept);
     kept_names.sort();
     // An SELinux context, when present, stays behind.
-    assert_eq!(kept_names, ["system.posix_acl_access", "user.xdg.origin.url"]);
+    assert_eq!(
+        kept_names,
+        ["system.posix_acl_access", "user.xdg.origin.url"]
+    );
 
     let destination = root.path().join("copy");
     let parent = File::open(root.path()).unwrap();
-    super::super::linux_file_copy::copy(&source, &destination, None, &parent, &mut |_| Ok(()), &mut |_| Ok(())).unwrap();
+    super::super::linux_file_copy::copy(
+        &source,
+        &destination,
+        None,
+        &parent,
+        &mut |_| Ok(()),
+        &mut |_| Ok(()),
+    )
+    .unwrap();
     let copied = read(&File::open(&destination).unwrap()).unwrap();
     assert_eq!(copied.0, kept.0);
-    assert_eq!(std::fs::metadata(&destination).unwrap().mode() & 0o7777, 0o640);
+    assert_eq!(
+        std::fs::metadata(&destination).unwrap().mode() & 0o7777,
+        0o640
+    );
 }
 
 #[test]
@@ -64,12 +94,27 @@ fn a_refused_attribute_is_named_and_does_not_stop_the_others() {
 #[test]
 fn a_file_system_that_keeps_answering_erange_ends_the_read() {
     let mut reads = 0;
-    let result = sized(|| Ok(16), |_| {
-        reads += 1;
-        Err(Errno::RANGE)
-    });
+    let result = sized(
+        || Ok(16),
+        |_| {
+            reads += 1;
+            Err(Errno::RANGE)
+        },
+    );
     assert_eq!(result, Err(Errno::RANGE));
     assert_eq!(reads, ATTEMPTS);
-    assert_eq!(sized(|| Ok(LIMIT + 1), |_| unreachable!()), Err(Errno::TOOBIG));
-    assert_eq!(sized(|| Ok(3), |buffer| { buffer.copy_from_slice(b"abc"); Ok(3) }), Ok(b"abc".to_vec()));
+    assert_eq!(
+        sized(|| Ok(LIMIT + 1), |_| unreachable!()),
+        Err(Errno::TOOBIG)
+    );
+    assert_eq!(
+        sized(
+            || Ok(3),
+            |buffer| {
+                buffer.copy_from_slice(b"abc");
+                Ok(3)
+            }
+        ),
+        Ok(b"abc".to_vec())
+    );
 }

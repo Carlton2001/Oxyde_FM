@@ -11,12 +11,17 @@ fn kernel_and_session_trees_stay_closed() {
     let proc_named = folder.path().join("proc");
     std::fs::create_dir(&proc_named).unwrap();
     assert!(!excluded(&proc_named.to_string_lossy(), "proc"));
-    assert!(excluded(&folder.path().join("$RECYCLE.BIN").to_string_lossy(), "$RECYCLE.BIN"));
+    assert!(excluded(
+        &folder.path().join("$RECYCLE.BIN").to_string_lossy(),
+        "$RECYCLE.BIN"
+    ));
 }
 
 /// A network or FUSE mount: `OXYDE_TEST_REMOTE_MOUNT=<folder>` (WSL: `/mnt/c`).
 #[test]
 fn network_mounts_stay_closed() {
-    let Some(folder) = std::env::var("OXYDE_TEST_REMOTE_MOUNT").ok() else { return };
+    let Some(folder) = std::env::var("OXYDE_TEST_REMOTE_MOUNT").ok() else {
+        return;
+    };
     assert!(excluded(&folder, "mount"));
 }

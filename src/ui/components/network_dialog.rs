@@ -9,12 +9,12 @@ use crate::ui::components::{
     input::TextInput,
     modal::{form_row, Modal},
 };
+use crate::ui::elements::button::ButtonVariant;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::scale::rem_pixels;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use crate::ui::elements::button::ButtonVariant;
 
 pub(crate) fn render_force_confirmation(
     view: &OxydeApp,
@@ -45,7 +45,10 @@ pub(crate) fn render_force_confirmation(
                 "escape" => view.resolve_network_force(false, window, cx),
                 "tab" => {
                     if let Some(confirmation) = &view.network_force_confirmation {
-                        let order = [confirmation.focus.clone(), confirmation.confirm_focus.clone()];
+                        let order = [
+                            confirmation.focus.clone(),
+                            confirmation.confirm_focus.clone(),
+                        ];
                         dialog::cycle(&order, event.keystroke.modifiers.shift, window, cx);
                     }
                 }
@@ -71,18 +74,26 @@ pub(crate) fn render_force_confirmation(
                 close.update(cx, |view, cx| view.resolve_network_force(false, window, cx));
             })
             .action(
-                dialog::button("network-force-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
-                    .focus(&confirmation.focus)
-                    .on_press(move |window, cx| {
-                        cancel.update(cx, |view, cx| view.resolve_network_force(false, window, cx));
-                    }),
+                dialog::button(
+                    "network-force-cancel",
+                    cx.i18n().text(Message::Cancel),
+                    ButtonVariant::Secondary,
+                )
+                .focus(&confirmation.focus)
+                .on_press(move |window, cx| {
+                    cancel.update(cx, |view, cx| view.resolve_network_force(false, window, cx));
+                }),
             )
             .action(
-                dialog::button("network-force-accept", cx.i18n().text(Message::NetworkForceAction), Tone::Danger.variant())
-                    .focus(&confirmation.confirm_focus)
-                    .on_press(move |window, cx| {
-                        force.update(cx, |view, cx| view.resolve_network_force(true, window, cx));
-                    }),
+                dialog::button(
+                    "network-force-accept",
+                    cx.i18n().text(Message::NetworkForceAction),
+                    Tone::Danger.variant(),
+                )
+                .focus(&confirmation.confirm_focus)
+                .on_press(move |window, cx| {
+                    force.update(cx, |view, cx| view.resolve_network_force(true, window, cx));
+                }),
             ),
         )
 }
@@ -99,7 +110,12 @@ fn update_letter_scroll(view: &mut OxydeApp, position: Point<Pixels>, cx: &mut A
     };
     let track_size = crate::ui::components::select_menu::scrollbar_track_size(*viewport);
     let offset = crate::ui::components::scrollbar::drag_scrolled(
-        *viewport, *content, track_size, position.y.as_f32() - origin.y, view.grab_offset);
+        *viewport,
+        *content,
+        track_size,
+        position.y.as_f32() - origin.y,
+        view.grab_offset,
+    );
     dialog.letter_scroll.set_offset(point(px(0.0), px(-offset)));
     if let Some(handle) = &view.handle {
         cx.notify(handle.entity_id());
@@ -244,9 +260,9 @@ pub(crate) fn render_network_dialog(
                                 }
                             });
                         })
-                        .child(
-                            crate::ui::elements::checkbox::checkbox(theme, selected, false),
-                        )
+                        .child(crate::ui::elements::checkbox::checkbox(
+                            theme, selected, false,
+                        ))
                         .child(
                             svg()
                                 .path("icons/hard-drive.svg")
@@ -295,57 +311,94 @@ pub(crate) fn render_network_dialog(
         let mut letter = div().relative().flex().flex_col().child(
             crate::ui::components::select_menu::trigger(
                 "network-letter",
-                dialog.letter.clone().map(SharedString::from).unwrap_or_else(|| cx.i18n().text(Message::NetworkNoLetter)),
+                dialog
+                    .letter
+                    .clone()
+                    .map(SharedString::from)
+                    .unwrap_or_else(|| cx.i18n().text(Message::NetworkNoLetter)),
                 dialog.controls[0].is_focused(window),
                 !busy && !dialog.loading,
                 cx,
             )
-                .child(canvas(|bounds, _, _| bounds, move |bounds, _, window, cx| {
-                    let bounds = crate::ui::components::popup::owner_bounds(window, cx, bounds);
-                    letter_bounds.update(cx, |view, cx| {
-                        if let Some(dialog) = &mut view.network_dialog {
-                            if dialog.letter_bounds != Some(bounds) { dialog.letter_bounds = Some(bounds); if dialog.letter_open { cx.notify(); } }
-                        }
-                    });
-                }).absolute().inset_0().size_full())
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .track_focus(&dialog.controls[0])
-                .on_click(move |_, window, cx| {
-                    h.update(cx, |view, cx| {
-                        if let Some(dialog) = &mut view.network_dialog {
-                            if !dialog.busy && !dialog.loading {
-                                dialog.letter_open = !dialog.letter_open;
-                                window.focus(&dialog.controls[0], cx);
-                                cx.notify();
+            .child(
+                canvas(
+                    |bounds, _, _| bounds,
+                    move |bounds, _, window, cx| {
+                        let bounds = crate::ui::components::popup::owner_bounds(window, cx, bounds);
+                        letter_bounds.update(cx, |view, cx| {
+                            if let Some(dialog) = &mut view.network_dialog {
+                                if dialog.letter_bounds != Some(bounds) {
+                                    dialog.letter_bounds = Some(bounds);
+                                    if dialog.letter_open {
+                                        cx.notify();
+                                    }
+                                }
                             }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .track_focus(&dialog.controls[0])
+            .on_click(move |_, window, cx| {
+                h.update(cx, |view, cx| {
+                    if let Some(dialog) = &mut view.network_dialog {
+                        if !dialog.busy && !dialog.loading {
+                            dialog.letter_open = !dialog.letter_open;
+                            window.focus(&dialog.controls[0], cx);
+                            cx.notify();
                         }
-                    })
-                }),
+                    }
+                })
+            }),
         );
         if dialog.letter_open {
             let native = crate::ui::components::popup::supported(window, cx);
             if native {
                 let bounds = dialog.letter_bounds.unwrap_or_default();
-                crate::ui::components::popup::show("network-letters", crate::ui::components::popup::PopupAnchor::element(bounds), handle.clone(), window, cx,
-                    |view| view.network_dialog.as_ref().is_some_and(|dialog| dialog.letter_open && !dialog.disconnect),
+                crate::ui::components::popup::show(
+                    "network-letters",
+                    crate::ui::components::popup::PopupAnchor::element(bounds),
+                    handle.clone(),
+                    window,
+                    cx,
+                    |view| {
+                        view.network_dialog
+                            .as_ref()
+                            .is_some_and(|dialog| dialog.letter_open && !dialog.disconnect)
+                    },
                     |view, _, cx| letters::render(view, cx.entity(), cx),
-                    |view, _, cx| { if let Some(dialog) = &mut view.network_dialog { dialog.letter_open = false; dialog.letter_scroll_drag = None; cx.notify(); } });
+                    |view, _, cx| {
+                        if let Some(dialog) = &mut view.network_dialog {
+                            dialog.letter_open = false;
+                            dialog.letter_scroll_drag = None;
+                            cx.notify();
+                        }
+                    },
+                );
             }
             if !native {
-            let choices = letters::render(view, handle.clone(), cx);
-            letter = letter.child(
-                deferred(
-                    anchored()
-                        .position_mode(AnchoredPositionMode::Local)
-                        .position(point(px(0.0), rem_pixels(rems(2.25) + crate::ui::components::select_menu::LIST_GAP)))
-                        .snap_to_window_with_margin(rem_pixels(rems(0.5)))
-                        .child(choices),
-                )
-                .with_priority(1),
-            );
-        
+                let choices = letters::render(view, handle.clone(), cx);
+                letter = letter.child(
+                    deferred(
+                        anchored()
+                            .position_mode(AnchoredPositionMode::Local)
+                            .position(point(
+                                px(0.0),
+                                rem_pixels(
+                                    rems(2.25) + crate::ui::components::select_menu::LIST_GAP,
+                                ),
+                            ))
+                            .snap_to_window_with_margin(rem_pixels(rems(0.5)))
+                            .child(choices),
+                    )
+                    .with_priority(1),
+                );
             }
-}
+        }
         body = body
             .child(div().mt(rems(0.75)).child(form_row(
                 cx.i18n().text(Message::NetworkLetter),
@@ -377,7 +430,9 @@ pub(crate) fn render_network_dialog(
                         &input,
                         "network-password-reveal",
                         dialog.revealed,
-                        move |_, cx| reveal.update(cx, |view, cx| view.toggle_network_password_reveal(cx)),
+                        move |_, cx| {
+                            reveal.update(cx, |view, cx| view.toggle_network_password_reveal(cx))
+                        },
                         window,
                         cx,
                     )
@@ -432,24 +487,43 @@ pub(crate) fn render_network_dialog(
     if let Some((key, detail)) = &dialog.error {
         let mut args = FluentArgs::new();
         args.set("detail", detail.clone());
-        body = body.child(crate::ui::components::modal::field_error(cx.i18n().text_with_args(*key, &args), theme));
+        body = body.child(crate::ui::components::modal::field_error(
+            cx.i18n().text_with_args(*key, &args),
+            theme,
+        ));
     }
     let cancel = handle.clone();
     let submit = handle.clone();
     let close = handle.clone();
     let modal = Modal::new("network-dialog", title, body)
-        .title_icon(if disconnect { "icons/server-off.svg" } else { "icons/server.svg" })
-        .on_close(move |window, cx| close.update(cx, |view, cx| view.cancel_network_dialog(window, cx)))
+        .title_icon(if disconnect {
+            "icons/server-off.svg"
+        } else {
+            "icons/server.svg"
+        })
+        .on_close(move |window, cx| {
+            close.update(cx, |view, cx| view.cancel_network_dialog(window, cx))
+        })
         .action(
-            dialog::button("network-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
-                .focus(&dialog.controls[2])
-                .enabled(!busy)
-                .on_press(move |window, cx| cancel.update(cx, |view, cx| view.cancel_network_dialog(window, cx))),
+            dialog::button(
+                "network-cancel",
+                cx.i18n().text(Message::Cancel),
+                ButtonVariant::Secondary,
+            )
+            .focus(&dialog.controls[2])
+            .enabled(!busy)
+            .on_press(move |window, cx| {
+                cancel.update(cx, |view, cx| view.cancel_network_dialog(window, cx))
+            }),
         )
         .action(
             dialog::button(
                 "network-submit",
-                cx.i18n().text(if disconnect { Message::NetworkDisconnect } else { Message::NetworkFinish }),
+                cx.i18n().text(if disconnect {
+                    Message::NetworkDisconnect
+                } else {
+                    Message::NetworkFinish
+                }),
                 ButtonVariant::Primary,
             )
             .focus(&dialog.controls[3])

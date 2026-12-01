@@ -1,7 +1,10 @@
 //! Where a menu goes on a compositor that owns window placement: the same rules as the Windows
 //! placement, as a positioner. X11 refuses such surfaces, and menus stay inside the window.
 use super::PopupAnchor;
-use gpui::popup::{PopupAnchor as Corner, PopupConstraintAdjustment as Adjust, PopupGravity as Gravity, PopupOptions};
+use gpui::popup::{
+    PopupAnchor as Corner, PopupConstraintAdjustment as Adjust, PopupGravity as Gravity,
+    PopupOptions,
+};
 use gpui::*;
 
 /// Between a source element and the visible frame.
@@ -25,21 +28,51 @@ pub(crate) struct Axis {
 /// An axis the compositor may flip, for a visible frame `gap` away from `start..end`, whichever
 /// side it opens on. The surface includes margins of `inset`. Mutter does not mirror an offset
 /// when flipping, unlike the anchor and gravity, so the two sides come from the rectangle itself.
-pub(crate) fn flip_axis(start: Pixels, end: Pixels, gap: Pixels, inset: Pixels, forward: bool) -> Axis {
+pub(crate) fn flip_axis(
+    start: Pixels,
+    end: Pixels,
+    gap: Pixels,
+    inset: Pixels,
+    forward: bool,
+) -> Axis {
     let near = inset - gap;
     if end - start < near * 2.0 {
-        return Axis { start: end - near, end: start + near, at_end: !forward, forward, offset: px(0.0) };
+        return Axis {
+            start: end - near,
+            end: start + near,
+            at_end: !forward,
+            forward,
+            offset: px(0.0),
+        };
     }
     if forward {
-        Axis { start: start + near * 2.0, end, at_end: true, forward, offset: -near }
+        Axis {
+            start: start + near * 2.0,
+            end,
+            at_end: true,
+            forward,
+            offset: -near,
+        }
     } else {
-        Axis { start, end: end - near * 2.0, at_end: false, forward, offset: near }
+        Axis {
+            start,
+            end: end - near * 2.0,
+            at_end: false,
+            forward,
+            offset: near,
+        }
     }
 }
 
 /// An axis the compositor only slides, whose frame starts at the element's edge.
 pub(crate) fn slide_axis(start: Pixels, end: Pixels, inset: Pixels, forward: bool) -> Axis {
-    Axis { start, end, at_end: !forward, forward, offset: if forward { -inset } else { inset } }
+    Axis {
+        start,
+        end,
+        at_end: !forward,
+        forward,
+        offset: if forward { -inset } else { inset },
+    }
 }
 
 pub(crate) fn positioner(x: Axis, y: Axis) -> (Bounds<Pixels>, Corner, Gravity, Point<Pixels>) {
@@ -61,10 +94,26 @@ pub(crate) fn positioner(x: Axis, y: Axis) -> (Bounds<Pixels>, Corner, Gravity, 
 
 fn axes(anchor: &PopupAnchor, bounds: Bounds<Pixels>, inset: Pixels) -> (Axis, Axis) {
     if anchor.beside {
-        (flip_axis(bounds.left(), bounds.right(), px(0.0), inset, !anchor.open_left), slide_axis(bounds.top(), bounds.bottom(), inset, !anchor.above))
+        (
+            flip_axis(
+                bounds.left(),
+                bounds.right(),
+                px(0.0),
+                inset,
+                !anchor.open_left,
+            ),
+            slide_axis(bounds.top(), bounds.bottom(), inset, !anchor.above),
+        )
     } else {
-        let gap = if bounds.size.height > px(0.0) { ELEMENT_GAP } else { px(0.0) };
-        (slide_axis(bounds.left(), bounds.right(), inset, !anchor.open_left), flip_axis(bounds.top(), bounds.bottom(), gap, inset, !anchor.above))
+        let gap = if bounds.size.height > px(0.0) {
+            ELEMENT_GAP
+        } else {
+            px(0.0)
+        };
+        (
+            slide_axis(bounds.left(), bounds.right(), inset, !anchor.open_left),
+            flip_axis(bounds.top(), bounds.bottom(), gap, inset, !anchor.above),
+        )
     }
 }
 
@@ -83,11 +132,25 @@ pub(super) fn rect(anchor: &PopupAnchor, bounds: Bounds<Pixels>, inset: Pixels) 
     positioner(x, y).0
 }
 
-pub(super) fn options(parent: AnyWindowHandle, anchor: &PopupAnchor, bounds: Bounds<Pixels>, inset: Pixels, grab: bool) -> PopupOptions {
+pub(super) fn options(
+    parent: AnyWindowHandle,
+    anchor: &PopupAnchor,
+    bounds: Bounds<Pixels>,
+    inset: Pixels,
+    grab: bool,
+) -> PopupOptions {
     let (x, y) = axes(anchor, bounds, inset);
     let (anchor_rect, corner, gravity, offset) = positioner(x, y);
     let constraint_adjustment = adjustment(anchor);
-    PopupOptions { parent, anchor_rect, anchor: corner, gravity, constraint_adjustment, offset, grab }
+    PopupOptions {
+        parent,
+        anchor_rect,
+        anchor: corner,
+        gravity,
+        constraint_adjustment,
+        offset,
+        grab,
+    }
 }
 
 /// How the compositor may move a surface that would leave the screen.

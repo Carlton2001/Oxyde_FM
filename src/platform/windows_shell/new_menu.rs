@@ -3,17 +3,17 @@
 use super::{canonical_verb, invoke_menu_with, popup_id, query_menu, with_context_menu};
 use crate::models::{CommandError, WinMenuItem};
 use image::RgbaImage;
+use windows::core::Interface;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::HBITMAP;
 use windows::Win32::UI::Shell::{
-    CMF_CANRENAME, CMF_EXPLORE, CMF_NORMAL, IContextMenu, IContextMenu2, IContextMenu3,
+    IContextMenu, IContextMenu2, IContextMenu3, CMF_CANRENAME, CMF_EXPLORE, CMF_NORMAL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyImage, GetMenuItemCount, GetMenuItemInfoW, GetMenuStringW, GetSubMenu, HMENU, IMAGE_BITMAP,
-    LR_CREATEDIBSECTION, MENUITEMINFOW, MF_BYPOSITION, MFS_DISABLED, MIIM_BITMAP, MIIM_ID,
+    LR_CREATEDIBSECTION, MENUITEMINFOW, MFS_DISABLED, MF_BYPOSITION, MIIM_BITMAP, MIIM_ID,
     MIIM_STATE, WM_INITMENUPOPUP,
 };
-use windows::core::Interface;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellNewCommand {
@@ -168,30 +168,39 @@ fn commands(
     menu: HMENU,
     icons: bool,
 ) -> Vec<(u32, ShellNewCommand, HBITMAP)> {
-    let mut commands: Vec<_> = (0..unsafe { GetMenuItemCount(Some(menu)) }).filter_map(|index| {
-        let mut info = MENUITEMINFOW {
-            cbSize: size_of::<MENUITEMINFOW>() as u32,
-            fMask: MIIM_ID | MIIM_STATE,
-            ..Default::default()
-        };
-        if icons {
-            info.fMask |= MIIM_BITMAP;
-        }
-        unsafe { GetMenuItemInfoW(menu, index as u32, true, &mut info) }.ok()?;
-        if !(1..=0x7FFF).contains(&info.wID)
-            || (info.fState & MFS_DISABLED).0 != 0
-            || !unsafe { GetSubMenu(menu, index) }.is_invalid()
-        {
-            return None;
-        }
-        let label = label(menu, index as u32);
-        if label.is_empty() {
-            return None;
-        }
-        let verb = canonical_verb(context, info.wID);
-        Some((info.wID, ShellNewCommand { label, verb, occurrence: 0 }, info.hbmpItem))
-    })
-    .collect();
+    let mut commands: Vec<_> = (0..unsafe { GetMenuItemCount(Some(menu)) })
+        .filter_map(|index| {
+            let mut info = MENUITEMINFOW {
+                cbSize: size_of::<MENUITEMINFOW>() as u32,
+                fMask: MIIM_ID | MIIM_STATE,
+                ..Default::default()
+            };
+            if icons {
+                info.fMask |= MIIM_BITMAP;
+            }
+            unsafe { GetMenuItemInfoW(menu, index as u32, true, &mut info) }.ok()?;
+            if !(1..=0x7FFF).contains(&info.wID)
+                || (info.fState & MFS_DISABLED).0 != 0
+                || !unsafe { GetSubMenu(menu, index) }.is_invalid()
+            {
+                return None;
+            }
+            let label = label(menu, index as u32);
+            if label.is_empty() {
+                return None;
+            }
+            let verb = canonical_verb(context, info.wID);
+            Some((
+                info.wID,
+                ShellNewCommand {
+                    label,
+                    verb,
+                    occurrence: 0,
+                },
+                info.hbmpItem,
+            ))
+        })
+        .collect();
     number_occurrences(commands.iter_mut().map(|(_, command, _)| command));
     commands
 }
@@ -240,7 +249,9 @@ pub(in crate::platform) fn entries(
             .map(str::to_lowercase)
             .or_else(|| types.extension(&entry.command.label).map(str::to_owned));
         entry.runs_program = verb.is_some_and(|verb| verb.eq_ignore_ascii_case("NewLink"))
-            || extension.as_deref().is_some_and(|extension| types.runs_program(extension));
+            || extension
+                .as_deref()
+                .is_some_and(|extension| types.runs_program(extension));
         entry.extension = extension;
     }
     Ok(entries)

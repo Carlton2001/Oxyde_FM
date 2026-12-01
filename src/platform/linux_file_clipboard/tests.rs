@@ -4,12 +4,18 @@ use super::*;
 fn copies_paste_again_cuts_paste_once_and_text_copied_elsewhere_replaces_them() {
     hold(vec!["/home/user/a".into()], false);
     for _ in 0..2 {
-        assert_eq!(current(Some("/home/user/a")), Some((vec!["/home/user/a".into()], false)));
+        assert_eq!(
+            current(Some("/home/user/a")),
+            Some((vec!["/home/user/a".into()], false))
+        );
     }
     hold(vec!["/home/user/b".into(), "/home/user/c".into()], true);
     assert!(LinuxFileClipboard.has_file_format());
     let both = Some("/home/user/b\n/home/user/c");
-    assert_eq!(current(both), Some((vec!["/home/user/b".into(), "/home/user/c".into()], true)));
+    assert_eq!(
+        current(both),
+        Some((vec!["/home/user/b".into(), "/home/user/c".into()], true))
+    );
     assert!(!LinuxFileClipboard.has_file_format());
     hold(vec!["/home/user/d".into()], false);
     assert_eq!(current(Some("copied elsewhere")), None);
@@ -18,11 +24,22 @@ fn copies_paste_again_cuts_paste_once_and_text_copied_elsewhere_replaces_them() 
 
 #[test]
 fn files_other_managers_offer_are_read_in_the_gnome_format() {
-    let paths = vec!["/home/user/Été 2026/a#1.txt".to_string(), "/tmp/b".to_string()];
+    let paths = vec![
+        "/home/user/Été 2026/a#1.txt".to_string(),
+        "/tmp/b".to_string(),
+    ];
     let text = "cut\nfile:///home/user/%C3%89t%C3%A9%202026/a%231.txt\nfile:///tmp/b";
     assert_eq!(wayland::decode(text), Some((paths, true)));
-    assert_eq!(wayland::decode("copy\r\nfile:///tmp/b\r\n"), Some((vec!["/tmp/b".into()], false)));
-    for text in ["", "copy", "move\nfile:///tmp/b", "copy\nhttps://example.com/b"] {
+    assert_eq!(
+        wayland::decode("copy\r\nfile:///tmp/b\r\n"),
+        Some((vec!["/tmp/b".into()], false))
+    );
+    for text in [
+        "",
+        "copy",
+        "move\nfile:///tmp/b",
+        "copy\nhttps://example.com/b",
+    ] {
         assert_eq!(wayland::decode(text), None, "{text:?}");
     }
 }
@@ -30,18 +47,32 @@ fn files_other_managers_offer_are_read_in_the_gnome_format() {
 #[test]
 fn uri_lists_keep_local_files_and_skip_comments_and_remote_links() {
     let text = "# copied\r\nfile:///tmp/%C3%A9%20a\r\nhttps://example.com/b\r\nfile:///tmp/c\r\n";
-    assert_eq!(wayland::uris(text.lines()), Some(vec!["/tmp/é a".to_string(), "/tmp/c".to_string()]));
+    assert_eq!(
+        wayland::uris(text.lines()),
+        Some(vec!["/tmp/é a".to_string(), "/tmp/c".to_string()])
+    );
     assert_eq!(wayland::uris("https://example.com/b".lines()), None);
-    assert_eq!(wayland::TYPES[0], wayland::FORMAT, "the format carrying cut comes first");
+    assert_eq!(
+        wayland::TYPES[0],
+        wayland::FORMAT,
+        "the format carrying cut comes first"
+    );
     assert!(wayland::TYPES.contains(&wayland::URI_LIST));
 }
 
 #[test]
 fn trashed_items_are_offered_as_text_alone() {
-    let trash = dirs::data_dir().unwrap().join("Trash/files/doc.txt").to_string_lossy().into_owned();
+    let trash = dirs::data_dir()
+        .unwrap()
+        .join("Trash/files/doc.txt")
+        .to_string_lossy()
+        .into_owned();
     std::fs::create_dir_all(dirs::data_dir().unwrap().join("Trash/info")).unwrap();
     assert!(!LinuxFileClipboard.interface_offers_files(&[trash]));
-    assert_eq!(LinuxFileClipboard.interface_offers_files(&["/tmp/a".into()]), wayland::session());
+    assert_eq!(
+        LinuxFileClipboard.interface_offers_files(&["/tmp/a".into()]),
+        wayland::session()
+    );
 }
 
 #[test]

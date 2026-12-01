@@ -34,12 +34,21 @@ fn url_at(text: &str, start: usize) -> Option<usize> {
         return None;
     }
     let rest = &text[start..];
-    let prefix = ["https://", "http://", "www."]
-        .into_iter()
-        .find(|prefix| rest.as_bytes().get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes())))?;
-    let domain_start = if prefix == "www." { start } else { start + prefix.len() };
+    let prefix = ["https://", "http://", "www."].into_iter().find(|prefix| {
+        rest.as_bytes()
+            .get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
+    })?;
+    let domain_start = if prefix == "www." {
+        start
+    } else {
+        start + prefix.len()
+    };
     let domain_end = domain(text, domain_start)?;
-    let end = domain_end + text[domain_end..].find(|c: char| c.is_whitespace() || c == '<').unwrap_or(text.len() - domain_end);
+    let end = domain_end
+        + text[domain_end..]
+            .find(|c: char| c.is_whitespace() || c == '<')
+            .unwrap_or(text.len() - domain_end);
     Some(trim(text, domain_end, end))
 }
 
@@ -50,7 +59,13 @@ fn domain(text: &str, start: usize) -> Option<usize> {
         .find(|c: char| !(c.is_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(text.len() - start);
     let domain = text[start..start + len].trim_end_matches('.');
-    if !domain.contains('.') || domain.contains("..") || domain.rsplit('.').take(2).any(|segment| segment.contains('_')) {
+    if !domain.contains('.')
+        || domain.contains("..")
+        || domain
+            .rsplit('.')
+            .take(2)
+            .any(|segment| segment.contains('_'))
+    {
         return None;
     }
     Some(start + domain.len())
@@ -63,18 +78,27 @@ fn trim(text: &str, minimum: usize, mut end: usize) -> usize {
     let (opening, mut closing) = (tail.matches('(').count(), tail.matches(')').count());
     loop {
         let link = &text[..end];
-        let Some(last) = link.chars().next_back() else { return end };
+        let Some(last) = link.chars().next_back() else {
+            return end;
+        };
         if end <= minimum {
             return end;
         }
         if last == ')' && opening < closing {
             closing -= 1;
             end -= 1;
-        } else if matches!(last, '?' | '!' | '.' | ',' | ':' | '*' | '_' | '~' | '\'' | '"') {
+        } else if matches!(
+            last,
+            '?' | '!' | '.' | ',' | ':' | '*' | '_' | '~' | '\'' | '"'
+        ) {
             end -= 1;
         } else if last == ';' {
             let entity = link[..end - 1].rfind('&').filter(|amp| {
-                *amp >= minimum && link[amp + 1..end - 1].chars().all(|c| c.is_ascii_alphanumeric()) && end - 1 > amp + 1
+                *amp >= minimum
+                    && link[amp + 1..end - 1]
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric())
+                    && end - 1 > amp + 1
             });
             match entity {
                 Some(amp) => end = amp,
@@ -89,7 +113,11 @@ fn trim(text: &str, minimum: usize, mut end: usize) -> usize {
 fn email_at(text: &str, start: usize) -> Option<usize> {
     let local = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+');
     // The local part must begin here, not inside a longer word or address.
-    if text[..start].chars().next_back().is_some_and(|c| local(c) || c == '@' || c == '/') {
+    if text[..start]
+        .chars()
+        .next_back()
+        .is_some_and(|c| local(c) || c == '@' || c == '/')
+    {
         return None;
     }
     let rest = &text[start..];
@@ -102,7 +130,11 @@ fn email_at(text: &str, start: usize) -> Option<usize> {
         .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(text.len() - host_start);
     let host = text[host_start..host_start + len].trim_end_matches('.');
-    if !host.contains('.') || host.contains("..") || host.starts_with('.') || host.ends_with(['-', '_']) {
+    if !host.contains('.')
+        || host.contains("..")
+        || host.starts_with('.')
+        || host.ends_with(['-', '_'])
+    {
         return None;
     }
     Some(host_start + host.len())

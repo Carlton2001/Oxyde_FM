@@ -3,10 +3,10 @@ mod file_colors;
 mod legibility;
 mod seed;
 mod states;
-pub(crate) use seed::ThemeSeed;
-pub use oxyde_lib::models::custom_theme::{CustomTheme, ThemeChoice};
 use gpui::*;
+pub use oxyde_lib::models::custom_theme::{CustomTheme, ThemeChoice};
 pub use oxyde_lib::models::preferences::{ColorVision, ThemeId};
+pub(crate) use seed::ThemeSeed;
 
 #[derive(Debug, Clone, Copy)]
 pub struct OxydeTheme {
@@ -35,11 +35,11 @@ pub struct OxydeTheme {
     pub warning_background: Hsla,
     pub warning_text: Hsla,
     pub toast_success: Hsla,
-    pub success_text: Hsla,      // Texte des statuts positifs, y compris sur un badge teinté
+    pub success_text: Hsla, // Texte des statuts positifs, y compris sur un badge teinté
     pub toast_error: Hsla,
-    pub error: Hsla,             // Messages d'erreur
-    pub text_on_accent: Hsla,    // Texte sur une action remplie avec accent
-    pub control_hover: Hsla,     // Survol d'une action secondaire
+    pub error: Hsla,          // Messages d'erreur
+    pub text_on_accent: Hsla, // Texte sur une action remplie avec accent
+    pub control_hover: Hsla,  // Survol d'une action secondaire
     pub menu_surface: Hsla,
     pub menu_border: Hsla,
     pub menu_hover: Hsla,
@@ -49,7 +49,7 @@ pub struct OxydeTheme {
     pub tab_close_hover: Hsla,
     pub selection_hover: Hsla,
     pub drag_hover: Hsla,
-    pub size_bar: Hsla,          // Histogramme des tailles, distinct du survol et de la sélection
+    pub size_bar: Hsla, // Histogramme des tailles, distinct du survol et de la sélection
     pub scrollbar_thumb: Hsla,
     pub scrollbar_thumb_hover: Hsla,
     pub scrollbar_thumb_drag: Hsla,
@@ -110,12 +110,21 @@ impl OxydeTheme {
     /// A theme from user seeds; brightness comes from the background.
     pub fn from_colors(colors: [u32; 6], vision: ColorVision) -> Self {
         let seed = ThemeSeed::from_colors(colors);
-        Self::from_seed(seed, is_light_background(rgb(seed.background).into()), vision)
+        Self::from_seed(
+            seed,
+            is_light_background(rgb(seed.background).into()),
+            vision,
+        )
     }
 
     /// Every token, file icon colors included, follows from the seeds and the color vision.
     fn from_seed(seed: ThemeSeed, light: bool, vision: ColorVision) -> Self {
-        let icons = file_colors::derive([seed.background, seed.active_background], seed.accent, light, vision);
+        let icons = file_colors::derive(
+            [seed.background, seed.active_background],
+            seed.accent,
+            light,
+            vision,
+        );
         let mut theme = seed::derive(seed, light, icons, vision);
         legibility::enforce(&mut theme);
         states::derive(&mut theme);
@@ -130,8 +139,10 @@ impl OxydeTheme {
     pub fn for_choice(choice: &ThemeChoice, custom: &[CustomTheme], vision: ColorVision) -> Self {
         match choice {
             ThemeChoice::Builtin(id) => Self::for_id_with(*id, vision),
-            ThemeChoice::Custom(id) => custom.iter().find(|theme| &theme.id == id)
-                .map_or_else(|| Self::for_id_with(ThemeId::default(), vision), |theme| Self::for_custom(theme, vision)),
+            ThemeChoice::Custom(id) => custom.iter().find(|theme| &theme.id == id).map_or_else(
+                || Self::for_id_with(ThemeId::default(), vision),
+                |theme| Self::for_custom(theme, vision),
+            ),
         }
     }
 

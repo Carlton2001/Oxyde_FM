@@ -2,7 +2,14 @@ use super::{Kept, Selection};
 use oxyde_lib::models::FileEntry;
 
 fn entries(names: &[&str]) -> Vec<FileEntry> {
-    names.iter().map(|name| FileEntry { name: (*name).into(), path: format!("/f/{name}"), ..Default::default() }).collect()
+    names
+        .iter()
+        .map(|name| FileEntry {
+            name: (*name).into(),
+            path: format!("/f/{name}"),
+            ..Default::default()
+        })
+        .collect()
 }
 
 fn marked(selection: &Selection) -> Vec<usize> {

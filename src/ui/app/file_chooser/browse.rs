@@ -80,7 +80,11 @@ impl FileChooserWindow {
         self.folders = 0;
         self.subfolders.clear();
         self.selection.clear();
-        self.list.0.borrow().base_handle.set_offset(point(px(0.0), px(0.0)));
+        self.list
+            .0
+            .borrow()
+            .base_handle
+            .set_offset(point(px(0.0), px(0.0)));
         self.grid_scroll.set_offset(point(px(0.0), px(0.0)));
         // Back in a parent, the folder just left stays selected.
         self.list_folder(Kept::path(left), cx);
@@ -112,12 +116,21 @@ impl FileChooserWindow {
         let typed = !self.directory && self.filters.iter().any(super::arrange::names_mime_types);
         self.listing_task = Some(cx.spawn(async move |this, cx| {
             // Arranging sorts: the listing need not.
-            let listed = oxyde_lib::commands::io::list_dir_unsorted(folder.clone(), Some(show_hidden), Some(show_system)).await;
+            let listed = oxyde_lib::commands::io::list_dir_unsorted(
+                folder.clone(),
+                Some(show_hidden),
+                Some(show_system),
+            )
+            .await;
             let mut pending = Vec::new();
             let _ = this.update(cx, |this, cx| {
                 match listed {
                     Ok(entries) => {
-                        let (known, missing) = if typed { this.type_cache.split(&entries) } else { Default::default() };
+                        let (known, missing) = if typed {
+                            this.type_cache.split(&entries)
+                        } else {
+                            Default::default()
+                        };
                         pending = missing;
                         this.entries = Arc::new(entries);
                         this.admission.content_types = Arc::new(known);
@@ -127,7 +140,9 @@ impl FileChooserWindow {
                     }
                     Err(_) if this.folder == folder && !this.initial_fallbacks.is_empty() => {
                         let next = this.initial_fallbacks.remove(0);
-                        log::info!("The file chooser cannot list {folder}; it opens {next} instead");
+                        log::info!(
+                            "The file chooser cannot list {folder}; it opens {next} instead"
+                        );
                         // Not a navigation: nothing enters the history.
                         this.folder.clear();
                         this.show_folder(next, cx);
@@ -139,22 +154,29 @@ impl FileChooserWindow {
                         this.shown = Arc::new(Vec::new());
                         this.folders = 0;
                         this.selection.clear();
-                        this.listing = Listing::Failed(crate::ui::errors::path_load_message(&error));
+                        this.listing =
+                            Listing::Failed(crate::ui::errors::path_load_message(&error));
                     }
                 }
                 cx.notify();
             });
             // Dropped with this task, the batches stop at the next navigation.
             while !pending.is_empty() {
-                let batch: Vec<_> = pending.drain(..pending.len().min(content_types::BATCH)).collect();
-                let typed = cx.background_spawn(async move { content_types::read(batch) }).await;
+                let batch: Vec<_> = pending
+                    .drain(..pending.len().min(content_types::BATCH))
+                    .collect();
+                let typed = cx
+                    .background_spawn(async move { content_types::read(batch) })
+                    .await;
                 let Ok(()) = this.update(cx, |this, cx| {
                     this.type_cache.remember(&typed);
                     let types = Arc::make_mut(&mut this.admission.content_types);
                     types.extend(typed.into_iter().map(|((path, _), mime)| (path, mime)));
                     let keep = this.kept();
                     this.arrange(keep, cx);
-                }) else { return };
+                }) else {
+                    return;
+                };
             }
         }));
         cx.notify();
@@ -163,13 +185,24 @@ impl FileChooserWindow {
     fn check_subfolders(&mut self, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
         // A navigation has cleared them; another listing of the folder keeps them.
-        let known = if std::mem::take(&mut self.recheck_subfolders) { Default::default() } else { self.subfolders.clone() };
+        let known = if std::mem::take(&mut self.recheck_subfolders) {
+            Default::default()
+        } else {
+            self.subfolders.clone()
+        };
         self.subfolder_task = Some(cx.spawn(async move |this, cx| {
-            let Ok(nodes) = oxyde_lib::commands::sidebar::get_sidebar_nodes_known(folder.clone(), known).await else { return };
+            let Ok(nodes) =
+                oxyde_lib::commands::sidebar::get_sidebar_nodes_known(folder.clone(), known).await
+            else {
+                return;
+            };
             let _ = this.update(cx, |this, cx| {
                 if this.folder == folder {
                     this.update_tree(&folder, &nodes);
-                    this.subfolders = nodes.into_iter().map(|node| (node.path, node.has_subdirs)).collect();
+                    this.subfolders = nodes
+                        .into_iter()
+                        .map(|node| (node.path, node.has_subdirs))
+                        .collect();
                     cx.notify();
                 }
             });
@@ -188,10 +221,20 @@ impl FileChooserWindow {
         let measured = Arc::downgrade(&entries);
         self.arranging = true;
         self.arrange_task = Some(cx.spawn(async move |this, cx| {
-            let arranged = cx.background_spawn(async move {
-                let platform = oxyde_lib::platform::platform();
-                super::arrange::arrange(&entries, &filter, &admission, &|mime, pattern| platform.content_type_matches(mime, pattern), sort, direction, measure)
-            }).await;
+            let arranged = cx
+                .background_spawn(async move {
+                    let platform = oxyde_lib::platform::platform();
+                    super::arrange::arrange(
+                        &entries,
+                        &filter,
+                        &admission,
+                        &|mime, pattern| platform.content_type_matches(mime, pattern),
+                        sort,
+                        direction,
+                        measure,
+                    )
+                })
+                .await;
             let _ = this.update(cx, |this, cx| {
                 this.arranging = false;
                 let filtered = !this.filter.text.is_empty();
@@ -202,7 +245,10 @@ impl FileChooserWindow {
                 }
                 this.folders = arranged.folders;
                 this.shown = Arc::new(arranged.shown);
-                if measure && (this.column_values.0 != arranged.types || this.column_values.1 != arranged.sizes) {
+                if measure
+                    && (this.column_values.0 != arranged.types
+                        || this.column_values.1 != arranged.sizes)
+                {
                     this.column_values = Arc::new((arranged.types, arranged.sizes));
                     this.column_revision += 1;
                 }
@@ -255,7 +301,11 @@ impl FileChooserWindow {
         self.refresh(cx);
     }
 
-    pub(super) fn set_view(&mut self, view: crate::ui::workspace::ViewMode, cx: &mut Context<Self>) {
+    pub(super) fn set_view(
+        &mut self,
+        view: crate::ui::workspace::ViewMode,
+        cx: &mut Context<Self>,
+    ) {
         if self.options.view != view {
             self.options.view = view;
             if let Some(position) = self.selection.cursor() {
@@ -272,18 +322,27 @@ impl FileChooserWindow {
 
     /// The card layout shown, the grid's when the details are.
     pub(super) fn card_layout(&self) -> crate::ui::style::CardLayout {
-        self.cards().unwrap_or_else(crate::ui::style::CardLayout::grid)
+        self.cards()
+            .unwrap_or_else(crate::ui::style::CardLayout::grid)
     }
 
     /// Cards per row, from the pane's width as the main grid computes it.
     pub(super) fn grid_geometry(&self) -> crate::ui::style::GridGeometry {
-        crate::ui::style::GridGeometry::for_viewport(self.card_layout(), self.pane_width.get().max(1.0), crate::ui::components::scrollbar::track_width())
+        crate::ui::style::GridGeometry::for_viewport(
+            self.card_layout(),
+            self.pane_width.get().max(1.0),
+            crate::ui::components::scrollbar::track_width(),
+        )
     }
 
     /// Rows of positions as the arrows move through them: one entry per details row,
     /// a line of cards in the grid.
     pub(super) fn position_rows(&self) -> (Vec<usize>, usize) {
-        let columns = if self.cards().is_some() { self.grid_geometry().columns.max(1) } else { 1 };
+        let columns = if self.cards().is_some() {
+            self.grid_geometry().columns.max(1)
+        } else {
+            1
+        };
         ((0..self.shown.len()).collect(), columns)
     }
 
@@ -300,9 +359,13 @@ impl FileChooserWindow {
         let handle = &self.grid_scroll;
         let viewport = handle.bounds().size.height.as_f32().max(1.0);
         let visible_top = -handle.offset().y.as_f32();
-        let target = if top < visible_top { top }
-            else if top + height > visible_top + viewport { (top + height - viewport).max(0.0) }
-            else { visible_top };
+        let target = if top < visible_top {
+            top
+        } else if top + height > visible_top + viewport {
+            (top + height - viewport).max(0.0)
+        } else {
+            visible_top
+        };
         handle.set_offset(point(px(0.0), px(-target)));
     }
 
@@ -313,10 +376,17 @@ impl FileChooserWindow {
 
     /// A press with its modifiers, which choose several entries when the application
     /// allows it: Ctrl toggles one, Shift extends from the anchor, both add the range.
-    pub(super) fn press_entry(&mut self, position: usize, modifiers: Modifiers, cx: &mut Context<Self>) {
+    pub(super) fn press_entry(
+        &mut self,
+        position: usize,
+        modifiers: Modifiers,
+        cx: &mut Context<Self>,
+    ) {
         match (self.multiple, modifiers.control, modifiers.shift) {
             (true, true, false) => self.change_selection(position, cx, Selection::toggle),
-            (true, add, true) => self.change_selection(position, cx, |selection, position| selection.extend(position, add)),
+            (true, add, true) => self.change_selection(position, cx, |selection, position| {
+                selection.extend(position, add)
+            }),
             _ => self.select(position, cx),
         }
     }
@@ -324,7 +394,9 @@ impl FileChooserWindow {
     /// Shift and an arrow: the range from the anchor, when several may be chosen.
     pub(super) fn extend_to(&mut self, position: usize, cx: &mut Context<Self>) {
         if self.multiple {
-            self.change_selection(position, cx, |selection, position| selection.extend(position, false));
+            self.change_selection(position, cx, |selection, position| {
+                selection.extend(position, false)
+            });
         } else {
             self.select(position, cx);
         }
@@ -337,7 +409,12 @@ impl FileChooserWindow {
         }
     }
 
-    fn change_selection(&mut self, position: usize, cx: &mut Context<Self>, change: impl FnOnce(&mut Selection, usize)) {
+    fn change_selection(
+        &mut self,
+        position: usize,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Selection, usize),
+    ) {
         if position < self.shown.len() {
             change(&mut self.selection, position);
             self.take_name_of(position, cx);
@@ -348,8 +425,15 @@ impl FileChooserWindow {
 
     /// Enters a folder, or chooses a file, or saves over it under its name; an archive
     /// is a file here.
-    pub(super) fn open_entry(&mut self, position: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entry) = self.shown_entry(position) else { return };
+    pub(super) fn open_entry(
+        &mut self,
+        position: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(entry) = self.shown_entry(position) else {
+            return;
+        };
         if entry.is_dir {
             let path = entry.path.clone();
             self.show_folder(path, cx);
@@ -382,7 +466,9 @@ impl FileChooserWindow {
             return false;
         }
         match self.purpose {
-            FileChooserPurpose::Save { .. } => !self.typed_name(cx).is_empty() || self.selected_folder().is_some(),
+            FileChooserPurpose::Save { .. } => {
+                !self.typed_name(cx).is_empty() || self.selected_folder().is_some()
+            }
             _ => self.directory || !self.selection.is_empty(),
         }
     }
@@ -395,7 +481,11 @@ impl FileChooserWindow {
             self.save(window, cx);
             return;
         }
-        let selected: Vec<&FileEntry> = self.selection.positions().filter_map(|position| self.shown_entry(position)).collect();
+        let selected: Vec<&FileEntry> = self
+            .selection
+            .positions()
+            .filter_map(|position| self.shown_entry(position))
+            .collect();
         let decode = |entry: &&FileEntry| oxyde_lib::utils::path_text::decode(&entry.path);
         if self.directory {
             let chosen: Vec<PathBuf> = if selected.is_empty() {
@@ -404,13 +494,19 @@ impl FileChooserWindow {
                 selected.iter().map(decode).collect()
             };
             match (&self.purpose, &chosen[..]) {
-                (FileChooserPurpose::SaveFiles { .. }, [folder]) => self.save_files(folder.clone(), window, cx),
+                (FileChooserPurpose::SaveFiles { .. }, [folder]) => {
+                    self.save_files(folder.clone(), window, cx)
+                }
                 (FileChooserPurpose::SaveFiles { .. }, _) => {}
                 _ => self.finish(Some(chosen), window, cx),
             }
             return;
         }
-        let files: Vec<PathBuf> = selected.iter().filter(|entry| !entry.is_dir).map(decode).collect();
+        let files: Vec<PathBuf> = selected
+            .iter()
+            .filter(|entry| !entry.is_dir)
+            .map(decode)
+            .collect();
         if !files.is_empty() {
             self.finish(Some(files), window, cx);
         } else if let [folder] = selected[..] {

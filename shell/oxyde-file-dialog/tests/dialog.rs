@@ -7,18 +7,23 @@ use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use windows::core::{implement, w, AsImpl, Interface, Ref, GUID, HRESULT, HSTRING, PCSTR, PCWSTR};
 use windows::Win32::Foundation::{ERROR_CANCELLED, E_NOTIMPL, S_FALSE};
-use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, IClassFactory, COINIT_APARTMENTTHREADED};
+use windows::Win32::System::Com::{
+    CoInitializeEx, CoTaskMemFree, IClassFactory, COINIT_APARTMENTTHREADED,
+};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    IFileDialog, IFileDialog2, IFileDialogCustomize, IFileDialogEvents, IFileDialogEvents_Impl, IFileOpenDialog, IFileSaveDialog, IShellItem,
-    SHCreateItemFromParsingName, CDCS_INACTIVE, CDCS_VISIBLE, FDAP_TOP, FDEOR_ACCEPT, FDEOR_REFUSE, FDE_OVERWRITE_RESPONSE, FDE_SHAREVIOLATION_RESPONSE, FOS_ALLOWMULTISELECT, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+    IFileDialog, IFileDialog2, IFileDialogCustomize, IFileDialogEvents, IFileDialogEvents_Impl,
+    IFileOpenDialog, IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, CDCS_INACTIVE,
+    CDCS_VISIBLE, FDAP_TOP, FDEOR_ACCEPT, FDEOR_REFUSE, FDE_OVERWRITE_RESPONSE,
+    FDE_SHAREVIOLATION_RESPONSE, FOS_ALLOWMULTISELECT, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
 };
 
 const OPEN: GUID = GUID::from_u128(0xDC1C5A9C_E88A_4DDE_A5A1_60F82A20AEF7);
 const SAVE: GUID = GUID::from_u128(0xC0B4E2F3_BA21_4773_8DBA_335EC946EB8B);
 
-type GetClassObject = unsafe extern "system" fn(*const GUID, *const GUID, *mut *mut c_void) -> HRESULT;
+type GetClassObject =
+    unsafe extern "system" fn(*const GUID, *const GUID, *mut *mut c_void) -> HRESULT;
 
 /// The library and the fake launcher side by side, as Oxyde installs them.
 struct Installed {
@@ -31,26 +36,49 @@ impl Installed {
         // The library and the examples are in the nearest folder above the test that holds
         // them: `deps` is one level down, and since Rust 1.100 the test sits deeper under `build`.
         let test = std::env::current_exe().unwrap();
-        let built = test.ancestors().skip(1)
+        let built = test
+            .ancestors()
+            .skip(1)
             .find(|folder| folder.join("oxyde_file_dialog.dll").is_file())
             .unwrap_or_else(|| test.parent().unwrap().parent().unwrap())
             .to_owned();
         let folder = std::env::temp_dir().join(format!("oxyde-file-dialog-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::copy(built.join("oxyde_file_dialog.dll"), folder.join("oxyde_file_dialog.dll")).unwrap();
-        std::fs::copy(built.join("examples").join("fake_launcher.exe"), folder.join("oxyde-folder-launcher.exe")).unwrap();
+        std::fs::copy(
+            built.join("oxyde_file_dialog.dll"),
+            folder.join("oxyde_file_dialog.dll"),
+        )
+        .unwrap();
+        std::fs::copy(
+            built.join("examples").join("fake_launcher.exe"),
+            folder.join("oxyde-folder-launcher.exe"),
+        )
+        .unwrap();
         unsafe {
-            let library = LoadLibraryW(&HSTRING::from(folder.join("oxyde_file_dialog.dll").as_os_str())).unwrap();
-            let classes = GetProcAddress(library, PCSTR(c"DllGetClassObject".as_ptr().cast())).unwrap();
-            Self { folder, classes: std::mem::transmute::<unsafe extern "system" fn() -> isize, GetClassObject>(classes) }
+            let library = LoadLibraryW(&HSTRING::from(
+                folder.join("oxyde_file_dialog.dll").as_os_str(),
+            ))
+            .unwrap();
+            let classes =
+                GetProcAddress(library, PCSTR(c"DllGetClassObject".as_ptr().cast())).unwrap();
+            Self {
+                folder,
+                classes: std::mem::transmute::<unsafe extern "system" fn() -> isize, GetClassObject>(
+                    classes,
+                ),
+            }
         }
     }
 
     fn dialog<T: Interface>(&self, class: &GUID) -> T {
         unsafe {
             let mut factory = std::ptr::null_mut();
-            (self.classes)(class, &IClassFactory::IID, &mut factory).ok().unwrap();
-            IClassFactory::from_raw(factory).CreateInstance(None).unwrap()
+            (self.classes)(class, &IClassFactory::IID, &mut factory)
+                .ok()
+                .unwrap();
+            IClassFactory::from_raw(factory)
+                .CreateInstance(None)
+                .unwrap()
         }
     }
 
@@ -69,10 +97,19 @@ impl Installed {
     /// depend on the machine: the test's program and the folder Windows remembers for it.
     fn asked(&self) -> Vec<String> {
         let asked = std::fs::read_to_string(self.requests()).unwrap_or_default();
-        asked.split("\n--\n").filter(|request| !request.is_empty()).map(|request| {
-            request.lines().filter(|line| !line.starts_with("client\t") && !line.starts_with("default-folder\t"))
-                .map(|line| format!("{line}\n")).collect()
-        }).collect()
+        asked
+            .split("\n--\n")
+            .filter(|request| !request.is_empty())
+            .map(|request| {
+                request
+                    .lines()
+                    .filter(|line| {
+                        !line.starts_with("client\t") && !line.starts_with("default-folder\t")
+                    })
+                    .map(|line| format!("{line}\n"))
+                    .collect()
+            })
+            .collect()
     }
 }
 
@@ -110,15 +147,38 @@ impl IFileDialogEvents_Impl for Listener_Impl {
         }
         Ok(())
     }
-    fn OnFolderChanging(&self, _: Ref<IFileDialog>, _: Ref<IShellItem>) -> windows::core::Result<()> { Ok(()) }
-    fn OnFolderChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> { Ok(()) }
-    fn OnSelectionChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> { Ok(()) }
-    fn OnShareViolation(&self, _: Ref<IFileDialog>, _: Ref<IShellItem>) -> windows::core::Result<FDE_SHAREVIOLATION_RESPONSE> { Err(E_NOTIMPL.into()) }
-    fn OnTypeChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> { Ok(()) }
-    fn OnOverwrite(&self, _: Ref<IFileDialog>, item: Ref<IShellItem>) -> windows::core::Result<FDE_OVERWRITE_RESPONSE> {
+    fn OnFolderChanging(
+        &self,
+        _: Ref<IFileDialog>,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn OnFolderChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn OnSelectionChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn OnShareViolation(
+        &self,
+        _: Ref<IFileDialog>,
+        _: Ref<IShellItem>,
+    ) -> windows::core::Result<FDE_SHAREVIOLATION_RESPONSE> {
+        Err(E_NOTIMPL.into())
+    }
+    fn OnTypeChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
+        Ok(())
+    }
+    fn OnOverwrite(
+        &self,
+        _: Ref<IFileDialog>,
+        item: Ref<IShellItem>,
+    ) -> windows::core::Result<FDE_OVERWRITE_RESPONSE> {
         self.overwrites.borrow_mut().push(path(item.unwrap()));
         if self.overwrite_refusals.get() > 0 {
-            self.overwrite_refusals.set(self.overwrite_refusals.get() - 1);
+            self.overwrite_refusals
+                .set(self.overwrite_refusals.get() - 1);
             return Ok(FDEOR_REFUSE);
         }
         Ok(FDEOR_ACCEPT)
@@ -129,23 +189,38 @@ fn opens_what_oxyde_answers(installed: &Installed, folder: &Path) {
     let (first, second) = (folder.join("a.txt"), folder.join("b.md"));
     std::fs::write(&first, b"").unwrap();
     std::fs::write(&second, b"").unwrap();
-    installed.answers(&[&format!("ok\nfilter\t2\npath\t{}\npath\t{}\n", first.display(), second.display())]);
+    installed.answers(&[&format!(
+        "ok\nfilter\t2\npath\t{}\npath\t{}\n",
+        first.display(),
+        second.display()
+    )]);
     let dialog: IFileOpenDialog = installed.dialog(&OPEN);
     unsafe {
         let types = [
-            COMDLG_FILTERSPEC { pszName: w!("Text"), pszSpec: w!("*.txt;*.md") },
-            COMDLG_FILTERSPEC { pszName: w!("All files"), pszSpec: w!("*.*") },
+            COMDLG_FILTERSPEC {
+                pszName: w!("Text"),
+                pszSpec: w!("*.txt;*.md"),
+            },
+            COMDLG_FILTERSPEC {
+                pszName: w!("All files"),
+                pszSpec: w!("*.*"),
+            },
         ];
         dialog.SetFileTypes(&types).unwrap();
         dialog.SetTitle(w!("Choose notes")).unwrap();
         dialog.SetOkButtonLabel(w!("&Take")).unwrap();
-        dialog.SetOptions(dialog.GetOptions().unwrap() | FOS_ALLOWMULTISELECT).unwrap();
+        dialog
+            .SetOptions(dialog.GetOptions().unwrap() | FOS_ALLOWMULTISELECT)
+            .unwrap();
         dialog.SetFolder(&item(folder)).unwrap();
         dialog.Show(None).unwrap();
         let chosen = dialog.GetResults().unwrap();
         assert_eq!(chosen.GetCount().unwrap(), 2);
         assert_eq!(path(&chosen.GetItemAt(0).unwrap()), first.to_str().unwrap());
-        assert_eq!(path(&chosen.GetItemAt(1).unwrap()), second.to_str().unwrap());
+        assert_eq!(
+            path(&chosen.GetItemAt(1).unwrap()),
+            second.to_str().unwrap()
+        );
         assert_eq!(path(&dialog.GetResult().unwrap()), first.to_str().unwrap());
         assert_eq!(path(&dialog.GetFolder().unwrap()), folder.to_str().unwrap());
         assert_eq!(dialog.GetFileTypeIndex().unwrap(), 2);
@@ -164,7 +239,10 @@ fn a_cancelled_dialog_says_so(installed: &Installed) {
     installed.answers(&["cancel\n"]);
     let dialog: IFileOpenDialog = installed.dialog(&OPEN);
     let shown = unsafe { dialog.Show(None) };
-    assert_eq!(shown.unwrap_err().code(), HRESULT::from_win32(ERROR_CANCELLED.0));
+    assert_eq!(
+        shown.unwrap_err().code(),
+        HRESULT::from_win32(ERROR_CANCELLED.0)
+    );
     assert!(installed.asked()[0].starts_with("purpose\topen\n"));
 }
 
@@ -172,7 +250,9 @@ fn folders_are_asked_for_as_folders(installed: &Installed, folder: &Path) {
     installed.answers(&[&format!("ok\npath\t{}\n", folder.display())]);
     let dialog: IFileOpenDialog = installed.dialog(&OPEN);
     unsafe {
-        dialog.SetOptions(dialog.GetOptions().unwrap() | FOS_PICKFOLDERS).unwrap();
+        dialog
+            .SetOptions(dialog.GetOptions().unwrap() | FOS_PICKFOLDERS)
+            .unwrap();
         dialog.Show(None).unwrap();
         assert_eq!(path(&dialog.GetResult().unwrap()), folder.to_str().unwrap());
     }
@@ -184,7 +264,12 @@ fn saves_under_a_name_that_is_still_free(installed: &Installed, folder: &Path) {
     installed.answers(&[&format!("ok\nfilter\t1\npath\t{}\n", saved.display())]);
     let dialog: IFileSaveDialog = installed.dialog(&SAVE);
     unsafe {
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Text"), pszSpec: w!("*.txt") }]).unwrap();
+        dialog
+            .SetFileTypes(&[COMDLG_FILTERSPEC {
+                pszName: w!("Text"),
+                pszSpec: w!("*.txt"),
+            }])
+            .unwrap();
         dialog.SetFileName(w!("report")).unwrap();
         dialog.SetDefaultExtension(w!("txt")).unwrap();
         dialog.SetFolder(&item(folder)).unwrap();
@@ -198,9 +283,16 @@ fn saves_under_a_name_that_is_still_free(installed: &Installed, folder: &Path) {
 
 fn a_refused_choice_is_asked_again(installed: &Installed, folder: &Path) {
     let (first, second) = (folder.join("a.txt"), folder.join("b.md"));
-    installed.answers(&[&format!("ok\npath\t{}\n", first.display()), &format!("ok\npath\t{}\n", second.display())]);
+    installed.answers(&[
+        &format!("ok\npath\t{}\n", first.display()),
+        &format!("ok\npath\t{}\n", second.display()),
+    ]);
     let dialog: IFileOpenDialog = installed.dialog(&OPEN);
-    let listener: IFileDialogEvents = Listener { refusals: Cell::new(1), ..Default::default() }.into();
+    let listener: IFileDialogEvents = Listener {
+        refusals: Cell::new(1),
+        ..Default::default()
+    }
+    .into();
     unsafe {
         let cookie = dialog.Advise(&listener).unwrap();
         dialog.Show(None).unwrap();
@@ -215,13 +307,25 @@ fn a_refused_choice_is_asked_again(installed: &Installed, folder: &Path) {
 fn a_refused_overwrite_is_asked_again(installed: &Installed, folder: &Path) {
     let (existing, free) = (folder.join("kept.txt"), folder.join("other.txt"));
     std::fs::write(&existing, b"kept").unwrap();
-    installed.answers(&[&format!("ok
+    installed.answers(&[
+        &format!(
+            "ok
 path	{}
-", existing.display()), &format!("ok
+",
+            existing.display()
+        ),
+        &format!(
+            "ok
 path	{}
-", free.display())]);
+",
+            free.display()
+        ),
+    ]);
     let dialog: IFileSaveDialog = installed.dialog(&SAVE);
-    let listener = Listener { overwrite_refusals: Cell::new(1), ..Default::default() };
+    let listener = Listener {
+        overwrite_refusals: Cell::new(1),
+        ..Default::default()
+    };
     let listener: IFileDialogEvents = listener.into();
     unsafe {
         let cookie = dialog.Advise(&listener).unwrap();
@@ -239,7 +343,10 @@ path	{}
 fn the_applications_controls_are_asked_and_answered(installed: &Installed, folder: &Path) {
     let file = folder.join("encoded.txt");
     std::fs::write(&file, b"").unwrap();
-    installed.answers(&[&format!("ok\npath\t{}\nchoice\t2\t11\nchoice\t3\ttrue\nchoice\t5\tGrace\nchoice\t7\t1\n", file.display())]);
+    installed.answers(&[&format!(
+        "ok\npath\t{}\nchoice\t2\t11\nchoice\t3\ttrue\nchoice\t5\tGrace\nchoice\t7\t1\n",
+        file.display()
+    )]);
     let dialog: IFileOpenDialog = installed.dialog(&OPEN);
     let controls: IFileDialogCustomize = dialog.cast().unwrap();
     let second: IFileDialog2 = dialog.cast().unwrap();
@@ -287,10 +394,21 @@ fn the_other_interfaces_are_there(installed: &Installed) {
     let controls: IFileDialogCustomize = dialog.cast().unwrap();
     assert_eq!(controls.cast::<IFileOpenDialog>().unwrap(), dialog);
     assert!(dialog.cast::<IFileSaveDialog>().is_err());
-    unsafe { second.SetCancelButtonLabel(PCWSTR(w!("Leave").as_ptr())).unwrap() };
+    unsafe {
+        second
+            .SetCancelButtonLabel(PCWSTR(w!("Leave").as_ptr()))
+            .unwrap()
+    };
     let saving: IFileSaveDialog = installed.dialog(&SAVE);
     assert!(saving.cast::<IFileOpenDialog>().is_err());
-    assert_eq!(saving.cast::<IFileDialog>().unwrap().cast::<IFileSaveDialog>().unwrap(), saving);
+    assert_eq!(
+        saving
+            .cast::<IFileDialog>()
+            .unwrap()
+            .cast::<IFileSaveDialog>()
+            .unwrap(),
+        saving
+    );
 }
 
 /// One test: the fake launcher is told what to answer through the environment, which

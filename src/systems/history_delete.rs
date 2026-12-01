@@ -50,7 +50,8 @@ impl SelectedSource {
 fn source_failure(path: &Path, changed: bool) -> CommandError {
     CommandError::TrashError(
         crate::models::error::SourceSelectionFailure {
-            special: false, changed,
+            special: false,
+            changed,
             path: path.to_string_lossy().into_owned(),
         }
         .to_string(),
@@ -112,22 +113,48 @@ impl PreparedDelete {
         self.ordinary_file.then_some(())?;
         Some((self.path.clone(), self.identity?))
     }
-    pub(super) fn recycle_controlled(&self, control: crate::platform::ShellDeleteControl, completed: &mut dyn FnMut(HistoryDeletedItem)) -> Result<(), CommandError> {
-        self.recycle_reporting(&mut |path, proof| platform().shell_delete_tracked_controlled(path, proof, control.clone()), completed)
+    pub(super) fn recycle_controlled(
+        &self,
+        control: crate::platform::ShellDeleteControl,
+        completed: &mut dyn FnMut(HistoryDeletedItem),
+    ) -> Result<(), CommandError> {
+        self.recycle_reporting(
+            &mut |path, proof| {
+                platform().shell_delete_tracked_controlled(path, proof, control.clone())
+            },
+            completed,
+        )
     }
-    pub(super) fn record_outcome(&self, outcome: crate::platform::ShellDeleteOutcome, completed: &mut dyn FnMut(HistoryDeletedItem)) -> Result<(), CommandError> {
+    pub(super) fn record_outcome(
+        &self,
+        outcome: crate::platform::ShellDeleteOutcome,
+        completed: &mut dyn FnMut(HistoryDeletedItem),
+    ) -> Result<(), CommandError> {
         // A destroyed item has nothing to restore: Undo must not promise it back.
         if outcome.completed {
             if !outcome.destroyed {
-                let entry = HistoryDeletedItem::new(self.path.to_string_lossy().into_owned(), self.identity);
+                let entry = HistoryDeletedItem::new(
+                    self.path.to_string_lossy().into_owned(),
+                    self.identity,
+                );
                 entry.remember_partial(outcome.effects);
                 completed(entry);
             }
         } else {
-            for effect in outcome.effects { completed(effect); }
+            for effect in outcome.effects {
+                completed(effect);
+            }
         }
-        if let Some(error) = outcome.error { return Err(dispatch_failure(&self.path, outcome.completed, error)); }
-        if !outcome.completed { return Err(dispatch_failure(&self.path, false, "Missing completion receipt".into())); }
+        if let Some(error) = outcome.error {
+            return Err(dispatch_failure(&self.path, outcome.completed, error));
+        }
+        if !outcome.completed {
+            return Err(dispatch_failure(
+                &self.path,
+                false,
+                "Missing completion receipt".into(),
+            ));
+        }
         Ok(())
     }
     #[cfg(test)]
@@ -243,23 +270,37 @@ pub(crate) fn undo(details: &TransactionDetails) -> Result<Vec<std::path::PathBu
         .iter()
         .map(crate::commands::ops::item_with_correct_restore_name)
         .collect();
-    undo_with(entries, &mut |journal| platform().restore_trash_history(items.clone(), journal))
+    undo_with(entries, &mut |journal| {
+        platform().restore_trash_history(items.clone(), journal)
+    })
 }
-fn undo_with(entries: &[HistoryDeletedItem], restore: &mut dyn FnMut(&[HistoryDeletedItem]) -> Result<(), String>) -> Result<Vec<std::path::PathBuf>, CommandError> {
+fn undo_with(
+    entries: &[HistoryDeletedItem],
+    restore: &mut dyn FnMut(&[HistoryDeletedItem]) -> Result<(), String>,
+) -> Result<Vec<std::path::PathBuf>, CommandError> {
     let (proven, unproven): (Vec<_>, Vec<_>) = entries
         .iter()
         .cloned()
         .partition(|entry| entry.identity.is_some());
     restore_entries(&proven, restore)?;
-    Ok(unproven.into_iter().map(|entry| entry.path.into()).collect())
+    Ok(unproven
+        .into_iter()
+        .map(|entry| entry.path.into())
+        .collect())
 }
-fn restore_entries(entries: &[HistoryDeletedItem], restore: &mut dyn FnMut(&[HistoryDeletedItem]) -> Result<(), String>) -> Result<(), CommandError> {
+fn restore_entries(
+    entries: &[HistoryDeletedItem],
+    restore: &mut dyn FnMut(&[HistoryDeletedItem]) -> Result<(), String>,
+) -> Result<(), CommandError> {
     let mut pending = entries.to_vec();
     while !pending.is_empty() {
         // Each layer retains the existing batch preflight. Separately recycled
         // descendants need the successful parent restore before their paths exist.
         restore(&pending).map_err(CommandError::TrashError)?;
-        pending = pending.iter().flat_map(HistoryDeletedItem::partial).collect();
+        pending = pending
+            .iter()
+            .flat_map(HistoryDeletedItem::partial)
+            .collect();
     }
     Ok(())
 }

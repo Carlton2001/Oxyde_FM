@@ -15,19 +15,25 @@ pub(crate) fn end_with_last_window(cx: &mut App) {
         if cx.windows().is_empty() {
             end_when_unused(cx);
         }
-    }).detach();
+    })
+    .detach();
 }
 
 /// Ends Oxyde once it has no window and answers no application.
 pub(crate) fn end_when_unused(cx: &mut App) {
     cx.spawn(async move |cx| {
         while oxyde_lib::platform::platform().answering_file_chooser() {
-            cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(250))
+                .await;
         }
-        cx.update(|cx| if cx.windows().is_empty() {
-            cx.quit();
+        cx.update(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
         });
-    }).detach();
+    })
+    .detach();
 }
 
 /// How long the secondary windows get to fade out before the main window closes: the
@@ -86,8 +92,14 @@ impl OxydeApp {
 pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandle> {
     app.update(cx, |this, cx| this.start_browsing(cx));
     let mut screens = Vec::new();
-    if let Some(primary) = cx.primary_display() { screens.push(primary.visible_bounds()); }
-    screens.extend(cx.displays().into_iter().map(|display| display.visible_bounds()));
+    if let Some(primary) = cx.primary_display() {
+        screens.push(primary.visible_bounds());
+    }
+    screens.extend(
+        cx.displays()
+            .into_iter()
+            .map(|display| display.visible_bounds()),
+    );
     let screens = crate::ui::window_geometry::restorable_screens(screens);
     let (rem_size, placement) = {
         let config = &app.read(cx).config;
@@ -117,7 +129,10 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
             let viewer_owner = app.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 // Alt+F4 or the compositor's close: unfinished operations ask first.
-                if viewer_owner.update(cx, |app, cx| app.may_quit(window, cx)).is_ok_and(|quit| !quit) {
+                if viewer_owner
+                    .update(cx, |app, cx| app.may_quit(window, cx))
+                    .is_ok_and(|quit| !quit)
+                {
                     return false;
                 }
                 let _ = viewer_owner.update(cx, |app, cx| {
@@ -126,7 +141,9 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
                 });
                 // Oxyde ends with its last window, and a file chooser waiting for the
                 // user is one: the shutdown starts when it closes.
-                if !super::file_chooser::is_open(cx) && !oxyde_lib::platform::platform().answering_file_chooser() {
+                if !super::file_chooser::is_open(cx)
+                    && !oxyde_lib::platform::platform().answering_file_chooser()
+                {
                     crate::trace_shutdown_request("native window close");
                 }
                 // Closed here, after the secondary windows have faded out behind it.
@@ -149,11 +166,15 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
                         if let Err(error) = platform.install_pointer_capture(handle.as_raw()) {
                             log::warn!("Cannot install pointer capture: {error}");
                         }
-                        if let Err(error) = platform.install_disk_image_autoplay_handler(handle.as_raw()) {
+                        if let Err(error) =
+                            platform.install_disk_image_autoplay_handler(handle.as_raw())
+                        {
                             log::warn!("Cannot install disk-image AutoPlay handler: {error}");
                         }
                         let assets = crate::ui::assets::EmbeddedAssetSource::new();
-                        if let Ok(Some(icon_bytes)) = gpui::AssetSource::load(&assets, "icons/logo.png") {
+                        if let Ok(Some(icon_bytes)) =
+                            gpui::AssetSource::load(&assets, "icons/logo.png")
+                        {
                             platform.set_application_icon(handle.as_raw(), &icon_bytes);
                         }
                     }

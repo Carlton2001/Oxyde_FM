@@ -98,9 +98,15 @@ impl FileOperationManager {
     pub fn operation_progress(&self, id: &str) -> Option<OperationProgress> {
         let operations = self.operations.lock().unwrap();
         let op = operations.get(id)?.lock().unwrap();
-        Some(OperationProgress { id: op.id.clone(), op_type: op.op_type.clone(), status: op.status.clone(),
-            total_bytes: op.total_bytes, processed_bytes: op.processed_bytes,
-            total_files: op.total_files, processed_files: op.processed_files })
+        Some(OperationProgress {
+            id: op.id.clone(),
+            op_type: op.op_type.clone(),
+            status: op.status.clone(),
+            total_bytes: op.total_bytes,
+            processed_bytes: op.processed_bytes,
+            total_files: op.total_files,
+            processed_files: op.processed_files,
+        })
     }
     pub fn operation_counts(&self) -> (usize, usize) {
         let operations = self.operations.lock().unwrap();

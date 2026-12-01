@@ -21,9 +21,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         io::copy(&mut reader, &mut hash)?;
         Ok(hash.finalize().to_hex().to_string())
     }
-    fn manifest(root: &Path, parent: &Path) -> Result<BTreeMap<String, Option<String>>, Box<dyn std::error::Error>> {
+    fn manifest(
+        root: &Path,
+        parent: &Path,
+    ) -> Result<BTreeMap<String, Option<String>>, Box<dyn std::error::Error>> {
         let mut entries = BTreeMap::new();
-        for entry in walkdir::WalkDir::new(root).follow_links(false).sort_by_file_name() {
+        for entry in walkdir::WalkDir::new(root)
+            .follow_links(false)
+            .sort_by_file_name()
+        {
             let entry = entry?;
             let metadata = fs::symlink_metadata(entry.path())?;
             if metadata.file_type().is_symlink() || (!metadata.is_dir() && !metadata.is_file()) {
@@ -32,14 +38,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if platform().file_attributes(&metadata, "").2 {
                 return Err("Reparse points are not accepted".into());
             }
-            let name = entry.path().strip_prefix(parent)?.to_str().ok_or("Non-Unicode path")?.replace('\\', "/");
-            let digest = if metadata.is_dir() { None } else { Some(hash(File::open(entry.path())?)?) };
+            let name = entry
+                .path()
+                .strip_prefix(parent)?
+                .to_str()
+                .ok_or("Non-Unicode path")?
+                .replace('\\', "/");
+            let digest = if metadata.is_dir() {
+                None
+            } else {
+                Some(hash(File::open(entry.path())?)?)
+            };
             entries.insert(name, digest);
         }
         Ok(entries)
     }
-    fn operation(kind: FileOpType, source: &Path, destination: &Path, turbo: bool) -> Arc<Mutex<FileOperation>> {
-        let mut operation = FileOperation::new(kind, vec![source.to_owned()], Some(destination.to_owned()), None);
+    fn operation(
+        kind: FileOpType,
+        source: &Path,
+        destination: &Path,
+        turbo: bool,
+    ) -> Arc<Mutex<FileOperation>> {
+        let mut operation = FileOperation::new(
+            kind,
+            vec![source.to_owned()],
+            Some(destination.to_owned()),
+            None,
+        );
         operation.compression_quality = "fast".into();
         operation.turbo_flag.store(turbo, Ordering::Relaxed);
         Arc::new(Mutex::new(operation))
@@ -51,7 +76,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .format_timestamp_millis()
     .init();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let output_root = root.join("target").join(format!("archive-extraction-{}", uuid::Uuid::new_v4()));
+    let output_root = root
+        .join("target")
+        .join(format!("archive-extraction-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&output_root)?;
     let source = if let Some(path) = std::env::args_os().nth(1) {
         fs::canonicalize(path)?
@@ -79,9 +106,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let parent = source.parent().ok_or("Missing source parent")?;
     let expected = manifest(&source, parent)?;
-    let source_bytes: u64 = walkdir::WalkDir::new(&source).into_iter().filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_file()).map(|entry| entry.metadata().map_or(0, |m| m.len())).sum();
-    eprintln!("MANIFEST entries={} bytes={} output={}", expected.len(), source_bytes, output_root.display());
+    let source_bytes: u64 = walkdir::WalkDir::new(&source)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_file())
+        .map(|entry| entry.metadata().map_or(0, |m| m.len()))
+        .sum();
+    eprintln!(
+        "MANIFEST entries={} bytes={} output={}",
+        expected.len(),
+        source_bytes,
+        output_root.display()
+    );
     let worker = root.join("target/debug/oxyde-archive-io-worker.exe");
     if !worker.is_file() {
         return Err("Build all debug binaries before this benchmark".into());
@@ -99,25 +135,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let archive = output_root.join(format!("source.{format}"));
         let build = operation(FileOpType::Compress, &source, &archive, true);
         with_worker_executable_for_tests(&worker, || {
-            FileOperationManager::perform_compress(&build, vec![source.clone()], Some(archive.clone()))
+            FileOperationManager::perform_compress(
+                &build,
+                vec![source.clone()],
+                Some(archive.clone()),
+            )
         })
         .map_err(io::Error::other)?;
         let archive_bytes = fs::metadata(&archive)?.len();
         for turbo in [false, true, false, true] {
-            let requested = output_root.join(format!("extract-{}", if turbo { "turbo" } else { "normal" }));
+            let requested = output_root.join(format!(
+                "extract-{}",
+                if turbo { "turbo" } else { "normal" }
+            ));
             let extract = operation(FileOpType::Extract, &archive, &requested, turbo);
             apply_thread_priority(ThreadPriority::Normal);
             eprintln!("BEGIN {format} turbo={turbo}");
             let started = Instant::now();
             with_worker_executable_for_tests(&worker, || {
-                FileOperationManager::perform_extract(&extract, vec![archive.clone()], Some(requested.clone()))
+                FileOperationManager::perform_extract(
+                    &extract,
+                    vec![archive.clone()],
+                    Some(requested.clone()),
+                )
             })
             .map_err(io::Error::other)?;
             let seconds = started.elapsed().as_secs_f64();
             apply_thread_priority(ThreadPriority::Normal);
-            let target = extract.lock().unwrap().destination.clone().ok_or("Missing extraction target")?;
+            let target = extract
+                .lock()
+                .unwrap()
+                .destination
+                .clone()
+                .ok_or("Missing extraction target")?;
             // Verification is outside the timed interval.
-            if manifest(&target.join(source.file_name().ok_or("Missing source name")?), &target)? != expected {
+            if manifest(
+                &target.join(source.file_name().ok_or("Missing source name")?),
+                &target,
+            )? != expected
+            {
                 return Err(format!("{format} extraction differs from the source manifest").into());
             }
             fs::remove_dir_all(&target)?;

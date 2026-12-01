@@ -64,7 +64,12 @@ pub(crate) fn body(
                         .flex_col()
                         .gap(rems(0.25))
                         .when(!question.is_empty(), |text| {
-                            text.child(div().text_size(rems(0.875)).font_weight(FontWeight::MEDIUM).child(question))
+                            text.child(
+                                div()
+                                    .text_size(rems(0.875))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(question),
+                            )
                         })
                         .children(details),
                 ),
@@ -82,7 +87,13 @@ pub(crate) fn body(
                     .border_color(theme.warning_border)
                     .bg(theme.warning_background)
                     .text_color(theme.warning_text)
-                    .child(svg().path("icons/triangle-alert.svg").size(rems(0.875)).flex_none().text_color(theme.warning_text))
+                    .child(
+                        svg()
+                            .path("icons/triangle-alert.svg")
+                            .size(rems(0.875))
+                            .flex_none()
+                            .text_color(theme.warning_text),
+                    )
                     .child(div().flex_1().min_w_0().child(warning)),
             )
         })
@@ -90,5 +101,9 @@ pub(crate) fn body(
 
 /// A secondary line under the question.
 pub(crate) fn detail(text: impl Into<SharedString>, theme: OxydeTheme) -> AnyElement {
-    div().min_w_0().text_color(theme.text_muted).child(text.into()).into_any_element()
+    div()
+        .min_w_0()
+        .text_color(theme.text_muted)
+        .child(text.into())
+        .into_any_element()
 }

@@ -2,7 +2,11 @@ use super::*;
 
 #[cfg(target_os = "windows")]
 fn native_priority() -> i32 {
-    unsafe { windows::Win32::System::Threading::GetThreadPriority(windows::Win32::System::Threading::GetCurrentThread()) }
+    unsafe {
+        windows::Win32::System::Threading::GetThreadPriority(
+            windows::Win32::System::Threading::GetCurrentThread(),
+        )
+    }
 }
 
 #[cfg(target_os = "windows")]

@@ -20,15 +20,24 @@ fn fixture() -> Fixture {
     std::fs::write(docs.join("note.txt"), b"note").unwrap();
     std::fs::write(docs.join("nested/deep.txt"), b"deep").unwrap();
     let archive = root.path().join("bundle.zip");
-    let compress = Arc::new(Mutex::new(FileOperation::new(FileOpType::Compress, vec![], None, None)));
-    FileOperationManager::perform_compress(&compress, vec![docs.clone()], Some(archive.clone())).unwrap();
+    let compress = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Compress,
+        vec![],
+        None,
+        None,
+    )));
+    FileOperationManager::perform_compress(&compress, vec![docs.clone()], Some(archive.clone()))
+        .unwrap();
     std::fs::remove_dir_all(&docs).unwrap();
     Fixture {
         root,
         archive,
         manager: FileOperationManager::new(),
         history: Arc::new(HistoryManager::new()),
-        runtime: tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap(),
+        runtime: tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap(),
     }
 }
 
@@ -62,13 +71,23 @@ fn a_copy_out_of_an_archive_is_undone_and_cannot_be_redone() {
     let fixture = fixture();
     let archive = std::fs::read(&fixture.archive).unwrap();
     let output = fixture.folder("output");
-    fixture.run(FileOpType::Copy, vec![fixture.archive.join("docs")], &output);
-    assert_eq!(std::fs::read(output.join("docs/nested/deep.txt")).unwrap(), b"deep");
+    fixture.run(
+        FileOpType::Copy,
+        vec![fixture.archive.join("docs")],
+        &output,
+    );
+    assert_eq!(
+        std::fs::read(output.join("docs/nested/deep.txt")).unwrap(),
+        b"deep"
+    );
     let state = fixture.history.get_state();
     assert_eq!(state.undo_stack.len(), 1);
     assert_eq!(state.undo_stack[0].reach, HistoryReach::UndoOnly);
     assert_eq!(fixture.history.summary().undo_blocked, None);
-    fixture.runtime.block_on(undo_last_action(&fixture.history)).unwrap();
+    fixture
+        .runtime
+        .block_on(undo_last_action(&fixture.history))
+        .unwrap();
     assert_eq!(std::fs::read_dir(&output).unwrap().count(), 0);
     let state = fixture.history.get_state();
     assert_eq!((state.undo_stack.len(), state.redo_stack.len()), (0, 0));
@@ -83,14 +102,39 @@ fn undo_after_an_archive_operation_stops_there_instead_of_reaching_an_older_acti
     std::fs::write(&added, b"added").unwrap();
     fixture.run(FileOpType::Copy, vec![added.clone()], &first);
     // Into the archive, then out of it with a move: neither is reversed by history.
-    fixture.run(FileOpType::Copy, vec![added.clone()], &fixture.archive.join("docs"));
+    fixture.run(
+        FileOpType::Copy,
+        vec![added.clone()],
+        &fixture.archive.join("docs"),
+    );
     let moved = fixture.folder("moved");
-    fixture.run(FileOpType::Move, vec![fixture.archive.join("docs/note.txt")], &moved);
+    fixture.run(
+        FileOpType::Move,
+        vec![fixture.archive.join("docs/note.txt")],
+        &moved,
+    );
     assert_eq!(std::fs::read(moved.join("note.txt")).unwrap(), b"note");
     let state = fixture.history.get_state();
-    assert_eq!(state.undo_stack.iter().map(|tx| tx.reach).collect::<Vec<_>>(), [HistoryReach::UndoAndRedo, HistoryReach::Barrier, HistoryReach::Barrier]);
-    assert_eq!(fixture.history.summary().undo_blocked, Some(UndoBlock::Archive));
-    assert!(fixture.runtime.block_on(undo_last_action(&fixture.history)).is_err());
+    assert_eq!(
+        state
+            .undo_stack
+            .iter()
+            .map(|tx| tx.reach)
+            .collect::<Vec<_>>(),
+        [
+            HistoryReach::UndoAndRedo,
+            HistoryReach::Barrier,
+            HistoryReach::Barrier
+        ]
+    );
+    assert_eq!(
+        fixture.history.summary().undo_blocked,
+        Some(UndoBlock::Archive)
+    );
+    assert!(fixture
+        .runtime
+        .block_on(undo_last_action(&fixture.history))
+        .is_err());
     assert_eq!(std::fs::read(first.join("added.txt")).unwrap(), b"added");
     assert_eq!(std::fs::read(moved.join("note.txt")).unwrap(), b"note");
     assert_eq!(fixture.history.get_state().undo_stack.len(), 3);

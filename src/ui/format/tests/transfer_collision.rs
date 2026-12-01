@@ -30,7 +30,10 @@ fn refused_replacement_of_a_link_is_translated_in_every_language() {
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
         let translated = error_detail(&detail, &i18n);
-        assert_eq!(translated, i18n.text(Message::TransferTargetNotReplaceable).to_string());
+        assert_eq!(
+            translated,
+            i18n.text(Message::TransferTargetNotReplaceable).to_string()
+        );
         assert!(!translated.contains("Copy target"));
     }
 }
@@ -46,7 +49,11 @@ fn a_stale_trash_selection_is_translated_in_every_language() {
         let i18n = I18n::for_language(language);
         let mut args = FluentArgs::new();
         args.set("count", 3);
-        assert_eq!(error_detail(&detail, &i18n), i18n.text_with_args(Message::TrashSelectionUnavailable, &args).to_string());
+        assert_eq!(
+            error_detail(&detail, &i18n),
+            i18n.text_with_args(Message::TrashSelectionUnavailable, &args)
+                .to_string()
+        );
         assert!(!error_detail(&detail, &i18n).contains("were not purged"));
     }
 }
@@ -61,7 +68,10 @@ fn a_deletion_refused_at_a_mount_is_translated_with_its_path() {
         let translated = error_detail(&failure.to_string(), &i18n);
         let mut args = FluentArgs::new();
         args.set("path", path);
-        assert_eq!(translated, i18n.text_with_args(Message::DeleteMountNotEntered, &args));
+        assert_eq!(
+            translated,
+            i18n.text_with_args(Message::DeleteMountNotEntered, &args)
+        );
         assert!(!translated.contains("Mount not entered"));
     }
 }
@@ -84,7 +94,10 @@ fn common_system_errors_are_translated_with_their_item() {
         assert!(!translated.contains("os error"));
     }
     let unknown = "Something odd (os error 4390)";
-    assert_eq!(error_detail(unknown, &I18n::for_language(Language::ALL[0])), display_paths(unknown));
+    assert_eq!(
+        error_detail(unknown, &I18n::for_language(Language::ALL[0])),
+        display_paths(unknown)
+    );
 }
 
 #[test]
@@ -116,7 +129,8 @@ fn shell_trailing_dot_refusal_is_translated_with_its_path() {
         args.set("path", path);
         assert_eq!(
             error_detail(&raw, &i18n),
-            i18n.text_with_args(Message::ShellNameUnaddressable, &args).to_string()
+            i18n.text_with_args(Message::ShellNameUnaddressable, &args)
+                .to_string()
         );
     }
 }

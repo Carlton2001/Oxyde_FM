@@ -1,8 +1,8 @@
 //! Player bar: play/pause, elapsed time, a seekable progress track and the
 //! duration. Seeking follows the pointer while the left button is held.
 use super::{render::icon_button, Viewer};
-use crate::ui::{i18n::Message, theme::ThemeContext};
 use crate::ui::style::TabularFigures;
+use crate::ui::{i18n::Message, theme::ThemeContext};
 use gpui::{prelude::*, *};
 
 pub(super) fn clock(milliseconds: u64) -> String {
@@ -31,7 +31,11 @@ impl Viewer {
             .as_ref()
             .map(|media| (media.control.position_ms(), media.control.duration_ms()))
             .unwrap_or_default();
-        let fraction = if duration > 0 { (position as f32 / duration as f32).clamp(0.0, 1.0) } else { 0.0 };
+        let fraction = if duration > 0 {
+            (position as f32 / duration as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let paused = self.media_paused();
         let handle = cx.entity();
         let track = div()
@@ -47,32 +51,42 @@ impl Viewer {
                     .h(rems(0.25))
                     .rounded_full()
                     .bg(theme.scrollbar_track)
-                    .child(div().h_full().w(relative(fraction)).rounded_full().bg(theme.accent)),
+                    .child(
+                        div()
+                            .h_full()
+                            .w(relative(fraction))
+                            .rounded_full()
+                            .bg(theme.accent),
+                    ),
             )
             .child({
                 let measure = handle.clone();
-                canvas(|bounds, _, _| bounds, move |_, bounds, window, cx| {
-                    measure.update(cx, |this, _| this.seek_track = bounds);
-                    let moving = measure.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                        if phase != DispatchPhase::Capture || !moving.read(cx).seeking {
-                            return;
-                        }
-                        moving.update(cx, |this, cx| {
-                            if event.dragging() {
-                                this.seek_at(event.position, cx);
-                            } else {
-                                this.seeking = false;
+                canvas(
+                    |bounds, _, _| bounds,
+                    move |_, bounds, window, cx| {
+                        measure.update(cx, |this, _| this.seek_track = bounds);
+                        let moving = measure.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                            if phase != DispatchPhase::Capture || !moving.read(cx).seeking {
+                                return;
+                            }
+                            moving.update(cx, |this, cx| {
+                                if event.dragging() {
+                                    this.seek_at(event.position, cx);
+                                } else {
+                                    this.seeking = false;
+                                }
+                            });
+                        });
+                        let release = measure.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Capture && event.button == MouseButton::Left
+                            {
+                                release.update(cx, |this, _| this.seeking = false);
                             }
                         });
-                    });
-                    let release = measure.clone();
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                        if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                            release.update(cx, |this, _| this.seeking = false);
-                        }
-                    });
-                })
+                    },
+                )
                 .absolute()
                 .size_full()
             })
@@ -102,8 +116,16 @@ impl Viewer {
             .child(
                 icon_button(
                     "viewer-play",
-                    if paused { "icons/play.svg" } else { "icons/pause.svg" },
-                    if paused { Message::ViewerPlay } else { Message::ViewerPause },
+                    if paused {
+                        "icons/play.svg"
+                    } else {
+                        "icons/pause.svg"
+                    },
+                    if paused {
+                        Message::ViewerPlay
+                    } else {
+                        Message::ViewerPause
+                    },
                     true,
                     cx,
                 )
@@ -111,7 +133,11 @@ impl Viewer {
             )
             .child(div().flex_none().tabular_figures().child(clock(position)))
             .child(track)
-            .child(div().flex_none().tabular_figures().child(if duration > 0 { clock(duration) } else { "--:--".into() }))
+            .child(div().flex_none().tabular_figures().child(if duration > 0 {
+                clock(duration)
+            } else {
+                "--:--".into()
+            }))
     }
 }
 

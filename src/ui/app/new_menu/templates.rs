@@ -3,8 +3,8 @@
 
 use super::{Action, Row, Source};
 use crate::ui::components::dropdown::IconName;
-use crate::ui::components::icons::{IconType, get_icon_type};
-use oxyde_lib::platform::{DocumentTemplate, platform};
+use crate::ui::components::icons::{get_icon_type, IconType};
+use oxyde_lib::platform::{platform, DocumentTemplate};
 
 pub(super) fn load_rows(source: &Source) -> Vec<Row> {
     let templates = platform().document_templates(source.hidden);

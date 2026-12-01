@@ -18,7 +18,9 @@ const DETACH_TIMEOUT: Duration = Duration::from_secs(1);
 pub(super) fn volumes<'a>(blocks: &'a [Block], loop_object: &str) -> Vec<&'a Block> {
     blocks
         .iter()
-        .filter(|block| block.object == loop_object || block.partition_of.as_deref() == Some(loop_object))
+        .filter(|block| {
+            block.object == loop_object || block.partition_of.as_deref() == Some(loop_object)
+        })
         .filter(|block| block.id_usage == "filesystem" && block.mount_points.is_some())
         .collect()
 }
@@ -43,7 +45,10 @@ pub(super) fn mounted(blocks: &[Block]) -> Vec<MountedDiskImage> {
 /// one is detached again and gives none.
 pub(super) fn mount(path: &Path) -> Result<Vec<String>, VolumeError> {
     if !crate::utils::disk_image::mountable(path) {
-        return Err(VolumeError::Other(format!("{} is not an ISO or IMG image", path.display())));
+        return Err(VolumeError::Other(format!(
+            "{} is not an ISO or IMG image",
+            path.display()
+        )));
     }
     let image = std::fs::File::open(path).map_err(|error| VolumeError::Other(error.to_string()))?;
     let device = udisks::loop_setup(std::os::fd::AsFd::as_fd(&image)).map_err(volume_error)?;
@@ -85,7 +90,9 @@ fn probed_volumes(device: &str) -> Result<Vec<String>, VolumeError> {
             .filter(|block| block.mount_points.as_ref().is_some_and(Vec::is_empty))
             .map(|block| block.object.clone())
             .collect();
-        if (!current.is_empty() && previous.as_ref() == Some(&current)) || Instant::now() >= deadline {
+        if (!current.is_empty() && previous.as_ref() == Some(&current))
+            || Instant::now() >= deadline
+        {
             return Ok(current);
         }
         previous = (!current.is_empty()).then_some(current);
@@ -98,23 +105,37 @@ fn probed_volumes(device: &str) -> Result<Vec<String>, VolumeError> {
 fn image_of(backing: &Path) -> &Path {
     use std::os::unix::ffi::OsStrExt;
     let bytes = backing.as_os_str().as_bytes();
-    Path::new(std::ffi::OsStr::from_bytes(bytes.strip_suffix(b" (deleted)").unwrap_or(bytes)))
+    Path::new(std::ffi::OsStr::from_bytes(
+        bytes.strip_suffix(b" (deleted)").unwrap_or(bytes),
+    ))
 }
 
 /// Whether a loop device reads one of `images`.
 fn reads(block: &Block, images: &[PathBuf]) -> bool {
-    block.loop_backing.as_deref().is_some_and(|backing| images.iter().any(|image| image_of(Path::new(backing)) == image))
+    block.loop_backing.as_deref().is_some_and(|backing| {
+        images
+            .iter()
+            .any(|image| image_of(Path::new(backing)) == image)
+    })
 }
 
 /// Unmounts every filesystem of each loop device reading the image, then detaches them.
 /// `path` is the image or the backing file UDisks2 names, which still finds the device once
 /// the image is deleted or moved.
 pub(super) fn unmount(path: &Path) -> Result<(), VolumeError> {
-    let images: Vec<PathBuf> = std::iter::once(image_of(path).to_path_buf()).chain(std::fs::canonicalize(path).ok()).collect();
+    let images: Vec<PathBuf> = std::iter::once(image_of(path).to_path_buf())
+        .chain(std::fs::canonicalize(path).ok())
+        .collect();
     let blocks = udisks::blocks().map_err(volume_error)?;
-    let devices: Vec<&Block> = blocks.iter().filter(|block| reads(block, &images)).collect();
+    let devices: Vec<&Block> = blocks
+        .iter()
+        .filter(|block| reads(block, &images))
+        .collect();
     if devices.is_empty() {
-        return Err(VolumeError::Other(format!("{} is not mounted", path.display())));
+        return Err(VolumeError::Other(format!(
+            "{} is not mounted",
+            path.display()
+        )));
     }
     for device in devices {
         for volume in volumes(&blocks, &device.object) {
@@ -130,12 +151,17 @@ pub(super) fn unmount(path: &Path) -> Result<(), VolumeError> {
     let deadline = Instant::now() + DETACH_TIMEOUT;
     loop {
         let blocks = udisks::blocks().map_err(volume_error)?;
-        let attached: Vec<&Block> = blocks.iter().filter(|block| reads(block, &images)).collect();
+        let attached: Vec<&Block> = blocks
+            .iter()
+            .filter(|block| reads(block, &images))
+            .collect();
         if attached.is_empty() {
             return Ok(());
         }
         if Instant::now() >= deadline {
-            attached.into_iter().for_each(|device| detach(&device.object));
+            attached
+                .into_iter()
+                .for_each(|device| detach(&device.object));
             return Ok(());
         }
         std::thread::sleep(PROBE_INTERVAL);
@@ -144,7 +170,13 @@ pub(super) fn unmount(path: &Path) -> Result<(), VolumeError> {
 
 /// The image behind a mounted filesystem, when a loop device holds it.
 pub(super) fn image_at(blocks: &[Block], point: &str) -> Option<String> {
-    let mounted = blocks.iter().find(|block| block.mount_points.iter().flatten().any(|mounted| mounted == point))?;
+    let mounted = blocks.iter().find(|block| {
+        block
+            .mount_points
+            .iter()
+            .flatten()
+            .any(|mounted| mounted == point)
+    })?;
     let device = match &mounted.partition_of {
         Some(table) => blocks.iter().find(|block| &block.object == table)?,
         None => mounted,
@@ -156,7 +188,11 @@ pub(super) fn image_at(blocks: &[Block], point: &str) -> Option<String> {
 fn release(device: &str) {
     if let Ok(blocks) = udisks::blocks() {
         for volume in volumes(&blocks, device) {
-            if volume.mount_points.as_ref().is_some_and(|points| !points.is_empty()) {
+            if volume
+                .mount_points
+                .as_ref()
+                .is_some_and(|points| !points.is_empty())
+            {
                 let _ = udisks::call(&volume.object, FILESYSTEM, "Unmount");
             }
         }

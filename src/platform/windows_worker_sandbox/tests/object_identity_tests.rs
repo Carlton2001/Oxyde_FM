@@ -13,7 +13,9 @@ fn admission_rejects_an_identical_foreign_object_without_enrolling_it_in_cleanup
     require_identity(&clone, expected).unwrap();
     let reopened = retain_for_delete(&foreign, false).unwrap();
     let error = require_identity(&reopened, expected).unwrap_err();
-    assert!(error.to_string().contains("Archive runtime identity changed"));
+    assert!(error
+        .to_string()
+        .contains("Archive runtime identity changed"));
     // Drop the refused handle, exactly as at the admission boundary. Refusal
     // must close it without setting deletion on the foreign object.
     drop(reopened);

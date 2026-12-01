@@ -17,7 +17,13 @@ pub(crate) trait NativeTooltipExt: StatefulInteractiveElement + Sized {
         let bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()));
         let measured = bounds.clone();
         self.native_tooltip(super::Tooltip::anchored(builder, bounds))
-            .child(canvas(move |rect, _, _| measured.set(rect), |_, _, _, _| {}).absolute().left_0().top_0().size_full())
+            .child(
+                canvas(move |rect, _, _| measured.set(rect), |_, _, _, _| {})
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .size_full(),
+            )
     }
 }
 impl<T: StatefulInteractiveElement> NativeTooltipExt for T {}

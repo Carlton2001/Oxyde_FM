@@ -8,70 +8,70 @@ pub use oxyde_lib::models::FileEntry;
 
 pub mod filters;
 pub(crate) use filters::GridMenuKind;
-pub(crate) mod trash_settings;
-pub(crate) mod properties;
+mod cards;
 pub(crate) mod disk_images;
 mod drive_watchers;
-mod write_access;
+mod group_selection;
+mod grouping;
 pub mod layout;
 pub mod navigation;
-mod sizes;
-mod cards;
 mod preferences;
+pub(crate) mod properties;
 pub(crate) mod shutdown;
-mod grouping;
-mod group_selection;
+mod sizes;
+pub(crate) mod trash_settings;
+mod write_access;
 pub(crate) use group_selection::GroupSelection;
 mod keyboard;
-mod type_select;
 mod keyboard_menu;
 mod toasts;
+mod type_select;
 mod updates;
 pub(crate) use updates::{receives_updates, updates_by_hand, UpdateStatus};
-mod shell_features;
 mod pinned_order;
+mod shell_features;
 pub(crate) use pinned_order::{PinnedReorder, PlaceList};
 mod favorites;
 pub(crate) use favorites::eligible as favorites_eligible;
+mod archive_folder;
+mod archives;
 mod calendar;
 mod clipboard;
 mod cloud_availability;
 mod file_operations;
 mod file_preparation;
-mod archives;
-mod archive_folder;
 pub(crate) use archives::archive_extension;
-mod rename;
-mod new_menu;
 mod context_menus;
 mod drag;
+mod new_menu;
+mod rename;
 pub(crate) use drag::external::FileDropTargetExt;
-pub(crate) use drag::outgoing::resolver as outgoing_drag;
 #[cfg(target_os = "windows")]
 pub(crate) use drag::native::close as close_file_drag;
+pub(crate) use drag::outgoing::resolver as outgoing_drag;
 mod dialog_windows;
 pub(crate) use dialog_windows::close_dialog_windows;
+mod context_menu_render;
 mod render;
 pub(crate) mod viewer;
-mod context_menu_render;
 use toasts::{Toast, ToastKind};
-pub(crate) mod network;
-pub(crate) mod remote;
-pub(crate) mod archive_password;
-pub(crate) mod open_with;
-mod folder_handler;
-mod system_menus;
-mod instance;
-mod quit;
-mod open_many;
-pub(crate) mod main_window;
-pub(crate) mod file_chooser;
-pub(crate) mod archive_protection;
-pub mod selection;
-mod item_pointer;
-pub(crate) mod search;
 pub(crate) mod advanced_search;
+pub(crate) mod archive_password;
+pub(crate) mod archive_protection;
 pub(crate) mod duplicates;
+pub(crate) mod file_chooser;
+mod folder_handler;
+mod instance;
+mod item_pointer;
+pub(crate) mod main_window;
+pub(crate) mod network;
+mod open_many;
+pub(crate) mod open_with;
+mod quit;
+pub(crate) mod remote;
+pub(crate) mod search;
+pub mod selection;
+mod system_menus;
 pub(crate) mod theme_window;
 
 use crate::ui::components::input::TextInput;
@@ -246,7 +246,8 @@ pub struct OxydeApp {
     next_cloud_change: u64,
     pub(crate) pending_file_requests: std::collections::HashMap<String, u64>,
     /// Set when a tab's listing is superseded, so an archive listing gives up.
-    pub(crate) listing_cancels: std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    pub(crate) listing_cancels:
+        std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pending_preparations: std::collections::HashMap<String, (u64, Task<()>)>,
     next_preparation: u64,
     pub folder_has_subdirs: std::sync::Arc<std::collections::HashMap<String, bool>>,
@@ -296,7 +297,8 @@ pub struct OxydeApp {
     pub(crate) sidebar_follow_path: Option<String>,
     pub(crate) sidebar_follow_task: Option<Task<()>>,
     /// « Expand all » walks in flight, by root folder, so collapsing stops them.
-    pub(crate) sidebar_bulk_expands: std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    pub(crate) sidebar_bulk_expands:
+        std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub list_height: f32,
     pub list_width: f32,
     pub split_sizes: std::collections::HashMap<String, f32>,
@@ -373,7 +375,8 @@ pub struct OxydeApp {
     /// Servers and network lists connected this session, listed by URI.
     pub(super) browsable_remotes: std::collections::HashSet<String>,
     /// Connections in progress by tab: their request and cancellation flag.
-    pub(super) remote_connections: std::collections::HashMap<String, (u64, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
+    pub(super) remote_connections:
+        std::collections::HashMap<String, (u64, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
     pub(crate) network_dialog_revision: u64,
     pub(crate) network_force_confirmation: Option<network::NetworkForceConfirmation>,
     pub(crate) quit_confirmation: Option<quit::QuitConfirmation>,
@@ -444,7 +447,8 @@ pub struct OxydeApp {
     /// Items a failed deletion left behind, offered for retry with the matching notice.
     delete_retry: Option<file_operations::DeleteRetry>,
     /// Failure notices reported while another is shown, with their retries.
-    queued_notices: std::collections::VecDeque<((Message, String), Option<file_operations::DeleteRetry>)>,
+    queued_notices:
+        std::collections::VecDeque<((Message, String), Option<file_operations::DeleteRetry>)>,
     toasts: Vec<Toast>,
     next_toast_id: u64,
     pub(crate) update_status: UpdateStatus,
@@ -489,12 +493,10 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) -> Self {
         oxyde_lib::commands::io::set_folder_size_turbo(config.default_turbo_mode);
-        let restored_workspace = config
-            .workspace_state
-            .as_ref()
-            .cloned()
-            .and_then(|value| {
-                match serde_json::from_value::<crate::ui::workspace::SavedWorkspace>(value) {
+        let restored_workspace =
+            config.workspace_state.as_ref().cloned().and_then(
+                |value| match serde_json::from_value::<crate::ui::workspace::SavedWorkspace>(value)
+                {
                     Ok(snapshot) => {
                         crate::ui::workspace::WorkspaceState::from_saved_snapshot(snapshot)
                     }
@@ -502,12 +504,19 @@ impl OxydeApp {
                         log::warn!("Cannot restore saved workspace: {error:?}");
                         None
                     }
-                }
-            });
+                },
+            );
         let (mut state, sidebar_width) =
             restored_workspace.unwrap_or_else(|| (WorkspaceState::new(), 260.0));
-        state.pinned_items = pinned_order::apply_order(std::mem::take(&mut state.pinned_items), &config.pinned_order);
-        state.favorites.items = config.favorites.iter().map(|path| favorites::item(path)).collect();
+        state.pinned_items = pinned_order::apply_order(
+            std::mem::take(&mut state.pinned_items),
+            &config.pinned_order,
+        );
+        state.favorites.items = config
+            .favorites
+            .iter()
+            .map(|path| favorites::item(path))
+            .collect();
         state.favorites.expanded = !config.favorites_collapsed;
         state.refresh_sidebar();
         Self {
@@ -716,7 +725,10 @@ impl OxydeApp {
             archive_format_bounds: None,
             settings_picker: None,
             settings_confirmation: None,
-            theme_choice: crate::ui::theme::ThemeChoice::from_config(&config.theme, &config.custom_themes),
+            theme_choice: crate::ui::theme::ThemeChoice::from_config(
+                &config.theme,
+                &config.custom_themes,
+            ),
             language: crate::ui::i18n::Language::from_id(&config.language),
             settings_error: load_failed.then_some(Message::SettingsLoadError),
             clearing_cache: false,
@@ -728,5 +740,4 @@ impl OxydeApp {
             preferences_save_task: None,
         }
     }
-
 }

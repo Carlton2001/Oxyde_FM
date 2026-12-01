@@ -1,6 +1,6 @@
 //! Directory identities for one undo transaction, including its rollback.
 use super::path_parents::HeldParents;
-use crate::platform::{FileIdentity, platform};
+use crate::platform::{platform, FileIdentity};
 use std::{
     collections::HashMap,
     fs::File,
@@ -40,7 +40,10 @@ impl Directories {
             }
             let mut root = path.as_path();
             loop {
-                if !root.ancestors().any(|ancestor| removed_set.contains(ancestor)) {
+                if !root
+                    .ancestors()
+                    .any(|ancestor| removed_set.contains(ancestor))
+                {
                     // A pre-existing junction parent is resolved once by HeldParents.
                     // Children in the removal plan are opened separately without reparse.
                     match std::fs::metadata(root) {
@@ -318,7 +321,7 @@ impl Directories {
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
-    use crate::platform::windows_reparse_tests::{Retarget, junction};
+    use crate::platform::windows_reparse_tests::{junction, Retarget};
 
     #[test]
     fn restoring_attributes_changes_the_created_object_after_a_name_replacement() {
@@ -338,12 +341,10 @@ mod tests {
         platform()
             .restore_journal_directory(&directory, &path, permissions, true)
             .unwrap();
-        assert!(
-            std::fs::metadata(&relocated)
-                .unwrap()
-                .permissions()
-                .readonly()
-        );
+        assert!(std::fs::metadata(&relocated)
+            .unwrap()
+            .permissions()
+            .readonly());
         assert!(
             platform()
                 .file_attributes(&std::fs::metadata(&relocated).unwrap(), "")

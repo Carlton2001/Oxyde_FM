@@ -16,24 +16,65 @@ pub(crate) type Pick = Rc<dyn Fn(NaiveDate, &mut Window, &mut App)>;
 pub(crate) type Step = Rc<dyn Fn(i32, &mut Window, &mut App)>;
 
 /// The month of `date`, `date` marked as chosen, today in the accent.
-pub(crate) fn month(date: NaiveDate, theme: OxydeTheme, i18n: &I18n, pick: Pick, step: Step) -> Div {
-    let months: Vec<SharedString> = i18n.text(Message::AdvancedMonths).split_whitespace().map(|month| month.to_string().into()).collect();
-    let month = months.get(date.month0() as usize).cloned().unwrap_or_default();
+pub(crate) fn month(
+    date: NaiveDate,
+    theme: OxydeTheme,
+    i18n: &I18n,
+    pick: Pick,
+    step: Step,
+) -> Div {
+    let months: Vec<SharedString> = i18n
+        .text(Message::AdvancedMonths)
+        .split_whitespace()
+        .map(|month| month.to_string().into())
+        .collect();
+    let month = months
+        .get(date.month0() as usize)
+        .cloned()
+        .unwrap_or_default();
     let navigation = div()
         .flex()
         .items_center()
         .justify_between()
-        .child(arrow("calendar-previous", "icons/chevron-left.svg", -1, &step, theme))
-        .child(div().font_weight(FontWeight::MEDIUM).child(format!("{month} {}", date.year())))
-        .child(arrow("calendar-next", "icons/chevron-right.svg", 1, &step, theme));
+        .child(arrow(
+            "calendar-previous",
+            "icons/chevron-left.svg",
+            -1,
+            &step,
+            theme,
+        ))
+        .child(
+            div()
+                .font_weight(FontWeight::MEDIUM)
+                .child(format!("{month} {}", date.year())),
+        )
+        .child(arrow(
+            "calendar-next",
+            "icons/chevron-right.svg",
+            1,
+            &step,
+            theme,
+        ));
     let mut weekdays = div().flex();
     for day in i18n.text(Message::AdvancedWeekdays).split_whitespace() {
         weekdays = weekdays.child(
-            div().w(CELL).h(rems(1.5)).flex().items_center().justify_center()
-                .text_size(rems(0.75)).text_color(theme.text_muted).child(day.to_string()),
+            div()
+                .w(CELL)
+                .h(rems(1.5))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(rems(0.75))
+                .text_color(theme.text_muted)
+                .child(day.to_string()),
         );
     }
-    let mut grid = div().flex().flex_col().gap(rems(0.25)).child(navigation).child(weekdays);
+    let mut grid = div()
+        .flex()
+        .flex_col()
+        .gap(rems(0.25))
+        .child(navigation)
+        .child(weekdays);
     let first = date.with_day(1).unwrap_or(date);
     let offset = first.weekday().num_days_from_monday() as i64;
     let today = chrono::Local::now().date_naive();
@@ -74,7 +115,13 @@ pub(crate) fn month(date: NaiveDate, theme: OxydeTheme, i18n: &I18n, pick: Pick,
 }
 
 /// A month back or forward, a square cell beside the month's name.
-fn arrow(id: &'static str, icon: &'static str, months: i32, step: &Step, theme: OxydeTheme) -> Stateful<Div> {
+fn arrow(
+    id: &'static str,
+    icon: &'static str,
+    months: i32,
+    step: &Step,
+    theme: OxydeTheme,
+) -> Stateful<Div> {
     let step = step.clone();
     div()
         .id(id)

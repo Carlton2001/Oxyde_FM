@@ -3,7 +3,11 @@ use oxyde_lib::models::FileEntry;
 use std::collections::HashSet;
 
 fn item(path: &str, name: &str) -> FileEntry {
-    FileEntry { path: path.into(), name: name.into(), ..Default::default() }
+    FileEntry {
+        path: path.into(),
+        name: name.into(),
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -20,7 +24,10 @@ fn purging_a_selection_follows_the_preference() {
 
 #[test]
 fn targets_keep_the_listed_order_and_show_original_names() {
-    let files = [item("C:\\$Recycle.Bin\\S\\$RA1.txt", "a.txt"), item("C:\\$Recycle.Bin\\S\\$RB2.txt", "b.txt")];
+    let files = [
+        item("C:\\$Recycle.Bin\\S\\$RA1.txt", "a.txt"),
+        item("C:\\$Recycle.Bin\\S\\$RB2.txt", "b.txt"),
+    ];
     let selected = HashSet::from([files[1].path.clone()]);
 
     let (paths, names) = trash_targets(&files, &selected, false);

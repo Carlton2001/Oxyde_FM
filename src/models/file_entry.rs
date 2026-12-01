@@ -13,7 +13,14 @@ pub struct NetworkDetails {
 
 /// Broad native category, resolved by extension outside the UI thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NativeFileKind { Documents, Images, Audio, Video, Archives, Applications }
+pub enum NativeFileKind {
+    Documents,
+    Images,
+    Audio,
+    Video,
+    Archives,
+    Applications,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CloudStatus {
@@ -35,7 +42,8 @@ impl CloudAvailability {
     pub fn is_confirmed_by(self, status: CloudStatus) -> bool {
         matches!(
             (self, status),
-            (Self::Offline, CloudStatus::AlwaysAvailable) | (Self::OnlineOnly, CloudStatus::OnlineOnly)
+            (Self::Offline, CloudStatus::AlwaysAvailable)
+                | (Self::OnlineOnly, CloudStatus::OnlineOnly)
         )
     }
 }
@@ -85,7 +93,10 @@ pub struct FileStamp {
 
 impl FileStamp {
     pub fn from_metadata(metadata: &std::fs::Metadata) -> Option<Self> {
-        Some(Self { length: metadata.len(), modified: metadata.modified().ok()? })
+        Some(Self {
+            length: metadata.len(),
+            modified: metadata.modified().ok()?,
+        })
     }
 
     /// Worker-only: a file link previews its target, so use that target's stamp.
@@ -106,13 +117,19 @@ impl FileEntry {
     }
 
     pub fn is_navigable_archive(&self) -> bool {
-        !self.is_dir && self.archive_path.is_none() && crate::utils::archive::navigable_format(Path::new(&self.path))
+        !self.is_dir
+            && self.archive_path.is_none()
+            && crate::utils::archive::navigable_format(Path::new(&self.path))
     }
     pub fn is_writable_archive(&self) -> bool {
-        !self.is_dir && self.archive_path.is_none() && crate::utils::archive::writable_format(Path::new(&self.path))
+        !self.is_dir
+            && self.archive_path.is_none()
+            && crate::utils::archive::writable_format(Path::new(&self.path))
     }
     pub fn is_disk_image(&self) -> bool {
-        !self.is_dir && self.archive_path.is_none() && crate::utils::disk_image::disk_image_format(Path::new(&self.path))
+        !self.is_dir
+            && self.archive_path.is_none()
+            && crate::utils::disk_image::disk_image_format(Path::new(&self.path))
     }
     /// A disk image this system can mount, as offered in its context menu.
     pub fn can_mount_disk_image(&self) -> bool {
@@ -218,7 +235,10 @@ pub struct DriveInfo {
 impl DriveInfo {
     pub fn is_usb(&self) -> bool {
         self.drive_type == "removable"
-            || self.media_type.as_deref().is_some_and(|media| media.starts_with("USB"))
+            || self
+                .media_type
+                .as_deref()
+                .is_some_and(|media| media.starts_with("USB"))
     }
 }
 
@@ -306,7 +326,9 @@ pub(crate) fn file_entry_from_metadata(path: &Path, metadata: &std::fs::Metadata
     let target = is_symlink.then(|| std::fs::metadata(path).ok()).flatten();
     #[cfg(target_os = "windows")]
     let target: Option<std::fs::Metadata> = None;
-    let is_dir = target.as_ref().map_or(metadata.is_dir(), std::fs::Metadata::is_dir)
+    let is_dir = target
+        .as_ref()
+        .map_or(metadata.is_dir(), std::fs::Metadata::is_dir)
         || is_directory_link(metadata, is_reparse_point);
 
     // Junctions and directory symlinks are name-surrogate reparse points, which std
@@ -316,11 +338,19 @@ pub(crate) fn file_entry_from_metadata(path: &Path, metadata: &std::fs::Metadata
     let is_junction = is_symlink && is_directory_link(metadata, is_reparse_point);
 
     // Retrieve size: if it's a file, get len. If symlink/junction, size is usually 0/irrelevant for listing.
-    let size = if is_dir { 0 } else { target.as_ref().unwrap_or(metadata).len() };
+    let size = if is_dir {
+        0
+    } else {
+        target.as_ref().unwrap_or(metadata).len()
+    };
 
     FileEntry {
         native_kind: None,
-        created: metadata.created().ok().and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok()).and_then(|duration| duration.as_millis().try_into().ok()),
+        created: metadata
+            .created()
+            .ok()
+            .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .and_then(|duration| duration.as_millis().try_into().ok()),
         content_stamp: FileStamp::for_entry(path, metadata),
         archive_path: None,
         name,
@@ -378,9 +408,15 @@ pub(crate) fn is_directory_link(metadata: &std::fs::Metadata, is_reparse_point: 
 /// Permission bits for the details column, read from metadata already fetched.
 pub(crate) fn unix_mode(metadata: &std::fs::Metadata) -> Option<u32> {
     #[cfg(unix)]
-    { use std::os::unix::fs::PermissionsExt; Some(metadata.permissions().mode() & 0o7777) }
+    {
+        use std::os::unix::fs::PermissionsExt;
+        Some(metadata.permissions().mode() & 0o7777)
+    }
     #[cfg(not(unix))]
-    { let _ = metadata; None }
+    {
+        let _ = metadata;
+        None
+    }
 }
 
 #[cfg(test)]

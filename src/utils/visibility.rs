@@ -15,7 +15,9 @@ pub(crate) struct DirectoryAttributes {
 
 impl DirectoryAttributes {
     pub(crate) fn load(directory: &std::path::Path) -> Self {
-        Self { listed: crate::platform::platform().listed_hidden_names(directory) }
+        Self {
+            listed: crate::platform::platform().listed_hidden_names(directory),
+        }
     }
 
     /// Hidden, system and reparse point flags, as `get_file_attributes` returns them.
@@ -35,14 +37,20 @@ pub(crate) struct WalkAttributes {
 }
 
 impl WalkAttributes {
-    pub(crate) fn of(&mut self, path: &std::path::Path, metadata: &std::fs::Metadata, name: &str) -> (bool, bool, bool) {
+    pub(crate) fn of(
+        &mut self,
+        path: &std::path::Path,
+        metadata: &std::fs::Metadata,
+        name: &str,
+    ) -> (bool, bool, bool) {
         let parent = path.parent().unwrap_or(path);
         if !self.directories.contains_key(parent) {
             // A walk goes folder by folder: forgetting old ones only costs a reload.
             if self.directories.len() >= MAX_CACHED_DIRECTORIES {
                 self.directories.clear();
             }
-            self.directories.insert(parent.to_path_buf(), DirectoryAttributes::load(parent));
+            self.directories
+                .insert(parent.to_path_buf(), DirectoryAttributes::load(parent));
         }
         self.directories[parent].of(metadata, name)
     }

@@ -30,7 +30,10 @@ fn parallel_subfolders_are_removed_without_following_nested_junctions() {
     .unwrap();
     assert!(!selected.exists());
     assert!(calls.into_inner() > 24 * 20);
-    assert_eq!(std::fs::read(outside.join("witness")).unwrap(), b"outside witness");
+    assert_eq!(
+        std::fs::read(outside.join("witness")).unwrap(),
+        b"outside witness"
+    );
 }
 
 #[test]

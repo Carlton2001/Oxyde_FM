@@ -2,26 +2,26 @@
 
 pub mod app;
 pub mod assets;
-pub(crate) mod preview_jobs;
-pub(crate) mod preview_disk;
 pub(crate) mod audio_covers;
-pub(crate) mod preview_budget;
-pub(crate) mod memory_diagnostics;
-pub(crate) mod image_preview;
-pub(crate) mod preview_worker;
 pub mod components;
+pub mod date_groups;
 pub mod elements;
 pub mod errors;
-pub mod date_groups;
-pub mod format;
 pub(crate) mod file_types;
+pub mod format;
 pub mod i18n;
+pub(crate) mod image_preview;
+pub(crate) mod memory_diagnostics;
+pub(crate) mod paths;
+pub(crate) mod preview_budget;
+pub(crate) mod preview_disk;
+pub(crate) mod preview_jobs;
+pub(crate) mod preview_worker;
 pub mod scale;
 pub mod style;
 pub mod theme;
-pub mod workspace;
 pub(crate) mod window_geometry;
-pub(crate) mod paths;
+pub mod workspace;
 
 /// Wayland `app_id` and X11 class of every Oxyde window: GNOME finds the desktop
 /// entry and icon of that name to group the windows and show them in the dash.

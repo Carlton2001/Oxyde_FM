@@ -60,16 +60,21 @@ pub(super) fn available() -> bool {
 fn with_connection<T>(call: impl FnOnce(&Connection) -> zbus::Result<T>) -> zbus::Result<T> {
     static CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
     let connection = {
-        let mut slot = CONNECTION.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = CONNECTION
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         match slot.as_ref() {
             Some(connection) => connection.clone(),
             None => slot.insert(Connection::system()?).clone(),
         }
     };
     let result = call(&connection);
-    if matches!(&result, Err(error) if !matches!(error, zbus::Error::MethodError(..) | zbus::Error::FDO(_))) {
+    if matches!(&result, Err(error) if !matches!(error, zbus::Error::MethodError(..) | zbus::Error::FDO(_)))
+    {
         // Reconnect on the next call, in case the bus connection itself failed.
-        *CONNECTION.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        *CONNECTION
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
     result
 }
@@ -90,7 +95,10 @@ pub(super) fn blocks() -> zbus::Result<Vec<Block>> {
     let interfaces: HashMap<String, HashMap<&str, &Properties>> = objects
         .iter()
         .map(|(path, interfaces)| {
-            let interfaces = interfaces.iter().map(|(name, properties)| (name.as_str(), properties)).collect();
+            let interfaces = interfaces
+                .iter()
+                .map(|(name, properties)| (name.as_str(), properties))
+                .collect();
             (path.to_string(), interfaces)
         })
         .collect();
@@ -102,7 +110,9 @@ pub(super) fn blocks() -> zbus::Result<Vec<Block>> {
         .iter()
         .filter_map(|(object, interfaces)| {
             let block = interfaces.get(BLOCK)?;
-            let drive_path = block.get("Drive").and_then(|value| value.downcast_ref::<ObjectPath>().ok());
+            let drive_path = block
+                .get("Drive")
+                .and_then(|value| value.downcast_ref::<ObjectPath>().ok());
             Some(Block {
                 object: object.clone(),
                 device: bytes_string(block.get("PreferredDevice")).unwrap_or_default(),
@@ -110,16 +120,30 @@ pub(super) fn blocks() -> zbus::Result<Vec<Block>> {
                 id_type: string(block, "IdType"),
                 id_version: string(block, "IdVersion"),
                 id_usage: string(block, "IdUsage"),
-                size: block.get("Size").and_then(|value| value.downcast_ref::<u64>().ok()).unwrap_or(0),
+                size: block
+                    .get("Size")
+                    .and_then(|value| value.downcast_ref::<u64>().ok())
+                    .unwrap_or(0),
                 hint_ignore: boolean(block, "HintIgnore"),
                 partitioned: interfaces.contains_key(PARTITION_TABLE),
                 fstab: fstab(block),
-                mount_points: interfaces.get(FILESYSTEM).map(|filesystem| mount_points(filesystem)),
+                mount_points: interfaces
+                    .get(FILESYSTEM)
+                    .map(|filesystem| mount_points(filesystem)),
                 drive: drive_path.and_then(|path| drives.get(path.as_str()).cloned()),
-                loop_backing: interfaces.get(LOOP).and_then(|properties| bytes_string(properties.get("BackingFile")))
+                loop_backing: interfaces
+                    .get(LOOP)
+                    .and_then(|properties| bytes_string(properties.get("BackingFile")))
                     .filter(|path| !path.is_empty()),
-                partition_of: interfaces.get(PARTITION)
-                    .and_then(|properties| properties.get("Table")?.downcast_ref::<ObjectPath>().ok().map(|path| path.to_string()))
+                partition_of: interfaces
+                    .get(PARTITION)
+                    .and_then(|properties| {
+                        properties
+                            .get("Table")?
+                            .downcast_ref::<ObjectPath>()
+                            .ok()
+                            .map(|path| path.to_string())
+                    })
                     .filter(|path| path != "/"),
             })
         })
@@ -142,9 +166,13 @@ pub(super) fn call(object: &str, interface: &str, method: &str) -> zbus::Result<
 pub(super) fn loop_setup(image: std::os::fd::BorrowedFd<'_>) -> zbus::Result<String> {
     with_connection(|connection| {
         let options: HashMap<&str, Value> = HashMap::from([("read-only", Value::from(true))]);
-        let device: zbus::zvariant::OwnedObjectPath =
-            Proxy::new(connection, SERVICE, "/org/freedesktop/UDisks2/Manager", "org.freedesktop.UDisks2.Manager")?
-                .call("LoopSetup", &(zbus::zvariant::Fd::from(image), options))?;
+        let device: zbus::zvariant::OwnedObjectPath = Proxy::new(
+            connection,
+            SERVICE,
+            "/org/freedesktop/UDisks2/Manager",
+            "org.freedesktop.UDisks2.Manager",
+        )?
+        .call("LoopSetup", &(zbus::zvariant::Fd::from(image), options))?;
         Ok(device.to_string())
     })
 }
@@ -153,7 +181,8 @@ pub(super) fn loop_setup(image: std::os::fd::BorrowedFd<'_>) -> zbus::Result<Str
 pub(super) fn set_autoclear(object: &str) -> zbus::Result<()> {
     with_connection(|connection| {
         let options: HashMap<&str, Value> = HashMap::new();
-        Proxy::new(connection, SERVICE, object, LOOP)?.call_method("SetAutoclear", &(true, options))?;
+        Proxy::new(connection, SERVICE, object, LOOP)?
+            .call_method("SetAutoclear", &(true, options))?;
         Ok(())
     })
 }
@@ -178,7 +207,10 @@ fn drive(object: &str, properties: &Properties) -> Drive {
 }
 
 fn boolean(properties: &Properties, name: &str) -> bool {
-    properties.get(name).and_then(|value| value.downcast_ref::<bool>().ok()).unwrap_or(false)
+    properties
+        .get(name)
+        .and_then(|value| value.downcast_ref::<bool>().ok())
+        .unwrap_or(false)
 }
 
 fn string(properties: &Properties, name: &str) -> String {
@@ -196,9 +228,15 @@ fn bytes_string(value: Option<&OwnedValue>) -> Option<String> {
 
 /// `Configuration` is `a(sa{sv})`; the `fstab` entry holds `dir` and `opts` as byte strings.
 fn fstab(block: &Properties) -> Option<(String, String)> {
-    let entries = Vec::<(String, HashMap<String, OwnedValue>)>::try_from(block.get("Configuration")?.try_clone().ok()?).ok()?;
+    let entries = Vec::<(String, HashMap<String, OwnedValue>)>::try_from(
+        block.get("Configuration")?.try_clone().ok()?,
+    )
+    .ok()?;
     let (_, entry) = entries.into_iter().find(|(kind, _)| kind == "fstab")?;
-    Some((bytes_string(entry.get("dir"))?, bytes_string(entry.get("opts")).unwrap_or_default()))
+    Some((
+        bytes_string(entry.get("dir"))?,
+        bytes_string(entry.get("opts")).unwrap_or_default(),
+    ))
 }
 
 fn mount_points(filesystem: &Properties) -> Vec<String> {
@@ -207,6 +245,8 @@ fn mount_points(filesystem: &Properties) -> Vec<String> {
         .and_then(|value| Vec::<Vec<u8>>::try_from(value.try_clone().ok()?).ok())
         .unwrap_or_default()
         .into_iter()
-        .map(|bytes| String::from_utf8_lossy(bytes.strip_suffix(&[0]).unwrap_or(&bytes)).into_owned())
+        .map(|bytes| {
+            String::from_utf8_lossy(bytes.strip_suffix(&[0]).unwrap_or(&bytes)).into_owned()
+        })
         .collect()
 }

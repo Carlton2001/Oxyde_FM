@@ -10,7 +10,10 @@ pub(super) fn style() -> WindowControlStyle {
 
 /// KDE gets Breeze; GNOME and every other desktop get Adwaita, as GTK applications do.
 fn for_desktop(desktop: &str) -> WindowControlStyle {
-    if desktop.split(':').any(|part| part.eq_ignore_ascii_case("KDE")) {
+    if desktop
+        .split(':')
+        .any(|part| part.eq_ignore_ascii_case("KDE"))
+    {
         WindowControlStyle::Breeze
     } else {
         WindowControlStyle::Adwaita

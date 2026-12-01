@@ -20,7 +20,12 @@ pub fn text(file: File, extension: &str) -> Result<String, CommandError> {
         if let Ok(content) = archive.by_name(target) {
             use std::io::Read;
             // Read on until enough XML for the preview: one read may return only a few bytes.
-            if content.take(PREVIEW_XML_BYTES).read_to_end(&mut data).is_ok() && !data.is_empty() {
+            if content
+                .take(PREVIEW_XML_BYTES)
+                .read_to_end(&mut data)
+                .is_ok()
+                && !data.is_empty()
+            {
                 break;
             }
             data.clear();
@@ -31,11 +36,17 @@ pub fn text(file: File, extension: &str) -> Result<String, CommandError> {
     let mut rest = xml.as_ref();
     while let Some(start) = rest.find('<') {
         super::office_document::push_text(&mut preview, &rest[..start]);
-        let Some(length) = rest[start..].find('>') else { break };
+        let Some(length) = rest[start..].find('>') else {
+            break;
+        };
         let tag = &rest[start + 1..start + length];
         rest = &rest[start + length + 1..];
         // The element's whole name: `w:pPr` or `w:pStyle` are no paragraph.
-        let name = tag.trim_end_matches('/').split_whitespace().next().unwrap_or("");
+        let name = tag
+            .trim_end_matches('/')
+            .split_whitespace()
+            .next()
+            .unwrap_or("");
         let separator = match name {
             "t" | "/t" => ' ',
             "w:p" | "/w:p" | "a:p" | "/a:p" | "text:p" | "/text:p" | "text:h" | "/text:h" => '\n',

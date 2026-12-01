@@ -1,11 +1,19 @@
 use super::*;
 
 fn entry(name: &str) -> FileEntry {
-    FileEntry { name: name.into(), path: format!("/fixture/{name}"), ..Default::default() }
+    FileEntry {
+        name: name.into(),
+        path: format!("/fixture/{name}"),
+        ..Default::default()
+    }
 }
 
 fn listed(tab: &mut TabState, names: &[&str]) {
-    let files = names.iter().map(|name| entry(name)).collect::<Vec<_>>().into();
+    let files = names
+        .iter()
+        .map(|name| entry(name))
+        .collect::<Vec<_>>()
+        .into();
     assert!(tab.apply_preparation(tab.preparation(FileUpdate::Listing(files)).calculate()));
 }
 

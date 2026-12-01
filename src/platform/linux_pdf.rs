@@ -30,7 +30,11 @@ const SUCCESS: i32 = 0;
 struct Owned(Object, unsafe extern "C" fn(Object));
 
 impl Owned {
-    fn new(object: Object, release: unsafe extern "C" fn(Object), what: &str) -> Result<Self, CommandError> {
+    fn new(
+        object: Object,
+        release: unsafe extern "C" fn(Object),
+        what: &str,
+    ) -> Result<Self, CommandError> {
         if object.is_null() {
             return Err(CommandError::Other(format!("Cannot create the PDF {what}")));
         }
@@ -53,11 +57,14 @@ struct Document {
 
 impl Document {
     fn open(path: &Path) -> Result<Self, CommandError> {
-        let poppler = poppler().ok_or_else(|| CommandError::Other("PDF rendering needs poppler-glib".into()))?;
+        let poppler = poppler()
+            .ok_or_else(|| CommandError::Other("PDF rendering needs poppler-glib".into()))?;
         let descriptor = std::fs::File::open(path)?.into_raw_fd();
         let mut error: *mut GError = std::ptr::null_mut();
         // SAFETY: poppler owns the descriptor from here and closes it with the document.
-        let document = unsafe { (poppler.poppler_document_new_from_fd)(descriptor, std::ptr::null(), &mut error) };
+        let document = unsafe {
+            (poppler.poppler_document_new_from_fd)(descriptor, std::ptr::null(), &mut error)
+        };
         if document.is_null() {
             return Err(CommandError::Other(take_error(poppler, error)));
         }
@@ -67,7 +74,11 @@ impl Document {
         if pages == 0 {
             return Err(CommandError::Other("Empty PDF".into()));
         }
-        Ok(Self { poppler, document, pages })
+        Ok(Self {
+            poppler,
+            document,
+            pages,
+        })
     }
 
     /// Size in points, rotation applied.
@@ -76,7 +87,8 @@ impl Document {
             return Err(CommandError::Other("PDF page is out of range".into()));
         }
         // SAFETY: an index within the document's pages.
-        let page = unsafe { (self.poppler.poppler_document_get_page)(self.document.0, index as i32) };
+        let page =
+            unsafe { (self.poppler.poppler_document_get_page)(self.document.0, index as i32) };
         let page = Owned::new(page, self.poppler.g_object_unref, "page")?;
         let (mut width, mut height) = (0.0, 0.0);
         // SAFETY: a live page and two writable doubles.
@@ -101,15 +113,26 @@ impl Document {
         let (columns, rows) = fit_within(width, height, max_side)?;
         // SAFETY: dimensions bounded by `max_side`; each object is checked before use.
         unsafe {
-            let surface = Owned::new((poppler.cairo_image_surface_create)(ARGB32, columns as i32, rows as i32),
-                poppler.cairo_surface_destroy, "surface")?;
+            let surface = Owned::new(
+                (poppler.cairo_image_surface_create)(ARGB32, columns as i32, rows as i32),
+                poppler.cairo_surface_destroy,
+                "surface",
+            )?;
             if (poppler.cairo_surface_status)(surface.0) != SUCCESS {
                 return Err(CommandError::Other("Cannot allocate the PDF page".into()));
             }
-            let context = Owned::new((poppler.cairo_create)(surface.0), poppler.cairo_destroy, "drawing")?;
+            let context = Owned::new(
+                (poppler.cairo_create)(surface.0),
+                poppler.cairo_destroy,
+                "drawing",
+            )?;
             (poppler.cairo_set_source_rgb)(context.0, 1.0, 1.0, 1.0);
             (poppler.cairo_paint)(context.0);
-            (poppler.cairo_scale)(context.0, f64::from(columns) / width, f64::from(rows) / height);
+            (poppler.cairo_scale)(
+                context.0,
+                f64::from(columns) / width,
+                f64::from(rows) / height,
+            );
             (poppler.poppler_page_render)(page.0, context.0);
             if (poppler.cairo_status)(context.0) != SUCCESS {
                 return Err(CommandError::Other("Cannot render the PDF page".into()));
@@ -123,12 +146,16 @@ impl Document {
                 return Err(CommandError::Other("Invalid PDF page pixels".into()));
             }
             let mut pixels = Vec::new();
-            pixels.try_reserve_exact(row * rows as usize)
-                .map_err(|error| CommandError::Other(format!("Cannot allocate PDF page pixels: {error}")))?;
+            pixels
+                .try_reserve_exact(row * rows as usize)
+                .map_err(|error| {
+                    CommandError::Other(format!("Cannot allocate PDF page pixels: {error}"))
+                })?;
             for line in 0..rows as usize {
                 pixels.extend_from_slice(std::slice::from_raw_parts(data.add(line * stride), row));
             }
-            RgbaImage::from_raw(columns, rows, pixels).ok_or_else(|| CommandError::Other("Invalid PDF page pixels".into()))
+            RgbaImage::from_raw(columns, rows, pixels)
+                .ok_or_else(|| CommandError::Other("Invalid PDF page pixels".into()))
         }
     }
 }
@@ -139,7 +166,9 @@ fn take_error(poppler: &Poppler, error: *mut GError) -> String {
     }
     // SAFETY: a GError poppler handed over, freed once read.
     unsafe {
-        let message = std::ffi::CStr::from_ptr((*error).message).to_string_lossy().into_owned();
+        let message = std::ffi::CStr::from_ptr((*error).message)
+            .to_string_lossy()
+            .into_owned();
         (poppler.g_error_free)(error);
         message
     }
@@ -151,7 +180,11 @@ fn fit_within(width: f64, height: f64, max_side: u32) -> Result<(u32, u32), Comm
         return Err(CommandError::Other("Invalid PDF page size".into()));
     }
     let longest = width.max(height);
-    let fit = |side: f64| (side / longest * f64::from(max_side)).round().clamp(1.0, f64::from(max_side)) as u32;
+    let fit = |side: f64| {
+        (side / longest * f64::from(max_side))
+            .round()
+            .clamp(1.0, f64::from(max_side)) as u32
+    };
     Ok((fit(width), fit(height)))
 }
 
@@ -160,15 +193,27 @@ pub(super) fn decode(mode: &str, path: &Path) -> Reply {
     let side = match mode {
         "pdf" => HOVER_SIDE,
         "pdf-grid" => GRID_SIDE,
-        _ => return Reply::Error { limit: false, detail: format!("Unknown preview mode {mode}") },
+        _ => {
+            return Reply::Error {
+                limit: false,
+                detail: format!("Unknown preview mode {mode}"),
+            }
+        }
     };
     reply(Document::open(path).and_then(|document| document.render(0, side)))
 }
 
 fn reply(page: Result<RgbaImage, CommandError>) -> Reply {
     match page {
-        Ok(image) => Reply::Images { frames: vec![image::Frame::new(image)], limited: false, natural_size: None },
-        Err(error) => Reply::Error { limit: false, detail: error.to_string() },
+        Ok(image) => Reply::Images {
+            frames: vec![image::Frame::new(image)],
+            limited: false,
+            natural_size: None,
+        },
+        Err(error) => Reply::Error {
+            limit: false,
+            detail: error.to_string(),
+        },
     }
 }
 
@@ -185,11 +230,27 @@ pub(super) fn run_session(path: &Path) -> io::Result<()> {
     let mut output = io::stdout().lock();
     let document = match Document::open(path) {
         Ok(document) => document,
-        Err(error) => return frame(Reply::Error { limit: false, detail: error.to_string() }, &mut output),
+        Err(error) => {
+            return frame(
+                Reply::Error {
+                    limit: false,
+                    detail: error.to_string(),
+                },
+                &mut output,
+            )
+        }
     };
     match document.sizes() {
         Ok(sizes) => frame(Reply::Text(sizes), &mut output)?,
-        Err(error) => return frame(Reply::Error { limit: false, detail: error.to_string() }, &mut output),
+        Err(error) => {
+            return frame(
+                Reply::Error {
+                    limit: false,
+                    detail: error.to_string(),
+                },
+                &mut output,
+            )
+        }
     }
     let mut input = io::stdin().lock();
     let mut request = [0; 4];

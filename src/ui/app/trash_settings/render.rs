@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::components::modal::Modal;
-use crate::ui::theme::ThemeContext;
 use crate::ui::elements::button::ButtonVariant;
+use crate::ui::theme::ThemeContext;
 
 use crate::ui::elements::toggle::toggle;
 
@@ -35,15 +35,32 @@ pub(crate) fn render(
                 "tab" => {
                     if let Some(dialog) = &this.trash_settings {
                         // The field is drawn, and focusable, only while it is editable.
-                        let editable = !dialog.loading && !dialog.busy && !dialog.configs.get(dialog.selected).is_none_or(|config| config.nuke_on_delete);
+                        let editable = !dialog.loading
+                            && !dialog.busy
+                            && !dialog
+                                .configs
+                                .get(dialog.selected)
+                                .is_none_or(|config| config.nuke_on_delete);
                         let mut order = vec![dialog.focus.clone()];
-                        if editable { order.push(dialog.input.read(cx).focus_handle.clone()); }
+                        if editable {
+                            order.push(dialog.input.read(cx).focus_handle.clone());
+                        }
                         order.push(dialog.save_focus.clone());
-                        crate::ui::components::dialog::cycle(&order, event.keystroke.modifiers.shift, window, cx);
+                        crate::ui::components::dialog::cycle(
+                            &order,
+                            event.keystroke.modifiers.shift,
+                            window,
+                            cx,
+                        );
                     }
                 }
                 // Enter in a field saves, as the default button.
-                "enter" if this.trash_settings.as_ref().is_some_and(|dialog| !dialog.loading && !dialog.busy) => {
+                "enter"
+                    if this
+                        .trash_settings
+                        .as_ref()
+                        .is_some_and(|dialog| !dialog.loading && !dialog.busy) =>
+                {
                     this.save_trash_settings(cx);
                 }
                 _ => {}
@@ -51,33 +68,47 @@ pub(crate) fn render(
             cx.stop_propagation();
         })
         .child(
-            Modal::new("trash-settings", cx.i18n().text(Message::TrashProperties), body)
-                .title_icon("icons/trash-2.svg")
-                .header(crate::ui::components::tool_window::header(
-                    "icons/trash-2.svg", cx.i18n().text(Message::TrashProperties),
-                    window, false, cx,
-                    move |window, cx| {
-                        title_close.update(cx, |app, cx| app.close_trash_settings(window, cx));
-                    },
-                ))
-                .action(
-                    crate::ui::components::dialog::button("trash-settings-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
-                        .focus(&dialog.focus)
-                        .on_press(move |window, cx| {
-                            cancel.update(cx, |this, cx| this.close_trash_settings(window, cx));
-                        }),
+            Modal::new(
+                "trash-settings",
+                cx.i18n().text(Message::TrashProperties),
+                body,
+            )
+            .title_icon("icons/trash-2.svg")
+            .header(crate::ui::components::tool_window::header(
+                "icons/trash-2.svg",
+                cx.i18n().text(Message::TrashProperties),
+                window,
+                false,
+                cx,
+                move |window, cx| {
+                    title_close.update(cx, |app, cx| app.close_trash_settings(window, cx));
+                },
+            ))
+            .action(
+                crate::ui::components::dialog::button(
+                    "trash-settings-cancel",
+                    cx.i18n().text(Message::Cancel),
+                    ButtonVariant::Secondary,
                 )
-                .action(
-                    crate::ui::components::dialog::button("trash-settings-save", cx.i18n().text(Message::TrashSettingsOk), ButtonVariant::Primary)
-                        .focus(&dialog.save_focus)
-                        .enabled(!disabled)
-                        .on_press(move |_, cx| {
-                            save.update(cx, |this, cx| this.save_trash_settings(cx));
-                        }),
-                ),
+                .focus(&dialog.focus)
+                .on_press(move |window, cx| {
+                    cancel.update(cx, |this, cx| this.close_trash_settings(window, cx));
+                }),
+            )
+            .action(
+                crate::ui::components::dialog::button(
+                    "trash-settings-save",
+                    cx.i18n().text(Message::TrashSettingsOk),
+                    ButtonVariant::Primary,
+                )
+                .focus(&dialog.save_focus)
+                .enabled(!disabled)
+                .on_press(move |_, cx| {
+                    save.update(cx, |this, cx| this.save_trash_settings(cx));
+                }),
+            ),
         )
 }
-
 
 fn render_body(
     dialog: &TrashSettings,
@@ -127,77 +158,83 @@ fn render_body(
                 .py(rems(0.5))
                 .bg(theme.header)
                 .rounded_t(rems(0.3125))
-                .when(dialog.drives.is_empty(), |header| header.rounded_b(rems(0.3125)))
+                .when(dialog.drives.is_empty(), |header| {
+                    header.rounded_b(rems(0.3125))
+                })
                 .text_size(rems(0.6875))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.text_muted)
                 .child(cx.i18n().text(Message::ColumnLocation).to_uppercase())
                 .child(cx.i18n().text(Message::TrashAvailableSpace).to_uppercase()),
         );
-    let mut rows = div()
-        .id("trash-drive-rows")
-        .flex()
-        .flex_col();
+    let mut rows = div().id("trash-drive-rows").flex().flex_col();
     for (index, drive) in dialog.drives.iter().enumerate() {
         let h = handle.clone();
         let selected = index == dialog.selected;
-        rows = rows.child(
-            div()
-                .id(("trash-drive", index))
-                .when(index + 1 == dialog.drives.len(), |row| row.rounded_b(rems(0.3125)))
-                .flex()
-                .items_center()
-                .gap(rems(0.5))
-                .px(rems(0.75))
-                .py(rems(0.625))
-                .border_t(rems(0.0625))
-                .border_color(theme.border)
-                .bg(if selected {
-                    theme.selected
-                } else {
-                    theme.surface
-                })
-                .text_color(if selected { theme.accent } else { theme.text })
-                .when(!selected, |row| row.hover(|row| row.bg(theme.hover)))
-                .child(
-                    svg()
-                        .path("icons/hard-drive.svg")
-                        .size(rems(0.8125))
-                        .flex_none()
-                        .text_color(if selected {
-                            theme.accent
+        rows =
+            rows.child(
+                div()
+                    .id(("trash-drive", index))
+                    .when(index + 1 == dialog.drives.len(), |row| {
+                        row.rounded_b(rems(0.3125))
+                    })
+                    .flex()
+                    .items_center()
+                    .gap(rems(0.5))
+                    .px(rems(0.75))
+                    .py(rems(0.625))
+                    .border_t(rems(0.0625))
+                    .border_color(theme.border)
+                    .bg(if selected {
+                        theme.selected
+                    } else {
+                        theme.surface
+                    })
+                    .text_color(if selected { theme.accent } else { theme.text })
+                    .when(!selected, |row| row.hover(|row| row.bg(theme.hover)))
+                    .child(
+                        svg()
+                            .path("icons/hard-drive.svg")
+                            .size(rems(0.8125))
+                            .flex_none()
+                            .text_color(if selected { theme.accent } else { theme.text }),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child(
+                        if cfg!(target_os = "windows") {
+                            format!("{} ({})", drive.label, drive.path.trim_end_matches('\\'))
                         } else {
-                            theme.text
-                        }),
-                )
-                .child(div().flex_1().min_w_0().truncate().child(if cfg!(target_os = "windows") {
-                    format!("{} ({})", drive.label, drive.path.trim_end_matches('\\'))
-                } else {
-                    // Linux file managers name volumes alone.
-                    crate::ui::format::drive_name(drive, cx.i18n())
-                }))
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(if selected {
-                            theme.accent
-                        } else {
-                            theme.text_muted
-                        })
-                        .child(crate::ui::format::format_size(
-                            drive.free_bytes,
-                            false,
-                            false,
-                            cx.i18n().language(),
-                        )),
-                )
-                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                    h.update(cx, |this, cx| this.select_trash_drive(index, false, cx));
-                }),
-        );
+                            // Linux file managers name volumes alone.
+                            crate::ui::format::drive_name(drive, cx.i18n())
+                        },
+                    ))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(if selected {
+                                theme.accent
+                            } else {
+                                theme.text_muted
+                            })
+                            .child(crate::ui::format::format_size(
+                                drive.free_bytes,
+                                false,
+                                false,
+                                cx.i18n().language(),
+                            )),
+                    )
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        h.update(cx, |this, cx| this.select_trash_drive(index, false, cx));
+                    }),
+            );
     }
-    table = table.child(crate::ui::components::scroll_area::scroll_area("trash-drive-scroll-state",
-        div().max_h(rems(8.0)), rows, false, window, cx));
+    table = table.child(crate::ui::components::scroll_area::scroll_area(
+        "trash-drive-scroll-state",
+        div().max_h(rems(8.0)),
+        rows,
+        false,
+        window,
+        cx,
+    ));
     let mut body = div()
         .flex()
         .flex_col()
@@ -244,11 +281,15 @@ fn render_body(
                         ),
                 )
                 .child(
-                    crate::ui::components::dialog::button("trash-settings-empty", cx.i18n().text(Message::TrashDeleteAll), ButtonVariant::Secondary)
-                        .enabled(!disabled && dialog.usage.1 > 0)
-                        .on_press(move |_, cx| {
-                            empty.update(cx, |this, cx| this.empty_trash_from_settings(cx));
-                        }),
+                    crate::ui::components::dialog::button(
+                        "trash-settings-empty",
+                        cx.i18n().text(Message::TrashDeleteAll),
+                        ButtonVariant::Secondary,
+                    )
+                    .enabled(!disabled && dialog.usage.1 > 0)
+                    .on_press(move |_, cx| {
+                        empty.update(cx, |this, cx| this.empty_trash_from_settings(cx));
+                    }),
                 ),
         )
         .child(
@@ -256,7 +297,10 @@ fn render_body(
                 .flex()
                 .flex_col()
                 .gap(rems(0.5))
-                .child(section_title(cx.i18n().text(Message::TrashLocations), "icons/database.svg"))
+                .child(section_title(
+                    cx.i18n().text(Message::TrashLocations),
+                    "icons/database.svg",
+                ))
                 .child(table),
         );
     if let Some(config) = dialog.configs.get(dialog.selected) {
@@ -328,7 +372,8 @@ fn render_body(
                                     .border_color(theme.border)
                                     .cursor(CursorStyle::Arrow)
                                     .child(
-                                        div().id("trash-unit-mb")
+                                        div()
+                                            .id("trash-unit-mb")
                                             .h_full()
                                             .px(rems(0.5))
                                             .py_0()
@@ -354,7 +399,8 @@ fn render_body(
                                             }),
                                     )
                                     .child(
-                                        div().id("trash-unit-percent")
+                                        div()
+                                            .id("trash-unit-percent")
                                             .h_full()
                                             .px(rems(0.5))
                                             .py_0()
@@ -401,23 +447,25 @@ fn render_body(
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(cx.i18n().text(Message::TrashDontMove)),
                             )
-                            .child(
-                                div()
-                                    .text_color(theme.text_muted)
-                                    .child(cx.i18n().text(if config.forced_by_policy {
-                                        Message::TrashForcedByPolicy
-                                    } else {
-                                        Message::TrashDeleteImmediately
-                                    })),
-                            ),
+                            .child(div().text_color(theme.text_muted).child(cx.i18n().text(
+                                if config.forced_by_policy {
+                                    Message::TrashForcedByPolicy
+                                } else {
+                                    Message::TrashDeleteImmediately
+                                },
+                            ))),
                     )
                     // A policy decides for every drive: the switch shows it and stays put.
-                    .child(div().when(config.forced_by_policy, |d| d.opacity(0.5))
-                        .child(toggle("switch", config.nuke_on_delete, theme)))
+                    .child(
+                        div()
+                            .when(config.forced_by_policy, |d| d.opacity(0.5))
+                            .child(toggle("switch", config.nuke_on_delete, theme)),
+                    )
                     .on_click(move |_, _, cx| {
                         nuke.update(cx, |this, cx| {
                             if let Some(d) = &mut this.trash_settings {
-                                if !d.busy && !d.loading && !d.configs[d.selected].forced_by_policy {
+                                if !d.busy && !d.loading && !d.configs[d.selected].forced_by_policy
+                                {
                                     d.configs[d.selected].nuke_on_delete =
                                         !d.configs[d.selected].nuke_on_delete;
                                 }

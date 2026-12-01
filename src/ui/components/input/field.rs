@@ -66,7 +66,11 @@ fn surface(input: Div, focused: bool, invalid: bool, theme: &OxydeTheme) -> Div 
 /// Decorative icon at the start or end of a field frame, `FIELD_PADDING` from the border; the
 /// editor's own padding gives the same gap on the text side.
 pub(crate) fn field_icon(path: &'static str, edge: FieldEdge, theme: &OxydeTheme) -> Svg {
-    let icon = svg().path(path).size(FIELD_ICON_SIZE).flex_none().text_color(theme.text_muted);
+    let icon = svg()
+        .path(path)
+        .size(FIELD_ICON_SIZE)
+        .flex_none()
+        .text_color(theme.text_muted);
     match edge {
         FieldEdge::Leading => icon.ml(FIELD_PADDING),
         FieldEdge::Trailing => icon.mr(FIELD_PADDING),
@@ -117,7 +121,11 @@ pub(crate) fn field_option(
         FieldEdge::Leading => cell.border_r(FIELD_BORDER),
         FieldEdge::Trailing => cell.border_l(FIELD_BORDER),
     };
-    if active { cell } else { cell.bg(theme.header) }
+    if active {
+        cell
+    } else {
+        cell.bg(theme.header)
+    }
 }
 
 /// Icon of a `field_button`, contrasted on the accent while the button is active.
@@ -126,7 +134,11 @@ pub(crate) fn field_button_icon(path: &'static str, active: bool, theme: &OxydeT
         .path(path)
         .size(FIELD_ICON_SIZE)
         .flex_none()
-        .text_color(if active { theme.text_on_accent } else { theme.text })
+        .text_color(if active {
+            theme.text_on_accent
+        } else {
+            theme.text
+        })
 }
 
 /// Frame for an Embedded editor and its prefix/suffix controls.
@@ -152,7 +164,11 @@ pub(crate) fn password_field(
         .child(
             field_option(id, FieldEdge::Trailing, false, &theme)
                 .child(field_button_icon(
-                    if revealed { "icons/eye-off.svg" } else { "icons/eye.svg" },
+                    if revealed {
+                        "icons/eye-off.svg"
+                    } else {
+                        "icons/eye.svg"
+                    },
                     false,
                     &theme,
                 ))
@@ -186,7 +202,9 @@ pub(super) fn input_surface(
 ) -> Div {
     match appearance {
         InputAppearance::Standard => surface(input, focused, invalid, theme).px(FIELD_PADDING),
-        InputAppearance::Inline => framed(input.h_full().px(FIELD_PADDING), focused, invalid, theme),
+        InputAppearance::Inline => {
+            framed(input.h_full().px(FIELD_PADDING), focused, invalid, theme)
+        }
         InputAppearance::Embedded => input.h_full().px(FIELD_PADDING),
         InputAppearance::Bare => input.h_full(),
     }

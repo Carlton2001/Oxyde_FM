@@ -17,10 +17,10 @@ const O_DIRECTORY: i32 = 0x10000;
 pub(super) fn hold_directory(path: &Path, follow: bool) -> io::Result<File> {
     let flags = O_DIRECTORY | if follow { 0 } else { O_NOFOLLOW };
     match OpenOptions::new().read(true).custom_flags(flags).open(path) {
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            OpenOptions::new().read(true).custom_flags(flags | O_PATH).open(path)
-        }
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => OpenOptions::new()
+            .read(true)
+            .custom_flags(flags | O_PATH)
+            .open(path),
         result => result,
     }
 }
-

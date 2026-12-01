@@ -30,7 +30,11 @@ fn linux_hides_dot_backup_and_listed_names_like_nautilus() {
     }
     std::fs::write(dir.path().join(".hidden"), "listed\n").unwrap();
     let attributes = super::DirectoryAttributes::load(dir.path());
-    let hidden = |name: &str| attributes.of(&std::fs::metadata(dir.path().join(name)).unwrap(), name).0;
+    let hidden = |name: &str| {
+        attributes
+            .of(&std::fs::metadata(dir.path().join(name)).unwrap(), name)
+            .0
+    };
     assert!(!hidden("plain.txt"));
     assert!(hidden(".dot") && hidden("notes.txt~") && hidden("listed"));
 }

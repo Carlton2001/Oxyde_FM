@@ -79,6 +79,9 @@ fn a_location_out_of_reach_is_left_out_of_the_search() {
     for name in ["a.txt", "b.txt"] {
         std::fs::write(root.path().join(name), b"identical").unwrap();
     }
-    let (groups, _) = search(vec![root.path().join("unplugged"), root.path().to_path_buf()], 6);
+    let (groups, _) = search(
+        vec![root.path().join("unplugged"), root.path().to_path_buf()],
+        6,
+    );
     assert_eq!(groups.len(), 1);
 }

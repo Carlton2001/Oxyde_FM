@@ -79,9 +79,29 @@ fn single_components_refuse_junctions_without_dont_reparse() {
     assert!(status.status.success());
     let parent = open(root.path(), true, 0x20 | 0x80, 7, 1).unwrap();
     let leaf = leaf_name(std::ffi::OsStr::new("link")).unwrap();
-    let (opened, _) = create_file(leaf.clone(), parent.as_raw_handle(), Some(true), 0x80, 7, 1, false, 0x80).unwrap();
+    let (opened, _) = create_file(
+        leaf.clone(),
+        parent.as_raw_handle(),
+        Some(true),
+        0x80,
+        7,
+        1,
+        false,
+        0x80,
+    )
+    .unwrap();
     assert_ne!(opened.metadata().unwrap().file_attributes() & 0x400, 0);
-    assert!(open_name_with_attributes(leaf, parent.as_raw_handle(), Some(true), 0x80, 7, 1, true, 0x80).is_err());
+    assert!(open_name_with_attributes(
+        leaf,
+        parent.as_raw_handle(),
+        Some(true),
+        0x80,
+        7,
+        1,
+        true,
+        0x80
+    )
+    .is_err());
 }
 
 /// An existing local path reached through the loopback administrative
@@ -113,13 +133,17 @@ fn network_paths_open_whatever_the_kernel_verdict() {
 // `Default User` is a junction every Windows profile folder carries.
 #[test]
 fn junctions_on_network_paths_are_still_refused() {
-    let Some(profiles) = std::env::var_os("PUBLIC")
-        .and_then(|public| std::path::Path::new(&public).parent().map(|path| path.to_path_buf()))
-    else {
+    let Some(profiles) = std::env::var_os("PUBLIC").and_then(|public| {
+        std::path::Path::new(&public)
+            .parent()
+            .map(|path| path.to_path_buf())
+    }) else {
         return;
     };
     let junction = profiles.join("Default User");
-    if !std::fs::symlink_metadata(&junction).is_ok_and(|metadata| metadata.file_attributes() & 0x400 != 0) {
+    if !std::fs::symlink_metadata(&junction)
+        .is_ok_and(|metadata| metadata.file_attributes() & 0x400 != 0)
+    {
         return;
     }
     let Some(shared) = loopback_share(&junction) else {

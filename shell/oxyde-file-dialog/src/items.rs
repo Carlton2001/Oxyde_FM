@@ -1,11 +1,14 @@
 //! Paths as the Shell items applications hand to a dialog and read from it.
 use windows::core::{Interface, Result, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{E_FAIL, MAX_PATH};
-use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemAlloc, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoTaskMemAlloc, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ,
+};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
-    IShellItem, IShellItemArray, IShellLinkW, SHCreateItemFromIDList, SHCreateItemFromParsingName, SHCreateShellItemArrayFromIDLists,
-    SHGetIDListFromObject, SHSimpleIDListFromPath, ShellLink, SIGDN_FILESYSPATH, SIGDN_PARENTRELATIVEPARSING,
+    IShellItem, IShellItemArray, IShellLinkW, SHCreateItemFromIDList, SHCreateItemFromParsingName,
+    SHCreateShellItemArrayFromIDLists, SHGetIDListFromObject, SHSimpleIDListFromPath, ShellLink,
+    SIGDN_FILESYSPATH, SIGDN_PARENTRELATIVEPARSING,
 };
 
 /// Text the caller frees with `CoTaskMemFree`, as COM returns strings.
@@ -36,12 +39,15 @@ pub(crate) fn path(item: &IShellItem) -> Option<String> {
 
 /// The name of an item in its folder.
 pub(crate) fn name(item: &IShellItem) -> Option<String> {
-    taken(unsafe { item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING) }).filter(|name| !name.is_empty())
+    taken(unsafe { item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING) })
+        .filter(|name| !name.is_empty())
 }
 
 struct IdList(*mut ITEMIDLIST);
 impl Drop for IdList {
-    fn drop(&mut self) { unsafe { CoTaskMemFree(Some(self.0.cast())) } }
+    fn drop(&mut self) {
+        unsafe { CoTaskMemFree(Some(self.0.cast())) }
+    }
 }
 
 /// The identifier list of `path`; a file still to be saved has none of its own, and
@@ -61,7 +67,11 @@ fn id_list(path: &str) -> Result<IdList> {
 /// The identifier list built from the text alone, for a path the Shell cannot parse.
 unsafe fn simple_id_list(name: &HSTRING) -> Result<IdList> {
     let list = unsafe { SHSimpleIDListFromPath(name) };
-    if list.is_null() { Err(E_FAIL.into()) } else { Ok(IdList(list)) }
+    if list.is_null() {
+        Err(E_FAIL.into())
+    } else {
+        Ok(IdList(list))
+    }
 }
 
 pub(crate) fn item(path: &str) -> Result<IShellItem> {
@@ -76,7 +86,10 @@ pub(crate) fn item(path: &str) -> Result<IShellItem> {
 }
 
 pub(crate) fn array(paths: &[String]) -> Result<IShellItemArray> {
-    let lists = paths.iter().map(|path| id_list(path)).collect::<Result<Vec<_>>>()?;
+    let lists = paths
+        .iter()
+        .map(|path| id_list(path))
+        .collect::<Result<Vec<_>>>()?;
     let pointers: Vec<*const ITEMIDLIST> = lists.iter().map(|list| list.0.cast_const()).collect();
     if pointers.is_empty() {
         return Err(E_FAIL.into());
@@ -92,7 +105,10 @@ pub(crate) fn shortcut_target(path: &str) -> Option<String> {
     }
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
-        link.cast::<IPersistFile>().ok()?.Load(PCWSTR(HSTRING::from(path).as_ptr()), STGM_READ).ok()?;
+        link.cast::<IPersistFile>()
+            .ok()?
+            .Load(PCWSTR(HSTRING::from(path).as_ptr()), STGM_READ)
+            .ok()?;
         let mut target = [0u16; MAX_PATH as usize * 4];
         link.GetPath(&mut target, std::ptr::null_mut(), 0).ok()?;
         let length = target.iter().position(|unit| *unit == 0)?;

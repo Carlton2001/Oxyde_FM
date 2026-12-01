@@ -1,20 +1,26 @@
 #[cfg(test)]
 mod built_binary;
-mod file_names;
 mod file_drag;
-pub use file_drag::{DropStaging, FileDragFeedback, FileDropEffect, FileDropPhase, NativeFileDrop, StreamedFiles};
-mod viewer_media;
+mod file_names;
+pub use file_drag::{
+    DropStaging, FileDragFeedback, FileDropEffect, FileDropPhase, NativeFileDrop, StreamedFiles,
+};
 mod memory;
-pub use memory::ProcessMemorySnapshot;
-pub use viewer_media::{decode_media_info, decode_media_report, encode_media_info, encode_media_report, MediaInfo, MEDIA_INFO, ViewerMediaCommand, ViewerMediaControl, MEDIA_ENDED, MEDIA_FAILED, MEDIA_LOADING, MEDIA_PAUSED, MEDIA_PLAYING, MEDIA_REPORT_BYTES};
+mod viewer_media;
 pub use file_names::FileNameRules;
+pub use memory::ProcessMemorySnapshot;
+pub use viewer_media::{
+    decode_media_info, decode_media_report, encode_media_info, encode_media_report, MediaInfo,
+    ViewerMediaCommand, ViewerMediaControl, MEDIA_ENDED, MEDIA_FAILED, MEDIA_INFO, MEDIA_LOADING,
+    MEDIA_PAUSED, MEDIA_PLAYING, MEDIA_REPORT_BYTES,
+};
 mod file_clipboard;
 mod quick_access;
-mod volumes;
 mod remote;
+mod volumes;
 pub use file_clipboard::FileClipboard;
-pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 pub use quick_access::QuickAccess;
+pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 pub use volumes::{DriveActions, UnmountedVolume, VolumeError, Volumes, WriteProtection};
 
 #[derive(Debug)]
@@ -25,7 +31,9 @@ pub enum NetworkDisconnectError {
 
 /// Extended attributes a copy keeps, by name: `user.*` and POSIX ACLs on Linux.
 #[derive(Debug, Clone, Default)]
-pub struct ExtendedAttributes(#[cfg_attr(target_os = "windows", allow(dead_code))] Vec<(std::ffi::OsString, Vec<u8>)>);
+pub struct ExtendedAttributes(
+    #[cfg_attr(target_os = "windows", allow(dead_code))] Vec<(std::ffi::OsString, Vec<u8>)>,
+);
 
 /// What a copy keeps of a source directory, read before its listing changes it.
 #[derive(Debug, Clone)]
@@ -35,7 +43,9 @@ pub struct DirectoryAttributes {
 }
 
 mod thread_priority;
-pub use thread_priority::{apply_thread_priority, follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
+pub use thread_priority::{
+    apply_thread_priority, follow_turbo_priority, RestoreNormalPriority, ThreadPriority,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct MountedDiskImage {
@@ -150,7 +160,10 @@ pub struct ShellDeleteControl {
 impl ShellDeleteControl {
     /// Re-evaluated at native checkpoints, so Turbo also reaches folder recycling.
     pub fn follow_turbo(&self) {
-        follow_turbo_priority(self.turbo.load(std::sync::atomic::Ordering::Relaxed), ThreadPriority::Normal);
+        follow_turbo_priority(
+            self.turbo.load(std::sync::atomic::Ordering::Relaxed),
+            ThreadPriority::Normal,
+        );
     }
 }
 /// Keeps the selected archive and its ancestors retained for a parser session.
@@ -162,7 +175,12 @@ pub struct RetainedArchiveSource {
 
 impl ShellDeleteOutcome {
     pub fn from_result(result: Result<(), String>) -> Self {
-        Self { completed: result.is_ok(), error: result.err(), effects: Vec::new(), destroyed: false }
+        Self {
+            completed: result.is_ok(),
+            error: result.err(),
+            effects: Vec::new(),
+            destroyed: false,
+        }
     }
 }
 
@@ -377,8 +395,9 @@ pub const WSL_LEGACY_ROOT: &str = r"\\wsl$";
 pub fn wsl_relative(path: &str) -> Option<&str> {
     [WSL_ROOT, WSL_LEGACY_ROOT].into_iter().find_map(|root| {
         let rest = path.get(root.len()..)?;
-        (path[..root.len()].eq_ignore_ascii_case(root) && rest.chars().next().is_none_or(|next| next == '\\'))
-            .then_some(rest)
+        (path[..root.len()].eq_ignore_ascii_case(root)
+            && rest.chars().next().is_none_or(|next| next == '\\'))
+        .then_some(rest)
     })
 }
 
@@ -392,7 +411,10 @@ pub enum Installation {
     /// Built from source, or placed by hand: releases are not checked.
     Unmanaged,
     /// Oxyde downloads, verifies and installs this entry of the update manifest itself.
-    SelfUpdating { manifest_key: &'static str, signature: ReleaseSignature },
+    SelfUpdating {
+        manifest_key: &'static str,
+        signature: ReleaseSignature,
+    },
     /// A system package: Oxyde announces releases and lets the user download this
     /// manifest entry, or the release page when there is none.
     Package { manifest_key: Option<&'static str> },
@@ -423,88 +445,191 @@ pub enum WindowControlStyle {
 /// doit passer par ce trait plutôt qu'appeler directement les API OS.
 pub trait Platform: Send + Sync {
     /// Replace the window's file drop target. The callback runs on its UI thread.
-    fn install_file_drop_target(&self, _window: raw_window_handle::RawWindowHandle,
-        _callback: Box<dyn Fn(NativeFileDrop) -> FileDropEffect>) -> Result<(), String> {
+    fn install_file_drop_target(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _callback: Box<dyn Fn(NativeFileDrop) -> FileDropEffect>,
+    ) -> Result<(), String> {
         Err("Native file drops unavailable".into())
     }
     /// Queue a native session after GPUI releases its App/Window borrows.
-    fn queue_file_drag(&self, _window: raw_window_handle::RawWindowHandle, _paths: Vec<String>,
-        _callback: Box<dyn FnMut(FileDragFeedback)>) -> Result<(), String> {
+    fn queue_file_drag(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _paths: Vec<String>,
+        _callback: Box<dyn FnMut(FileDragFeedback)>,
+    ) -> Result<(), String> {
         Err("Native file dragging unavailable".into())
     }
     /// Includes foreign windows overlapping the owner's client rectangle.
-    fn file_drag_pointer_outside(&self, _window: raw_window_handle::RawWindowHandle) -> bool { false }
+    fn file_drag_pointer_outside(&self, _window: raw_window_handle::RawWindowHandle) -> bool {
+        false
+    }
     /// Deferred placement of a passive drag ghost; topmost only for a native session.
     /// `size` includes a transparent `inset` on each side, for the shadow: the visible ghost,
     /// not the window, keeps its distance from the cursor.
-    fn place_drag_window(&self, _window: raw_window_handle::RawWindowHandle,
-        _size: [f32; 2], _inset: f32, _scale: f32, _native: bool) -> Result<(), String> { Ok(()) }
+    fn place_drag_window(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _size: [f32; 2],
+        _inset: f32,
+        _scale: f32,
+        _native: bool,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     /// Cancel queued placements and hide this ghost permanently until destruction.
-    fn dismiss_drag_window(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> { Ok(()) }
+    fn dismiss_drag_window(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     /// Diagnostic scan of this process only. Call from a background thread.
     fn process_memory_snapshot(&self) -> Result<ProcessMemorySnapshot, String> {
         Err("Process memory diagnostics are unavailable on this platform".into())
     }
     /// Override the image zoom/pan cursor on the owning UI window.
-    fn viewer_image_cursor(&self, _handle: raw_window_handle::RawWindowHandle, _zooming: bool, _dragging: bool) {}
-    fn viewer_media_parent(&self, _handle: raw_window_handle::RawWindowHandle) -> Option<u64> { None }
+    fn viewer_image_cursor(
+        &self,
+        _handle: raw_window_handle::RawWindowHandle,
+        _zooming: bool,
+        _dragging: bool,
+    ) {
+    }
+    fn viewer_media_parent(&self, _handle: raw_window_handle::RawWindowHandle) -> Option<u64> {
+        None
+    }
     /// Place a nonactivating playback overlay in physical owner-client coordinates.
-    fn place_viewer_controls(&self, _window: raw_window_handle::RawWindowHandle, _owner: raw_window_handle::RawWindowHandle, _rect: [i32; 4], _visible: bool) -> Result<(), String> { Ok(()) }
+    fn place_viewer_controls(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _owner: raw_window_handle::RawWindowHandle,
+        _rect: [i32; 4],
+        _visible: bool,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     /// Like `place_viewer_controls`, stacked directly above the owner's video surface.
-    fn place_viewer_overlay(&self, _window: raw_window_handle::RawWindowHandle, _owner: raw_window_handle::RawWindowHandle, _rect: [i32; 4], _visible: bool) -> Result<(), String> { Ok(()) }
+    fn place_viewer_overlay(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _owner: raw_window_handle::RawWindowHandle,
+        _rect: [i32; 4],
+        _visible: bool,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     /// Hand overlays owned by the video surfaces of `owner` back to it.
     fn release_viewer_overlays(&self, _owner: raw_window_handle::RawWindowHandle) {}
     /// The pointer in physical client coordinates of a window, even outside it.
-    fn cursor_client_position(&self, _handle: raw_window_handle::RawWindowHandle) -> Option<[i32; 2]> { None }
+    fn cursor_client_position(
+        &self,
+        _handle: raw_window_handle::RawWindowHandle,
+    ) -> Option<[i32; 2]> {
+        None
+    }
     /// Open the native window menu at the pointer, for a right click on a custom title bar.
-    fn show_window_system_menu(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> { Ok(()) }
+    fn show_window_system_menu(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     /// Show the file operations' progress on the window's taskbar entry, where the
     /// system has one. Call on the UI thread.
-    fn set_taskbar_progress(&self, _window: raw_window_handle::RawWindowHandle, _progress: TaskbarProgress) {}
+    fn set_taskbar_progress(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _progress: TaskbarProgress,
+    ) {
+    }
     /// Blocking native session. Call only on a background worker; cancellation stops its process.
-    fn play_viewer_media(&self, _path: &std::path::Path, _control: &ViewerMediaControl) -> std::io::Result<()> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Native media playback unavailable"))
+    fn play_viewer_media(
+        &self,
+        _path: &std::path::Path,
+        _control: &ViewerMediaControl,
+    ) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Native media playback unavailable",
+        ))
     }
     #[doc(hidden)]
     fn run_viewer_media_worker(&self, _path: &std::path::Path) -> std::io::Result<()> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Native media worker unavailable"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Native media worker unavailable",
+        ))
     }
     /// Background-only lookup. Extension includes its leading dot; no file is opened.
-    fn file_kind_for_extension(&self, _extension: &str) -> Option<crate::models::file_entry::NativeFileKind> { None }
+    fn file_kind_for_extension(
+        &self,
+        _extension: &str,
+    ) -> Option<crate::models::file_entry::NativeFileKind> {
+        None
+    }
 
     /// Name comparison of an existing directory; newly created children inherit it.
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<FileNameRules>;
     /// Background-only, scoped to one listing or search. Only metadata is queried.
-    fn cloud_status_probe(&self, _directory: &std::path::Path) -> Option<CloudStatusProbe> { None }
+    fn cloud_status_probe(&self, _directory: &std::path::Path) -> Option<CloudStatusProbe> {
+        None
+    }
     /// Background-only check after the directory itself reaches the requested availability.
     /// `None` means its contents could not be checked.
-    fn cloud_folder_contents_ready(&self, _path: &std::path::Path, _availability: crate::models::CloudAvailability) -> Option<bool> {
+    fn cloud_folder_contents_ready(
+        &self,
+        _path: &std::path::Path,
+        _availability: crate::models::CloudAvailability,
+    ) -> Option<bool> {
         Some(true)
     }
     /// Commands enabled by the provider for the current item, queried off the UI thread.
-    fn cloud_availability_commands(&self, _path: &str) -> Result<Vec<crate::models::CloudAvailability>, String> {
+    fn cloud_availability_commands(
+        &self,
+        _path: &str,
+    ) -> Result<Vec<crate::models::CloudAvailability>, String> {
         Ok(Vec::new())
     }
     /// Runs the provider's native command on a background thread.
-    fn set_cloud_availability(&self, _path: &str, _availability: crate::models::CloudAvailability) -> Result<(), String> {
+    fn set_cloud_availability(
+        &self,
+        _path: &str,
+        _availability: crate::models::CloudAvailability,
+    ) -> Result<(), String> {
         Err("Cloud availability commands are unavailable on this platform".into())
     }
     /// Cloud sync roots registered with the system for the current user.
-    fn cloud_sync_roots(&self) -> Vec<crate::models::QuickAccessItem> { Vec::new() }
+    fn cloud_sync_roots(&self) -> Vec<crate::models::QuickAccessItem> {
+        Vec::new()
+    }
     /// Registered WSL distributions, read without starting any of them. Blocking.
-    fn wsl_distributions(&self) -> Vec<crate::models::SidebarNode> { Vec::new() }
-    fn show_startup_error(&self, _title: &str, message: &str) { eprintln!("{message}"); }
+    fn wsl_distributions(&self) -> Vec<crate::models::SidebarNode> {
+        Vec::new()
+    }
+    fn show_startup_error(&self, _title: &str, message: &str) {
+        eprintln!("{message}");
+    }
     /// Keeps GPUs the desktop does not render with asleep; returns what it disabled and
     /// why. Changes the process environment: call it while the process has a single thread.
-    fn prefer_display_gpu(&self) -> Option<String> { None }
+    fn prefer_display_gpu(&self) -> Option<String> {
+        None
+    }
     /// Raises the open file limit where it is too low for large copies; returns what it
     /// did, for the log. Before the first thread.
-    fn raise_open_file_limit(&self) -> Option<String> { None }
+    fn raise_open_file_limit(&self) -> Option<String> {
+        None
+    }
     /// Locations the desktop asked this launch to open, instead of the saved tabs.
-    fn startup_locations(&self) -> Vec<String> { Vec::new() }
+    fn startup_locations(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// Becomes the session's Oxyde, or hands `locations` to the one already running.
     /// Runs before the first window, which the forwarding process never opens.
-    fn claim_instance(&self, _locations: &[String]) -> InstanceClaim { InstanceClaim::Alone }
+    fn claim_instance(&self, _locations: &[String]) -> InstanceClaim {
+        InstanceClaim::Alone
+    }
     /// Names the process for the taskbar, so that its button is the one of its
     /// shortcuts. Before the first window.
     fn identify_process(&self) {}
@@ -521,10 +646,14 @@ pub trait Platform: Send + Sync {
     /// Whether this process was started to choose files for an application, by the
     /// session bus for the desktop portal or by the launcher of a Windows dialog: it
     /// opens no main window until a later launch asks for one.
-    fn started_for_file_chooser(&self) -> bool { false }
+    fn started_for_file_chooser(&self) -> bool {
+        false
+    }
     /// Whether an application still waits for a file chosen through Oxyde, which keeps
     /// Oxyde running after its last window.
-    fn answering_file_chooser(&self) -> bool { false }
+    fn answering_file_chooser(&self) -> bool {
+        false
+    }
     /// The interface thread is panicking: applications waiting for a file from Oxyde get
     /// the system's file chooser instead. Blocks until they are answered.
     fn hand_off_file_choosers(&self) {}
@@ -532,9 +661,13 @@ pub trait Platform: Send + Sync {
     /// until none came for a while. Blocking.
     fn relay_file_chooser(&self) {}
     /// How releases reach this copy of Oxyde. Cheap: the About page asks at each render.
-    fn installation(&self) -> Installation { Installation::Unmanaged }
+    fn installation(&self) -> Installation {
+        Installation::Unmanaged
+    }
     /// Window buttons that match the running desktop.
-    fn window_control_style(&self) -> WindowControlStyle { WindowControlStyle::Windows }
+    fn window_control_style(&self) -> WindowControlStyle {
+        WindowControlStyle::Windows
+    }
     /// HTTPS GET into memory, bounded by `limit` bytes.
     fn download(&self, _url: &str, _limit: usize) -> std::io::Result<Vec<u8>> {
         Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
@@ -550,7 +683,9 @@ pub trait Platform: Send + Sync {
         Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
     }
     #[doc(hidden)]
-    fn check_broker_pressure(&self) -> std::io::Result<()> { Ok(()) }
+    fn check_broker_pressure(&self) -> std::io::Result<()> {
+        Ok(())
+    }
     /// Temporary folder for private staging, on a volume that keeps access
     /// rights and file identities.
     fn protected_temporary_dir(&self) -> std::io::Result<std::path::PathBuf> {
@@ -558,62 +693,143 @@ pub trait Platform: Send + Sync {
     }
     #[doc(hidden)]
     fn cache_proof_key(&self, _path: &std::path::Path) -> std::io::Result<[u8; 32]> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Persistent cache keys unavailable"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Persistent cache keys unavailable",
+        ))
     }
     #[doc(hidden)]
-    fn seal_cache_proof(&self, _bytes: &[u8], _key: &[u8; 32], _protect: bool) -> std::io::Result<Vec<u8>> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Persistent cache proofs unavailable"))
+    fn seal_cache_proof(
+        &self,
+        _bytes: &[u8],
+        _key: &[u8; 32],
+        _protect: bool,
+    ) -> std::io::Result<Vec<u8>> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Persistent cache proofs unavailable",
+        ))
     }
     /// Attempt to interrupt synchronous broker I/O on cancellation/deadline.
     /// Drivers may refuse cancellation; this is not an unconditional deadline.
     #[doc(hidden)]
-    fn watch_broker_io(&self, _remaining: std::time::Duration,
+    fn watch_broker_io(
+        &self,
+        _remaining: std::time::Duration,
         _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-        _pause: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::io::Result<IoCancellationGuard> {
-        Ok(IoCancellationGuard { _state: Box::new(()) })
+        _pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> std::io::Result<IoCancellationGuard> {
+        Ok(IoCancellationGuard {
+            _state: Box::new(()),
+        })
     }
     #[doc(hidden)]
-    fn retain_archive_source(&self, path: &std::path::Path) -> std::io::Result<RetainedArchiveSource> {
-        let _cancellation = self.watch_broker_io(std::time::Duration::from_secs(15), Default::default(), Default::default())?;
+    fn retain_archive_source(
+        &self,
+        path: &std::path::Path,
+    ) -> std::io::Result<RetainedArchiveSource> {
+        let _cancellation = self.watch_broker_io(
+            std::time::Duration::from_secs(15),
+            Default::default(),
+            Default::default(),
+        )?;
         let parents = crate::systems::path_parents::HeldParents::new(path)?;
         let file = self.open_archive_source(&parents.resolved_path(path)?, false)?;
-        Ok(RetainedArchiveSource { file, _parents: parents })
+        Ok(RetainedArchiveSource {
+            file,
+            _parents: parents,
+        })
     }
-    fn run_archive_io_worker(&self, operation: crate::utils::archive_io_protocol::Operation,
+    fn run_archive_io_worker(
+        &self,
+        operation: crate::utils::archive_io_protocol::Operation,
         controls: &dyn Fn() -> std::io::Result<crate::utils::archive_io_protocol::Control>,
-        handler: &mut dyn FnMut(crate::utils::archive_io_protocol::Frame) -> std::io::Result<crate::utils::archive_io_protocol::Frame>) -> std::io::Result<std::time::Duration>;
+        handler: &mut dyn FnMut(
+            crate::utils::archive_io_protocol::Frame,
+        )
+            -> std::io::Result<crate::utils::archive_io_protocol::Frame>,
+    ) -> std::io::Result<std::time::Duration>;
     /// Lists one folder of an archive; `checkpoint` stops the wait and the worker
     /// once the listing is no longer wanted.
-    fn list_archive_directory(&self, path: &std::path::Path, internal: &str, checkpoint: &dyn Fn() -> std::io::Result<()>) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
-    fn index_archive_contents(&self, path: &std::path::Path, checkpoint: &dyn Fn() -> std::io::Result<()>) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
+    fn list_archive_directory(
+        &self,
+        path: &std::path::Path,
+        internal: &str,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
+    fn index_archive_contents(
+        &self,
+        path: &std::path::Path,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
     /// Checks the password remembered for an encrypted archive in a confined worker.
-    fn verify_archive_password(&self, path: &std::path::Path) -> Result<(), crate::models::CommandError>;
-    fn initialize_preview_worker(&self) -> std::io::Result<()> { Ok(()) }
-    #[doc(hidden)]
-    fn decode_preview_worker(&self, _mode: &str, _path: &std::path::Path) -> crate::utils::preview_protocol::Reply {
-        crate::utils::preview_protocol::Reply::Error {limit:false,detail:"Native preview worker unavailable".into()}
+    fn verify_archive_password(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<(), crate::models::CommandError>;
+    fn initialize_preview_worker(&self) -> std::io::Result<()> {
+        Ok(())
     }
     #[doc(hidden)]
-    fn decode_video_worker(&self, _path: String, _on_frame: &mut dyn FnMut(image::RgbaImage,std::time::Duration) -> bool) -> Result<(),crate::models::CommandError> {
-        Err(crate::models::CommandError::Other("Native video worker unavailable".into()))
+    fn decode_preview_worker(
+        &self,
+        _mode: &str,
+        _path: &std::path::Path,
+    ) -> crate::utils::preview_protocol::Reply {
+        crate::utils::preview_protocol::Reply::Error {
+            limit: false,
+            detail: "Native preview worker unavailable".into(),
+        }
     }
-    fn stream_preview_worker(&self, _path: &std::path::Path, _on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool, _cancelled: &dyn Fn() -> bool) -> std::io::Result<()> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Video preview worker unavailable"))
+    #[doc(hidden)]
+    fn decode_video_worker(
+        &self,
+        _path: String,
+        _on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+    ) -> Result<(), crate::models::CommandError> {
+        Err(crate::models::CommandError::Other(
+            "Native video worker unavailable".into(),
+        ))
+    }
+    fn stream_preview_worker(
+        &self,
+        _path: &std::path::Path,
+        _on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+        _cancelled: &dyn Fn() -> bool,
+    ) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Video preview worker unavailable",
+        ))
     }
     /// Windows executes bounded preview parsing in a hidden resource-limited process.
     fn run_preview_worker(&self, _mode: &str, _path: &std::path::Path) -> std::io::Result<Vec<u8>> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Preview worker unavailable on this platform"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Preview worker unavailable on this platform",
+        ))
     }
     /// Snapshot mode denies source writes and replacement on Windows. Tracking
     /// mode keeps the identity alive while permitting subsequent external edits.
-    fn open_archive_source(&self, path: &std::path::Path, allow_changes: bool) -> std::io::Result<std::fs::File>;
+    fn open_archive_source(
+        &self,
+        path: &std::path::Path,
+        allow_changes: bool,
+    ) -> std::io::Result<std::fs::File>;
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<FileIdentity>;
-    fn retained_file_path(&self, file: &std::fs::File, fallback: &std::path::Path) -> std::io::Result<std::path::PathBuf>;
+    fn retained_file_path(
+        &self,
+        file: &std::fs::File,
+        fallback: &std::path::Path,
+    ) -> std::io::Result<std::path::PathBuf>;
     /// `std::fs::canonicalize`; Windows also resolves volumes the mount manager does not know.
     fn canonical_path(&self, path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
         std::fs::canonicalize(path)
     }
-    fn system_executable(&self, executable: SystemExecutable) -> std::io::Result<std::path::PathBuf>;
+    fn system_executable(
+        &self,
+        executable: SystemExecutable,
+    ) -> std::io::Result<std::path::PathBuf>;
     /// Holds an ordinary directory without following a reparse point. On Windows
     /// the handle denies deletion/renaming until it is dropped.
     fn hold_archive_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
@@ -622,47 +838,117 @@ pub trait Platform: Send + Sync {
     /// Ordinary directories allow write sharing for native child renames.
     fn hold_operation_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
     /// Open a resolved ordinary parent, rejecting reparse traversal atomically on Windows.
-    fn hold_resolved_operation_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
+    fn hold_resolved_operation_directory(
+        &self,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File>;
     /// Ensure one ordinary child relative to the held parent on Windows. The
     /// boolean reports whether this native call created it, without an exists race.
-    fn ensure_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<(std::fs::File, bool)>;
+    fn ensure_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<(std::fs::File, bool)>;
     /// Track an ordinary source directory by identity, allowing subsequent child moves.
-    fn track_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File>;
+    fn track_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File>;
     /// Exclusively create a journal directory, retaining metadata access without
     /// blocking child moves. Windows resolves only the child of the held parent.
-    fn create_journal_directory(&self, parent: &std::fs::File, path: &std::path::Path, hidden: bool) -> std::io::Result<std::fs::File>;
+    fn create_journal_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        hidden: bool,
+    ) -> std::io::Result<std::fs::File>;
     /// Restore readonly/hidden on the created object, rather than resolving its name.
-    fn restore_journal_directory(&self, directory: &std::fs::File, path: &std::path::Path, permissions: std::fs::Permissions, hidden: bool) -> std::io::Result<()>;
+    fn restore_journal_directory(
+        &self,
+        directory: &std::fs::File,
+        path: &std::path::Path,
+        permissions: std::fs::Permissions,
+        hidden: bool,
+    ) -> std::io::Result<()>;
     /// On Windows reopen one child without reparse traversal, verify the retained
     /// identity, and delete by handle only if the kernel finds it empty.
-    fn remove_empty_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path, expected: FileIdentity) -> std::io::Result<()>;
+    fn remove_empty_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        expected: FileIdentity,
+    ) -> std::io::Result<()>;
     /// Open the basename relative to the retained parent, without following reparse objects.
-    fn open_operation_file(&self, parent: &std::fs::File, path: &std::path::Path, read_contents: bool) -> std::io::Result<std::fs::File>;
+    fn open_operation_file(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        read_contents: bool,
+    ) -> std::io::Result<std::fs::File>;
     /// Inspect one child of a bound source parent without following its final link.
-    fn track_source_item(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File>;
+    fn track_source_item(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File>;
     /// Read/list an ordinary source directory, preventing its rename on Windows.
-    fn open_source_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File>;
+    fn open_source_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File>;
     /// Read-only snapshot of a bound source; Copy does not require DELETE access.
-    fn open_copy_source(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File>;
+    fn open_copy_source(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File>;
     /// Enumerate the opened directory itself. Each invocation starts at its beginning.
-    fn enumerate_source_directory(&self, directory: &std::fs::File, visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>) -> std::io::Result<()>;
+    fn enumerate_source_directory(
+        &self,
+        directory: &std::fs::File,
+        visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>,
+    ) -> std::io::Result<()>;
     /// Target of a captured symbolic link that transfers copy as a link. `None`
     /// keeps the entry refused, as Windows does for every reparse point.
-    fn source_link_target(&self, _captured: &std::fs::File, _metadata: &std::fs::Metadata) -> Option<std::io::Result<std::path::PathBuf>> {
+    fn source_link_target(
+        &self,
+        _captured: &std::fs::File,
+        _metadata: &std::fs::Metadata,
+    ) -> Option<std::io::Result<std::path::PathBuf>> {
         None
     }
     /// Create a symbolic link in the held parent and return the link itself.
     /// `replace` swaps it in over an existing non-directory in one rename.
-    fn create_link(&self, _parent: &std::fs::File, _path: &std::path::Path, _target: &std::path::Path, _replace: bool) -> std::io::Result<std::fs::File> {
+    fn create_link(
+        &self,
+        _parent: &std::fs::File,
+        _path: &std::path::Path,
+        _target: &std::path::Path,
+        _replace: bool,
+    ) -> std::io::Result<std::fs::File> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
     /// Move a link itself between held parents of one volume and return it;
     /// another volume fails with `CrossesDevices`.
-    fn rename_link(&self, _source_parent: &std::fs::File, _source: &std::path::Path, _parent: &std::fs::File, _destination: &std::path::Path, _replace: bool) -> std::io::Result<std::fs::File> {
+    fn rename_link(
+        &self,
+        _source_parent: &std::fs::File,
+        _source: &std::path::Path,
+        _parent: &std::fs::File,
+        _destination: &std::path::Path,
+        _replace: bool,
+    ) -> std::io::Result<std::fs::File> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
     /// Remove a link of the held parent once `verify` accepts that exact link.
-    fn remove_link(&self, _parent: &std::fs::File, _path: &std::path::Path, _verify: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
+    fn remove_link(
+        &self,
+        _parent: &std::fs::File,
+        _path: &std::path::Path,
+        _verify: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
     /// Hold a rename source, including directories and the reparse entry itself.
@@ -682,10 +968,18 @@ pub trait Platform: Send + Sync {
         destination: &std::path::Path,
     ) -> std::io::Result<()>;
     /// Hold a copied output for verification/publication and attribute-safe cleanup on Windows.
-    fn open_copied_file(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File>;
+    fn open_copied_file(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File>;
     /// Hold a written output for its verification: reading only, without the delete
     /// or attribute access a drop folder refuses. Windows shares reading only.
-    fn open_copied_output(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_copied_output(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         self.open_copied_file(parent, path)
     }
     /// Whether a copy's verification may read through `writer`, the creation handle
@@ -698,33 +992,68 @@ pub trait Platform: Send + Sync {
     /// Confirm that `file`, just created as `path` in the held `parent`, lies in it.
     /// Windows creates copies by path, which an empty parent turned junction since
     /// would redirect; Linux creates relative to the held parent.
-    fn verify_created_child(&self, _parent: &std::fs::File, _file: &std::fs::File, _path: &std::path::Path) -> std::io::Result<()> {
+    fn verify_created_child(
+        &self,
+        _parent: &std::fs::File,
+        _file: &std::fs::File,
+        _path: &std::path::Path,
+    ) -> std::io::Result<()> {
         Ok(())
     }
     /// Delete the held copy, clearing readonly only by handle and for a single link on Windows.
-    fn remove_copied_file(&self, file: &std::fs::File, path: &std::path::Path) -> std::io::Result<()>;
+    fn remove_copied_file(
+        &self,
+        file: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()>;
     /// Rename by source identity into the retained destination parent on Windows.
-    fn rename_operation_file(&self, file: &std::fs::File, source: &std::path::Path, parent: &std::fs::File, destination: &std::path::Path, replace: bool) -> std::io::Result<()>;
+    fn rename_operation_file(
+        &self,
+        file: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+        replace: bool,
+    ) -> std::io::Result<()>;
     /// Remove the selected object and its children by retained identities.
     /// Reparse entries and links are removed themselves; their targets are never traversed.
     /// `workers` above one removes independent subfolders in parallel;
     /// the checkpoint is then called from several threads.
-    fn remove_operation_tree(&self, parent: &std::fs::File, path: &std::path::Path, workers: usize, checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync)) -> std::io::Result<()>;
+    fn remove_operation_tree(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        workers: usize,
+        checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync),
+    ) -> std::io::Result<()>;
     /// Whether Turbo removes several items of the folder of `path` faster at once
     /// than one after the other.
     fn parallel_deletion(&self, _path: &std::path::Path) -> bool {
         true
     }
     /// Exclusively create hidden staging (Undo's set-aside folders) and a retained non-deletable marker on Windows.
-    fn create_copy_staging(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<(std::fs::File, std::fs::File)>;
+    fn create_copy_staging(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<(std::fs::File, std::fs::File)>;
     /// Exclusively create an operation output relative to its held parent; retain
     /// rename/delete access and exclude external writers/replacement on Windows.
-    fn create_operation_output(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File>;
+    fn create_operation_output(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File>;
     /// Reopen a staging folder an ended process left, as `create_copy_staging` holds
     /// it, so `remove_copy_staging` can remove it; a link or reparse point is refused.
     fn open_copy_staging(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
     /// Remove only the staging marker and empty directory. Output cleanup needs a separately retained ownership proof.
-    fn remove_copy_staging(&self, directory: &std::fs::File, pin: std::fs::File, path: &std::path::Path) -> std::io::Result<()>;
+    fn remove_copy_staging(
+        &self,
+        directory: &std::fs::File,
+        pin: std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()>;
     fn lock_cache_file(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
     fn read_cache_file(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
     /// Publish an optional preview cache. Windows retains ordinary parents and
@@ -736,7 +1065,11 @@ pub trait Platform: Send + Sync {
         write: &mut dyn FnMut(&mut std::fs::File) -> std::io::Result<()>,
     ) -> std::io::Result<()>;
     /// Open a cache entry for eviction: refused while another reader holds it open.
-    fn open_cache_cleanup(&self, path: &std::path::Path, directory: bool) -> std::io::Result<std::fs::File>;
+    fn open_cache_cleanup(
+        &self,
+        path: &std::path::Path,
+        directory: bool,
+    ) -> std::io::Result<std::fs::File>;
     /// Confirm, just before deletion, that no reader opened an entry since its cleanup
     /// handle was obtained. Windows sharing already refuses such openers.
     fn confirm_cache_cleanup(&self, _file: &std::fs::File) -> std::io::Result<()> {
@@ -748,11 +1081,26 @@ pub trait Platform: Send + Sync {
     fn read_file_provenance(&self, path: &std::path::Path) -> std::io::Result<Option<Vec<u8>>>;
     fn write_file_provenance(&self, path: &std::path::Path, data: &[u8]) -> std::io::Result<()>;
     /// Mark the exclusively created output relative to its retained parent.
-    fn write_archive_output_provenance(&self, parent: &std::fs::File, file: &std::fs::File, path: &std::path::Path, data: &[u8]) -> std::io::Result<()>;
-    fn read_archive_output_provenance(&self, parent: &std::fs::File, file: &std::fs::File, path: &std::path::Path) -> std::io::Result<Option<Vec<u8>>>;
+    fn write_archive_output_provenance(
+        &self,
+        parent: &std::fs::File,
+        file: &std::fs::File,
+        path: &std::path::Path,
+        data: &[u8],
+    ) -> std::io::Result<()>;
+    fn read_archive_output_provenance(
+        &self,
+        parent: &std::fs::File,
+        file: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<Option<Vec<u8>>>;
     /// Put back a copy's access date after Oxyde read it for verification: FUSE file
     /// systems such as ntfs-3g update it despite `O_NOATIME`. Windows keeps its own.
-    fn restore_access_date(&self, _file: &std::fs::File, _accessed: std::time::SystemTime) -> std::io::Result<()> {
+    fn restore_access_date(
+        &self,
+        _file: &std::fs::File,
+        _accessed: std::time::SystemTime,
+    ) -> std::io::Result<()> {
         Ok(())
     }
     /// Whether one rename can move an item from the first folder into the second.
@@ -767,7 +1115,11 @@ pub trait Platform: Send + Sync {
     }
     /// Give a directory created by a copy the attributes of its source, once its
     /// content is in place. Its owner keeps full access. Windows keeps its own.
-    fn restore_directory_attributes(&self, _directory: &std::fs::File, _source: &DirectoryAttributes) -> std::io::Result<()> {
+    fn restore_directory_attributes(
+        &self,
+        _directory: &std::fs::File,
+        _source: &DirectoryAttributes,
+    ) -> std::io::Result<()> {
         Ok(())
     }
     /// Blocking copy with native metadata/streams where supported. The callback
@@ -803,11 +1155,8 @@ pub trait Platform: Send + Sync {
         destination: &std::path::Path,
     ) -> std::io::Result<()>;
     /// Removes the opened source after a verified copy has been published.
-    fn remove_open_file(
-        &self,
-        file: &std::fs::File,
-        path: &std::path::Path,
-    ) -> std::io::Result<()>;
+    fn remove_open_file(&self, file: &std::fs::File, path: &std::path::Path)
+        -> std::io::Result<()>;
     /// Remove an opened ordinary directory only when the kernel finds it empty.
     /// Windows deletes that held object, without a path reopen or recursive removal.
     fn remove_open_empty_directory(
@@ -822,29 +1171,49 @@ pub trait Platform: Send + Sync {
         Ok(None)
     }
     /// Return false when the display request has been cancelled.
-    fn stream_trash_entries(&self, emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool) -> Result<(), String> {
-        let entries = crate::commands::ops::list_trash_unsorted().map_err(|error| error.to_string())?;
+    fn stream_trash_entries(
+        &self,
+        emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool,
+    ) -> Result<(), String> {
+        let entries =
+            crate::commands::ops::list_trash_unsorted().map_err(|error| error.to_string())?;
         emit(entries);
         Ok(())
     }
     fn restore_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String>;
     #[cfg(target_os = "windows")]
-    fn restore_trash_history(&self, items: Vec<trash::TrashItem>, journal: &[crate::models::transaction::HistoryDeletedItem]) -> Result<(), String>;
+    fn restore_trash_history(
+        &self,
+        items: Vec<trash::TrashItem>,
+        journal: &[crate::models::transaction::HistoryDeletedItem],
+    ) -> Result<(), String>;
     fn purge_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String>;
     fn empty_trash(&self) -> Result<(), String>;
     /// Prevent recursive sidebar expansion into OS-managed branches.
     fn bulk_expand_excluded(&self, path: &str, name: &str) -> bool;
 
     fn recycle_bin_usage(&self) -> Result<(u64, u64), String>;
-    fn recycle_bin_config(&self, path: String) -> Result<crate::commands::ops::TrashSystemConfig, String>;
-    fn set_recycle_bin_config(&self, config: crate::commands::ops::TrashSystemConfig) -> Result<(), String>;
+    fn recycle_bin_config(
+        &self,
+        path: String,
+    ) -> Result<crate::commands::ops::TrashSystemConfig, String>;
+    fn set_recycle_bin_config(
+        &self,
+        config: crate::commands::ops::TrashSystemConfig,
+    ) -> Result<(), String>;
     /// Read the original path from native trash metadata when the Shell name is opaque.
     fn trash_original_path(&self, id: &std::path::Path) -> Option<std::path::PathBuf>;
 
     /// Recognizes actual trash entries; ordinary file paths are omitted.
-    fn trash_transfer_entries(&self, paths: &[std::path::PathBuf]) -> Result<Vec<TrashTransferEntry>, String>;
+    fn trash_transfer_entries(
+        &self,
+        paths: &[std::path::PathBuf],
+    ) -> Result<Vec<TrashTransferEntry>, String>;
     /// Retain metadata for Undo only when the entire payload has left the trash.
-    fn detach_trash_metadata(&self, entry: &TrashTransferEntry) -> Result<Option<DetachedTrashMetadata>, String>;
+    fn detach_trash_metadata(
+        &self,
+        entry: &TrashTransferEntry,
+    ) -> Result<Option<DetachedTrashMetadata>, String>;
     /// Freedesktop content of a listed item; its `id` names the `.trashinfo` record.
     #[cfg(not(target_os = "windows"))]
     fn trash_content_path(&self, item: &trash::TrashItem) -> Option<std::path::PathBuf>;
@@ -874,19 +1243,28 @@ pub trait Platform: Send + Sync {
     fn file_attributes(&self, metadata: &std::fs::Metadata, name: &str) -> (bool, bool, bool);
 
     /// Names a directory hides through its own list (`.hidden` on Linux, as GIO and Nautilus read it).
-    fn listed_hidden_names(&self, _directory: &std::path::Path) -> std::collections::HashSet<String> {
+    fn listed_hidden_names(
+        &self,
+        _directory: &std::path::Path,
+    ) -> std::collections::HashSet<String> {
         std::collections::HashSet::new()
     }
 
     /// Whether the file system exposes a System attribute distinct from Hidden.
-    fn has_system_file_attribute(&self) -> bool { false }
+    fn has_system_file_attribute(&self) -> bool {
+        false
+    }
 
     /// Mark an application-owned staging or undo-backup file as hidden.
     fn set_hidden_attribute(&self, path: &std::path::Path, hidden: bool) -> Result<(), String>;
 
     /// Native fixture setup only; absent from production builds and other targets.
     #[cfg(all(test, target_os = "windows"))]
-    fn set_fixture_file_attributes(&self, path: &std::path::Path, attributes: u32) -> Result<(), String>;
+    fn set_fixture_file_attributes(
+        &self,
+        path: &std::path::Path,
+        attributes: u32,
+    ) -> Result<(), String>;
 
     #[cfg(all(test, target_os = "windows"))]
     fn set_fixture_case_sensitive(&self, path: &std::path::Path) -> std::io::Result<()>;
@@ -899,16 +1277,37 @@ pub trait Platform: Send + Sync {
     fn shell_delete(&self, paths: &[std::path::PathBuf], recycle: bool) -> Result<(), String>;
 
     /// Windows obtains an item-level receipt, checking a known identity at dispatch.
-    fn shell_delete_tracked(&self, path: &std::path::Path, _proof: Option<crate::models::transaction::HistoryFileIdentity>) -> ShellDeleteOutcome {
+    fn shell_delete_tracked(
+        &self,
+        path: &std::path::Path,
+        _proof: Option<crate::models::transaction::HistoryFileIdentity>,
+    ) -> ShellDeleteOutcome {
         ShellDeleteOutcome::from_result(self.shell_delete(&[path.to_path_buf()], true))
     }
     #[cfg(target_os = "windows")]
-    fn shell_delete_tracked_controlled(&self, path: &std::path::Path, proof: Option<crate::models::transaction::HistoryFileIdentity>, _control: ShellDeleteControl) -> ShellDeleteOutcome {
+    fn shell_delete_tracked_controlled(
+        &self,
+        path: &std::path::Path,
+        proof: Option<crate::models::transaction::HistoryFileIdentity>,
+        _control: ShellDeleteControl,
+    ) -> ShellDeleteOutcome {
         self.shell_delete_tracked(path, proof)
     }
     #[cfg(target_os = "windows")]
-    fn shell_delete_files_tracked(&self, files: &[(std::path::PathBuf, crate::models::transaction::HistoryFileIdentity)], control: ShellDeleteControl) -> Vec<ShellDeleteOutcome> {
-        files.iter().map(|(path, proof)| self.shell_delete_tracked_controlled(path, Some(*proof), control.clone())).collect()
+    fn shell_delete_files_tracked(
+        &self,
+        files: &[(
+            std::path::PathBuf,
+            crate::models::transaction::HistoryFileIdentity,
+        )],
+        control: ShellDeleteControl,
+    ) -> Vec<ShellDeleteOutcome> {
+        files
+            .iter()
+            .map(|(path, proof)| {
+                self.shell_delete_tracked_controlled(path, Some(*proof), control.clone())
+            })
+            .collect()
     }
 
     /// Lists entries in the operating system's network neighborhood.
@@ -918,11 +1317,16 @@ pub trait Platform: Send + Sync {
     /// Drops a server from the recent servers the network list shows.
     fn forget_recent_server(&self, _uri: &str) {}
     /// Locations that `connect_remote` opens, such as `smb://server/share` on Linux.
-    fn is_remote_uri(&self, _text: &str) -> bool { false }
+    fn is_remote_uri(&self, _text: &str) -> bool {
+        false
+    }
     /// Mounts the location when needed, asking `ask` for credentials or a choice; setting
     /// `cancel` gives up. Blocking.
     fn connect_remote(
-        &self, _uri: &str, _ask: &mut dyn FnMut(&RemotePrompt) -> RemoteAnswer, _cancel: &std::sync::atomic::AtomicBool,
+        &self,
+        _uri: &str,
+        _ask: &mut dyn FnMut(&RemotePrompt) -> RemoteAnswer,
+        _cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<RemoteLocation, RemoteError> {
         Err(RemoteError::Unsupported)
     }
@@ -956,7 +1360,11 @@ pub trait Platform: Send + Sync {
     }
     /// Which of the `subfolders` listed in `folder` deny writes, as `folder_denies_writes`;
     /// empty where asking each one would cost too much. Blocking.
-    fn denied_subfolders(&self, _folder: &std::path::Path, _subfolders: Vec<String>) -> Vec<String> {
+    fn denied_subfolders(
+        &self,
+        _folder: &std::path::Path,
+        _subfolders: Vec<String>,
+    ) -> Vec<String> {
         Vec::new()
     }
     /// The entries of `folder` the user may not rename or remove although the folder
@@ -965,8 +1373,19 @@ pub trait Platform: Send + Sync {
         Vec::new()
     }
     /// Blocking network operations; call on a background worker.
-    fn map_network_drive(&self, letter: String, path: String, reconnect: bool, username: Option<String>, password: Option<String>) -> Result<(), String>;
-    fn disconnect_network_drive(&self, path: String, force: bool) -> Result<(), NetworkDisconnectError>;
+    fn map_network_drive(
+        &self,
+        letter: String,
+        path: String,
+        reconnect: bool,
+        username: Option<String>,
+        password: Option<String>,
+    ) -> Result<(), String>;
+    fn disconnect_network_drive(
+        &self,
+        path: String,
+        force: bool,
+    ) -> Result<(), NetworkDisconnectError>;
 
     fn thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
         thumbnails::get_thumbnail_raw(path)
@@ -983,11 +1402,18 @@ pub trait Platform: Send + Sync {
         thumbnails::get_pdf_thumbnail_raw(path)
     }
 
-    fn pdf_grid_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+    fn pdf_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
         #[cfg(target_os = "windows")]
-        { thumbnails::get_pdf_grid_thumbnail_raw(path) }
+        {
+            thumbnails::get_pdf_grid_thumbnail_raw(path)
+        }
         #[cfg(not(target_os = "windows"))]
-        { self.pdf_thumbnail(path) }
+        {
+            self.pdf_thumbnail(path)
+        }
     }
 
     fn video_frames(
@@ -1000,8 +1426,13 @@ pub trait Platform: Send + Sync {
     }
 
     /// The grid's video frame, at two seconds or the first of a shorter video.
-    fn video_grid_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
-        video_thumbnail::grid_frame(path, |path, on_frame| self.video_frames(path, on_frame, Box::new(|| false)))
+    fn video_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        video_thumbnail::grid_frame(path, |path, on_frame| {
+            self.video_frames(path, on_frame, Box::new(|| false))
+        })
     }
 
     fn office_text_preview(&self, path: String) -> Result<String, crate::models::CommandError> {
@@ -1014,17 +1445,40 @@ pub trait Platform: Send + Sync {
     }
 
     /// Complete-or-error search text. Windows must never fall back to local parsing.
-    fn office_search_text(&self, _path: &std::path::Path, _checkpoint: &dyn Fn() -> std::io::Result<()>) -> std::io::Result<String> {
+    fn office_search_text(
+        &self,
+        _path: &std::path::Path,
+        _checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> std::io::Result<String> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
 
     /// Cover-only requests use a reusable codec session and raw, bounded pixels.
-    fn audio_cover(&self, path: &std::path::Path, thumbnail: bool) -> std::io::Result<Option<image::RgbaImage>> {
-        use crate::utils::preview_protocol::{self, Reply, Limits};
+    fn audio_cover(
+        &self,
+        path: &std::path::Path,
+        thumbnail: bool,
+    ) -> std::io::Result<Option<image::RgbaImage>> {
+        use crate::utils::preview_protocol::{self, Limits, Reply};
         let side = if thumbnail { 128 } else { 512 };
-        let bytes = self.run_preview_worker(if thumbnail { "audio-cover-thumbnail" } else { "audio-cover" }, path)?;
-        match preview_protocol::decode_with(&bytes, Limits { pixels: (side * side * 4) as usize, side })? {
-            Reply::Images { mut frames, .. } if frames.len() == 1 => Ok(Some(frames.remove(0).into_buffer())),
+        let bytes = self.run_preview_worker(
+            if thumbnail {
+                "audio-cover-thumbnail"
+            } else {
+                "audio-cover"
+            },
+            path,
+        )?;
+        match preview_protocol::decode_with(
+            &bytes,
+            Limits {
+                pixels: (side * side * 4) as usize,
+                side,
+            },
+        )? {
+            Reply::Images { mut frames, .. } if frames.len() == 1 => {
+                Ok(Some(frames.remove(0).into_buffer()))
+            }
             Reply::Text(text) if text.is_empty() => Ok(None),
             Reply::Error { detail, .. } => Err(std::io::Error::other(detail)),
             _ => Err(std::io::Error::other("Invalid audio cover reply")),
@@ -1032,10 +1486,15 @@ pub trait Platform: Send + Sync {
     }
 
     /// Audio tags and already decoded cover pixels; called away from the UI thread.
-    fn audio_metadata(&self, path: &std::path::Path) -> std::io::Result<crate::utils::audio_metadata::AudioMetadata> {
+    fn audio_metadata(
+        &self,
+        path: &std::path::Path,
+    ) -> std::io::Result<crate::utils::audio_metadata::AudioMetadata> {
         let bytes = self.run_preview_worker("audio-metadata", path)?;
         if bytes.len() > crate::utils::audio_metadata::MAX_REPLY {
-            return Err(std::io::Error::other("Audio metadata reply exceeds its limit"));
+            return Err(std::io::Error::other(
+                "Audio metadata reply exceeds its limit",
+            ));
         }
         let metadata: crate::utils::audio_metadata::AudioMetadata =
             serde_json::from_slice(&bytes).map_err(std::io::Error::other)?;
@@ -1048,33 +1507,54 @@ pub trait Platform: Send + Sync {
     /// Ends the Viewer's image decoder while it shows other content.
     fn release_viewer_images(&self) {}
     /// Opens a PDF once for the Viewer; pages are then rendered on request.
-    fn open_pdf_session(&self, _path: &std::path::Path) -> Result<Box<dyn PdfSession>, crate::models::CommandError> {
-        Err(crate::models::CommandError::Other("PDF viewing is unavailable on this platform".into()))
+    fn open_pdf_session(
+        &self,
+        _path: &std::path::Path,
+    ) -> Result<Box<dyn PdfSession>, crate::models::CommandError> {
+        Err(crate::models::CommandError::Other(
+            "PDF viewing is unavailable on this platform".into(),
+        ))
     }
     #[doc(hidden)]
     fn run_pdf_session_worker(&self, _path: &std::path::Path) -> std::io::Result<()> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "PDF session worker unavailable"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "PDF session worker unavailable",
+        ))
     }
     #[doc(hidden)]
     fn run_pdf_preview_session_worker(&self) -> std::io::Result<()> {
-        Err(std::io::Error::other("PDF previews unavailable on this platform"))
+        Err(std::io::Error::other(
+            "PDF previews unavailable on this platform",
+        ))
     }
     /// Brings the media decoders' plugin registry up to date; opens no document.
     #[doc(hidden)]
     fn run_media_registry_worker(&self) -> std::io::Result<()> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Media registry worker unavailable"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Media registry worker unavailable",
+        ))
     }
 
     fn volumes(&self) -> &dyn Volumes;
     /// Install on the native window's UI thread; never changes system preferences.
-    fn install_disk_image_autoplay_handler(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String>;
+    fn install_disk_image_autoplay_handler(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String>;
 
     /// Ouvre un fichier ou dossier avec l'application par défaut de l'OS.
     fn open_item(&self, path: &str) -> Result<(), String>;
     /// Whether Oxyde offers its own « Open With » for files, rather than the system menu's.
-    fn offers_open_with(&self) -> bool { false }
+    fn offers_open_with(&self) -> bool {
+        false
+    }
     /// Applications able to open every one of `paths`, the default first.
-    fn open_with_choices(&self, _paths: &[String]) -> Result<Vec<crate::models::ApplicationChoice>, String> {
+    fn open_with_choices(
+        &self,
+        _paths: &[String],
+    ) -> Result<Vec<crate::models::ApplicationChoice>, String> {
         Err("Open With is not available on this system".into())
     }
     /// Opens `paths` with the application `id`; `remember` makes it their types' default.
@@ -1083,16 +1563,24 @@ pub trait Platform: Send + Sync {
     }
     /// Whether other applications open folders with Oxyde; None when the system offers
     /// no such choice, or names no installed Oxyde to choose. Reads files: off the UI thread.
-    fn opens_folders_by_default(&self) -> Option<bool> { None }
+    fn opens_folders_by_default(&self) -> Option<bool> {
+        None
+    }
     /// Makes Oxyde the default for folders and returns the application it replaces, or
     /// gives folders back to `previous`, the system's default without it.
-    fn open_folders_by_default(&self, _enabled: bool, _previous: Option<&str>) -> Result<Option<String>, String> {
+    fn open_folders_by_default(
+        &self,
+        _enabled: bool,
+        _previous: Option<&str>,
+    ) -> Result<Option<String>, String> {
         Err("Choosing the default for folders is not available on this system".into())
     }
     /// Whether applications choose their files with Oxyde, through the desktop portal
     /// or in place of the Windows dialogs; None when the system has no portal, or names
     /// no Oxyde it could start. Reads files: off the UI thread.
-    fn chooses_files(&self) -> Option<bool> { None }
+    fn chooses_files(&self) -> Option<bool> {
+        None
+    }
     /// Makes Oxyde the portal's file chooser, or gives that back to the previous one.
     /// Writes files and restarts the portal: off the UI thread.
     fn choose_files(&self, _enabled: bool) -> Result<(), String> {
@@ -1102,7 +1590,9 @@ pub trait Platform: Send + Sync {
     /// uninstalled.
     fn withdraw_from_file_choosers(&self) {}
     /// Whether this system offers to open a folder in a terminal.
-    fn offers_terminal(&self) -> bool { false }
+    fn offers_terminal(&self) -> bool {
+        false
+    }
     fn open_terminal(&self, _path: &str) -> Result<(), String> {
         Err("Opening a terminal is not available on this system".into())
     }
@@ -1116,11 +1606,18 @@ pub trait Platform: Send + Sync {
     fn peek_status(&self) -> Result<PeekStatus, String>;
     fn open_peek(&self, path: &str) -> Result<(), String>;
     fn shortcut_info(&self, path: &std::path::Path) -> Option<crate::models::ShortcutInfo>;
-    fn set_shortcut_info(&self, path: &str, info: &crate::models::ShortcutInfo) -> Result<(), String>;
+    fn set_shortcut_info(
+        &self,
+        path: &str,
+        info: &crate::models::ShortcutInfo,
+    ) -> Result<(), String>;
 
     /// Unix permissions shown by the Permissions tab; None where the system shows
     /// its own (Windows) or the item cannot be read.
-    fn unix_permissions(&self, _path: &std::path::Path) -> Option<crate::models::permissions::UnixPermissions> {
+    fn unix_permissions(
+        &self,
+        _path: &std::path::Path,
+    ) -> Option<crate::models::permissions::UnixPermissions> {
         None
     }
     /// The process umask, which new files receive; None where it cannot be read.
@@ -1128,7 +1625,12 @@ pub trait Platform: Send + Sync {
         None
     }
     /// Type and description from the system's MIME database; None on Windows.
-    fn mime_type(&self, _path: &std::path::Path, _is_dir: bool, _language: &str) -> Option<crate::models::MimeType> {
+    fn mime_type(
+        &self,
+        _path: &std::path::Path,
+        _is_dir: bool,
+        _language: &str,
+    ) -> Option<crate::models::MimeType> {
         None
     }
     /// The MIME type's name alone, as `mime_type` finds it; None on Windows.
@@ -1147,7 +1649,9 @@ pub trait Platform: Send + Sync {
         _change: &crate::models::permissions::PermissionChange,
         _cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<(), crate::models::permissions::PermissionError> {
-        Err(crate::models::permissions::PermissionError::Failed("Unix permissions are unavailable on this platform".into()))
+        Err(crate::models::permissions::PermissionError::Failed(
+            "Unix permissions are unavailable on this platform".into(),
+        ))
     }
 
     /// Affiche la boîte de dialogue propriétés native pour un fichier/dossier.
@@ -1156,7 +1660,10 @@ pub trait Platform: Send + Sync {
     /// Opens native properties for a complete selection when supported by the OS.
     fn show_selection_properties(&self, paths: &[String]) -> Result<(), String> {
         match paths {
-            [path] => { self.show_properties_dialog(path); Ok(()) }
+            [path] => {
+                self.show_properties_dialog(path);
+                Ok(())
+            }
             _ => Err("Selection properties are unavailable on this platform".into()),
         }
     }
@@ -1165,38 +1672,82 @@ pub trait Platform: Send + Sync {
     fn set_application_icon(&self, window: raw_window_handle::RawWindowHandle, icon_bytes: &[u8]);
 
     /// Keep button drags active outside the client area. Called on the UI thread.
-    fn install_pointer_capture(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String>;
+    fn install_pointer_capture(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String>;
 
     /// Keep a non-modal tool window above its owning application window.
     /// Call on the UI thread with two application-owned native handles.
-    fn set_window_owner(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle) -> Result<(), String>;
+    fn set_window_owner(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String>;
 
     /// Configure an application-owned, non-activating, mouse-transparent hover window.
-    fn configure_hover_window(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle) -> Result<(), String>;
+    fn configure_hover_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String>;
 
     /// Show beside the native pointer, constrained to its monitor, or hide with None.
     /// Tuple is (outer width, outer height, transparent inset), in logical pixels.
     /// The cursor offset applies to the visible frame, excluding that inset.
     /// UI thread only.
-    fn place_hover_window(&self, window: raw_window_handle::RawWindowHandle, size: Option<(f32, f32, f32)>, scale: f32) -> Result<(), String>;
+    fn place_hover_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        size: Option<(f32, f32, f32)>,
+        scale: f32,
+    ) -> Result<(), String>;
 
     /// Set a fixed owner-client anchor (x, y, width, height), or follow the cursor.
     /// `above` always opens a non-beside popup over the anchor top.
-    fn set_popup_anchor(&self, window: raw_window_handle::RawWindowHandle, bounds: Option<(f32, f32, f32, f32)>, open_left: bool, beside: bool, above: bool) -> Result<(), String>;
+    fn set_popup_anchor(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        bounds: Option<(f32, f32, f32, f32)>,
+        open_left: bool,
+        beside: bool,
+        above: bool,
+    ) -> Result<(), String>;
 
     /// Own a fixed dialog, disable its owner while shown and keep it centered
     /// over the owner. UI thread only; Win32 work is deferred to the message loop.
-    fn configure_fixed_dialog(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle) -> Result<(), String>;
+    fn configure_fixed_dialog(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String>;
 
     /// Recenter the fixed dialogs of a moved or resized owner.
-    fn follow_fixed_dialog_owner(&self, owner: raw_window_handle::RawWindowHandle) -> Result<(), String>;
+    fn follow_fixed_dialog_owner(
+        &self,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String>;
 
     /// Keep a menu non-activating; interactive menus receive their form's queued
     /// keyboard input. Passive suggestions leave input in the source field.
-    fn configure_menu_window(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle, coordinate_owner: raw_window_handle::RawWindowHandle, interactive: bool) -> Result<(), String>;
-    fn popup_point_to_owner(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle, point: (f32, f32)) -> Result<(f32, f32), String>;
+    fn configure_menu_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+        coordinate_owner: raw_window_handle::RawWindowHandle,
+        interactive: bool,
+    ) -> Result<(), String>;
+    fn popup_point_to_owner(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+        point: (f32, f32),
+    ) -> Result<(f32, f32), String>;
     fn popup_family_active(&self, owner: raw_window_handle::RawWindowHandle) -> bool;
-    fn popup_work_area_size(&self, window: raw_window_handle::RawWindowHandle) -> Result<(f32, f32), String>;
+    fn popup_work_area_size(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(f32, f32), String>;
 
     fn file_clipboard(&self) -> &dyn FileClipboard;
 
@@ -1217,7 +1768,11 @@ pub trait Platform: Send + Sync {
     fn shell_new_menu(&self, folder: &str, icons: bool) -> Result<Vec<ShellNewEntry>, String>;
 
     #[cfg(target_os = "windows")]
-    fn execute_shell_new_command(&self, folder: &str, command: &ShellNewCommand) -> Result<(), String>;
+    fn execute_shell_new_command(
+        &self,
+        folder: &str,
+        command: &ShellNewCommand,
+    ) -> Result<(), String>;
 
     /// The user's templates folder, as Nautilus lists it under New Document.
     #[cfg(not(target_os = "windows"))]
@@ -1253,78 +1808,78 @@ pub trait Platform: Send + Sync {
 }
 
 #[cfg(target_os = "windows")]
-mod windows_temporary;
-#[cfg(target_os = "windows")]
 pub mod clipboard;
+#[cfg(not(target_os = "windows"))]
+mod linux_file_clipboard;
+#[cfg(not(target_os = "windows"))]
+mod linux_quick_access;
+#[cfg(not(target_os = "windows"))]
+mod linux_templates;
 #[cfg(target_os = "windows")]
 mod windows_clipboard_write;
 #[cfg(target_os = "windows")]
 mod windows_file_clipboard;
 #[cfg(target_os = "windows")]
-mod windows_system_paste;
-#[cfg(not(target_os = "windows"))]
-mod linux_file_clipboard;
-#[cfg(target_os = "windows")]
 mod windows_quick_access;
-#[cfg(not(target_os = "windows"))]
-mod linux_quick_access;
-#[cfg(not(target_os = "windows"))]
-mod linux_templates;
+#[cfg(target_os = "windows")]
+mod windows_system_paste;
+#[cfg(target_os = "windows")]
+mod windows_temporary;
 #[cfg(not(target_os = "windows"))]
 pub use linux_templates::{DocumentTemplate, DocumentTemplates};
 mod hardware;
 #[cfg(target_os = "windows")]
 pub mod icons;
 #[cfg(not(target_os = "windows"))]
-mod linux_impl;
-#[cfg(not(target_os = "windows"))]
-mod linux_gpu;
-#[cfg(not(target_os = "windows"))]
-mod linux_open_files;
-#[cfg(not(target_os = "windows"))]
-mod linux_hidden_list;
-#[cfg(not(target_os = "windows"))]
-mod linux_settings;
-#[cfg(not(target_os = "windows"))]
-mod linux_terminal;
-#[cfg(not(target_os = "windows"))]
-mod linux_window_controls;
-#[cfg(not(target_os = "windows"))]
-mod linux_startup;
-#[cfg(not(target_os = "windows"))]
-mod linux_instance;
-#[cfg(not(target_os = "windows"))]
-mod linux_portal;
+mod linux_download;
 #[cfg(not(target_os = "windows"))]
 mod linux_gio;
 #[cfg(not(target_os = "windows"))]
+mod linux_gpu;
+#[cfg(not(target_os = "windows"))]
 mod linux_gstreamer;
+#[cfg(not(target_os = "windows"))]
+mod linux_hidden_list;
+#[cfg(not(target_os = "windows"))]
+mod linux_impl;
+#[cfg(not(target_os = "windows"))]
+mod linux_instance;
+#[cfg(not(target_os = "windows"))]
+mod linux_io_priority;
 #[cfg(not(target_os = "windows"))]
 mod linux_library;
 #[cfg(not(target_os = "windows"))]
 mod linux_media;
 #[cfg(not(target_os = "windows"))]
+mod linux_open_files;
+#[cfg(not(target_os = "windows"))]
 mod linux_pdf;
 #[cfg(not(target_os = "windows"))]
-mod linux_sandbox;
-#[cfg(not(target_os = "windows"))]
-mod linux_video;
-#[cfg(not(target_os = "windows"))]
-mod linux_worker;
-#[cfg(not(target_os = "windows"))]
-mod linux_trash;
-#[cfg(not(target_os = "windows"))]
-mod linux_volumes;
-#[cfg(not(target_os = "windows"))]
-mod linux_update;
-#[cfg(not(target_os = "windows"))]
-mod linux_download;
+mod linux_portal;
 #[cfg(not(target_os = "windows"))]
 mod linux_process;
 #[cfg(not(target_os = "windows"))]
-mod linux_io_priority;
+mod linux_sandbox;
+#[cfg(not(target_os = "windows"))]
+mod linux_settings;
 #[cfg(not(target_os = "windows"))]
 mod linux_signature;
+#[cfg(not(target_os = "windows"))]
+mod linux_startup;
+#[cfg(not(target_os = "windows"))]
+mod linux_terminal;
+#[cfg(not(target_os = "windows"))]
+mod linux_trash;
+#[cfg(not(target_os = "windows"))]
+mod linux_update;
+#[cfg(not(target_os = "windows"))]
+mod linux_video;
+#[cfg(not(target_os = "windows"))]
+mod linux_volumes;
+#[cfg(not(target_os = "windows"))]
+mod linux_window_controls;
+#[cfg(not(target_os = "windows"))]
+mod linux_worker;
 #[cfg(not(target_os = "windows"))]
 pub use linux_trash::{KdeLimitAction, KdeTrashLimits, TrashRetention};
 #[cfg(target_os = "windows")]
@@ -1335,30 +1890,18 @@ mod video_thumbnail;
 #[cfg(target_os = "windows")]
 mod windows_disk_images;
 #[cfg(target_os = "windows")]
-mod windows_pointer;
-#[cfg(target_os = "windows")]
 mod windows_file_drag;
 #[cfg(target_os = "windows")]
-mod windows_window_owner;
+mod windows_pointer;
 #[cfg(target_os = "windows")]
 mod windows_system_menu;
 #[cfg(target_os = "windows")]
 mod windows_taskbar_progress;
+#[cfg(target_os = "windows")]
+mod windows_window_owner;
 
-#[cfg(target_os = "windows")]
-mod windows_hover_window;
-#[cfg(target_os = "windows")]
-mod windows_fixed_dialog;
-#[cfg(target_os = "windows")]
-mod windows_drives;
-#[cfg(target_os = "windows")]
-mod windows_eject_holders;
-#[cfg(target_os = "windows")]
-mod windows_volumes;
-#[cfg(target_os = "windows")]
-mod windows_impl;
-#[cfg(target_os = "windows")]
-mod windows_executables;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod preview_cache_names;
 #[cfg(target_os = "windows")]
 mod windows_archive_security;
 #[cfg(target_os = "windows")]
@@ -1366,11 +1909,17 @@ mod windows_cache;
 #[cfg(target_os = "windows")]
 mod windows_cache_proof;
 #[cfg(target_os = "windows")]
-mod windows_no_reparse;
-#[cfg(target_os = "windows")]
 mod windows_com;
 #[cfg(target_os = "windows")]
-mod windows_thumbnail_bitmap;
+mod windows_drives;
+#[cfg(target_os = "windows")]
+mod windows_eject_holders;
+#[cfg(target_os = "windows")]
+mod windows_executables;
+#[cfg(target_os = "windows")]
+mod windows_fixed_dialog;
+#[cfg(target_os = "windows")]
+mod windows_hover_window;
 #[cfg(target_os = "windows")]
 mod windows_icon_bitmap;
 #[cfg(target_os = "windows")]
@@ -1378,52 +1927,60 @@ mod windows_icon_cache;
 #[cfg(target_os = "windows")]
 mod windows_icon_persistence;
 #[cfg(target_os = "windows")]
-mod windows_preview_cache;
+mod windows_impl;
 #[cfg(target_os = "windows")]
-mod windows_preview_quota;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
-mod preview_cache_names;
+mod windows_no_reparse;
+#[cfg(target_os = "windows")]
+mod windows_pdf_session;
 #[cfg(target_os = "windows")]
 mod windows_pdf_thumbnail;
 #[cfg(target_os = "windows")]
-mod windows_pdf_session;
+mod windows_preview_cache;
+#[cfg(target_os = "windows")]
+mod windows_preview_quota;
+#[cfg(target_os = "windows")]
+mod windows_thumbnail_bitmap;
+#[cfg(target_os = "windows")]
+mod windows_volumes;
 
 /// An open Viewer PDF. Rendering blocks; call it on a background job.
 pub trait PdfSession: Send {
     /// Release the native document even while obsolete render references remain.
     /// Called off the UI thread after cancelling pending page requests.
-    fn close(&mut self) -> Result<(), crate::models::CommandError> { Ok(()) }
+    fn close(&mut self) -> Result<(), crate::models::CommandError> {
+        Ok(())
+    }
     /// Page sizes in document order; only their ratios are meaningful.
     fn sizes(&self) -> &[(f32, f32)];
     fn page(&mut self, index: u32) -> Result<image::RgbaImage, crate::models::CommandError>;
 }
 #[cfg(target_os = "windows")]
-mod windows_file_moves;
-#[cfg(target_os = "windows")]
-mod windows_file_names;
-#[cfg(target_os = "windows")]
-#[doc(hidden)]
-pub mod worker_test_support;
-#[cfg(target_os = "windows")]
-mod windows_file_tree;
-#[cfg(target_os = "windows")]
-mod windows_copy_staging;
-#[cfg(all(test, target_os = "windows"))]
-pub(crate) mod windows_reparse_tests;
-#[cfg(target_os = "windows")]
 mod windows_archive_source;
 #[cfg(target_os = "windows")]
 mod windows_broker_cancellation;
 #[cfg(target_os = "windows")]
+mod windows_copy_staging;
+#[cfg(target_os = "windows")]
 mod windows_file_copy;
+#[cfg(target_os = "windows")]
+mod windows_file_moves;
+#[cfg(target_os = "windows")]
+mod windows_file_names;
+#[cfg(target_os = "windows")]
+mod windows_file_tree;
 #[cfg(target_os = "windows")]
 mod windows_final_path;
 #[cfg(target_os = "windows")]
 mod windows_recycle_bin;
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) mod windows_reparse_tests;
+#[cfg(target_os = "windows")]
+mod windows_shell;
 #[cfg(target_os = "windows")]
 mod windows_write_access;
 #[cfg(target_os = "windows")]
-mod windows_shell;
+#[doc(hidden)]
+pub mod worker_test_support;
 #[cfg(target_os = "windows")]
 pub use windows_shell::new_menu::{ShellNewCommand, ShellNewEntry};
 #[cfg(target_os = "windows")]
@@ -1431,9 +1988,9 @@ mod windows_new_registrations;
 #[cfg(target_os = "windows")]
 pub use windows_new_registrations::ShellNewTemplate;
 #[cfg(target_os = "windows")]
-mod windows_shell_selection;
-#[cfg(target_os = "windows")]
 mod windows_shell_properties;
+#[cfg(target_os = "windows")]
+mod windows_shell_selection;
 #[cfg(target_os = "windows")]
 mod windows_trash;
 
@@ -1442,7 +1999,8 @@ use linux_impl::LinuxPlatform as CurrentPlatform;
 #[cfg(target_os = "windows")]
 use windows_impl::WindowsPlatform as CurrentPlatform;
 
-pub(crate) type CloudStatusProbe = Box<dyn Fn(&std::path::Path, &std::fs::Metadata) -> Option<crate::models::CloudStatus>>;
+pub(crate) type CloudStatusProbe =
+    Box<dyn Fn(&std::path::Path, &std::fs::Metadata) -> Option<crate::models::CloudStatus>>;
 
 /// Retourne l'implémentation platform courante (singleton).
 pub fn platform() -> &'static dyn Platform {
@@ -1473,11 +2031,17 @@ pub(crate) fn finish_failed_worker_shutdown() -> Result<(), String> {
 }
 
 /// Internal worker dispatch; never called by the UI to bypass process isolation.
-pub fn local_preview_worker_reply(mode: &str, path: &std::path::Path) -> crate::utils::preview_protocol::Reply {
+pub fn local_preview_worker_reply(
+    mode: &str,
+    path: &std::path::Path,
+) -> crate::utils::preview_protocol::Reply {
     platform().decode_preview_worker(mode, path)
 }
 
-pub fn local_video_preview_worker(path: String, mut on_frame: impl FnMut(image::RgbaImage,std::time::Duration) -> bool) -> Result<(), crate::models::CommandError> {
+pub fn local_video_preview_worker(
+    path: String,
+    mut on_frame: impl FnMut(image::RgbaImage, std::time::Duration) -> bool,
+) -> Result<(), crate::models::CommandError> {
     platform().decode_video_worker(path, &mut on_frame)
 }
 
@@ -1489,107 +2053,107 @@ mod windows_shortcuts;
 #[cfg(target_os = "windows")]
 mod windows_trash_clipboard;
 
-#[cfg(target_os = "windows")]
-mod windows_source_selection;
+#[cfg(target_os = "linux")]
+mod linux_access;
 #[cfg(target_os = "linux")]
 mod linux_archive_io;
 #[cfg(target_os = "linux")]
 mod linux_archive_list;
 #[cfg(target_os = "linux")]
-mod linux_preview;
-#[cfg(target_os = "linux")]
-mod linux_source_selection;
-#[cfg(target_os = "linux")]
-mod linux_links;
-#[cfg(target_os = "linux")]
-mod linux_rename;
-#[cfg(target_os = "linux")]
-mod linux_file_copy;
-#[cfg(target_os = "linux")]
-mod linux_extended_attributes;
-#[cfg(target_os = "linux")]
-mod linux_permissions;
-#[cfg(target_os = "linux")]
-mod linux_mime;
-#[cfg(target_os = "linux")]
-mod linux_file_names;
-#[cfg(target_os = "linux")]
-mod linux_access;
+mod linux_bulk_expand;
 #[cfg(target_os = "linux")]
 mod linux_cache;
 #[cfg(target_os = "linux")]
-mod linux_preview_quota;
+mod linux_extended_attributes;
+#[cfg(target_os = "linux")]
+mod linux_file_copy;
+#[cfg(target_os = "linux")]
+mod linux_file_names;
 #[cfg(target_os = "linux")]
 mod linux_file_tree;
 #[cfg(target_os = "linux")]
-mod linux_mount_place;
-#[cfg(target_os = "linux")]
 mod linux_held;
 #[cfg(target_os = "linux")]
-mod linux_bulk_expand;
+mod linux_links;
+#[cfg(target_os = "linux")]
+mod linux_mime;
+#[cfg(target_os = "linux")]
+mod linux_mount_place;
+#[cfg(target_os = "linux")]
+mod linux_permissions;
+#[cfg(target_os = "linux")]
+mod linux_preview;
+#[cfg(target_os = "linux")]
+mod linux_preview_quota;
+#[cfg(target_os = "linux")]
+mod linux_rename;
+#[cfg(target_os = "linux")]
+mod linux_source_selection;
 #[cfg(target_os = "linux")]
 mod linux_write_access;
+#[cfg(target_os = "windows")]
+mod windows_source_selection;
 
 #[cfg(target_os = "windows")]
-mod windows_trash_restore;
+mod windows_archive_io_worker;
+#[cfg(target_os = "windows")]
+mod windows_archive_worker;
+#[cfg(target_os = "windows")]
+mod windows_icon_pixels;
+#[cfg(target_os = "windows")]
+mod windows_icon_source;
+#[cfg(target_os = "windows")]
+mod windows_office_search;
+#[cfg(target_os = "windows")]
+mod windows_preview_worker;
+#[cfg(target_os = "windows")]
+mod windows_process_launch;
+#[cfg(target_os = "windows")]
+mod windows_resource_pressure;
 #[cfg(target_os = "windows")]
 mod windows_shell_delete;
 #[cfg(target_os = "windows")]
 mod windows_shell_delete_tracked;
 #[cfg(target_os = "windows")]
-mod windows_preview_worker;
-#[cfg(target_os = "windows")]
-mod windows_office_search;
-#[cfg(target_os = "windows")]
-mod windows_viewer_media;
+mod windows_trash_restore;
 #[cfg(target_os = "windows")]
 mod windows_viewer_controls;
 #[cfg(target_os = "windows")]
-mod windows_archive_worker;
-#[cfg(target_os = "windows")]
-mod windows_archive_io_worker;
-#[cfg(target_os = "windows")]
-mod windows_worker_sandbox;
-#[cfg(target_os = "windows")]
-mod windows_process_launch;
+mod windows_viewer_media;
 #[cfg(target_os = "windows")]
 mod windows_worker_budget;
 #[cfg(target_os = "windows")]
-mod windows_resource_pressure;
-#[cfg(target_os = "windows")]
-mod windows_icon_pixels;
-#[cfg(target_os = "windows")]
-mod windows_icon_source;
+mod windows_worker_sandbox;
 
-#[cfg(target_os = "windows")]
-mod windows_registry;
-#[cfg(target_os = "windows")]
-mod windows_user_token;
 #[cfg(target_os = "windows")]
 mod windows_cloud_roots;
 #[cfg(target_os = "windows")]
 mod windows_cloud_status;
 #[cfg(target_os = "windows")]
-mod windows_wsl;
-#[cfg(target_os = "windows")]
-mod windows_startup;
-#[cfg(target_os = "windows")]
-mod windows_instance;
+mod windows_explorer_browse;
 #[cfg(target_os = "windows")]
 mod windows_folder_handler;
 #[cfg(target_os = "windows")]
-mod windows_explorer_browse;
+mod windows_folder_launcher;
 #[cfg(target_os = "windows")]
-mod windows_shell_window;
+mod windows_instance;
 #[cfg(target_os = "windows")]
 mod windows_jump_list;
 #[cfg(target_os = "windows")]
-mod windows_folder_launcher;
+mod windows_registry;
+#[cfg(target_os = "windows")]
+mod windows_shell_window;
+#[cfg(target_os = "windows")]
+mod windows_startup;
+#[cfg(target_os = "windows")]
+mod windows_user_token;
+#[cfg(target_os = "windows")]
+mod windows_wsl;
 #[cfg(target_os = "windows")]
 pub use windows_folder_launcher::run as run_folder_launcher;
 #[cfg(target_os = "windows")]
-mod windows_file_dialog;
-#[cfg(target_os = "windows")]
 mod windows_download;
+#[cfg(target_os = "windows")]
+mod windows_file_dialog;
 #[cfg(target_os = "windows")]
 mod windows_file_kind;

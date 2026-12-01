@@ -66,28 +66,33 @@ pub(super) fn render_advanced_body(
         let h = handle.clone();
         let selected = pending.dialog.filter == filter;
         filters = filters.child(
-            crate::ui::elements::segmented::segment(("conflict-filter", filter), selected, count > 0, t)
-                .place(filter, 4)
-                .gap(rems(0.5))
-                .child(cx.i18n().text(message))
-                .when(count > 0, |d| {
-                    d.child(
-                        div()
-                            .text_size(rems(0.75))
-                            .opacity(0.7)
-                            .child(format_number(count as u64, cx.i18n().language())),
-                    )
+            crate::ui::elements::segmented::segment(
+                ("conflict-filter", filter),
+                selected,
+                count > 0,
+                t,
+            )
+            .place(filter, 4)
+            .gap(rems(0.5))
+            .child(cx.i18n().text(message))
+            .when(count > 0, |d| {
+                d.child(
+                    div()
+                        .text_size(rems(0.75))
+                        .opacity(0.7)
+                        .child(format_number(count as u64, cx.i18n().language())),
+                )
+            })
+            .when(count > 0 && !selected, |d| {
+                d.on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                    edit(&h, cx, |p| {
+                        p.dialog.filter = filter;
+                        if let Some(&i) = visible(p).first() {
+                            p.dialog.selected = i;
+                        }
+                    });
                 })
-                .when(count > 0 && !selected, |d| {
-                    d.on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                        edit(&h, cx, |p| {
-                            p.dialog.filter = filter;
-                            if let Some(&i) = visible(p).first() {
-                                p.dialog.selected = i;
-                            }
-                        });
-                    })
-                }),
+            }),
         );
     }
     let mut tabs = div()
@@ -192,8 +197,7 @@ pub(super) fn render_advanced_body(
                                 p.dialog.sidebar_width = super::DEFAULT_SIDEBAR_WIDTH
                                     .min(super::max_sidebar_width(p.dialog.width));
                             }
-                            p.dialog.sidebar_resize =
-                                Some((event.position, p.dialog.sidebar_width))
+                            p.dialog.sidebar_resize = Some((event.position, p.dialog.sidebar_width))
                         });
                     }),
             )
@@ -241,7 +245,10 @@ fn conflict_row(
         .py(rems(0.5))
         .pl(rems(
             // Deep trees stop indenting so the name keeps its room.
-            0.5 + ancestors(&path).count().saturating_sub(depth).min(MAX_INDENT) as f32,
+            0.5 + ancestors(&path)
+                .count()
+                .saturating_sub(depth)
+                .min(MAX_INDENT) as f32,
         ))
         .pr(rems(0.75))
         .border_l(rems(0.1875))

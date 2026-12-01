@@ -70,7 +70,13 @@ fn help_row(
                 .text_color(theme.accent)
                 .child(pattern),
         )
-        .child(div().flex_1().min_w_0().truncate().child(cx.i18n().text(label)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(cx.i18n().text(label)),
+        )
         .child(
             div()
                 .id(("advanced-help-example", index))
@@ -88,14 +94,22 @@ fn help_row(
                     cx.i18n().text(Message::AdvancedHelpUseExample),
                 ))
                 .on_click(move |_, window, cx| {
-                    handle.update(cx, |this, cx| this.use_help_example(example, regex, window, cx));
+                    handle.update(cx, |this, cx| {
+                        this.use_help_example(example, regex, window, cx)
+                    });
                 }),
         )
 }
 
 impl AdvancedSearchWindow {
     /// Puts the example in the name field, with the matching syntax, and returns to it.
-    fn use_help_example(&mut self, example: &str, regex: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn use_help_example(
+        &mut self,
+        example: &str,
+        regex: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(d) = &mut self.advanced_search else {
             return;
         };
@@ -121,7 +135,12 @@ impl AdvancedSearchWindow {
             return;
         };
         let offset = crate::ui::components::scrollbar::drag_scrolled(
-            *viewport, *content, *viewport, position.y.as_f32() - origin.y, self.grab_offset);
+            *viewport,
+            *content,
+            *viewport,
+            position.y.as_f32() - origin.y,
+            self.grab_offset,
+        );
         d.help_scroll.set_offset(point(px(0.0), px(-offset)));
         if let Some(handle) = self.handle.upgrade() {
             cx.notify(handle.entity_id());
@@ -148,9 +167,20 @@ impl AdvancedSearchWindow {
             .flex()
             .flex_col()
             .on_scroll_wheel(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()))
-            .child(help_heading(cx.i18n().text(Message::AdvancedWildcardsTitle), cx));
+            .child(help_heading(
+                cx.i18n().text(Message::AdvancedWildcardsTitle),
+                cx,
+            ));
         for (index, &(pattern, label, example)) in WILDCARDS.iter().enumerate() {
-            rows = rows.child(help_row(index, pattern, label, example, false, handle.clone(), cx));
+            rows = rows.child(help_row(
+                index,
+                pattern,
+                label,
+                example,
+                false,
+                handle.clone(),
+                cx,
+            ));
         }
         rows = rows.child(
             help_heading(cx.i18n().text(Message::AdvancedRegexHelpTitle), cx)
@@ -175,12 +205,19 @@ impl AdvancedSearchWindow {
                             cx.spawn(async move |cx| {
                                 let opened = cx
                                     .background_spawn(async {
-                                        oxyde_lib::platform::platform().open_item("https://regex101.com")
+                                        oxyde_lib::platform::platform()
+                                            .open_item("https://regex101.com")
                                     })
                                     .await;
                                 if let Err(error) = opened {
                                     let _ = owner.update(cx, |owner, cx| {
-                                        owner.toast(super::super::ToastKind::Error, Message::OpenItemFailed, error, 0, cx);
+                                        owner.toast(
+                                            super::super::ToastKind::Error,
+                                            Message::OpenItemFailed,
+                                            error,
+                                            0,
+                                            cx,
+                                        );
                                     });
                                 }
                             })
@@ -189,7 +226,15 @@ impl AdvancedSearchWindow {
                 ),
         );
         for (index, &(pattern, label, example)) in REGEX.iter().enumerate() {
-            rows = rows.child(help_row(WILDCARDS.len() + index, pattern, label, example, true, handle.clone(), cx));
+            rows = rows.child(help_row(
+                WILDCARDS.len() + index,
+                pattern,
+                label,
+                example,
+                true,
+                handle.clone(),
+                cx,
+            ));
         }
         let measure = handle.clone();
         let mouse = handle.clone();

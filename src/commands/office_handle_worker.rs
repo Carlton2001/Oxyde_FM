@@ -44,12 +44,17 @@ pub fn run_if_requested() -> bool {
         if search {
             let started = std::time::Instant::now();
             let parsed = crate::utils::office_document::search::extract(file, &extension, &|| {
-                if started.elapsed() >= std::time::Duration::from_secs(15) { return Err(io::ErrorKind::TimedOut.into()); }
+                if started.elapsed() >= std::time::Duration::from_secs(15) {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
                 Ok(())
             });
             let reply = match parsed {
                 Ok(text) => Reply::Text(text),
-                Err(error) => Reply::Error { limit: error.kind() == io::ErrorKind::FileTooLarge, detail: error.to_string() },
+                Err(error) => Reply::Error {
+                    limit: error.kind() == io::ErrorKind::FileTooLarge,
+                    detail: error.to_string(),
+                },
             };
             return preview_protocol::encode(reply, &mut io::stdout().lock());
         }

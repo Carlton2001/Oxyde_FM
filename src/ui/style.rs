@@ -137,8 +137,16 @@ impl DetailsColumnWidths {
         self.total() + details_horizontal_padding()
     }
 
-    pub fn for_viewport_with_search(viewport: f32, file_type: f32, size: f32, date: f32, search: bool) -> Self {
-        if !search { return Self::for_viewport(viewport, file_type, size, date); }
+    pub fn for_viewport_with_search(
+        viewport: f32,
+        file_type: f32,
+        size: f32,
+        date: f32,
+        search: bool,
+    ) -> Self {
+        if !search {
+            return Self::for_viewport(viewport, file_type, size, date);
+        }
         let location_min = logical(180.0);
         let name_min = logical(220.0);
         let mut columns = Self::for_viewport(viewport - location_min, file_type, size, date);
@@ -155,7 +163,11 @@ impl DetailsColumnWidths {
         let available = (viewport - details_horizontal_padding()).max(0.0);
         let name_target = name_min.max(available * 0.4);
         // Sizes and dates keep their measured width, even in narrow panes.
-        let minimums = [logical(64.0), logical(size).max(logical(64.0)), logical(date).max(logical(64.0))];
+        let minimums = [
+            logical(64.0),
+            logical(size).max(logical(64.0)),
+            logical(date).max(logical(64.0)),
+        ];
         let preferred = [
             logical(file_type).max(minimums[0]),
             logical(size).max(minimums[1]),
@@ -192,7 +204,9 @@ impl DetailsColumnWidths {
 
 /// Baseline width: row padding, or header padding plus its sort/filter indicators.
 pub(crate) fn metadata_column_width(content: f32, header: f32, filtered: bool) -> f32 {
-    (content + 16.0).max(header + 36.0 + if filtered { 12.0 } else { 0.0 }).ceil()
+    (content + 16.0)
+        .max(header + 36.0 + if filtered { 12.0 } else { 0.0 })
+        .ceil()
 }
 
 pub fn h_flex() -> Div {
@@ -212,7 +226,9 @@ mod tests {
             let mut previous = None;
             for width in [400.0, 800.0, 1000.0, 1400.0] {
                 let viewport = logical(width);
-                let columns = DetailsColumnWidths::for_viewport_with_search(viewport, 100.0, 100.0, 180.0, true);
+                let columns = DetailsColumnWidths::for_viewport_with_search(
+                    viewport, 100.0, 100.0, 180.0, true,
+                );
                 assert!(columns.name >= logical(220.0));
                 assert!(columns.location >= logical(180.0));
                 assert!(columns.file_type >= logical(64.0));

@@ -40,7 +40,9 @@ pub(super) fn context_menu_contains_point(
     position: Point<Pixels>,
     viewport_height: Pixels,
 ) -> bool {
-    if let Some(bounds) = menu.native_bounds { return bounds.contains(&position); }
+    if let Some(bounds) = menu.native_bounds {
+        return bounds.contains(&position);
+    }
     let height = context_menu_height(menu, viewport_height);
     let left = if menu.open_left {
         menu.position.x - menu.width
@@ -52,28 +54,61 @@ pub(super) fn context_menu_contains_point(
 }
 
 pub(super) fn context_menu_height(menu: &ContextMenuInstance, viewport_height: Pixels) -> Pixels {
-    if let Some(bounds) = menu.native_bounds { return bounds.size.height; }
-    if let ContextMenuContent::GridSize(_) = menu.content { return px(crate::ui::style::menu_item_height() + logical(10.0)); }
+    if let Some(bounds) = menu.native_bounds {
+        return bounds.size.height;
+    }
+    if let ContextMenuContent::GridSize(_) = menu.content {
+        return px(crate::ui::style::menu_item_height() + logical(10.0));
+    }
     let (item_count, header_height, max_height) = match &menu.content {
-        ContextMenuContent::Items(items) | ContextMenuContent::Grid(super::filters::GridMenu { items, .. }) => (
-            items.iter().filter(|item| !matches!(item.icon, Some(crate::ui::components::dropdown::IconName::Separator))).count(),
+        ContextMenuContent::Items(items)
+        | ContextMenuContent::Grid(super::filters::GridMenu { items, .. }) => (
+            items
+                .iter()
+                .filter(|item| {
+                    !matches!(
+                        item.icon,
+                        Some(crate::ui::components::dropdown::IconName::Separator)
+                    )
+                })
+                .count(),
             logical(6.0),
             f32::INFINITY,
         ),
-        ContextMenuContent::NativeItems { items, .. } => {
-            (items.len(), logical(6.0), native_menu_max_height(viewport_height))
-        }
+        ContextMenuContent::NativeItems { items, .. } => (
+            items.len(),
+            logical(6.0),
+            native_menu_max_height(viewport_height),
+        ),
         // Measured once drawn; until then, a header and a few rows.
         ContextMenuContent::ColumnFilter(_) => (6, logical(96.0), logical(320.0)),
         ContextMenuContent::GridSize(_) => (1, logical(6.0), f32::INFINITY),
     };
     let header = matches!(&menu.content, ContextMenuContent::ColumnFilter(_));
-    let max_height = crate::ui::style::menu_list_max_height(viewport_height.as_f32(), header, max_height);
+    let max_height =
+        crate::ui::style::menu_list_max_height(viewport_height.as_f32(), header, max_height);
     let separator_height = match &menu.content {
-        ContextMenuContent::Items(items) | ContextMenuContent::Grid(super::filters::GridMenu { items, .. }) => items.iter().filter(|item| matches!(item.icon, Some(crate::ui::components::dropdown::IconName::Separator))).count() as f32 * crate::ui::style::menu_separator_height(),
+        ContextMenuContent::Items(items)
+        | ContextMenuContent::Grid(super::filters::GridMenu { items, .. }) => {
+            items
+                .iter()
+                .filter(|item| {
+                    matches!(
+                        item.icon,
+                        Some(crate::ui::components::dropdown::IconName::Separator)
+                    )
+                })
+                .count() as f32
+                * crate::ui::style::menu_separator_height()
+        }
         _ => 0.0,
     };
-    px((item_count as f32 * crate::ui::style::menu_item_height() + separator_height).min(max_height) + header_height + logical(4.0))
+    px(
+        (item_count as f32 * crate::ui::style::menu_item_height() + separator_height)
+            .min(max_height)
+            + header_height
+            + logical(4.0),
+    )
 }
 
 pub(super) fn context_menu_visible_top(
@@ -109,7 +144,12 @@ fn is_open_with_submenu(item: &oxyde_lib::models::WinMenuItem) -> bool {
     }
     // The scrape reads the popup's own "openas" verb in any language. The label,
     // in the OS language, remains for a handler whose popup carries no verb.
-    let label = item.label.split('\t').next().unwrap_or_default().replace('&', "");
+    let label = item
+        .label
+        .split('\t')
+        .next()
+        .unwrap_or_default()
+        .replace('&', "");
     let label = oxyde_lib::utils::remove_accents(&label.to_lowercase());
     matches!(
         label.trim().trim_end_matches(['.', '…']).trim_end(),
@@ -123,11 +163,13 @@ fn native_action_opens_media(
     in_open: bool,
 ) -> bool {
     items.iter().any(|item| {
-        let opens_media = in_open || is_open_with_submenu(item) || item.verb.as_deref().is_some_and(|verb| {
-            ["open", "openas", "openwith", "play", "playwith"]
-                .iter()
-                .any(|opening| verb.eq_ignore_ascii_case(opening))
-        });
+        let opens_media = in_open
+            || is_open_with_submenu(item)
+            || item.verb.as_deref().is_some_and(|verb| {
+                ["open", "openas", "openwith", "play", "playwith"]
+                    .iter()
+                    .any(|opening| verb.eq_ignore_ascii_case(opening))
+            });
         (item.id == id && !item.has_submenu && opens_media)
             || native_action_opens_media(&item.children, id, opens_media)
     })
@@ -147,14 +189,17 @@ impl OxydeApp {
             self.context_menu_owner = None;
             cx.notify();
         }
-        let dismissed = self.dismissed_menu_owner.take()
-            .is_some_and(|(key, at)| key.as_ref() == owner && at.elapsed() < std::time::Duration::from_millis(300));
+        let dismissed = self.dismissed_menu_owner.take().is_some_and(|(key, at)| {
+            key.as_ref() == owner && at.elapsed() < std::time::Duration::from_millis(300)
+        });
         owned || dismissed
     }
 
     /// Native menus close on the owner's button-down, before its control sees the click.
     pub(crate) fn note_menu_dismissed(&mut self, index: usize) {
-        if index != 0 { return; }
+        if index != 0 {
+            return;
+        }
         let owner = self.context_menu_owner.take();
         if let (Some((key, handle)), Some(menu)) = (owner, self.context_menus.first()) {
             if std::rc::Rc::ptr_eq(&handle.0, &menu.scroll_handle.0) {
@@ -165,12 +210,19 @@ impl OxydeApp {
 
     /// Records the control that opened the current root menu.
     pub(crate) fn mark_menu_owner(&mut self, owner: impl Into<SharedString>) {
-        self.context_menu_owner = self.context_menus.first().map(|menu| (owner.into(), menu.scroll_handle.clone()));
+        self.context_menu_owner = self
+            .context_menus
+            .first()
+            .map(|menu| (owner.into(), menu.scroll_handle.clone()));
     }
 
     pub(crate) fn context_action_paths(&self, clicked_path: &str) -> Vec<String> {
-        action_paths(clicked_path, self.state.find_pane(&self.state.active_pane_id)
-            .map(|pane| &*pane.active_tab().selected_paths))
+        action_paths(
+            clicked_path,
+            self.state
+                .find_pane(&self.state.active_pane_id)
+                .map(|pane| &*pane.active_tab().selected_paths),
+        )
     }
 
     pub(crate) fn request_native_context_menu(
@@ -246,12 +298,10 @@ impl OxydeApp {
                     })
                 });
                 let result = match load {
-                    Some(task) => {
-                        match futures::future::select(task, timer).await {
-                            futures::future::Either::Left((result, _)) => Some(result),
-                            futures::future::Either::Right(_) => None,
-                        }
-                    }
+                    Some(task) => match futures::future::select(task, timer).await {
+                        futures::future::Either::Left((result, _)) => Some(result),
+                        futures::future::Either::Right(_) => None,
+                    },
                     None => None,
                 };
                 let i18n = I18n::for_language(language);
@@ -261,7 +311,10 @@ impl OxydeApp {
                     Some(Ok(Ok(_))) => Err(i18n.text(Message::NativeMenuEmpty).to_string()),
                     Some(Ok(Err(error))) => {
                         let mut args = FluentArgs::new();
-                        args.set("detail", crate::ui::format::error_detail(&error.to_string(), &i18n));
+                        args.set(
+                            "detail",
+                            crate::ui::format::error_detail(&error.to_string(), &i18n),
+                        );
                         Err(i18n
                             .text_with_args(Message::NativeMenuFailed, &args)
                             .to_string())
@@ -321,14 +374,13 @@ impl OxydeApp {
         creates_item: bool,
         cx: &mut Context<Self>,
     ) {
-        let opens_media = !is_background && self.context_menus.iter().any(|menu| {
-            match &menu.content {
+        let opens_media = !is_background
+            && self.context_menus.iter().any(|menu| match &menu.content {
                 ContextMenuContent::NativeItems { items, .. } => {
                     native_action_opens_media(items, item.id, false)
                 }
                 _ => false,
-            }
-        });
+            });
         self.context_menus.clear();
         if opens_media {
             for path in &path {
@@ -336,13 +388,26 @@ impl OxydeApp {
             }
         }
         let tab_id = if creates_item {
-            self.state.layout.find_pane(&self.state.active_pane_id).map(|pane| pane.active_tab().id.clone())
+            self.state
+                .layout
+                .find_pane(&self.state.active_pane_id)
+                .map(|pane| pane.active_tab().id.clone())
         } else {
             None
         };
-        self.run_native_menu_action(path, tab_id, item.is_folder_sharing_command, move |path| {
-            oxyde_lib::platform::platform().execute_native_context_menu_item(path, &item, is_background)
-        }, cx);
+        self.run_native_menu_action(
+            path,
+            tab_id,
+            item.is_folder_sharing_command,
+            move |path| {
+                oxyde_lib::platform::platform().execute_native_context_menu_item(
+                    path,
+                    &item,
+                    is_background,
+                )
+            },
+            cx,
+        );
     }
 
     pub(super) fn run_native_menu_action(
@@ -353,7 +418,9 @@ impl OxydeApp {
         execute: impl FnOnce(&[String]) -> Result<(), String> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        let Some(handle) = self.handle.clone() else { return };
+        let Some(handle) = self.handle.clone() else {
+            return;
+        };
         let track_creation = rename_tab.is_some();
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
@@ -408,7 +475,10 @@ impl OxydeApp {
                 })
                 .await;
                 handle.update(&mut cx, |this, cx| {
-                    match result.map_err(|error| error.to_string()).and_then(|result| result) {
+                    match result
+                        .map_err(|error| error.to_string())
+                        .and_then(|result| result)
+                    {
                         Ok(Some((path, is_dir))) => {
                             if let Some(tab_id) = rename_tab {
                                 this.queue_created_item_rename(tab_id, path, is_dir, cx);
@@ -418,7 +488,13 @@ impl OxydeApp {
                         Err(error) => {
                             log::warn!("Native context-menu action failed: {error}");
                             if report_failure {
-                                this.toast(super::ToastKind::Error, Message::ToastFailed, error, 0, cx);
+                                this.toast(
+                                    super::ToastKind::Error,
+                                    Message::ToastFailed,
+                                    error,
+                                    0,
+                                    cx,
+                                );
                             }
                         }
                     }
@@ -482,12 +558,20 @@ impl OxydeApp {
             items.push(item);
         }
 
-        if window.root::<super::dialog_windows::DialogWindow>().flatten().is_some() {
+        if window
+            .root::<super::dialog_windows::DialogWindow>()
+            .flatten()
+            .is_some()
+        {
             super::dialog_windows::show_text_menu(items, position, window, cx);
             return;
         }
         // Preserve the filter panel while the text menu of its field is open.
-        if let Some(index) = self.context_menus.iter().position(|menu| matches!(menu.content, ContextMenuContent::ColumnFilter(_))) {
+        if let Some(index) = self
+            .context_menus
+            .iter()
+            .position(|menu| matches!(menu.content, ContextMenuContent::ColumnFilter(_)))
+        {
             self.context_menus.truncate(index + 1);
         } else {
             self.context_menus.clear();
@@ -500,7 +584,8 @@ impl OxydeApp {
             width: px(0.0),
             open_left: false,
             hovered_item: None,
-            native_request_id: None, open_up: false,
+            native_request_id: None,
+            open_up: false,
         });
         cx.notify();
     }

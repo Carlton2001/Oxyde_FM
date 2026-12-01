@@ -79,7 +79,9 @@ fn run_kind(path: &Path, large: bool, kind: Kind) -> io::Result<Vec<u8>> {
     // A name with a lone surrogate goes on as `path_text` writes it.
     let path = crate::utils::path_text::encode(path);
     if path.is_empty() || path.len() + 5 > MAX_INPUT {
-        return Err(io::Error::other("Native preview path exceeds session request limit"));
+        return Err(io::Error::other(
+            "Native preview path exceeds session request limit",
+        ));
     }
     let cell = if kind == Kind::Pdf {
         &PDF_SERVICE
@@ -241,10 +243,14 @@ impl Session {
     fn request(&mut self, path: &str, large: bool, started: Instant) -> io::Result<Vec<u8>> {
         checked(started)?;
         if !self.reusable(path.len() + 5) {
-            return Err(io::Error::other("Native preview session requires recycling"));
+            return Err(io::Error::other(
+                "Native preview session requires recycling",
+            ));
         }
         if available(&self.output)? != 0 {
-            return Err(io::Error::other("Unsolicited native preview session output"));
+            return Err(io::Error::other(
+                "Unsolicited native preview session output",
+            ));
         }
         // The sum of all requests fits one stdin pipe, even if a faulty child
         // produces replies without reading requests. Writes cannot fill the pipe.
@@ -306,7 +312,9 @@ impl Session {
                 }
                 bytes = &mut bytes[count..];
             } else if self.worker.child.try_wait()?.is_some() {
-                return Err(io::Error::other("Native preview session exited before reply"));
+                return Err(io::Error::other(
+                    "Native preview session exited before reply",
+                ));
             } else {
                 std::thread::sleep(Duration::from_millis(2));
             }

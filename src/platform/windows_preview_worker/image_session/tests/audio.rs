@@ -120,7 +120,10 @@ fn persistent_audio_session_reuses_pid_for_grid_hover_and_missing_covers() {
     for name in ["first.wav", "second.wav", "absent.wav"] {
         let started = Instant::now();
         while let Err(error) = std::fs::remove_file(directory.path().join(name)) {
-            assert!(started.elapsed() < Duration::from_secs(10), "{name}: {error}");
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "{name}: {error}"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
     }

@@ -11,7 +11,8 @@ use std::sync::OnceLock;
 
 pub(super) fn base() -> io::Result<PathBuf> {
     static LEASES: OnceLock<bool> = OnceLock::new();
-    let cache = crate::app_paths::cache_dir().ok_or_else(|| io::Error::other("No user cache folder"))?;
+    let cache =
+        crate::app_paths::cache_dir().ok_or_else(|| io::Error::other("No user cache folder"))?;
     fs::create_dir_all(&cache)?;
     if *LEASES.get_or_init(|| leases(&cache)) {
         return Ok(cache);
@@ -28,8 +29,12 @@ pub(super) fn leases(folder: &Path) -> bool {
     let granted = platform().open_cache_cleanup(&probe, false);
     let _ = fs::remove_file(&probe);
     match granted {
-        Err(error) if matches!(error.raw_os_error(), Some(code) if [libc::EINVAL, libc::ENOSYS, libc::ENOLCK, libc::EOPNOTSUPP].contains(&code)) => {
-            log::info!("{} grants no file lease: archive members open from the temporary folder", folder.display());
+        Err(error) if matches!(error.raw_os_error(), Some(code) if [libc::EINVAL, libc::ENOSYS, libc::ENOLCK, libc::EOPNOTSUPP].contains(&code)) =>
+        {
+            log::info!(
+                "{} grants no file lease: archive members open from the temporary folder",
+                folder.display()
+            );
             false
         }
         _ => true,
@@ -46,7 +51,10 @@ pub(super) fn private_folder(temporary: &Path) -> io::Result<PathBuf> {
     }
     let metadata = fs::symlink_metadata(&folder)?;
     if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
-        return Err(io::Error::other(format!("{} is not a private folder of this account", folder.display())));
+        return Err(io::Error::other(format!(
+            "{} is not a private folder of this account",
+            folder.display()
+        )));
     }
     Ok(folder)
 }

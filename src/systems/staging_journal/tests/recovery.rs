@@ -16,7 +16,9 @@ fn noted(notes: &Path) -> usize {
 fn partial(root: &Path, notes: &Path, name: &str) -> (PathBuf, Entry) {
     let path = root.join(name);
     let parents = HeldParents::new(&path).unwrap();
-    let mut output = platform().create_operation_output(parents.directory(), &path).unwrap();
+    let mut output = platform()
+        .create_operation_output(parents.directory(), &path)
+        .unwrap();
     output.write_all(b"partial copy").unwrap();
     let identity = platform().file_identity(&output).unwrap();
     let created = output.metadata().unwrap().created().ok();
@@ -28,8 +30,12 @@ fn partial(root: &Path, notes: &Path, name: &str) -> (PathBuf, Entry) {
 fn stage(root: &Path, notes: &Path, name: &str) -> (PathBuf, Entry) {
     let parents = HeldParents::new(&root.join("destination")).unwrap();
     let path = root.join(name);
-    let (directory, pin) = platform().create_copy_staging(parents.directory(), &path).unwrap();
-    let mut output = platform().create_operation_output(&directory, &path.join("output")).unwrap();
+    let (directory, pin) = platform()
+        .create_copy_staging(parents.directory(), &path)
+        .unwrap();
+    let mut output = platform()
+        .create_operation_output(&directory, &path.join("output"))
+        .unwrap();
     output.write_all(b"partial copy").unwrap();
     let entry = write_folder(notes, &path, &directory, &pin).unwrap();
     (path, entry)
@@ -90,7 +96,10 @@ fn unknown_content_or_a_replaced_folder_is_left_in_place() {
     assert!(recovered.removed.is_empty());
     assert_eq!(recovered.kept, [foreign.clone(), replaced.clone()]);
     assert_eq!(std::fs::read(foreign.join("witness")).unwrap(), b"unowned");
-    assert_eq!(std::fs::read(replaced.join("output")).unwrap(), b"someone else's");
+    assert_eq!(
+        std::fs::read(replaced.join("output")).unwrap(),
+        b"someone else's"
+    );
     // Reported once: the notes are gone.
     assert_eq!(noted(&notes), 0);
 }
@@ -126,7 +135,10 @@ fn a_partial_file_of_an_ended_process_is_removed() {
     assert_eq!(recovered.removed, std::slice::from_ref(&path));
     assert!(recovered.kept.is_empty());
     assert!(!path.exists());
-    assert_eq!(std::fs::read(root.path().join("witness")).unwrap(), b"unowned");
+    assert_eq!(
+        std::fs::read(root.path().join("witness")).unwrap(),
+        b"unowned"
+    );
     assert_eq!(noted(&notes), 0);
 }
 
@@ -136,7 +148,8 @@ fn apply_source_date(path: &Path) -> Option<std::time::SystemTime> {
     use std::os::windows::fs::FileTimesExt;
     let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
     let source = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
-    file.set_times(std::fs::FileTimes::new().set_created(source)).unwrap();
+    file.set_times(std::fs::FileTimes::new().set_created(source))
+        .unwrap();
     file.metadata().unwrap().created().ok()
 }
 
@@ -201,7 +214,9 @@ fn a_partial_file_without_a_creation_date_is_kept() {
     let notes = root.path().join("notes");
     let path = root.path().join("copy.bin");
     std::fs::write(&path, b"partial copy").unwrap();
-    let identity = platform().file_identity(&std::fs::File::open(&path).unwrap()).unwrap();
+    let identity = platform()
+        .file_identity(&std::fs::File::open(&path).unwrap())
+        .unwrap();
     end(write_file(&notes, &path, identity, None).unwrap());
     let recovered = recover_in(&notes);
     assert_eq!(recovered.kept, std::slice::from_ref(&path));
@@ -248,7 +263,9 @@ fn a_thread_removes_its_emptied_notes_when_it_ends() {
     let notes = root.path().join("notes");
     let folder = root.path().to_path_buf();
     let worker_notes = notes.clone();
-    std::thread::spawn(move || drop(partial(&folder, &worker_notes, "copy.bin").1)).join().unwrap();
+    std::thread::spawn(move || drop(partial(&folder, &worker_notes, "copy.bin").1))
+        .join()
+        .unwrap();
     assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
 }
 
@@ -260,10 +277,12 @@ fn an_emptied_note_left_by_an_ended_process_is_removed_without_a_report() {
     let note = entry.path.clone();
     drop(entry);
     // The process ends without its thread's cleanup, as Oxyde's final exit does.
-    super::SPARES.with(|spares| spares.borrow_mut().drain(..).for_each(|mut spare| {
-        drop(spare.lock.take());
-        std::mem::forget(spare);
-    }));
+    super::SPARES.with(|spares| {
+        spares.borrow_mut().drain(..).for_each(|mut spare| {
+            drop(spare.lock.take());
+            std::mem::forget(spare);
+        })
+    });
     assert!(note.exists());
     let recovered = recover_in(&notes);
     assert!(recovered.removed.is_empty() && recovered.kept.is_empty());

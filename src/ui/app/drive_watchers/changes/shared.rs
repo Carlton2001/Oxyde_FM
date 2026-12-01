@@ -37,7 +37,10 @@ struct Registry {
 pub(super) enum Kind {
     Inotify,
     /// Every interval, for volumes whose changes the kernel does not report.
-    Poll { interval: std::time::Duration, volume: String },
+    Poll {
+        interval: std::time::Duration,
+        volume: String,
+    },
 }
 
 struct Shared {
@@ -49,7 +52,11 @@ struct Shared {
 
 impl Shared {
     fn new() -> Arc<Self> {
-        Arc::new(Self { watcher: Mutex::new(None), registry: Default::default(), releases: Mutex::new(None) })
+        Arc::new(Self {
+            watcher: Mutex::new(None),
+            registry: Default::default(),
+            releases: Mutex::new(None),
+        })
     }
 }
 
@@ -59,8 +66,14 @@ fn shared(kind: &Kind) -> Arc<Shared> {
     match kind {
         Kind::Inotify => INOTIFY.get_or_init(Shared::new).clone(),
         Kind::Poll { volume, .. } => {
-            let mut volumes = POLLED.get_or_init(Default::default).lock().unwrap_or_else(PoisonError::into_inner);
-            volumes.entry(volume.clone()).or_insert_with(Shared::new).clone()
+            let mut volumes = POLLED
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            volumes
+                .entry(volume.clone())
+                .or_insert_with(Shared::new)
+                .clone()
         }
     }
 }
@@ -75,35 +88,65 @@ pub(super) struct Registration {
 
 /// `None` when the same folder is already watched under another path by inotify: the
 /// caller then keeps a watcher of its own. Polling compares each path's own listing.
-pub(super) fn watch(path: &str, kind: Kind, changes: WatcherChanges) -> notify::Result<Option<Registration>> {
+pub(super) fn watch(
+    path: &str,
+    kind: Kind,
+    changes: WatcherChanges,
+) -> notify::Result<Option<Registration>> {
     let decoded = decode(path);
-    let metadata = std::fs::metadata(&decoded).map_err(|error| notify::Error::io(error).add_path(decoded.clone()))?;
+    let metadata = std::fs::metadata(&decoded)
+        .map_err(|error| notify::Error::io(error).add_path(decoded.clone()))?;
     let identity = (metadata.dev(), metadata.ino());
     let shared = shared(&kind);
-    let mut watcher = shared.watcher.lock().map_err(|_| notify::Error::generic("watcher lock poisoned"))?;
+    let mut watcher = shared
+        .watcher
+        .lock()
+        .map_err(|_| notify::Error::generic("watcher lock poisoned"))?;
     if watcher.is_none() {
         *watcher = Some(create(&kind, shared.registry.clone())?);
     }
     let generation = {
-        let mut registry = shared.registry.lock().map_err(|_| notify::Error::generic("watcher lock poisoned"))?;
+        let mut registry = shared
+            .registry
+            .lock()
+            .map_err(|_| notify::Error::generic("watcher lock poisoned"))?;
         if kind == Kind::Inotify
-            && registry.roots.iter().any(|(other, root)| *other != decoded && root.identity == identity)
+            && registry
+                .roots
+                .iter()
+                .any(|(other, root)| *other != decoded && root.identity == identity)
         {
             return Ok(None);
         }
         registry.next += 1;
         let generation = registry.next;
         let encoded = path.to_owned();
-        registry.roots.insert(decoded.clone(), Root { encoded, changes, identity, generation });
+        registry.roots.insert(
+            decoded.clone(),
+            Root {
+                encoded,
+                changes,
+                identity,
+                generation,
+            },
+        );
         generation
     };
     // The registry is released first: the watcher's thread routes events through it.
-    if let Some(Err(error)) = watcher.as_mut().map(|watcher| watcher.watch(&decoded, RecursiveMode::NonRecursive)) {
+    if let Some(Err(error)) = watcher
+        .as_mut()
+        .map(|watcher| watcher.watch(&decoded, RecursiveMode::NonRecursive))
+    {
         forget(&shared, &decoded, generation);
         return Err(error);
     }
     drop(watcher);
-    Ok(Some(Registration { polled: kind != Kind::Inotify, shared, path: decoded, generation }))
+    Ok(Some(Registration {
+        polled: kind != Kind::Inotify,
+        shared,
+        path: decoded,
+        generation,
+    }))
 }
 
 /// Removes the registration's root, unless the same folder was watched again since.
@@ -111,7 +154,11 @@ fn forget(shared: &Shared, path: &PathBuf, generation: u64) -> bool {
     let Ok(mut registry) = shared.registry.lock() else {
         return false;
     };
-    if registry.roots.get(path).is_some_and(|root| root.generation == generation) {
+    if registry
+        .roots
+        .get(path)
+        .is_some_and(|root| root.generation == generation)
+    {
         registry.roots.remove(path);
         true
     } else {
@@ -121,14 +168,22 @@ fn forget(shared: &Shared, path: &PathBuf, generation: u64) -> bool {
 
 /// The folder stops reporting at once; a polled one is unwatched on its volume's thread.
 pub(super) fn release(registration: Registration) -> Result<(), String> {
-    let Registration { polled, shared, path, generation } = registration;
+    let Registration {
+        polled,
+        shared,
+        path,
+        generation,
+    } = registration;
     if !forget(&shared, &path, generation) {
         return Ok(());
     }
     if !polled {
         return unwatch(&shared, &path);
     }
-    let mut releases = shared.releases.lock().map_err(|_| "watcher lock poisoned".to_string())?;
+    let mut releases = shared
+        .releases
+        .lock()
+        .map_err(|_| "watcher lock poisoned".to_string())?;
     if releases.is_none() {
         let (sender, receiver) = mpsc::channel::<PathBuf>();
         let target = shared.clone();
@@ -144,7 +199,9 @@ pub(super) fn release(registration: Registration) -> Result<(), String> {
             .map_err(|error| error.to_string())?;
         *releases = Some(sender);
     }
-    releases.as_ref().map_or(Ok(()), |sender| sender.send(path).map_err(|error| error.to_string()))
+    releases.as_ref().map_or(Ok(()), |sender| {
+        sender.send(path).map_err(|error| error.to_string())
+    })
 }
 
 /// Unless the folder was watched again meanwhile, which `watch` does under the same lock.
@@ -152,7 +209,13 @@ fn unwatch(shared: &Shared, path: &PathBuf) -> Result<(), String> {
     let Ok(mut watcher) = shared.watcher.lock() else {
         return Err("watcher lock poisoned".into());
     };
-    if shared.registry.lock().map_err(|_| "watcher lock poisoned".to_string())?.roots.contains_key(path) {
+    if shared
+        .registry
+        .lock()
+        .map_err(|_| "watcher lock poisoned".to_string())?
+        .roots
+        .contains_key(path)
+    {
         return Ok(());
     }
     let Some(watcher) = watcher.as_mut() else {
@@ -188,7 +251,10 @@ fn create(kind: &Kind, registry: Arc<Mutex<Registry>>) -> notify::Result<Box<dyn
             }
             roots.sort_by(|a, b| a.encoded.cmp(&b.encoded));
             roots.dedup_by(|a, b| a.encoded == b.encoded);
-            roots.into_iter().map(|root| (root.encoded.clone(), root.changes.clone())).collect()
+            roots
+                .into_iter()
+                .map(|root| (root.encoded.clone(), root.changes.clone()))
+                .collect()
         };
         if let Err(error) = &result {
             log::warn!("Directory watcher: {error}");
@@ -211,7 +277,10 @@ fn create(kind: &Kind, registry: Arc<Mutex<Registry>>) -> notify::Result<Box<dyn
     Ok(match kind {
         Kind::Inotify => Box::new(RecommendedWatcher::new(callback, config)?),
         // Snapshots, not open handles: a polled volume can still be unmounted.
-        Kind::Poll { interval, .. } => Box::new(PollWatcher::new(callback, config.with_poll_interval(*interval))?),
+        Kind::Poll { interval, .. } => Box::new(PollWatcher::new(
+            callback,
+            config.with_poll_interval(*interval),
+        )?),
     })
 }
 

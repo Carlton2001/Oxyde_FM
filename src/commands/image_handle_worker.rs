@@ -16,22 +16,28 @@ pub const VIEWER_FLAG: &str = "--oxyde-viewer-image-handle-worker-v1";
 pub const SESSION_FLAG: &str = "--oxyde-image-session-worker-v1";
 pub const SESSION_REQUESTS: u64 = 32;
 mod session;
-pub fn run_if_requested(
-    svg: &image_preview_decode::SvgDecoder<'_>,
-) -> bool {
+pub fn run_if_requested(svg: &image_preview_decode::SvgDecoder<'_>) -> bool {
     let mut arguments = std::env::args_os().skip(1);
     let flag = arguments.next();
     if flag.as_deref() == Some(std::ffi::OsStr::new(SESSION_FLAG)) {
-        let result = if arguments.next().is_none() { session::run(svg) } else {
+        let result = if arguments.next().is_none() {
+            session::run(svg)
+        } else {
             Err(io::Error::other("Unexpected image session argument"))
         };
-        if let Err(error) = result { let _ = writeln!(io::stderr(), "Image session failed: {error}"); }
+        if let Err(error) = result {
+            let _ = writeln!(io::stderr(), "Image session failed: {error}");
+        }
         let _ = crate::platform::finish_archive_worker_shutdown();
         return true;
     }
     let is = |name: &str| flag.as_deref() == Some(std::ffi::OsStr::new(name));
     let policy = if is(THUMBNAIL_FLAG) {
-        image_preview_decode::Policy { output_side: 128, frame_count: 1, ..POLICY }
+        image_preview_decode::Policy {
+            output_side: 128,
+            frame_count: 1,
+            ..POLICY
+        }
     } else if is(VIEWER_FLAG) {
         image_preview_decode::VIEWER_POLICY
     } else if is(FLAG) {

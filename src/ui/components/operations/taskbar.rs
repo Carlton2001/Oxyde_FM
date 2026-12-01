@@ -11,13 +11,23 @@ fn taskbar_progress(operations: &[OperationProgress]) -> TaskbarProgress {
     if operations.is_empty() {
         return TaskbarProgress::None;
     }
-    let share = operations.iter().map(super::compact::completed_share).sum::<f64>() / operations.len() as f64;
+    let share = operations
+        .iter()
+        .map(super::compact::completed_share)
+        .sum::<f64>()
+        / operations.len() as f64;
     // Thousandths: the taskbar shows no finer, and an unchanged value is not sent again.
     let share = ((share.clamp(0.0, 1.0) * 1000.0).round() / 1000.0) as f32;
     let measured = |op: &OperationProgress| op.total_bytes > 0 || op.total_files > 0;
-    if operations.iter().all(|op| matches!(op.status, OpStatus::Paused)) {
+    if operations
+        .iter()
+        .all(|op| matches!(op.status, OpStatus::Paused))
+    {
         TaskbarProgress::Paused(share)
-    } else if operations.iter().any(|op| matches!(op.status, OpStatus::Running) && measured(op)) {
+    } else if operations
+        .iter()
+        .any(|op| matches!(op.status, OpStatus::Running) && measured(op))
+    {
         TaskbarProgress::Running(share)
     } else {
         TaskbarProgress::Indeterminate
@@ -30,7 +40,9 @@ pub(crate) fn sync_taskbar_progress(operations: &FileOperationManager, cx: &mut 
         static SENT: Cell<Option<(TaskbarProgress, usize)>> = const { Cell::new(None) };
     }
     let progress = taskbar_progress(&operations.list_active_progress());
-    let windows: Vec<AnyWindowHandle> = cx.windows().into_iter()
+    let windows: Vec<AnyWindowHandle> = cx
+        .windows()
+        .into_iter()
         .filter(|handle| handle.downcast::<OxydeApp>().is_some())
         .collect();
     if SENT.get() == Some((progress, windows.len())) {

@@ -12,9 +12,9 @@ pub const CELL_SEPARATOR: char = '\u{1f}';
 /// Wide sheets keep their first columns; repeated empty ODF cells never expand.
 const MAX_CELLS: usize = 64;
 
+pub(crate) mod search;
 mod sheets;
 mod slides;
-pub(crate) mod search;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Odf {
@@ -59,7 +59,9 @@ thread_local! {
 fn entry(archive: &mut Archive, name: &str) -> Result<String, CommandError> {
     let (bytes, parts) = PARTS_READ.with(std::cell::Cell::get);
     if bytes >= MAX_DOCUMENT_BYTES || parts >= MAX_PARTS {
-        return Err(CommandError::Other("Office document exceeds the text extraction budget".into()));
+        return Err(CommandError::Other(
+            "Office document exceeds the text extraction budget".into(),
+        ));
     }
     let entry = archive
         .by_name(name)
@@ -79,7 +81,9 @@ fn tags(xml: &str, mut visit: impl FnMut(&str, &str, &str, bool) -> bool) {
     let mut rest = xml;
     while let Some(start) = rest.find('<') {
         let text = &rest[..start];
-        let Some(end) = rest[start..].find('>') else { break };
+        let Some(end) = rest[start..].find('>') else {
+            break;
+        };
         let tag = &rest[start + 1..start + end];
         rest = &rest[start + end + 1..];
         let closing = tag.starts_with('/');
@@ -144,11 +148,13 @@ impl Builder {
         }
         self.output.push_str(tag);
         self.output.push('\t');
-        self.output.extend(
-            text[..end]
-                .chars()
-                .map(|c| if c == '\n' || c == '\r' || c == '\t' { ' ' } else { c }),
-        );
+        self.output.extend(text[..end].chars().map(|c| {
+            if c == '\n' || c == '\r' || c == '\t' {
+                ' '
+            } else {
+                c
+            }
+        }));
         self.output.push('\n');
     }
     fn cell(&mut self) {
@@ -184,7 +190,9 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
         rest = &rest[1..];
         let end = rest.find(quote)?;
         let value = &rest[..end];
-        if key == name { return Some(value); }
+        if key == name {
+            return Some(value);
+        }
         rest = &rest[end + 1..];
     }
 }
@@ -229,7 +237,10 @@ fn decode_entity(entity: &str) -> Option<char> {
         "apos" => Some('\''),
         _ => {
             let number = entity.strip_prefix('#')?;
-            let value = match number.strip_prefix('x').or_else(|| number.strip_prefix('X')) {
+            let value = match number
+                .strip_prefix('x')
+                .or_else(|| number.strip_prefix('X'))
+            {
                 Some(hex) => u32::from_str_radix(hex, 16).ok()?,
                 None => number.parse().ok()?,
             };
@@ -261,7 +272,10 @@ pub(crate) fn push_text(target: &mut String, text: &str) {
 }
 
 fn parse(xml: &str, odf: Option<Odf>) -> String {
-    let mut builder = Builder { tag: "p", ..Default::default() };
+    let mut builder = Builder {
+        tag: "p",
+        ..Default::default()
+    };
     let mut fallback = 0usize;
     tags(xml, |text, name, tag, closing| {
         // Word saves a text box twice, in `mc:Choice` and in `mc:Fallback` for older
@@ -317,7 +331,9 @@ fn parse_word(builder: &mut Builder, name: &str, tag: &str, closing: bool) {
         }
         ("w:outlineLvl", false) => {
             // Levels 0 to 8 are headings 1 to 9; 9 is Word's body text and keeps the paragraph as is.
-            let level = attribute(tag, "w:val").and_then(|value| value.parse::<u8>().ok()).filter(|level| *level < 9);
+            let level = attribute(tag, "w:val")
+                .and_then(|value| value.parse::<u8>().ok())
+                .filter(|level| *level < 9);
             if let Some(level) = level {
                 builder.tag = outline(Some(&(level + 1).to_string()));
             }

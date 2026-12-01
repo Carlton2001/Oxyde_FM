@@ -16,7 +16,9 @@ static CACHE_GATE: std::sync::RwLock<u64> = std::sync::RwLock::new(0);
 
 /// Held while the generated caches are removed (on Windows the icon writer has its own).
 pub(crate) fn pause_thumbnail_writes() -> impl Drop {
-    let mut generation = CACHE_GATE.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut generation = CACHE_GATE
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     *generation = generation.wrapping_add(1);
     generation
 }
@@ -86,7 +88,9 @@ fn decode_thumbnail_image(
         .decode()
         .map_err(|error| CommandError::Other(error.to_string()))?;
     Ok(match icon {
-        Some(icon) => crate::utils::image_preview_decode::ico_mask::apply_legacy_mask(&icon, decoded),
+        Some(icon) => {
+            crate::utils::image_preview_decode::ico_mask::apply_legacy_mask(&icon, decoded)
+        }
         None => decoded,
     })
 }
@@ -190,11 +194,15 @@ fn cached_thumbnail_gated(
     {
         return Ok(image.to_rgba8());
     }
-    let generation = *purges.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let generation = *purges
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     // Persistence is optional. Keep a generated image usable even when its cache
     // directory cannot be created, encoded, synchronized or published.
     let image = generate()?;
-    let gate = purges.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let gate = purges
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if *gate != generation {
         return Ok(image);
     }
@@ -226,13 +234,20 @@ fn write_thumbnail_cache(
     temp_file: &Path,
     image: &RgbaImage,
 ) -> Result<(), CommandError> {
-    let png = cache_file.extension().is_some_and(|extension| extension == "png");
+    let png = cache_file
+        .extension()
+        .is_some_and(|extension| extension == "png");
     super::platform().write_preview_cache(cache_file, temp_file, &mut |file| {
         if png {
             // Keeps the alpha channel, so a cache hit looks like the first generation.
             use image::ImageEncoder;
             return image::codecs::png::PngEncoder::new(file)
-                .write_image(image, image.width(), image.height(), image::ExtendedColorType::Rgba8)
+                .write_image(
+                    image,
+                    image.width(),
+                    image.height(),
+                    image::ExtendedColorType::Rgba8,
+                )
                 .map_err(std::io::Error::other);
         }
         let rgb: image::RgbImage = image::buffer::ConvertBuffer::convert(image);
@@ -289,7 +304,8 @@ pub(super) fn get_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandE
 
 #[cfg(not(target_os = "windows"))]
 pub(super) fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
-    let file = fs::File::open(crate::utils::path_text::decode(&path)).map_err(|error| CommandError::IoError(error.to_string()))?;
+    let file = fs::File::open(crate::utils::path_text::decode(&path))
+        .map_err(|error| CommandError::IoError(error.to_string()))?;
     let mut archive =
         zip::ZipArchive::new(file).map_err(|error| CommandError::Other(error.to_string()))?;
     // A damaged first candidate gives way to the next.
@@ -491,7 +507,8 @@ pub fn stream_video_frames_sync<F>(
     mut on_frame: F,
     cancelled: impl Fn() -> bool,
 ) -> Result<(), CommandError>
-where F: FnMut(RgbaImage,Duration) -> bool,
+where
+    F: FnMut(RgbaImage, Duration) -> bool,
 {
     super::platform().stream_preview_worker(Path::new(&path), &mut on_frame, &cancelled)?;
     Ok(())
@@ -512,7 +529,8 @@ where
     }
     let _com = super::windows_com::ComApartment::mta_or_existing().map_err(video_error)?;
     let _media = MediaFoundationGuard::new()?;
-    let wide_path = crate::utils::path_text::hstring(&path).map_err(|error| CommandError::IoError(error.to_string()))?;
+    let wide_path = crate::utils::path_text::hstring(&path)
+        .map_err(|error| CommandError::IoError(error.to_string()))?;
     let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
     unsafe {
         play_video(
@@ -532,7 +550,9 @@ where
                     windows::core::PCWSTR(wide_path.as_ptr()),
                     &attributes,
                 )
-                .map_err(|error| CommandError::SystemError(format!("Video source open: {error}")))?;
+                .map_err(|error| {
+                    CommandError::SystemError(format!("Video source open: {error}"))
+                })?;
                 reader
                     .SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)
                     .map_err(video_error)?;
@@ -548,27 +568,40 @@ where
                     .map_err(video_error)?;
                 // Scale in the native video processor rather than converting a
                 // full-resolution RGB frame and resizing it in Rust every time.
-                let native_size = reader.GetNativeMediaType(stream, 0).map_err(video_error)?
-                    .GetUINT64(&MF_MT_FRAME_SIZE).map_err(video_error)?;
+                let native_size = reader
+                    .GetNativeMediaType(stream, 0)
+                    .map_err(video_error)?
+                    .GetUINT64(&MF_MT_FRAME_SIZE)
+                    .map_err(video_error)?;
                 let width = (native_size >> 32) as u32;
                 let height = native_size as u32;
-                let stride = width.checked_mul(4).filter(|stride| *stride <= i32::MAX as u32)
+                let stride = width
+                    .checked_mul(4)
+                    .filter(|stride| *stride <= i32::MAX as u32)
                     .ok_or_else(|| CommandError::Other("Video stride overflow".into()))?;
                 let desired = VideoLayout::new(width, height, stride as i32)?;
                 if width > VIDEO_THUMB_SIZE || height > VIDEO_THUMB_SIZE {
-                    request.SetUINT64(&MF_MT_FRAME_SIZE,
-                        (u64::from(desired.out_w) << 32) | u64::from(desired.out_h))
+                    request
+                        .SetUINT64(
+                            &MF_MT_FRAME_SIZE,
+                            (u64::from(desired.out_w) << 32) | u64::from(desired.out_h),
+                        )
                         .map_err(video_error)?;
                 }
                 if let Err(error) = reader.SetCurrentMediaType(stream, None, &request) {
                     // Some installed processors cannot scale a particular format.
                     // Keep the former bounded Rust resize inside this worker.
                     if width <= VIDEO_THUMB_SIZE && height <= VIDEO_THUMB_SIZE {
-                        return Err(CommandError::SystemError(format!("Video output negotiation: {error}")));
+                        return Err(CommandError::SystemError(format!(
+                            "Video output negotiation: {error}"
+                        )));
                     }
                     request.DeleteItem(&MF_MT_FRAME_SIZE).map_err(video_error)?;
-                    reader.SetCurrentMediaType(stream, None, &request)
-                        .map_err(|error| CommandError::SystemError(format!("Video output negotiation: {error}")))?;
+                    reader
+                        .SetCurrentMediaType(stream, None, &request)
+                        .map_err(|error| {
+                            CommandError::SystemError(format!("Video output negotiation: {error}"))
+                        })?;
                 }
                 let layout = VideoLayout::from_media_type(
                     &reader.GetCurrentMediaType(stream).map_err(video_error)?,
@@ -674,7 +707,9 @@ fn resize_video_frame(bytes: &[u8], layout: VideoLayout) -> Result<RgbaImage, Co
         for (y, destination) in out.chunks_exact_mut(out_w as usize * 4).enumerate() {
             let offset = row(y) * pitch;
             destination.copy_from_slice(&bytes[offset..offset + destination.len()]);
-            for pixel in destination.as_chunks_mut::<4>().0 { pixel[3] = 255; }
+            for pixel in destination.as_chunks_mut::<4>().0 {
+                pixel[3] = 255;
+            }
         }
         return RgbaImage::from_raw(out_w, out_h, out)
             .ok_or_else(|| CommandError::Other("Invalid frame dimensions".into()));
@@ -713,7 +748,9 @@ fn decode_office_thumbnail(reader: impl std::io::Read) -> Result<RgbaImage, Comm
     #[cfg(target_os = "windows")]
     let image = {
         let mut image = image;
-        for pixel in image.pixels_mut() { pixel.0.swap(0,2); }
+        for pixel in image.pixels_mut() {
+            pixel.0.swap(0, 2);
+        }
         image
     };
     Ok(image)
@@ -724,7 +761,8 @@ fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError
     if let Ok(img) = shell_thumbnail_raw(&path) {
         return Ok(img);
     }
-    let file = fs::File::open(crate::utils::path_text::decode(&path)).map_err(|e| CommandError::IoError(e.to_string()))?;
+    let file = fs::File::open(crate::utils::path_text::decode(&path))
+        .map_err(|e| CommandError::IoError(e.to_string()))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| CommandError::Other(e.to_string()))?;
     let target_files = vec!["docProps/thumbnail.jpeg", "Thumbnails/thumbnail.png"];
     for target in target_files {
@@ -782,7 +820,13 @@ fn shell_thumbnail_raw(path: &str) -> Result<RgbaImage, CommandError> {
 pub(super) fn get_office_text_preview_local(path: String) -> Result<String, CommandError> {
     let source = &crate::utils::path_text::decode(&path);
     let file = fs::File::open(source).map_err(|error| CommandError::IoError(error.to_string()))?;
-    crate::utils::office_preview::text(file, source.extension().and_then(|ext| ext.to_str()).unwrap_or(""))
+    crate::utils::office_preview::text(
+        file,
+        source
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or(""),
+    )
 }
 
 pub fn get_office_text_preview(path: String) -> Result<String, CommandError> {
@@ -842,8 +886,12 @@ mod pdf_sizes_tests;
 fn isolated_text(bytes: &[u8]) -> Result<String, CommandError> {
     match crate::utils::preview_protocol::decode(bytes)? {
         crate::utils::preview_protocol::Reply::Text(text) => Ok(text),
-        crate::utils::preview_protocol::Reply::Error { detail, .. } => Err(CommandError::Other(detail)),
-        _ => Err(CommandError::Other("Unexpected preview worker reply".into())),
+        crate::utils::preview_protocol::Reply::Error { detail, .. } => {
+            Err(CommandError::Other(detail))
+        }
+        _ => Err(CommandError::Other(
+            "Unexpected preview worker reply".into(),
+        )),
     }
 }
 
@@ -877,7 +925,11 @@ pub(super) fn worker_reply(mode: &str, path: &Path) -> crate::utils::preview_pro
             "icon-small" | "icon-large" => {
                 let _com = super::windows_com::ComApartment::mta_or_existing()
                     .map_err(|error| CommandError::SystemError(error.to_string()))?;
-                let size = if mode == "icon-small" { "small" } else { "large" };
+                let size = if mode == "icon-small" {
+                    "small"
+                } else {
+                    "large"
+                };
                 super::icons::get_file_icon(path, size.into())
             }
             "thumbnail" => get_thumbnail_uncached(path),

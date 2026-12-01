@@ -43,24 +43,48 @@ fn xaml_uses_xml_syntax_for_tags_attributes_and_quoted_values() {
     let xml = highlight("view.xml", source);
     let xaml = highlight("view.XAML", source);
     assert!(!xaml.is_empty());
-    assert_eq!(xaml.iter().map(|span| (&span.range, span.kind)).collect::<Vec<_>>(),
-        xml.iter().map(|span| (&span.range, span.kind)).collect::<Vec<_>>());
+    assert_eq!(
+        xaml.iter()
+            .map(|span| (&span.range, span.kind))
+            .collect::<Vec<_>>(),
+        xml.iter()
+            .map(|span| (&span.range, span.kind))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
 fn bundled_grammars_load_and_resolve_their_dependencies() {
     let base = SyntaxSet::load_defaults_newlines().find_unlinked_contexts();
     let added = SYNTAXES.find_unlinked_contexts();
-    assert!(added.difference(&base).next().is_none(), "new unlinked contexts: {:?}", added.difference(&base).collect::<Vec<_>>());
-    for (extension, name) in [("scss", "SCSS"), ("sass", "Sass"), ("ps1", "PowerShell"), ("psm1", "PowerShell"), ("psd1", "PowerShell")] {
-        assert_eq!(SYNTAXES.find_syntax_by_extension(extension).unwrap().name, name);
+    assert!(
+        added.difference(&base).next().is_none(),
+        "new unlinked contexts: {:?}",
+        added.difference(&base).collect::<Vec<_>>()
+    );
+    for (extension, name) in [
+        ("scss", "SCSS"),
+        ("sass", "Sass"),
+        ("ps1", "PowerShell"),
+        ("psm1", "PowerShell"),
+        ("psd1", "PowerShell"),
+    ] {
+        assert_eq!(
+            SYNTAXES.find_syntax_by_extension(extension).unwrap().name,
+            name
+        );
     }
 }
 
 fn assert_kind_at(path: &str, source: &str, token: &str, kind: u8) {
     let at = source.find(token).unwrap();
     let spans = highlight(path, source);
-    assert!(spans.iter().any(|span| span.kind == kind && span.range.contains(&at)), "{path}: missing kind {kind} at {token}");
+    assert!(
+        spans
+            .iter()
+            .any(|span| span.kind == kind && span.range.contains(&at)),
+        "{path}: missing kind {kind} at {token}"
+    );
 }
 
 #[test]
@@ -99,6 +123,8 @@ fn syntax_initialization_memory() {
     let before = platform.process_memory_snapshot().unwrap();
     super::warm();
     let after = platform.process_memory_snapshot().unwrap();
-    println!("syntax initialization: before={before:?}; after={after:?}; private_delta_bytes={}",
-        after.private_bytes as i128 - before.private_bytes as i128);
+    println!(
+        "syntax initialization: before={before:?}; after={after:?}; private_delta_bytes={}",
+        after.private_bytes as i128 - before.private_bytes as i128
+    );
 }

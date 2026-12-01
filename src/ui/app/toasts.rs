@@ -25,7 +25,8 @@ impl Toast {
     fn persistent(&self) -> bool {
         self.archive_source.is_some()
             || oxyde_lib::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
-            || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&self.detail).is_some()
+            || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&self.detail)
+                .is_some()
     }
 }
 
@@ -35,7 +36,11 @@ const TOAST_ENTER: std::time::Duration = std::time::Duration::from_millis(140);
 
 impl OxydeApp {
     /// Shows the kept files in the views; the caller chooses how to report them.
-    pub(crate) fn refresh_after_archive_recovery(&mut self, detail: &str, cx: &mut Context<Self>) -> Option<oxyde_lib::models::error::ArchiveRecoveryFailure> {
+    pub(crate) fn refresh_after_archive_recovery(
+        &mut self,
+        detail: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<oxyde_lib::models::error::ArchiveRecoveryFailure> {
         let recovery = oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(detail)?;
         self.refresh_all_tabs(cx);
         self.state.refresh_sidebar();
@@ -44,8 +49,20 @@ impl OxydeApp {
     }
 
     pub(crate) fn archive_recovery_notice(&mut self, detail: &str, cx: &mut Context<Self>) -> bool {
-        let Some(recovery) = self.refresh_after_archive_recovery(detail, cx) else { return false; };
-        self.toast(if recovery.completed { ToastKind::Info } else { ToastKind::Error }, Message::ArchiveRecoveryNotice, detail.into(), 0, cx);
+        let Some(recovery) = self.refresh_after_archive_recovery(detail, cx) else {
+            return false;
+        };
+        self.toast(
+            if recovery.completed {
+                ToastKind::Info
+            } else {
+                ToastKind::Error
+            },
+            Message::ArchiveRecoveryNotice,
+            detail.into(),
+            0,
+            cx,
+        );
         true
     }
 
@@ -115,7 +132,11 @@ impl OxydeApp {
         // Bound the overlay when many independent actions finish together.
         // A toast that waits to be read (archive recovery or limit) goes last.
         if self.toasts.len() > 5 {
-            let oldest = self.toasts.iter().position(|toast| !toast.persistent()).unwrap_or(0);
+            let oldest = self
+                .toasts
+                .iter()
+                .position(|toast| !toast.persistent())
+                .unwrap_or(0);
             self.toasts.remove(oldest);
         }
         cx.notify();
@@ -128,7 +149,10 @@ impl OxydeApp {
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                let expires = this.toasts.iter().any(|toast| toast.id == id && !toast.persistent());
+                let expires = this
+                    .toasts
+                    .iter()
+                    .any(|toast| toast.id == id && !toast.persistent());
                 if expires {
                     this.dismiss_toast(id, cx);
                 }
@@ -229,7 +253,11 @@ impl OxydeApp {
 
     /// Fades a card out, then removes it.
     fn dismiss_toast(&mut self, id: u64, cx: &mut Context<Self>) {
-        let Some(toast) = self.toasts.iter_mut().find(|toast| toast.id == id && !toast.leaving) else {
+        let Some(toast) = self
+            .toasts
+            .iter_mut()
+            .find(|toast| toast.id == id && !toast.leaving)
+        else {
             return;
         };
         toast.leaving = true;
@@ -244,158 +272,204 @@ impl OxydeApp {
         .detach();
     }
 
-    pub(crate) fn render_toasts(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_toasts(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = *cx.theme();
         let handle = cx.entity();
         let mut cards = crate::ui::components::operations::render_operation_progress(self, cx);
         let mut stack_width = 24.0_f32;
         cards.extend(self.toasts.iter().map(|toast| {
-                let id = toast.id;
-                let close = handle.clone();
-                let export = handle.clone();
-                let source = toast.archive_source.clone();
-                let mut args = FluentArgs::new();
-                args.set(
-                    "detail",
-                    if toast.kind == ToastKind::Error || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&toast.detail).is_some() {
-                        crate::ui::format::error_detail(&toast.detail, cx.i18n())
+            let id = toast.id;
+            let close = handle.clone();
+            let export = handle.clone();
+            let source = toast.archive_source.clone();
+            let mut args = FluentArgs::new();
+            args.set(
+                "detail",
+                if toast.kind == ToastKind::Error
+                    || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&toast.detail)
+                        .is_some()
+                {
+                    crate::ui::format::error_detail(&toast.detail, cx.i18n())
+                } else {
+                    crate::ui::format::display_paths(&toast.detail)
+                },
+            );
+            args.set("count", toast.count);
+            args.set(
+                "number",
+                crate::ui::format::format_number(toast.count as u64, cx.i18n().language()),
+            );
+            let (icon, color) = match toast.kind {
+                ToastKind::Info => ("icons/info.svg", theme.accent),
+                ToastKind::Success => ("icons/circle-check.svg", theme.toast_success),
+                ToastKind::Error => ("icons/circle-x.svg", theme.toast_error),
+            };
+            let message = cx.i18n().text_with_args(toast.message, &args);
+            let leaving = toast.leaving;
+            let width = if source.is_some()
+                || toast.message == Message::ArchiveRecoveryNotice
+                || message.chars().count() > 120
+            {
+                40.0
+            } else {
+                24.0
+            };
+            stack_width = stack_width.max(width);
+            div()
+                .id(("toast", id))
+                .flex_none()
+                .max_w(
+                    rem_pixels(rems(width)).min(
+                        (crate::ui::components::client_decorations::content_bounds(window)
+                            .size
+                            .width
+                            - rem_pixels(rems(2.25)))
+                        .max(px(1.0)),
+                    ),
+                )
+                .px(rems(1.0))
+                .py(rems(0.75))
+                .rounded(rems(0.5))
+                .border(rems(0.0625))
+                .border_color(theme.border)
+                .bg(theme.surface)
+                .shadow(crate::ui::style::rem_shadow(false))
+                .occlude()
+                .flex()
+                .items_center()
+                .gap(rems(0.75))
+                .text_size(rems(0.8125))
+                .text_color(theme.text)
+                .child(
+                    svg()
+                        .path(icon)
+                        .size(rems(1.125))
+                        .flex_shrink_0()
+                        .text_color(color),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(rems(0.5))
+                        .child(message)
+                        .when(toast.message == Message::ArchiveRecoveryNotice, |column| {
+                            column.child(crate::ui::format::error_detail(&toast.detail, cx.i18n()))
+                        })
+                        .when_some(source, |column, source| {
+                            column.child(
+                                div()
+                                    .id(("archive-cache-export", id))
+                                    .self_start()
+                                    .px(rems(0.75))
+                                    .py(rems(0.375))
+                                    .rounded(rems(0.25))
+                                    .border(rems(0.0625))
+                                    .border_color(theme.accent)
+                                    .bg(theme.accent)
+                                    .text_color(theme.text_on_accent)
+                                    .hover(|style| style.opacity(0.9))
+                                    .child(cx.i18n().text(Message::ArchiveCacheExtract))
+                                    .on_click(move |_, _, cx| {
+                                        export.update(cx, |this, cx| {
+                                            this.extract_archive_to_folder(source.clone(), id, cx)
+                                        });
+                                    }),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .id(("toast-close", id))
+                        .ml_auto()
+                        .self_start()
+                        .p(rems(0.25))
+                        .rounded(rems(0.25))
+                        .flex_shrink_0()
+                        .hover(|style| style.bg(theme.hover))
+                        .on_click(move |_, _, cx| {
+                            close.update(cx, |this, cx| this.dismiss_toast(id, cx));
+                        })
+                        .child(
+                            svg()
+                                .path("icons/x.svg")
+                                .size(rems(0.875))
+                                .text_color(theme.text),
+                        ),
+                )
+                .relative()
+                .map(|card| {
+                    let shift = window.rem_size() * 0.5;
+                    if leaving {
+                        card.with_animation(
+                            SharedString::from(format!("toast-exit-{id}")),
+                            Animation::new(TOAST_EXIT).with_easing(ease_out_quint()),
+                            |card, delta| card.opacity(1.0 - delta),
+                        )
+                        .into_any_element()
                     } else {
-                        crate::ui::format::display_paths(&toast.detail)
-                    },
-                );
-                args.set("count", toast.count);
-                args.set(
-                    "number",
-                    crate::ui::format::format_number(toast.count as u64, cx.i18n().language()),
-                );
-                let (icon, color) = match toast.kind {
-                    ToastKind::Info => ("icons/info.svg", theme.accent),
-                    ToastKind::Success => ("icons/circle-check.svg", theme.toast_success),
-                    ToastKind::Error => ("icons/circle-x.svg", theme.toast_error),
-                };
-                let message = cx.i18n().text_with_args(toast.message, &args);
-                let leaving = toast.leaving;
-                let width = if source.is_some() || toast.message == Message::ArchiveRecoveryNotice || message.chars().count() > 120 { 40.0 } else { 24.0 };
-                stack_width = stack_width.max(width);
-                div()
-                    .id(("toast", id))
-                    .flex_none()
-                    .max_w(rem_pixels(rems(width)).min(
-                        (crate::ui::components::client_decorations::content_bounds(window).size.width - rem_pixels(rems(2.25))).max(px(1.0)),
-                    ))
-                    .px(rems(1.0))
-                    .py(rems(0.75))
-                    .rounded(rems(0.5))
-                    .border(rems(0.0625))
-                    .border_color(theme.border)
-                    .bg(theme.surface)
-                    .shadow(crate::ui::style::rem_shadow(false))
-                    .occlude()
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.75))
-                    .text_size(rems(0.8125))
-                    .text_color(theme.text)
-                    .child(
-                        svg()
-                            .path(icon)
-                            .size(rems(1.125))
-                            .flex_shrink_0()
-                            .text_color(color),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(rems(0.5))
-                            .child(message)
-                            .when(toast.message == Message::ArchiveRecoveryNotice, |column| {
-                                column.child(crate::ui::format::error_detail(&toast.detail, cx.i18n()))
-                            })
-                            .when_some(source, |column, source| {
-                                column.child(
-                                    div()
-                                        .id(("archive-cache-export", id))
-                                        .self_start()
-                                        .px(rems(0.75))
-                                        .py(rems(0.375))
-                                        .rounded(rems(0.25))
-                                        .border(rems(0.0625))
-                                        .border_color(theme.accent)
-                                        .bg(theme.accent)
-                                        .text_color(theme.text_on_accent)
-                                        .hover(|style| style.opacity(0.9))
-                                        .child(cx.i18n().text(Message::ArchiveCacheExtract))
-                                        .on_click(move |_, _, cx| {
-                                            export.update(cx, |this, cx| {
-                                                this.extract_archive_to_folder(
-                                                    source.clone(),
-                                                    id,
-                                                    cx,
-                                                )
-                                            });
-                                        }),
-                                )
-                            }),
-                    )
-                    .child(
-                        div()
-                            .id(("toast-close", id))
-                            .ml_auto()
-                            .self_start()
-                            .p(rems(0.25))
-                            .rounded(rems(0.25))
-                            .flex_shrink_0()
-                            .hover(|style| style.bg(theme.hover))
-                            .on_click(move |_, _, cx| {
-                                close.update(cx, |this, cx| this.dismiss_toast(id, cx));
-                            })
-                            .child(
-                                svg()
-                                    .path("icons/x.svg")
-                                    .size(rems(0.875))
-                                    .text_color(theme.text),
-                            ),
-                    )
-                    .relative()
-                    .map(|card| {
-                        let shift = window.rem_size() * 0.5;
-                        if leaving {
-                            card.with_animation(
-                                SharedString::from(format!("toast-exit-{id}")),
-                                Animation::new(TOAST_EXIT).with_easing(ease_out_quint()),
-                                |card, delta| card.opacity(1.0 - delta),
-                            )
-                            .into_any_element()
-                        } else {
-                            card.with_animation(
-                                SharedString::from(format!("toast-enter-{id}")),
-                                Animation::new(TOAST_ENTER).with_easing(ease_out_quint()),
-                                move |card, delta| card.left(shift * (1.0 - delta)).opacity(delta),
-                            )
-                            .into_any_element()
-                        }
-                    })
-            }));
-        if cards.is_empty() { return div(); }
-        let maximum_height = notification_height(crate::ui::components::client_decorations::content_bounds(window).size.height, window.rem_size());
-        div().absolute()
+                        card.with_animation(
+                            SharedString::from(format!("toast-enter-{id}")),
+                            Animation::new(TOAST_ENTER).with_easing(ease_out_quint()),
+                            move |card, delta| card.left(shift * (1.0 - delta)).opacity(delta),
+                        )
+                        .into_any_element()
+                    }
+                })
+        }));
+        if cards.is_empty() {
+            return div();
+        }
+        let maximum_height = notification_height(
+            crate::ui::components::client_decorations::content_bounds(window)
+                .size
+                .height,
+            window.rem_size(),
+        );
+        div()
+            .absolute()
             .bottom(crate::ui::style::STATUS_BAR_HEIGHT)
             .right_0()
-            .child(crate::ui::components::scroll_area::scroll_area("notification-stack-scroll-state",
-                div().max_w(rem_pixels(rems(stack_width + 1.75)).min(
-                    (crate::ui::components::client_decorations::content_bounds(window).size.width - rem_pixels(rems(0.5))).max(px(0.0)),
-                ))
+            .child(crate::ui::components::scroll_area::scroll_area(
+                "notification-stack-scroll-state",
+                div()
+                    .max_w(
+                        rem_pixels(rems(stack_width + 1.75)).min(
+                            (crate::ui::components::client_decorations::content_bounds(window)
+                                .size
+                                .width
+                                - rem_pixels(rems(0.5)))
+                            .max(px(0.0)),
+                        ),
+                    )
                     .max_h(maximum_height),
-                div().id("notification-stack-scroll").flex().flex_col().items_end()
-                    .gap(rems(0.5)).p(rems(0.5)).children(cards), false, window, cx))
+                div()
+                    .id("notification-stack-scroll")
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .gap(rems(0.5))
+                    .p(rems(0.5))
+                    .children(cards),
+                false,
+                window,
+                cx,
+            ))
     }
 }
 
 fn notification_height(viewport: Pixels, rem: Pixels) -> Pixels {
-    (viewport - (crate::ui::style::STATUS_BAR_HEIGHT + crate::ui::components::title_bar::TITLEBAR_H + rems(1.5))
-        .to_pixels(rem)).max(px(0.0))
+    (viewport
+        - (crate::ui::style::STATUS_BAR_HEIGHT
+            + crate::ui::components::title_bar::TITLEBAR_H
+            + rems(1.5))
+        .to_pixels(rem))
+    .max(px(0.0))
 }
 
 #[cfg(test)]

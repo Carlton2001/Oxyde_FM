@@ -106,7 +106,9 @@ impl WorkspaceState {
 
     /// One pane with a tab per location, the first one active.
     pub fn show_only(&mut self, locations: &[String]) {
-        let Some((first, others)) = locations.split_first() else { return };
+        let Some((first, others)) = locations.split_first() else {
+            return;
+        };
         let id = format!("tab-{}", self.next_tab_id);
         self.next_tab_id = self.next_tab_id.wrapping_add(1);
         let pane = PaneState::new(TabState::new(id, first.clone()));
@@ -122,8 +124,16 @@ impl WorkspaceState {
     }
 
     pub fn add_tab(&mut self, pane_id: &str, path: String, activate: bool) {
-        if path == super::viewer::VIEWER_PATH { self.add_viewer(); return; }
-        if self.find_pane(pane_id).is_some_and(|pane| pane.active_tab().is_viewer()) { return; }
+        if path == super::viewer::VIEWER_PATH {
+            self.add_viewer();
+            return;
+        }
+        if self
+            .find_pane(pane_id)
+            .is_some_and(|pane| pane.active_tab().is_viewer())
+        {
+            return;
+        }
         let id = format!("tab-{}", self.next_tab_id);
         self.next_tab_id = self.next_tab_id.wrapping_add(1);
 
@@ -165,7 +175,11 @@ impl WorkspaceState {
     /// Insert a full-height column after the column containing the active pane.
     pub fn add_panel_right(&mut self) -> Option<String> {
         let current = self.find_pane(&self.active_pane_id)?.active_tab();
-        let path = if cfg!(target_os = "windows") { "C:\\".to_string() } else { Self::home_location() };
+        let path = if cfg!(target_os = "windows") {
+            "C:\\".to_string()
+        } else {
+            Self::home_location()
+        };
         let view_mode = current.view_mode;
         let mut tab = TabState::new(format!("tab-{}", self.next_tab_id), path);
         self.next_tab_id = self.next_tab_id.wrapping_add(1);
@@ -173,8 +187,16 @@ impl WorkspaceState {
         let pane = PaneState::new(tab);
         let id = pane.id.clone();
         let node = LayoutNode::Pane(Box::new(pane));
-        if let LayoutNode::Split { axis: LayoutAxis::Horizontal, children, weights, .. } = &mut self.layout {
-            let index = children.iter().position(|child| child.find_pane(&self.active_pane_id).is_some())?;
+        if let LayoutNode::Split {
+            axis: LayoutAxis::Horizontal,
+            children,
+            weights,
+            ..
+        } = &mut self.layout
+        {
+            let index = children
+                .iter()
+                .position(|child| child.find_pane(&self.active_pane_id).is_some())?;
             let weight = weights[index] / 2.0;
             weights[index] = weight;
             children.insert(index + 1, node);
@@ -211,10 +233,18 @@ impl WorkspaceState {
             }
             if pane.tabs.len() == 1 {
                 self.remember_closed_tab(pane_id, tab_idx);
-                let Some(pane) = self.find_pane(pane_id) else { return };
+                let Some(pane) = self.find_pane(pane_id) else {
+                    return;
+                };
                 let path = if pane.tabs[0].is_viewer() {
-                    if cfg!(target_os = "windows") { "C:/".into() } else { Self::home_location() }
-                } else { pane.tabs[0].path.clone() };
+                    if cfg!(target_os = "windows") {
+                        "C:/".into()
+                    } else {
+                        Self::home_location()
+                    }
+                } else {
+                    pane.tabs[0].path.clone()
+                };
                 let view_mode = pane.tabs[0].view_mode;
                 let id = format!("tab-{}", self.next_tab_id);
                 self.next_tab_id = self.next_tab_id.wrapping_add(1);
@@ -253,7 +283,11 @@ impl WorkspaceState {
     }
 
     pub fn duplicate_tab(&mut self, pane_id: &str, tab_idx: usize) -> Option<usize> {
-        if self.find_pane(pane_id).and_then(|pane| pane.tabs.get(tab_idx)).is_some_and(TabState::is_viewer) {
+        if self
+            .find_pane(pane_id)
+            .and_then(|pane| pane.tabs.get(tab_idx))
+            .is_some_and(TabState::is_viewer)
+        {
             self.add_viewer()?;
             return None;
         }
@@ -279,7 +313,9 @@ impl WorkspaceState {
 
     pub fn close_other_tabs(&mut self, pane_id: &str, tab_idx: usize) {
         let count = self.find_pane(pane_id).map_or(0, |pane| pane.tabs.len());
-        if tab_idx >= count { return; }
+        if tab_idx >= count {
+            return;
+        }
         // Remembered right to left, so reopening restores them left to right at their places.
         for index in (0..count).rev().filter(|&index| index != tab_idx) {
             self.remember_closed_tab(pane_id, index);
@@ -302,7 +338,11 @@ impl WorkspaceState {
         after: bool,
     ) {
         if self.find_pane(to_pane_id).is_none()
-            || (from_pane_id == to_pane_id && self.find_pane(from_pane_id).is_some_and(|pane| pane.tabs.len() == 1)) {
+            || (from_pane_id == to_pane_id
+                && self
+                    .find_pane(from_pane_id)
+                    .is_some_and(|pane| pane.tabs.len() == 1))
+        {
             return;
         }
         let previous = if self.is_viewer_pane(from_pane_id) {
@@ -414,7 +454,9 @@ impl WorkspaceState {
     }
 
     pub fn move_tab_to_pane_id(&mut self, from_pane_id: &str, from_tab: usize, to_pane_id: &str) {
-        if !self.can_merge_tab(from_pane_id, from_tab, to_pane_id) { return; }
+        if !self.can_merge_tab(from_pane_id, from_tab, to_pane_id) {
+            return;
+        }
         if from_pane_id == to_pane_id {
             return;
         }
@@ -456,7 +498,6 @@ impl WorkspaceState {
             }
         }
     }
-
 }
 
 #[cfg(test)]

@@ -5,9 +5,15 @@ use std::io::{Read, Write};
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
     let (index, verify) = match arguments.next().as_deref() {
-        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-list-worker-v1") => (false, false),
-        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-index-worker-v1") => (true, false),
-        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-verify-worker-v1") => (true, true),
+        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-list-worker-v1") => {
+            (false, false)
+        }
+        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-index-worker-v1") => {
+            (true, false)
+        }
+        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-verify-worker-v1") => {
+            (true, true)
+        }
         _ => return false,
     };
     let result = (|| -> std::io::Result<()> {

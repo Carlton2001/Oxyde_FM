@@ -24,7 +24,11 @@ fn compound_tar_suffixes_win_over_single_compressed_files() {
         ("a.zip", ArchiveFormat::Zip),
         ("a.7z", ArchiveFormat::SevenZip),
     ] {
-        assert_eq!(ArchiveFormat::from_path(Path::new(name)), Some(format), "{name}");
+        assert_eq!(
+            ArchiveFormat::from_path(Path::new(name)),
+            Some(format),
+            "{name}"
+        );
     }
     assert_eq!(ArchiveFormat::from_path(Path::new(".gz")), None);
     assert_eq!(ArchiveFormat::from_path(Path::new("a.txt")), None);
@@ -32,11 +36,26 @@ fn compound_tar_suffixes_win_over_single_compressed_files() {
 
 #[test]
 fn only_tar_codecs_with_an_encoder_are_writable() {
-    for name in ["a.zip", "a.7z", "a.tar", "a.tar.zst", "a.tar.gz", "a.tar.xz", "a.tar.bz2", "a.tar.lz4"] {
+    for name in [
+        "a.zip",
+        "a.7z",
+        "a.tar",
+        "a.tar.zst",
+        "a.tar.gz",
+        "a.tar.xz",
+        "a.tar.bz2",
+        "a.tar.lz4",
+    ] {
         assert!(writable_format(Path::new(name)), "{name}");
         assert!(navigable_format(Path::new(name)), "{name}");
     }
-    for name in ["a.tar.lzma", "notes.txt.gz", "notes.txt.zst", "a.iso", "a.rar"] {
+    for name in [
+        "a.tar.lzma",
+        "notes.txt.gz",
+        "notes.txt.zst",
+        "a.iso",
+        "a.rar",
+    ] {
         assert!(!writable_format(Path::new(name)), "{name}");
     }
     assert!(navigable_format(Path::new("notes.txt.gz")));
@@ -46,13 +65,25 @@ fn only_tar_codecs_with_an_encoder_are_writable() {
 
 #[test]
 fn the_single_member_takes_the_name_without_its_suffix() {
-    assert_eq!(stream_member_name(Path::new("/x/notes.txt.gz")).as_deref(), Some("notes.txt"));
-    assert_eq!(stream_member_name(Path::new("/x/vmlinuz.xz")).as_deref(), Some("vmlinuz"));
+    assert_eq!(
+        stream_member_name(Path::new("/x/notes.txt.gz")).as_deref(),
+        Some("notes.txt")
+    );
+    assert_eq!(
+        stream_member_name(Path::new("/x/vmlinuz.xz")).as_deref(),
+        Some("vmlinuz")
+    );
 }
 
 #[test]
 fn compound_tar_suffixes_split_whatever_their_case() {
-    assert_eq!(split_compound_tar_suffix("Backup.TAR.GZ"), Some(("Backup", "TAR.GZ")));
-    assert_eq!(split_compound_tar_suffix("a.b.tar.zst"), Some(("a.b", "tar.zst")));
+    assert_eq!(
+        split_compound_tar_suffix("Backup.TAR.GZ"),
+        Some(("Backup", "TAR.GZ"))
+    );
+    assert_eq!(
+        split_compound_tar_suffix("a.b.tar.zst"),
+        Some(("a.b", "tar.zst"))
+    );
     assert_eq!(split_compound_tar_suffix("notes.gz"), None);
 }

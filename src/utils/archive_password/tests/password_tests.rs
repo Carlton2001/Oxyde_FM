@@ -22,7 +22,10 @@ fn debug_and_logs_never_show_the_value() {
     let secret = ArchiveSecret::new("hunter2".into()).unwrap();
     assert!(!format!("{secret:?}").contains("hunter2"));
     let json = serde_json::to_string(&secret).unwrap();
-    assert_eq!(serde_json::from_str::<ArchiveSecret>(&json).unwrap(), secret);
+    assert_eq!(
+        serde_json::from_str::<ArchiveSecret>(&json).unwrap(),
+        secret
+    );
     assert!(serde_json::from_str::<ArchiveSecret>("\"\"").is_err());
 }
 
@@ -42,12 +45,30 @@ fn passwords_are_remembered_per_archive() {
 fn canonical_windows_paths_find_the_displayed_archive() {
     let archive = Path::new(r"C:\Users\Test\oxyde-canonical.7z");
     remember(archive, ArchiveSecret::new("two".into()).unwrap());
-    assert_eq!(for_archive(Path::new(r"\\?\C:\Users\Test\oxyde-canonical.7z")).unwrap().expose(), "two");
-    assert_eq!(for_archive(Path::new("c:/users/test/OXYDE-canonical.7z")).unwrap().expose(), "two");
+    assert_eq!(
+        for_archive(Path::new(r"\\?\C:\Users\Test\oxyde-canonical.7z"))
+            .unwrap()
+            .expose(),
+        "two"
+    );
+    assert_eq!(
+        for_archive(Path::new("c:/users/test/OXYDE-canonical.7z"))
+            .unwrap()
+            .expose(),
+        "two"
+    );
     forget(Path::new(r"\\?\C:\Users\Test\oxyde-canonical.7z"));
     assert!(for_archive(archive).is_none());
-    remember(Path::new(r"\\server\share\a.zip"), ArchiveSecret::new("three".into()).unwrap());
-    assert_eq!(for_archive(Path::new(r"\\?\UNC\server\share\a.zip")).unwrap().expose(), "three");
+    remember(
+        Path::new(r"\\server\share\a.zip"),
+        ArchiveSecret::new("three".into()).unwrap(),
+    );
+    assert_eq!(
+        for_archive(Path::new(r"\\?\UNC\server\share\a.zip"))
+            .unwrap()
+            .expose(),
+        "three"
+    );
     forget(Path::new(r"\\server\share\a.zip"));
 }
 
@@ -73,7 +94,11 @@ fn a_linked_folder_finds_the_password_remembered_for_its_real_path() {
             .creation_flags(0x08000000)
             .output()
             .unwrap();
-        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
     }
     #[cfg(not(target_os = "windows"))]
     std::os::unix::fs::symlink(&real, &link).unwrap();

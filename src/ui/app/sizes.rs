@@ -51,7 +51,11 @@ impl OxydeApp {
             tab.reset_folder_sizes();
             let path = tab.path.clone();
             let pane_id = self.state.active_pane_id.clone();
-            if let Some(index) = self.state.find_pane(&pane_id).map(|pane| pane.active_tab_index) {
+            if let Some(index) = self
+                .state
+                .find_pane(&pane_id)
+                .map(|pane| pane.active_tab_index)
+            {
                 self.refresh_tab_files(&pane_id, index, path, cx);
             }
             self.reconcile_watchers(cx);

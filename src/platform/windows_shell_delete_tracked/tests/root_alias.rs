@@ -23,7 +23,11 @@ fn fixture(temp: &Path) -> (PathBuf, PathBuf) {
     (link.join("selected.txt"), target.join("selected.txt"))
 }
 
-fn sink(path: &Path, proof: HistoryFileIdentity, receipt: &Rc<RefCell<Receipt>>) -> IFileOperationProgressSink {
+fn sink(
+    path: &Path,
+    proof: HistoryFileIdentity,
+    receipt: &Rc<RefCell<Receipt>>,
+) -> IFileOperationProgressSink {
     DeleteSink {
         root: item(path),
         path: path.to_path_buf(),

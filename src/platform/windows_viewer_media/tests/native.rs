@@ -177,7 +177,10 @@ fn exercise(path: &Path, video: bool) {
     control.seek(control.duration_ms() / 2);
     let start = Instant::now();
     while control.position_ms().abs_diff(control.duration_ms() / 2) > 300 {
-        assert!(start.elapsed() < Duration::from_secs(5), "Seek was not applied");
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "Seek was not applied"
+        );
         pump();
         std::thread::sleep(Duration::from_millis(20));
     }

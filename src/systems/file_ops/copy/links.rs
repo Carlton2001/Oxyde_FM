@@ -34,7 +34,12 @@ impl FileOperationManager {
             link.verify()
                 .map_err(|error| format!("Cannot hold copy source {:?}: {error}", source))?;
             platform()
-                .create_link(parents.directory(), destination, link.target(), replace_existing)
+                .create_link(
+                    parents.directory(),
+                    destination,
+                    link.target(),
+                    replace_existing,
+                )
                 .map_err(|error| match error.kind() {
                     std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
                     _ => format!("Cannot copy {:?} to {:?}: {error}", source, destination),

@@ -5,7 +5,8 @@ fn standalone_and_composed_fields_share_the_entire_surface_style() {
     for id in crate::ui::theme::ThemeId::ALL {
         let theme = OxydeTheme::for_id(id);
         for focused in [false, true] {
-            let mut standalone = input_surface(div(), InputAppearance::Standard, focused, false, &theme);
+            let mut standalone =
+                input_surface(div(), InputAppearance::Standard, focused, false, &theme);
             let mut composed = standard_surface(div(), focused, &theme).px_3();
             assert_eq!(standalone.style(), composed.style());
         }

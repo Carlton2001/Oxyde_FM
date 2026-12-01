@@ -20,7 +20,12 @@ fn paths_below_a_registered_mount_folder_move_to_the_volume_root() {
 }
 
 fn rebased_folder() -> Option<PathBuf> {
-    rebased(Path::new(r"C:\Data"), Path::new(r"C:\Data\"), Path::new(VOLUME), &paths(&[r"C:\Data\"]))
+    rebased(
+        Path::new(r"C:\Data"),
+        Path::new(r"C:\Data\"),
+        Path::new(VOLUME),
+        &paths(&[r"C:\Data\"]),
+    )
 }
 
 #[test]
@@ -33,7 +38,12 @@ fn unregistered_folders_and_drive_roots_are_not_rebased() {
         &paths(&[r"C:\"]),
     );
     assert_eq!(junction, None);
-    let root = rebased(Path::new(r"C:\Windows"), Path::new(r"C:\"), Path::new(VOLUME), &paths(&[r"C:\"]));
+    let root = rebased(
+        Path::new(r"C:\Windows"),
+        Path::new(r"C:\"),
+        Path::new(VOLUME),
+        &paths(&[r"C:\"]),
+    );
     assert_eq!(root, None);
     let elsewhere = rebased(
         Path::new(r"C:\Other\x"),
@@ -46,8 +56,14 @@ fn unregistered_folders_and_drive_roots_are_not_rebased() {
 
 #[test]
 fn only_drive_paths_are_considered() {
-    assert_eq!(drive_path(Path::new(r"\\?\C:\Data\x")), Some(PathBuf::from(r"C:\Data\x")));
-    assert_eq!(drive_path(Path::new(r"C:\Data\x")), Some(PathBuf::from(r"C:\Data\x")));
+    assert_eq!(
+        drive_path(Path::new(r"\\?\C:\Data\x")),
+        Some(PathBuf::from(r"C:\Data\x"))
+    );
+    assert_eq!(
+        drive_path(Path::new(r"C:\Data\x")),
+        Some(PathBuf::from(r"C:\Data\x"))
+    );
     assert_eq!(drive_path(Path::new(r"\\server\share\x")), None);
     assert_eq!(drive_path(Path::new(VOLUME)), None);
 }

@@ -290,11 +290,19 @@ impl SelectedEntry {
             .as_ref()
             .ok_or_else(|| io::Error::other("Selected source is not a directory"))?
             .file;
-        let extended = platform().extended_attributes(directory).unwrap_or_else(|error| {
-            log::warn!("Extended attributes of {} not read: {error}", self.path.display());
-            Default::default()
-        });
-        Ok(crate::platform::DirectoryAttributes { metadata: directory.metadata()?, extended })
+        let extended = platform()
+            .extended_attributes(directory)
+            .unwrap_or_else(|error| {
+                log::warn!(
+                    "Extended attributes of {} not read: {error}",
+                    self.path.display()
+                );
+                Default::default()
+            });
+        Ok(crate::platform::DirectoryAttributes {
+            metadata: directory.metadata()?,
+            extended,
+        })
     }
     pub fn into_file(self) -> io::Result<SelectedFile> {
         self.file
@@ -363,7 +371,9 @@ impl SourceWalk {
     pub fn skip_current_dir(&mut self) {
         self.pending = None;
     }
-    pub fn bound_pending(&mut self, remaining: usize, limit: usize) { self.capacity = Some((remaining, limit)); }
+    pub fn bound_pending(&mut self, remaining: usize, limit: usize) {
+        self.capacity = Some((remaining, limit));
+    }
     pub fn next(
         &mut self,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
@@ -380,7 +390,13 @@ impl SourceWalk {
                 checkpoint()?;
                 if let Some((remaining, limit)) = self.capacity {
                     if self.stack.len().saturating_add(children.len()) >= remaining {
-                        return Err(io::Error::new(io::ErrorKind::InvalidData, crate::models::error::ArchiveLimitFailure { kind: crate::models::error::ArchiveLimitKind::Entries, limit: limit as u64 }));
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            crate::models::error::ArchiveLimitFailure {
+                                kind: crate::models::error::ArchiveLimitKind::Entries,
+                                limit: limit as u64,
+                            },
+                        ));
                     }
                 }
                 match SelectedEntry::child(entry.path.join(name), Arc::clone(&directory)) {
@@ -413,7 +429,7 @@ mod shared_parents_tests;
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
-    use crate::platform::windows_reparse_tests::{Retarget, junction};
+    use crate::platform::windows_reparse_tests::{junction, Retarget};
     use std::fs;
 
     #[test]

@@ -101,7 +101,10 @@ pub(super) struct DialogWindow {
 pub(crate) fn close_dialog_windows(cx: &mut App) {
     for handle in cx.windows() {
         if let Some(handle) = handle.downcast::<DialogWindow>() {
-            let _ = handle.update(cx, |_, window, cx| { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() });
+            let _ = handle.update(cx, |_, window, cx| {
+                crate::ui::components::tool_window::close_transients(window, cx);
+                window.remove_window()
+            });
         }
     }
 }
@@ -138,7 +141,8 @@ pub(super) fn show_text_menu(
             width: px(0.0),
             open_left: false,
             hovered_item: None,
-            native_request_id: None, open_up: false,
+            native_request_id: None,
+            open_up: false,
         }];
         cx.notify();
     });
@@ -161,7 +165,9 @@ impl OxydeApp {
         let owner_window = window.window_handle();
         let origin = owner_bounds.origin + point(px(60.0), px(60.0));
         let native_owner = {
-            raw_window_handle::HasWindowHandle::window_handle(window).ok().map(|handle| handle.as_raw())
+            raw_window_handle::HasWindowHandle::window_handle(window)
+                .ok()
+                .map(|handle| handle.as_raw())
         };
         let rem = self.ui_rem_size() as f32;
         cx.defer(move |cx| {
@@ -187,7 +193,8 @@ impl OxydeApp {
                     app_id: Some(crate::ui::APP_ID.into()),
                     window_decorations: crate::ui::window_decorations(),
                     window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        owner_bounds.center() - point(fixed_size.width / 2.0, fixed_size.height / 2.0),
+                        owner_bounds.center()
+                            - point(fixed_size.width / 2.0, fixed_size.height / 2.0),
                         fixed_size,
                     ))),
                     is_resizable: false,
@@ -205,13 +212,22 @@ impl OxydeApp {
                 WindowOptions {
                     app_id: Some(crate::ui::APP_ID.into()),
                     window_decorations: crate::ui::window_decorations(),
-                    window_bounds: Some(crate::ui::app::tool_geometry::restore(kind.icon(), Bounds::new(
-                        origin,
-                        size(
-                            px(rem * if kind == DialogKind::Trash { 28.0 } else { 44.0 }),
-                            px(rem * 38.0),
+                    window_bounds: Some(crate::ui::app::tool_geometry::restore(
+                        kind.icon(),
+                        Bounds::new(
+                            origin,
+                            size(
+                                px(rem
+                                    * if kind == DialogKind::Trash {
+                                        28.0
+                                    } else {
+                                        44.0
+                                    }),
+                                px(rem * 38.0),
+                            ),
                         ),
-                    ), cx)),
+                        cx,
+                    )),
                     is_resizable: matches!(kind, DialogKind::Conflict),
                     window_min_size: matches!(kind, DialogKind::Conflict)
                         .then_some(size(px(rem * 40.0), px(rem * 12.0))),
@@ -225,160 +241,192 @@ impl OxydeApp {
                     ..Default::default()
                 }
             };
-            let result = cx.open_window(
-                options,
-                move |window, cx| {
-                    window.set_rem_size(px(rem));
-                    if let (Some(owner), Ok(handle)) = (
-                        native_owner, raw_window_handle::HasWindowHandle::window_handle(window),
-                    ) {
-                        let platform = oxyde_lib::platform::platform();
-                        let attached = if kind.is_fixed() {
-                            platform.configure_fixed_dialog(handle.as_raw(), owner).or_else(|error| {
+            let result = cx.open_window(options, move |window, cx| {
+                window.set_rem_size(px(rem));
+                if let (Some(owner), Ok(handle)) = (
+                    native_owner,
+                    raw_window_handle::HasWindowHandle::window_handle(window),
+                ) {
+                    let platform = oxyde_lib::platform::platform();
+                    let attached = if kind.is_fixed() {
+                        platform
+                            .configure_fixed_dialog(handle.as_raw(), owner)
+                            .or_else(|error| {
                                 log::debug!("{error}");
                                 platform.set_window_owner(handle.as_raw(), owner)
                             })
-                        } else {
-                            platform.set_window_owner(handle.as_raw(), owner)
-                        };
-                        if let Err(error) = attached {
-                            log::warn!("Cannot attach dialog window to Oxyde: {error}");
-                        }
+                    } else {
+                        platform.set_window_owner(handle.as_raw(), owner)
+                    };
+                    if let Err(error) = attached {
+                        log::warn!("Cannot attach dialog window to Oxyde: {error}");
                     }
-                    tool_window::install_icon(kind.icon(), window);
-                    let closing = close.clone();
-                    window.on_window_should_close(cx, move |window, cx| {
-                        let Some(main) = closing.upgrade() else {
-                            crate::ui::components::tool_window::close_transients(window, cx);
-                            return true;
-                        };
-                        let allowed = main.update(cx, |app, cx| {
-                            match kind {
-                                DialogKind::Trash => {
-                                    if app.trash_settings.as_ref().map(|d| d.request_id())
-                                        != trash_request
-                                    {
-                                        return true;
-                                    }
-                                    if app.trash_settings.as_ref().is_some_and(|d| d.busy) {
-                                        return false;
-                                    }
-                                    app.trash_settings = None;
-                                    cx.notify();
+                }
+                tool_window::install_icon(kind.icon(), window);
+                let closing = close.clone();
+                window.on_window_should_close(cx, move |window, cx| {
+                    let Some(main) = closing.upgrade() else {
+                        crate::ui::components::tool_window::close_transients(window, cx);
+                        return true;
+                    };
+                    let allowed = main.update(cx, |app, cx| {
+                        match kind {
+                            DialogKind::Trash => {
+                                if app.trash_settings.as_ref().map(|d| d.request_id())
+                                    != trash_request
+                                {
+                                    return true;
                                 }
-                                DialogKind::Conflict => app.cancel_pending_file_operation(cx),
-                                _ => return kind.request_fixed_close(app, window, cx),
+                                if app.trash_settings.as_ref().is_some_and(|d| d.busy) {
+                                    return false;
+                                }
+                                app.trash_settings = None;
+                                cx.notify();
                             }
-                            true
-                        });
-                        if allowed {
-                            crate::ui::components::tool_window::close_transients(window, cx);
+                            DialogKind::Conflict => app.cancel_pending_file_operation(cx),
+                            _ => return kind.request_fixed_close(app, window, cx),
                         }
-                        allowed
+                        true
                     });
-                    cx.new(|cx| {
-                        let Some(main) = owner.upgrade() else {
-                            unreachable!()
-                        };
-                        // Close from the notification, before a frame without content
-                        // is presented: DWM would fade out that blank surface.
-                        let observed = cx.observe_in(&main, window, |view: &mut DialogWindow, main, window, cx| {
+                    if allowed {
+                        crate::ui::components::tool_window::close_transients(window, cx);
+                    }
+                    allowed
+                });
+                cx.new(|cx| {
+                    let Some(main) = owner.upgrade() else {
+                        unreachable!()
+                    };
+                    // Close from the notification, before a frame without content
+                    // is presented: DWM would fade out that blank surface.
+                    let observed = cx.observe_in(
+                        &main,
+                        window,
+                        |view: &mut DialogWindow, main, window, cx| {
                             let open = view.kind.active(main.read(cx))
                                 && (view.kind != DialogKind::Trash
-                                    || main.read(cx).trash_settings.as_ref().map(|d| d.request_id()) == view.trash_request);
+                                    || main
+                                        .read(cx)
+                                        .trash_settings
+                                        .as_ref()
+                                        .map(|d| d.request_id())
+                                        == view.trash_request);
                             if open {
                                 cx.notify();
                             } else {
                                 crate::ui::components::tool_window::close_transients(window, cx);
                                 window.remove_window();
                             }
-                        });
-                        let released = cx.observe_release_in(&main, window, |_, _, window, cx| {
-                            { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() }
-                        });
-                        let mut subscriptions = vec![observed, released];
-                        // A control that goes away focused (« Advanced » once pressed) left
-                        // nothing focused, and the keyboard reached nothing until a click.
-                        subscriptions.push(cx.on_focus_lost(window, |view: &mut DialogWindow, window, cx| {
-                            let Some(main) = view.owner.upgrade() else { return };
+                        },
+                    );
+                    let released = cx.observe_release_in(&main, window, |_, _, window, cx| {
+                        crate::ui::components::tool_window::close_transients(window, cx);
+                        window.remove_window()
+                    });
+                    let mut subscriptions = vec![observed, released];
+                    // A control that goes away focused (« Advanced » once pressed) left
+                    // nothing focused, and the keyboard reached nothing until a click.
+                    subscriptions.push(cx.on_focus_lost(
+                        window,
+                        |view: &mut DialogWindow, window, cx| {
+                            let Some(main) = view.owner.upgrade() else {
+                                return;
+                            };
                             let app = main.read(cx);
                             let target = match view.kind {
-                                DialogKind::Conflict => app.pending_file_operations.front()
+                                DialogKind::Conflict => app
+                                    .pending_file_operations
+                                    .front()
                                     .and_then(|pending| pending.dialog.focus_handle()),
-                                DialogKind::Trash => app.trash_settings.as_ref().map(|dialog| dialog.focus.clone()),
-                                kind => Some(kind.initial_focus(app, cx).unwrap_or_else(|| view.focus.clone())),
+                                DialogKind::Trash => app
+                                    .trash_settings
+                                    .as_ref()
+                                    .map(|dialog| dialog.focus.clone()),
+                                kind => Some(
+                                    kind.initial_focus(app, cx)
+                                        .unwrap_or_else(|| view.focus.clone()),
+                                ),
                             };
                             if let Some(target) = target {
                                 window.focus(&target, cx);
                             }
-                        }));
-                        if kind.is_fixed() {
-                            // A modal prompt is part of its owner: the owner header stays active
-                            // with it, and follows it when the user leaves for another application.
-                            let dialog_id = window.window_handle().window_id();
-                            crate::ui::components::backdrop::attach(dialog_id, owner_window.window_id());
-                            subscriptions.push(cx.observe_window_activation(window, move |_, window, cx| {
+                        },
+                    ));
+                    if kind.is_fixed() {
+                        // A modal prompt is part of its owner: the owner header stays active
+                        // with it, and follows it when the user leaves for another application.
+                        let dialog_id = window.window_handle().window_id();
+                        crate::ui::components::backdrop::attach(
+                            dialog_id,
+                            owner_window.window_id(),
+                        );
+                        subscriptions.push(cx.observe_window_activation(
+                            window,
+                            move |_, window, cx| {
                                 crate::ui::components::backdrop::dialog_activation(window);
                                 let _ = owner_window.update(cx, |_, window, _| window.refresh());
-                            }));
-                            cx.on_release(move |_, _| crate::ui::components::backdrop::detach(dialog_id)).detach();
-                        }
-                        let cleanup = owner.clone();
-                        let dialog_focus = initial_focus.clone();
-                        cx.on_release(move |_, cx| {
-                            if let Some(main) = cleanup.upgrade() {
-                                main.update(cx, |app, cx| {
-                                    app.dialog_windows_open[kind.index()] = false;
-                                    cx.notify();
-                                });
-                            }
-                            if kind.is_fixed() {
-                                // Dialog callbacks focus inside this window; give
-                                // the owner its keyboard back when it kept a stale target.
-                                cx.defer(move |cx| {
-                                    let _ = owner_window.update(cx, |_, window, cx| {
-                                        let stale = window.focused(cx).is_none_or(|focused| {
-                                            dialog_focus.as_ref() == Some(&focused)
-                                        });
-                                        if stale {
-                                            window.focus(&restore_focus, cx);
-                                        }
-                                    });
-                                });
-                            }
+                            },
+                        ));
+                        cx.on_release(move |_, _| {
+                            crate::ui::components::backdrop::detach(dialog_id)
                         })
                         .detach();
-                        main.update(cx, |app, cx| match kind {
-                            DialogKind::Trash => {
-                                if let Some(dialog) = &app.trash_settings {
-                                    window.focus(&dialog.focus, cx);
-                                }
-                            }
-                            DialogKind::Conflict => {
-                                if let Some(pending) = app.pending_file_operations.front_mut() {
-                                    pending.dialog.reset_focus();
-                                }
-                            }
-                            _ => {}
-                        });
-                        let focus = cx.focus_handle();
-                        if kind.is_fixed() {
-                            window.focus(initial_focus.as_ref().unwrap_or(&focus), cx);
+                    }
+                    let cleanup = owner.clone();
+                    let dialog_focus = initial_focus.clone();
+                    cx.on_release(move |_, cx| {
+                        if let Some(main) = cleanup.upgrade() {
+                            main.update(cx, |app, cx| {
+                                app.dialog_windows_open[kind.index()] = false;
+                                cx.notify();
+                            });
                         }
-                        DialogWindow {
-                            owner,
-                            kind,
-                            advanced: false,
-                            trash_request,
-                            simple_size: None,
-                            restoring_simple_width: None,
-                            context_menus: Vec::new(),
-                            focus,
-                            _subscriptions: subscriptions,
+                        if kind.is_fixed() {
+                            // Dialog callbacks focus inside this window; give
+                            // the owner its keyboard back when it kept a stale target.
+                            cx.defer(move |cx| {
+                                let _ = owner_window.update(cx, |_, window, cx| {
+                                    let stale = window.focused(cx).is_none_or(|focused| {
+                                        dialog_focus.as_ref() == Some(&focused)
+                                    });
+                                    if stale {
+                                        window.focus(&restore_focus, cx);
+                                    }
+                                });
+                            });
                         }
                     })
-                },
-            );
+                    .detach();
+                    main.update(cx, |app, cx| match kind {
+                        DialogKind::Trash => {
+                            if let Some(dialog) = &app.trash_settings {
+                                window.focus(&dialog.focus, cx);
+                            }
+                        }
+                        DialogKind::Conflict => {
+                            if let Some(pending) = app.pending_file_operations.front_mut() {
+                                pending.dialog.reset_focus();
+                            }
+                        }
+                        _ => {}
+                    });
+                    let focus = cx.focus_handle();
+                    if kind.is_fixed() {
+                        window.focus(initial_focus.as_ref().unwrap_or(&focus), cx);
+                    }
+                    DialogWindow {
+                        owner,
+                        kind,
+                        advanced: false,
+                        trash_request,
+                        simple_size: None,
+                        restoring_simple_width: None,
+                        context_menus: Vec::new(),
+                        focus,
+                        _subscriptions: subscriptions,
+                    }
+                })
+            });
             if let Err(error) = result {
                 log::error!("Cannot open independent dialog: {error}");
                 main.update(cx, |app, cx| {
@@ -403,11 +451,17 @@ impl OxydeApp {
 impl Render for DialogWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(owner) = self.owner.upgrade() else {
-            { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() };
+            {
+                crate::ui::components::tool_window::close_transients(window, cx);
+                window.remove_window()
+            };
             return div().into_any_element();
         };
         if !self.kind.active(owner.read(cx)) {
-            { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() };
+            {
+                crate::ui::components::tool_window::close_transients(window, cx);
+                window.remove_window()
+            };
             return div().into_any_element();
         }
         if matches!(self.kind, DialogKind::Trash)
@@ -418,7 +472,10 @@ impl Render for DialogWindow {
                 .map(|d| d.request_id())
                 != self.trash_request
         {
-            { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() };
+            {
+                crate::ui::components::tool_window::close_transients(window, cx);
+                window.remove_window()
+            };
             return div().into_any_element();
         }
         let advanced = matches!(self.kind, DialogKind::Conflict)
@@ -456,16 +513,22 @@ impl Render for DialogWindow {
             window.set_window_title(cx.i18n().text(Message::TrashProperties).as_ref());
         }
         let kind = self.kind;
-        if self.restoring_simple_width.is_some_and(|width|
-            (window.viewport_size().width - width).abs() <= px(1.0)) {
+        if self
+            .restoring_simple_width
+            .is_some_and(|width| (window.viewport_size().width - width).abs() <= px(1.0))
+        {
             self.restoring_simple_width = None;
         }
         // The restored size is the window's; the dialog measures its content, inside the margin.
         let margin = window.viewport_size().width
-            - crate::ui::components::client_decorations::content_bounds(window).size.width;
+            - crate::ui::components::client_decorations::content_bounds(window)
+                .size
+                .width;
         let simple_width = self.restoring_simple_width.map(|width| width - margin);
         if kind.is_fixed() && window.focused(cx).is_none() {
-            let focus = kind.initial_focus(owner.read(cx), cx).unwrap_or_else(|| self.focus.clone());
+            let focus = kind
+                .initial_focus(owner.read(cx), cx)
+                .unwrap_or_else(|| self.focus.clone());
             window.focus(&focus, cx);
         }
         let focus = self.focus.clone();
@@ -476,8 +539,15 @@ impl Render for DialogWindow {
             DialogKind::Conflict => {
                 let system = app.use_system_icons();
                 let pending = app.pending_file_operations.front_mut().unwrap();
-                conflict_dialog::render_conflict_dialog(pending, system, simple_width, window, owner.clone(), cx)
-                    .into_any_element()
+                conflict_dialog::render_conflict_dialog(
+                    pending,
+                    system,
+                    simple_width,
+                    window,
+                    owner.clone(),
+                    cx,
+                )
+                .into_any_element()
             }
             _ => kind.render_fixed(app, owner.clone(), &focus, window, cx),
         });
@@ -489,7 +559,7 @@ impl Render for DialogWindow {
             .font_family("Inter")
             .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
             .child(content);
-                let mut root = root;
+        let mut root = root;
         for (index, menu) in self.context_menus.iter().enumerate() {
             let super::ContextMenuContent::Items(items) = &menu.content else {
                 continue;
@@ -498,66 +568,80 @@ impl Render for DialogWindow {
             if crate::ui::components::popup::supported(window, cx) {
                 let scroll = menu.scroll_handle.clone();
                 crate::ui::components::popup::text_menu(
-                    format!("dialog-text-menu-{index}"), crate::ui::components::popup::PopupAnchor::point(menu.position, false),
-                    handle, owner.clone(), items.clone(), scroll.clone(), None, window, cx,
-                    move |view| view.context_menus.get(index).is_some_and(|menu| std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0)),
-                    |view, _, cx| { view.context_menus.clear(); cx.notify(); },
+                    format!("dialog-text-menu-{index}"),
+                    crate::ui::components::popup::PopupAnchor::point(menu.position, false),
+                    handle,
+                    owner.clone(),
+                    items.clone(),
+                    scroll.clone(),
+                    None,
+                    window,
+                    cx,
+                    move |view| {
+                        view.context_menus.get(index).is_some_and(|menu| {
+                            std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0)
+                        })
+                    },
+                    |view, _, cx| {
+                        view.context_menus.clear();
+                        cx.notify();
+                    },
                 );
                 continue;
             }
-                        {
-            let close = handle.clone();
-            let measured = handle.clone();
-            let menu_size = size(
-                if menu.width > px(0.0) {
-                    menu.width
-                } else {
-                    crate::ui::scale::rem_pixels(rems(13.0))
-                },
-                crate::ui::scale::rem_pixels(rems(items.len() as f32 * 1.625 + 1.0)),
-            );
-            // The root starts after the Linux shadow margin; menu positions are window points.
-            let shown = crate::ui::components::client_decorations::content_bounds(window);
-            let position = menu_position(menu.position - shown.origin, menu_size, shown.size);
-            root = root.child(deferred(
-                div().absolute().left(position.x).top(position.y).child(
-                    crate::ui::components::dropdown::GenericDropdown {
-                        id: ("dialog-text-menu", index).into(),
-                        items: items.clone(),
-                        reserve_icon_space: true,
-                        is_context_menu: true,
-                        scroll_handle: menu.scroll_handle.clone(),
-                        h_app: owner.clone(),
-                        on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),
-                        on_close: std::rc::Rc::new(move |_, cx| {
-                            close.update(cx, |view, cx| {
-                                view.context_menus.clear();
-                                cx.notify();
-                            })
-                        }),
-                        on_outside: None,
-                        width: None,
-                        min_width: None,
-                        max_height: crate::ui::scale::logical(480.0)
-                            .min(shown.size.height.as_f32()),
-                        is_dragging: false,
-                        header: None,
-                        footer: None,
-                        on_item_hover: None,
-                        on_width_calculated: Some(std::rc::Rc::new(move |width, cx| {
-                            measured.update(cx, |view, cx| {
-                                if let Some(menu) = view.context_menus.get_mut(index) {
-                                    if menu.width != width {
-                                        menu.width = width;
-                                        cx.notify();
-                                    }
-                                }
-                            });
-                        })),
-                        on_hover_change: None,
+            {
+                let close = handle.clone();
+                let measured = handle.clone();
+                let menu_size = size(
+                    if menu.width > px(0.0) {
+                        menu.width
+                    } else {
+                        crate::ui::scale::rem_pixels(rems(13.0))
                     },
-                ),
-            ));
+                    crate::ui::scale::rem_pixels(rems(items.len() as f32 * 1.625 + 1.0)),
+                );
+                // The root starts after the Linux shadow margin; menu positions are window points.
+                let shown = crate::ui::components::client_decorations::content_bounds(window);
+                let position = menu_position(menu.position - shown.origin, menu_size, shown.size);
+                root = root.child(deferred(
+                    div().absolute().left(position.x).top(position.y).child(
+                        crate::ui::components::dropdown::GenericDropdown {
+                            id: ("dialog-text-menu", index).into(),
+                            items: items.clone(),
+                            reserve_icon_space: true,
+                            is_context_menu: true,
+                            scroll_handle: menu.scroll_handle.clone(),
+                            h_app: owner.clone(),
+                            on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),
+                            on_close: std::rc::Rc::new(move |_, cx| {
+                                close.update(cx, |view, cx| {
+                                    view.context_menus.clear();
+                                    cx.notify();
+                                })
+                            }),
+                            on_outside: None,
+                            width: None,
+                            min_width: None,
+                            max_height: crate::ui::scale::logical(480.0)
+                                .min(shown.size.height.as_f32()),
+                            is_dragging: false,
+                            header: None,
+                            footer: None,
+                            on_item_hover: None,
+                            on_width_calculated: Some(std::rc::Rc::new(move |width, cx| {
+                                measured.update(cx, |view, cx| {
+                                    if let Some(menu) = view.context_menus.get_mut(index) {
+                                        if menu.width != width {
+                                            menu.width = width;
+                                            cx.notify();
+                                        }
+                                    }
+                                });
+                            })),
+                            on_hover_change: None,
+                        },
+                    ),
+                ));
             }
         }
         crate::ui::components::client_decorations::frame(root, cx.theme().border, window, cx)

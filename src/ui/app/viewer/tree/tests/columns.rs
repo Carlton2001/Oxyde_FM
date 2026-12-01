@@ -23,7 +23,13 @@ fn the_date_gives_way_first_then_the_size() {
     let all = Columns::NAME + Columns::SIZE + Columns::DATE;
     assert_eq!(shown(width_for(all)), (true, true));
     assert_eq!(shown(width_for(all - 0.5)), (true, false));
-    assert_eq!(shown(width_for(Columns::NAME + Columns::SIZE)), (true, false));
-    assert_eq!(shown(width_for(Columns::NAME + Columns::SIZE - 0.5)), (false, false));
+    assert_eq!(
+        shown(width_for(Columns::NAME + Columns::SIZE)),
+        (true, false)
+    );
+    assert_eq!(
+        shown(width_for(Columns::NAME + Columns::SIZE - 0.5)),
+        (false, false)
+    );
     assert_eq!(shown(px(40.0)), (false, false));
 }

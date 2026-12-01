@@ -2,10 +2,10 @@
 //! unmount of our namespace, whether UDisks2, `mount` or a network client made it.
 //! UDisks2 signals add the devices that are plugged without being mounted, GVfs signals
 //! the network shares mounted in its FUSE folder.
+use crate::utils::change_signal::ChangeSignal;
 use rustix::event::{poll, PollFd, PollFlags};
 use rustix::pipe::{pipe_with, PipeFlags};
 use std::os::fd::OwnedFd;
-use crate::utils::change_signal::ChangeSignal;
 use std::sync::Arc;
 
 /// Dropping the guard closes the pipe, which ends the watching thread.
@@ -32,12 +32,19 @@ pub(super) fn start(revision: Arc<ChangeSignal>) -> Result<Watch, String> {
     let gvfs = super::signals::gvfs(revision)
         .inspect_err(|error| log::info!("GVfs signals unavailable: {error}"))
         .ok();
-    Ok(Watch { _stop: stop, _signals: signals, _gvfs: gvfs })
+    Ok(Watch {
+        _stop: stop,
+        _signals: signals,
+        _gvfs: gvfs,
+    })
 }
 
 fn run(mounts: &std::fs::File, stopped: &OwnedFd, revision: &ChangeSignal) {
     // mountinfo is always readable; only PRI, with ERR, signals a change.
-    let mut fds = [PollFd::new(mounts, PollFlags::PRI), PollFd::new(stopped, PollFlags::IN)];
+    let mut fds = [
+        PollFd::new(mounts, PollFlags::PRI),
+        PollFd::new(stopped, PollFlags::IN),
+    ];
     loop {
         match poll(&mut fds, None) {
             Ok(_) => {}

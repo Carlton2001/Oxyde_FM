@@ -13,11 +13,18 @@ fn mounted_drive_label(volume_label: String, remote_path: Option<&str>) -> Strin
             return name.to_string();
         }
         // WebDAV mappings all share `DavWWWRoot`: name them by their folder, or their host.
-        if let Some(name) = parts.last().or(host.map(|host| host.split('@').next().unwrap_or(host))) {
+        if let Some(name) = parts
+            .last()
+            .or(host.map(|host| host.split('@').next().unwrap_or(host)))
+        {
             return name.to_string();
         }
     }
-    if volume_label.is_empty() { "Local Disk".to_string() } else { volume_label }
+    if volume_label.is_empty() {
+        "Local Disk".to_string()
+    } else {
+        volume_label
+    }
 }
 
 #[cfg(test)]
@@ -26,19 +33,44 @@ mod label_tests {
 
     #[test]
     fn mapped_drive_uses_share_name_instead_of_remote_volume_label() {
-        for path in ["\\\\SERVEUR\\Partage commun", "\\\\SERVEUR\\Partage commun\\", "\\\\SERVEUR\\Partage commun\\folder"] {
-            assert_eq!(mounted_drive_label("Data".into(), Some(path)), "Partage commun");
+        for path in [
+            "\\\\SERVEUR\\Partage commun",
+            "\\\\SERVEUR\\Partage commun\\",
+            "\\\\SERVEUR\\Partage commun\\folder",
+        ] {
+            assert_eq!(
+                mounted_drive_label("Data".into(), Some(path)),
+                "Partage commun"
+            );
         }
         assert_eq!(mounted_drive_label("Data".into(), None), "Data");
-        assert_eq!(mounted_drive_label("Data".into(), Some("\\\\SERVEUR")), "Data");
+        assert_eq!(
+            mounted_drive_label("Data".into(), Some("\\\\SERVEUR")),
+            "Data"
+        );
         assert_eq!(mounted_drive_label(String::new(), None), "Local Disk");
     }
 
     #[test]
     fn webdav_drive_uses_its_folder_or_host_rather_than_davwwwroot() {
-        assert_eq!(mounted_drive_label(String::new(), Some("\\\\cloud.example@SSL\\DavWWWRoot\\remote.php\\files")), "files");
-        assert_eq!(mounted_drive_label(String::new(), Some("\\\\cloud.example@SSL@8443\\DavWWWRoot")), "cloud.example");
-        assert_eq!(mounted_drive_label(String::new(), Some("\\\\nas\\davwwwroot\\")), "nas");
+        assert_eq!(
+            mounted_drive_label(
+                String::new(),
+                Some("\\\\cloud.example@SSL\\DavWWWRoot\\remote.php\\files")
+            ),
+            "files"
+        );
+        assert_eq!(
+            mounted_drive_label(
+                String::new(),
+                Some("\\\\cloud.example@SSL@8443\\DavWWWRoot")
+            ),
+            "cloud.example"
+        );
+        assert_eq!(
+            mounted_drive_label(String::new(), Some("\\\\nas\\davwwwroot\\")),
+            "nas"
+        );
     }
 }
 
@@ -284,16 +316,27 @@ pub fn eject_drive(path: &str) -> Result<(), VolumeError> {
                 loop {
                     let mut capabilities = 0u32;
                     let mut length = std::mem::size_of_val(&capabilities) as u32;
-                    if CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_CAPABILITIES, None,
-                        Some(std::ptr::addr_of_mut!(capabilities).cast()), &mut length, 0) != CR_SUCCESS {
-                        return Err(VolumeError::Other("Cannot query device removal capabilities".into()));
+                    if CM_Get_DevNode_Registry_PropertyW(
+                        node,
+                        CM_DRP_CAPABILITIES,
+                        None,
+                        Some(std::ptr::addr_of_mut!(capabilities).cast()),
+                        &mut length,
+                        0,
+                    ) != CR_SUCCESS
+                    {
+                        return Err(VolumeError::Other(
+                            "Cannot query device removal capabilities".into(),
+                        ));
                     }
                     if capabilities & CM_DEVCAP_REMOVABLE.0 != 0 {
                         break;
                     }
                     let mut parent = 0;
                     if CM_Get_Parent(&mut parent, node, 0) != CR_SUCCESS {
-                        return Err(VolumeError::Other("No removable device found for this drive".into()));
+                        return Err(VolumeError::Other(
+                            "No removable device found for this drive".into(),
+                        ));
                     }
                     node = parent;
                 }
@@ -301,7 +344,13 @@ pub fn eject_drive(path: &str) -> Result<(), VolumeError> {
                 let mut name = [0u16; 260];
                 let started = std::time::Instant::now();
                 let result = CM_Request_Device_EjectW(node, Some(&mut veto), Some(&mut name), 0);
-                log::debug!("USB ejection: disk {}, node {}, result {}, veto {}", target.DeviceNumber, node, result.0, veto.0);
+                log::debug!(
+                    "USB ejection: disk {}, node {}, result {}, veto {}",
+                    target.DeviceNumber,
+                    node,
+                    result.0,
+                    veto.0
+                );
                 if result == CR_SUCCESS {
                     return Ok(());
                 }
@@ -319,7 +368,9 @@ pub fn eject_drive(path: &str) -> Result<(), VolumeError> {
                     String::from_utf16_lossy(&name[..end])
                 )));
             }
-            Err(VolumeError::Other("Cannot identify the physical device for this drive".into()))
+            Err(VolumeError::Other(
+                "Cannot identify the physical device for this drive".into(),
+            ))
         })();
         let _ = SetupDiDestroyDeviceInfoList(devices);
         result
@@ -348,7 +399,10 @@ mod eject_tests {
             "C:x",
             "é:",
         ] {
-            assert_eq!(super::eject_drive(path), Err(super::VolumeError::Other("Invalid drive root".into())));
+            assert_eq!(
+                super::eject_drive(path),
+                Err(super::VolumeError::Other("Invalid drive root".into()))
+            );
         }
     }
 }
@@ -358,15 +412,26 @@ pub(super) fn volume_is_read_only(root: &std::path::Path) -> bool {
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
     const FILE_READ_ONLY_VOLUME: u32 = 0x0008_0000;
-    let Ok(mut wide) = crate::utils::path_text::wide(root) else { return false };
+    let Ok(mut wide) = crate::utils::path_text::wide(root) else {
+        return false;
+    };
     wide.pop();
     if wide.last() != Some(&u16::from(b'\\')) {
         wide.push(u16::from(b'\\'));
     }
     wide.push(0);
     let mut flags = 0u32;
-    unsafe { GetVolumeInformationW(PCWSTR(wide.as_ptr()), None, None, None, Some(&mut flags), None) }
-        .is_ok_and(|_| flags & FILE_READ_ONLY_VOLUME != 0)
+    unsafe {
+        GetVolumeInformationW(
+            PCWSTR(wide.as_ptr()),
+            None,
+            None,
+            None,
+            Some(&mut flags),
+            None,
+        )
+    }
+    .is_ok_and(|_| flags & FILE_READ_ONLY_VOLUME != 0)
 }
 
 pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
@@ -432,7 +497,10 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                     // A remembered mapping that is not connected still names its share.
                     offline = status == ERROR_CONNECTION_UNAVAIL;
                     if status.is_ok() || offline {
-                        let end = buffer.iter().position(|unit| *unit == 0).unwrap_or(buffer.len());
+                        let end = buffer
+                            .iter()
+                            .position(|unit| *unit == 0)
+                            .unwrap_or(buffer.len());
                         remote_path = Some(String::from_utf16_lossy(&buffer[..end]));
                     }
                 }
@@ -452,9 +520,15 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                     )
                     .is_ok();
                 let text = |buffer: &[u16]| {
-                    String::from_utf16_lossy(buffer).trim_matches(char::from(0)).to_string()
+                    String::from_utf16_lossy(buffer)
+                        .trim_matches(char::from(0))
+                        .to_string()
                 };
-                let label = if volume { text(&volume_name) } else { String::new() };
+                let label = if volume {
+                    text(&volume_name)
+                } else {
+                    String::new()
+                };
                 let file_system = volume
                     .then(|| text(&file_system_name))
                     .filter(|name| !name.is_empty());

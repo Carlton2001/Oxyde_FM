@@ -40,8 +40,11 @@ impl<'a> Writeback<'a> {
     fn enabled(&mut self) -> bool {
         use std::os::fd::AsRawFd;
         *self.enabled.get_or_insert_with(|| {
-            std::fs::read_link(format!("/proc/self/fd/{}", self.destination_parent.as_raw_fd()))
-                .is_ok_and(|folder| !super::platform().volumes().is_ssd(&folder))
+            std::fs::read_link(format!(
+                "/proc/self/fd/{}",
+                self.destination_parent.as_raw_fd()
+            ))
+            .is_ok_and(|folder| !super::platform().volumes().is_ssd(&folder))
         })
     }
 
@@ -101,7 +104,9 @@ pub(super) fn copy(
     let mut copied = kernel_copy(input, &output, &mut writeback, progress)?;
     copy_remaining(input, &output, &mut copied, &mut writeback, progress)?;
     {
-        let _timer = crate::systems::copy_diagnostics::Timer::start(crate::systems::copy_diagnostics::Phase::Flush);
+        let _timer = crate::systems::copy_diagnostics::Timer::start(
+            crate::systems::copy_diagnostics::Phase::Flush,
+        );
         output.sync_all()?;
     }
     super::linux_extended_attributes::copy(input, &output, source);
@@ -125,7 +130,13 @@ fn kernel_copy(
     loop {
         progress(copied)?;
         let (mut from, mut to) = (copied, copied);
-        match rustix::fs::copy_file_range(input, Some(&mut from), output, Some(&mut to), KERNEL_CHUNK) {
+        match rustix::fs::copy_file_range(
+            input,
+            Some(&mut from),
+            output,
+            Some(&mut to),
+            KERNEL_CHUNK,
+        ) {
             Ok(0) => return Ok(copied),
             Ok(count) => {
                 copied += count as u64;
@@ -166,7 +177,10 @@ fn copy_remaining(
 /// Attributes of a source directory, keeping read, write and search for the owner:
 /// Undo and later transfers must still be able to change its content. The mode
 /// comes after the ACL, so the owner's full access applies to both.
-pub(super) fn restore_directory(directory: &File, source: &super::DirectoryAttributes) -> io::Result<()> {
+pub(super) fn restore_directory(
+    directory: &File,
+    source: &super::DirectoryAttributes,
+) -> io::Result<()> {
     let extended = super::linux_extended_attributes::write(directory, &source.extended);
     let metadata = &source.metadata;
     set_mode(directory, mode(metadata, &directory.metadata()?) | 0o700)?;

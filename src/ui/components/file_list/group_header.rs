@@ -3,8 +3,8 @@ use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::ui::date_groups::GroupKey;
 use crate::ui::format::format_number;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
-use crate::ui::theme::OxydeTheme;
 use crate::ui::style::TabularFigures;
+use crate::ui::theme::OxydeTheme;
 use gpui::{prelude::*, *};
 
 pub(super) fn render(
@@ -121,7 +121,9 @@ fn selection_checkbox(
                 view.toggle_group_selection(&pane_id, &group, cx);
             });
         })
-        .child(
-            crate::ui::elements::checkbox::checkbox(theme, selection == GroupSelection::All, selection == GroupSelection::Partial),
-        )
+        .child(crate::ui::elements::checkbox::checkbox(
+            theme,
+            selection == GroupSelection::All,
+            selection == GroupSelection::Partial,
+        ))
 }

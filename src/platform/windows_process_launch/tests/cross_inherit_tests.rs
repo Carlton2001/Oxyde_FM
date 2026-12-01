@@ -50,7 +50,10 @@ impl Drop for FixtureChild {
 
 #[test]
 fn concurrent_spawn_waits_until_inheritable_pipes_close_and_cannot_keep_them_alive() {
-    verify_isolated_launch(false, "concurrent_spawn_waits_until_inheritable_pipes_close_and_cannot_keep_them_alive");
+    verify_isolated_launch(
+        false,
+        "concurrent_spawn_waits_until_inheritable_pipes_close_and_cannot_keep_them_alive",
+    );
 }
 
 #[test]
@@ -110,7 +113,12 @@ fn verify_isolated_launch(update: bool, test_name: &str) {
     let (spawned, receive) = mpsc::sync_channel(1);
     let launcher = std::thread::spawn(move || {
         attempt.send(()).unwrap();
-        let result = if update { spawn_update(std::path::Path::new(&executable)) } else { spawn(command) }.map(FixtureChild);
+        let result = if update {
+            spawn_update(std::path::Path::new(&executable))
+        } else {
+            spawn(command)
+        }
+        .map(FixtureChild);
         let _ = spawned.send(result);
     });
     attempted.recv_timeout(Duration::from_secs(2)).unwrap();

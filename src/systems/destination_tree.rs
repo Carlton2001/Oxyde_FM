@@ -36,7 +36,11 @@ impl DestinationTree {
     }
 
     /// Apply source attributes through the directory retained at its creation.
-    pub fn restore_directory(&self, path: &Path, source: &crate::platform::DirectoryAttributes) -> io::Result<()> {
+    pub fn restore_directory(
+        &self,
+        path: &Path,
+        source: &crate::platform::DirectoryAttributes,
+    ) -> io::Result<()> {
         let directories = self.directories.lock().unwrap();
         let directory = directories
             .get(path)
@@ -54,7 +58,12 @@ impl DestinationTree {
 
     #[cfg(all(target_os = "windows", not(test)))]
     pub fn retained_directory(&self, path: &Path) -> io::Result<File> {
-        self.directories.lock().unwrap().get(path).ok_or_else(|| io::Error::other("Created directory was not retained"))?.try_clone()
+        self.directories
+            .lock()
+            .unwrap()
+            .get(path)
+            .ok_or_else(|| io::Error::other("Created directory was not retained"))?
+            .try_clone()
     }
 
     #[cfg(any(target_os = "windows", not(test)))]
@@ -63,7 +72,11 @@ impl DestinationTree {
             return platform().file_identity(self.root.directory());
         }
         let directories = self.directories.lock().unwrap();
-        platform().file_identity(directories.get(path).ok_or_else(|| io::Error::other("Directory was not retained"))?)
+        platform().file_identity(
+            directories
+                .get(path)
+                .ok_or_else(|| io::Error::other("Directory was not retained"))?,
+        )
     }
 
     pub fn check_all(&self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
@@ -168,16 +181,29 @@ impl DestinationTree {
     }
 
     /// A same-folder copy root must be new; never merge into a racing creation.
-    pub fn reserve_copy_directory(&self, path: &Path, created: &mut dyn FnMut(&Path)) -> io::Result<()> {
+    pub fn reserve_copy_directory(
+        &self,
+        path: &Path,
+        created: &mut dyn FnMut(&Path),
+    ) -> io::Result<()> {
         if path.parent() != Some(self.path()) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Copy root is outside destination"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Copy root is outside destination",
+            ));
         }
         ordinary(self.root.directory())?;
         let (file, is_new) = platform().ensure_operation_directory(self.root.directory(), path)?;
         if !is_new {
-            return Err(io::Error::new(io::ErrorKind::AlreadyExists, "New copy directory already exists"));
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "New copy directory already exists",
+            ));
         }
-        self.directories.lock().unwrap().insert(path.to_path_buf(), Arc::new(file));
+        self.directories
+            .lock()
+            .unwrap()
+            .insert(path.to_path_buf(), Arc::new(file));
         created(path);
         Ok(())
     }
@@ -218,8 +244,12 @@ mod tests {
         let copy = tree.path().join("Dossier - Copie");
         fs::create_dir(&copy).unwrap();
         fs::write(copy.join("witness.txt"), "keep").unwrap();
-        assert_eq!(tree.reserve_copy_directory(&copy, &mut |_| panic!("existing root journaled as new"))
-            .unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            tree.reserve_copy_directory(&copy, &mut |_| panic!("existing root journaled as new"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists
+        );
         assert_eq!(fs::read(copy.join("witness.txt")).unwrap(), b"keep");
     }
 

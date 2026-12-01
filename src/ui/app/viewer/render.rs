@@ -47,25 +47,41 @@ pub(super) fn bar_button(
 ) -> Stateful<Div> {
     use crate::ui::elements::bar_button;
     let theme = *cx.theme();
-    bar_button::fill(bar_button::cell(id, crate::ui::style::NAV_BAR_HEIGHT), true, active, theme)
-        .text_color(theme.text)
-        .fixed_tooltip(Tooltip::text(tooltip))
-        .child(bar_button::icon(icon, bar_button::icon_color(true, active, theme)))
-        .when_some(label, |button, label| {
-            bar_button::labelled(button, rems(0.375)).text_size(rems(0.8125)).child(label)
-        })
+    bar_button::fill(
+        bar_button::cell(id, crate::ui::style::NAV_BAR_HEIGHT),
+        true,
+        active,
+        theme,
+    )
+    .text_color(theme.text)
+    .fixed_tooltip(Tooltip::text(tooltip))
+    .child(bar_button::icon(
+        icon,
+        bar_button::icon_color(true, active, theme),
+    ))
+    .when_some(label, |button, label| {
+        bar_button::labelled(button, rems(0.375))
+            .text_size(rems(0.8125))
+            .child(label)
+    })
 }
 
 impl Viewer {
     /// Radii of the bottom left and right corners, wherever the surface is drawn.
     fn bottom_corners(&self, window: &Window, cx: &App) -> (Pixels, Pixels) {
-        if window.window_handle().downcast::<super::window::ViewerWindow>().is_some() {
+        if window
+            .window_handle()
+            .downcast::<super::window::ViewerWindow>()
+            .is_some()
+        {
             let corners = crate::ui::components::client_decorations::inner_corners(window);
             return (corners.bottom_left, corners.bottom_right);
         }
         let corner = self.owner.upgrade().map_or(px(0.0), |owner| {
             let app = owner.read(cx);
-            app.state.viewer_pane_id(&self.tab_id).map_or(px(0.0), |pane| app.pane_corner(&pane))
+            app.state
+                .viewer_pane_id(&self.tab_id)
+                .map_or(px(0.0), |pane| app.pane_corner(&pane))
         });
         (px(0.0), corner)
     }
@@ -85,7 +101,9 @@ impl Render for Viewer {
         }
         if self.fullscreen_pending && self.detached {
             self.fullscreen_pending = false;
-            if !window.is_fullscreen() { window.toggle_fullscreen(); }
+            if !window.is_fullscreen() {
+                window.toggle_fullscreen();
+            }
         }
         if self.focus_pending {
             self.focus_pending = false;
@@ -105,7 +123,10 @@ impl Render for Viewer {
             .media
             .as_ref()
             .is_some_and(|media| media.control.status() == oxyde_lib::platform::MEDIA_FAILED);
-        self.enable_fullscreen_controls(window.is_fullscreen() && self.native_media && !self.audio && !failed && !self.blocked, cx);
+        self.enable_fullscreen_controls(
+            window.is_fullscreen() && self.native_media && !self.audio && !failed && !self.blocked,
+            cx,
+        );
         let overlay = self.render_overlay(window, failed, cx);
         let current = self.file.as_ref();
         let title = current.map(|file| file.name.clone()).unwrap_or_default();
@@ -166,7 +187,9 @@ impl Render for Viewer {
                 }
                 cx.stop_propagation();
             }))
-            .when(!window.is_fullscreen() && !self.detached, |surface| surface.child(self.render_action_bar(title, cx)))
+            .when(!window.is_fullscreen() && !self.detached, |surface| {
+                surface.child(self.render_action_bar(title, cx))
+            })
             .child(
                 // Content fills the remaining space; its rail reaches the pane's right edge.
                 div()
@@ -174,56 +197,75 @@ impl Render for Viewer {
                     .min_h_0()
                     .w_full()
                     .relative()
-                    .on_mouse_down(MouseButton::Left, cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                        // Every press in an edge band skips, so quick clicks never toggle fullscreen.
-                        if this.overlay_click(event.position, cx) {
-                            cx.stop_propagation();
-                            return;
-                        }
-                        if event.click_count == 2 && (matches!(this.content, super::content::Content::Image(..)) || (this.native_media && !this.audio)) {
-                            this.toggle_preview_fullscreen(window, cx);
-                            cx.stop_propagation();
-                        }
-                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            // Every press in an edge band skips, so quick clicks never toggle fullscreen.
+                            if this.overlay_click(event.position, cx) {
+                                cx.stop_propagation();
+                                return;
+                            }
+                            if event.click_count == 2
+                                && (matches!(this.content, super::content::Content::Image(..))
+                                    || (this.native_media && !this.audio))
+                            {
+                                this.toggle_preview_fullscreen(window, cx);
+                                cx.stop_propagation();
+                            }
+                        }),
+                    )
                     // Resolve percentage heights against the remaining viewport,
                     // rather than letting intrinsic image dimensions size this flex item.
-                    .child(div().absolute().inset_0().size_full().flex().flex_col().min_h_0().min_w_0().map(
-                        |content| {
-                            if self.native_media && !self.audio && !failed {
-                                content.child(self.render_video(window, cx))
-                            } else if self.native_media {
-                                let handle = cx.entity().downgrade();
-                                content
-                                    .relative()
-                                    .items_center()
-                                    .justify_center()
-                                    .when(self.audio, |content| {
-                                        content.child(self.render_audio(window, cx))
-                                    })
-                                    .when(failed && !self.audio, |content| {
-                                        content.child(self.render_unavailable_file(cx))
-                                    })
-                                    .child(
-                                        canvas(
-                                            |bounds, _, _| bounds,
-                                            move |_, bounds, window, cx| {
-                                                let _ = handle.update(cx, |this, cx| {
-                                                    this.place_media(bounds, window, cx)
-                                                });
-                                            },
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .flex()
+                            .flex_col()
+                            .min_h_0()
+                            .min_w_0()
+                            .map(|content| {
+                                if self.native_media && !self.audio && !failed {
+                                    content.child(self.render_video(window, cx))
+                                } else if self.native_media {
+                                    let handle = cx.entity().downgrade();
+                                    content
+                                        .relative()
+                                        .items_center()
+                                        .justify_center()
+                                        .when(self.audio, |content| {
+                                            content.child(self.render_audio(window, cx))
+                                        })
+                                        .when(failed && !self.audio, |content| {
+                                            content.child(self.render_unavailable_file(cx))
+                                        })
+                                        .child(
+                                            canvas(
+                                                |bounds, _, _| bounds,
+                                                move |_, bounds, window, cx| {
+                                                    let _ = handle.update(cx, |this, cx| {
+                                                        this.place_media(bounds, window, cx)
+                                                    });
+                                                },
+                                            )
+                                            .absolute()
+                                            .size_full(),
                                         )
-                                        .absolute()
-                                        .size_full(),
-                                    )
-                            } else {
-                                content.child({
-                                    let body = self.render_content(window, cx);
-                                    // The tree draws its rail beside its rows, under its summary band.
-                                    if matches!(self.content, super::content::Content::Tree(_)) { body } else { self.with_scrollbar(body, cx) }
-                                })
-                            }
-                        },
-                    ))
+                                } else {
+                                    content.child({
+                                        let body = self.render_content(window, cx);
+                                        // The tree draws its rail beside its rows, under its summary band.
+                                        if matches!(self.content, super::content::Content::Tree(_))
+                                        {
+                                            body
+                                        } else {
+                                            self.with_scrollbar(body, cx)
+                                        }
+                                    })
+                                }
+                            }),
+                    )
                     .child(overlay),
             );
         surface.into_any_element()
@@ -233,8 +275,13 @@ impl Render for Viewer {
 impl Viewer {
     /// The file name leads in the primary text color.
     fn render_file_title(&self, title: String, cx: &App) -> Div {
-        div().flex_1().min_w_0().truncate().text_color(cx.theme().text)
-            .font_weight(FontWeight::SEMIBOLD).child(title)
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_color(cx.theme().text)
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(title)
     }
 
     fn render_action_bar(&self, title: String, cx: &mut Context<Self>) -> Div {
@@ -253,19 +300,22 @@ impl Viewer {
             .child(self.render_file_title(title, cx).mr(rems(0.5)))
             .child(self.render_display_options(cx))
             // A folder or archive overview has nothing to gain from its own window.
-            .when(!self.detached && !matches!(self.content, super::content::Content::Tree(_)), |bar| {
-                bar.child(
-                    bar_button(
-                        "viewer-detach",
-                        "icons/external-link.svg",
-                        None,
-                        cx.i18n().text(Message::ViewerDetach),
-                        false,
-                        cx,
+            .when(
+                !self.detached && !matches!(self.content, super::content::Content::Tree(_)),
+                |bar| {
+                    bar.child(
+                        bar_button(
+                            "viewer-detach",
+                            "icons/external-link.svg",
+                            None,
+                            cx.i18n().text(Message::ViewerDetach),
+                            false,
+                            cx,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.detach(window, cx))),
                     )
-                    .on_click(cx.listener(|this, _, window, cx| this.detach(window, cx))),
-                )
-            })
+                },
+            )
     }
 
     fn render_detached(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -290,7 +340,9 @@ impl Viewer {
                     .justify_center()
                     .gap(rems(0.5))
                     .p(rems(1.0))
-                    .child(super::content_render::wrapping(cx.i18n().text(Message::ViewerDetached)))
+                    .child(super::content_render::wrapping(
+                        cx.i18n().text(Message::ViewerDetached),
+                    ))
                     .child(
                         icon_button(
                             "viewer-show-window",

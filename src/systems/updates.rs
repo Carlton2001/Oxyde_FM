@@ -6,7 +6,8 @@ use base64::Engine;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-const MANIFEST_URL: &str = "https://github.com/Carlton2001/Oxyde_FM/releases/latest/download/latest.json";
+const MANIFEST_URL: &str =
+    "https://github.com/Carlton2001/Oxyde_FM/releases/latest/download/latest.json";
 const DOWNLOAD_PREFIX: &str = "https://github.com/Carlton2001/Oxyde_FM/releases/download/";
 const RELEASE_PAGE_PREFIX: &str = "https://github.com/Carlton2001/Oxyde_FM/releases/tag/v";
 /// Minisign public key of the updater, as published in the Tauri configuration.
@@ -24,7 +25,9 @@ pub struct Update {
 }
 
 impl Update {
-    pub fn manual_download(&self) -> &str { &self.manual }
+    pub fn manual_download(&self) -> &str {
+        &self.manual
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -45,7 +48,9 @@ pub fn check() -> Result<Option<Update>, String> {
     if installation == Installation::Unmanaged {
         return Ok(None);
     }
-    let bytes = crate::platform::platform().download(MANIFEST_URL, MANIFEST_LIMIT).map_err(|error| error.to_string())?;
+    let bytes = crate::platform::platform()
+        .download(MANIFEST_URL, MANIFEST_LIMIT)
+        .map_err(|error| error.to_string())?;
     parse_manifest(&bytes, env!("CARGO_PKG_VERSION"), installation)
 }
 
@@ -56,21 +61,39 @@ pub fn download(update: &Update) -> Result<PathBuf, String> {
     let Installation::SelfUpdating { signature, .. } = platform.installation() else {
         return Err("This copy of Oxyde does not install updates".into());
     };
-    let name = update.url.rsplit('/').next()
-        .filter(|name| !name.is_empty() && name.chars().all(|part| part.is_ascii_alphanumeric() || matches!(part, '.' | '_' | '-')))
+    let name = update
+        .url
+        .rsplit('/')
+        .next()
+        .filter(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|part| part.is_ascii_alphanumeric() || matches!(part, '.' | '_' | '-'))
+        })
         .ok_or_else(|| format!("Unexpected update file {}", update.url))?;
-    let bytes = platform.download(&update.url, SETUP_LIMIT).map_err(|error| error.to_string())?;
+    let bytes = platform
+        .download(&update.url, SETUP_LIMIT)
+        .map_err(|error| error.to_string())?;
     if signature == ReleaseSignature::Minisign {
         verify(&bytes, &update.signature, PUBLIC_KEY)?;
     }
     // The directory outlives Oxyde on Windows: Setup runs after the application exits.
-    let directory = tempfile::Builder::new().prefix("oxyde-update-").tempdir().map_err(|error| error.to_string())?.keep();
+    let directory = tempfile::Builder::new()
+        .prefix("oxyde-update-")
+        .tempdir()
+        .map_err(|error| error.to_string())?
+        .keep();
     let path = directory.join(name);
-    let written = std::fs::write(&path, bytes).map_err(|error| error.to_string()).and_then(|()| match signature {
-        ReleaseSignature::Minisign => Ok(()),
-        // gpgv reads files: the archive is checked where it was written, before any use.
-        ReleaseSignature::OpenPgp => platform.verify_openpgp(&path, update.signature.as_bytes()).map_err(|error| error.to_string()),
-    });
+    let written = std::fs::write(&path, bytes)
+        .map_err(|error| error.to_string())
+        .and_then(|()| match signature {
+            ReleaseSignature::Minisign => Ok(()),
+            // gpgv reads files: the archive is checked where it was written, before any use.
+            ReleaseSignature::OpenPgp => platform
+                .verify_openpgp(&path, update.signature.as_bytes())
+                .map_err(|error| error.to_string()),
+        });
     if let Err(error) = written {
         let _ = std::fs::remove_dir_all(&directory);
         return Err(error);
@@ -81,27 +104,38 @@ pub fn download(update: &Update) -> Result<PathBuf, String> {
 /// Install the downloaded release; Oxyde starts again once this process has exited.
 /// A release that cannot be started is removed with its folder.
 pub fn launch(setup: &std::path::Path) -> Result<(), String> {
-    crate::platform::platform().launch_update(setup).map_err(|error| {
-        discard(setup);
-        error.to_string()
-    })
+    crate::platform::platform()
+        .launch_update(setup)
+        .map_err(|error| {
+            discard(setup);
+            error.to_string()
+        })
 }
 
 /// Remove a downloaded release that will not be installed, with the folder `download` made for it.
 pub fn discard(setup: &std::path::Path) {
-    let Some(directory) = setup.parent() else { return };
+    let Some(directory) = setup.parent() else {
+        return;
+    };
     let ours = directory
         .file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.starts_with("oxyde-update-"));
     if ours {
         if let Err(error) = std::fs::remove_dir_all(directory) {
-            log::warn!("Cannot remove the downloaded update {}: {error}", directory.display());
+            log::warn!(
+                "Cannot remove the downloaded update {}: {error}",
+                directory.display()
+            );
         }
     }
 }
 
-fn parse_manifest(bytes: &[u8], current: &str, installation: Installation) -> Result<Option<Update>, String> {
+fn parse_manifest(
+    bytes: &[u8],
+    current: &str,
+    installation: Installation,
+) -> Result<Option<Update>, String> {
     let manifest: Manifest = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
     let version = manifest.version.trim_start_matches('v').to_owned();
     if !is_newer(&version, current)? {
@@ -123,20 +157,35 @@ fn parse_manifest(bytes: &[u8], current: &str, installation: Installation) -> Re
         // A release without a build for this system is not an update for it.
         (Installation::SelfUpdating { .. }, None) => Ok(None),
         (Installation::SelfUpdating { .. }, Some(asset)) => Ok(Some(Update {
-            version, url: asset.url.clone(), signature: asset.signature.clone(), manual: page,
+            version,
+            url: asset.url.clone(),
+            signature: asset.signature.clone(),
+            manual: page,
         })),
         (_, asset) => {
             let manual = asset.map_or(page, |asset| asset.url.clone());
-            Ok(Some(Update { version, url: manual.clone(), signature: String::new(), manual }))
+            Ok(Some(Update {
+                version,
+                url: manual.clone(),
+                signature: String::new(),
+                manual,
+            }))
         }
     }
 }
 
 fn is_newer(candidate: &str, current: &str) -> Result<bool, String> {
     let parse = |version: &str| -> Result<Vec<u64>, String> {
-        let parts = version.split('.').map(str::parse).collect::<Result<Vec<u64>, _>>()
+        let parts = version
+            .split('.')
+            .map(str::parse)
+            .collect::<Result<Vec<u64>, _>>()
             .map_err(|_| format!("Invalid version {version}"))?;
-        if parts.len() == 3 { Ok(parts) } else { Err(format!("Invalid version {version}")) }
+        if parts.len() == 3 {
+            Ok(parts)
+        } else {
+            Err(format!("Invalid version {version}"))
+        }
     };
     Ok(parse(candidate)? > parse(current)?)
 }
@@ -144,12 +193,17 @@ fn is_newer(candidate: &str, current: &str) -> Result<bool, String> {
 /// Tauri stores both the key and the signature as base64-wrapped minisign text.
 fn verify(bytes: &[u8], signature: &str, public_key: &str) -> Result<(), String> {
     let text = |encoded: &str| -> Result<String, String> {
-        let decoded = base64::engine::general_purpose::STANDARD.decode(encoded.trim()).map_err(|error| error.to_string())?;
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(encoded.trim())
+            .map_err(|error| error.to_string())?;
         String::from_utf8(decoded).map_err(|error| error.to_string())
     };
-    let key = minisign_verify::PublicKey::decode(&text(public_key)?).map_err(|error| error.to_string())?;
-    let signature = minisign_verify::Signature::decode(&text(signature)?).map_err(|error| error.to_string())?;
-    key.verify(bytes, &signature, false).map_err(|error| error.to_string())
+    let key = minisign_verify::PublicKey::decode(&text(public_key)?)
+        .map_err(|error| error.to_string())?;
+    let signature =
+        minisign_verify::Signature::decode(&text(signature)?).map_err(|error| error.to_string())?;
+    key.verify(bytes, &signature, false)
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

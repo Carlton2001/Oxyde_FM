@@ -38,7 +38,10 @@ pub(crate) fn svg(
     let rendered = renderer
         .render_parsed(
             &parsed,
-            SvgSize::Size(gpui::size(DevicePixels(side as i32), DevicePixels(side as i32))),
+            SvgSize::Size(gpui::size(
+                DevicePixels(side as i32),
+                DevicePixels(side as i32),
+            )),
         )
         .map_err(|error| PreviewError::Decode(error.to_string()))?;
     let size = rendered.size(0);

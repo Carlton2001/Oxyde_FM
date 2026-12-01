@@ -13,7 +13,9 @@ const OWN_ITEMS: [&str; 2] = ["Directory.desktop", "EmptyFile.desktop"];
 const MAX_ENTRY_BYTES: u64 = 64 * 1024;
 
 pub(super) fn on_kde(current_desktop: &str) -> bool {
-    current_desktop.split(':').any(|name| name.eq_ignore_ascii_case("KDE"))
+    current_desktop
+        .split(':')
+        .any(|name| name.eq_ignore_ascii_case("KDE"))
 }
 
 /// The XDG data folders, the user's first.
@@ -27,7 +29,12 @@ pub(super) fn data_dirs() -> Vec<PathBuf> {
         .filter(|dirs| !dirs.is_empty())
         .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     home.into_iter()
-        .chain(system.split(':').map(PathBuf::from).filter(|path| path.is_absolute()))
+        .chain(
+            system
+                .split(':')
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute()),
+        )
         .collect()
 }
 
@@ -110,7 +117,8 @@ fn label(template: &DocumentTemplate) -> &str {
 fn template(folder: &Path, name: &str, languages: &[String]) -> Option<DocumentTemplate> {
     let file = crate::utils::open_regular::open_regular(&folder.join(name)).ok()?;
     let mut text = String::new();
-    std::io::Read::read_to_string(&mut std::io::Read::take(file, MAX_ENTRY_BYTES), &mut text).ok()?;
+    std::io::Read::read_to_string(&mut std::io::Read::take(file, MAX_ENTRY_BYTES), &mut text)
+        .ok()?;
     let entry = Entry::parse(&text);
     if entry.get("Type")? != "Link"
         || entry.get("Hidden") == Some("true")
@@ -120,7 +128,9 @@ fn template(folder: &Path, name: &str, languages: &[String]) -> Option<DocumentT
     }
     let path = source(folder, entry.get("URL")?)?;
     // Links and applications, whose sources are `.desktop` files, need a dialog of their own.
-    if path.extension().is_some_and(|extension| extension == "desktop")
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "desktop")
         || !fs::metadata(&path).is_ok_and(|metadata| metadata.is_file())
         || rustix::fs::access(&path, rustix::fs::Access::READ_OK).is_err()
     {
@@ -128,7 +138,10 @@ fn template(folder: &Path, name: &str, languages: &[String]) -> Option<DocumentT
     }
     let source_name = path.file_name()?.to_string_lossy().into_owned();
     // As KDE: everything after the source's first dot.
-    let suffix = source_name.split_once('.').map(|(_, suffix)| suffix).filter(|suffix| !suffix.is_empty());
+    let suffix = source_name
+        .split_once('.')
+        .map(|(_, suffix)| suffix)
+        .filter(|suffix| !suffix.is_empty());
     let label = entry
         .localized("Name", languages)
         .map(strip_ellipsis)
@@ -158,14 +171,21 @@ fn source(folder: &Path, url: &str) -> Option<PathBuf> {
     if url.starts_with("__") || url.is_empty() {
         return None;
     }
-    let path = if let Some(path) = url.strip_prefix("file://").or_else(|| url.strip_prefix("file:")) {
+    let path = if let Some(path) = url
+        .strip_prefix("file://")
+        .or_else(|| url.strip_prefix("file:"))
+    {
         PathBuf::from(path)
     } else if url.contains("://") {
         return None;
     } else {
         PathBuf::from(url)
     };
-    Some(if path.is_absolute() { path } else { folder.join(path) })
+    Some(if path.is_absolute() {
+        path
+    } else {
+        folder.join(path)
+    })
 }
 
 /// The `[Desktop Entry]` group of a `.desktop` file.
@@ -197,7 +217,10 @@ impl Entry {
     }
 
     pub(super) fn get(&self, key: &str) -> Option<&str> {
-        self.keys.iter().find(|(known, _)| known == key).map(|(_, value)| value.as_str())
+        self.keys
+            .iter()
+            .find(|(known, _)| known == key)
+            .map(|(_, value)| value.as_str())
     }
 
     pub(super) fn localized(&self, key: &str, languages: &[String]) -> Option<&str> {

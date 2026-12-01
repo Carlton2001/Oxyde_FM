@@ -18,7 +18,12 @@ fn a_selected_folder_pauses_and_cancels_between_its_items() {
             std::fs::File::create(folder.join(file.to_string())).unwrap();
         }
     }
-    let op = Arc::new(Mutex::new(FileOperation::new(FileOpType::Delete, vec![selected.clone()], None, None)));
+    let op = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Delete,
+        vec![selected.clone()],
+        None,
+        None,
+    )));
     let (pause, cancel) = {
         let locked = op.lock().unwrap();
         (locked.pause_flag.clone(), locked.cancel_flag.clone())
@@ -47,7 +52,11 @@ fn walk(path: &Path) -> usize {
         .unwrap()
         .map(|entry| {
             let entry = entry.unwrap();
-            1 + if entry.file_type().unwrap().is_dir() { walk(&entry.path()) } else { 0 }
+            1 + if entry.file_type().unwrap().is_dir() {
+                walk(&entry.path())
+            } else {
+                0
+            }
         })
         .sum()
 }

@@ -10,22 +10,22 @@ use std::{
     sync::{atomic::Ordering, Arc, Mutex},
     time::{Duration, Instant},
 };
-#[path = "support/iso.rs"]
-mod iso;
-#[path = "support/seven_crc.rs"]
-mod seven_crc;
-#[path = "support/provenance_mutation.rs"]
-mod provenance_mutation;
-#[path = "support/cache_crash_recovery.rs"]
-mod cache_crash_recovery;
-#[path = "support/grouped_publication.rs"]
-mod grouped_publication;
-#[path = "support/tar_fidelity.rs"]
-mod tar_fidelity;
 #[path = "support/archive_turbo.rs"]
 mod archive_turbo;
 #[path = "support/broker_cancellation.rs"]
 mod broker_cancellation;
+#[path = "support/cache_crash_recovery.rs"]
+mod cache_crash_recovery;
+#[path = "support/grouped_publication.rs"]
+mod grouped_publication;
+#[path = "support/iso.rs"]
+mod iso;
+#[path = "support/provenance_mutation.rs"]
+mod provenance_mutation;
+#[path = "support/seven_crc.rs"]
+mod seven_crc;
+#[path = "support/tar_fidelity.rs"]
+mod tar_fidelity;
 
 fn native<T>(run: impl FnOnce() -> T) -> T {
     with_worker_executable_for_tests(
@@ -37,8 +37,10 @@ fn operation(kind: FileOpType) -> Arc<Mutex<FileOperation>> {
     Arc::new(Mutex::new(FileOperation::new(kind, vec![], None, None)))
 }
 fn assert_no_cache_entries(base: &Path) {
-    let mut names: Vec<_> = fs::read_dir(base.join("oxyde-archive-open/v2")).unwrap()
-        .map(|item| item.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let mut names: Vec<_> = fs::read_dir(base.join("oxyde-archive-open/v2"))
+        .unwrap()
+        .map(|item| item.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
     names.sort();
     assert_eq!(names, [".cache-lock", ".cache-proof-key"]);
 }
@@ -1127,9 +1129,16 @@ fn zip_members_keep_their_dates_through_compression_and_extraction() {
         )
         .unwrap();
         let output = temp.path().join("output");
-        FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![archive], Some(output.clone()))
+        FileOperationManager::perform_extract(
+            &operation(FileOpType::Extract),
+            vec![archive],
+            Some(output.clone()),
+        )
+        .unwrap();
+        let extracted = fs::metadata(output.join("dated.txt"))
+            .unwrap()
+            .modified()
             .unwrap();
-        let extracted = fs::metadata(output.join("dated.txt")).unwrap().modified().unwrap();
         assert_eq!(extracted, date);
     });
 }

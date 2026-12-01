@@ -51,9 +51,15 @@ impl FileOperationManager {
                 return Self::perform_redo_copy(&op_clone, job);
             }
 
-            op_clone.lock().unwrap().item_tracking_atomic = matches!(op_type, FileOpType::Compress | FileOpType::Extract | FileOpType::NewFolder)
-                || sources.iter().any(|path| crate::systems::archive_workspace::virtual_source(path).is_some())
-                || destination.as_ref().is_some_and(|path| crate::systems::archive_workspace::virtual_destination(path).is_some());
+            op_clone.lock().unwrap().item_tracking_atomic = matches!(
+                op_type,
+                FileOpType::Compress | FileOpType::Extract | FileOpType::NewFolder
+            ) || sources
+                .iter()
+                .any(|path| crate::systems::archive_workspace::virtual_source(path).is_some())
+                || destination.as_ref().is_some_and(|path| {
+                    crate::systems::archive_workspace::virtual_destination(path).is_some()
+                });
             match op_type {
                 FileOpType::Copy => {
                     Self::perform_copy(&op_clone, sources, destination, false, resolutions)
@@ -131,28 +137,29 @@ impl FileOperationManager {
                 }
             };
 
-            let has_undoable_effects = reach == HistoryReach::Barrier || match locked.op_type {
-                FileOpType::Copy => {
-                    !locked.created_files.is_empty()
+            let has_undoable_effects = reach == HistoryReach::Barrier
+                || match locked.op_type {
+                    FileOpType::Copy => {
+                        !locked.created_files.is_empty()
                         || !locked.created_dirs.is_empty()
                         || !locked.created_links.is_empty()
                         // Keep an overwrite-only copy as an undo-history
                         // barrier so Undo cannot accidentally target an older action.
                         || !locked.overwritten_files.is_empty()
-                }
-                FileOpType::Move => {
-                    !locked.created_files.is_empty()
-                        || !locked.created_dirs.is_empty()
-                        || !locked.moved_files.is_empty()
-                        || !locked.moved_dirs.is_empty()
-                        || !locked.created_links.is_empty()
-                        || !locked.moved_links.is_empty()
-                        || !locked.renamed_dirs.is_empty()
-                }
-                // Only what reached the trash is journaled.
-                FileOpType::Trash => !locked.deleted_items.is_empty(),
-                _ => true,
-            };
+                    }
+                    FileOpType::Move => {
+                        !locked.created_files.is_empty()
+                            || !locked.created_dirs.is_empty()
+                            || !locked.moved_files.is_empty()
+                            || !locked.moved_dirs.is_empty()
+                            || !locked.created_links.is_empty()
+                            || !locked.moved_links.is_empty()
+                            || !locked.renamed_dirs.is_empty()
+                    }
+                    // Only what reached the trash is journaled.
+                    FileOpType::Trash => !locked.deleted_items.is_empty(),
+                    _ => true,
+                };
             if let Some(t_type) = tx_type.filter(|_| has_undoable_effects) {
                 let sources_str: Vec<String> = locked
                     .sources
@@ -160,8 +167,14 @@ impl FileOperationManager {
                     .map(|p| p.to_string_lossy().to_string())
                     .collect();
                 let sources_str = if matches!(locked.op_type, FileOpType::Trash) {
-                    locked.deleted_items.iter().map(|entry| entry.path.clone()).collect()
-                } else { sources_str };
+                    locked
+                        .deleted_items
+                        .iter()
+                        .map(|entry| entry.path.clone())
+                        .collect()
+                } else {
+                    sources_str
+                };
                 let target_str = locked
                     .destination
                     .as_ref()
@@ -175,13 +188,19 @@ impl FileOperationManager {
                     renamed_dirs: Some(locked.renamed_dirs.clone()),
                     renamed_item_identity: None,
                     moved_directory_identities: Some(
-                        locked.moved_directory_identities.iter()
-                            .map(|(path, identity)| (path.to_string_lossy().into_owned(), identity.clone()))
+                        locked
+                            .moved_directory_identities
+                            .iter()
+                            .map(|(path, identity)| {
+                                (path.to_string_lossy().into_owned(), identity.clone())
+                            })
                             .collect(),
                     ),
                     new_folder_identity: None,
                     moved_file_identities: Some(
-                        locked.moved_file_identities.iter()
+                        locked
+                            .moved_file_identities
+                            .iter()
                             .map(|(path, identity)| {
                                 (path.to_string_lossy().into_owned(), identity.clone())
                             })
@@ -283,9 +302,17 @@ impl FileOperationManager {
                 };
 
                 let tx = match reach {
-                    HistoryReach::Barrier => Transaction::new(t_type, TransactionDetails::default()),
+                    HistoryReach::Barrier => {
+                        Transaction::new(t_type, TransactionDetails::default())
+                    }
                     // Nothing to redo from: the view of the archive is gone.
-                    HistoryReach::UndoOnly => Transaction::new(t_type, TransactionDetails { copied_files: Some(Vec::new()), ..details }),
+                    HistoryReach::UndoOnly => Transaction::new(
+                        t_type,
+                        TransactionDetails {
+                            copied_files: Some(Vec::new()),
+                            ..details
+                        },
+                    ),
                     HistoryReach::UndoAndRedo => Transaction::new(t_type, details),
                 };
                 history_manager.push(tx.with_reach(reach));

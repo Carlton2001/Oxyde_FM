@@ -29,7 +29,12 @@ pub(crate) fn button(
     let (thumb, thumb_top) = (geometry.size, geometry.position(offset));
     let top = (thumb_top + thumb / 2.0 - logical(16.0))
         .clamp(logical(4.0), (viewport - logical(36.0)).max(logical(4.0)));
-    let top = if shown { anchor.set(top); top } else { anchor.get() };
+    let top = if shown {
+        anchor.set(top);
+        top
+    } else {
+        anchor.get()
+    };
     let rise = logical(4.0);
     let presence_id = SharedString::from(format!("scroll-to-top-presence-{id}"));
     div()
@@ -46,15 +51,28 @@ pub(crate) fn button(
         .bg(theme.accent)
         .shadow(crate::ui::style::rem_shadow(false))
         .when(shown, |button| {
-            button.hover(|style| style.opacity(0.9))
-                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            button.hover(|style| style.opacity(0.9)).on_mouse_down(
+                MouseButton::Left,
+                move |event, window, cx| {
                     cx.stop_propagation();
                     on_press(event, window, cx);
-                })
+                },
+            )
         })
-        .child(svg().path("icons/arrow-up.svg").size(rems(1.0)).text_color(theme.text_on_accent))
-        .with_spring(presence_id, motion::presence(shown).from(0.0), move |button, progress| {
-            button.top(px(top + (1.0 - progress) * rise)).opacity(progress)
-        })
+        .child(
+            svg()
+                .path("icons/arrow-up.svg")
+                .size(rems(1.0))
+                .text_color(theme.text_on_accent),
+        )
+        .with_spring(
+            presence_id,
+            motion::presence(shown).from(0.0),
+            move |button, progress| {
+                button
+                    .top(px(top + (1.0 - progress) * rise))
+                    .opacity(progress)
+            },
+        )
         .into_any_element()
 }

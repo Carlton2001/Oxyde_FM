@@ -2,16 +2,12 @@
 //! as `cp -p` does. SELinux contexts and other namespaces belong to the destination.
 use super::ExtendedAttributes;
 use rustix::io::Errno;
-use std::{
-    ffi::OsStr,
-    fs::File,
-    io,
-    os::unix::ffi::OsStrExt,
-    path::Path,
-};
+use std::{ffi::OsStr, fs::File, io, os::unix::ffi::OsStrExt, path::Path};
 
 fn kept(name: &[u8]) -> bool {
-    name.starts_with(b"user.") || name == b"system.posix_acl_access" || name == b"system.posix_acl_default"
+    name.starts_with(b"user.")
+        || name == b"system.posix_acl_access"
+        || name == b"system.posix_acl_default"
 }
 
 /// Linux's ceiling for a value and for a name list (`XATTR_SIZE_MAX`, `XATTR_LIST_MAX`).
@@ -49,7 +45,10 @@ fn sized(
 }
 
 pub(super) fn read(file: &File) -> io::Result<ExtendedAttributes> {
-    let names = match sized(|| rustix::fs::flistxattr_query(file), |buffer| rustix::fs::flistxattr(file, buffer)) {
+    let names = match sized(
+        || rustix::fs::flistxattr_query(file),
+        |buffer| rustix::fs::flistxattr(file, buffer),
+    ) {
         Ok(names) => names,
         // A file system without extended attributes has nothing to keep.
         Err(Errno::OPNOTSUPP) => return Ok(ExtendedAttributes::default()),
@@ -58,7 +57,10 @@ pub(super) fn read(file: &File) -> io::Result<ExtendedAttributes> {
     let mut attributes = Vec::new();
     for name in names.split(|byte| *byte == 0).filter(|name| kept(name)) {
         let name = OsStr::from_bytes(name);
-        match sized(|| rustix::fs::fgetxattr_query(file, name), |buffer| rustix::fs::fgetxattr(file, name, buffer)) {
+        match sized(
+            || rustix::fs::fgetxattr_query(file, name),
+            |buffer| rustix::fs::fgetxattr(file, name, buffer),
+        ) {
             Ok(value) => attributes.push((name.to_os_string(), value)),
             // Removed since the listing.
             Err(Errno::NODATA) => {}
@@ -75,14 +77,26 @@ pub(super) fn read(file: &File) -> io::Result<ExtendedAttributes> {
 pub(super) fn write(file: &File, attributes: &ExtendedAttributes) -> io::Result<()> {
     let mut refused = Vec::new();
     for (name, value) in &attributes.0 {
-        if let Err(error) = rustix::fs::fsetxattr(file, name.as_os_str(), value, rustix::fs::XattrFlags::empty()) {
-            refused.push(format!("{}: {}", name.to_string_lossy(), io::Error::from(error)));
+        if let Err(error) = rustix::fs::fsetxattr(
+            file,
+            name.as_os_str(),
+            value,
+            rustix::fs::XattrFlags::empty(),
+        ) {
+            refused.push(format!(
+                "{}: {}",
+                name.to_string_lossy(),
+                io::Error::from(error)
+            ));
         }
     }
     if refused.is_empty() {
         Ok(())
     } else {
-        Err(io::Error::other(format!("extended attributes not kept ({})", refused.join("; "))))
+        Err(io::Error::other(format!(
+            "extended attributes not kept ({})",
+            refused.join("; ")
+        )))
     }
 }
 

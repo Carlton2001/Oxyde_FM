@@ -22,52 +22,81 @@ fn verify_with(key: &str, fingerprint: &str, data: &Path, signature: &[u8]) -> i
         signature.to_vec()
     } else {
         base64::engine::general_purpose::STANDARD
-            .decode(signature.iter().copied().filter(|byte| !byte.is_ascii_whitespace()).collect::<Vec<_>>())
+            .decode(
+                signature
+                    .iter()
+                    .copied()
+                    .filter(|byte| !byte.is_ascii_whitespace())
+                    .collect::<Vec<_>>(),
+            )
             .map_err(|_| invalid("The update signature is not base64"))?
     };
     let folder = tempfile::Builder::new().prefix("oxyde-gpgv-").tempdir()?;
     let home = folder.path().join("home");
     std::fs::create_dir(&home)?;
     let keyring = folder.path().join("keyring.gpg");
-    std::fs::write(&keyring, dearmor(key).ok_or_else(|| invalid("The package signing key is not armored OpenPGP"))?)?;
+    std::fs::write(
+        &keyring,
+        dearmor(key).ok_or_else(|| invalid("The package signing key is not armored OpenPGP"))?,
+    )?;
     let detached = folder.path().join("signature.asc");
     std::fs::write(&detached, signature)?;
     let output = Command::new("gpgv")
-        .arg("--homedir").arg(&home)
-        .arg("--keyring").arg(&keyring)
+        .arg("--homedir")
+        .arg(&home)
+        .arg("--keyring")
+        .arg(&keyring)
         .args(["--status-fd", "1"])
-        .arg(&detached).arg(data)
-        .stdin(Stdio::null()).stderr(Stdio::null())
+        .arg(&detached)
+        .arg(data)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
         .output()
-        .map_err(|error| if error.kind() == io::ErrorKind::NotFound {
-            io::Error::new(io::ErrorKind::NotFound, "gpgv is needed to verify updates")
-        } else {
-            error
+        .map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                io::Error::new(io::ErrorKind::NotFound, "gpgv is needed to verify updates")
+            } else {
+                error
+            }
         })?;
     let status = String::from_utf8_lossy(&output.stdout);
     // VALIDSIG ends with the primary key's fingerprint, whichever subkey signed.
-    let signed_by_key = status.lines()
+    let signed_by_key = status
+        .lines()
         .filter_map(|line| line.strip_prefix("[GNUPG:] VALIDSIG "))
-        .any(|fields| fields.split_whitespace().last().is_some_and(|primary| primary.eq_ignore_ascii_case(fingerprint)));
+        .any(|fields| {
+            fields
+                .split_whitespace()
+                .last()
+                .is_some_and(|primary| primary.eq_ignore_ascii_case(fingerprint))
+        });
     if output.status.success() && signed_by_key {
         Ok(())
     } else {
-        Err(invalid("The update's signature does not match Oxyde's package signing key"))
+        Err(invalid(
+            "The update's signature does not match Oxyde's package signing key",
+        ))
     }
 }
 
 /// The binary packets of an ASCII-armored block: gpgv only reads binary keyrings.
 fn dearmor(armored: &str) -> Option<Vec<u8>> {
-    let mut lines = armored.lines().map(str::trim_end)
+    let mut lines = armored
+        .lines()
+        .map(str::trim_end)
         .skip_while(|line| !line.starts_with("-----BEGIN PGP "));
     lines.next()?;
     // Header lines ("Comment: …") end at the first blank line.
-    let body: String = lines.skip_while(|line| !line.is_empty())
+    let body: String = lines
+        .skip_while(|line| !line.is_empty())
         .skip(1)
         .take_while(|line| !line.starts_with("-----END PGP "))
         .filter(|line| !line.starts_with('='))
         .collect();
-    base64::engine::general_purpose::STANDARD.decode(body).ok().filter(|bytes| !bytes.is_empty())
+    base64::engine::general_purpose::STANDARD
+        .decode(body)
+        .ok()
+        .filter(|bytes| !bytes.is_empty())
 }
 
 #[cfg(test)]

@@ -12,7 +12,11 @@ use zbus::fdo::{RequestNameFlags, RequestNameReply};
 
 /// Debug builds answer under their own name: a `cargo run` never hands its locations to
 /// an installed Oxyde, nor receives the installed one's.
-const NAME: &str = if cfg!(debug_assertions) { "io.github.Carlton2001.Oxyde.Devel" } else { "io.github.Carlton2001.Oxyde" };
+const NAME: &str = if cfg!(debug_assertions) {
+    "io.github.Carlton2001.Oxyde.Devel"
+} else {
+    "io.github.Carlton2001.Oxyde"
+};
 const PATH: &str = "/io/github/Carlton2001/Oxyde";
 const INTERFACE: &str = "io.github.Carlton2001.Oxyde1";
 const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
@@ -25,7 +29,13 @@ static CONNECTION: OnceLock<Connection> = OnceLock::new();
 
 fn send(sender: &UnboundedSender<InstanceMessage>, request: InstanceRequest, token: String) {
     let activation_token = Some(token).filter(|token| !token.is_empty());
-    if sender.unbounded_send(InstanceMessage { request, activation_token }).is_err() {
+    if sender
+        .unbounded_send(InstanceMessage {
+            request,
+            activation_token,
+        })
+        .is_err()
+    {
         log::warn!("A request for the running Oxyde arrived after its window closed");
     }
 }
@@ -49,7 +59,10 @@ impl Instance {
     /// The bus started a second Oxyde for the file chooser portal: this one answers instead.
     async fn serve_file_chooser(&self, #[zbus(connection)] connection: &zbus::Connection) {
         let flags = RequestNameFlags::AllowReplacement.into();
-        match connection.request_name_with_flags(super::linux_portal::NAME, flags).await {
+        match connection
+            .request_name_with_flags(super::linux_portal::NAME, flags)
+            .await
+        {
             Ok(reply) => log::info!("{}: {reply:?}", super::linux_portal::NAME),
             Err(error) => log::warn!("Cannot answer for the file chooser portal: {error}"),
         }
@@ -79,7 +92,8 @@ impl FileManager {
 
 /// The token this launch received, which lets the running window come forward.
 fn launch_token() -> String {
-    ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"].into_iter()
+    ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"]
+        .into_iter()
         .filter_map(|name| std::env::var(name).ok())
         .find(|token| !token.is_empty())
         .unwrap_or_default()
@@ -90,7 +104,12 @@ pub(super) fn claim(locations: &[String]) -> InstanceClaim {
     let connection = zbus::blocking::connection::Builder::session()
         .and_then(|builder| builder.serve_at(PATH, Instance(sender.clone())))
         .and_then(|builder| builder.serve_at(FILE_MANAGER_PATH, FileManager(sender.clone())))
-        .and_then(|builder| builder.serve_at(super::linux_portal::PATH, super::linux_portal::FileChooser(sender)))
+        .and_then(|builder| {
+            builder.serve_at(
+                super::linux_portal::PATH,
+                super::linux_portal::FileChooser(sender),
+            )
+        })
         // A running Oxyde that does not answer must not hold this launch for long.
         .map(|builder| builder.method_timeout(std::time::Duration::from_secs(5)))
         .and_then(|builder| builder.build());
@@ -117,7 +136,8 @@ pub(super) fn claim(locations: &[String]) -> InstanceClaim {
                 super::linux_portal::starting();
                 super::linux_portal::serve(true);
             }
-            std::thread::Builder::new().name("file-manager-service".into())
+            std::thread::Builder::new()
+                .name("file-manager-service".into())
                 .spawn(follow_folder_default)
                 .map_err(|error| log::warn!("Cannot check the FileManager1 service: {error}"))
                 .ok();
@@ -126,13 +146,27 @@ pub(super) fn claim(locations: &[String]) -> InstanceClaim {
         // zbus reports DoNotQueue's « exists » answer as NameTaken.
         Ok(RequestNameReply::Exists | RequestNameReply::InQueue) | Err(zbus::Error::NameTaken) => {
             if for_portal {
-                if let Err(error) = connection.call_method(Some(NAME), PATH, Some(INTERFACE), "ServeFileChooser", &()) {
-                    log::warn!("The running Oxyde does not answer for the file chooser portal: {error}");
+                if let Err(error) = connection.call_method(
+                    Some(NAME),
+                    PATH,
+                    Some(INTERFACE),
+                    "ServeFileChooser",
+                    &(),
+                ) {
+                    log::warn!(
+                        "The running Oxyde does not answer for the file chooser portal: {error}"
+                    );
                 }
                 return InstanceClaim::Forwarded;
             }
             let token = launch_token();
-            match connection.call_method(Some(NAME), PATH, Some(INTERFACE), "Open", &(locations, token)) {
+            match connection.call_method(
+                Some(NAME),
+                PATH,
+                Some(INTERFACE),
+                "Open",
+                &(locations, token),
+            ) {
                 Ok(_) => InstanceClaim::Forwarded,
                 Err(error) => {
                     log::warn!("The running Oxyde did not take the locations, this one opens them: {error}");
@@ -177,19 +211,28 @@ fn service_path(file_name: &str) -> Option<PathBuf> {
 /// The D-Bus service file that starts `executable`, with `argument`, for the bus name `name`.
 pub(super) fn service_file(name: &str, executable: &Path, argument: Option<&str>) -> String {
     // The bus splits Exec as a shell would: quote the path, escaping what quotes cannot hold.
-    let quoted = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"")
-        .replace('$', "\\$").replace('`', "\\`");
-    let argument = argument.map(|argument| format!(" {argument}")).unwrap_or_default();
+    let quoted = executable
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('$', "\\$")
+        .replace('`', "\\`");
+    let argument = argument
+        .map(|argument| format!(" {argument}"))
+        .unwrap_or_default();
     format!("[D-BUS Service]\nName={name}\nExec=\"{quoted}\"{argument}\n")
 }
 
 /// Whether the file changed.
 pub(super) fn write_service(file_name: &str, contents: &str) -> std::io::Result<bool> {
-    let path = service_path(file_name).ok_or_else(|| std::io::Error::other("No user data folder"))?;
+    let path =
+        service_path(file_name).ok_or_else(|| std::io::Error::other("No user data folder"))?;
     if std::fs::read_to_string(&path).is_ok_and(|current| current == contents) {
         return Ok(false);
     }
-    let folder = path.parent().ok_or_else(|| std::io::Error::other("No services folder"))?;
+    let folder = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("No services folder"))?;
     std::fs::create_dir_all(folder)?;
     let mut temporary = tempfile::NamedTempFile::new_in(folder)?;
     std::io::Write::write_all(&mut temporary, contents.as_bytes())?;
@@ -208,8 +251,12 @@ pub(super) fn remove_service(file_name: &str) -> std::io::Result<bool> {
 
 /// dbus-broker reads service files at startup and on reload only.
 pub(super) fn reload_services() {
-    let Some(connection) = CONNECTION.get() else { return };
-    if let Err(error) = zbus::blocking::fdo::DBusProxy::new(connection).and_then(|bus| Ok(bus.reload_config()?)) {
+    let Some(connection) = CONNECTION.get() else {
+        return;
+    };
+    if let Err(error) =
+        zbus::blocking::fdo::DBusProxy::new(connection).and_then(|bus| Ok(bus.reload_config()?))
+    {
         log::warn!("The session bus did not reload its services: {error}");
     }
 }
@@ -217,7 +264,9 @@ pub(super) fn reload_services() {
 /// Lets a later launch and FileManager1's callers reach a new Oxyde while this one ends.
 /// The portal's name stays: it withdraws calls still in progress through it.
 pub(super) fn leave_session() {
-    let Some(connection) = CONNECTION.get() else { return };
+    let Some(connection) = CONNECTION.get() else {
+        return;
+    };
     for name in [NAME, FILE_MANAGER] {
         if let Err(error) = connection.release_name(name) {
             log::warn!("Cannot release {name}: {error}");
@@ -228,9 +277,12 @@ pub(super) fn leave_session() {
 /// Answers for `name` on the session's connection, or lets it go. A program already
 /// holding the name keeps it: Oxyde waits in the bus's queue until it lets go.
 pub(super) fn own_name(name: &str, enabled: bool) {
-    let Some(connection) = CONNECTION.get() else { return };
+    let Some(connection) = CONNECTION.get() else {
+        return;
+    };
     let result = if enabled {
-        connection.request_name_with_flags(name, RequestNameFlags::AllowReplacement.into())
+        connection
+            .request_name_with_flags(name, RequestNameFlags::AllowReplacement.into())
             .map(|reply| log::info!("{name}: {reply:?}"))
     } else {
         connection.release_name(name).map(drop)
@@ -245,12 +297,18 @@ pub(super) fn serve_file_manager(enabled: bool) {
     let written = if enabled {
         super::linux_gio::applications::oxyde_executable()
             .ok_or_else(|| std::io::Error::other("Oxyde's desktop entry names no program"))
-            .and_then(|executable| write_service(SERVICE_FILE, &service_file(FILE_MANAGER, &executable, None)))
+            .and_then(|executable| {
+                write_service(SERVICE_FILE, &service_file(FILE_MANAGER, &executable, None))
+            })
     } else {
         remove_service(SERVICE_FILE)
     };
     match written {
-        Ok(changed) => if changed { reload_services() },
+        Ok(changed) => {
+            if changed {
+                reload_services()
+            }
+        }
         Err(error) => log::warn!("Cannot update the FileManager1 service file: {error}"),
     }
     own_name(FILE_MANAGER, enabled);

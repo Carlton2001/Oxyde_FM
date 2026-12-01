@@ -50,10 +50,15 @@ static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 static POOL: OnceLock<Mutex<Pool>> = OnceLock::new();
 
 pub(crate) fn diagnostic_snapshot() -> Option<(usize, usize)> {
-    let Some(cache) = CACHE.get() else { return Some((0, 0)) };
+    let Some(cache) = CACHE.get() else {
+        return Some((0, 0));
+    };
     cache.try_lock().ok().map(|cache| {
         let mut unique = std::collections::HashSet::new();
-        cache.entries.iter().filter(|(_, _, image, _)| unique.insert(image.id))
+        cache
+            .entries
+            .iter()
+            .filter(|(_, _, image, _)| unique.insert(image.id))
             .fold((0, 0), |(count, bytes), (_, _, image, _)| {
                 (count + 1, bytes + image.as_bytes(0).map_or(0, <[u8]>::len))
             })
@@ -114,7 +119,10 @@ pub(crate) fn load_grid(
 /// UI hint only: source validation stays on the loading worker.
 pub(crate) fn may_have_cached(path: &str) -> bool {
     CACHE.get().is_some_and(|cache| match cache.try_lock() {
-        Ok(cache) => cache.entries.iter().any(|entry| entry.0 == path && !entry.3),
+        Ok(cache) => cache
+            .entries
+            .iter()
+            .any(|entry| entry.0 == path && !entry.3),
         Err(std::sync::TryLockError::WouldBlock) => true,
         Err(_) => false,
     })
@@ -157,14 +165,28 @@ fn with_cache(
         return Err("Audio cover source changed during loading".into());
     }
     let image = share(image);
-    if !thumbnail { crate::ui::preview_budget::admit(&image)?; }
+    if !thumbnail {
+        crate::ui::preview_budget::admit(&image)?;
+    }
     let mut cache = cache.lock().unwrap();
     if cache.revision == revision {
         if let Some(stamp) = before {
-            cache.entries.retain(|(source, _, _, small)| source != path || *small != thumbnail);
+            cache
+                .entries
+                .retain(|(source, _, _, small)| source != path || *small != thumbnail);
             let limit = if thumbnail { 256 } else { 32 };
-            while cache.entries.iter().filter(|entry| entry.3 == thumbnail).count() >= limit {
-                let oldest = cache.entries.iter().position(|entry| entry.3 == thumbnail).unwrap();
+            while cache
+                .entries
+                .iter()
+                .filter(|entry| entry.3 == thumbnail)
+                .count()
+                >= limit
+            {
+                let oldest = cache
+                    .entries
+                    .iter()
+                    .position(|entry| entry.3 == thumbnail)
+                    .unwrap();
                 cache.entries.remove(oldest);
             }
             cache

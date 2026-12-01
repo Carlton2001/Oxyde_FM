@@ -42,7 +42,10 @@ pub(super) struct Status {
 }
 
 /// `name` in `folder`, not followed if it is a link.
-pub(super) fn status(folder: impl AsFd, name: impl rustix::path::Arg) -> rustix::io::Result<Status> {
+pub(super) fn status(
+    folder: impl AsFd,
+    name: impl rustix::path::Arg,
+) -> rustix::io::Result<Status> {
     read(folder, name, AtFlags::SYMLINK_NOFOLLOW)
 }
 
@@ -56,8 +59,17 @@ pub(super) fn status_of(item: impl AsFd) -> rustix::io::Result<Status> {
     read(item, "", AtFlags::EMPTY_PATH)
 }
 
-fn read(folder: impl AsFd, name: impl rustix::path::Arg, flags: AtFlags) -> rustix::io::Result<Status> {
-    let found = rustix::fs::statx(folder, name, flags, StatxFlags::BASIC_STATS | StatxFlags::MNT_ID)?;
+fn read(
+    folder: impl AsFd,
+    name: impl rustix::path::Arg,
+    flags: AtFlags,
+) -> rustix::io::Result<Status> {
+    let found = rustix::fs::statx(
+        folder,
+        name,
+        flags,
+        StatxFlags::BASIC_STATS | StatxFlags::MNT_ID,
+    )?;
     let mode = u32::from(found.stx_mode);
     Ok(Status {
         kind: FileType::from_raw_mode(mode),

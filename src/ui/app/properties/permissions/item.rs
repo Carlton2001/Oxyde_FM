@@ -1,6 +1,8 @@
 //! The permissions of the item, or of the selection: owner, group and others, each
 //! with its access as segments, for files or for folders when the selection has both.
-use super::{choice, form_row, kind_switch, levels, plain, update, PermissionMenu, PermissionsEdit};
+use super::{
+    choice, form_row, kind_switch, levels, plain, update, PermissionMenu, PermissionsEdit,
+};
 use crate::ui::app::properties::section::{card, rule, section, toggle_row};
 use crate::ui::app::properties::{PropertiesDialog, PropertiesWindow};
 use crate::ui::i18n::{I18nContext, Message};
@@ -19,7 +21,11 @@ fn account_name(offered: &[Account], own: &Account, id: u32) -> String {
 }
 
 /// As Nautilus for a selection: the account the items share, or « Multiple ».
-fn shared_name(edit: &PermissionsEdit, account: fn(&UnixPermissions) -> &Account, cx: &App) -> String {
+fn shared_name(
+    edit: &PermissionsEdit,
+    account: fn(&UnixPermissions) -> &Account,
+    cx: &App,
+) -> String {
     let mut accounts = edit.items.iter().map(|item| account(&item.loaded));
     let first = accounts.next().expect("an item");
     if accounts.all(|other| other.id == first.id) {
@@ -41,7 +47,11 @@ pub(super) fn render(
 ) -> Div {
     let both = edit.has_kind(false) && edit.has_kind(true);
     // A selection holding both shows the levels of one kind at a time.
-    let folders = if both { edit.folders_shown } else { edit.has_kind(true) };
+    let folders = if both {
+        edit.folders_shown
+    } else {
+        edit.has_kind(true)
+    };
     if !edit.all_editable() {
         body = body.child(
             div()
@@ -50,14 +60,33 @@ pub(super) fn render(
                 .gap(rems(0.5))
                 .px(rems(0.25))
                 .text_color(theme.text_muted)
-                .child(svg().path("icons/lock.svg").size(rems(0.875)).mt(rems(0.1875)).flex_none().text_color(theme.text_muted))
-                .child(div().flex_1().min_w_0().child(cx.i18n().text(Message::PermissionsNotOwner))),
+                .child(
+                    svg()
+                        .path("icons/lock.svg")
+                        .size(rems(0.875))
+                        .mt(rems(0.1875))
+                        .flex_none()
+                        .text_color(theme.text_muted),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(cx.i18n().text(Message::PermissionsNotOwner)),
+                ),
         );
     }
     let owner = match edit.single() {
         Some(loaded) if loaded.editable && !loaded.owners.is_empty() => {
             let name = account_name(&loaded.owners, &loaded.owner, edit.owner);
-            choice(PermissionMenu::Owner, "permissions-owner-choice".into(), name, true, handle, cx)
+            choice(
+                PermissionMenu::Owner,
+                "permissions-owner-choice".into(),
+                name,
+                true,
+                handle,
+                cx,
+            )
         }
         Some(loaded) => plain(loaded.owner.name.clone()),
         None => plain(shared_name(edit, |loaded| &loaded.owner, cx)),
@@ -65,7 +94,14 @@ pub(super) fn render(
     let group = match edit.single() {
         Some(loaded) if loaded.editable && loaded.groups.len() > 1 => {
             let name = account_name(&loaded.groups, &loaded.group, edit.group);
-            choice(PermissionMenu::Group, "permissions-group".into(), name, true, handle, cx)
+            choice(
+                PermissionMenu::Group,
+                "permissions-group".into(),
+                name,
+                true,
+                handle,
+                cx,
+            )
         }
         Some(loaded) => plain(loaded.group.name.clone()),
         None => plain(shared_name(edit, |loaded| &loaded.group, cx)),
@@ -74,14 +110,33 @@ pub(super) fn render(
         cx.i18n().text(Message::PermissionsSectionAccounts),
         "icons/users.svg",
         card(theme)
-            .child(form_row(Message::PermissionsOwner, owner, compact, theme, cx))
-            .child(form_row(Message::PermissionsGroup, group, compact, theme, cx)),
+            .child(form_row(
+                Message::PermissionsOwner,
+                owner,
+                compact,
+                theme,
+                cx,
+            ))
+            .child(form_row(
+                Message::PermissionsGroup,
+                group,
+                compact,
+                theme,
+                cx,
+            )),
         theme,
     ));
     let mut access = card(theme);
     if both {
         access = access
-            .child(kind_switch("permissions-kind", folders, handle, theme, cx, |edit, folders| edit.folders_shown = folders))
+            .child(kind_switch(
+                "permissions-kind",
+                folders,
+                handle,
+                theme,
+                cx,
+                |edit, folders| edit.folders_shown = folders,
+            ))
             .child(rule(theme));
     }
     for (class, label) in [
@@ -91,7 +146,22 @@ pub(super) fn render(
     ] {
         let menu = PermissionMenu::Access { folders, class };
         let id = format!("permissions-access-{folders}-{}", class.index());
-        access = access.child(form_row(label, levels(menu, id, edit, edit.editable(folders), app, handle, theme, cx), compact, theme, cx));
+        access = access.child(form_row(
+            label,
+            levels(
+                menu,
+                id,
+                edit,
+                edit.editable(folders),
+                app,
+                handle,
+                theme,
+                cx,
+            ),
+            compact,
+            theme,
+            cx,
+        ));
     }
     // As Nautilus, through GIO: execution is offered for a program or text alone.
     let executable_type = dialog
@@ -99,16 +169,32 @@ pub(super) fn render(
         .as_ref()
         .and_then(|properties| properties.mime_type.as_ref())
         .is_some_and(|mime| mime.can_be_executable);
-    if let Some(loaded) = edit.single().filter(|loaded| !loaded.is_dir && executable_type) {
+    if let Some(loaded) = edit
+        .single()
+        .filter(|loaded| !loaded.is_dir && executable_type)
+    {
         let toggle = handle.clone();
         let editable = loaded.editable;
         let checked = executable(edit.mode(loaded));
         access = access.child(rule(theme)).child(
-            toggle_row("permissions-executable", cx.i18n().text(Message::PermissionsExecutable), checked, editable, theme)
-                .when(editable, |row| {
-                    row.on_click(move |_, _, cx| update(&toggle, cx, move |edit| edit.executable = Some(!checked)))
-                }),
+            toggle_row(
+                "permissions-executable",
+                cx.i18n().text(Message::PermissionsExecutable),
+                checked,
+                editable,
+                theme,
+            )
+            .when(editable, |row| {
+                row.on_click(move |_, _, cx| {
+                    update(&toggle, cx, move |edit| edit.executable = Some(!checked))
+                })
+            }),
         );
     }
-    body.child(section(cx.i18n().text(Message::PermissionsAccess), "icons/key.svg", access, theme))
+    body.child(section(
+        cx.i18n().text(Message::PermissionsAccess),
+        "icons/key.svg",
+        access,
+        theme,
+    ))
 }

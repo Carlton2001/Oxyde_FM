@@ -31,25 +31,38 @@ impl OxydeApp {
     pub(super) fn begin_archive_protection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let handle = cx.entity();
         let inputs = [0, 1].map(|index| {
-            let (change, submit, cancel, menu) = (handle.clone(), handle.clone(), handle.clone(), handle.clone());
+            let (change, submit, cancel, menu) = (
+                handle.clone(),
+                handle.clone(),
+                handle.clone(),
+                handle.clone(),
+            );
             cx.new(|cx| {
                 TextInput::new(
                     cx,
                     "",
                     String::new(),
-                    move |text, _, cx| change.update(cx, |this, cx| {
-                        if let Some(protection) = &mut this.archive_protection {
-                            protection.values[index] = zeroize::Zeroizing::new(text.to_string());
-                        }
-                        this.rename_error = None;
-                        cx.notify();
-                    }),
+                    move |text, _, cx| {
+                        change.update(cx, |this, cx| {
+                            if let Some(protection) = &mut this.archive_protection {
+                                protection.values[index] =
+                                    zeroize::Zeroizing::new(text.to_string());
+                            }
+                            this.rename_error = None;
+                            cx.notify();
+                        })
+                    },
                     move |_, cx| submit.update(cx, |this, cx| this.submit_rename(cx)),
                     move |_, cx| cancel.update(cx, |this, cx| this.cancel_rename(cx)),
                     move |input, selected, point, window, cx| {
-                        menu.update(cx, |this, cx| this.open_text_context_menu(input, selected, point, window, cx))
+                        menu.update(cx, |this, cx| {
+                            this.open_text_context_menu(input, selected, point, window, cx)
+                        })
                     },
-                    TextInputOptions { appearance: InputAppearance::Embedded, ..Default::default() },
+                    TextInputOptions {
+                        appearance: InputAppearance::Embedded,
+                        ..Default::default()
+                    },
                     window,
                 )
                 .password()
@@ -64,8 +77,15 @@ impl OxydeApp {
         });
     }
 
-    pub(crate) fn set_archive_protected(&mut self, protected: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(protection) = &mut self.archive_protection else { return };
+    pub(crate) fn set_archive_protected(
+        &mut self,
+        protected: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(protection) = &mut self.archive_protection else {
+            return;
+        };
         protection.protected = protected;
         if protected {
             let focus = protection.inputs[0].read(cx).focus_handle.clone();
@@ -76,7 +96,9 @@ impl OxydeApp {
     }
 
     pub(crate) fn toggle_archive_password_reveal(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(protection) = &mut self.archive_protection else { return };
+        let Some(protection) = &mut self.archive_protection else {
+            return;
+        };
         protection.revealed[index] = !protection.revealed[index];
         let masked = !protection.revealed[index];
         protection.inputs[index].update(cx, |input, cx| input.set_masked(masked, cx));
@@ -84,8 +106,15 @@ impl OxydeApp {
     }
 
     /// The password the new archive gets, or the message explaining why it cannot.
-    pub(super) fn archive_protection_secret(&self, extension: &str) -> Result<Option<ArchiveSecret>, Message> {
-        let Some(protection) = self.archive_protection.as_ref().filter(|p| p.protected && encryptable(extension)) else {
+    pub(super) fn archive_protection_secret(
+        &self,
+        extension: &str,
+    ) -> Result<Option<ArchiveSecret>, Message> {
+        let Some(protection) = self
+            .archive_protection
+            .as_ref()
+            .filter(|p| p.protected && encryptable(extension))
+        else {
             return Ok(None);
         };
         let [password, confirmation] = &protection.values;
@@ -95,29 +124,53 @@ impl OxydeApp {
         if password != confirmation {
             return Err(Message::ArchivePasswordMismatch);
         }
-        ArchiveSecret::new(String::clone(password)).map(Some).ok_or(Message::ArchivePasswordTooLong)
+        ArchiveSecret::new(String::clone(password))
+            .map(Some)
+            .ok_or(Message::ArchivePasswordTooLong)
     }
 
     /// Tab order of the compression dialog: name, format, protection, the two password
     /// fields when they show, then the actions. The eyes stay out of it, as on Windows.
     fn compression_focus_order(&self, cx: &App) -> Vec<FocusHandle> {
-        let Some(protection) = &self.archive_protection else { return Vec::new() };
-        let mut order: Vec<FocusHandle> = self.editing_view.iter().map(|input| input.read(cx).focus_handle.clone()).collect();
+        let Some(protection) = &self.archive_protection else {
+            return Vec::new();
+        };
+        let mut order: Vec<FocusHandle> = self
+            .editing_view
+            .iter()
+            .map(|input| input.read(cx).focus_handle.clone())
+            .collect();
         order.push(protection.controls[FORMATS].clone());
-        let allowed = self.archive_creation.as_ref().is_some_and(|(_, extension)| encryptable(extension));
+        let allowed = self
+            .archive_creation
+            .as_ref()
+            .is_some_and(|(_, extension)| encryptable(extension));
         if allowed {
             order.push(protection.controls[PROTECTION].clone());
         }
         if allowed && protection.protected {
-            order.extend(protection.inputs.iter().map(|input| input.read(cx).focus_handle.clone()));
+            order.extend(
+                protection
+                    .inputs
+                    .iter()
+                    .map(|input| input.read(cx).focus_handle.clone()),
+            );
         }
         order.extend(protection.controls[CANCEL..].iter().cloned());
         order
     }
 
     /// Keys of the compression dialog; true when one was handled.
-    pub(crate) fn compression_key(&mut self, key: &str, shift: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(protection) = &self.archive_protection else { return false };
+    pub(crate) fn compression_key(
+        &mut self,
+        key: &str,
+        shift: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(protection) = &self.archive_protection else {
+            return false;
+        };
         let focused = |control: usize| protection.controls[control].is_focused(window);
         match key {
             "tab" => {
@@ -129,9 +182,14 @@ impl OxydeApp {
                 cx.notify();
             }
             "left" | "right" if focused(FORMATS) => {
-                let Some((_, extension)) = &self.archive_creation else { return false };
+                let Some((_, extension)) = &self.archive_creation else {
+                    return false;
+                };
                 let formats = OxydeApp::ARCHIVE_FORMATS;
-                let index = formats.iter().position(|(format, _)| super::archive_extension(format) == *extension).unwrap_or(0);
+                let index = formats
+                    .iter()
+                    .position(|(format, _)| super::archive_extension(format) == *extension)
+                    .unwrap_or(0);
                 let step = if key == "left" { formats.len() - 1 } else { 1 };
                 self.select_archive_format(formats[(index + step) % formats.len()].0, cx);
             }

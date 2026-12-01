@@ -14,15 +14,26 @@ static SATURATING: Mutex<()> = Mutex::new(());
 
 #[test]
 fn preview_jobs_viewer_and_hover_bypass_a_saturated_grid_queue() {
-    let _saturating = SATURATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _saturating = SATURATING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let runtime = runtime();
-    let occupied = still_queue().slots.clone().try_acquire_many_owned(MAX_STILL_JOBS as u32).unwrap();
+    let occupied = still_queue()
+        .slots
+        .clone()
+        .try_acquire_many_owned(MAX_STILL_JOBS as u32)
+        .unwrap();
     let (metadata, hover) = {
         let _entered = runtime.enter();
-        (load_viewer(|| Ok::<_, String>(42)), load_hover(|| Ok::<_, String>(7)))
+        (
+            load_viewer(|| Ok::<_, String>(42)),
+            load_hover(|| Ok::<_, String>(7)),
+        )
     };
     let (metadata, hover) = runtime.block_on(async {
-        tokio::time::timeout(PATIENCE, futures::future::join(metadata, hover)).await.unwrap()
+        tokio::time::timeout(PATIENCE, futures::future::join(metadata, hover))
+            .await
+            .unwrap()
     });
     assert_eq!(metadata.unwrap(), 42);
     assert_eq!(hover.unwrap(), 7);
@@ -31,7 +42,9 @@ fn preview_jobs_viewer_and_hover_bypass_a_saturated_grid_queue() {
 
 #[test]
 fn preview_jobs_icons_bypass_saturated_previews_and_keep_their_own_limit() {
-    let _saturating = SATURATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _saturating = SATURATING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let runtime = runtime();
     let occupied = still_queue()
         .slots
@@ -82,11 +95,7 @@ fn preview_jobs_icons_bypass_saturated_previews_and_keep_their_own_limit() {
     };
     assert_eq!(
         runtime
-            .block_on(async {
-                tokio::time::timeout(PATIENCE, still)
-                    .await
-                    .unwrap()
-            })
+            .block_on(async { tokio::time::timeout(PATIENCE, still).await.unwrap() })
             .unwrap(),
         42
     );
@@ -243,11 +252,7 @@ fn preview_jobs_cancel_waiting_video_closes_channel_without_free_slot() {
     ));
     assert!(poll_once(waiting.as_mut()).is_pending());
     cancellation.cancel();
-    let result = runtime.block_on(async {
-        tokio::time::timeout(PATIENCE, waiting)
-            .await
-            .unwrap()
-    });
+    let result = runtime.block_on(async { tokio::time::timeout(PATIENCE, waiting).await.unwrap() });
     assert_eq!(result.unwrap(), None);
     assert!(!called.load(Ordering::SeqCst));
     assert!(matches!(
@@ -354,7 +359,9 @@ fn preview_jobs_local_loader_future_is_not_polled_before_admission() {
 
 #[test]
 fn preview_jobs_capture_runtime_before_gpui_polls_future() {
-    let _saturating = SATURATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _saturating = SATURATING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let runtime = runtime();
     let job = {
         let _entered = runtime.enter();
@@ -414,7 +421,9 @@ fn preview_jobs_cancel_after_admission_before_blocking_worker_starts() {
 
 #[test]
 fn preview_jobs_active_video_does_not_occupy_still_admission() {
-    let _saturating = SATURATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _saturating = SATURATING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let runtime = runtime();
     let blocker = Blocker::default();
     let _release = ReleaseOnDrop(blocker.clone());
@@ -437,11 +446,7 @@ fn preview_jobs_active_video_does_not_occupy_still_admission() {
     received.recv_timeout(PATIENCE).unwrap();
     assert_eq!(
         runtime
-            .block_on(async {
-                tokio::time::timeout(PATIENCE, still)
-                    .await
-                    .unwrap()
-            })
+            .block_on(async { tokio::time::timeout(PATIENCE, still).await.unwrap() })
             .unwrap(),
         8
     );
@@ -467,11 +472,19 @@ fn preview_jobs_stuck_hover_read_gives_its_slot_back_within_the_spare_limit() {
     let first = runtime.block_on(async {
         tokio::time::timeout(
             PATIENCE,
-            queue.run_with_deadline(runtime.handle().clone(), deadline, &spares, stuck(blocker.clone())),
+            queue.run_with_deadline(
+                runtime.handle().clone(),
+                deadline,
+                &spares,
+                stuck(blocker.clone()),
+            ),
         )
         .await
     });
-    assert!(first.unwrap().unwrap_err().starts_with("PreviewWorkerTimeout:"));
+    assert!(first
+        .unwrap()
+        .unwrap_err()
+        .starts_with("PreviewWorkerTimeout:"));
     assert_eq!(queue.slots.available_permits(), 1);
     assert_eq!(spares.available_permits(), 0);
     // Without a spare left, the next stuck read keeps its slot until it returns.

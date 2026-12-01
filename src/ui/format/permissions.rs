@@ -7,7 +7,11 @@ mod notation_tests;
 /// Three digits, or four when setuid, setgid or sticky is set (`1777`, `4755`).
 pub fn octal(mode: u32) -> String {
     let mode = mode & 0o7777;
-    if mode > 0o777 { format!("{mode:04o}") } else { format!("{mode:03o}") }
+    if mode > 0o777 {
+        format!("{mode:04o}")
+    } else {
+        format!("{mode:03o}")
+    }
 }
 
 /// Octal backed by the symbolic access bits, as `755  rwxr-xr-x`: filter and tooltip.
@@ -18,7 +22,13 @@ pub fn paired(mode: u32) -> String {
 /// The `ls -l` form: type, then owner, group and others, with `s`/`t` for special bits.
 pub fn symbolic(mode: u32, is_dir: bool, is_symlink: bool) -> String {
     let mut text = String::with_capacity(10);
-    text.push(if is_symlink { 'l' } else if is_dir { 'd' } else { '-' });
+    text.push(if is_symlink {
+        'l'
+    } else if is_dir {
+        'd'
+    } else {
+        '-'
+    });
     for (shift, special, mark) in [(6, 0o4000, 's'), (3, 0o2000, 's'), (0, 0o1000, 't')] {
         let bits = (mode >> shift) & 0o7;
         text.push(if bits & 4 != 0 { 'r' } else { '-' });

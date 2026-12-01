@@ -21,13 +21,18 @@ mod windows_dialog {
     use std::path::{Path, PathBuf};
     use windows::core::{implement, w, Interface, Ref, GUID, HRESULT, HSTRING, PCWSTR};
     use windows::Win32::Foundation::{ERROR_CANCELLED, E_NOTIMPL, HWND, S_FALSE};
-    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
     use windows::Win32::UI::Shell::{
-        FileOpenDialog, FileSaveDialog, IFileDialog, IFileDialog2, IFileDialogCustomize, IFileDialogEvents, IFileDialogEvents_Impl,
-        IFileOpenDialog, IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, CDCS_INACTIVE, CDCS_VISIBLE, FDAP_BOTTOM, FDAP_TOP,
-        FDE_OVERWRITE_RESPONSE, FDE_SHAREVIOLATION_RESPONSE, FILEOPENDIALOGOPTIONS, FOS_ALLNONSTORAGEITEMS, FOS_ALLOWMULTISELECT,
-        FOS_FORCESHOWHIDDEN, FOS_HIDEPINNEDPLACES, FOS_OKBUTTONNEEDSINTERACTION, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FOS_STRICTFILETYPES,
+        FileOpenDialog, FileSaveDialog, IFileDialog, IFileDialog2, IFileDialogCustomize,
+        IFileDialogEvents, IFileDialogEvents_Impl, IFileOpenDialog, IFileSaveDialog, IShellItem,
+        SHCreateItemFromParsingName, CDCS_INACTIVE, CDCS_VISIBLE, FDAP_BOTTOM, FDAP_TOP,
+        FDE_OVERWRITE_RESPONSE, FDE_SHAREVIOLATION_RESPONSE, FILEOPENDIALOGOPTIONS,
+        FOS_ALLNONSTORAGEITEMS, FOS_ALLOWMULTISELECT, FOS_FORCESHOWHIDDEN, FOS_HIDEPINNEDPLACES,
+        FOS_OKBUTTONNEEDSINTERACTION, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FOS_STRICTFILETYPES,
         SIGDN_FILESYSPATH,
     };
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
@@ -51,7 +56,19 @@ mod windows_dialog {
         ("non-storage", "Open with FOS_ALLNONSTORAGEITEMS: the system's dialog shows"),
     ];
     /// The cases `all` runs: those Oxyde answers.
-    const ALL: &[&str] = &["open", "multiple", "folder", "filters", "controls", "refuse", "options", "save", "save-again", "save-strict", "many-controls"];
+    const ALL: &[&str] = &[
+        "open",
+        "multiple",
+        "folder",
+        "filters",
+        "controls",
+        "refuse",
+        "options",
+        "save",
+        "save-again",
+        "save-strict",
+        "many-controls",
+    ];
     const CLIENT_A: GUID = GUID::from_u128(0x6f0d3b52_4c1e_4a8e_9a3b_1f6e2c7d8a01);
     const CLIENT_B: GUID = GUID::from_u128(0x6f0d3b52_4c1e_4a8e_9a3b_1f6e2c7d8a02);
 
@@ -60,7 +77,10 @@ mod windows_dialog {
         for (name, what) in CASES {
             eprintln!("  {name:<16}{what}");
         }
-        eprintln!("  {:<16}every case Oxyde answers, one after the other", "all");
+        eprintln!(
+            "  {:<16}every case Oxyde answers, one after the other",
+            "all"
+        );
     }
 
     pub(super) fn main() {
@@ -75,17 +95,28 @@ mod windows_dialog {
         if cases.iter().any(|case| case == "all") {
             cases = ALL.iter().map(|case| case.to_string()).collect();
         }
-        if let Some(unknown) = cases.iter().find(|case| !CASES.iter().any(|(name, _)| name == case)) {
+        if let Some(unknown) = cases
+            .iter()
+            .find(|case| !CASES.iter().any(|(name, _)| name == case))
+        {
             eprintln!("Unknown case: {unknown}\n");
             usage();
             std::process::exit(2);
         }
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().expect("COM") };
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                .ok()
+                .expect("COM")
+        };
         let folder = fixture();
         // The terminal's window owns the dialog, as an application's window would.
         let owner = unsafe { GetForegroundWindow() };
         for case in &cases {
-            let what = CASES.iter().find(|(name, _)| name == case).map(|(_, what)| *what).unwrap_or_default();
+            let what = CASES
+                .iter()
+                .find(|(name, _)| name == case)
+                .map(|(_, what)| *what)
+                .unwrap_or_default();
             println!("== {case}: {what}");
             if let Err(error) = unsafe { run(case, &folder, owner) } {
                 println!("   failed: {error}");
@@ -98,7 +129,13 @@ mod windows_dialog {
     fn fixture() -> PathBuf {
         let folder = std::env::temp_dir().join("oxyde-dialog-check");
         std::fs::create_dir_all(folder.join("Subfolder")).expect("check folder");
-        for name in ["notes.txt", "readme.md", "photo.png", "report.docx", "Subfolder\\inner.txt"] {
+        for name in [
+            "notes.txt",
+            "readme.md",
+            "photo.png",
+            "report.docx",
+            "Subfolder\\inner.txt",
+        ] {
             let path = folder.join(name);
             if !path.exists() {
                 std::fs::write(&path, b"Oxyde dialog check\r\n").expect("check file");
@@ -107,14 +144,19 @@ mod windows_dialog {
         let read_only = folder.join("read-only.txt");
         if !read_only.exists() {
             std::fs::write(&read_only, b"read only\r\n").expect("check file");
-            let mut permissions = std::fs::metadata(&read_only).expect("check file").permissions();
+            let mut permissions = std::fs::metadata(&read_only)
+                .expect("check file")
+                .permissions();
             permissions.set_readonly(true);
             std::fs::set_permissions(&read_only, permissions).expect("read-only file");
         }
         let hidden = folder.join("hidden.txt");
         if !hidden.exists() {
             std::fs::write(&hidden, b"hidden\r\n").expect("check file");
-            let _ = std::process::Command::new("attrib").arg("+h").arg(&hidden).status();
+            let _ = std::process::Command::new("attrib")
+                .arg("+h")
+                .arg(&hidden)
+                .status();
         }
         let folder = folder.canonicalize().expect("check folder");
         PathBuf::from(folder.to_string_lossy().trim_start_matches(r"\\?\"))
@@ -137,14 +179,26 @@ mod windows_dialog {
         }
     }
 
-    fn without(options: FILEOPENDIALOGOPTIONS, removed: FILEOPENDIALOGOPTIONS) -> FILEOPENDIALOGOPTIONS {
+    fn without(
+        options: FILEOPENDIALOGOPTIONS,
+        removed: FILEOPENDIALOGOPTIONS,
+    ) -> FILEOPENDIALOGOPTIONS {
         FILEOPENDIALOGOPTIONS(options.0 & !removed.0)
     }
 
     const TYPES: [COMDLG_FILTERSPEC; 3] = [
-        COMDLG_FILTERSPEC { pszName: w!("Text"), pszSpec: w!("*.txt;*.md") },
-        COMDLG_FILTERSPEC { pszName: w!("Images"), pszSpec: w!("*.png;*.jpg") },
-        COMDLG_FILTERSPEC { pszName: w!("All files"), pszSpec: w!("*.*") },
+        COMDLG_FILTERSPEC {
+            pszName: w!("Text"),
+            pszSpec: w!("*.txt;*.md"),
+        },
+        COMDLG_FILTERSPEC {
+            pszName: w!("Images"),
+            pszSpec: w!("*.png;*.jpg"),
+        },
+        COMDLG_FILTERSPEC {
+            pszName: w!("All files"),
+            pszSpec: w!("*.*"),
+        },
     ];
 
     /// A listener that refuses the first choice it is told of, and says what it was told.
@@ -155,7 +209,9 @@ mod windows_dialog {
 
     impl IFileDialogEvents_Impl for Listener_Impl {
         fn OnFileOk(&self, dialog: Ref<IFileDialog>) -> windows::core::Result<()> {
-            let chosen = unsafe { dialog.ok()?.GetResult() }.map(|item| path(&item)).unwrap_or_default();
+            let chosen = unsafe { dialog.ok()?.GetResult() }
+                .map(|item| path(&item))
+                .unwrap_or_default();
             if self.refusals.get() > 0 {
                 self.refusals.set(self.refusals.get() - 1);
                 println!("   OnFileOk({chosen}): refused, the dialog asks again");
@@ -164,12 +220,36 @@ mod windows_dialog {
             println!("   OnFileOk({chosen}): accepted");
             Ok(())
         }
-        fn OnFolderChanging(&self, _: Ref<IFileDialog>, _: Ref<IShellItem>) -> windows::core::Result<()> { Ok(()) }
-        fn OnFolderChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> { Ok(()) }
-        fn OnSelectionChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> { Ok(()) }
-        fn OnShareViolation(&self, _: Ref<IFileDialog>, _: Ref<IShellItem>) -> windows::core::Result<FDE_SHAREVIOLATION_RESPONSE> { Err(E_NOTIMPL.into()) }
-        fn OnTypeChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> { Ok(()) }
-        fn OnOverwrite(&self, _: Ref<IFileDialog>, _: Ref<IShellItem>) -> windows::core::Result<FDE_OVERWRITE_RESPONSE> { Err(E_NOTIMPL.into()) }
+        fn OnFolderChanging(
+            &self,
+            _: Ref<IFileDialog>,
+            _: Ref<IShellItem>,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn OnFolderChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn OnSelectionChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn OnShareViolation(
+            &self,
+            _: Ref<IFileDialog>,
+            _: Ref<IShellItem>,
+        ) -> windows::core::Result<FDE_SHAREVIOLATION_RESPONSE> {
+            Err(E_NOTIMPL.into())
+        }
+        fn OnTypeChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn OnOverwrite(
+            &self,
+            _: Ref<IFileDialog>,
+            _: Ref<IShellItem>,
+        ) -> windows::core::Result<FDE_OVERWRITE_RESPONSE> {
+            Err(E_NOTIMPL.into())
+        }
     }
 
     /// The application's controls: their ids, for reading them back.
@@ -244,7 +324,14 @@ mod windows_dialog {
             added.combos.push(combo);
             id += 10;
         }
-        for (offset, (label, checked)) in [("Keep metadata", true), ("Make a backup", false), ("Open after saving", false)].into_iter().enumerate() {
+        for (offset, (label, checked)) in [
+            ("Keep metadata", true),
+            ("Make a backup", false),
+            ("Open after saving", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let check = 200 + offset as u32;
             controls.AddCheckButton(check, &HSTRING::from(label), checked)?;
             added.checks.push(check);
@@ -254,31 +341,47 @@ mod windows_dialog {
 
     unsafe fn print_controls(controls: &IFileDialogCustomize, added: &Added) {
         for combo in &added.combos {
-            println!("   menu {combo}: item {:?}", controls.GetSelectedControlItem(*combo));
+            println!(
+                "   menu {combo}: item {:?}",
+                controls.GetSelectedControlItem(*combo)
+            );
         }
         for check in &added.checks {
-            println!("   checkbox {check}: {:?}", controls.GetCheckButtonState(*check).map(|checked| checked.as_bool()));
+            println!(
+                "   checkbox {check}: {:?}",
+                controls
+                    .GetCheckButtonState(*check)
+                    .map(|checked| checked.as_bool())
+            );
         }
         for edit in &added.edits {
             match controls.GetEditBoxText(*edit) {
                 Ok(text) if !text.is_null() => {
-                    println!("   text field {edit}: {:?}", PCWSTR(text).to_string().unwrap_or_default());
+                    println!(
+                        "   text field {edit}: {:?}",
+                        PCWSTR(text).to_string().unwrap_or_default()
+                    );
                     CoTaskMemFree(Some(text.cast()));
                 }
                 other => println!("   text field {edit}: {:?}", other.map(|_| ())),
             }
         }
         if let Some(drop_down) = added.drop_down {
-            println!("   open drop-down: item {:?}", controls.GetSelectedControlItem(drop_down));
+            println!(
+                "   open drop-down: item {:?}",
+                controls.GetSelectedControlItem(drop_down)
+            );
         }
     }
 
     unsafe fn run(case: &str, folder: &Path, owner: HWND) -> windows::core::Result<()> {
         let saving = case.starts_with("save") || case == "many-controls";
         let dialog: IFileDialog = if saving {
-            CoCreateInstance::<_, IFileSaveDialog>(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?.cast()?
+            CoCreateInstance::<_, IFileSaveDialog>(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?
+                .cast()?
         } else {
-            CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?.cast()?
+            CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?
+                .cast()?
         };
         let controls: IFileDialogCustomize = dialog.cast()?;
         let second: IFileDialog2 = dialog.cast()?;
@@ -302,11 +405,19 @@ mod windows_dialog {
             }
             "controls" => added = add_controls(&controls)?,
             "refuse" => {
-                let events: IFileDialogEvents = Listener { refusals: Cell::new(1) }.into();
+                let events: IFileDialogEvents = Listener {
+                    refusals: Cell::new(1),
+                }
+                .into();
                 listener = Some(dialog.Advise(&events)?);
             }
             "options" => {
-                dialog.SetOptions(options | FOS_FORCESHOWHIDDEN | FOS_OKBUTTONNEEDSINTERACTION | FOS_HIDEPINNEDPLACES)?;
+                dialog.SetOptions(
+                    options
+                        | FOS_FORCESHOWHIDDEN
+                        | FOS_OKBUTTONNEEDSINTERACTION
+                        | FOS_HIDEPINNEDPLACES,
+                )?;
                 dialog.SetOkButtonLabel(w!("&Take"))?;
                 dialog.SetFileNameLabel(w!("&Document:"))?;
                 second.SetCancelButtonLabel(w!("&Leave"))?;
@@ -352,7 +463,9 @@ mod windows_dialog {
             dialog.Unadvise(cookie)?;
         }
         match shown {
-            Err(error) if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => println!("   cancelled"),
+            Err(error) if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => {
+                println!("   cancelled")
+            }
             Err(error) => return Err(error),
             Ok(()) => {
                 if let Ok(open) = dialog.cast::<IFileOpenDialog>() {

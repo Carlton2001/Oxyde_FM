@@ -1,7 +1,10 @@
 use super::*;
 
 fn names(desktop: &str) -> Vec<&'static str> {
-    terminals(desktop).into_iter().map(|(program, _)| program).collect()
+    terminals(desktop)
+        .into_iter()
+        .map(|(program, _)| program)
+        .collect()
 }
 
 #[test]

@@ -5,7 +5,10 @@ use std::path::Path;
 /// A path the kernel cannot judge (archive member, vanished folder) is left writable.
 pub(super) fn denies_writes(path: &Path) -> bool {
     use rustix::io::Errno;
-    matches!(rustix::fs::access(path, rustix::fs::Access::WRITE_OK), Err(Errno::ACCESS | Errno::ROFS))
+    matches!(
+        rustix::fs::access(path, rustix::fs::Access::WRITE_OK),
+        Err(Errno::ACCESS | Errno::ROFS)
+    )
 }
 
 /// The listed subfolders that refuse writes. Kernel pseudo file systems and network or
@@ -14,7 +17,10 @@ pub(super) fn denied_subfolders(folder: &Path, subfolders: Vec<String>) -> Vec<S
     if super::linux_bulk_expand::skipped_type(folder) {
         return Vec::new();
     }
-    subfolders.into_iter().filter(|path| denies_writes(Path::new(path))).collect()
+    subfolders
+        .into_iter()
+        .filter(|path| denies_writes(Path::new(path)))
+        .collect()
 }
 
 /// The entries of a sticky folder (`/tmp`) the user can neither rename nor remove: the
@@ -25,7 +31,9 @@ pub(super) fn undeletable_entries(folder: &Path) -> Vec<String> {
     let Ok(metadata) = std::fs::metadata(folder) else {
         return Vec::new();
     };
-    if !sticky_guards(metadata.mode(), metadata.uid(), euid) || super::linux_bulk_expand::skipped_type(folder) {
+    if !sticky_guards(metadata.mode(), metadata.uid(), euid)
+        || super::linux_bulk_expand::skipped_type(folder)
+    {
         return Vec::new();
     }
     let Ok(entries) = std::fs::read_dir(folder) else {
@@ -33,7 +41,11 @@ pub(super) fn undeletable_entries(folder: &Path) -> Vec<String> {
     };
     entries
         .flatten()
-        .filter(|entry| entry.metadata().is_ok_and(|metadata| metadata.uid() != euid))
+        .filter(|entry| {
+            entry
+                .metadata()
+                .is_ok_and(|metadata| metadata.uid() != euid)
+        })
         .map(|entry| crate::utils::path_text::encode(&entry.path()))
         .collect()
 }

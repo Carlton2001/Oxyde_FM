@@ -23,7 +23,10 @@ fn multiple_selection_shows_first_file_in_explorer_order() {
         files: entries(&["a", "b", "c"]),
         ..Default::default()
     };
-    assert_eq!(source.resolve().file.map(|file| file.path).as_deref(), Some("a"));
+    assert_eq!(
+        source.resolve().file.map(|file| file.path).as_deref(),
+        Some("a")
+    );
 }
 
 #[test]
@@ -34,7 +37,10 @@ fn multiple_selection_prefers_the_focused_file() {
         files: entries(&["a", "b", "c"]),
         ..Default::default()
     };
-    assert_eq!(source.resolve().file.map(|file| file.path).as_deref(), Some("c"));
+    assert_eq!(
+        source.resolve().file.map(|file| file.path).as_deref(),
+        Some("c")
+    );
 }
 
 #[test]
@@ -47,7 +53,10 @@ fn neighbors_skip_other_media_kinds() {
     let resolved = source.resolve();
     assert_eq!(resolved.previous.as_deref(), Some("a.jpg"));
     assert_eq!(resolved.next.as_deref(), Some("d.gif"));
-    let text = Source { selected: Arc::new(["notes.txt".into()].into()), ..source };
+    let text = Source {
+        selected: Arc::new(["notes.txt".into()].into()),
+        ..source
+    };
     let resolved = text.resolve();
     assert!(resolved.previous.is_none() && resolved.next.is_none());
 }

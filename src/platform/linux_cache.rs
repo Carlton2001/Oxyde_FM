@@ -25,7 +25,11 @@ extern "C" {
 }
 
 fn checked(result: c_int) -> io::Result<c_int> {
-    if result == -1 { Err(io::Error::last_os_error()) } else { Ok(result) }
+    if result == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(result)
+    }
 }
 
 /// Opens a cache entry for eviction without following links. A regular file comes
@@ -49,10 +53,17 @@ pub(super) fn open_cleanup(path: &Path, directory: bool) -> io::Result<File> {
 fn open_once(path: &Path, directory: bool) -> io::Result<File> {
     // Never block on a FIFO swapped in after the scan.
     let flags = O_NOFOLLOW | O_NONBLOCK | if directory { O_DIRECTORY } else { 0 };
-    let file = OpenOptions::new().read(true).custom_flags(flags).open(path)?;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(flags)
+        .open(path)?;
     let metadata = file.metadata()?;
     if directory {
-        return if metadata.is_dir() { Ok(file) } else { Err(io::Error::other("Cache cleanup expected a directory")) };
+        return if metadata.is_dir() {
+            Ok(file)
+        } else {
+            Err(io::Error::other("Cache cleanup expected a directory"))
+        };
     }
     if !metadata.is_file() {
         return Err(io::Error::other("Cache cleanup refuses special files"));
@@ -65,9 +76,10 @@ fn open_once(path: &Path, directory: bool) -> io::Result<File> {
         // process: use a signal ignored by default, then name no owner at all.
         checked(fcntl(fd, F_SETSIG, urgent))?;
         checked(fcntl(fd, F_SETLEASE, F_WRLCK)).map_err(|error| match error.raw_os_error() {
-            Some(code) if code == rustix::io::Errno::AGAIN.raw_os_error() => {
-                io::Error::new(io::ErrorKind::WouldBlock, "Cache file is still open elsewhere")
-            }
+            Some(code) if code == rustix::io::Errno::AGAIN.raw_os_error() => io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "Cache file is still open elsewhere",
+            ),
             _ => error,
         })?;
         checked(fcntl(fd, F_SETOWN, 0))?;
@@ -85,7 +97,10 @@ pub(super) fn still_exclusive(file: &File) -> io::Result<()> {
     if checked(unsafe { fcntl(file.as_raw_fd(), F_GETLEASE) })? == F_WRLCK {
         Ok(())
     } else {
-        Err(io::Error::new(io::ErrorKind::WouldBlock, "Cache file was opened during cleanup"))
+        Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "Cache file was opened during cleanup",
+        ))
     }
 }
 

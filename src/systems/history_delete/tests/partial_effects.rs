@@ -115,15 +115,17 @@ fn undo_restores_separate_root_and_child_payloads_in_order_and_keeps_retry_state
     root.remember_partial(vec![child.clone()]);
     let items = vec![root_item, child_item];
     let mut first = true;
-    assert!(restore_entries(std::slice::from_ref(&root), &mut |journal| {
-        platform().restore_trash_history(items.clone(), journal)?;
-        if first {
-            first = false;
-            fs::write(original.join("child"), b"foreign conflict").unwrap();
-        }
-        Ok(())
-    })
-    .is_err());
+    assert!(
+        restore_entries(std::slice::from_ref(&root), &mut |journal| {
+            platform().restore_trash_history(items.clone(), journal)?;
+            if first {
+                first = false;
+                fs::write(original.join("child"), b"foreign conflict").unwrap();
+            }
+            Ok(())
+        })
+        .is_err()
+    );
     assert!(root.is_restored() && !child.is_restored());
     assert_eq!(fs::read(&payload_child).unwrap(), b"selected child");
     assert_eq!(

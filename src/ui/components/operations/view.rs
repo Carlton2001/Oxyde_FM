@@ -41,7 +41,12 @@ impl OperationsPanelView {
     }
 
     /// Prepares the view for a new window, showing `operation` when one was asked for.
-    pub(super) fn attach(&mut self, operation: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn attach(
+        &mut self,
+        operation: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if operation.is_some() {
             self.selected = operation;
         }
@@ -73,14 +78,24 @@ impl OperationsPanelView {
     }
 
     fn move_scrollbar(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let Some((track, viewport_h, content_h)) = self.scroll_drag.clone() else { return };
+        let Some((track, viewport_h, content_h)) = self.scroll_drag.clone() else {
+            return;
+        };
         if !event.dragging() {
             self.scroll_drag = None;
             cx.notify();
             return;
         }
-        let Some(origin) = self.scrollbar_origins.get(&track) else { return };
-        let scrolled = drag_scrolled(viewport_h, content_h, viewport_h, event.position.y.as_f32() - origin.y, self.grab_offset);
+        let Some(origin) = self.scrollbar_origins.get(&track) else {
+            return;
+        };
+        let scrolled = drag_scrolled(
+            viewport_h,
+            content_h,
+            viewport_h,
+            event.position.y.as_f32() - origin.y,
+            self.grab_offset,
+        );
         let handle = if track.ends_with(LIST_TRACK) {
             self.list_scroll.clone()
         } else {
@@ -92,8 +107,15 @@ impl OperationsPanelView {
 
     /// The secondary windows' footer: removing finished operations, then the selected
     /// one's commands and the window's closing.
-    fn render_footer(&self, summaries: &[OperationSummary], operation: Option<&OperationDetail>, cx: &mut Context<Self>) -> Div {
-        let any_finished = summaries.iter().any(|summary| super::is_final(&summary.progress.status));
+    fn render_footer(
+        &self,
+        summaries: &[OperationSummary],
+        operation: Option<&OperationDetail>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let any_finished = summaries
+            .iter()
+            .any(|summary| super::is_final(&summary.progress.status));
         let manager = self.app.upgrade().map(|app| app.read(cx).file_ops.clone());
         let app = self.app.clone();
         let dismiss = super::detail::controls::button(
@@ -116,14 +138,23 @@ impl OperationsPanelView {
             .child(dismiss)
             .child(div().flex_1())
             .when_some(operation, |footer, operation| {
-                footer.child(super::detail::controls::render(operation, self.app.clone(), cx))
+                footer.child(super::detail::controls::render(
+                    operation,
+                    self.app.clone(),
+                    cx,
+                ))
             })
             .child(
-                crate::ui::components::tool_window::action_button("operations-close", cx.i18n().text(Message::Close), true, cx)
-                    .on_click(|_, window, cx| {
-                        crate::ui::components::tool_window::close_transients(window, cx);
-                        window.remove_window();
-                    }),
+                crate::ui::components::tool_window::action_button(
+                    "operations-close",
+                    cx.i18n().text(Message::Close),
+                    true,
+                    cx,
+                )
+                .on_click(|_, window, cx| {
+                    crate::ui::components::tool_window::close_transients(window, cx);
+                    window.remove_window();
+                }),
             )
     }
 
@@ -158,7 +189,10 @@ impl Render for OperationsPanelView {
         if let Some(input) = &self.items.input {
             input.update(cx, |input, cx| input.set_placeholder(placeholder, cx));
         }
-        let operation = self.selected.as_deref().and_then(|id| manager.operation_detail(id));
+        let operation = self
+            .selected
+            .as_deref()
+            .and_then(|id| manager.operation_detail(id));
         if let Some(operation) = &operation {
             self.follow_items(operation, cx);
         }
@@ -173,7 +207,10 @@ impl Render for OperationsPanelView {
                 .flex_col()
                 .child(self.render_heading(operation, cx))
                 .child(self.render_overview(operation, cx))
-                .children((operation.op_type != FileOpType::NewFolder).then(|| self.render_items(operation, system, window, cx))),
+                .children(
+                    (operation.op_type != FileOpType::NewFolder)
+                        .then(|| self.render_items(operation, system, window, cx)),
+                ),
             None => self.render_empty(cx),
         };
         let viewport = window.viewport_size().width.as_f32();
@@ -184,13 +221,21 @@ impl Render for OperationsPanelView {
             .flex_col()
             .bg(theme.active_background)
             .text_color(theme.text)
-            .child(crate::ui::components::tool_window::pointer_drag(cx.entity(),
-                move |this, event, cx| if this.resizing_list { this.resize_list(event, viewport, cx) } else { this.move_scrollbar(event, cx) },
+            .child(crate::ui::components::tool_window::pointer_drag(
+                cx.entity(),
+                move |this, event, cx| {
+                    if this.resizing_list {
+                        this.resize_list(event, viewport, cx)
+                    } else {
+                        this.move_scrollbar(event, cx)
+                    }
+                },
                 |this, cx| {
                     this.scroll_drag = None;
                     this.finish_list_resize(cx);
                     cx.notify();
-                }))
+                },
+            ))
             .font_family("Inter")
             .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
             .text_size(rems(0.8125))
@@ -231,7 +276,8 @@ impl Render for OperationsPanelView {
                     .flex()
                     .when(!summaries.is_empty(), |body| {
                         let width = self.list_display_width(window);
-                        body.child(self.render_list(&summaries, width, cx)).child(self.render_list_edge(window, cx))
+                        body.child(self.render_list(&summaries, width, cx))
+                            .child(self.render_list_edge(window, cx))
                     })
                     .child(detail),
             )

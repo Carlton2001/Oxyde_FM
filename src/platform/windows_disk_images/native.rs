@@ -8,8 +8,8 @@ use windows::Win32::Foundation::{
     HANDLE, WIN32_ERROR,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, GetDriveTypeW, GetLogicalDrives, GetVolumePathNamesForVolumeNameW, QueryDosDeviceW,
-    FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    CreateFileW, GetDriveTypeW, GetLogicalDrives, GetVolumePathNamesForVolumeNameW,
+    QueryDosDeviceW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::Storage::Vhd::*;
 use windows::Win32::System::Ioctl::{IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER};
@@ -209,7 +209,10 @@ pub(super) fn mount(path: &Path) -> Result<Vec<String>, String> {
     for _ in 0..20 {
         // The image is attached for good: a device not readable yet is tried again,
         // not reported as a failed mount.
-        if let Some(number) = physical_path(&info).ok().and_then(|device| device_number(&open_device(&device).ok()?).ok()) {
+        if let Some(number) = physical_path(&info)
+            .ok()
+            .and_then(|device| device_number(&open_device(&device).ok()?).ok())
+        {
             let roots = roots_for(&number, &drive_numbers());
             if !roots.is_empty() {
                 return Ok(roots);
@@ -368,7 +371,13 @@ fn image_path(handle: &DiskHandle) -> Result<Option<Vec<String>>, String> {
         return Ok(Some(
             host_paths(&host)
                 .iter()
-                .map(|root| format!("{}\\{}", root.trim_end_matches('\\'), relative.trim_start_matches('\\')))
+                .map(|root| {
+                    format!(
+                        "{}\\{}",
+                        root.trim_end_matches('\\'),
+                        relative.trim_start_matches('\\')
+                    )
+                })
                 .collect(),
         ));
     }
@@ -382,17 +391,37 @@ fn substitutes() -> Vec<(String, String)> {
     (0..26u8)
         .filter(|index| mask & (1 << index) != 0)
         .filter_map(|index| {
-            let drive: Vec<u16> = format!("{}:", (b'A' + index) as char).encode_utf16().chain([0]).collect();
+            let drive: Vec<u16> = format!("{}:", (b'A' + index) as char)
+                .encode_utf16()
+                .chain([0])
+                .collect();
             let mut buffer = vec![0u16; 1024];
-            let length = unsafe { QueryDosDeviceW(PCWSTR(drive.as_ptr()), Some(&mut buffer)) } as usize;
-            let device = multi_strings(&buffer[..length.min(buffer.len())]).next().unwrap_or_default();
-            let target = if let Some(folder) = device.strip_prefix(r"\??\").filter(|folder| !folder.starts_with(r"UNC\")) {
+            let length =
+                unsafe { QueryDosDeviceW(PCWSTR(drive.as_ptr()), Some(&mut buffer)) } as usize;
+            let device = multi_strings(&buffer[..length.min(buffer.len())])
+                .next()
+                .unwrap_or_default();
+            let target = if let Some(folder) = device
+                .strip_prefix(r"\??\")
+                .filter(|folder| !folder.starts_with(r"UNC\"))
+            {
                 folder.to_string()
             } else {
                 // Remembered mappings come from the registry: no network access.
                 let mut size = buffer.len() as u32;
-                unsafe { WNetGetConnectionW(PCWSTR(drive.as_ptr()), Some(PWSTR(buffer.as_mut_ptr())), &mut size) }.ok().ok()?;
-                let end = buffer.iter().position(|unit| *unit == 0).unwrap_or(buffer.len());
+                unsafe {
+                    WNetGetConnectionW(
+                        PCWSTR(drive.as_ptr()),
+                        Some(PWSTR(buffer.as_mut_ptr())),
+                        &mut size,
+                    )
+                }
+                .ok()
+                .ok()?;
+                let end = buffer
+                    .iter()
+                    .position(|unit| *unit == 0)
+                    .unwrap_or(buffer.len());
                 String::from_utf16_lossy(&buffer[..end])
             };
             Some((format!("{}:\\", (b'A' + index) as char), target))
@@ -444,7 +473,11 @@ pub(super) fn mounted_images() -> Result<Vec<MountedDiskImage>, String> {
             image.roots.sort();
             image.roots.dedup();
         } else {
-            images.push(MountedDiskImage { image_path, roots, aliases: paths });
+            images.push(MountedDiskImage {
+                image_path,
+                roots,
+                aliases: paths,
+            });
         }
     }
     images.sort_by_key(|image| image.image_path.to_lowercase());

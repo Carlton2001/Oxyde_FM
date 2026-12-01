@@ -8,14 +8,19 @@ fn broken_link(path: &Path) -> Option<()> {
     let created = std::os::unix::fs::symlink(&missing, path);
     #[cfg(windows)]
     let created = std::os::windows::fs::symlink_file(&missing, path);
-    created.map_err(|error| eprintln!("symbolic links unavailable: {error}")).ok()
+    created
+        .map_err(|error| eprintln!("symbolic links unavailable: {error}"))
+        .ok()
 }
 
 #[test]
 fn names_derive_from_the_original_and_keep_compound_suffixes() {
     let directory = tempfile::tempdir().unwrap();
     let archive = directory.path().join("a.tar.gz");
-    assert_eq!(FileOperationManager::free_archive_path(&archive, 0), (archive.clone(), 0));
+    assert_eq!(
+        FileOperationManager::free_archive_path(&archive, 0),
+        (archive.clone(), 0)
+    );
     for name in ["a.tar.gz", "a (1).tar.gz"] {
         std::fs::write(directory.path().join(name), b"taken").unwrap();
     }
@@ -68,5 +73,8 @@ fn compressing_beside_a_broken_link_publishes_under_a_free_name() {
         .expect("compression must not retry the same name forever");
     result.unwrap();
     assert_eq!(published, Some(directory.path().join("photos (1).zip")));
-    assert!(std::fs::symlink_metadata(&requested).unwrap().file_type().is_symlink());
+    assert!(std::fs::symlink_metadata(&requested)
+        .unwrap()
+        .file_type()
+        .is_symlink());
 }

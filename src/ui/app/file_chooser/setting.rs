@@ -9,20 +9,29 @@ impl OxydeApp {
     pub(crate) fn refresh_file_chooser_setting(&mut self, cx: &mut Context<Self>) {
         let revision = self.system_setting_revision;
         cx.spawn(async move |this, cx| {
-            let state = tokio::task::spawn_blocking(|| oxyde_lib::platform::platform().chooses_files())
-                .await.ok().flatten();
+            let state =
+                tokio::task::spawn_blocking(|| oxyde_lib::platform::platform().chooses_files())
+                    .await
+                    .ok()
+                    .flatten();
             let _ = this.update(cx, |this, cx| {
-                if !this.changing_file_chooser && this.system_setting_revision == revision && this.chooses_files != state {
+                if !this.changing_file_chooser
+                    && this.system_setting_revision == revision
+                    && this.chooses_files != state
+                {
                     this.chooses_files = state;
                     cx.notify();
                 }
             });
-        }).detach();
+        })
+        .detach();
     }
 
     /// Makes Oxyde the portal's file chooser, or gives that back; the portal restarts.
     pub(crate) fn toggle_file_chooser_setting(&mut self, cx: &mut Context<Self>) {
-        let Some(current) = self.chooses_files else { return };
+        let Some(current) = self.chooses_files else {
+            return;
+        };
         if self.changing_file_chooser {
             return;
         }
@@ -35,7 +44,8 @@ impl OxydeApp {
             let result = tokio::task::spawn_blocking(move || {
                 let platform = oxyde_lib::platform::platform();
                 (platform.choose_files(enabled), platform.chooses_files())
-            }).await;
+            })
+            .await;
             let _ = this.update(cx, |this, cx| {
                 this.changing_file_chooser = false;
                 match result {
@@ -55,6 +65,7 @@ impl OxydeApp {
                 }
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 }

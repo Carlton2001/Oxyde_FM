@@ -85,7 +85,8 @@ pub fn mounted_images() -> Result<Vec<MountedDiskImage>, String> {
 }
 
 pub fn mount(path: &str) -> Result<Vec<String>, String> {
-    let path = crate::utils::path_security::validate_path(path).map_err(|error| error.to_string())?;
+    let path =
+        crate::utils::path_security::validate_path(path).map_err(|error| error.to_string())?;
     if !path.is_file() || !crate::utils::disk_image::is_disk_image(&path) {
         return Err("Not a supported disk image file".into());
     }
@@ -94,7 +95,8 @@ pub fn mount(path: &str) -> Result<Vec<String>, String> {
 }
 
 pub fn unmount(path: &str) -> Result<(), String> {
-    let path = crate::utils::path_security::validate_path(path).map_err(|error| error.to_string())?;
+    let path =
+        crate::utils::path_security::validate_path(path).map_err(|error| error.to_string())?;
     native::unmount(&path)
 }
 

@@ -69,14 +69,23 @@ fn mixed_selection_extracts_archives_rar_included_in_their_own_directories() {
                 PathBuf::from("second/backup.tar.gz"),
                 PathBuf::from("second/backup")
             ),
-            (PathBuf::from("first/photos.rar"), PathBuf::from("first/photos")),
+            (
+                PathBuf::from("first/photos.rar"),
+                PathBuf::from("first/photos")
+            ),
         ]
     );
 }
 
 #[test]
 fn real_archive_named_directories_and_their_archives_keep_their_actions() {
-    for name in ["ordinary.zip", "ordinary.7z", "ordinary.tar.gz", "ordinary.iso", "ordinary.img"] {
+    for name in [
+        "ordinary.zip",
+        "ordinary.7z",
+        "ordinary.tar.gz",
+        "ordinary.iso",
+        "ordinary.img",
+    ] {
         let folder = FileEntry {
             is_dir: true,
             ..real(name)
@@ -112,8 +121,14 @@ fn the_volumes_of_a_rar_set_make_one_job_named_after_the_set() {
     assert_eq!(
         jobs,
         vec![
-            (PathBuf::from("folder/film.part1.rar"), PathBuf::from("folder/film")),
-            (PathBuf::from("folder/other.rar"), PathBuf::from("folder/other")),
+            (
+                PathBuf::from("folder/film.part1.rar"),
+                PathBuf::from("folder/film")
+            ),
+            (
+                PathBuf::from("folder/other.rar"),
+                PathBuf::from("folder/other")
+            ),
         ]
     );
 }

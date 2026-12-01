@@ -75,7 +75,13 @@ const AUDIO: Envelope = Envelope {
 };
 
 fn envelope(kind: u8) -> Envelope {
-    if kind == VIEWER_KIND { VIEWER } else if kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND { AUDIO } else { PREVIEW }
+    if kind == VIEWER_KIND {
+        VIEWER
+    } else if kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND {
+        AUDIO
+    } else {
+        PREVIEW
+    }
 }
 
 struct Request {
@@ -278,7 +284,14 @@ struct Session {
 impl Session {
     #[cfg(test)]
     fn start(executable: &Path, started: Instant, deadline: Duration) -> io::Result<Self> {
-        Self::start_with(executable, started, Envelope { deadline, ..PREVIEW })
+        Self::start_with(
+            executable,
+            started,
+            Envelope {
+                deadline,
+                ..PREVIEW
+            },
+        )
     }
 
     fn start_with(executable: &Path, started: Instant, envelope: Envelope) -> io::Result<Self> {
@@ -340,11 +353,21 @@ impl Session {
         bytes.try_reserve_exact(length).map_err(io::Error::other)?;
         bytes.resize(length, 0);
         self.read_exact(&mut bytes, started, deadline)?;
-        let limits = if kind == VIEWER_KIND { preview_protocol::VIEWER }
-            else if kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND {
-                let side = if kind == AUDIO_THUMBNAIL_KIND { 128 } else { 512 };
-                preview_protocol::Limits { side, pixels: (side * side * 4) as usize }
-            } else { preview_protocol::PREVIEW };
+        let limits = if kind == VIEWER_KIND {
+            preview_protocol::VIEWER
+        } else if kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND {
+            let side = if kind == AUDIO_THUMBNAIL_KIND {
+                128
+            } else {
+                512
+            };
+            preview_protocol::Limits {
+                side,
+                pixels: (side * side * 4) as usize,
+            }
+        } else {
+            preview_protocol::PREVIEW
+        };
         // Checked without copying the pixels: the caller decodes the reply.
         match preview_protocol::reply_kind_with(&bytes, limits)? {
             ReplyKind::Images(frames) => {

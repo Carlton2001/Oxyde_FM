@@ -16,17 +16,20 @@ fn tree_folder(path: &Path, metadata: &fs::Metadata, is_reparse_point: bool) -> 
         return Some(is_reparse_point);
     }
     // Followed once, for the link itself: a dangling one or a link to a file is not a folder.
-    (metadata.is_symlink() && cfg!(unix) && fs::metadata(path).is_ok_and(|target| target.is_dir())).then_some(true)
+    (metadata.is_symlink() && cfg!(unix) && fs::metadata(path).is_ok_and(|target| target.is_dir()))
+        .then_some(true)
 }
 
 /// Whether `path` holds a folder, a link to one included, to show its arrow.
 fn holds_folder(path: &Path) -> bool {
     fs::read_dir(path).is_ok_and(|entries| {
-        entries.filter_map(Result::ok).any(|entry| match entry.file_type() {
-            Ok(kind) if kind.is_dir() => true,
-            Ok(kind) => kind.is_symlink() && cfg!(unix) && entry.path().is_dir(),
-            Err(_) => false,
-        })
+        entries
+            .filter_map(Result::ok)
+            .any(|entry| match entry.file_type() {
+                Ok(kind) if kind.is_dir() => true,
+                Ok(kind) => kind.is_symlink() && cfg!(unix) && entry.path().is_dir(),
+                Err(_) => false,
+            })
     })
 }
 
@@ -76,7 +79,10 @@ fn get_sidebar_nodes_blocking(
             continue;
         }
         let node_path_text = path_text::encode(&node_path);
-        let node_has_subdirs = known.get(&node_path_text).copied().unwrap_or_else(|| holds_folder(&node_path));
+        let node_has_subdirs = known
+            .get(&node_path_text)
+            .copied()
+            .unwrap_or_else(|| holds_folder(&node_path));
 
         nodes.push(SidebarNode {
             name,
@@ -112,8 +118,8 @@ pub async fn get_subtree_nodes(
         }
         get_subtree_nodes_blocking(pb, show_hidden, show_system, &cancel)
     })
-        .await
-        .map_err(|error| CommandError::IoError(error.to_string()))?
+    .await
+    .map_err(|error| CommandError::IoError(error.to_string()))?
 }
 
 /// Folders read by one « Expand all », so a root of the whole disk stays bounded.
@@ -159,8 +165,7 @@ fn get_subtree_nodes_blocking(
             };
 
             let name = entry.file_name().to_string_lossy().to_string();
-            let (is_hidden, is_system, is_reparse_point) =
-                attributes.of(&metadata, &name);
+            let (is_hidden, is_system, is_reparse_point) = attributes.of(&metadata, &name);
             let node_path = entry.path();
             let Some(link) = tree_folder(&node_path, &metadata, is_reparse_point) else {
                 continue;
@@ -168,13 +173,17 @@ fn get_subtree_nodes_blocking(
             let node_has_subdirs = holds_folder(&node_path);
             let node_device = device(&Some(metadata));
 
-            nodes.push((SidebarNode {
-                name,
-                path: path_text::encode(&node_path),
-                is_hidden,
-                is_system,
-                has_subdirs: node_has_subdirs,
-            }, link, node_device));
+            nodes.push((
+                SidebarNode {
+                    name,
+                    path: path_text::encode(&node_path),
+                    is_hidden,
+                    is_system,
+                    has_subdirs: node_has_subdirs,
+                },
+                link,
+                node_device,
+            ));
         }
 
         nodes.sort_by_cached_key(|(node, _, _)| node.name.to_lowercase());
@@ -197,7 +206,10 @@ fn get_subtree_nodes_blocking(
             }
         }
 
-        result.insert(current_path_str, nodes.into_iter().map(|(node, _, _)| node).collect());
+        result.insert(
+            current_path_str,
+            nodes.into_iter().map(|(node, _, _)| node).collect(),
+        );
     }
 
     Ok(result)

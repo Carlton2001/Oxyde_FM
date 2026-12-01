@@ -13,16 +13,23 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::*;
 use oxyde_lib::models::permissions::{
-    shared, symbolic, with_executable, Access, Levels, PermissionChange, PermissionClass, UnixPermissions,
+    shared, symbolic, with_executable, Access, Levels, PermissionChange, PermissionClass,
+    UnixPermissions,
 };
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum PermissionMenu {
-    Access { folders: bool, class: PermissionClass },
+    Access {
+        folders: bool,
+        class: PermissionClass,
+    },
     Owner,
     Group,
-    Enclosed { folders: bool, class: PermissionClass },
+    Enclosed {
+        folders: bool,
+        class: PermissionClass,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -84,7 +91,10 @@ impl PermissionsEdit {
     }
 
     fn of_kind(&self, folders: bool) -> impl Iterator<Item = &UnixPermissions> {
-        self.items.iter().map(|item| &item.loaded).filter(move |loaded| loaded.is_dir == folders)
+        self.items
+            .iter()
+            .map(|item| &item.loaded)
+            .filter(move |loaded| loaded.is_dir == folders)
     }
 
     fn has_kind(&self, folders: bool) -> bool {
@@ -116,12 +126,22 @@ impl PermissionsEdit {
 
     /// The bits of a class the items of a kind share, as they are or as OK leaves them.
     fn shown(&self, folders: bool, class: PermissionClass, original: bool) -> Option<u32> {
-        let modes = self.of_kind(folders).map(|loaded| if original { loaded.mode } else { self.mode(loaded) });
+        let modes = self.of_kind(folders).map(|loaded| {
+            if original {
+                loaded.mode
+            } else {
+                self.mode(loaded)
+            }
+        });
         shared(modes.collect::<Vec<_>>(), folders, class)
     }
 
     fn levels(&mut self, folders: bool) -> &mut [Option<Access>; 3] {
-        if folders { &mut self.levels.folders } else { &mut self.levels.files }
+        if folders {
+            &mut self.levels.folders
+        } else {
+            &mut self.levels.files
+        }
     }
 
     /// What OK applies, item by item; empty when nothing was changed.
@@ -146,9 +166,15 @@ impl PermissionsEdit {
 
     fn pick(&mut self, menu: PermissionMenu, pick: Pick) {
         match (menu, pick) {
-            (PermissionMenu::Access { folders, class }, Pick::Access(level)) => self.levels(folders)[class.index()] = level,
+            (PermissionMenu::Access { folders, class }, Pick::Access(level)) => {
+                self.levels(folders)[class.index()] = level
+            }
             (PermissionMenu::Enclosed { folders, class }, Pick::Access(level)) => {
-                let levels = if folders { &mut self.enclosed.folders } else { &mut self.enclosed.files };
+                let levels = if folders {
+                    &mut self.enclosed.folders
+                } else {
+                    &mut self.enclosed.files
+                };
                 levels[class.index()] = level;
             }
             (PermissionMenu::Owner, Pick::Owner(owner)) => self.owner = owner,
@@ -166,21 +192,43 @@ impl PermissionsEdit {
         };
         match menu {
             PermissionMenu::Access { folders, class } => {
-                let chosen = if folders { self.levels.folders } else { self.levels.files }[class.index()];
+                let chosen = if folders {
+                    self.levels.folders
+                } else {
+                    self.levels.files
+                }[class.index()];
                 let original = self.shown(folders, class, true);
-                let current = chosen.or_else(|| original.and_then(|mode| Access::of(mode, folders, class)));
+                let current =
+                    chosen.or_else(|| original.and_then(|mode| Access::of(mode, folders, class)));
                 let mut entries: Vec<_> = Access::choices(folders, class)
                     .iter()
-                    .map(|access| (level(Some(*access)), current == Some(*access), Pick::Access(Some(*access))))
+                    .map(|access| {
+                        (
+                            level(Some(*access)),
+                            current == Some(*access),
+                            Pick::Access(Some(*access)),
+                        )
+                    })
                     .collect();
                 // As Nautilus: what the items have, when no level says it, stays a choice.
-                if original.and_then(|mode| Access::of(mode, folders, class)).is_none() {
-                    entries.push((level_label(original, folders, class, cx), chosen.is_none(), Pick::Access(None)));
+                if original
+                    .and_then(|mode| Access::of(mode, folders, class))
+                    .is_none()
+                {
+                    entries.push((
+                        level_label(original, folders, class, cx),
+                        chosen.is_none(),
+                        Pick::Access(None),
+                    ));
                 }
                 entries
             }
             PermissionMenu::Enclosed { folders, class } => {
-                let levels = if folders { &self.enclosed.folders } else { &self.enclosed.files };
+                let levels = if folders {
+                    &self.enclosed.folders
+                } else {
+                    &self.enclosed.files
+                };
                 let current = levels[class.index()];
                 // A umask matching no level leaves the class unchanged, as Nautilus does.
                 current
@@ -196,14 +244,26 @@ impl PermissionsEdit {
                 .map(|loaded| &loaded.owners[..])
                 .unwrap_or_default()
                 .iter()
-                .map(|owner| (owner.name.clone(), owner.id == self.owner, Pick::Owner(owner.id)))
+                .map(|owner| {
+                    (
+                        owner.name.clone(),
+                        owner.id == self.owner,
+                        Pick::Owner(owner.id),
+                    )
+                })
                 .collect(),
             PermissionMenu::Group => self
                 .single()
                 .map(|loaded| &loaded.groups[..])
                 .unwrap_or_default()
                 .iter()
-                .map(|group| (group.name.clone(), group.id == self.group, Pick::Group(group.id)))
+                .map(|group| {
+                    (
+                        group.name.clone(),
+                        group.id == self.group,
+                        Pick::Group(group.id),
+                    )
+                })
                 .collect(),
         }
     }
@@ -231,7 +291,11 @@ fn level_label(shown: Option<u32>, folders: bool, class: PermissionClass, cx: &A
     }
 }
 
-fn update(handle: &Entity<PropertiesWindow>, cx: &mut App, change: impl FnOnce(&mut PermissionsEdit) + 'static) {
+fn update(
+    handle: &Entity<PropertiesWindow>,
+    cx: &mut App,
+    change: impl FnOnce(&mut PermissionsEdit) + 'static,
+) {
     handle.update(cx, |this, cx| {
         if let Some(edit) = this
             .properties_dialog
@@ -245,8 +309,20 @@ fn update(handle: &Entity<PropertiesWindow>, cx: &mut App, change: impl FnOnce(&
     });
 }
 
-fn form_row(label: Message, value: impl IntoElement, compact: bool, theme: OxydeTheme, cx: &App) -> Div {
-    crate::ui::app::properties::section::row(cx.i18n().text(label), value, crate::ui::scale::rem_pixels(rems(6.5)), compact, theme)
+fn form_row(
+    label: Message,
+    value: impl IntoElement,
+    compact: bool,
+    theme: OxydeTheme,
+    cx: &App,
+) -> Div {
+    crate::ui::app::properties::section::row(
+        cx.i18n().text(label),
+        value,
+        crate::ui::scale::rem_pixels(rems(6.5)),
+        compact,
+        theme,
+    )
 }
 
 /// The short name of a level, for its segment; the full one is its tooltip.
@@ -295,29 +371,45 @@ fn levels(
         };
         let choose = handle.clone();
         let key = format!("{id}-{index}");
-        let mut item = segment(SharedString::from(key.clone()), selected, editable || selected, theme)
-            .place(index, count)
-            .when(!matches!(pick, Pick::Access(Some(_))), |segment| segment.italic());
+        let mut item = segment(
+            SharedString::from(key.clone()),
+            selected,
+            editable || selected,
+            theme,
+        )
+        .place(index, count)
+        .when(!matches!(pick, Pick::Access(Some(_))), |segment| {
+            segment.italic()
+        });
         // One session for every level: once a tooltip shows, the next follows at once.
         if let Some(owner) = owner.cloned().filter(|_| short != label) {
-            item = item.shared_tooltip(owner, REGION, key, cx, crate::ui::components::tooltip::Tooltip::text(label.clone()));
+            item = item.shared_tooltip(
+                owner,
+                REGION,
+                key,
+                cx,
+                crate::ui::components::tooltip::Tooltip::text(label.clone()),
+            );
         }
-        control = control.child(
-            item
-                .child(short)
-                .when(editable && !selected, |segment| {
-                    segment.on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        update(&choose, cx, move |edit| edit.pick(menu, pick));
-                    })
-                }),
-        );
+        control = control.child(item.child(short).when(editable && !selected, |segment| {
+            segment.on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                update(&choose, cx, move |edit| edit.pick(menu, pick));
+            })
+        }));
     }
     hugged(control)
 }
 
 /// Files or folders, for the levels shown below it.
-fn kind_switch(id: &'static str, folders: bool, handle: &Entity<PropertiesWindow>, theme: OxydeTheme, cx: &App, set: fn(&mut PermissionsEdit, bool)) -> AnyElement {
+fn kind_switch(
+    id: &'static str,
+    folders: bool,
+    handle: &Entity<PropertiesWindow>,
+    theme: OxydeTheme,
+    cx: &App,
+    set: fn(&mut PermissionsEdit, bool),
+) -> AnyElement {
     use crate::ui::elements::segmented::{segment, segmented, SegmentPlace};
     use gpui::prelude::FluentBuilder;
     let mut control = segmented(id, None, theme);
@@ -328,16 +420,27 @@ fn kind_switch(id: &'static str, folders: bool, handle: &Entity<PropertiesWindow
         let choose = handle.clone();
         let selected = shown == folders;
         control = control.child(
-            segment(SharedString::from(format!("{id}-{shown}")), selected, true, theme)
-                .place(usize::from(shown), 2)
-                .child(svg().path(icon).size(rems(0.8125)).flex_none().text_color(if selected { theme.accent } else { theme.text }))
-                .child(cx.i18n().text(label))
-                .when(!selected, |segment| {
-                    segment.on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        update(&choose, cx, move |edit| set(edit, shown));
-                    })
-                }),
+            segment(
+                SharedString::from(format!("{id}-{shown}")),
+                selected,
+                true,
+                theme,
+            )
+            .place(usize::from(shown), 2)
+            .child(
+                svg()
+                    .path(icon)
+                    .size(rems(0.8125))
+                    .flex_none()
+                    .text_color(if selected { theme.accent } else { theme.text }),
+            )
+            .child(cx.i18n().text(label))
+            .when(!selected, |segment| {
+                segment.on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    update(&choose, cx, move |edit| set(edit, shown));
+                })
+            }),
         );
     }
     hugged(control)
@@ -379,7 +482,11 @@ fn choice(
                 |bounds, _, _| bounds,
                 move |bounds, _, _, cx| {
                     measure.update(cx, |this, _| {
-                        if let Some(edit) = this.properties_dialog.as_mut().and_then(|dialog| dialog.permissions.as_mut()) {
+                        if let Some(edit) = this
+                            .properties_dialog
+                            .as_mut()
+                            .and_then(|dialog| dialog.permissions.as_mut())
+                        {
                             edit.bounds.insert(menu, bounds);
                         }
                     })
@@ -409,12 +516,27 @@ pub(super) fn render(
     theme: OxydeTheme,
     cx: &mut Context<PropertiesWindow>,
 ) -> Div {
-    let mut body = item::render(body.gap(rems(1.25)).relative(), dialog, edit, owner.as_ref(), handle, compact, theme, cx);
+    let mut body = item::render(
+        body.gap(rems(1.25)).relative(),
+        dialog,
+        edit,
+        owner.as_ref(),
+        handle,
+        compact,
+        theme,
+        cx,
+    );
     if edit.offers_enclosed() {
         body = enclosed::render(body, edit, owner.as_ref(), handle, compact, theme, cx);
     }
     if let Some(owner) = owner {
-        body = body.child(crate::ui::components::tooltip::hover::region_container(owner, REGION, px(0.0), px(0.0), cx));
+        body = body.child(crate::ui::components::tooltip::hover::region_container(
+            owner,
+            REGION,
+            px(0.0),
+            px(0.0),
+            cx,
+        ));
     }
     match edit.menu.filter(|_| !dialog.saving) {
         Some(menu) => body.child(menu_view(edit, menu, handle, theme, cx)),
@@ -436,7 +558,9 @@ fn menu_view(
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
         .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-        .w(crate::ui::components::select_menu::list_width(bounds.size.width));
+        .w(crate::ui::components::select_menu::list_width(
+            bounds.size.width,
+        ));
     for (index, (label, selected, pick)) in edit.entries(menu, cx).into_iter().enumerate() {
         let choose = handle.clone();
         let key_choose = handle.clone();
@@ -444,12 +568,17 @@ fn menu_view(
             update(&key_choose, cx, move |edit| edit.pick(menu, pick))
         });
         list = list.child(crate::ui::components::popup::keyboard::item(
-            crate::ui::components::select_menu::choice(div().id(("permissions-choice", index)), theme, selected, true)
-                .child(label)
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    update(&choose, cx, move |edit| edit.pick(menu, pick));
-                }),
+            crate::ui::components::select_menu::choice(
+                div().id(("permissions-choice", index)),
+                theme,
+                selected,
+                true,
+            )
+            .child(label)
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                update(&choose, cx, move |edit| edit.pick(menu, pick));
+            }),
             key_action,
             None,
             None,

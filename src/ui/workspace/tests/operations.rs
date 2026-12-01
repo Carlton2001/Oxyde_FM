@@ -7,16 +7,21 @@ fn show_only_replaces_the_layout_and_keeps_the_given_order() {
     let mut state = WorkspaceState {
         active_pane_id: saved.clone(),
         layout: LayoutNode::Pane(Box::new(pane)),
-        pinned_items: Vec::new(), favorites: Default::default(),
+        pinned_items: Vec::new(),
+        favorites: Default::default(),
         cloud_root_items: Vec::new(),
-        drives: Vec::new(), unmounted_volumes: Vec::new(),
+        drives: Vec::new(),
+        unmounted_volumes: Vec::new(),
         expanded_paths: Default::default(),
         sidebar_items: Vec::new(),
         sidebar_nodes: Default::default(),
-        next_tab_id: 1, closed_tabs: Default::default(),
+        next_tab_id: 1,
+        closed_tabs: Default::default(),
     };
     state.show_only(&["/a".into(), "/b".into(), "smb://server/share".into()]);
-    let LayoutNode::Pane(pane) = &state.layout else { panic!("one pane expected") };
+    let LayoutNode::Pane(pane) = &state.layout else {
+        panic!("one pane expected")
+    };
     assert_ne!(pane.id, saved);
     assert_eq!(state.active_pane_id, pane.id);
     assert_eq!(pane.active_tab_index, 0);
@@ -40,11 +45,26 @@ fn a_new_tab_takes_the_sort_of_the_tab_it_opens_from() {
         let tab = state.find_pane(&pane_id).unwrap().active_tab();
         (tab.sort_column, tab.sort_direction)
     };
-    assert_eq!(open_from("/home", SortColumn::Modified), (SortColumn::Modified, SortDirection::Descending));
-    assert_eq!(open_from("trash://", SortColumn::DeletedAt), (SortColumn::DeletedAt, SortDirection::Descending));
-    assert_eq!(open_from("/home", SortColumn::DeletedAt), (SortColumn::Name, SortDirection::Ascending));
-    assert_eq!(open_from("/home", SortColumn::OriginalLocation), (SortColumn::Name, SortDirection::Ascending));
-    assert_eq!(open_from("/home", SortColumn::Location), (SortColumn::Name, SortDirection::Ascending));
+    assert_eq!(
+        open_from("/home", SortColumn::Modified),
+        (SortColumn::Modified, SortDirection::Descending)
+    );
+    assert_eq!(
+        open_from("trash://", SortColumn::DeletedAt),
+        (SortColumn::DeletedAt, SortDirection::Descending)
+    );
+    assert_eq!(
+        open_from("/home", SortColumn::DeletedAt),
+        (SortColumn::Name, SortDirection::Ascending)
+    );
+    assert_eq!(
+        open_from("/home", SortColumn::OriginalLocation),
+        (SortColumn::Name, SortDirection::Ascending)
+    );
+    assert_eq!(
+        open_from("/home", SortColumn::Location),
+        (SortColumn::Name, SortDirection::Ascending)
+    );
 }
 
 #[test]

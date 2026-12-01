@@ -11,7 +11,12 @@ pub(crate) fn close_properties_windows(cx: &mut App) -> bool {
     let mut closed = false;
     for window in cx.windows() {
         if let Some(window) = window.downcast::<PropertiesWindow>() {
-            closed |= window.update(cx, |_, window, cx| { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() }).is_ok();
+            closed |= window
+                .update(cx, |_, window, cx| {
+                    crate::ui::components::tool_window::close_transients(window, cx);
+                    window.remove_window()
+                })
+                .is_ok();
         }
     }
     closed
@@ -35,14 +40,19 @@ impl OxydeApp {
     ) {
         paths.sort();
         paths.dedup();
-        let Some(path) = paths.first().cloned() else { return; };
+        let Some(path) = paths.first().cloned() else {
+            return;
+        };
         self.context_menus.clear();
         if paths.len() == 1 && path == "trash://" {
             self.open_trash_settings(window, cx);
             return;
         }
         // Servers and shares by URI: nothing local to describe (Alt+Enter).
-        if paths.iter().any(|path| oxyde_lib::platform::platform().is_remote_uri(path)) {
+        if paths
+            .iter()
+            .any(|path| oxyde_lib::platform::platform().is_remote_uri(path))
+        {
             return;
         }
         if paths.len() == 1 && path == "__network_vincinity__" {
@@ -57,9 +67,14 @@ impl OxydeApp {
         }
         // The same items' Properties already open come forward, measured once.
         for open in cx.windows() {
-            let Some(open) = open.downcast::<PropertiesWindow>() else { continue };
+            let Some(open) = open.downcast::<PropertiesWindow>() else {
+                continue;
+            };
             let same = open.read(cx).is_ok_and(|properties| {
-                properties.properties_dialog.as_ref().is_some_and(|dialog| dialog.paths == paths)
+                properties
+                    .properties_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| dialog.paths == paths)
             });
             if same {
                 let _ = open.update(cx, |_, window, _| window.activate_window());
@@ -77,7 +92,8 @@ impl OxydeApp {
         let title = cx.i18n().text(Message::Properties);
         let origin = window.bounds().origin + point(px(48.0), px(48.0));
         let native_owner = raw_window_handle::HasWindowHandle::window_handle(window)
-            .ok().map(|handle| handle.as_raw());
+            .ok()
+            .map(|handle| handle.as_raw());
         cx.defer(move |cx| {
             if owner.upgrade().is_none() {
                 return;
@@ -86,10 +102,11 @@ impl OxydeApp {
                 WindowOptions {
                     app_id: Some(crate::ui::APP_ID.into()),
                     window_decorations: crate::ui::window_decorations(),
-                    window_bounds: Some(crate::ui::app::tool_geometry::restore("icons/settings-2.svg", Bounds::new(
-                        origin,
-                        size(px(540.0), px(600.0)),
-                    ), cx)),
+                    window_bounds: Some(crate::ui::app::tool_geometry::restore(
+                        "icons/settings-2.svg",
+                        Bounds::new(origin, size(px(540.0), px(600.0))),
+                        cx,
+                    )),
                     is_resizable: false,
                     is_minimizable: false,
                     titlebar: Some(TitlebarOptions {
@@ -105,16 +122,29 @@ impl OxydeApp {
                 move |window, cx| {
                     window.on_window_should_close(cx, |window, cx| {
                         // Closing while permissions are being applied would stop them half-way.
-                        let saving = window.root::<PropertiesWindow>().flatten()
-                            .is_some_and(|view| view.read(cx).properties_dialog.as_ref().is_some_and(|dialog| dialog.saving));
-                        if saving { return false; }
+                        let saving =
+                            window
+                                .root::<PropertiesWindow>()
+                                .flatten()
+                                .is_some_and(|view| {
+                                    view.read(cx)
+                                        .properties_dialog
+                                        .as_ref()
+                                        .is_some_and(|dialog| dialog.saving)
+                                });
+                        if saving {
+                            return false;
+                        }
                         crate::ui::components::tool_window::close_transients(window, cx);
                         true
                     });
                     if let (Some(owner), Ok(handle)) = (
-                        native_owner, raw_window_handle::HasWindowHandle::window_handle(window),
+                        native_owner,
+                        raw_window_handle::HasWindowHandle::window_handle(window),
                     ) {
-                        if let Err(error) = oxyde_lib::platform::platform().set_window_owner(handle.as_raw(), owner) {
+                        if let Err(error) =
+                            oxyde_lib::platform::platform().set_window_owner(handle.as_raw(), owner)
+                        {
                             log::warn!("Cannot attach properties window to Oxyde: {error}");
                         }
                     }
@@ -130,7 +160,12 @@ impl OxydeApp {
                             subscriptions.push(cx.observe_release_in(
                                 &main,
                                 window,
-                                |_, _, window, cx| { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() },
+                                |_, _, window, cx| {
+                                    crate::ui::components::tool_window::close_transients(
+                                        window, cx,
+                                    );
+                                    window.remove_window()
+                                },
                             ));
                         }
                         let mut view = PropertiesWindow {
@@ -218,43 +253,62 @@ impl Render for PropertiesWindow {
             if crate::ui::components::popup::supported(window, cx) {
                 let scroll = menu.scroll_handle.clone();
                 crate::ui::components::popup::text_menu(
-                    format!("properties-text-menu-{index}"), crate::ui::components::popup::PopupAnchor::point(menu.position, false),
-                    close.clone(), handle.clone(), items.clone(), scroll.clone(), None, window, cx,
-                    move |view| view.context_menus.get(index).is_some_and(|menu| std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0)),
-                    |view, _, cx| { view.context_menus.clear(); cx.notify(); },
+                    format!("properties-text-menu-{index}"),
+                    crate::ui::components::popup::PopupAnchor::point(menu.position, false),
+                    close.clone(),
+                    handle.clone(),
+                    items.clone(),
+                    scroll.clone(),
+                    None,
+                    window,
+                    cx,
+                    move |view| {
+                        view.context_menus.get(index).is_some_and(|menu| {
+                            std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0)
+                        })
+                    },
+                    |view, _, cx| {
+                        view.context_menus.clear();
+                        cx.notify();
+                    },
                 );
                 continue;
             }
-                        {
-            root = root.child(deferred(
-                anchored().position(menu.position).snap_to_window().child(
-                    crate::ui::components::dropdown::GenericDropdown {
-                        id: ("properties-menu", index).into(),
-                        items: items.clone(),
-                        reserve_icon_space: true,
-                        is_context_menu: true,
-                        scroll_handle: menu.scroll_handle.clone(),
-                        h_app: handle.clone(),
-                        on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),
-                        on_close: std::rc::Rc::new(move |_, cx| {
-                            close.update(cx, |this, cx| {
-                                this.context_menus.clear();
-                                cx.notify();
-                            })
-                        }),
-                        on_outside: None,
-                        is_dragging: false,
-                        width: None,
-                        min_width: None,
-                        max_height: crate::ui::components::client_decorations::content_bounds(window).size.height.as_f32(),
-                        header: None,
-                        footer: None,
-                        on_item_hover: None,
-                        on_width_calculated: None,
-                        on_hover_change: None,
-                    },
-                ),
-            ));
+            {
+                root = root.child(deferred(
+                    anchored().position(menu.position).snap_to_window().child(
+                        crate::ui::components::dropdown::GenericDropdown {
+                            id: ("properties-menu", index).into(),
+                            items: items.clone(),
+                            reserve_icon_space: true,
+                            is_context_menu: true,
+                            scroll_handle: menu.scroll_handle.clone(),
+                            h_app: handle.clone(),
+                            on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),
+                            on_close: std::rc::Rc::new(move |_, cx| {
+                                close.update(cx, |this, cx| {
+                                    this.context_menus.clear();
+                                    cx.notify();
+                                })
+                            }),
+                            on_outside: None,
+                            is_dragging: false,
+                            width: None,
+                            min_width: None,
+                            max_height: crate::ui::components::client_decorations::content_bounds(
+                                window,
+                            )
+                            .size
+                            .height
+                            .as_f32(),
+                            header: None,
+                            footer: None,
+                            on_item_hover: None,
+                            on_width_calculated: None,
+                            on_hover_change: None,
+                        },
+                    ),
+                ));
             }
         }
         crate::ui::components::client_decorations::frame(root, theme.border, window, cx)
@@ -322,7 +376,8 @@ impl PropertiesWindow {
             width: px(0.0),
             open_left: false,
             hovered_item: None,
-            native_request_id: None, open_up: false,
+            native_request_id: None,
+            open_up: false,
         });
         cx.notify();
     }

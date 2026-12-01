@@ -1,4 +1,6 @@
-use super::assets::{retain_tooltip_asset, TooltipAssetSource, TooltipImageAsset, TooltipPreviewAsset};
+use super::assets::{
+    retain_tooltip_asset, TooltipAssetSource, TooltipImageAsset, TooltipPreviewAsset,
+};
 use super::video::{send_video_frame, CancelVideoPreview, VideoClock};
 use super::{PreviewData, PreviewTask};
 use crate::ui::components::icons::PreviewType;
@@ -24,23 +26,40 @@ impl PreviewTask {
         if let Some(path) = &self.original_image {
             return super::image_cache::may_have_cached(path);
         }
-        self.media_asset.as_ref().is_some_and(|path| super::pdf_cache::may_have_cached(path))
+        self.media_asset
+            .as_ref()
+            .is_some_and(|path| super::pdf_cache::may_have_cached(path))
     }
 
     /// A vector source keeps its intrinsic size; its larger raster only keeps it sharp.
-    pub(super) fn preferred_size(&self, image: &RenderImage, natural_size: Option<(u32, u32)>, maximum_width: Pixels) -> Size<Pixels> {
+    pub(super) fn preferred_size(
+        &self,
+        image: &RenderImage,
+        natural_size: Option<(u32, u32)>,
+        maximum_width: Pixels,
+    ) -> Size<Pixels> {
         let height = rem_pixels(PREVIEW_MAXIMUM_HEIGHT);
-        let (width, natural_height) = natural_size.map(|(width, height)| (width as f32, height as f32))
-            .unwrap_or_else(|| { let size = image.size(0); (size.width.0 as f32, size.height.0 as f32) });
+        let (width, natural_height) = natural_size
+            .map(|(width, height)| (width as f32, height as f32))
+            .unwrap_or_else(|| {
+                let size = image.size(0);
+                (size.width.0 as f32, size.height.0 as f32)
+            });
         fit_media_size(width, natural_height, maximum_width, height)
     }
     pub(super) fn cached_for_handover(&self, cx: &mut App) -> bool {
-        if self.audio_source.is_some() { return self.audio_cached; }
+        if self.audio_source.is_some() {
+            return self.audio_cached;
+        }
         if let Some(source) = &self.media_asset {
-            return cx.fetch_asset::<TooltipPreviewAsset>(source).is_some_and(|result| matches!(result, Ok((_, true))));
+            return cx
+                .fetch_asset::<TooltipPreviewAsset>(source)
+                .is_some_and(|result| matches!(result, Ok((_, true))));
         }
         if let Some(source) = &self.original_image {
-            return cx.fetch_asset::<TooltipImageAsset>(source).is_some_and(|result| matches!(result, Ok((_, true))));
+            return cx
+                .fetch_asset::<TooltipImageAsset>(source)
+                .is_some_and(|result| matches!(result, Ok((_, true))));
         }
         false
     }
@@ -51,11 +70,15 @@ impl PreviewTask {
         }
         // Video players share one admission slot: keeping the old player alive
         // would prevent its replacement from producing a first frame.
-        if self._video_cancellation.is_some() { return true; }
+        if self._video_cancellation.is_some() {
+            return true;
+        }
         // Keep the old, internally consistent bubble until the replacement has
         // content or a terminal message. The existing loading deadline ensures
         // that a slow preview does not leave the old filename visible forever.
-        if self.loading_delay_elapsed { return true; }
+        if self.loading_delay_elapsed {
+            return true;
+        }
         self.ready_for_initial_display(cx)
     }
 
@@ -77,11 +100,14 @@ impl PreviewTask {
             return Some(image.clone());
         }
         if let Some(source) = &self.media_asset {
-            return cx.fetch_asset::<TooltipPreviewAsset>(source)
-                .and_then(Result::ok).map(|(image, _)| (image, None));
+            return cx
+                .fetch_asset::<TooltipPreviewAsset>(source)
+                .and_then(Result::ok)
+                .map(|(image, _)| (image, None));
         }
         if let Some(source) = &self.original_image {
-            return cx.fetch_asset::<TooltipImageAsset>(source)
+            return cx
+                .fetch_asset::<TooltipImageAsset>(source)
                 .and_then(Result::ok)
                 .map(|(preview, _)| (preview.image, preview.natural_size));
         }
@@ -93,14 +119,19 @@ impl PreviewTask {
 
     /// Render-only: subscribes the current view to asset completion.
     /// The loaded raster and, for a vector source, its intrinsic size.
-    pub(super) fn loaded_image(&self, window: &mut Window, cx: &mut App) -> Option<(Arc<RenderImage>, Option<(u32, u32)>)> {
+    pub(super) fn loaded_image(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<(Arc<RenderImage>, Option<(u32, u32)>)> {
         if let Some(image) = &self.transition_image {
             return Some(image.clone());
         }
         if let Some(source) = &self.media_asset {
             return window
                 .use_asset::<TooltipPreviewAsset>(source, cx)
-                .and_then(Result::ok).map(|(image, _)| (image, None));
+                .and_then(Result::ok)
+                .map(|(image, _)| (image, None));
         }
         if let Some(source) = &self.original_image {
             return window
@@ -125,7 +156,11 @@ impl PreviewTask {
         if let Some(source) = &self.media_asset {
             return window
                 .use_asset::<TooltipPreviewAsset>(source, cx)
-                .and_then(|result| result.err().map(|error| crate::ui::image_preview::worker_message(&format!("{error:?}"))));
+                .and_then(|result| {
+                    result.err().map(|error| {
+                        crate::ui::image_preview::worker_message(&format!("{error:?}"))
+                    })
+                });
         }
         self.message
     }
@@ -196,7 +231,7 @@ impl PreviewTask {
 
                     let path_clone = path.clone();
                     let playback_cancellation = cancellation.clone();
-                    let (completion_tx,completion_rx) = tokio::sync::oneshot::channel();
+                    let (completion_tx, completion_rx) = tokio::sync::oneshot::channel();
                     let failure_cancellation = playback_cancellation.clone();
                     let decode =
                         crate::ui::preview_jobs::load_video(cancellation.clone(), move || {
@@ -224,7 +259,9 @@ impl PreviewTask {
                                 log::warn!("Could not stream tooltip video preview: {error}");
                                 crate::ui::image_preview::worker_message(&error)
                             });
-                            if failure.is_some() { failure_cancellation.cancel(); }
+                            if failure.is_some() {
+                                failure_cancellation.cancel();
+                            }
                             let _ = completion_tx.send(failure);
                         })
                         .detach();
@@ -242,7 +279,12 @@ impl PreviewTask {
                         if let Some(delay) = due.checked_duration_since(now) {
                             let timer = Box::pin(cx.background_executor().timer(delay));
                             let cancelled = Box::pin(playback_cancellation.cancelled());
-                            if matches!(futures::future::select(timer,cancelled).await, futures::future::Either::Right(_)) { break; }
+                            if matches!(
+                                futures::future::select(timer, cancelled).await,
+                                futures::future::Either::Right(_)
+                            ) {
+                                break;
+                            }
                         }
                         let res = this.update(&mut cx, |this, cx| {
                             this.data = Some(PreviewData::Image(frame));
@@ -267,11 +309,15 @@ impl PreviewTask {
                 let mut audio_cached = false;
                 let preview = match preview_type {
                     PreviewType::Audio => {
-                        match crate::ui::preview_jobs::load_hover(move || crate::ui::audio_covers::load(&path)).await {
+                        match crate::ui::preview_jobs::load_hover(move || {
+                            crate::ui::audio_covers::load(&path)
+                        })
+                        .await
+                        {
                             Ok((image, cached)) => {
                                 audio_cached = cached;
                                 Some(PreviewData::Image(image))
-                            },
+                            }
                             Err(error) => {
                                 log::debug!("Audio tooltip cover unavailable: {error}");
                                 None
@@ -289,7 +335,8 @@ impl PreviewTask {
                                 {
                                     Ok(image) => Some(image),
                                     Err(error) => {
-                                        failure_message = Some(crate::ui::image_preview::worker_message(&error));
+                                        failure_message =
+                                            Some(crate::ui::image_preview::worker_message(&error));
                                         log::warn!("Could not load tooltip image preview: {error}");
                                         None
                                     }
@@ -304,7 +351,8 @@ impl PreviewTask {
                                 {
                                     Ok(image) => Some(image),
                                     Err(error) => {
-                                        failure_message = Some(crate::ui::image_preview::worker_message(&error));
+                                        failure_message =
+                                            Some(crate::ui::image_preview::worker_message(&error));
                                         log::warn!(
                                             "Could not load tooltip office preview: {error}"
                                         );
@@ -321,7 +369,8 @@ impl PreviewTask {
                                 {
                                     Ok(image) => Some(image),
                                     Err(error) => {
-                                        failure_message = Some(crate::ui::image_preview::worker_message(&error));
+                                        failure_message =
+                                            Some(crate::ui::image_preview::worker_message(&error));
                                         log::warn!("Could not load tooltip PDF preview: {error}");
                                         None
                                     }
@@ -338,7 +387,8 @@ impl PreviewTask {
                                 Ok(()) => Some(PreviewData::Image(image)),
                                 Err(error) => {
                                     log::warn!("Could not admit tooltip pixels: {error}");
-                                    failure_message = Some(crate::ui::i18n::Message::PreviewUnavailable);
+                                    failure_message =
+                                        Some(crate::ui::i18n::Message::PreviewUnavailable);
                                     None
                                 }
                             }
@@ -352,7 +402,8 @@ impl PreviewTask {
                             {
                                 Ok(content) => Some(content),
                                 Err(error) => {
-                                    failure_message = Some(crate::ui::image_preview::worker_message(&error));
+                                    failure_message =
+                                        Some(crate::ui::image_preview::worker_message(&error));
                                     log::warn!(
                                         "Could not load tooltip office text preview: {error}"
                                     );
@@ -390,7 +441,11 @@ impl PreviewTask {
                 };
 
                 let _ = this.update(&mut cx, |this, cx| {
-                    this.message = if preview.is_none() { failure_message.or(Some(Message::PreviewUnavailable)) } else { None };
+                    this.message = if preview.is_none() {
+                        failure_message.or(Some(Message::PreviewUnavailable))
+                    } else {
+                        None
+                    };
                     this.data = preview;
                     this.audio_cached = audio_cached;
                     cx.notify();
@@ -415,9 +470,15 @@ impl PreviewTask {
     }
 }
 
-fn fit_media_size(width: f32, height: f32, maximum_width: Pixels, maximum_height: Pixels) -> Size<Pixels> {
+fn fit_media_size(
+    width: f32,
+    height: f32,
+    maximum_width: Pixels,
+    maximum_height: Pixels,
+) -> Size<Pixels> {
     let scale = (maximum_width.as_f32() / width.max(1.0))
-        .min(maximum_height.as_f32() / height.max(1.0)).min(1.0);
+        .min(maximum_height.as_f32() / height.max(1.0))
+        .min(1.0);
     size(px(width * scale), px(height * scale))
 }
 
@@ -427,22 +488,38 @@ mod media_size_tests;
 
 impl Render for PreviewTask {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.viewer { return self.render_viewer(window, cx); }
+        if self.viewer {
+            return self.render_viewer(window, cx);
+        }
         let theme = *OxydeTheme::global(cx);
         let pixels = self.loaded_image(window, cx);
-        super::pixels::display(cx.entity_id(), pixels.as_ref().map(|(image, _)| image.clone()), cx);
+        super::pixels::display(
+            cx.entity_id(),
+            pixels.as_ref().map(|(image, _)| image.clone()),
+            cx,
+        );
         if let Some((image, natural_size)) = pixels {
-            let maximum = self.maximum_size.map(|limit| limit.width).unwrap_or_else(||
-                rem_pixels(rems(48.375))
-                    .min((window.viewport_size().width - rem_pixels(rems(3.625))).max(px(1.0))));
+            let maximum = self
+                .maximum_size
+                .map(|limit| limit.width)
+                .unwrap_or_else(|| {
+                    rem_pixels(rems(48.375))
+                        .min((window.viewport_size().width - rem_pixels(rems(3.625))).max(px(1.0)))
+                });
             let mut size = self.preferred_size(&image, natural_size, maximum);
             if let Some(limit) = self.maximum_size {
                 let height = (limit.height - rem_pixels(rems(2.0))).max(px(1.0));
-                let scale = (limit.width / size.width).min(height / size.height).min(1.0);
+                let scale = (limit.width / size.width)
+                    .min(height / size.height)
+                    .min(1.0);
                 size.width *= scale;
                 size.height *= scale;
             }
-            let notice = if self.transition_image.is_some() { None } else { self.preview_message(window, cx) };
+            let notice = if self.transition_image.is_some() {
+                None
+            } else {
+                self.preview_message(window, cx)
+            };
             return div()
                 .w_full()
                 .flex()
@@ -454,7 +531,11 @@ impl Render for PreviewTask {
                         .id("tooltip-preview-image")
                         .w(size.width)
                         .h(size.height)
-                        .opacity(if self.transition_image.is_some() { 0.15 } else { 1.0 })
+                        .opacity(if self.transition_image.is_some() {
+                            0.15
+                        } else {
+                            1.0
+                        })
                         .grayscale(self.transition_image.is_some())
                         .object_fit(ObjectFit::Contain),
                 )
@@ -476,7 +557,12 @@ impl Render for PreviewTask {
                     .into_any_element(),
                 PreviewData::Text(t) => div()
                     .w_full()
-                    .max_h(self.maximum_size.map(|limit| limit.height).unwrap_or_else(|| rem_pixels(PREVIEW_MAXIMUM_HEIGHT)).min(rem_pixels(PREVIEW_MAXIMUM_HEIGHT)))
+                    .max_h(
+                        self.maximum_size
+                            .map(|limit| limit.height)
+                            .unwrap_or_else(|| rem_pixels(PREVIEW_MAXIMUM_HEIGHT))
+                            .min(rem_pixels(PREVIEW_MAXIMUM_HEIGHT)),
+                    )
                     .overflow_hidden()
                     .rounded(rems(0.25))
                     .bg(theme.sidebar)
@@ -491,9 +577,10 @@ impl Render for PreviewTask {
                     .into_any_element(),
             })
         } else {
-            let message = self
-                .preview_message(window, cx)
-                .or_else(|| self.loading_delay_elapsed.then_some(Message::PreviewLoading));
+            let message = self.preview_message(window, cx).or_else(|| {
+                self.loading_delay_elapsed
+                    .then_some(Message::PreviewLoading)
+            });
             div()
                 .text_size(rems(0.625))
                 .text_color(theme.text_muted)

@@ -1,6 +1,6 @@
-use crate::ui::components::tooltip::NativeTooltipExt;
 use super::OxydeApp;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
+use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
@@ -79,7 +79,9 @@ mod tests {
         assert_eq!(slide_progress(1.0, false, 1.0), 0.0);
         let mut slide = SearchInputSlide::default();
         slide.set_expanded(true);
-        slide.started = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(125)).unwrap_or_else(std::time::Instant::now);
+        slide.started = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_millis(125))
+            .unwrap_or_else(std::time::Instant::now);
         slide.set_expanded(false);
         assert!((slide.from - 0.5).abs() < 0.02);
         assert_eq!(slide_progress(slide.from, false, 0.0), slide.from);
@@ -154,7 +156,8 @@ mod tests {
             modified,
             chrono::Local::now().date_naive(),
         );
-        tab.collapsed_groups.insert(crate::ui::date_groups::GroupKey::Date(group));
+        tab.collapsed_groups
+            .insert(crate::ui::date_groups::GroupKey::Date(group));
         std::sync::Arc::make_mut(&mut tab.files).push(oxyde_lib::models::FileEntry {
             name: "result.json".into(),
             path: "folder/result.json".into(),
@@ -165,7 +168,9 @@ mod tests {
         tab.update_cache();
         tab.reveal_pending_item(800.0);
         assert!(tab.pending_reveal.is_none());
-        assert!(!tab.collapsed_groups.contains(&crate::ui::date_groups::GroupKey::Date(group)));
+        assert!(!tab
+            .collapsed_groups
+            .contains(&crate::ui::date_groups::GroupKey::Date(group)));
     }
 }
 
@@ -221,11 +226,15 @@ impl ArchiveSearchWarnings {
         use oxyde_lib::commands::search::ArchiveSearchLimitation;
         let reason = if let Some(limitation) = ArchiveSearchLimitation::from_message(detail) {
             i18n.text(match limitation {
-                ArchiveSearchLimitation::ContentNotSearched => Message::QuickSearchArchiveContentNotSearched,
-                ArchiveSearchLimitation::DatesUnavailable => Message::QuickSearchArchiveDatesUnavailable,
-            }).to_string()
-        } else if oxyde_lib::models::error::ArchiveLimitFailure::from_message(detail)
-            .is_some()
+                ArchiveSearchLimitation::ContentNotSearched => {
+                    Message::QuickSearchArchiveContentNotSearched
+                }
+                ArchiveSearchLimitation::DatesUnavailable => {
+                    Message::QuickSearchArchiveDatesUnavailable
+                }
+            })
+            .to_string()
+        } else if oxyde_lib::models::error::ArchiveLimitFailure::from_message(detail).is_some()
             || oxyde_lib::models::error::ArchiveSourceConflict::from_message(detail)
             || oxyde_lib::models::error::ArchiveListingFailure::from_message(detail).is_some()
         {
@@ -298,12 +307,22 @@ mod archive_warning_tests {
             )));
             assert!(!detail.contains("Archive limit exceeded"));
         }
-        for failure in [oxyde_lib::models::error::ArchiveListingFailure::MetadataLimit,oxyde_lib::models::error::ArchiveListingFailure::WorkerFailed] {
-            let mut warnings=ArchiveSearchWarnings::default();warnings.record("C:\\index.zip".into(),failure.to_string());
+        for failure in [
+            oxyde_lib::models::error::ArchiveListingFailure::MetadataLimit,
+            oxyde_lib::models::error::ArchiveListingFailure::WorkerFailed,
+        ] {
+            let mut warnings = ArchiveSearchWarnings::default();
+            warnings.record("C:\\index.zip".into(), failure.to_string());
             for language in Language::ALL {
-                let i18n=crate::ui::i18n::I18n::for_language(language);
-                let detail=warnings.detail(&i18n);
-                assert!(detail.contains("C:\\index.zip") && detail.contains(&crate::ui::format::error_detail(&failure.to_string(),&i18n)));
+                let i18n = crate::ui::i18n::I18n::for_language(language);
+                let detail = warnings.detail(&i18n);
+                assert!(
+                    detail.contains("C:\\index.zip")
+                        && detail.contains(&crate::ui::format::error_detail(
+                            &failure.to_string(),
+                            &i18n
+                        ))
+                );
                 assert!(!detail.contains("Archive listing failed"));
             }
         }
@@ -380,9 +399,7 @@ impl OxydeApp {
             .flex()
             .flex_none()
             .items_center()
-            .child(
-                crate::ui::elements::separator::vertical(theme.border),
-            )
+            .child(crate::ui::elements::separator::vertical(theme.border))
             .when_some(tab.search_input.clone(), |bar, input| {
                 let field = div()
                     .flex_none()
@@ -401,44 +418,52 @@ impl OxydeApp {
             })
             .child(
                 crate::ui::elements::bar_button::fill(
-                    crate::ui::elements::bar_button::cell(SharedString::from(format!("quick-search-{id}")), crate::ui::style::NAV_BAR_HEIGHT),
-                    true, false, theme,
+                    crate::ui::elements::bar_button::cell(
+                        SharedString::from(format!("quick-search-{id}")),
+                        crate::ui::style::NAV_BAR_HEIGHT,
+                    ),
+                    true,
+                    false,
+                    theme,
                 )
-                    .fixed_tooltip(crate::ui::components::tooltip::Tooltip::with_shortcut(
-                        cx.i18n().text(Message::QuickSearchTooltip),
-                        Some("Ctrl+F".into()),
-                    ))
-                    .child(crate::ui::elements::bar_button::icon("icons/search.svg", theme.text))
-                    .on_hover(move |hovered, window, cx| {
-                        hover_handle.update(cx, |this, cx| {
-                            let Some(tab) = this.state.find_tab_mut(&hover_id) else {
-                                return;
-                            };
-                            if !*hovered {
-                                tab.search_slide.hover_suppressed = false;
-                            } else if !tab.search_slide.expanded
-                                && !tab.search_slide.hover_suppressed
-                                && this.context_menus.is_empty()
-                            {
-                                // Passing over the icon must not make its pane the
-                                // active one: the Viewer follows that pane.
-                                this.expand_quick_search(&hover_pane, false, window, cx);
+                .fixed_tooltip(crate::ui::components::tooltip::Tooltip::with_shortcut(
+                    cx.i18n().text(Message::QuickSearchTooltip),
+                    Some("Ctrl+F".into()),
+                ))
+                .child(crate::ui::elements::bar_button::icon(
+                    "icons/search.svg",
+                    theme.text,
+                ))
+                .on_hover(move |hovered, window, cx| {
+                    hover_handle.update(cx, |this, cx| {
+                        let Some(tab) = this.state.find_tab_mut(&hover_id) else {
+                            return;
+                        };
+                        if !*hovered {
+                            tab.search_slide.hover_suppressed = false;
+                        } else if !tab.search_slide.expanded
+                            && !tab.search_slide.hover_suppressed
+                            && this.context_menus.is_empty()
+                        {
+                            // Passing over the icon must not make its pane the
+                            // active one: the Viewer follows that pane.
+                            this.expand_quick_search(&hover_pane, false, window, cx);
+                        }
+                    });
+                })
+                .on_click(move |_, window, cx| {
+                    handle.update(cx, |this, cx| {
+                        if expanded {
+                            if let Some(tab) = this.state.find_tab_mut(&id) {
+                                tab.search_slide.hover_suppressed = true;
                             }
-                        });
-                    })
-                    .on_click(move |_, window, cx| {
-                        handle.update(cx, |this, cx| {
-                            if expanded {
-                                if let Some(tab) = this.state.find_tab_mut(&id) {
-                                    tab.search_slide.hover_suppressed = true;
-                                }
-                                this.collapse_quick_search(&id, cx);
-                                window.focus(&this.focus_handle, cx);
-                            } else {
-                                this.open_quick_search(&pane_id, window, cx);
-                            }
-                        });
-                    }),
+                            this.collapse_quick_search(&id, cx);
+                            window.focus(&this.focus_handle, cx);
+                        } else {
+                            this.open_quick_search(&pane_id, window, cx);
+                        }
+                    });
+                }),
             )
             .when(expanded, |control| {
                 control.on_mouse_down_out(move |_, window, cx| {
@@ -474,7 +499,8 @@ impl OxydeApp {
         let empty_warnings = ArchiveSearchWarnings::default();
         let warnings = search.map_or(&empty_warnings, |search| &search.archive_warnings);
         let empty_content_warnings = ContentSearchWarnings::default();
-        let content_warnings = search.map_or(&empty_content_warnings, |search| &search.content_warnings);
+        let content_warnings =
+            search.map_or(&empty_content_warnings, |search| &search.content_warnings);
         let theme = *cx.theme();
         let handle = cx.entity();
         let id = tab.id.clone();
@@ -511,17 +537,19 @@ impl OxydeApp {
                     .text_color(theme.text_muted)
                     .child(cx.i18n().text(Message::QuickSearchResults).to_uppercase()),
             )
-            .when(!query.is_empty(), |bar| bar.child(
-                div()
-                    .id(SharedString::from(format!("search-query-{id}")))
-                    .min_w_0()
-                    .truncate()
-                    .text_color(theme.accent)
-                    .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
-                        root.to_owned(),
-                    ))
-                    .child(format!("'{query}'")),
-            ))
+            .when(!query.is_empty(), |bar| {
+                bar.child(
+                    div()
+                        .id(SharedString::from(format!("search-query-{id}")))
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme.accent)
+                        .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
+                            root.to_owned(),
+                        ))
+                        .child(format!("'{query}'")),
+                )
+            })
             .child(div().flex_1())
             .when(warnings.count > 0, |bar| {
                 bar.child(
@@ -537,10 +565,17 @@ impl OxydeApp {
                 )
             })
             .when(content_warnings.count > 0, |bar| {
-                bar.child(div().id(SharedString::from(format!("search-content-warning-{id}")))
-                    .min_w_0().truncate().text_color(theme.warning_text)
-                    .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(content_warnings.detail(cx.i18n())))
-                    .child(content_warnings.label(cx.i18n())))
+                bar.child(
+                    div()
+                        .id(SharedString::from(format!("search-content-warning-{id}")))
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme.warning_text)
+                        .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
+                            content_warnings.detail(cx.i18n()),
+                        ))
+                        .child(content_warnings.label(cx.i18n())),
+                )
             })
             .when(running || limited, |bar| {
                 bar.child(
@@ -567,17 +602,19 @@ impl OxydeApp {
             })
             .child(
                 div().flex_none().child(
-                    crate::ui::elements::button::Button::new(SharedString::from(format!("clear-search-{id}")))
-                        .icon("icons/x.svg")
-                        .label(cx.i18n().text(Message::QuickSearchClear))
-                        // Match the banner text rather than the dialog button size.
-                        .label_size(13.0)
-                        .on_click(move |window, cx| {
-                            handle.update(cx, |this, cx| {
-                                this.clear_quick_search(&id, cx);
-                                window.focus(&this.focus_handle, cx);
-                            });
-                        }),
+                    crate::ui::elements::button::Button::new(SharedString::from(format!(
+                        "clear-search-{id}"
+                    )))
+                    .icon("icons/x.svg")
+                    .label(cx.i18n().text(Message::QuickSearchClear))
+                    // Match the banner text rather than the dialog button size.
+                    .label_size(13.0)
+                    .on_click(move |window, cx| {
+                        handle.update(cx, |this, cx| {
+                            this.clear_quick_search(&id, cx);
+                            window.focus(&this.focus_handle, cx);
+                        });
+                    }),
                 ),
             )
             .into_any_element()
@@ -888,7 +925,9 @@ impl OxydeApp {
                 cancellation.clone(),
             )
         };
-        let Some(presentation_handle) = self.handle.clone() else { return; };
+        let Some(presentation_handle) = self.handle.clone() else {
+            return;
+        };
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(100))
@@ -922,11 +961,26 @@ impl OxydeApp {
                 .any(oxyde_lib::commands::search::QuickSearchEvent::is_terminal);
             let mut additions = Vec::new();
             for event in &mut events {
-                if let oxyde_lib::commands::search::QuickSearchEvent::Batch(files) = event { additions.append(files); }
+                if let oxyde_lib::commands::search::QuickSearchEvent::Batch(files) = event {
+                    additions.append(files);
+                }
             }
             if !additions.is_empty() {
-                let owner = super::file_preparation::Owner::Search { id: id.clone(), path: path.clone(), cancellation: cancellation.clone() };
-                if !super::file_preparation::prepare(&presentation_handle, cx, &owner, crate::ui::workspace::FileUpdate::Append(additions.into())).await { break; }
+                let owner = super::file_preparation::Owner::Search {
+                    id: id.clone(),
+                    path: path.clone(),
+                    cancellation: cancellation.clone(),
+                };
+                if !super::file_preparation::prepare(
+                    &presentation_handle,
+                    cx,
+                    &owner,
+                    crate::ui::workspace::FileUpdate::Append(additions.into()),
+                )
+                .await
+                {
+                    break;
+                }
             }
             if this
                 .update(cx, |this, cx| {
@@ -950,7 +1004,9 @@ impl OxydeApp {
                                 }
                             }
                             QuickSearchEvent::ContentSkipped { path, detail: _ } => {
-                                if let Some(search) = &mut tab.quick_search { search.content_warnings.record(path); }
+                                if let Some(search) = &mut tab.quick_search {
+                                    search.content_warnings.record(path);
+                                }
                             }
                             QuickSearchEvent::Finished { limited } => {
                                 if let Some(search) = &mut tab.quick_search {

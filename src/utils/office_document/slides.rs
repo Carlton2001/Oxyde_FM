@@ -33,7 +33,10 @@ fn slide_paths(archive: &mut Archive) -> Vec<String> {
             .file_names()
             .filter_map(|name| {
                 let name = name.ok()?;
-                let number = name.as_ref().strip_prefix("ppt/slides/slide")?.strip_suffix(".xml")?;
+                let number = name
+                    .as_ref()
+                    .strip_prefix("ppt/slides/slide")?
+                    .strip_suffix(".xml")?;
                 Some((number.parse().ok()?, name.to_string()))
             })
             .collect();
@@ -48,13 +51,18 @@ pub(super) fn pptx(archive: &mut Archive) -> Result<String, CommandError> {
     if paths.is_empty() {
         return Err(CommandError::Other("Presentation has no slides".into()));
     }
-    let mut builder = Builder { tag: "p", ..Default::default() };
+    let mut builder = Builder {
+        tag: "p",
+        ..Default::default()
+    };
     for (index, path) in paths.iter().enumerate() {
         if builder.full() {
             break;
         }
         builder.line("slide", &(index + 1).to_string());
-        let Ok(xml) = entry(archive, path) else { continue };
+        let Ok(xml) = entry(archive, path) else {
+            continue;
+        };
         tags(&xml, |text, name, tag, closing| {
             if builder.in_text {
                 push_text(&mut builder.paragraph, text);

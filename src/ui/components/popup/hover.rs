@@ -28,7 +28,11 @@ pub(crate) fn intend(
 ) {
     let target = target.into();
     let intent = cx.default_global::<Intent>();
-    if intent.target.as_ref().is_some_and(|(waiting, since)| *waiting == target && since.elapsed() < DELAY * 2) {
+    if intent
+        .target
+        .as_ref()
+        .is_some_and(|(waiting, since)| *waiting == target && since.elapsed() < DELAY * 2)
+    {
         return;
     }
     intent.generation += 1;

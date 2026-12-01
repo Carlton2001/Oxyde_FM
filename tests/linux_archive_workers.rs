@@ -15,7 +15,10 @@ use std::{
 mod iso;
 
 fn confined<T>(run: impl FnOnce() -> T) -> T {
-    with_worker_executable_for_tests(Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")), run)
+    with_worker_executable_for_tests(
+        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
+        run,
+    )
 }
 
 fn operation(kind: FileOpType) -> Arc<Mutex<FileOperation>> {
@@ -24,10 +27,12 @@ fn operation(kind: FileOpType) -> Arc<Mutex<FileOperation>> {
 
 fn zip(path: &Path, name: &str, bytes: &[u8], unsafe_tail: bool) {
     let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
-    zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+    zip.start_file(name, zip::write::SimpleFileOptions::default())
+        .unwrap();
     zip.write_all(bytes).unwrap();
     if unsafe_tail {
-        zip.start_file("../outside", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.start_file("../outside", zip::write::SimpleFileOptions::default())
+            .unwrap();
         zip.write_all(b"evil").unwrap();
     }
     zip.finish().unwrap();
@@ -41,7 +46,10 @@ fn lz4(bytes: &[u8]) -> Vec<u8> {
 
 fn lzma(bytes: &[u8]) -> Vec<u8> {
     let options = xz2::stream::LzmaOptions::new_preset(1).unwrap();
-    let mut encoder = xz2::write::XzEncoder::new_stream(Vec::new(), xz2::stream::Stream::new_lzma_encoder(&options).unwrap());
+    let mut encoder = xz2::write::XzEncoder::new_stream(
+        Vec::new(),
+        xz2::stream::Stream::new_lzma_encoder(&options).unwrap(),
+    );
     encoder.write_all(bytes).unwrap();
     encoder.finish().unwrap()
 }
@@ -74,7 +82,8 @@ fn fixtures(root: &Path) -> Vec<(PathBuf, &'static str, &'static [u8])> {
     header.set_mode(0o644);
     header.set_mtime(1234567890);
     header.set_cksum();
-    tar.append_data(&mut header, "docs/école.txt", &b"safe"[..]).unwrap();
+    tar.append_data(&mut header, "docs/école.txt", &b"safe"[..])
+        .unwrap();
     let tar = tar.into_inner().unwrap();
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(&tar).unwrap();
@@ -85,15 +94,27 @@ fn fixtures(root: &Path) -> Vec<(PathBuf, &'static str, &'static [u8])> {
     let zst = zstd::stream::encode_all(&tar[..], 1).unwrap();
     let lz4 = lz4(&tar);
     let lzma = lzma(&tar);
-    for (extension, data) in [("tar", tar), ("tar.gz", gz.finish().unwrap()), ("tar.xz", xz.finish().unwrap()),
-        ("tar.bz2", bz.finish().unwrap()), ("tar.zst", zst), ("tar.lz4", lz4), ("tar.lzma", lzma)] {
+    for (extension, data) in [
+        ("tar", tar),
+        ("tar.gz", gz.finish().unwrap()),
+        ("tar.xz", xz.finish().unwrap()),
+        ("tar.bz2", bz.finish().unwrap()),
+        ("tar.zst", zst),
+        ("tar.lz4", lz4),
+        ("tar.lzma", lzma),
+    ] {
         let path = root.join(format!("source.{extension}"));
         fs::write(&path, data).unwrap();
         fixtures.push((path, "docs/école.txt", b"safe"));
     }
     let path = root.join("source.7z");
     let mut writer = sevenz_rust2::ArchiveWriter::create(&path).unwrap();
-    writer.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file("docs/école.txt"), Some(std::io::Cursor::new(b"safe"))).unwrap();
+    writer
+        .push_archive_entry(
+            sevenz_rust2::ArchiveEntry::new_file("docs/école.txt"),
+            Some(std::io::Cursor::new(b"safe")),
+        )
+        .unwrap();
     writer.finish().unwrap();
     fixtures.push((path, "docs/école.txt", b"safe"));
     let path = root.join("source.iso");
@@ -110,7 +131,8 @@ fn every_family_extracts_through_the_worker_and_keeps_its_source() {
             let before = fs::read(&source).unwrap();
             let target = temp.path().join(format!("output-{index}"));
             let op = operation(FileOpType::Extract);
-            FileOperationManager::perform_extract(&op, vec![source.clone()], Some(target.clone())).unwrap();
+            FileOperationManager::perform_extract(&op, vec![source.clone()], Some(target.clone()))
+                .unwrap();
             assert_eq!(fs::read(target.join(name)).unwrap(), expected, "{source:?}");
             let op = op.lock().unwrap();
             assert_eq!(op.total_files, op.processed_files);
@@ -128,7 +150,15 @@ fn truncated_archives_publish_nothing() {
             let bytes = fs::read(&archive).unwrap();
             fs::write(&archive, &bytes[..32.min(bytes.len() / 2)]).unwrap();
             let target = temp.path().join(format!("output-{index}"));
-            assert!(FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![archive.clone()], Some(target.clone())).is_err(), "{archive:?}");
+            assert!(
+                FileOperationManager::perform_extract(
+                    &operation(FileOpType::Extract),
+                    vec![archive.clone()],
+                    Some(target.clone())
+                )
+                .is_err(),
+                "{archive:?}"
+            );
             assert!(!target.exists(), "{archive:?}");
         }
     });
@@ -141,13 +171,23 @@ fn a_rejected_entry_and_a_cancellation_remove_only_the_owned_root() {
         let source = temp.path().join("bad.zip");
         zip(&source, "safe.txt", b"safe", true);
         let target = temp.path().join("output");
-        assert!(FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![source.clone()], Some(target.clone())).is_err());
+        assert!(FileOperationManager::perform_extract(
+            &operation(FileOpType::Extract),
+            vec![source.clone()],
+            Some(target.clone())
+        )
+        .is_err());
         assert!(!target.exists());
         assert!(!temp.path().join("outside").exists());
         zip(&source, "safe.txt", b"safe", false);
         let op = operation(FileOpType::Extract);
-        op.lock().unwrap().cancel_flag.store(true, Ordering::Relaxed);
-        assert!(FileOperationManager::perform_extract(&op, vec![source], Some(target.clone())).is_err());
+        op.lock()
+            .unwrap()
+            .cancel_flag
+            .store(true, Ordering::Relaxed);
+        assert!(
+            FileOperationManager::perform_extract(&op, vec![source], Some(target.clone())).is_err()
+        );
         assert!(!target.exists());
     });
 }
@@ -167,7 +207,12 @@ fn a_link_inside_a_tar_is_never_created() {
         tar.finish().unwrap();
         drop(tar);
         let target = temp.path().join("output");
-        assert!(FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![source], Some(target.clone())).is_err());
+        assert!(FileOperationManager::perform_extract(
+            &operation(FileOpType::Extract),
+            vec![source],
+            Some(target.clone())
+        )
+        .is_err());
         assert!(fs::symlink_metadata(target.join("lien")).is_err());
     });
 }
@@ -181,16 +226,29 @@ fn a_selected_file_opens_and_exports_from_every_family() {
         oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
             for (index, (source, name, expected)) in fixtures(temp.path()).into_iter().enumerate() {
                 let virtual_file = source.join(name);
-                let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(&virtual_file).unwrap();
+                let cached =
+                    oxyde_lib::commands::archive::prepare_archive_file_for_open(&virtual_file)
+                        .unwrap();
                 assert_eq!(fs::read(&cached).unwrap(), expected, "{source:?}");
                 let folder = temp.path().join(format!("export-{index}"));
                 fs::create_dir(&folder).unwrap();
-                let first = oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder).unwrap();
-                let second = oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder).unwrap();
+                let first =
+                    oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder)
+                        .unwrap();
+                let second =
+                    oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder)
+                        .unwrap();
                 assert_ne!(first, second);
                 assert_eq!(fs::read(&first).unwrap(), expected);
-                assert_eq!(fs::read_dir(&folder).unwrap().count(), 2, "staging left behind");
-                assert!(oxyde_lib::commands::archive::prepare_archive_file_for_open(&source.join("absent.txt")).is_err());
+                assert_eq!(
+                    fs::read_dir(&folder).unwrap().count(),
+                    2,
+                    "staging left behind"
+                );
+                assert!(oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    &source.join("absent.txt")
+                )
+                .is_err());
             }
         });
     });
@@ -206,14 +264,43 @@ fn every_writable_format_is_built_copied_into_and_read_back() {
         fs::create_dir(source.join("vide")).unwrap();
         let added = temp.path().join("added.txt");
         fs::write(&added, b"copied").unwrap();
-        for extension in ["zip", "7z", "tar", "tar.zst", "tar.gz", "tar.xz", "tar.bz2", "tar.lz4"] {
+        for extension in [
+            "zip", "7z", "tar", "tar.zst", "tar.gz", "tar.xz", "tar.bz2", "tar.lz4",
+        ] {
             let archive = temp.path().join(format!("mutate.{extension}"));
-            FileOperationManager::perform_compress(&operation(FileOpType::Compress), vec![source.clone()], Some(archive.clone())).unwrap();
-            FileOperationManager::perform_copy(&operation(FileOpType::Copy), vec![added.clone()], Some(archive.clone()), false, None).unwrap();
-            let target = temp.path().join(format!("back-{}", extension.replace('.', "-")));
-            FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![archive.clone()], Some(target.clone())).unwrap();
-            assert_eq!(fs::read(target.join("école/note.txt")).unwrap(), b"original", "{extension}");
-            assert_eq!(fs::read(target.join("added.txt")).unwrap(), b"copied", "{extension}");
+            FileOperationManager::perform_compress(
+                &operation(FileOpType::Compress),
+                vec![source.clone()],
+                Some(archive.clone()),
+            )
+            .unwrap();
+            FileOperationManager::perform_copy(
+                &operation(FileOpType::Copy),
+                vec![added.clone()],
+                Some(archive.clone()),
+                false,
+                None,
+            )
+            .unwrap();
+            let target = temp
+                .path()
+                .join(format!("back-{}", extension.replace('.', "-")));
+            FileOperationManager::perform_extract(
+                &operation(FileOpType::Extract),
+                vec![archive.clone()],
+                Some(target.clone()),
+            )
+            .unwrap();
+            assert_eq!(
+                fs::read(target.join("école/note.txt")).unwrap(),
+                b"original",
+                "{extension}"
+            );
+            assert_eq!(
+                fs::read(target.join("added.txt")).unwrap(),
+                b"copied",
+                "{extension}"
+            );
             assert!(target.join("école/vide").is_dir(), "{extension}");
         }
     });
@@ -229,21 +316,44 @@ fn a_single_compressed_file_extracts_beside_its_archive_and_opens() {
             fs::write(&source, &data).unwrap();
             for expected in ["notes.txt", "notes (1).txt"] {
                 let op = operation(FileOpType::Extract);
-                FileOperationManager::perform_extract(&op, vec![source.clone()], Some(temp.path().join("notes.txt"))).unwrap();
-                assert_eq!(fs::read(temp.path().join(expected)).unwrap(), content, "{extension}");
+                FileOperationManager::perform_extract(
+                    &op,
+                    vec![source.clone()],
+                    Some(temp.path().join("notes.txt")),
+                )
+                .unwrap();
+                assert_eq!(
+                    fs::read(temp.path().join(expected)).unwrap(),
+                    content,
+                    "{extension}"
+                );
                 let op = op.lock().unwrap();
-                assert_eq!(op.destination.as_deref(), Some(temp.path().join(expected).as_path()), "{extension}");
+                assert_eq!(
+                    op.destination.as_deref(),
+                    Some(temp.path().join(expected).as_path()),
+                    "{extension}"
+                );
                 assert_eq!(op.total_bytes, content.len() as u64);
                 assert_eq!(op.processed_bytes, content.len() as u64);
             }
-            assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 3, "{extension}: private folder left behind");
+            assert_eq!(
+                fs::read_dir(temp.path()).unwrap().count(),
+                3,
+                "{extension}: private folder left behind"
+            );
             assert_eq!(fs::read(&source).unwrap(), data);
             let base = temp.path().join("cache");
             fs::create_dir(&base).unwrap();
             oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
-                let opened = oxyde_lib::commands::archive::prepare_archive_file_for_open(&source.join("notes.txt")).unwrap();
+                let opened = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    &source.join("notes.txt"),
+                )
+                .unwrap();
                 assert_eq!(fs::read(opened).unwrap(), content, "{extension}");
-                assert!(oxyde_lib::commands::archive::prepare_archive_file_for_open(&source.join("other.txt")).is_err());
+                assert!(oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    &source.join("other.txt")
+                )
+                .is_err());
             });
         }
     });
@@ -254,12 +364,24 @@ fn a_foreign_or_truncated_compressed_file_publishes_nothing() {
     confined(|| {
         let content = vec![7u8; 200_000];
         for (extension, data) in streams(&content) {
-            for bytes in [b"plain text, not compressed".to_vec(), data[..data.len() / 2].to_vec(), Vec::new()] {
+            for bytes in [
+                b"plain text, not compressed".to_vec(),
+                data[..data.len() / 2].to_vec(),
+                Vec::new(),
+            ] {
                 let temp = tempfile::tempdir().unwrap();
                 let source = temp.path().join(format!("notes.txt.{extension}"));
                 fs::write(&source, &bytes).unwrap();
-                let result = FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![source.clone()], Some(temp.path().join("notes.txt")));
-                assert!(result.is_err(), "{extension} accepted {} bytes", bytes.len());
+                let result = FileOperationManager::perform_extract(
+                    &operation(FileOpType::Extract),
+                    vec![source.clone()],
+                    Some(temp.path().join("notes.txt")),
+                );
+                assert!(
+                    result.is_err(),
+                    "{extension} accepted {} bytes",
+                    bytes.len()
+                );
                 assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1, "{extension}");
             }
         }
@@ -270,7 +392,9 @@ fn a_foreign_or_truncated_compressed_file_publishes_nothing() {
 #[test]
 #[ignore = "measures throughput on a chosen filesystem"]
 fn throughput() {
-    let Some(root) = std::env::var_os("OXYDE_ARCHIVE_BENCH_DIR") else { return };
+    let Some(root) = std::env::var_os("OXYDE_ARCHIVE_BENCH_DIR") else {
+        return;
+    };
     confined(|| {
         let temp = tempfile::tempdir_in(root).unwrap();
         let source = temp.path().join("source");
@@ -278,21 +402,43 @@ fn throughput() {
         let mut block = vec![0u8; 1024 * 1024];
         let mut value = 1u64;
         for (index, chunk) in block.chunks_mut(8).enumerate() {
-            value = value.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(index as u64);
+            value = value
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                .wrapping_add(index as u64);
             chunk.copy_from_slice(&(value >> (index % 32)).to_le_bytes()[..chunk.len()]);
         }
         let mut large = fs::File::create(source.join("large.bin")).unwrap();
-        for _ in 0..1024 { large.write_all(&block).unwrap(); }
-        for index in 0..2000 { fs::write(source.join(format!("small-{index}.txt")), &block[..4096]).unwrap(); }
+        for _ in 0..1024 {
+            large.write_all(&block).unwrap();
+        }
+        for index in 0..2000 {
+            fs::write(source.join(format!("small-{index}.txt")), &block[..4096]).unwrap();
+        }
         for extension in ["tar", "zip", "tar.zst"] {
             let archive = temp.path().join(format!("bench.{extension}"));
             let started = std::time::Instant::now();
-            FileOperationManager::perform_compress(&operation(FileOpType::Compress), vec![source.clone()], Some(archive.clone())).unwrap();
+            FileOperationManager::perform_compress(
+                &operation(FileOpType::Compress),
+                vec![source.clone()],
+                Some(archive.clone()),
+            )
+            .unwrap();
             let encoded = started.elapsed();
-            let target = temp.path().join(format!("out-{}", extension.replace('.', "-")));
+            let target = temp
+                .path()
+                .join(format!("out-{}", extension.replace('.', "-")));
             let started = std::time::Instant::now();
-            FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![archive.clone()], Some(target.clone())).unwrap();
-            println!("{extension}: {} MiB, encode {encoded:.2?}, decode {:.2?}", fs::metadata(&archive).unwrap().len() >> 20, started.elapsed());
+            FileOperationManager::perform_extract(
+                &operation(FileOpType::Extract),
+                vec![archive.clone()],
+                Some(target.clone()),
+            )
+            .unwrap();
+            println!(
+                "{extension}: {} MiB, encode {encoded:.2?}, decode {:.2?}",
+                fs::metadata(&archive).unwrap().len() >> 20,
+                started.elapsed()
+            );
             fs::remove_dir_all(&target).unwrap();
         }
     });
@@ -302,17 +448,28 @@ fn throughput() {
 #[test]
 #[ignore = "needs OXYDE_ARCHIVE_LARGE_FILE, about 1 GiB of data that Deflate expands"]
 fn a_large_file_that_deflate_expands_joins_a_zip() {
-    let Some(large) = std::env::var_os("OXYDE_ARCHIVE_LARGE_FILE") else { return };
+    let Some(large) = std::env::var_os("OXYDE_ARCHIVE_LARGE_FILE") else {
+        return;
+    };
     confined(|| {
         let temp = tempfile::tempdir_in(Path::new(&large).parent().unwrap()).unwrap();
         let archive = temp.path().join("a.zip");
         match std::env::var_os("OXYDE_ARCHIVE_TARGET") {
-            Some(target) => { fs::copy(target, &archive).unwrap(); }
+            Some(target) => {
+                fs::copy(target, &archive).unwrap();
+            }
             None => zip(&archive, "petit.txt", b"safe", false),
         }
         let op = operation(FileOpType::Copy);
         op.lock().unwrap().compression_quality = "fast".into();
-        FileOperationManager::perform_copy(&op, vec![large.into()], Some(archive.clone()), false, None).unwrap();
+        FileOperationManager::perform_copy(
+            &op,
+            vec![large.into()],
+            Some(archive.clone()),
+            false,
+            None,
+        )
+        .unwrap();
         println!("{} MiB", fs::metadata(&archive).unwrap().len() >> 20);
     });
 }
@@ -326,32 +483,57 @@ fn encrypted_archives_extract_and_open_with_their_password() {
         let temp = tempfile::tempdir().unwrap();
         let zip_path = temp.path().join("locked.zip");
         let mut writer = zip::ZipWriter::new(fs::File::create(&zip_path).unwrap());
-        writer.start_file("note.txt", zip::write::SimpleFileOptions::default()
-            .with_aes_encryption(zip::AesMode::Aes256, "correct horse")).unwrap();
+        writer
+            .start_file(
+                "note.txt",
+                zip::write::SimpleFileOptions::default()
+                    .with_aes_encryption(zip::AesMode::Aes256, "correct horse"),
+            )
+            .unwrap();
         writer.write_all(b"secret").unwrap();
         writer.finish().unwrap();
         let source = temp.path().join("source");
         fs::create_dir(&source).unwrap();
         fs::write(source.join("note.txt"), b"secret").unwrap();
         let seven_path = temp.path().join("locked.7z");
-        sevenz_rust2::compress_to_path_encrypted(&source, &seven_path, "correct horse".into()).unwrap();
+        sevenz_rust2::compress_to_path_encrypted(&source, &seven_path, "correct horse".into())
+            .unwrap();
         let base = temp.path().join("cache");
         fs::create_dir(&base).unwrap();
         for (index, archive) in [zip_path, seven_path].into_iter().enumerate() {
             let target = temp.path().join(format!("output-{index}"));
-            let extract = |target: &Path| FileOperationManager::perform_extract(
-                &operation(FileOpType::Extract), vec![archive.clone()], Some(target.to_path_buf()));
+            let extract = |target: &Path| {
+                FileOperationManager::perform_extract(
+                    &operation(FileOpType::Extract),
+                    vec![archive.clone()],
+                    Some(target.to_path_buf()),
+                )
+            };
             let refusal = |error: String| ArchivePasswordFailure::from_message(&error);
             let error = extract(&target).unwrap_err();
-            assert_eq!(refusal(error), Some(ArchivePasswordFailure::Required), "{archive:?}");
+            assert_eq!(
+                refusal(error),
+                Some(ArchivePasswordFailure::Required),
+                "{archive:?}"
+            );
             assert!(!target.join("note.txt").exists());
             remember(&archive, ArchiveSecret::new("wrong".into()).unwrap());
-            assert_eq!(refusal(extract(&target).unwrap_err()), Some(ArchivePasswordFailure::Wrong), "{archive:?}");
-            remember(&archive, ArchiveSecret::new("correct horse".into()).unwrap());
+            assert_eq!(
+                refusal(extract(&target).unwrap_err()),
+                Some(ArchivePasswordFailure::Wrong),
+                "{archive:?}"
+            );
+            remember(
+                &archive,
+                ArchiveSecret::new("correct horse".into()).unwrap(),
+            );
             extract(&target).unwrap();
             assert_eq!(fs::read(target.join("note.txt")).unwrap(), b"secret");
             oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
-                let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(&archive.join("note.txt")).unwrap();
+                let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    &archive.join("note.txt"),
+                )
+                .unwrap();
                 assert_eq!(fs::read(cached).unwrap(), b"secret");
             });
             forget(&archive);
@@ -373,17 +555,57 @@ fn protected_archives_are_created_and_rebuilt_encrypted() {
         fs::write(&added, b"copied").unwrap();
         for extension in ["zip", "7z"] {
             let archive = temp.path().join(format!("protected.{extension}"));
-            remember(&archive, ArchiveSecret::new("correct horse".into()).unwrap());
-            FileOperationManager::perform_compress(&operation(FileOpType::Compress), vec![source.clone()], Some(archive.clone())).unwrap();
-            FileOperationManager::perform_copy(&operation(FileOpType::Copy), vec![added.clone()], Some(archive.clone()), false, None).unwrap();
+            remember(
+                &archive,
+                ArchiveSecret::new("correct horse".into()).unwrap(),
+            );
+            FileOperationManager::perform_compress(
+                &operation(FileOpType::Compress),
+                vec![source.clone()],
+                Some(archive.clone()),
+            )
+            .unwrap();
+            FileOperationManager::perform_copy(
+                &operation(FileOpType::Copy),
+                vec![added.clone()],
+                Some(archive.clone()),
+                false,
+                None,
+            )
+            .unwrap();
             forget(&archive);
             let target = temp.path().join(format!("back-{extension}"));
-            let error = FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![archive.clone()], Some(target.clone())).unwrap_err();
-            assert_eq!(ArchivePasswordFailure::from_message(&error), Some(ArchivePasswordFailure::Required), "{extension}");
-            remember(&archive, ArchiveSecret::new("correct horse".into()).unwrap());
-            FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![archive.clone()], Some(target.clone())).unwrap();
-            assert_eq!(fs::read(target.join("dossier/note.txt")).unwrap(), b"original", "{extension}");
-            assert_eq!(fs::read(target.join("added.txt")).unwrap(), b"copied", "{extension}");
+            let error = FileOperationManager::perform_extract(
+                &operation(FileOpType::Extract),
+                vec![archive.clone()],
+                Some(target.clone()),
+            )
+            .unwrap_err();
+            assert_eq!(
+                ArchivePasswordFailure::from_message(&error),
+                Some(ArchivePasswordFailure::Required),
+                "{extension}"
+            );
+            remember(
+                &archive,
+                ArchiveSecret::new("correct horse".into()).unwrap(),
+            );
+            FileOperationManager::perform_extract(
+                &operation(FileOpType::Extract),
+                vec![archive.clone()],
+                Some(target.clone()),
+            )
+            .unwrap();
+            assert_eq!(
+                fs::read(target.join("dossier/note.txt")).unwrap(),
+                b"original",
+                "{extension}"
+            );
+            assert_eq!(
+                fs::read(target.join("added.txt")).unwrap(),
+                b"copied",
+                "{extension}"
+            );
             forget(&archive);
         }
     });
@@ -395,9 +617,25 @@ fn rar(password: Option<&str>, headers: bool, solid: bool) -> Vec<u8> {
         .header_encryption(headers)
         .solid(solid);
     builder.add_directory(b"docs".to_vec(), None, None).unwrap();
-    builder.add_bytes(b"docs/note.txt".to_vec(), b"secret payload".to_vec(), None, None).unwrap();
-    builder.add_bytes(b"big.bin".to_vec(), (0..400_000u32).map(|value| (value % 253) as u8).collect(), None, None).unwrap();
-    builder.add_bytes(b"last.txt".to_vec(), b"tail".to_vec(), None, None).unwrap();
+    builder
+        .add_bytes(
+            b"docs/note.txt".to_vec(),
+            b"secret payload".to_vec(),
+            None,
+            None,
+        )
+        .unwrap();
+    builder
+        .add_bytes(
+            b"big.bin".to_vec(),
+            (0..400_000u32).map(|value| (value % 253) as u8).collect(),
+            None,
+            None,
+        )
+        .unwrap();
+    builder
+        .add_bytes(b"last.txt".to_vec(), b"tail".to_vec(), None, None)
+        .unwrap();
     builder.to_bytes().unwrap()
 }
 
@@ -420,22 +658,53 @@ fn rar_archives_extract_and_open_with_or_without_password() {
             let archive = temp.path().join(name);
             fs::write(&archive, rar(password, headers, solid)).unwrap();
             let target = temp.path().join(format!("out-{name}"));
-            let extract = || FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![archive.clone()], Some(target.clone()));
+            let extract = || {
+                FileOperationManager::perform_extract(
+                    &operation(FileOpType::Extract),
+                    vec![archive.clone()],
+                    Some(target.clone()),
+                )
+            };
             if password.is_some() {
                 let refusal = ArchivePasswordFailure::from_message(&extract().unwrap_err());
                 assert_eq!(refusal, Some(ArchivePasswordFailure::Required), "{name}");
                 assert!(!target.join("last.txt").exists(), "{name}");
                 remember(&archive, ArchiveSecret::new("wrong".into()).unwrap());
-                assert_eq!(ArchivePasswordFailure::from_message(&extract().unwrap_err()), Some(ArchivePasswordFailure::Wrong), "{name}");
-                remember(&archive, ArchiveSecret::new("correct horse".into()).unwrap());
+                assert_eq!(
+                    ArchivePasswordFailure::from_message(&extract().unwrap_err()),
+                    Some(ArchivePasswordFailure::Wrong),
+                    "{name}"
+                );
+                remember(
+                    &archive,
+                    ArchiveSecret::new("correct horse".into()).unwrap(),
+                );
             }
             extract().unwrap();
-            assert_eq!(fs::read(target.join("docs/note.txt")).unwrap(), b"secret payload", "{name}");
-            assert_eq!(fs::read(target.join("last.txt")).unwrap(), b"tail", "{name}");
-            assert_eq!(fs::read(target.join("big.bin")).unwrap().len(), 400_000, "{name}");
+            assert_eq!(
+                fs::read(target.join("docs/note.txt")).unwrap(),
+                b"secret payload",
+                "{name}"
+            );
+            assert_eq!(
+                fs::read(target.join("last.txt")).unwrap(),
+                b"tail",
+                "{name}"
+            );
+            assert_eq!(
+                fs::read(target.join("big.bin")).unwrap().len(),
+                400_000,
+                "{name}"
+            );
             oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
-                for (member, expected) in [("docs/note.txt", &b"secret payload"[..]), ("last.txt", &b"tail"[..])] {
-                    let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(&archive.join(member)).unwrap();
+                for (member, expected) in [
+                    ("docs/note.txt", &b"secret payload"[..]),
+                    ("last.txt", &b"tail"[..]),
+                ] {
+                    let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                        &archive.join(member),
+                    )
+                    .unwrap();
                     assert_eq!(fs::read(cached).unwrap(), expected, "{name} {member}");
                 }
             });
@@ -460,9 +729,20 @@ fn rar_set(folder: &Path, password: Option<&str>, headers: bool) -> Vec<PathBuf>
         })
         .collect();
     builder.add_directory(b"docs".to_vec(), None, None).unwrap();
-    builder.add_bytes(b"docs/note.txt".to_vec(), b"secret payload".to_vec(), None, None).unwrap();
-    builder.add_bytes(b"noise.bin".to_vec(), noise, None, None).unwrap();
-    builder.add_bytes(b"last.txt".to_vec(), b"tail".to_vec(), None, None).unwrap();
+    builder
+        .add_bytes(
+            b"docs/note.txt".to_vec(),
+            b"secret payload".to_vec(),
+            None,
+            None,
+        )
+        .unwrap();
+    builder
+        .add_bytes(b"noise.bin".to_vec(), noise, None, None)
+        .unwrap();
+    builder
+        .add_bytes(b"last.txt".to_vec(), b"tail".to_vec(), None, None)
+        .unwrap();
     let volumes = builder.build_volumes(None).unwrap();
     assert!(volumes.len() > 2);
     volumes
@@ -482,47 +762,92 @@ fn rar_volume_sets_list_extract_and_open() {
     use oxyde_lib::models::error::ArchivePasswordFailure;
     use oxyde_lib::utils::archive_password::{forget, remember, ArchiveSecret};
     confined(|| {
-        for (password, headers) in [(None, false), (Some("correct horse"), false), (Some("correct horse"), true)] {
+        for (password, headers) in [
+            (None, false),
+            (Some("correct horse"), false),
+            (Some("correct horse"), true),
+        ] {
             let temp = tempfile::tempdir().unwrap();
             let base = temp.path().join("cache");
             fs::create_dir(&base).unwrap();
             let volumes = rar_set(temp.path(), password, headers);
             let (first, second) = (&volumes[0], &volumes[1]);
             let list = |path: &Path| {
-                oxyde_lib::commands::archive::list_archive_contents(path.to_string_lossy().into_owned(), String::new())
+                oxyde_lib::commands::archive::list_archive_contents(
+                    path.to_string_lossy().into_owned(),
+                    String::new(),
+                )
             };
             if headers {
-                assert_eq!(ArchivePasswordFailure::from_message(&list(first).unwrap_err().to_string()), Some(ArchivePasswordFailure::Required));
+                assert_eq!(
+                    ArchivePasswordFailure::from_message(&list(first).unwrap_err().to_string()),
+                    Some(ArchivePasswordFailure::Required)
+                );
                 remember(first, ArchiveSecret::new("wrong".into()).unwrap());
-                let refused = oxyde_lib::commands::archive::verify_archive_password(first).unwrap_err().to_string();
-                assert_eq!(ArchivePasswordFailure::from_message(&refused), Some(ArchivePasswordFailure::Wrong));
+                let refused = oxyde_lib::commands::archive::verify_archive_password(first)
+                    .unwrap_err()
+                    .to_string();
+                assert_eq!(
+                    ArchivePasswordFailure::from_message(&refused),
+                    Some(ArchivePasswordFailure::Wrong)
+                );
             }
             if let Some(password) = password {
                 remember(first, ArchiveSecret::new(password.into()).unwrap());
                 oxyde_lib::commands::archive::verify_archive_password(first).unwrap();
             }
-            let mut names: Vec<_> = list(first).unwrap().into_iter().map(|entry| (entry.name, entry.size)).collect();
+            let mut names: Vec<_> = list(first)
+                .unwrap()
+                .into_iter()
+                .map(|entry| (entry.name, entry.size))
+                .collect();
             names.sort();
-            assert_eq!(names, [("docs".to_owned(), 0), ("last.txt".to_owned(), 4), ("noise.bin".to_owned(), 300_000)]);
+            assert_eq!(
+                names,
+                [
+                    ("docs".to_owned(), 0),
+                    ("last.txt".to_owned(), 4),
+                    ("noise.bin".to_owned(), 300_000)
+                ]
+            );
             if !headers {
                 // Any volume opens the set.
                 assert_eq!(list(second).unwrap().len(), 3);
             }
             let target = temp.path().join("out");
-            FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![first.clone()], Some(target.clone())).unwrap();
-            assert_eq!(fs::read(target.join("docs/note.txt")).unwrap(), b"secret payload");
+            FileOperationManager::perform_extract(
+                &operation(FileOpType::Extract),
+                vec![first.clone()],
+                Some(target.clone()),
+            )
+            .unwrap();
+            assert_eq!(
+                fs::read(target.join("docs/note.txt")).unwrap(),
+                b"secret payload"
+            );
             assert_eq!(fs::read(target.join("noise.bin")).unwrap().len(), 300_000);
             assert_eq!(fs::read(target.join("last.txt")).unwrap(), b"tail");
             oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
-                for (member, expected) in [("docs/note.txt", &b"secret payload"[..]), ("last.txt", &b"tail"[..])] {
-                    let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(&first.join(member)).unwrap();
+                for (member, expected) in [
+                    ("docs/note.txt", &b"secret payload"[..]),
+                    ("last.txt", &b"tail"[..]),
+                ] {
+                    let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                        &first.join(member),
+                    )
+                    .unwrap();
                     assert_eq!(fs::read(cached).unwrap(), expected, "{member}");
                 }
             });
             // A missing volume ends the set: nothing is published.
             fs::remove_file(volumes.last().unwrap()).unwrap();
             let cut = temp.path().join("cut");
-            assert!(FileOperationManager::perform_extract(&operation(FileOpType::Extract), vec![first.clone()], Some(cut.clone())).is_err());
+            assert!(FileOperationManager::perform_extract(
+                &operation(FileOpType::Extract),
+                vec![first.clone()],
+                Some(cut.clone())
+            )
+            .is_err());
             assert!(!cut.join("last.txt").exists());
             forget(first);
         }

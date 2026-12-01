@@ -46,7 +46,11 @@ pub(super) fn place(
         }
         // Overlays over the video are owned by its surface: Windows then keeps
         // them above it whatever the worker or an activation restacks.
-        let surface = if above_surface { media_surface(owner) } else { None };
+        let surface = if above_surface {
+            media_surface(owner)
+        } else {
+            None
+        };
         let initialized = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE.0 != 0;
         if !initialized {
             super::windows_window_owner::set_owner(window, owner)?;
@@ -63,7 +67,8 @@ pub(super) fn place(
                 window,
                 GWL_STYLE,
                 ((style | WS_POPUP.0)
-                    & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_BORDER.0 | WS_DLGFRAME.0)) as isize,
+                    & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_BORDER.0 | WS_DLGFRAME.0))
+                    as isize,
             );
             // GPUI PopUp windows are created topmost. Ownership alone keeps
             // them above the surface, and other applications may cover both.
@@ -145,13 +150,17 @@ fn media_surfaces(owner: HWND) -> Vec<HWND> {
 }
 
 fn media_surface(owner: HWND) -> Option<HWND> {
-    media_surfaces(owner).into_iter().find(|surface| unsafe { IsWindowVisible(*surface) }.as_bool())
+    media_surfaces(owner)
+        .into_iter()
+        .find(|surface| unsafe { IsWindowVisible(*surface) }.as_bool())
 }
 
 /// Before a surface is destroyed, its overlays return to the UI window:
 /// Windows destroys owned windows with their owner.
 pub(super) fn release_overlays(owner: RawWindowHandle) {
-    let RawWindowHandle::Win32(owner) = owner else { return };
+    let RawWindowHandle::Win32(owner) = owner else {
+        return;
+    };
     let owner = HWND(owner.hwnd.get() as *mut _);
     for surface in media_surfaces(owner) {
         let mut owned: Vec<HWND> = Vec::new();
@@ -174,12 +183,16 @@ pub(super) fn release_overlays(owner: RawWindowHandle) {
 }
 
 pub(super) fn cursor_client_position(handle: RawWindowHandle) -> Option<[i32; 2]> {
-    let RawWindowHandle::Win32(handle) = handle else { return None };
+    let RawWindowHandle::Win32(handle) = handle else {
+        return None;
+    };
     let window = HWND(handle.hwnd.get() as *mut _);
     let mut point = POINT::default();
     unsafe {
         GetCursorPos(&mut point).ok()?;
-        windows::Win32::Graphics::Gdi::ScreenToClient(window, &mut point).as_bool().then_some([point.x, point.y])
+        windows::Win32::Graphics::Gdi::ScreenToClient(window, &mut point)
+            .as_bool()
+            .then_some([point.x, point.y])
     }
 }
 

@@ -63,7 +63,11 @@ fn handled(version: i64) -> RulesetAttributes {
     RulesetAttributes {
         handled_fs,
         handled_net: if version >= 4 { NET_TCP } else { 0 },
-        scoped: if version >= 6 { SCOPE_ABSTRACT_UNIX | SCOPE_SIGNAL } else { 0 },
+        scoped: if version >= 6 {
+            SCOPE_ABSTRACT_UNIX | SCOPE_SIGNAL
+        } else {
+            0
+        },
     }
 }
 
@@ -86,7 +90,12 @@ impl Ruleset {
     pub(super) fn new() -> Option<Self> {
         // SAFETY: the version query takes no attributes.
         let version = unsafe {
-            libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<u8>(), 0usize, CREATE_VERSION)
+            libc::syscall(
+                libc::SYS_landlock_create_ruleset,
+                std::ptr::null::<u8>(),
+                0usize,
+                CREATE_VERSION,
+            )
         } as i64;
         if version < 1 {
             log::warn!("Landlock is unavailable: {}", io::Error::last_os_error());
@@ -95,8 +104,12 @@ impl Ruleset {
         let attributes = handled(version);
         // SAFETY: attributes of at least the given size.
         let descriptor = unsafe {
-            libc::syscall(libc::SYS_landlock_create_ruleset, &attributes as *const RulesetAttributes,
-                attributes_size(version), 0 as c_long)
+            libc::syscall(
+                libc::SYS_landlock_create_ruleset,
+                &attributes as *const RulesetAttributes,
+                attributes_size(version),
+                0 as c_long,
+            )
         };
         if descriptor < 0 {
             log::warn!("Landlock refused the rules: {}", io::Error::last_os_error());
@@ -104,7 +117,10 @@ impl Ruleset {
         }
         // SAFETY: a new descriptor owned by nothing else.
         let descriptor = unsafe { OwnedFd::from_raw_fd(descriptor as RawFd) };
-        Some(Self { descriptor, handled_fs: attributes.handled_fs })
+        Some(Self {
+            descriptor,
+            handled_fs: attributes.handled_fs,
+        })
     }
 
     /// Grants `rights` on the path and what lies beneath it; a missing path grants nothing.
@@ -119,12 +135,24 @@ impl Ruleset {
 
     pub(super) fn allow_file(&self, file: &File, rights: u64) -> io::Result<()> {
         // A file takes only the rights of a file, and the kernel refuses the others.
-        let rights = if file.metadata()?.is_dir() { rights } else { rights & FILE_RIGHTS };
-        let rule = PathBeneath { allowed: rights & self.handled_fs, parent: file.as_raw_fd() };
+        let rights = if file.metadata()?.is_dir() {
+            rights
+        } else {
+            rights & FILE_RIGHTS
+        };
+        let rule = PathBeneath {
+            allowed: rights & self.handled_fs,
+            parent: file.as_raw_fd(),
+        };
         // SAFETY: a valid descriptor and rule, read during the call.
         let added = unsafe {
-            libc::syscall(libc::SYS_landlock_add_rule, self.descriptor.as_raw_fd(), RULE_PATH_BENEATH,
-                &rule as *const PathBeneath, 0 as c_long)
+            libc::syscall(
+                libc::SYS_landlock_add_rule,
+                self.descriptor.as_raw_fd(),
+                RULE_PATH_BENEATH,
+                &rule as *const PathBeneath,
+                0 as c_long,
+            )
         };
         if added != 0 {
             return Err(io::Error::last_os_error());
@@ -138,7 +166,11 @@ impl Ruleset {
 }
 
 /// Makes `command` confine itself before it starts. The descriptor must outlive the spawn.
-pub(super) fn confine(command: &mut Command, ruleset: Option<RawFd>, filter: Option<&'static [u8]>) {
+pub(super) fn confine(
+    command: &mut Command,
+    ruleset: Option<RawFd>,
+    filter: Option<&'static [u8]>,
+) {
     // SAFETY: only system calls between fork and exec, on data that outlives them.
     unsafe {
         command.pre_exec(move || {
@@ -152,8 +184,17 @@ pub(super) fn confine(command: &mut Command, ruleset: Option<RawFd>, filter: Opt
             }
             if let Some(filter) = filter {
                 // Eight bytes per instruction; a filter never comes near the 16-bit count.
-                let program = FilterProgram { length: (filter.len() / 8) as u16, instructions: filter.as_ptr() };
-                if libc::syscall(libc::SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0 as c_long, &program as *const FilterProgram) != 0 {
+                let program = FilterProgram {
+                    length: (filter.len() / 8) as u16,
+                    instructions: filter.as_ptr(),
+                };
+                if libc::syscall(
+                    libc::SYS_seccomp,
+                    SECCOMP_SET_MODE_FILTER,
+                    0 as c_long,
+                    &program as *const FilterProgram,
+                ) != 0
+                {
                     return Err(io::Error::last_os_error());
                 }
             }

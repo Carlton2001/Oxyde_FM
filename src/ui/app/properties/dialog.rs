@@ -1,5 +1,7 @@
 use super::super::{Coller, Copier, Couper, Ouvrir, Renommer, Supprimer};
-use super::{general, permissions, property_presentation, shortcut, tabs, PropertiesTab, PropertiesWindow};
+use super::{
+    general, permissions, property_presentation, shortcut, tabs, PropertiesTab, PropertiesWindow,
+};
 use crate::ui::components::tool_window::action_button;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
@@ -16,15 +18,36 @@ pub(crate) fn render(
     let theme = *cx.theme();
     let height_limit = crate::ui::components::tool_window::content_height_limit(window, cx);
     let presentation = dialog.properties.as_ref().map(property_presentation);
-    let has_file_system = dialog.drive.as_ref().is_some_and(|drive| drive.file_system.is_some());
-    let label_width = general::label_width(presentation.as_ref(), has_file_system, theme, window, cx);
+    let has_file_system = dialog
+        .drive
+        .as_ref()
+        .is_some_and(|drive| drive.file_system.is_some());
+    let label_width =
+        general::label_width(presentation.as_ref(), has_file_system, theme, window, cx);
     let compact = window.viewport_size().width < rems(28.0).to_pixels(window.rem_size());
     let mut body = div().flex().flex_col().gap(rems(0.375));
-    if let Some(edit) = dialog.permissions.as_ref().filter(|_| dialog.tab == PropertiesTab::Permissions) {
-        body = permissions::render(body, dialog, edit, view.owner.upgrade(), &handle, compact, theme, cx);
+    if let Some(edit) = dialog
+        .permissions
+        .as_ref()
+        .filter(|_| dialog.tab == PropertiesTab::Permissions)
+    {
+        body = permissions::render(
+            body,
+            dialog,
+            edit,
+            view.owner.upgrade(),
+            &handle,
+            compact,
+            theme,
+            cx,
+        );
     } else if dialog.paths.len() > 1 {
         body = super::selection::render(dialog, label_width, compact, theme, cx);
-    } else if let Some(p) = dialog.properties.as_ref().filter(|_| dialog.tab == PropertiesTab::General) {
+    } else if let Some(p) = dialog
+        .properties
+        .as_ref()
+        .filter(|_| dialog.tab == PropertiesTab::General)
+    {
         body = general::render(
             body,
             view,
@@ -73,10 +96,19 @@ pub(crate) fn render(
     let ok = handle.clone();
     let system = handle.clone();
     let title_close = handle;
-    let body = crate::ui::components::scroll_area::scroll_area("properties-body-scroll-state", div(),
-        div().id("properties-body")
-            .when(!has_shortcut && !has_permissions, |body| body.px(rems(1.25)).py(rems(1.25)))
-            .child(body), false, window, cx);
+    let body = crate::ui::components::scroll_area::scroll_area(
+        "properties-body-scroll-state",
+        div(),
+        div()
+            .id("properties-body")
+            .when(!has_shortcut && !has_permissions, |body| {
+                body.px(rems(1.25)).py(rems(1.25))
+            })
+            .child(body),
+        false,
+        window,
+        cx,
+    );
     div()
         .absolute()
         .inset_0()
@@ -91,7 +123,10 @@ pub(crate) fn render(
                     }
                     if let Some(dialog) = &mut this.properties_dialog {
                         if dialog.run_menu.take().is_some()
-                            || dialog.permissions.as_mut().is_some_and(|edit| edit.menu.take().is_some())
+                            || dialog
+                                .permissions
+                                .as_mut()
+                                .is_some_and(|edit| edit.menu.take().is_some())
                         {
                             cx.notify();
                             return;
@@ -199,48 +234,75 @@ pub(crate) fn render(
                         title_close.update(cx, |this, cx| this.close_file_properties(window, cx))
                     },
                 ))
-                .child(
-                    body,
-                )
+                .child(body)
                 .child(
                     crate::ui::components::tool_window::footer(cx)
                         // Linux has no system Properties dialog; xdg-open would just open the item.
-                        .when(cfg!(target_os = "windows"), |footer| footer.child(
-                            action_button("properties-system", "".into(), false, cx)
-                                .child(
-                                    svg()
-                                        .path("icons/wrench.svg")
-                                        .size(rems(0.875))
-                                        .flex_none()
-                                        .text_color(theme.text),
-                                )
-                                .child(cx.i18n().text(Message::PropertiesSystem))
-                                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                                    system.update(cx, |this, cx| {
-                                        this.system_file_properties(window, cx)
-                                    });
-                                }),
-                        ))
+                        .when(cfg!(target_os = "windows"), |footer| {
+                            footer.child(
+                                action_button("properties-system", "".into(), false, cx)
+                                    .child(
+                                        svg()
+                                            .path("icons/wrench.svg")
+                                            .size(rems(0.875))
+                                            .flex_none()
+                                            .text_color(theme.text),
+                                    )
+                                    .child(cx.i18n().text(Message::PropertiesSystem))
+                                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                        system.update(cx, |this, cx| {
+                                            this.system_file_properties(window, cx)
+                                        });
+                                    }),
+                            )
+                        })
                         .child(
-                            action_button("properties-cancel", cx.i18n().text(Message::Cancel), false, cx)
-                                .track_focus(&dialog.focus)
-                                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            action_button(
+                                "properties-cancel",
+                                cx.i18n().text(Message::Cancel),
+                                false,
+                                cx,
+                            )
+                            .track_focus(&dialog.focus)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                move |_, window, cx| {
                                     cancel.update(cx, |this, cx| {
                                         this.close_file_properties(window, cx)
                                     });
-                                }),
+                                },
+                            ),
                         )
                         .child(
-                            action_button("properties-ok", cx.i18n().text(Message::TrashSettingsOk), true, cx)
-                                .track_focus(&dialog.ok_focus)
-                                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            action_button(
+                                "properties-ok",
+                                cx.i18n().text(Message::TrashSettingsOk),
+                                true,
+                                cx,
+                            )
+                            .track_focus(&dialog.ok_focus)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                move |_, window, cx| {
                                     ok.update(cx, |this, cx| this.accept_properties(window, cx));
-                                }),
+                                },
+                            ),
                         ),
                 )
-                .child(canvas(|bounds, _, _| bounds, |_, bounds, window, cx| {
-                    crate::ui::components::tool_window::fit_content_height(bounds.size.height, window, cx);
-                }).absolute().size_full()),
+                .child(
+                    canvas(
+                        |bounds, _, _| bounds,
+                        |_, bounds, window, cx| {
+                            crate::ui::components::tool_window::fit_content_height(
+                                bounds.size.height,
+                                window,
+                                cx,
+                            );
+                        },
+                    )
+                    .absolute()
+                    .size_full(),
+                ),
         )
         .when(dialog.saving, |root| {
             root.child(

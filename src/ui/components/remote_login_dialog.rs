@@ -21,7 +21,10 @@ const SAVES: [(PasswordSave, Message); 3] = [
 
 /// The next choice, wrapping, for arrow keys and Space.
 fn cycled(save: PasswordSave, backwards: bool) -> PasswordSave {
-    let index = SAVES.iter().position(|(choice, _)| *choice == save).unwrap_or(0);
+    let index = SAVES
+        .iter()
+        .position(|(choice, _)| *choice == save)
+        .unwrap_or(0);
     let step = if backwards { SAVES.len() - 1 } else { 1 };
     SAVES[(index + step) % SAVES.len()].0
 }
@@ -41,28 +44,46 @@ pub(crate) fn render_remote_login_dialog(
     let theme = *cx.theme();
     let prompt = &login.prompt;
     // GVfs puts a title line first, which the dialog title already says.
-    let message = prompt.message.split_once('\n').map_or(prompt.message.as_str(), |(_, rest)| rest).trim().to_string();
-    let mut body = div().flex().flex_col().gap(rems(0.375))
+    let message = prompt
+        .message
+        .split_once('\n')
+        .map_or(prompt.message.as_str(), |(_, rest)| rest)
+        .trim()
+        .to_string();
+    let mut body = div()
+        .flex()
+        .flex_col()
+        .gap(rems(0.375))
         .child(div().pb(rems(0.375)).child(message));
     if prompt.anonymous {
         let toggle = handle.clone();
-        body = body.child(div()
-            .id("remote-anonymous")
-            .track_focus(&login.controls[ANONYMOUS])
-            .flex().items_center().gap(rems(0.5)).py_1()
-            .on_click(move |_, window, cx| toggle.update(cx, |view, cx| {
-                if let Some(login) = &view.remote_login {
-                    window.focus(&login.controls[ANONYMOUS], cx);
-                }
-                view.toggle_remote_anonymous(cx);
-            }))
-            .child(crate::ui::elements::focus_ring::focus_ring(
-                crate::ui::elements::checkbox::checkbox(theme, login.anonymous, false),
-                crate::ui::elements::focus_ring::keyboard_focused(&login.controls[ANONYMOUS], window),
-                false,
-                theme,
-            ))
-            .child(cx.i18n().text(Message::RemoteAnonymous)));
+        body = body.child(
+            div()
+                .id("remote-anonymous")
+                .track_focus(&login.controls[ANONYMOUS])
+                .flex()
+                .items_center()
+                .gap(rems(0.5))
+                .py_1()
+                .on_click(move |_, window, cx| {
+                    toggle.update(cx, |view, cx| {
+                        if let Some(login) = &view.remote_login {
+                            window.focus(&login.controls[ANONYMOUS], cx);
+                        }
+                        view.toggle_remote_anonymous(cx);
+                    })
+                })
+                .child(crate::ui::elements::focus_ring::focus_ring(
+                    crate::ui::elements::checkbox::checkbox(theme, login.anonymous, false),
+                    crate::ui::elements::focus_ring::keyboard_focused(
+                        &login.controls[ANONYMOUS],
+                        window,
+                    ),
+                    false,
+                    theme,
+                ))
+                .child(cx.i18n().text(Message::RemoteAnonymous)),
+        );
     }
     for (index, needed, label) in [
         (0, prompt.needs_user, Message::NetworkUsername),
@@ -75,7 +96,11 @@ pub(crate) fn render_remote_login_dialog(
         let input = login.inputs[index].clone();
         let field = if login.anonymous {
             let value = &login.values[index];
-            let shown = if index == 2 && !login.revealed { "*".repeat(value.chars().count()) } else { value.clone() };
+            let shown = if index == 2 && !login.revealed {
+                "*".repeat(value.chars().count())
+            } else {
+                value.clone()
+            };
             crate::ui::components::input::read_only_field(shown, cx).into_any_element()
         } else if index == 2 {
             let reveal = handle.clone();
@@ -98,14 +123,21 @@ pub(crate) fn render_remote_login_dialog(
         let mut choices = div()
             .id("remote-remember")
             .track_focus(&login.controls[REMEMBER])
-            .flex().flex_col().min_w_0();
-        let group_ring = crate::ui::elements::focus_ring::keyboard_focused(&login.controls[REMEMBER], window);
+            .flex()
+            .flex_col()
+            .min_w_0();
+        let group_ring =
+            crate::ui::elements::focus_ring::keyboard_focused(&login.controls[REMEMBER], window);
         for (index, (save, label)) in SAVES.into_iter().enumerate() {
             let select = handle.clone();
             choices = choices.child(
                 div()
                     .id(("remote-remember-choice", index))
-                    .flex().items_center().gap(rems(0.5)).py_1().min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(rems(0.5))
+                    .py_1()
+                    .min_w_0()
                     // The group is one focus stop: the ring marks its chosen radio.
                     .child(crate::ui::elements::focus_ring::focus_ring(
                         crate::ui::elements::radio::radio(theme, login.save == save),
@@ -114,35 +146,58 @@ pub(crate) fn render_remote_login_dialog(
                         theme,
                     ))
                     .child(div().min_w_0().child(cx.i18n().text(label)))
-                    .on_click(move |_, window, cx| select.update(cx, |view, cx| {
-                        if let Some(login) = &view.remote_login {
-                            window.focus(&login.controls[REMEMBER], cx);
-                        }
-                        view.set_remote_password_save(save, cx);
-                    })),
+                    .on_click(move |_, window, cx| {
+                        select.update(cx, |view, cx| {
+                            if let Some(login) = &view.remote_login {
+                                window.focus(&login.controls[REMEMBER], cx);
+                            }
+                            view.set_remote_password_save(save, cx);
+                        })
+                    }),
             );
         }
         body = body.child(form_row(SharedString::default(), choices, cx));
     }
     if prompt.retry {
-        body = body.child(crate::ui::components::modal::field_error(cx.i18n().text(Message::RemoteRetry), theme));
+        body = body.child(crate::ui::components::modal::field_error(
+            cx.i18n().text(Message::RemoteRetry),
+            theme,
+        ));
     }
     let cancel = handle.clone();
     let submit = handle.clone();
     let close = handle.clone();
-    let modal = Modal::new("remote-login", cx.i18n().text(Message::RemoteLoginTitle), body)
-        .title_icon("icons/server.svg")
-        .on_close(move |window, cx| close.update(cx, |view, cx| view.answer_remote_login(true, window, cx)))
-        .action(
-            dialog::button("remote-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
-                .focus(&login.controls[CANCEL])
-                .on_press(move |window, cx| cancel.update(cx, |view, cx| view.answer_remote_login(true, window, cx))),
+    let modal = Modal::new(
+        "remote-login",
+        cx.i18n().text(Message::RemoteLoginTitle),
+        body,
+    )
+    .title_icon("icons/server.svg")
+    .on_close(move |window, cx| {
+        close.update(cx, |view, cx| view.answer_remote_login(true, window, cx))
+    })
+    .action(
+        dialog::button(
+            "remote-cancel",
+            cx.i18n().text(Message::Cancel),
+            ButtonVariant::Secondary,
         )
-        .action(
-            dialog::button("remote-connect", cx.i18n().text(Message::RemoteConnect), ButtonVariant::Primary)
-                .focus(&login.controls[CONNECT])
-                .on_press(move |window, cx| submit.update(cx, |view, cx| view.answer_remote_login(false, window, cx))),
-        );
+        .focus(&login.controls[CANCEL])
+        .on_press(move |window, cx| {
+            cancel.update(cx, |view, cx| view.answer_remote_login(true, window, cx))
+        }),
+    )
+    .action(
+        dialog::button(
+            "remote-connect",
+            cx.i18n().text(Message::RemoteConnect),
+            ButtonVariant::Primary,
+        )
+        .focus(&login.controls[CONNECT])
+        .on_press(move |window, cx| {
+            submit.update(cx, |view, cx| view.answer_remote_login(false, window, cx))
+        }),
+    );
     let keyboard = handle.clone();
     div()
         .absolute()
@@ -150,7 +205,9 @@ pub(crate) fn render_remote_login_dialog(
         .track_focus(&login.focus)
         .on_key_down(move |event, window, cx| {
             keyboard.update(cx, |view, cx| {
-                let Some(login) = &view.remote_login else { return };
+                let Some(login) = &view.remote_login else {
+                    return;
+                };
                 let focused = |control: usize| login.controls[control].is_focused(window);
                 match event.keystroke.key.as_str() {
                     "escape" => view.answer_remote_login(true, window, cx),
@@ -161,7 +218,14 @@ pub(crate) fn render_remote_login_dialog(
                             order.push(login.controls[ANONYMOUS].clone());
                         }
                         if !login.anonymous {
-                            for (index, needed) in [prompt.needs_user, prompt.needs_domain, prompt.needs_password].into_iter().enumerate() {
+                            for (index, needed) in [
+                                prompt.needs_user,
+                                prompt.needs_domain,
+                                prompt.needs_password,
+                            ]
+                            .into_iter()
+                            .enumerate()
+                            {
                                 if needed {
                                     order.push(login.inputs[index].read(cx).focus_handle.clone());
                                 }
@@ -175,7 +239,10 @@ pub(crate) fn render_remote_login_dialog(
                     }
                     "space" if focused(ANONYMOUS) => view.toggle_remote_anonymous(cx),
                     "space" | "right" | "left" | "down" | "up" if focused(REMEMBER) => {
-                        let save = cycled(login.save, matches!(event.keystroke.key.as_str(), "left" | "up"));
+                        let save = cycled(
+                            login.save,
+                            matches!(event.keystroke.key.as_str(), "left" | "up"),
+                        );
                         view.set_remote_password_save(save, cx);
                     }
                     "enter" => view.answer_remote_login(false, window, cx),
@@ -196,20 +263,50 @@ fn render_question(
 ) -> impl IntoElement {
     let login = view.remote_login.as_ref().expect("remote question");
     // GVfs's first line is a heading, such as « Identity verification failed ».
-    let (heading, text) = login.prompt.message.split_once('\n').unwrap_or(("", login.prompt.message.as_str()));
-    let body = div().flex().flex_col().gap(rems(0.5))
-        .when(!heading.trim().is_empty(), |body| body.child(div().font_weight(FontWeight::MEDIUM).child(heading.trim().to_string())))
-        .children(text.split("\n\n").map(|paragraph| div().child(paragraph.trim().to_string())));
+    let (heading, text) = login
+        .prompt
+        .message
+        .split_once('\n')
+        .unwrap_or(("", login.prompt.message.as_str()));
+    let body = div()
+        .flex()
+        .flex_col()
+        .gap(rems(0.5))
+        .when(!heading.trim().is_empty(), |body| {
+            body.child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(heading.trim().to_string()),
+            )
+        })
+        .children(
+            text.split("\n\n")
+                .map(|paragraph| div().child(paragraph.trim().to_string())),
+        );
     let close = handle.clone();
-    let mut modal = Modal::new("remote-question", cx.i18n().text(Message::RemoteQuestionTitle), body)
-        .title_icon("icons/server.svg")
-        .on_close(move |window, cx| close.update(cx, |view, cx| view.answer_remote_login(true, window, cx)));
+    let mut modal = Modal::new(
+        "remote-question",
+        cx.i18n().text(Message::RemoteQuestionTitle),
+        body,
+    )
+    .title_icon("icons/server.svg")
+    .on_close(move |window, cx| {
+        close.update(cx, |view, cx| view.answer_remote_login(true, window, cx))
+    });
     for (index, choice) in login.prompt.choices.iter().enumerate() {
         let answer = handle.clone();
         modal = modal.action(
-            dialog::button(("remote-choice", index), choice.clone(), ButtonVariant::Secondary)
-                .focus(&login.controls[index])
-                .on_press(move |window, cx| answer.update(cx, |view, cx| view.answer_remote_question(index, window, cx))),
+            dialog::button(
+                ("remote-choice", index),
+                choice.clone(),
+                ButtonVariant::Secondary,
+            )
+            .focus(&login.controls[index])
+            .on_press(move |window, cx| {
+                answer.update(cx, |view, cx| {
+                    view.answer_remote_question(index, window, cx)
+                })
+            }),
         );
     }
     let keyboard = handle.clone();
@@ -219,7 +316,9 @@ fn render_question(
         .track_focus(&login.focus)
         .on_key_down(move |event, window, cx| {
             keyboard.update(cx, |view, cx| {
-                let Some(login) = &view.remote_login else { return };
+                let Some(login) = &view.remote_login else {
+                    return;
+                };
                 match event.keystroke.key.as_str() {
                     "escape" => view.answer_remote_login(true, window, cx),
                     "tab" | "left" | "right" => {

@@ -12,7 +12,10 @@ fn an_image_is_also_named_through_subst_and_mapped_letters() {
         "C:\\DONNÉES\\Disques\\Été.iso".to_string(),
         "\\\\SERVER\\Share\\x.iso".to_string(),
     ];
-    assert_eq!(substituted(&paths, &substitutes), ["S:\\Disques\\Été.iso", "Z:\\x.iso"]);
+    assert_eq!(
+        substituted(&paths, &substitutes),
+        ["S:\\Disques\\Été.iso", "Z:\\x.iso"]
+    );
 }
 
 #[test]

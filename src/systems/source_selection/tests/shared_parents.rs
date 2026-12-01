@@ -5,7 +5,11 @@ fn sources_of_one_folder_share_its_held_parents() {
     let root = tempfile::tempdir().unwrap();
     let other = root.path().join("other");
     std::fs::create_dir(&other).unwrap();
-    for path in [root.path().join("a.txt"), root.path().join("b.txt"), other.join("c.txt")] {
+    for path in [
+        root.path().join("a.txt"),
+        root.path().join("b.txt"),
+        other.join("c.txt"),
+    ] {
         std::fs::write(path, b"x").unwrap();
     }
     let mut parents = SelectionParents::default();
@@ -26,6 +30,8 @@ fn a_source_gone_from_a_held_folder_is_still_refused() {
     std::fs::write(root.path().join("a.txt"), b"x").unwrap();
     let mut parents = SelectionParents::default();
     SelectedEntry::select_in(&root.path().join("a.txt"), &mut parents).unwrap();
-    let error = SelectedEntry::select_in(&root.path().join("gone.txt"), &mut parents).err().unwrap();
+    let error = SelectedEntry::select_in(&root.path().join("gone.txt"), &mut parents)
+        .err()
+        .unwrap();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
 }

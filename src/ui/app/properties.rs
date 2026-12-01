@@ -3,11 +3,11 @@ mod general;
 mod interactions;
 mod loading;
 mod permissions;
+mod section;
+mod selection;
 mod shortcut;
 mod tabs;
 mod window;
-mod section;
-mod selection;
 
 pub(crate) use window::close_properties_windows;
 
@@ -29,7 +29,8 @@ pub(crate) struct PropertiesWindow {
 
 impl Drop for PropertiesWindow {
     fn drop(&mut self) {
-        self.cancellation.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.cancellation
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

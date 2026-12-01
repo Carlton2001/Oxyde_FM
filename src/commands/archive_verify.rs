@@ -29,7 +29,10 @@ pub(crate) fn verify_file(path: &Path, file: File) -> Result<(), CommandError> {
 fn sample<R: Read + ?Sized>(reader: &mut R, size: u64) -> io::Result<()> {
     let read = io::copy(&mut reader.take(SAMPLE), &mut io::sink())?;
     if size <= SAMPLE && read != size {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "Truncated member"));
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "Truncated member",
+        ));
     }
     Ok(())
 }
@@ -42,15 +45,24 @@ const HEADER_CHECKS: usize = 8;
 fn zip(file: File, secret: Option<&ArchiveSecret>) -> Option<ArchivePasswordFailure> {
     let mut archive = zip::ZipArchive::new(BufReader::new(file)).ok()?;
     let mut encrypted: Vec<_> = (0..archive.len())
-        .filter_map(|index| archive.by_index_raw(index).ok().filter(|entry| entry.encrypted() && !entry.is_dir())
-            .map(|entry| (entry.compressed_size(), index)))
+        .filter_map(|index| {
+            archive
+                .by_index_raw(index)
+                .ok()
+                .filter(|entry| entry.encrypted() && !entry.is_dir())
+                .map(|entry| (entry.compressed_size(), index))
+        })
         .collect();
     encrypted.sort_unstable();
     let (_, index) = *encrypted.first()?;
-    let Some(secret) = secret else { return Some(ArchivePasswordFailure::Required) };
+    let Some(secret) = secret else {
+        return Some(ArchivePasswordFailure::Required);
+    };
     // Opening a member reads its key check without decoding its data.
     for &(_, other) in encrypted.iter().skip(1).take(HEADER_CHECKS) {
-        if let Some(failure) = archive.by_index_decrypt(other, secret.expose().as_bytes()).err()
+        if let Some(failure) = archive
+            .by_index_decrypt(other, secret.expose().as_bytes())
+            .err()
             .and_then(|error| archive_password::zip_failure(&error))
         {
             return Some(failure);

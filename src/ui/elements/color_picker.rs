@@ -38,7 +38,11 @@ impl Hsv {
         } else {
             60.0 * ((r - g) / delta + 4.0)
         };
-        Self { h, s: if max == 0.0 { 0.0 } else { delta / max }, v: max }
+        Self {
+            h,
+            s: if max == 0.0 { 0.0 } else { delta / max },
+            v: max,
+        }
     }
 
     pub(crate) fn to_rgb(self) -> u32 {
@@ -74,18 +78,33 @@ const HUE_HEIGHT: f32 = 0.75;
 const STEP: f32 = 0.01;
 
 fn measure(target: MeasuredBounds) -> impl IntoElement {
-    canvas(|_, _, _| (), move |bounds, _, _, _| target.set(Some(bounds))).absolute().size_full()
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, _, _| target.set(Some(bounds)),
+    )
+    .absolute()
+    .size_full()
 }
 
 /// Where the knob's center travels: inset by half a knob, so the knob stays inside
 /// at both ends as a slider's. The pointer is measured against the same box.
 fn travel(knob: f32, bounds: MeasuredBounds) -> Div {
     let inset = rems(knob / 2.0);
-    div().absolute().top(inset).bottom(inset).left(inset).right(inset).child(measure(bounds))
+    div()
+        .absolute()
+        .top(inset)
+        .bottom(inset)
+        .left(inset)
+        .right(inset)
+        .child(measure(bounds))
 }
 
 fn fraction(value: Pixels, start: Pixels, length: Pixels) -> f32 {
-    if length <= px(0.0) { 0.0 } else { ((value - start) / length).clamp(0.0, 1.0) }
+    if length <= px(0.0) {
+        0.0
+    } else {
+        ((value - start) / length).clamp(0.0, 1.0)
+    }
 }
 
 /// Saturation and value under `position`, for a field at `bounds`.
@@ -103,7 +122,11 @@ pub(crate) fn hue_value(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 
 }
 
 fn step(shift: bool) -> f32 {
-    if shift { STEP * 10.0 } else { STEP }
+    if shift {
+        STEP * 10.0
+    } else {
+        STEP
+    }
 }
 
 /// The field's color after `key`: Left and Right move saturation, Up and Down value.
@@ -116,7 +139,11 @@ pub(crate) fn field_key(hsv: Hsv, key: &str, shift: bool) -> Option<Hsv> {
         "down" => (hsv.s, hsv.v - step),
         _ => return None,
     };
-    Some(Hsv { s: s.clamp(0.0, 1.0), v: v.clamp(0.0, 1.0), ..hsv })
+    Some(Hsv {
+        s: s.clamp(0.0, 1.0),
+        v: v.clamp(0.0, 1.0),
+        ..hsv
+    })
 }
 
 /// The strip's hue after `key`: Left/Down and Right/Up move it, Home and End go to the ends.
@@ -202,18 +229,52 @@ pub(crate) fn color_field(
 ) -> Stateful<Div> {
     let transparent_white = gpui::white().opacity(0.0);
     let transparent_black = gpui::black().opacity(0.0);
-    let (field, ring_visible) = control(id, focus, window, theme, on_press, move |key, shift, window, cx| {
-        field_key(hsv, key, shift).map(|next| on_key(next, window, cx)).is_some()
-    });
+    let (field, ring_visible) = control(
+        id,
+        focus,
+        window,
+        theme,
+        on_press,
+        move |key, shift, window, cx| {
+            field_key(hsv, key, shift)
+                .map(|next| on_key(next, window, cx))
+                .is_some()
+        },
+    );
     field
         .bg(pure_hue(hsv.h))
-        .child(div().absolute().inset_0().rounded(rems(RADIUS))
-            .bg(linear_gradient(90.0, linear_color_stop(gpui::white(), 0.0), linear_color_stop(transparent_white, 1.0))))
-        .child(div().absolute().inset_0().rounded(rems(RADIUS))
-            .bg(linear_gradient(180.0, linear_color_stop(transparent_black, 0.0), linear_color_stop(gpui::black(), 1.0))))
-        .child(travel(FIELD_KNOB, bounds)
-            .child(knob(FIELD_KNOB, rgb(hsv.to_rgb()).into()).left(relative(hsv.s)).top(relative(1.0 - hsv.v))))
-        .when(ring_visible, |field| field.child(ring(theme).rounded(around(rems(RADIUS)))))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(rems(RADIUS))
+                .bg(linear_gradient(
+                    90.0,
+                    linear_color_stop(gpui::white(), 0.0),
+                    linear_color_stop(transparent_white, 1.0),
+                )),
+        )
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(rems(RADIUS))
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(transparent_black, 0.0),
+                    linear_color_stop(gpui::black(), 1.0),
+                )),
+        )
+        .child(
+            travel(FIELD_KNOB, bounds).child(
+                knob(FIELD_KNOB, rgb(hsv.to_rgb()).into())
+                    .left(relative(hsv.s))
+                    .top(relative(1.0 - hsv.v)),
+            ),
+        )
+        .when(ring_visible, |field| {
+            field.child(ring(theme).rounded(around(rems(RADIUS))))
+        })
 }
 
 /// The hue strip, red to red from left to right. `on_key` receives the new hue.
@@ -230,20 +291,42 @@ pub(crate) fn hue_strip(
 ) -> Stateful<Div> {
     let segments = (0..6).map(|index| {
         let from = index as f32 * 60.0;
-        div().flex_1().h_full()
+        div()
+            .flex_1()
+            .h_full()
             .when(index == 0, |segment| segment.rounded_l(rems(RADIUS)))
             .when(index == 5, |segment| segment.rounded_r(rems(RADIUS)))
-            .bg(linear_gradient(90.0, linear_color_stop(pure_hue(from), 0.0), linear_color_stop(pure_hue(from + 60.0), 1.0)))
+            .bg(linear_gradient(
+                90.0,
+                linear_color_stop(pure_hue(from), 0.0),
+                linear_color_stop(pure_hue(from + 60.0), 1.0),
+            ))
     });
-    let (strip, ring_visible) = control(id, focus, window, theme, on_press, move |key, shift, window, cx| {
-        hue_key(h, key, shift).map(|next| on_key(next, window, cx)).is_some()
-    });
+    let (strip, ring_visible) = control(
+        id,
+        focus,
+        window,
+        theme,
+        on_press,
+        move |key, shift, window, cx| {
+            hue_key(h, key, shift)
+                .map(|next| on_key(next, window, cx))
+                .is_some()
+        },
+    );
     // The knob is taller than the strip: its travel keeps the strip's height, centered.
     strip
         .h(rems(HUE_HEIGHT))
         .flex()
         .children(segments)
-        .child(travel(HUE_KNOB, bounds).top_0().bottom_0()
-            .child(knob(HUE_KNOB, pure_hue(h)).left(relative(h / 360.0)).top(relative(0.5))))
-        .when(ring_visible, |strip| strip.child(ring(theme).rounded(around(rems(RADIUS)))))
+        .child(
+            travel(HUE_KNOB, bounds).top_0().bottom_0().child(
+                knob(HUE_KNOB, pure_hue(h))
+                    .left(relative(h / 360.0))
+                    .top(relative(0.5)),
+            ),
+        )
+        .when(ring_visible, |strip| {
+            strip.child(ring(theme).rounded(around(rems(RADIUS))))
+        })
 }

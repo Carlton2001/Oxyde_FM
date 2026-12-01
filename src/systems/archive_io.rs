@@ -138,14 +138,20 @@ pub(crate) fn decode(
         limits,
         selected,
         selected.is_some()
-            || matches!(format, Format::Zip | Format::SevenZip | Format::Iso | Format::Stream(_)),
+            || matches!(
+                format,
+                Format::Zip | Format::SevenZip | Format::Iso | Format::Stream(_)
+            ),
     )?;
     // A RAR volume brings its whole set, read as sources 0, 1, 2…
     let mut volumes = super::archive_volumes::VolumeFiles::open(path, source)?;
     let size = volumes.first_size();
     let provenance_parent = super::path_parents::HeldParents::new(path)?;
-    let provenance =
-        platform().read_archive_output_provenance(provenance_parent.directory(), volumes.first(), path)?;
+    let provenance = platform().read_archive_output_provenance(
+        provenance_parent.directory(),
+        volumes.first(),
+        path,
+    )?;
     let mut output: Option<File> = None;
     let mut decoded = 0u64;
     let decoded_limit = limits

@@ -16,14 +16,8 @@ fn copy_from_iso_preserves_image_and_extracts_selected_entry() {
         Some(target.clone()),
         None,
     )));
-    FileOperationManager::perform_copy(
-        &operation,
-        vec![source],
-        Some(target.clone()),
-        false,
-        None,
-    )
-    .unwrap();
+    FileOperationManager::perform_copy(&operation, vec![source], Some(target.clone()), false, None)
+        .unwrap();
     assert_eq!(
         std::fs::read(target.join("README.TXT")).unwrap(),
         b"ISO content"
@@ -33,7 +27,9 @@ fn copy_from_iso_preserves_image_and_extracts_selected_entry() {
 
 #[test]
 fn archive_roundtrip_tracks_progress_and_preserves_existing_destinations() {
-    for format in ["zip", "7z", "tar", "tar.zst", "tar.gz", "tar.xz", "tar.bz2", "tar.lz4"] {
+    for format in [
+        "zip", "7z", "tar", "tar.zst", "tar.gz", "tar.xz", "tar.bz2", "tar.lz4",
+    ] {
         for quality in ["fast", "normal", "best"] {
             let temp = tempfile::tempdir().unwrap();
             let source = temp.path().join("folder");
@@ -151,7 +147,11 @@ fn removing_archive_items_keeps_other_entries_and_cleans_temporary_files() {
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
             .collect::<Vec<_>>();
-        assert_eq!(remaining.len(), 1, "{extension}: residual files {remaining:?}");
+        assert_eq!(
+            remaining.len(),
+            1,
+            "{extension}: residual files {remaining:?}"
+        );
     }
 }
 
@@ -167,12 +167,8 @@ fn compression_does_not_overwrite_an_existing_archive() {
         let requested = directory.path().join(format!("existing.{extension}"));
         std::fs::write(&requested, b"original").unwrap();
         let operation = mutation_operation("fast");
-        FileOperationManager::perform_compress(
-            &operation,
-            vec![source],
-            Some(requested.clone()),
-        )
-        .unwrap();
+        FileOperationManager::perform_compress(&operation, vec![source], Some(requested.clone()))
+            .unwrap();
 
         assert_eq!(std::fs::read(&requested).unwrap(), b"original");
         let published = operation.lock().unwrap().destination.clone().unwrap();
@@ -212,8 +208,7 @@ fn archive_file_operations_work_inside_and_between_all_created_formats() {
         )
         .unwrap();
         let folder = archive.join("nested");
-        crate::commands::archive::create_archive_directory_with_quality(&folder, "normal")
-            .unwrap();
+        crate::commands::archive::create_archive_directory_with_quality(&folder, "normal").unwrap();
         let added = directory.path().join("added.txt");
         std::fs::write(&added, b"added").unwrap();
         FileOperationManager::perform_copy(
@@ -269,12 +264,8 @@ fn archive_file_operations_work_inside_and_between_all_created_formats() {
         .unwrap();
         assert_eq!(std::fs::read(output.join("renamed.txt")).unwrap(), b"added");
         let second_archive = directory.path().join(format!("second.{extension}"));
-        FileOperationManager::perform_compress(
-            &make_op(),
-            vec![],
-            Some(second_archive.clone()),
-        )
-        .unwrap();
+        FileOperationManager::perform_compress(&make_op(), vec![], Some(second_archive.clone()))
+            .unwrap();
         FileOperationManager::perform_copy(
             &make_op(),
             vec![archive.join("original.txt")],
@@ -329,8 +320,7 @@ fn archive_move_preserves_skipped_files_and_reports_conflicts() {
         .unwrap();
     assert!(conflicts
         .iter()
-        .any(|conflict| conflict.source.path
-            == virtual_folder.join("keep.txt").to_string_lossy()));
+        .any(|conflict| conflict.source.path == virtual_folder.join("keep.txt").to_string_lossy()));
     let resolutions = HashMap::from([(
         virtual_folder
             .join("keep.txt")

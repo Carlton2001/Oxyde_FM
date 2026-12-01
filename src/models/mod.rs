@@ -12,9 +12,9 @@ pub use error::CommandError;
 
 pub use config::{AppConfig, ConfigManager};
 pub use file_entry::{
-    get_file_entry_from_path, CloudAvailability, CloudStatus, ConflictAction, ConflictEntry, DriveInfo,
-    FileEntry, FileStamp, FileProperties, FolderSizeResult, MimeType, NetResource, QuickAccessItem,
-    ShortcutInfo, SidebarNode, TrashEntry, WinMenuItem,
+    get_file_entry_from_path, CloudAvailability, CloudStatus, ConflictAction, ConflictEntry,
+    DriveInfo, FileEntry, FileProperties, FileStamp, FolderSizeResult, MimeType, NetResource,
+    QuickAccessItem, ShortcutInfo, SidebarNode, TrashEntry, WinMenuItem,
 };
 pub use history::HistoryManager;
 pub use transaction::{Transaction, TransactionDetails, TransactionType};

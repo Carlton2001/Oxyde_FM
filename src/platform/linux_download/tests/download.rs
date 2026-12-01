@@ -25,8 +25,15 @@ fn body_over_the_limit_stops_the_tool() {
 
 #[test]
 fn failure_reports_the_tool_last_message() {
-    let error = run(shell("echo 'first' >&2; echo '(22) The requested URL returned error: 404' >&2; exit 22"), 1024).unwrap_err();
-    assert_eq!(error.to_string(), "sh: (22) The requested URL returned error: 404");
+    let error = run(
+        shell("echo 'first' >&2; echo '(22) The requested URL returned error: 404' >&2; exit 22"),
+        1024,
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "sh: (22) The requested URL returned error: 404"
+    );
 }
 
 #[test]

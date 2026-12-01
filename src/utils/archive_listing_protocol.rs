@@ -266,7 +266,9 @@ fn decode_io(
             return Err(invalid());
         }
         let text = displayable(text(&mut bytes, count)?);
-        return Ok(Err(CommandError::ArchiveError(ArchivePasswordFailure::neutralize(&text))));
+        return Ok(Err(CommandError::ArchiveError(
+            ArchivePasswordFailure::neutralize(&text),
+        )));
     }
     if let Some(failure) = match status[0] {
         PASSWORD_REQUIRED => Some(ArchivePasswordFailure::Required),

@@ -8,16 +8,26 @@ fn renderer() -> SvgRenderer {
 
 #[test]
 fn grid_decode_reduces_directly_to_128_pixels_with_triangle() {
-    let policy = Policy { output_side: 128, frame_count: 1, ..POLICY };
+    let policy = Policy {
+        output_side: 128,
+        frame_count: 1,
+        ..POLICY
+    };
     let mut source = RgbaImage::new(257, 193);
     for (x, y, pixel) in source.enumerate_pixels_mut() {
         *pixel = Rgba([x as u8, y as u8, (x ^ y) as u8, 255]);
     }
     let mut data = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(source.clone()).write_to(&mut data, ImageFormat::Png).unwrap();
+    DynamicImage::ImageRgba8(source.clone())
+        .write_to(&mut data, ImageFormat::Png)
+        .unwrap();
     let decoded = decode(data.get_ref(), &renderer(), policy).unwrap();
-    let mut expected = DynamicImage::ImageRgba8(source).resize(128, 128, image::imageops::FilterType::Triangle).to_rgba8();
-    for pixel in expected.pixels_mut() { pixel.0.swap(0, 2); }
+    let mut expected = DynamicImage::ImageRgba8(source)
+        .resize(128, 128, image::imageops::FilterType::Triangle)
+        .to_rgba8();
+    for pixel in expected.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
     assert_eq!(bytes(&decoded, 0), expected.as_raw().as_slice());
 }
 
@@ -28,10 +38,24 @@ fn tooltip_reduction_uses_gaussian_without_jpeg_roundtrip() {
         *pixel = Rgba([x as u8, y as u8, (x ^ y) as u8, 128]);
     }
     let mut data = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(source.clone()).write_to(&mut data, ImageFormat::Png).unwrap();
-    let decoded = decode(data.get_ref(), &renderer(), Policy { output_side: 192, ..POLICY }).unwrap();
-    let mut expected = DynamicImage::ImageRgba8(source).resize(192, 192, image::imageops::FilterType::Gaussian).to_rgba8();
-    for pixel in expected.pixels_mut() { pixel.0.swap(0, 2); }
+    DynamicImage::ImageRgba8(source.clone())
+        .write_to(&mut data, ImageFormat::Png)
+        .unwrap();
+    let decoded = decode(
+        data.get_ref(),
+        &renderer(),
+        Policy {
+            output_side: 192,
+            ..POLICY
+        },
+    )
+    .unwrap();
+    let mut expected = DynamicImage::ImageRgba8(source)
+        .resize(192, 192, image::imageops::FilterType::Gaussian)
+        .to_rgba8();
+    for pixel in expected.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
     assert_eq!(bytes(&decoded, 0), expected.as_raw().as_slice());
 }
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -241,8 +265,8 @@ fn image_preview_jpeg_exif_orientation_is_preserved() {
         .unwrap();
     let jpeg = data.into_inner();
     let exif = [
-        b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0,
-        0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+        b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0,
+        0, 6, 0, 0, 0, 0, 0, 0, 0,
     ];
     let mut with_exif = jpeg[..2].to_vec();
     with_exif.extend_from_slice(&[0xff, 0xe1]);
@@ -271,9 +295,8 @@ fn image_preview_svg_renders_colors_and_preserves_tall_aspect_ratio() {
             (size.width.0 as f32 / size.height.0 as f32 - width as f32 / height as f32).abs()
                 < 0.01
         );
-        let offset = ((size.width.0 as usize * size.height.0 as usize / 2)
-            + size.width.0 as usize / 2)
-            * 4;
+        let offset =
+            ((size.width.0 as usize * size.height.0 as usize / 2) + size.width.0 as usize / 2) * 4;
         assert_eq!(&bytes(&image, 0)[offset..offset + 4], &[0, 0, 255, 255]);
     }
 }

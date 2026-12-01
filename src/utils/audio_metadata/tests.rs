@@ -48,7 +48,14 @@ fn missing_tags_and_invalid_picture_keep_metadata_readable() {
     let bare = read(file.reopen().unwrap()).unwrap();
     assert!(bare.tags.is_empty());
     assert_eq!(bare.format.codec.as_deref(), Some("WAV"));
-    assert_eq!((bare.format.sample_rate, bare.format.bit_depth, bare.format.channels), (Some(44100), Some(16), Some(1)));
+    assert_eq!(
+        (
+            bare.format.sample_rate,
+            bare.format.bit_depth,
+            bare.format.channels
+        ),
+        (Some(44100), Some(16), Some(1))
+    );
     let mut tag = Tag::new(TagType::Id3v2);
     tag.insert_text(ItemKey::AlbumTitle, "Album".into());
     tag.push_picture(
@@ -103,7 +110,11 @@ fn rejects_non_audio_and_caps_tag_text() {
 
 #[test]
 fn cover_pixels_travel_as_base64_and_arrays_still_read() {
-    let cover = Cover { width: 1, height: 1, pixels: vec![0, 1, 254, 255] };
+    let cover = Cover {
+        width: 1,
+        height: 1,
+        pixels: vec![0, 1, 254, 255],
+    };
     let text = serde_json::to_string(&cover).unwrap();
     assert!(text.contains("\"pixels\":\"AAH+/w==\""), "{text}");
     let read: Cover = serde_json::from_str(&text.replace("\"AAH+/w==\"", "[0,1,254,255]")).unwrap();

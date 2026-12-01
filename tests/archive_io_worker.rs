@@ -1,10 +1,9 @@
 #![cfg(target_os = "windows")]
-use oxyde_lib::utils;
 use oxyde_lib::platform::worker_test_support::{
-    archive_io as windows_archive_io_worker,
-    archive_listing as windows_archive_worker,
+    archive_io as windows_archive_io_worker, archive_listing as windows_archive_worker,
     preview as windows_preview_worker,
 };
+use oxyde_lib::utils;
 #[path = "support/iso.rs"]
 mod iso;
 #[path = "support/native_process.rs"]
@@ -119,7 +118,9 @@ fn encoded(format: Format, quality: Quality) -> Vec<u8> {
         format,
         source_size: bytes.len() as u64,
         selected: Some("école_日本語.txt".into()),
-        stream_name: None, volumes: Vec::new(), manifest_only: false,
+        stream_name: None,
+        volumes: Vec::new(),
+        manifest_only: false,
         password: None,
         limits: limits(),
     };
@@ -168,7 +169,16 @@ fn encoded(format: Format, quality: Quality) -> Vec<u8> {
 
 #[test]
 fn real_worker_encodes_and_decodes_all_writable_formats_under_the_memory_job() {
-    for format in [Format::Zip, Format::SevenZip, Format::Tar, Format::TarZst, Format::TarGz, Format::TarXz, Format::TarBz2, Format::TarLz4] {
+    for format in [
+        Format::Zip,
+        Format::SevenZip,
+        Format::Tar,
+        Format::TarZst,
+        Format::TarGz,
+        Format::TarXz,
+        Format::TarBz2,
+        Format::TarLz4,
+    ] {
         encoded(format, Quality::Best);
     }
 }
@@ -182,7 +192,9 @@ fn decode_fixture(format: Format, bytes: Vec<u8>, selected: &str, expected: &[u8
             format,
             source_size: bytes.len() as u64,
             selected: Some(selected.into()),
-            stream_name: None, volumes: Vec::new(), manifest_only: false,
+            stream_name: None,
+            volumes: Vec::new(),
+            manifest_only: false,
             password: None,
             limits: limits(),
         },
@@ -280,7 +292,9 @@ fn confirmed_pause_excludes_elapsed_time_and_produces_no_effects() {
         format: Format::Zip,
         source_size: bytes.len() as u64,
         selected: Some("école_日本語.txt".into()),
-        stream_name: None, volumes: Vec::new(), manifest_only: false,
+        stream_name: None,
+        volumes: Vec::new(),
+        manifest_only: false,
         password: None,
         limits: limits(),
     };
@@ -347,7 +361,9 @@ fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
                 format: Format::Zip,
                 source_size: bytes.len() as u64,
                 selected: Some("école_日本語.txt".into()),
-                stream_name: None, volumes: Vec::new(), manifest_only: false,
+                stream_name: None,
+                volumes: Vec::new(),
+                manifest_only: false,
                 password: None,
                 limits: limits(),
             },
@@ -410,11 +426,15 @@ fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
             .len(),
             1
         );
-        let reply =
-            windows_preview_worker::run_image_in(Path::new(env!("CARGO_BIN_EXE_oxyde-image-worker")), &image, Duration::from_secs(15))
-                .unwrap();
-        let utils::preview_protocol::Reply::Images { frames, limited, .. } =
-            utils::preview_protocol::decode(&reply).unwrap()
+        let reply = windows_preview_worker::run_image_in(
+            Path::new(env!("CARGO_BIN_EXE_oxyde-image-worker")),
+            &image,
+            Duration::from_secs(15),
+        )
+        .unwrap();
+        let utils::preview_protocol::Reply::Images {
+            frames, limited, ..
+        } = utils::preview_protocol::decode(&reply).unwrap()
         else {
             panic!("Expected image");
         };
@@ -458,7 +478,9 @@ fn deadline_and_cancellation_remain_live_when_child_does_not_read_its_input() {
         format: Format::Zip,
         source_size: 0,
         selected: Some("x".repeat(32 * 1024)),
-        stream_name: None, volumes: Vec::new(), manifest_only: false,
+        stream_name: None,
+        volumes: Vec::new(),
+        manifest_only: false,
         password: None,
         limits: limits(),
     };
@@ -475,7 +497,10 @@ fn deadline_and_cancellation_remain_live_when_child_does_not_read_its_input() {
         let ready_at = std::cell::Cell::new(None::<Instant>);
         let controls = || {
             Ok(Control {
-                cancelled: cancel && ready_at.get().is_some_and(|time| time.elapsed() >= Duration::from_millis(250)),
+                cancelled: cancel
+                    && ready_at
+                        .get()
+                        .is_some_and(|time| time.elapsed() >= Duration::from_millis(250)),
                 ..Control::default()
             })
         };
@@ -694,7 +719,9 @@ fn cancellation_remains_live_during_a_confirmed_pause() {
             format: Format::Zip,
             source_size: bytes.len() as u64,
             selected: None,
-            stream_name: None, volumes: Vec::new(), manifest_only: false,
+            stream_name: None,
+            volumes: Vec::new(),
+            manifest_only: false,
             password: None,
             limits: limits(),
         },

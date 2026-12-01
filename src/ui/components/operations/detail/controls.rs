@@ -28,11 +28,24 @@ pub(in super::super) fn button(
     } else {
         theme.text
     };
-    action(button_style(div().id(id), theme, ButtonVariant::Secondary, enabled))
-        .when(active, |button| button.bg(theme.selected).text_color(theme.accent))
-        .when(enabled, |button| button.tab_index(0))
-        .child(svg().path(icon).size(rems(0.875)).flex_none().text_color(color))
-        .child(label)
+    action(button_style(
+        div().id(id),
+        theme,
+        ButtonVariant::Secondary,
+        enabled,
+    ))
+    .when(active, |button| {
+        button.bg(theme.selected).text_color(theme.accent)
+    })
+    .when(enabled, |button| button.tab_index(0))
+    .child(
+        svg()
+            .path(icon)
+            .size(rems(0.875))
+            .flex_none()
+            .text_color(color),
+    )
+    .child(label)
 }
 
 fn command(
@@ -60,7 +73,14 @@ pub(in super::super) fn render(
     let id = operation.id.clone();
     if is_final(&operation.status) {
         return row.child(command(
-            button("operation-dismiss", "icons/x.svg", i18n.text(Message::OpsDismiss), true, false, cx),
+            button(
+                "operation-dismiss",
+                "icons/x.svg",
+                i18n.text(Message::OpsDismiss),
+                true,
+                false,
+                cx,
+            ),
             manager,
             app,
             move |manager| {
@@ -74,8 +94,16 @@ pub(in super::super) fn render(
     row.child(command(
         button(
             "operation-pause",
-            if can_start { "icons/play.svg" } else { "icons/pause.svg" },
-            i18n.text(if can_start { Message::OpsResume } else { Message::OpsPause }),
+            if can_start {
+                "icons/play.svg"
+            } else {
+                "icons/pause.svg"
+            },
+            i18n.text(if can_start {
+                Message::OpsResume
+            } else {
+                Message::OpsPause
+            }),
             true,
             false,
             cx,
@@ -88,8 +116,23 @@ pub(in super::super) fn render(
     ))
     // Turbo is a toggle: its button stays selected while it is on.
     .child(command(
-        button("operation-turbo", if turbo { "icons/zap.svg" } else { "icons/zap-off.svg" }, i18n.text(Message::OpsTurbo), true, turbo, cx)
-            .fixed_tooltip(Tooltip::text(i18n.text(if turbo { Message::OpsFast } else { Message::OpsNormal }))),
+        button(
+            "operation-turbo",
+            if turbo {
+                "icons/zap.svg"
+            } else {
+                "icons/zap-off.svg"
+            },
+            i18n.text(Message::OpsTurbo),
+            true,
+            turbo,
+            cx,
+        )
+        .fixed_tooltip(Tooltip::text(i18n.text(if turbo {
+            Message::OpsFast
+        } else {
+            Message::OpsNormal
+        }))),
         manager.clone(),
         app.clone(),
         move |manager| {
@@ -97,7 +140,14 @@ pub(in super::super) fn render(
         },
     ))
     .child(command(
-        button("operation-cancel", "icons/square.svg", i18n.text(Message::OpsStop), true, false, cx),
+        button(
+            "operation-cancel",
+            "icons/square.svg",
+            i18n.text(Message::OpsStop),
+            true,
+            false,
+            cx,
+        ),
         manager,
         app,
         move |manager| {

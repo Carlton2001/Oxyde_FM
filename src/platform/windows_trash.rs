@@ -164,7 +164,7 @@ fn hide_metadata(file: &std::fs::File) -> std::io::Result<()> {
     use std::os::windows::{fs::MetadataExt, io::AsRawHandle};
     use windows::Win32::{
         Foundation::HANDLE,
-        Storage::FileSystem::{FILE_BASIC_INFO, FileBasicInfo, SetFileInformationByHandle},
+        Storage::FileSystem::{FileBasicInfo, SetFileInformationByHandle, FILE_BASIC_INFO},
     };
     let attributes = file.metadata()?.file_attributes();
     let info = FILE_BASIC_INFO {
@@ -197,7 +197,9 @@ pub(super) fn parse_original_path(bytes: &[u8]) -> Option<PathBuf> {
     // Both formats include a NUL terminator; it must not become part of a
     // Rust filename or cause the shortcut extension correction to append twice.
     let wide: Vec<u16> = path_bytes
-        .as_chunks::<2>().0.iter()
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .take_while(|unit| *unit != 0)
         .collect();
@@ -306,14 +308,12 @@ mod tests {
             assert_eq!(std::fs::read(&detached.backup).unwrap(), bytes);
             assert_eq!(detached.hash, blake3::hash(&bytes).to_hex().to_string());
             let file = std::fs::File::open(&detached.backup).unwrap();
-            assert!(
-                detached
-                    .identity
-                    .snapshot()
-                    .unwrap()
-                    .matches(&file)
-                    .unwrap()
-            );
+            assert!(detached
+                .identity
+                .snapshot()
+                .unwrap()
+                .matches(&file)
+                .unwrap());
             assert!(
                 super::super::platform()
                     .file_attributes(&file.metadata().unwrap(), "")

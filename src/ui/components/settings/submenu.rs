@@ -22,31 +22,55 @@ pub(super) const DATE_FORMATS: [(DateFormat, Message); 3] = [
     (DateFormat::Iso, Message::DateFormatIso),
 ];
 
-fn contents(view: &OxydeApp, handle: Entity<OxydeApp>, kind: SettingsPicker, window: &mut Window, cx: &mut Context<OxydeApp>) -> Vec<AnyElement> {
+fn contents(
+    view: &OxydeApp,
+    handle: Entity<OxydeApp>,
+    kind: SettingsPicker,
+    window: &mut Window,
+    cx: &mut Context<OxydeApp>,
+) -> Vec<AnyElement> {
     let theme = *cx.theme();
     match kind {
-        SettingsPicker::Language => LANGUAGES.map(|(id, label)| {
-            let handle = handle.clone();
-            choice(id.as_str(), label.into(), view.language == id, theme, move |cx| {
-                handle.update(cx, |view, cx| {
-                    view.set_language(id, cx);
-                    cx.notify();
-                });
+        SettingsPicker::Language => LANGUAGES
+            .map(|(id, label)| {
+                let handle = handle.clone();
+                choice(
+                    id.as_str(),
+                    label.into(),
+                    view.language == id,
+                    theme,
+                    move |cx| {
+                        handle.update(cx, |view, cx| {
+                            view.set_language(id, cx);
+                            cx.notify();
+                        });
+                    },
+                )
+                .into_any_element()
             })
-            .into_any_element()
-        }).into(),
+            .into(),
         SettingsPicker::Date => {
             let current = date_format(cx);
-            DATE_FORMATS.map(|(format, label)| {
-                let handle = handle.clone();
-                choice(format.as_str(), cx.i18n().text(label), current == format, theme, move |cx| {
-                    handle.update(cx, |view, cx| view.set_date_format(format, cx));
+            DATE_FORMATS
+                .map(|(format, label)| {
+                    let handle = handle.clone();
+                    choice(
+                        format.as_str(),
+                        cx.i18n().text(label),
+                        current == format,
+                        theme,
+                        move |cx| {
+                            handle.update(cx, |view, cx| view.set_date_format(format, cx));
+                        },
+                    )
+                    .into_any_element()
                 })
-                .into_any_element()
-            }).into()
+                .into()
         }
         // Its format list opens from here, as a surface of this submenu.
-        SettingsPicker::Compression => super::compression::compression_table(view, handle, window, cx),
+        SettingsPicker::Compression => {
+            super::compression::compression_table(view, handle, window, cx)
+        }
         SettingsPicker::Integration => super::integration::integration_choices(view, handle, cx),
         SettingsPicker::About => vec![super::about::about(view, handle, cx)],
     }
@@ -75,8 +99,12 @@ pub(super) fn render(
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         // Reaching the submenu keeps it, whatever rows the pointer crossed on the way.
         .on_mouse_move(|_, _, cx| crate::ui::components::popup::hover::cancel(cx))
-        .child(crate::ui::components::scroll_area::scroll_area("settings-submenu-scroll-state",
+        .child(crate::ui::components::scroll_area::scroll_area(
+            "settings-submenu-scroll-state",
             div().max_h((height - window.rem_size()).max(px(1.0))),
             div().id("settings-submenu-scroll").children(choices),
-            false, window, cx))
+            false,
+            window,
+            cx,
+        ))
 }

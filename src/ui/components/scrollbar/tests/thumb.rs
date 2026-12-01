@@ -21,11 +21,23 @@ fn position_and_drag_are_inverse_and_reach_both_ends_at_each_scale() {
         let thumb = Thumb::new(viewport, content, viewport, None);
         assert_eq!(thumb.position(0.0), 0.0);
         assert_eq!(thumb.position(600.0 * factor), thumb.travel);
-        assert_eq!(thumb.scrolled_at(thumb.position(300.0 * factor)), 300.0 * factor);
-        assert_eq!(drag_scrolled(viewport, content, viewport, -100.0, grab), 0.0);
+        assert_eq!(
+            thumb.scrolled_at(thumb.position(300.0 * factor)),
+            300.0 * factor
+        );
+        assert_eq!(
+            drag_scrolled(viewport, content, viewport, -100.0, grab),
+            0.0
+        );
         assert_eq!(drag_scrolled(viewport, content, viewport, grab, grab), 0.0);
-        assert_eq!(drag_scrolled(viewport, content, viewport, 160.0 * factor, grab), 600.0 * factor);
-        assert_eq!(drag_scrolled(viewport, content, viewport, 1000.0 * factor, grab), 600.0 * factor);
+        assert_eq!(
+            drag_scrolled(viewport, content, viewport, 160.0 * factor, grab),
+            600.0 * factor
+        );
+        assert_eq!(
+            drag_scrolled(viewport, content, viewport, 1000.0 * factor, grab),
+            600.0 * factor
+        );
     }
     set_reference(16);
 }

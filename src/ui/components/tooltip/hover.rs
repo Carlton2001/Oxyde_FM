@@ -1,9 +1,9 @@
 //! A window-local tooltip session shared inside each hover region.
-mod scope;
-mod handover;
-pub(super) mod native_window;
 #[cfg(not(target_os = "windows"))]
 mod anchored;
+mod handover;
+pub(super) mod native_window;
+mod scope;
 
 pub(crate) fn close_native_windows(cx: &mut App) {
     native_window::close_windows(cx);
@@ -155,7 +155,11 @@ fn expire_bridge(revision: u64, window: &mut Window, cx: &mut App) {
 
 fn publish_tooltip(view: AnyView, window: &mut Window, cx: &mut App) {
     let id = window.window_handle().window_id();
-    cx.default_global::<Sessions>().windows.get_mut(&id).unwrap().tooltip = Some(view);
+    cx.default_global::<Sessions>()
+        .windows
+        .get_mut(&id)
+        .unwrap()
+        .tooltip = Some(view);
     native_window::sync(window, cx);
     window.refresh();
 }
@@ -206,42 +210,48 @@ fn hover(
             let task = window.spawn(cx, async move |cx| {
                 cx.background_executor().timer(SHOW_DELAY).await;
                 loop {
-                    let done = cx.update(|window, cx| {
-                        let current = cx
-                            .default_global::<Sessions>()
-                            .windows
-                            .get(&id)
-                            .is_some_and(|session| {
-                                session.timing.revision == revision
-                                    && session.timing.hovered.as_deref() == Some(&key)
-                            });
-                        if !current {
-                            return true;
-                        }
-                        if !scope.valid(window, cx) {
-                            clear(window, cx);
-                            return true;
-                        }
-                        if let Ok(view) = tooltip.clone().downcast::<super::Tooltip>() {
-                            if !view.update(cx, |tooltip, cx| tooltip.ready_for_initial_display(cx)) {
-                                return false;
+                    let done = cx
+                        .update(|window, cx| {
+                            let current = cx
+                                .default_global::<Sessions>()
+                                .windows
+                                .get(&id)
+                                .is_some_and(|session| {
+                                    session.timing.revision == revision
+                                        && session.timing.hovered.as_deref() == Some(&key)
+                                });
+                            if !current {
+                                return true;
                             }
-                        }
-                        let session = cx
-                            .default_global::<Sessions>()
-                            .windows
-                            .get_mut(&id)
-                            .unwrap();
-                        if !session.timing.show(revision, &key) {
-                            return true;
-                        }
-                        publish_tooltip(tooltip.clone(), window, cx);
-                        true
-                    }).unwrap_or(true);
+                            if !scope.valid(window, cx) {
+                                clear(window, cx);
+                                return true;
+                            }
+                            if let Ok(view) = tooltip.clone().downcast::<super::Tooltip>() {
+                                if !view
+                                    .update(cx, |tooltip, cx| tooltip.ready_for_initial_display(cx))
+                                {
+                                    return false;
+                                }
+                            }
+                            let session = cx
+                                .default_global::<Sessions>()
+                                .windows
+                                .get_mut(&id)
+                                .unwrap();
+                            if !session.timing.show(revision, &key) {
+                                return true;
+                            }
+                            publish_tooltip(tooltip.clone(), window, cx);
+                            true
+                        })
+                        .unwrap_or(true);
                     if done {
                         break;
                     }
-                    cx.background_executor().timer(Duration::from_millis(16)).await;
+                    cx.background_executor()
+                        .timer(Duration::from_millis(16))
+                        .await;
                 }
             });
             cx.default_global::<Sessions>()
@@ -270,7 +280,9 @@ fn hover(
             {
                 cx.background_executor().timer(GAP_DELAY).await;
                 let _ = cx.update(|window, cx| hide_gap(revision, window, cx));
-                cx.background_executor().timer(BRIDGE_DELAY - GAP_DELAY).await;
+                cx.background_executor()
+                    .timer(BRIDGE_DELAY - GAP_DELAY)
+                    .await;
             }
             #[cfg(target_os = "windows")]
             cx.background_executor().timer(BRIDGE_DELAY).await;
@@ -324,7 +336,15 @@ impl SharedTooltipExt for Stateful<Div> {
             // The key is the item's path: its preview is read again too.
             super::invalidate_media_preview(&key, cx);
         }
-        register(self, owner, HoverRegion::Files(pane), key, Some(revision), builder, cx)
+        register(
+            self,
+            owner,
+            HoverRegion::Files(pane),
+            key,
+            Some(revision),
+            builder,
+            cx,
+        )
     }
 
     fn shared_tooltip(
@@ -344,7 +364,9 @@ impl SharedTooltipExt for Stateful<Div> {
 fn note_revision(key: &str, revision: u64, builder: &Builder, cx: &mut App) -> bool {
     let mut changed = false;
     for session in cx.default_global::<Sessions>().windows.values_mut() {
-        let Some((hovered, shown)) = &mut session.revision else { continue };
+        let Some((hovered, shown)) = &mut session.revision else {
+            continue;
+        };
         if hovered == key && *shown != revision && session.timing.hovered.as_deref() == Some(key) {
             *shown = revision;
             session.refresh = Some(builder.clone());
@@ -365,26 +387,27 @@ fn register(
 ) -> Stateful<Div> {
     initialize(cx);
     let owner = owner.downgrade();
-    element.on_hover(move |hovered, window, cx| {
-        let Some(owner) = owner.upgrade() else {
-            clear(window, cx);
-            return;
-        };
-        let Some(scope) = Scope::new(&owner, &region, cx) else {
-            return;
-        };
-        hover(
-            scope.clone(),
-            key.clone(),
-            builder.clone(),
-            item_revision,
-            *hovered,
-            window,
-            cx,
-        )
-    })
-    .on_mouse_down(MouseButton::Left, |_, window, cx| clear(window, cx))
-    .on_mouse_down(MouseButton::Right, |_, window, cx| clear(window, cx))
+    element
+        .on_hover(move |hovered, window, cx| {
+            let Some(owner) = owner.upgrade() else {
+                clear(window, cx);
+                return;
+            };
+            let Some(scope) = Scope::new(&owner, &region, cx) else {
+                return;
+            };
+            hover(
+                scope.clone(),
+                key.clone(),
+                builder.clone(),
+                item_revision,
+                *hovered,
+                window,
+                cx,
+            )
+        })
+        .on_mouse_down(MouseButton::Left, |_, window, cx| clear(window, cx))
+        .on_mouse_down(MouseButton::Right, |_, window, cx| clear(window, cx))
 }
 
 /// Gaps hide the tooltip immediately while keeping the session warm briefly.
@@ -441,7 +464,11 @@ pub(crate) fn region_container(
                 return;
             }
             // The hovered item changed while its tooltip shows: build it again.
-            let session = cx.default_global::<Sessions>().windows.get_mut(&id).unwrap();
+            let session = cx
+                .default_global::<Sessions>()
+                .windows
+                .get_mut(&id)
+                .unwrap();
             if let Some(builder) = session.refresh.take().filter(|_| session.tooltip.is_some()) {
                 let (key, revision) = (session.timing.hovered.clone(), session.timing.revision);
                 if let Some(key) = key {

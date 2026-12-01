@@ -59,17 +59,30 @@ impl<'a> Measure<'a> {
         let mut font = window.text_style().font();
         font.family = "Inter".into();
         font.weight = crate::ui::style::DEFAULT_FONT_WEIGHT;
-        Self { window, i18n, font, theme }
+        Self {
+            window,
+            i18n,
+            font,
+            theme,
+        }
     }
 
     /// Width of `text` in rems.
     fn text(&self, text: SharedString) -> f32 {
         let run = TextRun {
-            len: text.len(), font: self.font.clone(), color: self.theme.text,
-            background_color: None, underline: None, strikethrough: None,
+            len: text.len(),
+            font: self.font.clone(),
+            color: self.theme.text,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
         };
-        let line = self.window.text_system()
-            .shape_line(text, crate::ui::scale::rem_pixels(rems(TEXT_SIZE)), &[run], None);
+        let line = self.window.text_system().shape_line(
+            text,
+            crate::ui::scale::rem_pixels(rems(TEXT_SIZE)),
+            &[run],
+            None,
+        );
         line.width.as_f32() / crate::ui::scale::rem_pixels(rems(1.0)).as_f32()
     }
 
@@ -79,14 +92,17 @@ impl<'a> Measure<'a> {
             Trailing::Icon => GAP + TRAILING_ICON,
             Trailing::Toggle => GAP + TOGGLE,
             Trailing::Stepper(value) => {
-                GAP + STEPPER_FRAME + (self.text(value.clone()) + STEPPER_VALUE_MARGIN).max(STEPPER_VALUE_MIN)
+                GAP + STEPPER_FRAME
+                    + (self.text(value.clone()) + STEPPER_VALUE_MARGIN).max(STEPPER_VALUE_MIN)
             }
         };
         ROW_LEAD + self.text(self.i18n.text(label)) + end
     }
 
     fn column(&self, rows: &[(Message, Trailing)], min: f32) -> f32 {
-        rows.iter().map(|(label, trailing)| self.row(*label, trailing)).fold(min, f32::max)
+        rows.iter()
+            .map(|(label, trailing)| self.row(*label, trailing))
+            .fold(min, f32::max)
     }
 
     pub(super) fn left(&self, rows: &[(Message, Trailing)]) -> f32 {
@@ -103,8 +119,16 @@ impl<'a> Measure<'a> {
             labels.map(|label| self.text(label)).fold(0.0_f32, f32::max) + CHOICE_CHROME
         };
         let width = match kind {
-            SettingsPicker::Language => choices(&mut super::submenu::LANGUAGES.iter().map(|(_, label)| SharedString::from(*label))),
-            SettingsPicker::Date => choices(&mut super::submenu::DATE_FORMATS.iter().map(|(_, label)| self.i18n.text(*label))),
+            SettingsPicker::Language => choices(
+                &mut super::submenu::LANGUAGES
+                    .iter()
+                    .map(|(_, label)| SharedString::from(*label)),
+            ),
+            SettingsPicker::Date => choices(
+                &mut super::submenu::DATE_FORMATS
+                    .iter()
+                    .map(|(_, label)| self.i18n.text(*label)),
+            ),
             SettingsPicker::Compression => COMPRESSION_WIDTH,
             SettingsPicker::Integration => INTEGRATION_WIDTH,
             SettingsPicker::About => ABOUT_WIDTH,

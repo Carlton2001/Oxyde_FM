@@ -10,5 +10,8 @@ fn a_drive_root_is_named_by_its_letter() {
 
 #[test]
 fn names_differing_by_case_collide_only_on_windows() {
-    assert_eq!(name_key("README") == name_key("readme"), cfg!(target_os = "windows"));
+    assert_eq!(
+        name_key("README") == name_key("readme"),
+        cfg!(target_os = "windows")
+    );
 }

@@ -42,14 +42,23 @@ fn contents_tell_empty_files_only_and_nested_folders_apart() {
     std::fs::create_dir_all(nested.join("child")).unwrap();
     let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
     assert_eq!(visible_contents(&text(&empty), true, true), (false, false));
-    assert_eq!(visible_contents(&text(&files_only), true, true), (true, false));
+    assert_eq!(
+        visible_contents(&text(&files_only), true, true),
+        (true, false)
+    );
     assert_eq!(visible_contents(&text(&nested), false, false), (true, true));
-    assert_eq!(visible_contents(&text(&root.path().join("missing")), true, true), (false, false));
+    assert_eq!(
+        visible_contents(&text(&root.path().join("missing")), true, true),
+        (false, false)
+    );
     #[cfg(unix)]
     {
         let hidden = root.path().join("hidden");
         std::fs::create_dir_all(hidden.join(".git")).unwrap();
-        assert_eq!(visible_contents(&text(&hidden), false, false), (false, false));
+        assert_eq!(
+            visible_contents(&text(&hidden), false, false),
+            (false, false)
+        );
         assert_eq!(visible_contents(&text(&hidden), true, false), (true, true));
     }
 }
@@ -63,12 +72,43 @@ fn walking_counts_the_whole_tree_and_stops_at_its_limit() {
     let path = root.path().to_string_lossy().into_owned();
     let running = std::sync::atomic::AtomicBool::new(false);
     let mut last = ContentTotals::default();
-    let complete = walk_contents(&path, true, true, 100, std::time::Duration::from_secs(10), &running, &mut |totals| last = *totals);
+    let complete = walk_contents(
+        &path,
+        true,
+        true,
+        100,
+        std::time::Duration::from_secs(10),
+        &running,
+        &mut |totals| last = *totals,
+    );
     assert!(complete);
-    assert_eq!(last, ContentTotals { folders: 2, files: 2, bytes: 5 });
-    let complete = walk_contents(&path, true, true, 2, std::time::Duration::from_secs(10), &running, &mut |totals| last = *totals);
+    assert_eq!(
+        last,
+        ContentTotals {
+            folders: 2,
+            files: 2,
+            bytes: 5
+        }
+    );
+    let complete = walk_contents(
+        &path,
+        true,
+        true,
+        2,
+        std::time::Duration::from_secs(10),
+        &running,
+        &mut |totals| last = *totals,
+    );
     assert!(!complete);
     assert_eq!(last.folders + last.files, 2);
     let cancelled = std::sync::atomic::AtomicBool::new(true);
-    assert!(!walk_contents(&path, true, true, 100, std::time::Duration::from_secs(10), &cancelled, &mut |_| {}));
+    assert!(!walk_contents(
+        &path,
+        true,
+        true,
+        100,
+        std::time::Duration::from_secs(10),
+        &cancelled,
+        &mut |_| {}
+    ));
 }

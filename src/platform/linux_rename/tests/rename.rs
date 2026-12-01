@@ -18,13 +18,33 @@ fn a_folder_moves_between_parents_but_never_over_an_existing_name() {
         std::fs::create_dir_all(from.join("folder/inner")).unwrap();
         std::fs::create_dir(&to).unwrap();
         std::fs::write(to.join("taken"), b"kept").unwrap();
-        let (from_dir, to_dir) = (std::fs::File::open(&from).unwrap(), std::fs::File::open(&to).unwrap());
+        let (from_dir, to_dir) = (
+            std::fs::File::open(&from).unwrap(),
+            std::fs::File::open(&to).unwrap(),
+        );
 
-        let error = exclusive(from_dir.as_fd(), Path::new("folder"), to_dir.as_fd(), Path::new("taken")).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{:?}", root.path());
+        let error = exclusive(
+            from_dir.as_fd(),
+            Path::new("folder"),
+            to_dir.as_fd(),
+            Path::new("taken"),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.kind(),
+            io::ErrorKind::AlreadyExists,
+            "{:?}",
+            root.path()
+        );
         assert_eq!(std::fs::read(to.join("taken")).unwrap(), b"kept");
 
-        exclusive(from_dir.as_fd(), Path::new("folder"), to_dir.as_fd(), Path::new("folder")).unwrap();
+        exclusive(
+            from_dir.as_fd(),
+            Path::new("folder"),
+            to_dir.as_fd(),
+            Path::new("folder"),
+        )
+        .unwrap();
         assert!(to.join("folder/inner").is_dir());
         assert!(!from.join("folder").exists());
     }

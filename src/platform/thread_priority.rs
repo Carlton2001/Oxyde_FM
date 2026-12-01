@@ -25,7 +25,11 @@ pub fn apply_thread_priority(priority: ThreadPriority) {
 
 /// Normal mode runs in background mode; Turbo leaves it for `turbo_priority`.
 pub fn follow_turbo_priority(turbo: bool, turbo_priority: ThreadPriority) {
-    apply_thread_priority(if turbo { turbo_priority } else { ThreadPriority::Background });
+    apply_thread_priority(if turbo {
+        turbo_priority
+    } else {
+        ThreadPriority::Background
+    });
 }
 
 /// Restores normal priority when a worker scope ends, including on early return.
@@ -34,7 +38,10 @@ pub struct RestoreNormalPriority;
 impl Drop for RestoreNormalPriority {
     fn drop(&mut self) {
         // Pool threads are reused: never leave them in background or high mode.
-        if APPLIED.with(Cell::get).is_some_and(|priority| priority != ThreadPriority::Normal) {
+        if APPLIED
+            .with(Cell::get)
+            .is_some_and(|priority| priority != ThreadPriority::Normal)
+        {
             apply_thread_priority(ThreadPriority::Normal);
         }
     }

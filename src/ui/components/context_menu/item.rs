@@ -16,24 +16,39 @@ pub(super) fn oxyde_context_menu_items_raw(
 
     let entry = view.file_for_action(&path, is_dir);
 
-    if view.state.find_pane(&view.state.active_pane_id).is_some_and(|pane| pane.active_tab().path == "trash://") {
+    if view
+        .state
+        .find_pane(&view.state.active_pane_id)
+        .is_some_and(|pane| pane.active_tab().path == "trash://")
+    {
         return trash_context_menu_items(i18n, h_app, Some(path), view);
     }
     let mut items = vec![];
 
-    if view.state.find_pane(&view.state.active_pane_id).is_some_and(|pane| pane.active_tab().quick_search.is_some())
+    if view
+        .state
+        .find_pane(&view.state.active_pane_id)
+        .is_some_and(|pane| pane.active_tab().quick_search.is_some())
         && std::path::Path::new(&path).parent().is_some()
     {
         let target = path.clone();
         let handle = h_app.clone();
         items.push(crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::OpenFileLocation).to_string(),
-            icon: Some(IconName::ExternalLink), badge: None, stay_open: false, has_submenu: false, is_dimmed: false, is_faded: false,
-            on_click: std::rc::Rc::new(move |_, app| { handle.update(app, |this, cx| {
-                this.context_menus.clear();
-                let pane = this.state.active_pane_id.clone();
-                this.reveal_item(&pane, target.clone(), cx);
-            }); }), on_hover: None,
+            icon: Some(IconName::ExternalLink),
+            badge: None,
+            stay_open: false,
+            has_submenu: false,
+            is_dimmed: false,
+            is_faded: false,
+            on_click: std::rc::Rc::new(move |_, app| {
+                handle.update(app, |this, cx| {
+                    this.context_menus.clear();
+                    let pane = this.state.active_pane_id.clone();
+                    this.reveal_item(&pane, target.clone(), cx);
+                });
+            }),
+            on_hover: None,
         });
     }
 
@@ -93,10 +108,7 @@ pub(super) fn oxyde_context_menu_items_raw(
         });
     }
 
-    if is_dir
-        || entry.is_navigable_archive()
-        || entry.needs_mount_for_browsing()
-    {
+    if is_dir || entry.is_navigable_archive() || entry.needs_mount_for_browsing() {
         items.push(crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::OpenNewTab).to_string(),
             icon: Some(IconName::ExternalLink),
@@ -113,14 +125,21 @@ pub(super) fn oxyde_context_menu_items_raw(
                         this.context_menus.clear();
                         let p_id = this.state.active_pane_id.clone();
                         let paths = this.context_action_paths(&p);
-                        let paths: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
-                        let directories: Vec<_> = this.state.find_pane(&p_id)
-                            .into_iter().flat_map(|pane| pane.active_tab().files.iter())
-                            .filter(|file| paths.contains(file.path.as_str())
-                                && (file.is_dir
-                                    || file.is_navigable_archive()
-                                    || file.needs_mount_for_browsing()))
-                            .map(|file| file.path.clone()).collect();
+                        let paths: std::collections::HashSet<&str> =
+                            paths.iter().map(String::as_str).collect();
+                        let directories: Vec<_> = this
+                            .state
+                            .find_pane(&p_id)
+                            .into_iter()
+                            .flat_map(|pane| pane.active_tab().files.iter())
+                            .filter(|file| {
+                                paths.contains(file.path.as_str())
+                                    && (file.is_dir
+                                        || file.is_navigable_archive()
+                                        || file.needs_mount_for_browsing())
+                            })
+                            .map(|file| file.path.clone())
+                            .collect();
                         for path in directories {
                             this.open_directory_item(&p_id, path, true, cx);
                         }
@@ -151,7 +170,11 @@ pub(super) fn oxyde_context_menu_items_raw(
                     });
                 },
             )
-            .icon(if mounted { IconName::Eject } else { IconName::Disc }),
+            .icon(if mounted {
+                IconName::Eject
+            } else {
+                IconName::Disc
+            }),
         );
     }
     if is_dir {
@@ -180,11 +203,16 @@ pub(super) fn oxyde_context_menu_items_raw(
                     h.update(app, |this, cx| {
                         this.context_menus.clear();
                         let paths = this.context_action_paths(&p);
-                        let paths: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
-                        let directories: Vec<_> = this.state.find_pane(&this.state.active_pane_id)
-                            .into_iter().flat_map(|pane| pane.active_tab().files.iter())
+                        let paths: std::collections::HashSet<&str> =
+                            paths.iter().map(String::as_str).collect();
+                        let directories: Vec<_> = this
+                            .state
+                            .find_pane(&this.state.active_pane_id)
+                            .into_iter()
+                            .flat_map(|pane| pane.active_tab().files.iter())
                             .filter(|file| file.is_dir && paths.contains(file.path.as_str()))
-                            .map(|file| file.path.clone()).collect();
+                            .map(|file| file.path.clone())
+                            .collect();
                         for path in directories {
                             this.change_pinned(path, is_pinned, cx);
                         }
@@ -202,15 +230,28 @@ pub(super) fn oxyde_context_menu_items_raw(
         let p = path.clone();
         items.push(
             dropdown::DropdownItem::new(
-                i18n.text(if is_favorite { Message::RemoveFavorite } else { Message::AddFavorite }).to_string(),
+                i18n.text(if is_favorite {
+                    Message::RemoveFavorite
+                } else {
+                    Message::AddFavorite
+                })
+                .to_string(),
                 move |_, app| {
                     h.update(app, |this, cx| {
                         this.context_menus.clear();
                         let paths = this.context_action_paths(&p);
-                        let paths: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
-                        let directories: Vec<_> = this.state.find_pane(&this.state.active_pane_id)
-                            .into_iter().flat_map(|pane| pane.active_tab().files.iter())
-                            .filter(|file| file.is_dir && file.archive_path.is_none() && paths.contains(file.path.as_str()))
+                        let paths: std::collections::HashSet<&str> =
+                            paths.iter().map(String::as_str).collect();
+                        let directories: Vec<_> = this
+                            .state
+                            .find_pane(&this.state.active_pane_id)
+                            .into_iter()
+                            .flat_map(|pane| pane.active_tab().files.iter())
+                            .filter(|file| {
+                                file.is_dir
+                                    && file.archive_path.is_none()
+                                    && paths.contains(file.path.as_str())
+                            })
                             .map(|file| file.path.clone())
                             .filter(|path| crate::ui::app::favorites_eligible(path, false))
                             .collect();
@@ -218,7 +259,11 @@ pub(super) fn oxyde_context_menu_items_raw(
                     });
                 },
             )
-            .icon(if is_favorite { IconName::StarOff } else { IconName::Star }),
+            .icon(if is_favorite {
+                IconName::StarOff
+            } else {
+                IconName::Star
+            }),
         );
     }
 
@@ -226,7 +271,11 @@ pub(super) fn oxyde_context_menu_items_raw(
         let paths = view.context_action_paths(&path);
         if let Some(availability) = view.cloud_availability_action(&paths) {
             items.push(crate::ui::app::OxydeApp::cloud_availability_menu_item(
-                i18n, h_app.clone(), paths, availability, false,
+                i18n,
+                h_app.clone(),
+                paths,
+                availability,
+                false,
             ));
         }
     }
@@ -270,28 +319,42 @@ pub(super) fn oxyde_context_menu_items_raw(
         }),
         on_hover: Some(std::rc::Rc::new({
             let h = h_app.clone();
-            let labels = [(i18n.text(Message::CopyName).to_string(), true),
-                (i18n.text(Message::CopyPath).to_string(), false)];
+            let labels = [
+                (i18n.text(Message::CopyName).to_string(), true),
+                (i18n.text(Message::CopyPath).to_string(), false),
+            ];
             move |position, open_left, app| {
                 h.update(app, |this, cx| {
                     use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
-                    let choices = labels.iter().map(|(label, names_only)| {
-                        let h = h.clone();
-                        let names_only = *names_only;
-                        crate::ui::components::dropdown::DropdownItem::new(label.clone(), move |_, app| {
-                            h.update(app, |this, cx| {
-                                this.execute_copy_text(names_only, cx);
-                                this.context_menus.clear();
-                                cx.notify();
-                            });
-                        }).icon(IconName::Copy)
-                    }).collect();
+                    let choices = labels
+                        .iter()
+                        .map(|(label, names_only)| {
+                            let h = h.clone();
+                            let names_only = *names_only;
+                            crate::ui::components::dropdown::DropdownItem::new(
+                                label.clone(),
+                                move |_, app| {
+                                    h.update(app, |this, cx| {
+                                        this.execute_copy_text(names_only, cx);
+                                        this.context_menus.clear();
+                                        cx.notify();
+                                    });
+                                },
+                            )
+                            .icon(IconName::Copy)
+                        })
+                        .collect();
                     this.context_menus.truncate(1);
                     this.context_menus.push(ContextMenuInstance {
-            native_bounds: None,
-                        position, content: ContextMenuContent::Items(choices),
-                        scroll_handle: UniformListScrollHandle::new(), width: px(0.0),
-                        open_left, hovered_item: None, native_request_id: None, open_up: false,
+                        native_bounds: None,
+                        position,
+                        content: ContextMenuContent::Items(choices),
+                        scroll_handle: UniformListScrollHandle::new(),
+                        width: px(0.0),
+                        open_left,
+                        hovered_item: None,
+                        native_request_id: None,
+                        open_up: false,
                     });
                     cx.notify();
                 });
@@ -320,16 +383,22 @@ pub(super) fn oxyde_context_menu_items_raw(
     });
 
     let h = h_app.clone();
-    items.push(crate::ui::components::dropdown::DropdownItem::new(
-        i18n.text(Message::Compress).to_string(), move |window, app| {
-            h.update(app, |this, cx| {
-                this.context_menus.clear();
-                this.execute_compress_selected(window, cx);
-            });
-        }).icon(IconName::Archive));
+    items.push(
+        crate::ui::components::dropdown::DropdownItem::new(
+            i18n.text(Message::Compress).to_string(),
+            move |window, app| {
+                h.update(app, |this, cx| {
+                    this.context_menus.clear();
+                    this.execute_compress_selected(window, cx);
+                });
+            },
+        )
+        .icon(IconName::Archive),
+    );
 
     if !is_dir
-        && oxyde_lib::utils::archive::ArchiveFormat::from_path(std::path::Path::new(&path)).is_some()
+        && oxyde_lib::utils::archive::ArchiveFormat::from_path(std::path::Path::new(&path))
+            .is_some()
     {
         items.push(crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::OpExtractHere).to_string(),
@@ -376,8 +445,18 @@ pub(super) fn oxyde_context_menu_items_raw(
 
     let permanent = view.pane_delete_is_permanent(&view.state.active_pane_id);
     items.push(crate::ui::components::dropdown::DropdownItem {
-        label: i18n.text(if permanent { Message::TrashDeletePermanent } else { Message::Delete }).to_string(),
-        icon: Some(if permanent { IconName::TrashPermanent } else { IconName::Trash }),
+        label: i18n
+            .text(if permanent {
+                Message::TrashDeletePermanent
+            } else {
+                Message::Delete
+            })
+            .to_string(),
+        icon: Some(if permanent {
+            IconName::TrashPermanent
+        } else {
+            IconName::Trash
+        }),
         badge: None,
         stay_open: false,
         has_submenu: false,

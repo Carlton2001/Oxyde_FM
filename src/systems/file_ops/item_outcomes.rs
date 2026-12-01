@@ -51,11 +51,16 @@ impl FileOperation {
             progress.planned = true;
             progress.skipped |= skipped;
             if let Some(previous) = progress.destination.replace(destination.clone()) {
-                if self.item_destinations.get(&previous).is_some_and(|source| source == path) {
+                if self
+                    .item_destinations
+                    .get(&previous)
+                    .is_some_and(|source| source == path)
+                {
                     self.item_destinations.remove(&previous);
                 }
             }
-            self.item_destinations.insert(destination, path.to_path_buf());
+            self.item_destinations
+                .insert(destination, path.to_path_buf());
             progress.requires_removal = requires_removal;
         }
     }
@@ -94,7 +99,10 @@ impl FileOperation {
     /// A selected item inside a selected folder goes with it: done when the folder is.
     #[cfg(any(target_os = "windows", test))]
     pub(super) fn item_covered(&mut self, path: &Path) {
-        let covered = path.ancestors().skip(1).filter_map(|folder| self.item_progress.get(folder))
+        let covered = path
+            .ancestors()
+            .skip(1)
+            .filter_map(|folder| self.item_progress.get(folder))
             .any(|folder| folder.removed && folder.done == folder.expected && !folder.failed);
         if covered {
             self.item_complete(path);
@@ -155,7 +163,11 @@ impl FileOperation {
     }
 
     pub(super) fn snapshot_item_outcomes(&self) -> HashMap<PathBuf, ItemOutcome> {
-        self.sources.iter().cloned().zip(self.item_states()).collect()
+        self.sources
+            .iter()
+            .cloned()
+            .zip(self.item_states())
+            .collect()
     }
 
     /// The outcome of each source, in the order of `sources`, without cloning paths.
@@ -247,7 +259,10 @@ impl FileOperationManager {
 
     /// The operation is taken out of the list first: other operations stay
     /// available while its items are walked.
-    fn operation_handle(&self, id: &str) -> Option<std::sync::Arc<std::sync::Mutex<FileOperation>>> {
+    fn operation_handle(
+        &self,
+        id: &str,
+    ) -> Option<std::sync::Arc<std::sync::Mutex<FileOperation>>> {
         self.operations.lock().unwrap().get(id).cloned()
     }
 

@@ -114,7 +114,9 @@ impl CloudFilesApi {
                 Some(Self {
                     placeholder_state: std::mem::transmute::<Export, PlaceholderState>(state),
                     sync_root_info: std::mem::transmute::<Export, SyncRootInfo>(root_info),
-                    set_compatibility_mode: std::mem::transmute::<Export, SetCompatibilityMode>(set_mode),
+                    set_compatibility_mode: std::mem::transmute::<Export, SetCompatibilityMode>(
+                        set_mode,
+                    ),
                 })
             } else {
                 let _ = FreeLibrary(library);

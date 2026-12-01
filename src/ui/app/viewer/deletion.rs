@@ -40,7 +40,9 @@ impl Jobs {
 }
 
 fn contains(paths: &[PathBuf], path: &str) -> bool {
-    paths.iter().any(|root| crate::ui::paths::path_within(Path::new(path), root))
+    paths
+        .iter()
+        .any(|root| crate::ui::paths::path_within(Path::new(path), root))
 }
 
 impl Viewer {

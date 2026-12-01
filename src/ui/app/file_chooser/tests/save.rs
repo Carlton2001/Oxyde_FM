@@ -25,7 +25,10 @@ fn targets_tell_folders_files_free_names_and_missing_folders_apart() {
     assert_eq!(target(&file), Target::File);
     assert_eq!(target(&link), Target::File);
     assert_eq!(target(&folder.path().join("b.txt")), Target::Free);
-    assert_eq!(target(&folder.path().join("missing/b.txt")), Target::Unreachable);
+    assert_eq!(
+        target(&folder.path().join("missing/b.txt")),
+        Target::Unreachable
+    );
     assert_eq!(target(&file.join("b.txt")), Target::Unreachable);
 }
 
@@ -34,25 +37,49 @@ fn a_free_name_without_an_extension_takes_the_one_given() {
     use super::extended;
     use std::path::{Path, PathBuf};
     let folder = Path::new("data");
-    assert_eq!(extended(&folder.join("report"), Target::Free, Some("txt")), Some(PathBuf::from("data").join("report.txt")));
-    assert_eq!(extended(&folder.join("report.v2"), Target::Free, Some("txt")), None);
+    assert_eq!(
+        extended(&folder.join("report"), Target::Free, Some("txt")),
+        Some(PathBuf::from("data").join("report.txt"))
+    );
+    assert_eq!(
+        extended(&folder.join("report.v2"), Target::Free, Some("txt")),
+        None
+    );
     assert_eq!(extended(&folder.join("report"), Target::Free, None), None);
     // A folder typed to be opened, or a file to be replaced, keeps its name.
-    assert_eq!(extended(&folder.join("report"), Target::Folder, Some("txt")), None);
-    assert_eq!(extended(&folder.join("report"), Target::File, Some("txt")), None);
+    assert_eq!(
+        extended(&folder.join("report"), Target::Folder, Some("txt")),
+        None
+    );
+    assert_eq!(
+        extended(&folder.join("report"), Target::File, Some("txt")),
+        None
+    );
 }
 
 #[test]
 fn strict_types_give_the_shown_filter_s_extension_to_names_it_does_not_show() {
-    let text = FileTypeFilter { name: "Text".into(), patterns: vec![FileTypePattern::Glob("*.txt".into()), FileTypePattern::Glob("*.md".into())] };
+    let text = FileTypeFilter {
+        name: "Text".into(),
+        patterns: vec![
+            FileTypePattern::Glob("*.txt".into()),
+            FileTypePattern::Glob("*.md".into()),
+        ],
+    };
     let typed = |name: &str| strictly_typed(PathBuf::from("/f").join(name), &text);
     assert_eq!(typed("notes.txt"), PathBuf::from("/f/notes.txt"));
     assert_eq!(typed("README.MD"), PathBuf::from("/f/README.MD"));
     assert_eq!(typed("notes"), PathBuf::from("/f/notes.txt"));
     assert_eq!(typed("notes.odt"), PathBuf::from("/f/notes.odt.txt"));
     assert_eq!(typed("notes."), PathBuf::from("/f/notes.txt"));
-    let any = FileTypeFilter { name: "All".into(), patterns: vec![FileTypePattern::Glob("*".into())] };
-    assert_eq!(strictly_typed(PathBuf::from("/f/notes"), &any), PathBuf::from("/f/notes"));
+    let any = FileTypeFilter {
+        name: "All".into(),
+        patterns: vec![FileTypePattern::Glob("*".into())],
+    };
+    assert_eq!(
+        strictly_typed(PathBuf::from("/f/notes"), &any),
+        PathBuf::from("/f/notes")
+    );
 }
 
 #[test]

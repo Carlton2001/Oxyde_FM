@@ -1,5 +1,8 @@
 use crate::ui::date_groups::DateGroup;
-use crate::ui::workspace::{LayoutAxis, LayoutNode, SavedTab, SavedWorkspace, SortColumn, SortDirection, TabState, WorkspaceState};
+use crate::ui::workspace::{
+    LayoutAxis, LayoutNode, SavedTab, SavedWorkspace, SortColumn, SortDirection, TabState,
+    WorkspaceState,
+};
 use oxyde_lib::models::FileEntry;
 
 #[test]
@@ -32,28 +35,30 @@ fn date_filters_counts_and_select_all_share_the_six_calendar_groups() {
     use chrono::{Local, TimeZone};
     let today = chrono::NaiveDate::from_ymd_opt(2026, 10, 28).unwrap();
     let mut tab = TabState::new("date-filter".into(), "C:\\".into());
-    tab.files = std::sync::Arc::new([
-        (10, 29),
-        (10, 28),
-        (10, 27),
-        (10, 26),
-        (10, 25),
-        (10, 19),
-        (10, 18),
-        (10, 1),
-        (9, 30),
-    ]
-    .into_iter()
-    .map(|(month, day)| oxyde_lib::models::FileEntry {
-        name: format!("{month}-{day}.txt"),
-        modified: Local
-            .with_ymd_and_hms(2026, month, day, 12, 0, 0)
-            .single()
-            .unwrap()
-            .timestamp_millis() as u64,
-        ..Default::default()
-    })
-    .collect());
+    tab.files = std::sync::Arc::new(
+        [
+            (10, 29),
+            (10, 28),
+            (10, 27),
+            (10, 26),
+            (10, 25),
+            (10, 19),
+            (10, 18),
+            (10, 1),
+            (9, 30),
+        ]
+        .into_iter()
+        .map(|(month, day)| oxyde_lib::models::FileEntry {
+            name: format!("{month}-{day}.txt"),
+            modified: Local
+                .with_ymd_and_hms(2026, month, day, 12, 0, 0)
+                .single()
+                .unwrap()
+                .timestamp_millis() as u64,
+            ..Default::default()
+        })
+        .collect(),
+    );
     std::sync::Arc::make_mut(&mut tab.files).push(oxyde_lib::models::FileEntry {
         name: "invalid.txt".into(),
         modified: u64::MAX,
@@ -87,8 +92,7 @@ fn date_filters_counts_and_select_all_share_the_six_calendar_groups() {
             .collect::<Vec<_>>(),
         tab.files.iter().map(|file| &file.name).collect::<Vec<_>>()
     );
-    tab.filter_dates =
-        std::collections::HashSet::from([DateGroup::Today, DateGroup::ThisMonth]);
+    tab.filter_dates = std::collections::HashSet::from([DateGroup::Today, DateGroup::ThisMonth]);
     tab.filter_name = "10-1.".into();
     tab.update_cache_on(today);
     assert_eq!(tab.filtered_files().len(), 1);
@@ -100,18 +104,20 @@ fn monday_filter_uses_calendar_week_and_yesterday_precedence() {
     use chrono::{Local, TimeZone};
     let today = chrono::NaiveDate::from_ymd_opt(2026, 10, 5).unwrap();
     let mut tab = TabState::new("date-filter".into(), "C:\\".into());
-    tab.files = std::sync::Arc::new([(10, 5), (10, 4), (10, 3), (9, 28), (9, 27)]
-        .into_iter()
-        .map(|(month, day)| oxyde_lib::models::FileEntry {
-            name: format!("{month}-{day}.txt"),
-            modified: Local
-                .with_ymd_and_hms(2026, month, day, 12, 0, 0)
-                .single()
-                .unwrap()
-                .timestamp_millis() as u64,
-            ..Default::default()
-        })
-        .collect());
+    tab.files = std::sync::Arc::new(
+        [(10, 5), (10, 4), (10, 3), (9, 28), (9, 27)]
+            .into_iter()
+            .map(|(month, day)| oxyde_lib::models::FileEntry {
+                name: format!("{month}-{day}.txt"),
+                modified: Local
+                    .with_ymd_and_hms(2026, month, day, 12, 0, 0)
+                    .single()
+                    .unwrap()
+                    .timestamp_millis() as u64,
+                ..Default::default()
+            })
+            .collect(),
+    );
     tab.filter_dates.insert(DateGroup::ThisWeek);
     tab.update_cache_on(today);
     assert!(tab.filtered_files().is_empty());
@@ -133,9 +139,30 @@ fn monday_filter_uses_calendar_week_and_yesterday_precedence() {
 fn trash_location_filter_matches_displayed_parent_and_combines_with_name() {
     let mut tab = TabState::new("trash".into(), "trash://".into());
     tab.files = std::sync::Arc::new(vec![
-        oxyde_lib::models::FileEntry { name: "report.txt".into(), original_path: Some(std::path::Path::new("Documents").join("report.txt").to_string_lossy().into_owned()), ..Default::default() },
-        oxyde_lib::models::FileEntry { name: "Documents.txt".into(), original_path: Some(std::path::Path::new("Downloads").join("Documents.txt").to_string_lossy().into_owned()), ..Default::default() },
-        oxyde_lib::models::FileEntry { name: "missing".into(), ..Default::default() },
+        oxyde_lib::models::FileEntry {
+            name: "report.txt".into(),
+            original_path: Some(
+                std::path::Path::new("Documents")
+                    .join("report.txt")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            ..Default::default()
+        },
+        oxyde_lib::models::FileEntry {
+            name: "Documents.txt".into(),
+            original_path: Some(
+                std::path::Path::new("Downloads")
+                    .join("Documents.txt")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            ..Default::default()
+        },
+        oxyde_lib::models::FileEntry {
+            name: "missing".into(),
+            ..Default::default()
+        },
     ]);
     tab.filter_original_location = "DOCUMENTS".into();
     tab.update_cache();
@@ -153,12 +180,30 @@ fn trash_location_filter_matches_displayed_parent_and_combines_with_name() {
 fn trash_sort_uses_original_location_and_deletion_time() {
     let mut tab = TabState::new("trash".into(), "trash://".into());
     tab.files = std::sync::Arc::new(vec![
-        oxyde_lib::models::FileEntry { name: "A".into(), path: "id-a".into(),
-            original_path: Some(std::path::Path::new("z-folder").join("A").to_string_lossy().into_owned()),
-            deleted_time: Some(100), ..Default::default() },
-        oxyde_lib::models::FileEntry { name: "Z".into(), path: "id-z".into(),
-            original_path: Some(std::path::Path::new("a-folder").join("Z").to_string_lossy().into_owned()),
-            deleted_time: Some(200), ..Default::default() },
+        oxyde_lib::models::FileEntry {
+            name: "A".into(),
+            path: "id-a".into(),
+            original_path: Some(
+                std::path::Path::new("z-folder")
+                    .join("A")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            deleted_time: Some(100),
+            ..Default::default()
+        },
+        oxyde_lib::models::FileEntry {
+            name: "Z".into(),
+            path: "id-z".into(),
+            original_path: Some(
+                std::path::Path::new("a-folder")
+                    .join("Z")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            deleted_time: Some(200),
+            ..Default::default()
+        },
     ]);
     tab.sort_column = SortColumn::OriginalLocation;
     tab.sort_direction = SortDirection::Ascending;
@@ -181,25 +226,48 @@ fn new_panel_is_full_height_after_stacked_panes_and_preserves_tabs() {
     let stacked = state.active_pane_id.clone();
     let existing_tab = state.find_pane(&stacked).unwrap().active_tab().id.clone();
     let added = state.add_panel_right().unwrap();
-    assert_eq!(state.find_pane(&added).unwrap().active_tab().path,
-        if cfg!(target_os = "windows") { "C:\\".to_string() } else { WorkspaceState::home_location() });
-    assert_eq!(state.find_pane(&stacked).unwrap().active_tab().id, existing_tab);
-    let LayoutNode::Split { axis: LayoutAxis::Horizontal, children, .. } = &state.layout else {
+    assert_eq!(
+        state.find_pane(&added).unwrap().active_tab().path,
+        if cfg!(target_os = "windows") {
+            "C:\\".to_string()
+        } else {
+            WorkspaceState::home_location()
+        }
+    );
+    assert_eq!(
+        state.find_pane(&stacked).unwrap().active_tab().id,
+        existing_tab
+    );
+    let LayoutNode::Split {
+        axis: LayoutAxis::Horizontal,
+        children,
+        ..
+    } = &state.layout
+    else {
         panic!("Expected full-height columns");
     };
-    assert!(matches!(&children[0], LayoutNode::Split { axis: LayoutAxis::Vertical, .. }));
+    assert!(matches!(
+        &children[0],
+        LayoutNode::Split {
+            axis: LayoutAxis::Vertical,
+            ..
+        }
+    ));
     assert!(matches!(&children[1], LayoutNode::Pane(pane) if pane.id == added));
     // Adding from the left stack inserts beside it, before the existing right column.
     state.active_pane_id = original;
     let middle = state.add_panel_right().unwrap();
-    let LayoutNode::Split { children, weights, .. } = &state.layout else { panic!() };
+    let LayoutNode::Split {
+        children, weights, ..
+    } = &state.layout
+    else {
+        panic!()
+    };
     assert_eq!(children.len(), 3);
     assert_eq!(weights.len(), 3);
     assert!(matches!(&children[1], LayoutNode::Pane(pane) if pane.id == middle));
     assert!(matches!(&children[2], LayoutNode::Pane(pane) if pane.id == added));
 }
-
-
 
 #[test]
 fn new_tabs_open_after_current_with_or_without_activation() {
@@ -338,7 +406,11 @@ fn saved_workspace_restores_split_panels_and_open_tab_paths() {
 
     let active_pane_id = state.active_pane_id.clone();
     state.add_tab(&active_pane_id, "F:/second".to_string(), true);
-    state.find_pane_mut(&active_pane_id).unwrap().active_tab_mut().group_mode = crate::ui::date_groups::GroupMode::Date;
+    state
+        .find_pane_mut(&active_pane_id)
+        .unwrap()
+        .active_tab_mut()
+        .group_mode = crate::ui::date_groups::GroupMode::Date;
     if let LayoutNode::Split { weights, .. } = &mut state.layout {
         *weights = vec![1.4, 0.6];
     } else {
@@ -367,8 +439,14 @@ fn saved_workspace_restores_split_panels_and_open_tab_paths() {
     assert_eq!(pane.tabs.len(), 2);
     assert_eq!(pane.tabs[0].path, "E:/active");
     assert_eq!(pane.active_tab().path, "F:/second");
-    assert_eq!(pane.active_tab().grouping(), crate::ui::date_groups::GroupMode::Date);
-    assert_eq!(pane.tabs[0].grouping(), crate::ui::date_groups::GroupMode::None);
+    assert_eq!(
+        pane.active_tab().grouping(),
+        crate::ui::date_groups::GroupMode::Date
+    );
+    assert_eq!(
+        pane.tabs[0].grouping(),
+        crate::ui::date_groups::GroupMode::None
+    );
     match &restored.layout {
         LayoutNode::Split { weights, .. } => assert_eq!(weights, &[1.4, 0.6]),
         LayoutNode::Pane(_) => panic!("expected split layout after restore"),
@@ -381,12 +459,22 @@ fn date_grouping_defaults_to_none_and_is_independent_in_duplicates() {
     assert_eq!(saved.grouping, crate::ui::date_groups::GroupMode::None);
     let mut state = WorkspaceState::new();
     let pane_id = state.active_pane_id.clone();
-    state.find_pane_mut(&pane_id).unwrap().active_tab_mut().group_mode = crate::ui::date_groups::GroupMode::Date;
+    state
+        .find_pane_mut(&pane_id)
+        .unwrap()
+        .active_tab_mut()
+        .group_mode = crate::ui::date_groups::GroupMode::Date;
     let index = state.duplicate_tab(&pane_id, 0).unwrap();
     let pane = state.find_pane_mut(&pane_id).unwrap();
-    assert_eq!(pane.tabs[index].grouping(), crate::ui::date_groups::GroupMode::Date);
+    assert_eq!(
+        pane.tabs[index].grouping(),
+        crate::ui::date_groups::GroupMode::Date
+    );
     pane.tabs[index].group_mode = crate::ui::date_groups::GroupMode::None;
-    assert_eq!(pane.tabs[0].grouping(), crate::ui::date_groups::GroupMode::Date);
+    assert_eq!(
+        pane.tabs[0].grouping(),
+        crate::ui::date_groups::GroupMode::Date
+    );
 }
 
 #[test]

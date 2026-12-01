@@ -25,18 +25,28 @@ pub(super) struct Utf16Reader<R> {
 
 impl<R: Read> Utf16Reader<R> {
     pub(super) fn new(inner: R, big_endian: bool) -> Self {
-        Self { inner, big_endian, started: false, odd_byte: None, high: None, output: Vec::new(), position: 0 }
+        Self {
+            inner,
+            big_endian,
+            started: false,
+            odd_byte: None,
+            high: None,
+            output: Vec::new(),
+            position: 0,
+        }
     }
 
     fn push(&mut self, character: char) {
         let mut bytes = [0; 4];
-        self.output.extend_from_slice(character.encode_utf8(&mut bytes).as_bytes());
+        self.output
+            .extend_from_slice(character.encode_utf8(&mut bytes).as_bytes());
     }
 
     fn unit(&mut self, unit: u16) {
         match (self.high.take(), unit) {
             (Some(high), 0xDC00..=0xDFFF) => {
-                let value = 0x10000 + ((u32::from(high) - 0xD800) << 10) + (u32::from(unit) - 0xDC00);
+                let value =
+                    0x10000 + ((u32::from(high) - 0xD800) << 10) + (u32::from(unit) - 0xDC00);
                 self.push(char::from_u32(value).unwrap_or(char::REPLACEMENT_CHARACTER));
             }
             (high, _) => {
@@ -46,7 +56,9 @@ impl<R: Read> Utf16Reader<R> {
                 match unit {
                     0xD800..=0xDBFF => self.high = Some(unit),
                     0xDC00..=0xDFFF => self.push(char::REPLACEMENT_CHARACTER),
-                    _ => self.push(char::from_u32(u32::from(unit)).unwrap_or(char::REPLACEMENT_CHARACTER)),
+                    _ => self.push(
+                        char::from_u32(u32::from(unit)).unwrap_or(char::REPLACEMENT_CHARACTER),
+                    ),
                 }
             }
         }
@@ -82,7 +94,11 @@ impl<R: Read> Utf16Reader<R> {
             self.odd_byte = Some(*last);
         }
         for &pair in pairs {
-            let unit = if self.big_endian { u16::from_be_bytes(pair) } else { u16::from_le_bytes(pair) };
+            let unit = if self.big_endian {
+                u16::from_be_bytes(pair)
+            } else {
+                u16::from_le_bytes(pair)
+            };
             self.unit(unit);
         }
         Ok(true)

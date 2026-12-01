@@ -105,12 +105,8 @@ fn compare_original_and_optimized_icons() {
                         std::fs::remove_file(&persisted).unwrap();
                     }
                 },
-                || {
-                    baseline::image(&path, size, Some(directory.path()), &key)
-                },
-                || {
-                    optimized(&path, size, Some(directory.path()), &key)
-                },
+                || baseline::image(&path, size, Some(directory.path()), &key),
+                || optimized(&path, size, Some(directory.path()), &key),
             );
 
             let disk = paired(

@@ -32,7 +32,9 @@ pub(crate) struct ClosedTab {
 pub(crate) struct ClosedTabs(VecDeque<ClosedTab>);
 
 impl ClosedTabs {
-    pub(crate) fn is_empty(&self) -> bool { self.0.is_empty() }
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 
     /// A list read back from disk, kept within the usual length.
     pub(super) fn restored(mut self) -> Self {
@@ -44,8 +46,15 @@ impl ClosedTabs {
 impl WorkspaceState {
     /// Remember a tab of `pane_id` at `index` before it closes. The viewer is not a location.
     pub(super) fn remember_closed_tab(&mut self, pane_id: &str, index: usize) {
-        let Some(tab) = self.find_pane(pane_id).and_then(|pane| pane.tabs.get(index)) else { return };
-        if tab.is_viewer() { return; }
+        let Some(tab) = self
+            .find_pane(pane_id)
+            .and_then(|pane| pane.tabs.get(index))
+        else {
+            return;
+        };
+        if tab.is_viewer() {
+            return;
+        }
         let closed = ClosedTab {
             pane_id: pane_id.to_string(),
             index,
@@ -73,7 +82,11 @@ impl WorkspaceState {
             self.active_pane_id.clone()
         } else {
             let mut first = None;
-            self.layout.visit_panes(&mut |pane| if first.is_none() && usable(pane) { first = Some(pane.id.clone()) });
+            self.layout.visit_panes(&mut |pane| {
+                if first.is_none() && usable(pane) {
+                    first = Some(pane.id.clone())
+                }
+            });
             first?
         };
         let id = format!("tab-{}", self.next_tab_id);
@@ -87,7 +100,11 @@ impl WorkspaceState {
         tab.back_stack = closed.back_stack;
         tab.forward_stack = closed.forward_stack;
         let pane = self.find_pane_mut(&pane_id)?;
-        let index = if pane_id == closed.pane_id { closed.index.min(pane.tabs.len()) } else { pane.active_tab_index + 1 };
+        let index = if pane_id == closed.pane_id {
+            closed.index.min(pane.tabs.len())
+        } else {
+            pane.active_tab_index + 1
+        };
         pane.tabs.insert(index, tab);
         pane.active_tab_index = index;
         self.active_pane_id = pane_id.clone();

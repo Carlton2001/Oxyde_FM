@@ -19,7 +19,10 @@ impl std::fmt::Debug for FolderNames {
 impl FileOperation {
     /// Creates in `parent`, a folder of an archive, the first free name among
     /// `names(0)`, `names(1)`… The operation's destination becomes the folder created.
-    pub fn new_archive_folder(parent: PathBuf, names: impl Fn(usize) -> String + Send + Sync + 'static) -> Self {
+    pub fn new_archive_folder(
+        parent: PathBuf,
+        names: impl Fn(usize) -> String + Send + Sync + 'static,
+    ) -> Self {
         let mut operation = Self::new(FileOpType::NewFolder, Vec::new(), Some(parent), None);
         operation.folder_names = Some(FolderNames(Arc::new(names)));
         operation
@@ -27,9 +30,17 @@ impl FileOperation {
 }
 
 impl FileOperationManager {
-    pub(super) fn perform_new_folder(op: &Arc<Mutex<FileOperation>>, destination: Option<PathBuf>) -> Result<(), String> {
+    pub(super) fn perform_new_folder(
+        op: &Arc<Mutex<FileOperation>>,
+        destination: Option<PathBuf>,
+    ) -> Result<(), String> {
         let parent = destination.ok_or("Missing destination")?;
-        let names = op.lock().unwrap().folder_names.clone().ok_or("Missing folder names")?;
+        let names = op
+            .lock()
+            .unwrap()
+            .folder_names
+            .clone()
+            .ok_or("Missing folder names")?;
         let created = crate::systems::archive_recovery::scope(|| {
             Self::create_archive_folder(op, &parent, &mut (0..).map(|index| (names.0)(index)))
         })?;
@@ -47,7 +58,8 @@ impl FileOperationManager {
         use crate::systems::archive_workspace::{
             lock_for_operation, mutation_locks, virtual_destination, writable, ArchiveWorkspace,
         };
-        let (archive, internal) = virtual_destination(parent).ok_or("The folder is not inside an archive")?;
+        let (archive, internal) =
+            virtual_destination(parent).ok_or("The folder is not inside an archive")?;
         if !writable(&archive) {
             return Err("This archive format is read-only".into());
         }
@@ -62,10 +74,15 @@ impl FileOperationManager {
             }
         }
         let workspace = ArchiveWorkspace::open_for_operation(archive, op)?;
-        op.lock().unwrap().archive_path_mappings = vec![(workspace.root().to_path_buf(), workspace.archive.clone())];
+        op.lock().unwrap().archive_path_mappings =
+            vec![(workspace.root().to_path_buf(), workspace.archive.clone())];
         for name in names {
             Self::archive_checkpoint(op)?;
-            let child = if internal.is_empty() { name.clone() } else { format!("{internal}/{name}") };
+            let child = if internal.is_empty() {
+                name.clone()
+            } else {
+                format!("{internal}/{name}")
+            };
             match workspace.create_directory(&child) {
                 Ok(()) => {
                     workspace.commit(op)?;

@@ -21,21 +21,39 @@ pub(super) fn render(
     let toggle = handle.clone();
     let apply = edit.enclosed_apply;
     let mut content = card(theme).child(
-        toggle_row("permissions-enclosed-apply", cx.i18n().text(Message::PermissionsEnclosed), apply, true, theme)
-            .on_click(move |_, _, cx| update(&toggle, cx, move |edit| {
+        toggle_row(
+            "permissions-enclosed-apply",
+            cx.i18n().text(Message::PermissionsEnclosed),
+            apply,
+            true,
+            theme,
+        )
+        .on_click(move |_, _, cx| {
+            update(&toggle, cx, move |edit| {
                 edit.menu = None;
                 edit.enclosed_apply = !apply;
-            })),
+            })
+        }),
     );
     // The levels appear once the switch makes them apply.
     if apply {
         let folders = edit.enclosed_folders_shown;
         content = content
-            .child(div().text_size(rems(0.75)).text_color(theme.text_muted).child(cx.i18n().text(Message::PermissionsEnclosedHint)))
+            .child(
+                div()
+                    .text_size(rems(0.75))
+                    .text_color(theme.text_muted)
+                    .child(cx.i18n().text(Message::PermissionsEnclosedHint)),
+            )
             .child(rule(theme))
-            .child(kind_switch("permissions-enclosed-kind", folders, handle, theme, cx, |edit, folders| {
-                edit.enclosed_folders_shown = folders
-            }));
+            .child(kind_switch(
+                "permissions-enclosed-kind",
+                folders,
+                handle,
+                theme,
+                cx,
+                |edit, folders| edit.enclosed_folders_shown = folders,
+            ));
         for (class, label) in [
             (PermissionClass::Owner, Message::PermissionsOwner),
             (PermissionClass::Group, Message::PermissionsGroup),
@@ -43,8 +61,19 @@ pub(super) fn render(
         ] {
             let menu = PermissionMenu::Enclosed { folders, class };
             let id = format!("permissions-enclosed-{folders}-{}", class.index());
-            content = content.child(form_row(label, levels(menu, id, edit, true, owner, handle, theme, cx), compact, theme, cx));
+            content = content.child(form_row(
+                label,
+                levels(menu, id, edit, true, owner, handle, theme, cx),
+                compact,
+                theme,
+                cx,
+            ));
         }
     }
-    body.child(section(cx.i18n().text(Message::PropertiesContents), "icons/folder-tree.svg", content, theme))
+    body.child(section(
+        cx.i18n().text(Message::PropertiesContents),
+        "icons/folder-tree.svg",
+        content,
+        theme,
+    ))
 }

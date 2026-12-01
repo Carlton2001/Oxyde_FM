@@ -25,40 +25,66 @@ const SURFACE_RETRY: Duration = Duration::from_secs(30);
 
 impl NativeWindows {
     fn has_failed(&self, id: &WindowId) -> bool {
-        self.failed.get(id).is_some_and(|since| since.elapsed() < SURFACE_RETRY)
+        self.failed
+            .get(id)
+            .is_some_and(|since| since.elapsed() < SURFACE_RETRY)
     }
 }
 
 pub(in crate::ui::components::tooltip) fn is_surface(window: &Window, cx: &App) -> bool {
     let id = window.window_handle().window_id();
-    cx.try_global::<NativeWindows>().is_some_and(|state| state.windows.values().any(|entry| entry.0.window_id() == id))
+    cx.try_global::<NativeWindows>().is_some_and(|state| {
+        state
+            .windows
+            .values()
+            .any(|entry| entry.0.window_id() == id)
+    })
 }
 
 fn set_native(view: &AnyView, native: bool, cx: &mut App) {
     if let Ok(view) = view.clone().downcast::<Tooltip>() {
-        view.update(cx, |tooltip, cx| { tooltip.native_presentation = native; cx.notify(); });
+        view.update(cx, |tooltip, cx| {
+            tooltip.native_presentation = native;
+            cx.notify();
+        });
     }
 }
 
-pub(in crate::ui::components::tooltip) fn proxy(view: AnyView, parent: AnyWindowHandle, cx: &mut App) -> AnyView {
+pub(in crate::ui::components::tooltip) fn proxy(
+    view: AnyView,
+    parent: AnyWindowHandle,
+    cx: &mut App,
+) -> AnyView {
     let id = parent.window_id();
     #[cfg(not(target_os = "windows"))]
-    if !super::anchored::available() { return view; }
-    if cx.default_global::<NativeWindows>().has_failed(&id) { return view; }
+    if !super::anchored::available() {
+        return view;
+    }
+    if cx.default_global::<NativeWindows>().has_failed(&id) {
+        return view;
+    }
     let lease = view.entity_id();
     cx.new(|cx| {
         cx.on_release(move |_, cx| {
             let state = cx.default_global::<NativeWindows>();
-            if state.ordinary.get(&id).is_some_and(|view| view.entity_id() == lease) {
+            if state
+                .ordinary
+                .get(&id)
+                .is_some_and(|view| view.entity_id() == lease)
+            {
                 state.ordinary.remove(&id);
                 hide(id, cx);
             }
-        }).detach();
+        })
+        .detach();
         TooltipProxy { view }
-    }).into()
+    })
+    .into()
 }
 
-struct TooltipProxy { view: AnyView }
+struct TooltipProxy {
+    view: AnyView,
+}
 impl Render for TooltipProxy {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let id = Window::window_handle(window).window_id();
@@ -66,14 +92,24 @@ impl Render for TooltipProxy {
             return self.view.clone().into_any_element();
         }
         let view = self.view.clone();
-        canvas(|_, _, _| (), move |_, _, window, cx| {
-            let id = Window::window_handle(window).window_id();
-            cx.default_global::<NativeWindows>().ordinary.insert(id, view.clone());
-            present(&view, window, cx);
-            window.on_mouse_event(|_: &MouseMoveEvent, phase, window, cx| {
-                if phase == DispatchPhase::Bubble { sync(window, cx); }
-            });
-        }).w(px(1.0)).h(px(1.0)).into_any_element()
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, cx| {
+                let id = Window::window_handle(window).window_id();
+                cx.default_global::<NativeWindows>()
+                    .ordinary
+                    .insert(id, view.clone());
+                present(&view, window, cx);
+                window.on_mouse_event(|_: &MouseMoveEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        sync(window, cx);
+                    }
+                });
+            },
+        )
+        .w(px(1.0))
+        .h(px(1.0))
+        .into_any_element()
     }
 }
 
@@ -88,7 +124,13 @@ pub(super) struct NativeTooltip {
 
 #[cfg(not(target_os = "windows"))]
 fn fixed_bounds(view: &AnyView, cx: &App) -> Option<Bounds<Pixels>> {
-    view.clone().downcast::<Tooltip>().ok()?.read(cx).fixed_bounds.as_ref().map(|bounds| bounds.get())
+    view.clone()
+        .downcast::<Tooltip>()
+        .ok()?
+        .read(cx)
+        .fixed_bounds
+        .as_ref()
+        .map(|bounds| bounds.get())
 }
 
 fn valid_size(measured: Option<Size<Pixels>>) -> Option<Size<Pixels>> {
@@ -110,7 +152,10 @@ pub(super) fn close_for(id: WindowId, cx: &mut App) {
     state.pending.remove(&id);
     state.ordinary.remove(&id);
     let entry = state.windows.remove(&id);
-    if let Some((handle, task)) = entry { drop(task); let _ = handle.update(cx, |_, window, _| window.remove_window()); }
+    if let Some((handle, task)) = entry {
+        drop(task);
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+    }
 }
 
 pub(super) fn close_windows(cx: &mut App) {
@@ -125,7 +170,8 @@ pub(super) fn close_windows(cx: &mut App) {
 fn place(root: &NativeTooltip, window: &mut Window, cx: &App) {
     if let Some(view) = &root.view {
         let measured = visible_size(root.measured, window.rem_size());
-        root.placement.apply(fixed_bounds(view, cx), measured, window);
+        root.placement
+            .apply(fixed_bounds(view, cx), measured, window);
     }
 }
 
@@ -135,10 +181,17 @@ fn place(root: &NativeTooltip, window: &mut Window, cx: &App) {
         // Shown only once its content is measured: placing a guessed size, then the real one,
         // made the tooltip jump, above its element for instance when the guess did not fit below.
         let Some(measured) = root.view.as_ref().and(valid_size(root.measured)) else {
-            let _ = oxyde_lib::platform::platform().place_hover_window(raw.as_raw(), None, window.scale_factor());
+            let _ = oxyde_lib::platform::platform().place_hover_window(
+                raw.as_raw(),
+                None,
+                window.scale_factor(),
+            );
             return;
         };
-        let anchor = root.view.as_ref().and_then(|view| view.clone().downcast::<Tooltip>().ok())
+        let anchor = root
+            .view
+            .as_ref()
+            .and_then(|view| view.clone().downcast::<Tooltip>().ok())
             .and_then(|view| view.read(cx).fixed_bounds.clone());
         // Centered under its element, as GTK places tooltips: the anchor narrows or widens to
         // the visible frame around the element's center. The placement flips it above only
@@ -147,9 +200,20 @@ fn place(root: &NativeTooltip, window: &mut Window, cx: &App) {
         let anchor = anchor.map(|bounds| {
             let bounds = bounds.get();
             let width = frame_width.max(px(1.0));
-            ((bounds.center().x - width / 2.0).as_f32(), bounds.top().as_f32(), width.as_f32(), bounds.size.height.as_f32())
+            (
+                (bounds.center().x - width / 2.0).as_f32(),
+                bounds.top().as_f32(),
+                width.as_f32(),
+                bounds.size.height.as_f32(),
+            )
         });
-        let _ = oxyde_lib::platform::platform().set_popup_anchor(raw.as_raw(), anchor, false, false, false);
+        let _ = oxyde_lib::platform::platform().set_popup_anchor(
+            raw.as_raw(),
+            anchor,
+            false,
+            false,
+            false,
+        );
         let size = Some((
             measured.width.as_f32(),
             measured.height.as_f32(),
@@ -183,9 +247,17 @@ pub(super) fn sync(parent: &mut Window, cx: &mut App) {
         .map(|session| (session.scope.clone(), session.tooltip.clone()));
     let view =
         session.and_then(|(scope, view)| scope.filter(|scope| scope.valid(parent, cx)).and(view));
-    let ordinary = cx.default_global::<NativeWindows>().ordinary.get(&id).cloned();
+    let ordinary = cx
+        .default_global::<NativeWindows>()
+        .ordinary
+        .get(&id)
+        .cloned();
     let active = family_active(parent, cx);
-    let view = if active && parent.is_window_hovered() { ordinary.or(view) } else { None };
+    let view = if active && parent.is_window_hovered() {
+        ordinary.or(view)
+    } else {
+        None
+    };
     let rem = parent.rem_size();
     #[cfg(not(target_os = "windows"))]
     {
@@ -202,36 +274,44 @@ pub(super) fn sync(parent: &mut Window, cx: &mut App) {
     }
     #[cfg(not(target_os = "windows"))]
     let pointer = parent.mouse_position();
-    let (clear_frames, measure) = handle.update(cx, |root, window, cx| {
-        #[cfg(not(target_os = "windows"))]
-        root.placement.pointer.set(pointer);
-        let mut cleared = false;
-        let mut measure = false;
-        if root.view.as_ref().map(|view| view.entity_id()) != view.as_ref().map(|view| view.entity_id()) {
-            if let Some(old) = root.view.take() {
-                set_native(&old, false, cx);
-            } else if cfg!(target_os = "windows") {
-                // Hidden: the previous size must not place the new content.
-                root.measured = None;
-                measure = view.is_some();
+    let (clear_frames, measure) = handle
+        .update(cx, |root, window, cx| {
+            #[cfg(not(target_os = "windows"))]
+            root.placement.pointer.set(pointer);
+            let mut cleared = false;
+            let mut measure = false;
+            if root.view.as_ref().map(|view| view.entity_id())
+                != view.as_ref().map(|view| view.entity_id())
+            {
+                if let Some(old) = root.view.take() {
+                    set_native(&old, false, cx);
+                } else if cfg!(target_os = "windows") {
+                    // Hidden: the previous size must not place the new content.
+                    root.measured = None;
+                    measure = view.is_some();
+                }
+                root.view = view;
+                cleared = root.view.is_none();
+                if let Some(view) = &root.view {
+                    set_native(view, true, cx);
+                }
+                cx.notify();
+                window.refresh();
             }
-            root.view = view;
-            cleared = root.view.is_none();
-            if let Some(view) = &root.view {
-                set_native(view, true, cx);
+            if window.rem_size() != rem {
+                window.set_rem_size(rem);
+                window.refresh();
             }
-            cx.notify();
-            window.refresh();
-        }
-        if window.rem_size() != rem {
-            window.set_rem_size(rem);
-            window.refresh();
-        }
-        place(root, window, cx);
-        (cleared, measure)
-    }).unwrap_or((false, false));
-    if clear_frames { clear_hidden_frames(handle, cx); }
-    if measure { measure_hidden(handle, cx); }
+            place(root, window, cx);
+            (cleared, measure)
+        })
+        .unwrap_or((false, false));
+    if clear_frames {
+        clear_hidden_frames(handle, cx);
+    }
+    if measure {
+        measure_hidden(handle, cx);
+    }
 }
 
 /// A hidden HWND receives no WM_PAINT: lay its content out once so `MeasuredContent` publishes
@@ -280,13 +360,19 @@ pub(super) fn follow_pointer(
 /// The live pointer no longer matches the last position GPUI received.
 /// An anchored tooltip also ends as soon as the pointer leaves its source.
 fn pointer_left(view: &AnyView, parent: &Window, cx: &App) -> bool {
-    let Ok(raw) = HasWindowHandle::window_handle(parent) else { return false };
+    let Ok(raw) = HasWindowHandle::window_handle(parent) else {
+        return false;
+    };
     let Some([x, y]) = oxyde_lib::platform::platform().cursor_client_position(raw.as_raw()) else {
         return false;
     };
     let scale = parent.scale_factor().max(0.1);
     let live = point(px(x as f32 / scale), px(y as f32 / scale));
-    let anchor = view.clone().downcast::<Tooltip>().ok().and_then(|view| view.read(cx).fixed_bounds.clone());
+    let anchor = view
+        .clone()
+        .downcast::<Tooltip>()
+        .ok()
+        .and_then(|view| view.read(cx).fixed_bounds.clone());
     if anchor.is_some_and(|bounds| !bounds.get().contains(&live)) {
         return true;
     }
@@ -304,17 +390,25 @@ pub(super) fn blank(id: WindowId, cx: &mut App) {
     hide(id, cx);
     #[cfg(not(target_os = "windows"))]
     {
-        let handle = cx.default_global::<NativeWindows>().windows.get(&id).map(|entry| entry.0);
+        let handle = cx
+            .default_global::<NativeWindows>()
+            .windows
+            .get(&id)
+            .map(|entry| entry.0);
         if let Some(handle) = handle {
-            let cleared = handle.update(cx, |root, _, cx| {
-                let view = root.view.take();
-                if let Some(view) = &view {
-                    set_native(view, false, cx);
-                    cx.notify();
-                }
-                view.is_some()
-            }).unwrap_or(false);
-            if cleared { clear_hidden_frames(handle, cx); }
+            let cleared = handle
+                .update(cx, |root, _, cx| {
+                    let view = root.view.take();
+                    if let Some(view) = &view {
+                        set_native(view, false, cx);
+                        cx.notify();
+                    }
+                    view.is_some()
+                })
+                .unwrap_or(false);
+            if cleared {
+                clear_hidden_frames(handle, cx);
+            }
         }
     }
 }
@@ -342,21 +436,25 @@ pub(super) fn hide(id: WindowId, cx: &mut App) {
         .get(&id)
         .map(|entry| entry.0);
     if let Some(handle) = handle {
-        let cleared = handle.update(cx, |root, window, cx| {
-            let cleared = root.view.is_some();
-            if let Some(view) = root.view.take() {
-                set_native(&view, false, cx);
-            }
-            if let Ok(handle) = window.window_handle() {
-                let _ = oxyde_lib::platform::platform().place_hover_window(
-                    handle.as_raw(),
-                    None,
-                    root.scale,
-                );
-            }
-            cleared
-        }).unwrap_or(false);
-        if cleared { clear_hidden_frames(handle, cx); }
+        let cleared = handle
+            .update(cx, |root, window, cx| {
+                let cleared = root.view.is_some();
+                if let Some(view) = root.view.take() {
+                    set_native(&view, false, cx);
+                }
+                if let Ok(handle) = window.window_handle() {
+                    let _ = oxyde_lib::platform::platform().place_hover_window(
+                        handle.as_raw(),
+                        None,
+                        root.scale,
+                    );
+                }
+                cleared
+            })
+            .unwrap_or(false);
+        if cleared {
+            clear_hidden_frames(handle, cx);
+        }
     }
 }
 
@@ -366,7 +464,9 @@ fn clear_hidden_frames(handle: WindowHandle<NativeTooltip>, cx: &mut App) {
     // Use the untyped handle so drawing can borrow the root entity again.
     cx.defer(move |cx| {
         let _ = AnyWindowHandle::from(handle).update(cx, |view, window, cx| {
-            let hidden = view.downcast::<NativeTooltip>().is_ok_and(|root| root.read(cx).view.is_none());
+            let hidden = view
+                .downcast::<NativeTooltip>()
+                .is_ok_and(|root| root.read(cx).view.is_none());
             if hidden {
                 window.refresh();
                 window.draw(cx).clear(cx);
@@ -379,27 +479,45 @@ fn clear_hidden_frames(handle: WindowHandle<NativeTooltip>, cx: &mut App) {
 /// Whether the tooltip's window is active. A menu never takes activation: its form's
 /// stands for it, else its tooltips would be cleared at every check.
 fn family_active(parent: &Window, cx: &mut App) -> bool {
-    parent.is_window_active() || crate::ui::components::popup::owner(parent, cx)
-        .is_some_and(|owner| owner.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false))
+    parent.is_window_active()
+        || crate::ui::components::popup::owner(parent, cx).is_some_and(|owner| {
+            owner
+                .update(cx, |_, window, _| window.is_window_active())
+                .unwrap_or(false)
+        })
 }
 
 fn dismiss_invalid_session(parent: &mut Window, cx: &mut App) {
     let id = Window::window_handle(parent).window_id();
-    let (scope, shared) = cx.default_global::<Sessions>().windows.get(&id)
-        .map(|session| (session.scope.clone(), session.scope.is_some()
-            || session.tooltip.is_some() || session.task.is_some()))
+    let (scope, shared) = cx
+        .default_global::<Sessions>()
+        .windows
+        .get(&id)
+        .map(|session| {
+            (
+                session.scope.clone(),
+                session.scope.is_some() || session.tooltip.is_some() || session.task.is_some(),
+            )
+        })
         .unwrap_or_default();
-    let view = cx.default_global::<NativeWindows>().ordinary.get(&id).cloned();
+    let view = cx
+        .default_global::<NativeWindows>()
+        .ordinary
+        .get(&id)
+        .cloned();
     let ordinary = view.is_some();
     // Once cleared, the idle timer must not refresh the owner every 100 ms.
-    if !shared && !ordinary { return; }
+    if !shared && !ordinary {
+        return;
+    }
     // Leaving through a window edge or a non-client area may deliver no move.
     if view.is_some_and(|view| pointer_left(&view, parent, cx)) {
         cx.default_global::<NativeWindows>().ordinary.remove(&id);
         super::clear(parent, cx);
         return;
     }
-    if !family_active(parent, cx) || !parent.is_window_hovered()
+    if !family_active(parent, cx)
+        || !parent.is_window_hovered()
         || (!ordinary && !scope.is_some_and(|scope| scope.valid(parent, cx)))
     {
         // Hiding alone leaves Sessions.tooltip and its decoder alive.
@@ -418,7 +536,9 @@ pub(super) fn present(view: &AnyView, parent: &mut Window, cx: &mut App) -> bool
     // Opening means a new surface here, not showing a hidden one.
     #[cfg(not(target_os = "windows"))]
     if !family_active(parent, cx) || !parent.is_window_hovered() {
-        return !cx.default_global::<NativeWindows>().has_failed(&Window::window_handle(parent).window_id());
+        return !cx
+            .default_global::<NativeWindows>()
+            .has_failed(&Window::window_handle(parent).window_id());
     }
     #[cfg(not(target_os = "windows"))]
     let (fixed, pointer) = (fixed_bounds(view, cx), parent.mouse_position());
@@ -456,20 +576,32 @@ pub(super) fn present(view: &AnyView, parent: &mut Window, cx: &mut App) -> bool
     #[cfg(target_os = "windows")]
     let scale = parent.scale_factor();
     cx.defer(move |cx| {
-        if !cx.default_global::<NativeWindows>().pending.contains(&id) { return; }
+        if !cx.default_global::<NativeWindows>().pending.contains(&id) {
+            return;
+        }
         let result = (|| -> Result<WindowHandle<NativeTooltip>, String> {
             parent_handle
                 .update(cx, |_, _, _| ())
                 .map_err(|error| error.to_string())?;
             #[cfg(target_os = "windows")]
-            let origin = parent_handle.update(cx, |_, parent, _| parent.bounds().origin).map_err(|error| error.to_string())?;
+            let origin = parent_handle
+                .update(cx, |_, parent, _| parent.bounds().origin)
+                .map_err(|error| error.to_string())?;
             #[cfg(target_os = "windows")]
             let owner = owner.ok_or_else(|| "Missing hover owner".to_string())?;
             #[cfg(target_os = "windows")]
-            let (kind, bounds) = (WindowKind::PopUp, Bounds::new(origin, size(px(424.0), px(544.0))));
+            let (kind, bounds) = (
+                WindowKind::PopUp,
+                Bounds::new(origin, size(px(424.0), px(544.0))),
+            );
             #[cfg(not(target_os = "windows"))]
             let (kind, bounds) = (
-                WindowKind::AnchoredPopup(super::anchored::options(parent_handle, fixed, pointer, rem * 2.0)),
+                WindowKind::AnchoredPopup(super::anchored::options(
+                    parent_handle,
+                    fixed,
+                    pointer,
+                    rem * 2.0,
+                )),
                 Bounds::new(Point::default(), visible_size(None, rem)),
             );
             let handle = cx
@@ -498,7 +630,11 @@ pub(super) fn present(view: &AnyView, parent: &mut Window, cx: &mut App) -> bool
                             #[cfg(target_os = "windows")]
                             scale,
                             #[cfg(not(target_os = "windows"))]
-                            placement: super::anchored::Placement::new(super::anchored::shape(fixed, rem * 2.0), pointer, rem * 2.0),
+                            placement: super::anchored::Placement::new(
+                                super::anchored::shape(fixed, rem * 2.0),
+                                pointer,
+                                rem * 2.0,
+                            ),
                         })
                     },
                 )
@@ -544,7 +680,9 @@ pub(super) fn present(view: &AnyView, parent: &mut Window, cx: &mut App) -> bool
             }
             Err(error) => {
                 log::warn!("Native hover preview unavailable: {error}");
-                cx.default_global::<NativeWindows>().failed.insert(id, std::time::Instant::now());
+                cx.default_global::<NativeWindows>()
+                    .failed
+                    .insert(id, std::time::Instant::now());
                 let _ = parent_handle.update(cx, |_, window, _| window.refresh());
             }
         }
@@ -628,8 +766,13 @@ impl Element for MeasuredContent {
         #[cfg(not(target_os = "windows"))]
         {
             let root = self.owner.read(cx);
-            if let Some(view) = root.view.as_ref().filter(|_| measured.width > px(0.0) && measured.height > px(0.0)) {
-                root.placement.apply(fixed_bounds(view, cx), *measured, window);
+            if let Some(view) = root
+                .view
+                .as_ref()
+                .filter(|_| measured.width > px(0.0) && measured.height > px(0.0))
+            {
+                root.placement
+                    .apply(fixed_bounds(view, cx), *measured, window);
             }
         }
         if measured.width > px(0.0)

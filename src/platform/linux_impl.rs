@@ -15,24 +15,56 @@ impl Platform for LinuxPlatform {
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<super::FileNameRules> {
         super::linux_file_names::rules(directory)
     }
-    fn retained_file_path(&self, _file: &std::fs::File, fallback: &std::path::Path) -> std::io::Result<std::path::PathBuf> { Ok(fallback.to_path_buf()) }
-    fn run_archive_io_worker(&self, operation: crate::utils::archive_io_protocol::Operation,
+    fn retained_file_path(
+        &self,
+        _file: &std::fs::File,
+        fallback: &std::path::Path,
+    ) -> std::io::Result<std::path::PathBuf> {
+        Ok(fallback.to_path_buf())
+    }
+    fn run_archive_io_worker(
+        &self,
+        operation: crate::utils::archive_io_protocol::Operation,
         controls: &dyn Fn() -> std::io::Result<crate::utils::archive_io_protocol::Control>,
-        handler: &mut dyn FnMut(crate::utils::archive_io_protocol::Frame) -> std::io::Result<crate::utils::archive_io_protocol::Frame>) -> std::io::Result<std::time::Duration> {
+        handler: &mut dyn FnMut(
+            crate::utils::archive_io_protocol::Frame,
+        )
+            -> std::io::Result<crate::utils::archive_io_protocol::Frame>,
+    ) -> std::io::Result<std::time::Duration> {
         super::linux_archive_io::run(operation, controls, handler)
     }
-    fn index_archive_contents(&self, path: &std::path::Path, checkpoint: &dyn Fn() -> std::io::Result<()>) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
+    fn index_archive_contents(
+        &self,
+        path: &std::path::Path,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
         super::linux_archive_list::index(path, checkpoint)
     }
-    fn list_archive_directory(&self, path: &std::path::Path, internal: &str, checkpoint: &dyn Fn() -> std::io::Result<()>) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
+    fn list_archive_directory(
+        &self,
+        path: &std::path::Path,
+        internal: &str,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
         super::linux_archive_list::list(path, internal, checkpoint)
     }
-    fn verify_archive_password(&self, path: &std::path::Path) -> Result<(), crate::models::CommandError> {
+    fn verify_archive_password(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<(), crate::models::CommandError> {
         super::linux_archive_list::verify(path)
     }
-    fn open_archive_source(&self, path: &std::path::Path, _allow_changes: bool) -> std::io::Result<std::fs::File> {
+    fn open_archive_source(
+        &self,
+        path: &std::path::Path,
+        _allow_changes: bool,
+    ) -> std::io::Result<std::fs::File> {
         let file = crate::utils::open_regular::open_regular(path)?;
-        if !file.metadata()?.is_file() {return Err(std::io::Error::other("Archive source is not a regular file"));}
+        if !file.metadata()?.is_file() {
+            return Err(std::io::Error::other(
+                "Archive source is not a regular file",
+            ));
+        }
         Ok(file)
     }
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<super::FileIdentity> {
@@ -40,33 +72,62 @@ impl Platform for LinuxPlatform {
         let metadata = file.metadata()?;
         let mut value = [0u8; 16];
         value[..8].copy_from_slice(&metadata.ino().to_le_bytes());
-        Ok(super::FileIdentity {volume: metadata.dev(), value, kind: 3})
+        Ok(super::FileIdentity {
+            volume: metadata.dev(),
+            value,
+            kind: 3,
+        })
     }
-    fn system_executable(&self, _executable: super::SystemExecutable) -> std::io::Result<std::path::PathBuf> {
-        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Windows system executable is unavailable on this platform"))
+    fn system_executable(
+        &self,
+        _executable: super::SystemExecutable,
+    ) -> std::io::Result<std::path::PathBuf> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Windows system executable is unavailable on this platform",
+        ))
     }
     fn hold_archive_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         let metadata = std::fs::symlink_metadata(path)?;
         if !metadata.is_dir() || metadata.file_type().is_symlink() {
-            return Err(std::io::Error::other("Archive parent is not an ordinary directory"));
+            return Err(std::io::Error::other(
+                "Archive parent is not an ordinary directory",
+            ));
         }
         #[cfg(target_os = "linux")]
-        { super::linux_access::hold_directory(path, false) }
+        {
+            super::linux_access::hold_directory(path, false)
+        }
         #[cfg(not(target_os = "linux"))]
-        { std::fs::File::open(path) }
+        {
+            std::fs::File::open(path)
+        }
     }
     fn hold_operation_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_access::hold_directory(path, true) }
+        {
+            super::linux_access::hold_directory(path, true)
+        }
         #[cfg(not(target_os = "linux"))]
-        { std::fs::File::open(path) }
+        {
+            std::fs::File::open(path)
+        }
     }
-    fn hold_resolved_operation_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn hold_resolved_operation_directory(
+        &self,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         self.hold_archive_directory(path)
     }
-    fn ensure_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<(std::fs::File, bool)> {
+    fn ensure_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<(std::fs::File, bool)> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::ensure_directory(parent, path) }
+        {
+            super::linux_held::ensure_directory(parent, path)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = parent;
@@ -78,15 +139,31 @@ impl Platform for LinuxPlatform {
             Ok((self.hold_archive_directory(path)?, created))
         }
     }
-    fn track_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn track_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::open_directory(parent, super::linux_held::leaf(path)?) }
+        {
+            super::linux_held::open_directory(parent, super::linux_held::leaf(path)?)
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = parent; self.hold_archive_directory(path) }
+        {
+            let _ = parent;
+            self.hold_archive_directory(path)
+        }
     }
-    fn create_journal_directory(&self, parent: &std::fs::File, path: &std::path::Path, _hidden: bool) -> std::io::Result<std::fs::File> {
+    fn create_journal_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        _hidden: bool,
+    ) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::create_directory(parent, path) }
+        {
+            super::linux_held::create_directory(parent, path)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = parent;
@@ -94,78 +171,173 @@ impl Platform for LinuxPlatform {
             self.hold_archive_directory(path)
         }
     }
-    fn restore_journal_directory(&self, directory: &std::fs::File, _path: &std::path::Path, permissions: std::fs::Permissions, _hidden: bool) -> std::io::Result<()> {
+    fn restore_journal_directory(
+        &self,
+        directory: &std::fs::File,
+        _path: &std::path::Path,
+        permissions: std::fs::Permissions,
+        _hidden: bool,
+    ) -> std::io::Result<()> {
         directory.set_permissions(permissions)
     }
-    fn remove_empty_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path, expected: super::FileIdentity) -> std::io::Result<()> {
+    fn remove_empty_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        expected: super::FileIdentity,
+    ) -> std::io::Result<()> {
         let directory = self.track_operation_directory(parent, path)?;
         if self.file_identity(&directory)? != expected {
-            return Err(std::io::Error::other("Source directory changed; its replacement was preserved"));
+            return Err(std::io::Error::other(
+                "Source directory changed; its replacement was preserved",
+            ));
         }
         #[cfg(target_os = "linux")]
-        { super::linux_held::remove_directory(parent, path, &directory) }
+        {
+            super::linux_held::remove_directory(parent, path, &directory)
+        }
         #[cfg(not(target_os = "linux"))]
-        { std::fs::remove_dir(path) }
+        {
+            std::fs::remove_dir(path)
+        }
     }
-    fn open_operation_file(&self, parent: &std::fs::File, path: &std::path::Path, read_contents: bool) -> std::io::Result<std::fs::File> {
+    fn open_operation_file(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        read_contents: bool,
+    ) -> std::io::Result<std::fs::File> {
         // Moving changes the parent's entry: the file itself needs no read permission.
         #[cfg(target_os = "linux")]
-        { super::linux_held::open_file(parent, path, read_contents) }
+        {
+            super::linux_held::open_file(parent, path, read_contents)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = (parent, read_contents);
             if !std::fs::symlink_metadata(path)?.is_file() {
-                return Err(std::io::Error::other("Operation source is not an ordinary file"));
+                return Err(std::io::Error::other(
+                    "Operation source is not an ordinary file",
+                ));
             }
             self.open_file_for_move(path)
         }
     }
-    fn track_source_item(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn track_source_item(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_source_selection::open(parent, path, None) }
+        {
+            super::linux_source_selection::open(parent, path, None)
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = (parent, path); Err(std::io::ErrorKind::Unsupported.into()) }
+        {
+            let _ = (parent, path);
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
     }
-    fn open_source_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_source_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_source_selection::open(parent, path, Some(true)) }
+        {
+            super::linux_source_selection::open(parent, path, Some(true))
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = (parent, path); Err(std::io::ErrorKind::Unsupported.into()) }
+        {
+            let _ = (parent, path);
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
     }
-    fn open_copy_source(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_copy_source(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_source_selection::open(parent, path, Some(false)) }
+        {
+            super::linux_source_selection::open(parent, path, Some(false))
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = (parent, path); Err(std::io::ErrorKind::Unsupported.into()) }
+        {
+            let _ = (parent, path);
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
     }
-    fn enumerate_source_directory(&self, directory: &std::fs::File, visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>) -> std::io::Result<()> {
+    fn enumerate_source_directory(
+        &self,
+        directory: &std::fs::File,
+        visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_source_selection::enumerate(directory, visitor) }
+        {
+            super::linux_source_selection::enumerate(directory, visitor)
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = (directory, visitor); Err(std::io::ErrorKind::Unsupported.into()) }
+        {
+            let _ = (directory, visitor);
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
     }
     #[cfg(target_os = "linux")]
-    fn source_link_target(&self, captured: &std::fs::File, metadata: &std::fs::Metadata) -> Option<std::io::Result<std::path::PathBuf>> {
-        metadata.file_type().is_symlink().then(|| super::linux_links::target(captured))
+    fn source_link_target(
+        &self,
+        captured: &std::fs::File,
+        metadata: &std::fs::Metadata,
+    ) -> Option<std::io::Result<std::path::PathBuf>> {
+        metadata
+            .file_type()
+            .is_symlink()
+            .then(|| super::linux_links::target(captured))
     }
     #[cfg(target_os = "linux")]
-    fn create_link(&self, parent: &std::fs::File, path: &std::path::Path, target: &std::path::Path, replace: bool) -> std::io::Result<std::fs::File> {
+    fn create_link(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        target: &std::path::Path,
+        replace: bool,
+    ) -> std::io::Result<std::fs::File> {
         super::linux_links::create(parent, path, target, replace)
     }
     #[cfg(target_os = "linux")]
-    fn rename_link(&self, source_parent: &std::fs::File, source: &std::path::Path, parent: &std::fs::File, destination: &std::path::Path, replace: bool) -> std::io::Result<std::fs::File> {
+    fn rename_link(
+        &self,
+        source_parent: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+        replace: bool,
+    ) -> std::io::Result<std::fs::File> {
         super::linux_links::rename(source_parent, source, parent, destination, replace)
     }
     #[cfg(target_os = "linux")]
-    fn remove_link(&self, parent: &std::fs::File, path: &std::path::Path, verify: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
+    fn remove_link(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        verify: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         super::linux_links::remove(parent, path, verify)
     }
-    fn open_copied_file(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_copied_file(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         // Verifying a copy must not replace the access date it kept.
         #[cfg(target_os = "linux")]
-        { super::linux_held::open_copy(parent, path) }
+        {
+            super::linux_held::open_copy(parent, path)
+        }
         #[cfg(not(target_os = "linux"))]
-        { self.open_operation_file(parent, path, true) }
+        {
+            self.open_operation_file(parent, path, true)
+        }
     }
     fn open_rename_item(
         &self,
@@ -174,7 +346,9 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<std::fs::File> {
         // Metadata-only, including the final symlink itself.
         #[cfg(target_os = "linux")]
-        { super::linux_held::open_item(parent, path) }
+        {
+            super::linux_held::open_item(parent, path)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = (parent, path);
@@ -193,7 +367,9 @@ impl Platform for LinuxPlatform {
         destination: &std::path::Path,
     ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::rename_item(file, source_parent, source, parent, destination) }
+        {
+            super::linux_held::rename_item(file, source_parent, source, parent, destination)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = (file, source, source_parent, parent, destination);
@@ -203,35 +379,66 @@ impl Platform for LinuxPlatform {
             ))
         }
     }
-    fn remove_copied_file(&self, file: &std::fs::File, path: &std::path::Path) -> std::io::Result<()> {
+    fn remove_copied_file(
+        &self,
+        file: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
         self.remove_open_file(file, path)
     }
-    fn rename_operation_file(&self, file: &std::fs::File, source: &std::path::Path, parent: &std::fs::File, destination: &std::path::Path, replace: bool) -> std::io::Result<()> {
+    fn rename_operation_file(
+        &self,
+        file: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+        replace: bool,
+    ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::rename_file(file, source, parent, destination, replace) }
+        {
+            super::linux_held::rename_file(file, source, parent, destination, replace)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = parent;
-            if replace { self.replace_open_file(file, source, destination) }
-            else { self.rename_open_file_exclusive(file, source, destination) }
+            if replace {
+                self.replace_open_file(file, source, destination)
+            } else {
+                self.rename_open_file_exclusive(file, source, destination)
+            }
         }
     }
     #[cfg(target_os = "linux")]
     fn parallel_deletion(&self, path: &std::path::Path) -> bool {
         super::linux_file_tree::parallel(path)
     }
-    fn remove_operation_tree(&self, parent: &std::fs::File, path: &std::path::Path, workers: usize, checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync)) -> std::io::Result<()> {
+    fn remove_operation_tree(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        workers: usize,
+        checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync),
+    ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_file_tree::remove(parent, path, workers, checkpoint) }
+        {
+            super::linux_file_tree::remove(parent, path, workers, checkpoint)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = (parent, workers);
             checkpoint()?;
-            if std::fs::symlink_metadata(path)?.is_dir() { std::fs::remove_dir_all(path) }
-            else { std::fs::remove_file(path) }
+            if std::fs::symlink_metadata(path)?.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else {
+                std::fs::remove_file(path)
+            }
         }
     }
-    fn create_copy_staging(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<(std::fs::File, std::fs::File)> {
+    fn create_copy_staging(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<(std::fs::File, std::fs::File)> {
         #[cfg(target_os = "linux")]
         {
             let directory = super::linux_held::create_directory(parent, path)?;
@@ -249,30 +456,56 @@ impl Platform for LinuxPlatform {
             std::fs::create_dir(path)?;
             let result = (|| {
                 let directory = std::fs::File::open(path)?;
-                let pin = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(path.join(".pin"))?;
+                let pin = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create_new(true)
+                    .open(path.join(".pin"))?;
                 Ok((directory, pin))
             })();
-            if result.is_err() { let _ = std::fs::remove_dir(path); }
+            if result.is_err() {
+                let _ = std::fs::remove_dir(path);
+            }
             result
         }
     }
-    fn create_operation_output(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn create_operation_output(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::create_file(parent, path) }
+        {
+            super::linux_held::create_file(parent, path)
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = parent; std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(path) }
+        {
+            let _ = parent;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                .open(path)
+        }
     }
     fn open_copy_staging(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         self.hold_archive_directory(path)
     }
-    fn remove_copy_staging(&self, directory: &std::fs::File, pin: std::fs::File, path: &std::path::Path) -> std::io::Result<()> {
+    fn remove_copy_staging(
+        &self,
+        directory: &std::fs::File,
+        pin: std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
         {
             let pin_path = path.join(".pin");
             // Unlinked while open, a FUSE name would linger as .fuse_hidden: close first.
             let pin_file = super::linux_held::open_item(directory, &pin_path)?;
             if self.file_identity(&pin_file)? != self.file_identity(&pin)? {
-                return Err(std::io::Error::other("Copy staging marker was replaced; it was kept"));
+                return Err(std::io::Error::other(
+                    "Copy staging marker was replaced; it was kept",
+                ));
             }
             drop(pin);
             super::linux_held::remove(&pin_file, &pin_path)?;
@@ -287,7 +520,10 @@ impl Platform for LinuxPlatform {
         // .fuse_hidden files until then.
         for _ in 0..40 {
             match self.remove_staging_directory(directory, path) {
-                Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty && only_fuse_hidden(path) => {
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::DirectoryNotEmpty
+                        && only_fuse_hidden(path) =>
+                {
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
                 result => return result,
@@ -296,13 +532,20 @@ impl Platform for LinuxPlatform {
         self.remove_staging_directory(directory, path)
     }
     fn lock_cache_file(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
-        let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)?;
         file.try_lock().map_err(std::io::Error::from)?;
         Ok(file)
     }
     fn read_cache_file(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         if !std::fs::symlink_metadata(path)?.is_file() {
-            return Err(std::io::Error::other("Cache marker is not an ordinary file"));
+            return Err(std::io::Error::other(
+                "Cache marker is not an ordinary file",
+            ));
         }
         std::fs::File::open(path)
     }
@@ -332,7 +575,11 @@ impl Platform for LinuxPlatform {
             write(&mut file)?;
             file.sync_all()?;
             #[cfg(target_os = "linux")]
-            let _lease = super::linux_preview_quota::admit_beside(&path, &temporary, file.metadata()?.len())?;
+            let _lease = super::linux_preview_quota::admit_beside(
+                &path,
+                &temporary,
+                file.metadata()?.len(),
+            )?;
             drop(file);
             std::fs::rename(&temporary, &path)
         })();
@@ -341,14 +588,23 @@ impl Platform for LinuxPlatform {
         }
         result
     }
-    fn open_cache_cleanup(&self, path: &std::path::Path, directory: bool) -> std::io::Result<std::fs::File> {
+    fn open_cache_cleanup(
+        &self,
+        path: &std::path::Path,
+        directory: bool,
+    ) -> std::io::Result<std::fs::File> {
         #[cfg(target_os = "linux")]
-        { super::linux_cache::open_cleanup(path, directory) }
+        {
+            super::linux_cache::open_cleanup(path, directory)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = (path, directory);
             // Unix flock cannot prove that external readers have closed a file.
-            Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Safe cache eviction requires an exclusive check"))
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "Safe cache eviction requires an exclusive check",
+            ))
         }
     }
     #[cfg(target_os = "linux")]
@@ -357,14 +613,17 @@ impl Platform for LinuxPlatform {
     }
     fn ensure_archive_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         match std::fs::create_dir(path) {
-            Ok(()) => {},
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {},
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
         self.hold_archive_directory(path)
     }
     fn create_archive_file(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
-        std::fs::OpenOptions::new().write(true).create_new(true).open(path)
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
     }
     fn read_file_provenance(&self, _path: &std::path::Path) -> std::io::Result<Option<Vec<u8>>> {
         Ok(None)
@@ -372,8 +631,23 @@ impl Platform for LinuxPlatform {
     fn write_file_provenance(&self, _path: &std::path::Path, _data: &[u8]) -> std::io::Result<()> {
         Ok(())
     }
-    fn write_archive_output_provenance(&self, _parent: &std::fs::File, _file: &std::fs::File, _path: &std::path::Path, _data: &[u8]) -> std::io::Result<()> { Ok(()) }
-    fn read_archive_output_provenance(&self, _parent: &std::fs::File, _file: &std::fs::File, _path: &std::path::Path) -> std::io::Result<Option<Vec<u8>>> { Ok(None) }
+    fn write_archive_output_provenance(
+        &self,
+        _parent: &std::fs::File,
+        _file: &std::fs::File,
+        _path: &std::path::Path,
+        _data: &[u8],
+    ) -> std::io::Result<()> {
+        Ok(())
+    }
+    fn read_archive_output_provenance(
+        &self,
+        _parent: &std::fs::File,
+        _file: &std::fs::File,
+        _path: &std::path::Path,
+    ) -> std::io::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
     fn replace_open_file(
         &self,
         file: &std::fs::File,
@@ -381,9 +655,20 @@ impl Platform for LinuxPlatform {
         destination: &std::path::Path,
     ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::rename_file(file, source, &super::linux_held::hold_parent(destination)?, destination, true) }
+        {
+            super::linux_held::rename_file(
+                file,
+                source,
+                &super::linux_held::hold_parent(destination)?,
+                destination,
+                true,
+            )
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = file; std::fs::rename(source, destination) }
+        {
+            let _ = file;
+            std::fs::rename(source, destination)
+        }
     }
     fn copy_file_with_progress(
         &self,
@@ -395,11 +680,34 @@ impl Platform for LinuxPlatform {
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_file_copy::copy(source, destination, held_source, destination_parent, created, progress) }
+        {
+            super::linux_file_copy::copy(
+                source,
+                destination,
+                held_source,
+                destination_parent,
+                created,
+                progress,
+            )
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = (source, destination, held_source, destination_parent, created, progress); Err(std::io::ErrorKind::Unsupported.into()) }
+        {
+            let _ = (
+                source,
+                destination,
+                held_source,
+                destination_parent,
+                created,
+                progress,
+            );
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
     }
-    fn restore_access_date(&self, file: &std::fs::File, accessed: std::time::SystemTime) -> std::io::Result<()> {
+    fn restore_access_date(
+        &self,
+        file: &std::fs::File,
+        accessed: std::time::SystemTime,
+    ) -> std::io::Result<()> {
         file.set_times(std::fs::FileTimes::new().set_accessed(accessed))
     }
     #[cfg(target_os = "linux")]
@@ -407,7 +715,10 @@ impl Platform for LinuxPlatform {
         super::linux_rename::same_mount(first, second)
     }
     #[cfg(target_os = "linux")]
-    fn unix_permissions(&self, path: &std::path::Path) -> Option<crate::models::permissions::UnixPermissions> {
+    fn unix_permissions(
+        &self,
+        path: &std::path::Path,
+    ) -> Option<crate::models::permissions::UnixPermissions> {
         super::linux_permissions::read(path)
             .inspect_err(|error| log::warn!("Permissions of {}: {error}", path.display()))
             .ok()
@@ -417,7 +728,12 @@ impl Platform for LinuxPlatform {
         super::linux_permissions::umask()
     }
     #[cfg(target_os = "linux")]
-    fn mime_type(&self, path: &std::path::Path, is_dir: bool, language: &str) -> Option<crate::models::MimeType> {
+    fn mime_type(
+        &self,
+        path: &std::path::Path,
+        is_dir: bool,
+        language: &str,
+    ) -> Option<crate::models::MimeType> {
         Some(super::linux_mime::mime_type(path, is_dir, language))
     }
     #[cfg(target_os = "linux")]
@@ -438,11 +754,18 @@ impl Platform for LinuxPlatform {
         super::linux_permissions::write(path, change, cancel)
     }
     #[cfg(target_os = "linux")]
-    fn extended_attributes(&self, file: &std::fs::File) -> std::io::Result<super::ExtendedAttributes> {
+    fn extended_attributes(
+        &self,
+        file: &std::fs::File,
+    ) -> std::io::Result<super::ExtendedAttributes> {
         super::linux_extended_attributes::read(file)
     }
     #[cfg(target_os = "linux")]
-    fn restore_directory_attributes(&self, directory: &std::fs::File, source: &super::DirectoryAttributes) -> std::io::Result<()> {
+    fn restore_directory_attributes(
+        &self,
+        directory: &std::fs::File,
+        source: &super::DirectoryAttributes,
+    ) -> std::io::Result<()> {
         super::linux_file_copy::restore_directory(directory, source)
     }
     fn open_file_for_move(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
@@ -455,7 +778,15 @@ impl Platform for LinuxPlatform {
         destination: &std::path::Path,
     ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::rename_file(file, source, &super::linux_held::hold_parent(destination)?, destination, false) }
+        {
+            super::linux_held::rename_file(
+                file,
+                source,
+                &super::linux_held::hold_parent(destination)?,
+                destination,
+                false,
+            )
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = file;
@@ -474,7 +805,9 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<()> {
         // The held object only, file or empty folder, never a replacement at its path.
         #[cfg(target_os = "linux")]
-        { super::linux_held::remove(file, path) }
+        {
+            super::linux_held::remove(file, path)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             if file.metadata()?.is_dir() {
@@ -496,7 +829,9 @@ impl Platform for LinuxPlatform {
             ));
         }
         #[cfg(target_os = "linux")]
-        { super::linux_held::remove(directory, path) }
+        {
+            super::linux_held::remove(directory, path)
+        }
         #[cfg(not(target_os = "linux"))]
         {
             let parents = crate::systems::path_parents::HeldParents::new(path)?;
@@ -532,19 +867,39 @@ impl Platform for LinuxPlatform {
         super::linux_bulk_expand::excluded(path, name)
     }
 
-    fn trash_original_path(&self, _id: &std::path::Path) -> Option<std::path::PathBuf> { None }
+    fn trash_original_path(&self, _id: &std::path::Path) -> Option<std::path::PathBuf> {
+        None
+    }
 
-    fn trash_transfer_entries(&self, paths: &[std::path::PathBuf]) -> Result<Vec<super::TrashTransferEntry>, String> {
+    fn trash_transfer_entries(
+        &self,
+        paths: &[std::path::PathBuf],
+    ) -> Result<Vec<super::TrashTransferEntry>, String> {
         super::linux_trash::transfer::entries(paths)
     }
-    fn detach_trash_metadata(&self, entry: &super::TrashTransferEntry) -> Result<Option<super::DetachedTrashMetadata>, String> {
+    fn detach_trash_metadata(
+        &self,
+        entry: &super::TrashTransferEntry,
+    ) -> Result<Option<super::DetachedTrashMetadata>, String> {
         super::linux_trash::transfer::detach(entry)
     }
 
-    fn peek_status(&self) -> Result<super::PeekStatus, String> { Ok(super::PeekStatus::default()) }
-    fn open_peek(&self, _path: &str) -> Result<(), String> { Err("Peek is only available on Windows".into()) }
-    fn shortcut_info(&self, _path: &std::path::Path) -> Option<crate::models::ShortcutInfo> { None }
-    fn set_shortcut_info(&self, _path: &str, _info: &crate::models::ShortcutInfo) -> Result<(), String> { Err("Shortcut editing is only available on Windows".into()) }
+    fn peek_status(&self) -> Result<super::PeekStatus, String> {
+        Ok(super::PeekStatus::default())
+    }
+    fn open_peek(&self, _path: &str) -> Result<(), String> {
+        Err("Peek is only available on Windows".into())
+    }
+    fn shortcut_info(&self, _path: &std::path::Path) -> Option<crate::models::ShortcutInfo> {
+        None
+    }
+    fn set_shortcut_info(
+        &self,
+        _path: &str,
+        _info: &crate::models::ShortcutInfo,
+    ) -> Result<(), String> {
+        Err("Shortcut editing is only available on Windows".into())
+    }
     fn quick_access(&self) -> &dyn super::QuickAccess {
         &super::linux_quick_access::LinuxQuickAccess
     }
@@ -566,10 +921,16 @@ impl Platform for LinuxPlatform {
         super::linux_trash::usage()
     }
 
-    fn recycle_bin_config(&self, _path: String) -> Result<crate::commands::ops::TrashSystemConfig, String> {
+    fn recycle_bin_config(
+        &self,
+        _path: String,
+    ) -> Result<crate::commands::ops::TrashSystemConfig, String> {
         Err("Recycle bin capacity settings are not supported on Linux".into())
     }
-    fn set_recycle_bin_config(&self, _config: crate::commands::ops::TrashSystemConfig) -> Result<(), String> {
+    fn set_recycle_bin_config(
+        &self,
+        _config: crate::commands::ops::TrashSystemConfig,
+    ) -> Result<(), String> {
         Err("Recycle bin capacity settings are not supported on Linux".into())
     }
 
@@ -584,7 +945,11 @@ impl Platform for LinuxPlatform {
         Ok(())
     }
 
-    fn decode_preview_worker(&self, mode: &str, path: &std::path::Path) -> crate::utils::preview_protocol::Reply {
+    fn decode_preview_worker(
+        &self,
+        mode: &str,
+        path: &std::path::Path,
+    ) -> crate::utils::preview_protocol::Reply {
         super::linux_preview::reply(mode, path)
     }
 
@@ -592,7 +957,11 @@ impl Platform for LinuxPlatform {
         super::linux_preview::run(mode, path)
     }
 
-    fn office_search_text(&self, path: &std::path::Path, checkpoint: &dyn Fn() -> std::io::Result<()>) -> std::io::Result<String> {
+    fn office_search_text(
+        &self,
+        path: &std::path::Path,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> std::io::Result<String> {
         super::linux_preview::office_search(path, checkpoint)
     }
 
@@ -600,11 +969,17 @@ impl Platform for LinuxPlatform {
         super::linux_pdf::thumbnail(&crate::utils::path_text::decode(&path), false)
     }
 
-    fn pdf_grid_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+    fn pdf_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
         super::linux_pdf::thumbnail(&crate::utils::path_text::decode(&path), true)
     }
 
-    fn open_pdf_session(&self, path: &std::path::Path) -> Result<Box<dyn super::PdfSession>, crate::models::CommandError> {
+    fn open_pdf_session(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<Box<dyn super::PdfSession>, crate::models::CommandError> {
         Ok(Box::new(super::linux_pdf::Session::open(path)?))
     }
 
@@ -612,13 +987,26 @@ impl Platform for LinuxPlatform {
         super::linux_pdf::run_session(path)
     }
 
-    fn video_grid_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+    fn video_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
         use crate::utils::preview_protocol::{self, Limits, Reply};
         let bytes = super::linux_preview::run("video-grid", std::path::Path::new(&path))?;
-        match preview_protocol::decode_with(&bytes, Limits { pixels: 128 * 128 * 4, side: 128 })? {
-            Reply::Images { mut frames, .. } if frames.len() == 1 => Ok(frames.remove(0).into_buffer()),
+        match preview_protocol::decode_with(
+            &bytes,
+            Limits {
+                pixels: 128 * 128 * 4,
+                side: 128,
+            },
+        )? {
+            Reply::Images { mut frames, .. } if frames.len() == 1 => {
+                Ok(frames.remove(0).into_buffer())
+            }
             Reply::Error { detail, .. } => Err(crate::models::CommandError::Other(detail)),
-            _ => Err(crate::models::CommandError::Other("Unexpected video thumbnail reply".into())),
+            _ => Err(crate::models::CommandError::Other(
+                "Unexpected video thumbnail reply".into(),
+            )),
         }
     }
 
@@ -628,7 +1016,11 @@ impl Platform for LinuxPlatform {
         mut on_frame: Box<dyn FnMut(image::RgbaImage, std::time::Duration) -> bool + Send>,
         cancelled: Box<dyn Fn() -> bool + Send>,
     ) -> Result<(), crate::models::CommandError> {
-        Ok(super::linux_video::stream(&crate::utils::path_text::decode(&path), &mut on_frame, &cancelled)?)
+        Ok(super::linux_video::stream(
+            &crate::utils::path_text::decode(&path),
+            &mut on_frame,
+            &cancelled,
+        )?)
     }
 
     fn viewer_media_parent(&self, handle: raw_window_handle::RawWindowHandle) -> Option<u64> {
@@ -642,7 +1034,11 @@ impl Platform for LinuxPlatform {
         }
     }
 
-    fn play_viewer_media(&self, path: &std::path::Path, control: &super::ViewerMediaControl) -> std::io::Result<()> {
+    fn play_viewer_media(
+        &self,
+        path: &std::path::Path,
+        control: &super::ViewerMediaControl,
+    ) -> std::io::Result<()> {
         super::linux_media::supervise(path, control)
     }
 
@@ -654,11 +1050,18 @@ impl Platform for LinuxPlatform {
         super::linux_gstreamer::refresh_registry()
     }
 
-    fn decode_video_worker(&self, path: String, on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool) -> Result<(), crate::models::CommandError> {
+    fn decode_video_worker(
+        &self,
+        path: String,
+        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+    ) -> Result<(), crate::models::CommandError> {
         super::linux_video::decode(&crate::utils::path_text::decode(&path), on_frame)
     }
 
-    fn install_disk_image_autoplay_handler(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn install_disk_image_autoplay_handler(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         Ok(())
     }
     fn volumes(&self) -> &dyn super::Volumes {
@@ -666,19 +1069,25 @@ impl Platform for LinuxPlatform {
     }
     fn list_network_shares(&self, uri: &str) -> Result<Vec<crate::models::FileEntry>, String> {
         let children = super::linux_gio::children(uri).map_err(|error| error.to_string())?;
-        Ok(children.into_iter().map(|child| crate::models::FileEntry {
-            name: child.name,
-            path: child.uri,
-            // A share's size stays unknown (not calculated), not zero: « Empty » would be wrong.
-            is_dir: child.directory,
-            ..Default::default()
-        }).collect())
+        Ok(children
+            .into_iter()
+            .map(|child| crate::models::FileEntry {
+                name: child.name,
+                path: child.uri,
+                // A share's size stays unknown (not calculated), not zero: « Empty » would be wrong.
+                is_dir: child.directory,
+                ..Default::default()
+            })
+            .collect())
     }
     fn is_remote_uri(&self, text: &str) -> bool {
         super::linux_gio::is_remote_uri(text)
     }
     fn connect_remote(
-        &self, uri: &str, ask: &mut dyn FnMut(&super::RemotePrompt) -> super::RemoteAnswer, cancel: &std::sync::atomic::AtomicBool,
+        &self,
+        uri: &str,
+        ask: &mut dyn FnMut(&super::RemotePrompt) -> super::RemoteAnswer,
+        cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<super::RemoteLocation, super::RemoteError> {
         let location = super::linux_gio::connect(uri, ask, cancel)?;
         // Remembered as Nautilus does; the neighborhood is no server to come back to.
@@ -687,11 +1096,24 @@ impl Platform for LinuxPlatform {
         }
         Ok(location)
     }
-    fn map_network_drive(&self, _letter: String, _path: String, _reconnect: bool, _username: Option<String>, _password: Option<String>) -> Result<(), String> {
+    fn map_network_drive(
+        &self,
+        _letter: String,
+        _path: String,
+        _reconnect: bool,
+        _username: Option<String>,
+        _password: Option<String>,
+    ) -> Result<(), String> {
         Err("Network drive mapping is only available on Windows".into())
     }
-    fn disconnect_network_drive(&self, _path: String, _force: bool) -> Result<(), super::NetworkDisconnectError> {
-        Err(super::NetworkDisconnectError::Other("Network drive disconnect is only available on Windows".into()))
+    fn disconnect_network_drive(
+        &self,
+        _path: String,
+        _force: bool,
+    ) -> Result<(), super::NetworkDisconnectError> {
+        Err(super::NetworkDisconnectError::Other(
+            "Network drive disconnect is only available on Windows".into(),
+        ))
     }
     fn file_icon_source(&self, path: &str, _is_dir: bool, _preserve_path: bool) -> String {
         path.to_string()
@@ -707,7 +1129,9 @@ impl Platform for LinuxPlatform {
     }
 
     fn mount_place(&self, path: &std::path::Path) -> Option<super::MountPlace> {
-        super::linux_mount_place::status_at(path).ok().map(|status| status.place.shared())
+        super::linux_mount_place::status_at(path)
+            .ok()
+            .map(|status| status.place.shared())
     }
 
     fn folder_denies_writes(&self, path: &std::path::Path) -> bool {
@@ -739,13 +1163,17 @@ impl Platform for LinuxPlatform {
     fn list_network_vicinity(&self) -> Result<Vec<crate::models::FileEntry>, String> {
         let mut entries = self.list_network_shares("network:///")?;
         let known = |uri: &str| entries.iter().any(|entry| same_location(&entry.path, uri));
-        let recent: Vec<_> = super::linux_gio::servers::recent().into_iter()
+        let recent: Vec<_> = super::linux_gio::servers::recent()
+            .into_iter()
             .filter(|server| !known(&server.uri))
             .map(|server| crate::models::FileEntry {
                 name: server.title.unwrap_or_else(|| server.uri.clone()),
                 path: server.uri,
                 is_dir: true,
-                network_details: Some(crate::models::file_entry::NetworkDetails { recent: true, ..Default::default() }),
+                network_details: Some(crate::models::file_entry::NetworkDetails {
+                    recent: true,
+                    ..Default::default()
+                }),
                 ..Default::default()
             })
             .collect();
@@ -760,18 +1188,25 @@ impl Platform for LinuxPlatform {
     fn shell_delete(&self, paths: &[std::path::PathBuf], recycle: bool) -> Result<(), String> {
         if recycle {
             return paths.iter().try_for_each(|path| {
-                super::linux_trash::send::send(path, None).map(drop).map_err(|error| error.message(path))
+                super::linux_trash::send::send(path, None)
+                    .map(drop)
+                    .map_err(|error| error.message(path))
             });
         }
         for path in paths {
             let kind = std::fs::symlink_metadata(path)
                 .map_err(|error| error.to_string())?
                 .file_type();
-            let removed = if kind.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+            let removed = if kind.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else {
+                std::fs::remove_file(path)
+            };
             removed.map_err(|error| match error.kind() {
-                std::io::ErrorKind::PermissionDenied => {
-                    crate::models::error::DeleteAccessDenied { path: path.to_string_lossy().into_owned() }.to_string()
+                std::io::ErrorKind::PermissionDenied => crate::models::error::DeleteAccessDenied {
+                    path: path.to_string_lossy().into_owned(),
                 }
+                .to_string(),
                 _ => error.to_string(),
             })?;
         }
@@ -779,13 +1214,20 @@ impl Platform for LinuxPlatform {
     }
 
     /// The trash entry is the receipt: Undo restores that entry, Redo checks the object.
-    fn shell_delete_tracked(&self, path: &std::path::Path, proof: Option<crate::models::transaction::HistoryFileIdentity>) -> super::ShellDeleteOutcome {
+    fn shell_delete_tracked(
+        &self,
+        path: &std::path::Path,
+        proof: Option<crate::models::transaction::HistoryFileIdentity>,
+    ) -> super::ShellDeleteOutcome {
         match super::linux_trash::send::send(path, proof) {
             Ok(sent) => super::ShellDeleteOutcome {
                 completed: true,
                 error: None,
                 effects: vec![crate::models::transaction::HistoryDeletedItem::trashed(
-                    path.to_string_lossy().into_owned(), sent.identity, sent.content)],
+                    path.to_string_lossy().into_owned(),
+                    sent.identity,
+                    sent.content,
+                )],
                 destroyed: false,
             },
             Err(error) => super::ShellDeleteOutcome::from_result(Err(error.message(path))),
@@ -801,7 +1243,10 @@ impl Platform for LinuxPlatform {
         (name.starts_with('.') || name.ends_with('~'), false, false)
     }
 
-    fn listed_hidden_names(&self, directory: &std::path::Path) -> std::collections::HashSet<String> {
+    fn listed_hidden_names(
+        &self,
+        directory: &std::path::Path,
+    ) -> std::collections::HashSet<String> {
         super::linux_hidden_list::read(directory)
     }
 
@@ -835,7 +1280,9 @@ impl Platform for LinuxPlatform {
 
     fn startup_locations(&self) -> Vec<String> {
         let current = std::env::current_dir().unwrap_or_default();
-        let arguments = std::env::args_os().skip(1).filter(|argument| argument != super::linux_portal::LAUNCH);
+        let arguments = std::env::args_os()
+            .skip(1)
+            .filter(|argument| argument != super::linux_portal::LAUNCH);
         super::linux_startup::locations(arguments, &current)
     }
 
@@ -860,16 +1307,26 @@ impl Platform for LinuxPlatform {
     }
 
     fn regional_locale(&self) -> Option<String> {
-        ["LC_ALL", "LC_TIME", "LANG"].into_iter().filter_map(|key| std::env::var(key).ok()).find(|value| !value.is_empty())
+        ["LC_ALL", "LC_TIME", "LANG"]
+            .into_iter()
+            .filter_map(|key| std::env::var(key).ok())
+            .find(|value| !value.is_empty())
     }
-    fn calendar_timezone_signature(&self) -> Option<String> { None }
+    fn calendar_timezone_signature(&self) -> Option<String> {
+        None
+    }
 
     fn interface_locale(&self) -> Option<String> {
         ["LC_ALL", "LANGUAGE", "LC_MESSAGES", "LANG"]
             .into_iter()
             .filter_map(|key| std::env::var(key).ok())
             .find(|value| !value.is_empty())
-            .and_then(|value| value.split(':').find(|locale| !locale.is_empty()).map(str::to_owned))
+            .and_then(|value| {
+                value
+                    .split(':')
+                    .find(|locale| !locale.is_empty())
+                    .map(str::to_owned)
+            })
     }
     /// xdg-open hands the item to the desktop and exits with its verdict; outside a
     /// desktop it may run the application itself, which is then reaped in the background.
@@ -894,7 +1351,7 @@ impl Platform for LinuxPlatform {
                     return Err(match status.code() {
                         Some(3) => "xdg-open misses a required tool".to_string(),
                         _ => format!("The desktop could not open {path}"),
-                    })
+                    });
                 }
                 None if std::time::Instant::now() < deadline => {
                     std::thread::sleep(std::time::Duration::from_millis(20));
@@ -907,9 +1364,14 @@ impl Platform for LinuxPlatform {
         }
     }
 
-    fn offers_open_with(&self) -> bool { cfg!(target_os = "linux") }
+    fn offers_open_with(&self) -> bool {
+        cfg!(target_os = "linux")
+    }
     #[cfg(target_os = "linux")]
-    fn open_with_choices(&self, paths: &[String]) -> Result<Vec<crate::models::ApplicationChoice>, String> {
+    fn open_with_choices(
+        &self,
+        paths: &[String],
+    ) -> Result<Vec<crate::models::ApplicationChoice>, String> {
         super::linux_gio::applications::choices(paths)
     }
     #[cfg(target_os = "linux")]
@@ -921,7 +1383,11 @@ impl Platform for LinuxPlatform {
         super::linux_gio::applications::opens_folders()
     }
     #[cfg(target_os = "linux")]
-    fn open_folders_by_default(&self, enabled: bool, previous: Option<&str>) -> Result<Option<String>, String> {
+    fn open_folders_by_default(
+        &self,
+        enabled: bool,
+        previous: Option<&str>,
+    ) -> Result<Option<String>, String> {
         let replaced = super::linux_gio::applications::open_folders(enabled, previous)?;
         super::linux_instance::serve_file_manager(enabled);
         Ok(replaced)
@@ -933,7 +1399,9 @@ impl Platform for LinuxPlatform {
         super::linux_portal::set(enabled)
     }
 
-    fn offers_terminal(&self) -> bool { true }
+    fn offers_terminal(&self) -> bool {
+        true
+    }
     fn open_terminal(&self, path: &str) -> Result<(), String> {
         super::linux_terminal::open(&crate::utils::path_text::decode(path))
     }
@@ -947,63 +1415,136 @@ impl Platform for LinuxPlatform {
         }
     }
 
-    fn install_pointer_capture(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn install_pointer_capture(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         // X11/Wayland already provide a button grab through GPUI.
         Ok(())
     }
 
-    fn set_window_owner(&self, _window: raw_window_handle::RawWindowHandle, _owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn set_window_owner(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         // Owned windows are opened as GPUI floating windows, parented by Wayland/X11 at creation.
         Ok(())
     }
 
-    fn set_application_icon(&self, _window: raw_window_handle::RawWindowHandle, _icon_bytes: &[u8]) {
+    fn set_application_icon(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _icon_bytes: &[u8],
+    ) {
         // Desktops take the icon from the entry named by the window's app id.
     }
 
-    fn configure_hover_window(&self, _window: raw_window_handle::RawWindowHandle, _owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn configure_hover_window(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         Err("Native hover windows are unavailable on this platform".into())
     }
 
-    fn place_hover_window(&self, _window: raw_window_handle::RawWindowHandle, _size: Option<(f32, f32, f32)>, _scale: f32) -> Result<(), String> {
+    fn place_hover_window(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _size: Option<(f32, f32, f32)>,
+        _scale: f32,
+    ) -> Result<(), String> {
         Err("Native hover windows are unavailable on this platform".into())
     }
 
-    fn set_popup_anchor(&self, _window: raw_window_handle::RawWindowHandle, _bounds: Option<(f32, f32, f32, f32)>, _open_left: bool, _beside: bool, _above: bool) -> Result<(), String> {
+    fn set_popup_anchor(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _bounds: Option<(f32, f32, f32, f32)>,
+        _open_left: bool,
+        _beside: bool,
+        _above: bool,
+    ) -> Result<(), String> {
         Err("Native popup anchors are unavailable on this platform".into())
     }
 
-    fn configure_fixed_dialog(&self, _window: raw_window_handle::RawWindowHandle, _owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn configure_fixed_dialog(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         Err("Fixed dialog placement is unavailable on this platform".into())
     }
 
-    fn follow_fixed_dialog_owner(&self, _owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn follow_fixed_dialog_owner(
+        &self,
+        _owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         Ok(())
     }
 
-    fn configure_menu_window(&self, _window: raw_window_handle::RawWindowHandle, _owner: raw_window_handle::RawWindowHandle, _coordinate_owner: raw_window_handle::RawWindowHandle, _interactive: bool) -> Result<(), String> { Err("Native popup menus unavailable".into()) }
-    fn popup_point_to_owner(&self, _window: raw_window_handle::RawWindowHandle, _owner: raw_window_handle::RawWindowHandle, point: (f32, f32)) -> Result<(f32, f32), String> { Ok(point) }
-    fn popup_family_active(&self, _owner: raw_window_handle::RawWindowHandle) -> bool { false }
-    fn popup_work_area_size(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(f32, f32), String> { Err("Native popup work area unavailable".into()) }
+    fn configure_menu_window(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _owner: raw_window_handle::RawWindowHandle,
+        _coordinate_owner: raw_window_handle::RawWindowHandle,
+        _interactive: bool,
+    ) -> Result<(), String> {
+        Err("Native popup menus unavailable".into())
+    }
+    fn popup_point_to_owner(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+        _owner: raw_window_handle::RawWindowHandle,
+        point: (f32, f32),
+    ) -> Result<(f32, f32), String> {
+        Ok(point)
+    }
+    fn popup_family_active(&self, _owner: raw_window_handle::RawWindowHandle) -> bool {
+        false
+    }
+    fn popup_work_area_size(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(f32, f32), String> {
+        Err("Native popup work area unavailable".into())
+    }
 }
 
 impl LinuxPlatform {
     /// The staging folder itself, by its held identity.
-    fn remove_staging_directory(&self, directory: &std::fs::File, path: &std::path::Path) -> std::io::Result<()> {
+    fn remove_staging_directory(
+        &self,
+        directory: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
         #[cfg(target_os = "linux")]
-        { super::linux_held::remove(directory, path) }
+        {
+            super::linux_held::remove(directory, path)
+        }
         #[cfg(not(target_os = "linux"))]
-        { let _ = directory; std::fs::remove_dir(path) }
+        {
+            let _ = directory;
+            std::fs::remove_dir(path)
+        }
     }
 }
 
 fn only_fuse_hidden(directory: &std::path::Path) -> bool {
     std::fs::read_dir(directory).is_ok_and(|mut entries| {
-        entries.all(|entry| entry.is_ok_and(|entry| entry.file_name().as_encoded_bytes().starts_with(b".fuse_hidden")))
+        entries.all(|entry| {
+            entry.is_ok_and(|entry| {
+                entry
+                    .file_name()
+                    .as_encoded_bytes()
+                    .starts_with(b".fuse_hidden")
+            })
+        })
     })
 }
 
 /// Two URIs of one location, whatever their case or trailing slash.
 fn same_location(left: &str, right: &str) -> bool {
-    left.trim_end_matches('/').eq_ignore_ascii_case(right.trim_end_matches('/'))
+    left.trim_end_matches('/')
+        .eq_ignore_ascii_case(right.trim_end_matches('/'))
 }

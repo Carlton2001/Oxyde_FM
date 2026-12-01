@@ -1,14 +1,14 @@
 //! Cleanup follows only identities captured at creation; never enumerate to claim ownership.
 use super::{destination_tree::DestinationTree, path_parents::HeldParents};
 use crate::platform::{platform, FileIdentity};
+#[cfg(target_os = "windows")]
+use std::sync::{Arc, Mutex};
 use std::{
     collections::HashMap,
     fs::File,
     io,
     path::{Path, PathBuf},
 };
-#[cfg(target_os = "windows")]
-use std::sync::{Arc, Mutex};
 
 struct Owned {
     path: PathBuf,

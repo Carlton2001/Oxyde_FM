@@ -3,7 +3,9 @@
 use super::path_parents::HeldParents;
 use crate::models::{CommandError, FileEntry};
 use crate::platform::platform;
-use crate::utils::archive_io_protocol::{invalid, Control, Format, Frame, Message, Operation, MAX_BLOCK};
+use crate::utils::archive_io_protocol::{
+    invalid, Control, Format, Frame, Message, Operation, MAX_BLOCK,
+};
 use crate::utils::archive_limits::ArchiveLimits;
 use crate::utils::archive_security::relative_archive_path;
 use std::fs::File;
@@ -23,7 +25,9 @@ impl VolumeFiles {
         let volumes = crate::utils::archive_volumes::rar_volumes(path);
         if volumes.len() < 2 {
             let size = source.metadata()?.len();
-            return Ok(Self { files: vec![(source, size)] });
+            return Ok(Self {
+                files: vec![(source, size)],
+            });
         }
         let parents = HeldParents::new(path)?;
         let mut source = Some(source);
@@ -32,7 +36,9 @@ impl VolumeFiles {
             .map(|volume| {
                 let file = match source.take_if(|_| volume == path) {
                     Some(file) => file,
-                    None => platform().open_archive_source(&parents.resolved_path(volume)?, false)?,
+                    None => {
+                        platform().open_archive_source(&parents.resolved_path(volume)?, false)?
+                    }
                 };
                 let size = file.metadata()?.len();
                 if size == 0 {
@@ -59,8 +65,16 @@ impl VolumeFiles {
 
     /// The bytes a `Read` frame asks for, inside the volume it names.
     pub(crate) fn serve(&mut self, source: u64, offset: u64, length: u32) -> io::Result<Frame> {
-        let (file, size) = self.files.get_mut(usize::try_from(source).map_err(|_| invalid())?).ok_or_else(invalid)?;
-        if length == 0 || length as usize > MAX_BLOCK || offset.checked_add(length as u64).is_none_or(|end| end > *size) {
+        let (file, size) = self
+            .files
+            .get_mut(usize::try_from(source).map_err(|_| invalid())?)
+            .ok_or_else(invalid)?;
+        if length == 0
+            || length as usize > MAX_BLOCK
+            || offset
+                .checked_add(length as u64)
+                .is_none_or(|end| end > *size)
+        {
             return Err(invalid());
         }
         file.seek(SeekFrom::Start(offset))?;
@@ -71,12 +85,18 @@ impl VolumeFiles {
 }
 
 fn ack() -> Frame {
-    Frame::new(Message::Ack { pause: false, turbo: false })
+    Frame::new(Message::Ack {
+        pause: false,
+        turbo: false,
+    })
 }
 
 /// Every member of a RAR set, for navigation and search, decoded by no one: the broker
 /// parses each volume's headers and sends the merged manifest.
-pub(crate) fn index_rar_set(path: &Path, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<FileEntry>, CommandError> {
+pub(crate) fn index_rar_set(
+    path: &Path,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
     let parents = HeldParents::new(path)?;
     let source = platform().open_archive_source(&parents.resolved_path(path)?, false)?;
     let mut files = VolumeFiles::open(path, source)?;
@@ -93,18 +113,31 @@ pub(crate) fn index_rar_set(path: &Path, checkpoint: &dyn Fn() -> io::Result<()>
     };
     let origin = Arc::new(path.to_path_buf());
     let mut entries = Vec::new();
-    let controls = || Ok(Control { cancelled: checkpoint().is_err(), ..Control::default() });
+    let controls = || {
+        Ok(Control {
+            cancelled: checkpoint().is_err(),
+            ..Control::default()
+        })
+    };
     platform()
         .run_archive_io_worker(operation, &controls, &mut |frame| {
             frame.validate()?;
             match frame.message {
-                Message::Read { source, offset, length } => files.serve(source, offset, length),
+                Message::Read {
+                    source,
+                    offset,
+                    length,
+                } => files.serve(source, offset, length),
                 Message::Entry { entry } => {
                     if entries.len() as u64 >= limits.entries {
                         return Err(invalid());
                     }
                     let relative = relative_archive_path(&entry.name).map_err(io::Error::other)?;
-                    let name = relative.file_name().ok_or_else(invalid)?.to_string_lossy().into_owned();
+                    let name = relative
+                        .file_name()
+                        .ok_or_else(invalid)?
+                        .to_string_lossy()
+                        .into_owned();
                     let modified = match entry.modified {
                         Some(time) => time
                             .system()?

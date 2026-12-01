@@ -76,7 +76,10 @@ mod windows {
         assert!(std::fs::read(&text).is_err());
         assert_eq!(decode(&text), invalid);
         assert_eq!(std::fs::read(decode(&text)).unwrap(), b"kept");
-        assert_eq!(display(&text), directory.path().join("a\u{FFFD}b").to_string_lossy());
+        assert_eq!(
+            display(&text),
+            directory.path().join("a\u{FFFD}b").to_string_lossy()
+        );
     }
 
     #[test]
@@ -89,7 +92,10 @@ mod windows {
         };
         assert_eq!(wide(encode(&invalid)).unwrap(), expected);
         assert_eq!(wide(&invalid).unwrap(), expected);
-        assert_eq!(&hstring(encode(&invalid)).unwrap()[..], &expected[..expected.len() - 1]);
+        assert_eq!(
+            &hstring(encode(&invalid)).unwrap()[..],
+            &expected[..expected.len() - 1]
+        );
         assert!(wide("C:\\a\0Zb").is_err());
         assert!(hstring("C:\\a\0").is_err());
     }
@@ -130,7 +136,14 @@ mod wide {
 
     #[test]
     fn a_malformed_escape_keeps_its_nul() {
-        for text in ["a\0", "a\0D80", "a\0+D80", "a\0ZZZZ", "a\x000041","a\0D8é0"] {
+        for text in [
+            "a\0",
+            "a\0D80",
+            "a\0+D80",
+            "a\0ZZZZ",
+            "a\x000041",
+            "a\0D8é0",
+        ] {
             assert!(decode_wide(text).contains(&0), "{text:?}");
         }
     }

@@ -4,10 +4,17 @@ use std::time::{Duration, SystemTime};
 fn copy_all(source: &Path, destination: &Path, held: Option<&File>) -> io::Result<Vec<u64>> {
     let mut steps = Vec::new();
     let parent = File::open(destination.parent().unwrap())?;
-    copy(source, destination, held, &parent, &mut |_| Ok(()), &mut |copied| {
-        steps.push(copied);
-        Ok(())
-    })?;
+    copy(
+        source,
+        destination,
+        held,
+        &parent,
+        &mut |_| Ok(()),
+        &mut |copied| {
+            steps.push(copied);
+            Ok(())
+        },
+    )?;
     Ok(steps)
 }
 
@@ -42,7 +49,11 @@ fn mode_and_both_dates_are_kept() {
         .write(true)
         .open(&source)
         .unwrap()
-        .set_times(FileTimes::new().set_accessed(accessed).set_modified(modified))
+        .set_times(
+            FileTimes::new()
+                .set_accessed(accessed)
+                .set_modified(modified),
+        )
         .unwrap();
     let destination = root.path().join("copy");
     copy_all(&source, &destination, None).unwrap();
@@ -55,7 +66,9 @@ fn mode_and_both_dates_are_kept() {
 
 #[test]
 fn set_id_bits_are_dropped_for_another_owner() {
-    let Ok(foreign) = std::fs::metadata("/usr/bin/passwd") else { return };
+    let Ok(foreign) = std::fs::metadata("/usr/bin/passwd") else {
+        return;
+    };
     let root = tempfile::tempdir().unwrap();
     let own = root.path().join("own");
     std::fs::write(&own, b"").unwrap();
@@ -68,7 +81,9 @@ fn set_id_bits_are_dropped_for_another_owner() {
 
 #[test]
 fn a_file_larger_than_one_kernel_request_is_copied_across_volumes() {
-    let Ok(other) = tempfile::tempdir_in("/dev/shm") else { return };
+    let Ok(other) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
     let root = tempfile::tempdir().unwrap();
     let bytes = pattern(KERNEL_CHUNK + BUFFER + 17);
     for (source, destination) in [
@@ -92,10 +107,21 @@ fn a_progress_refusal_stops_the_copy() {
     let destination = root.path().join("copy");
     let mut calls = 0;
     let parent = File::open(root.path()).unwrap();
-    let error = copy(&source, &destination, None, &parent, &mut |_| Ok(()), &mut |_| {
-        calls += 1;
-        if calls > 1 { Err(io::ErrorKind::Interrupted.into()) } else { Ok(()) }
-    })
+    let error = copy(
+        &source,
+        &destination,
+        None,
+        &parent,
+        &mut |_| Ok(()),
+        &mut |_| {
+            calls += 1;
+            if calls > 1 {
+                Err(io::ErrorKind::Interrupted.into())
+            } else {
+                Ok(())
+            }
+        },
+    )
     .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
 }
@@ -120,12 +146,24 @@ fn a_restored_folder_keeps_full_access_for_its_owner_even_with_an_acl() {
     std::fs::create_dir(&source).unwrap();
     // user::r-x, user:nobody:r-x, group::r-x, mask::r-x, other::---
     let mut acl = 2_u32.to_le_bytes().to_vec();
-    for (tag, permissions, id) in [(1_u16, 5_u16, u32::MAX), (2, 5, 65534), (4, 5, u32::MAX), (0x10, 5, u32::MAX), (0x20, 0, u32::MAX)] {
+    for (tag, permissions, id) in [
+        (1_u16, 5_u16, u32::MAX),
+        (2, 5, 65534),
+        (4, 5, u32::MAX),
+        (0x10, 5, u32::MAX),
+        (0x20, 0, u32::MAX),
+    ] {
         acl.extend(tag.to_le_bytes());
         acl.extend(permissions.to_le_bytes());
         acl.extend(id.to_le_bytes());
     }
-    rustix::fs::setxattr(&source, "system.posix_acl_access", &acl, rustix::fs::XattrFlags::empty()).unwrap();
+    rustix::fs::setxattr(
+        &source,
+        "system.posix_acl_access",
+        &acl,
+        rustix::fs::XattrFlags::empty(),
+    )
+    .unwrap();
     let held = File::open(&source).unwrap();
     let attributes = super::super::DirectoryAttributes {
         metadata: held.metadata().unwrap(),
@@ -147,7 +185,9 @@ fn a_restored_folder_keeps_full_access_for_its_owner_even_with_an_acl() {
 /// A FAT volume mounted for the user: `OXYDE_TEST_VFAT=<folder on it>`.
 #[test]
 fn special_bits_do_not_stop_a_copy_to_fat() {
-    let Some(target) = std::env::var_os("OXYDE_TEST_VFAT").map(std::path::PathBuf::from) else { return };
+    let Some(target) = std::env::var_os("OXYDE_TEST_VFAT").map(std::path::PathBuf::from) else {
+        return;
+    };
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("shared");
     std::fs::create_dir(&source).unwrap();
@@ -191,7 +231,10 @@ fn writeback_waits_one_window_behind_the_copy() {
     writeback.advance(&output, WRITEBACK_WINDOW);
     assert_eq!((writeback.waited, writeback.started), (0, WRITEBACK_WINDOW));
     writeback.advance(&output, 2 * WRITEBACK_WINDOW + 1);
-    assert_eq!((writeback.waited, writeback.started), (WRITEBACK_WINDOW, 2 * WRITEBACK_WINDOW + 1));
+    assert_eq!(
+        (writeback.waited, writeback.started),
+        (WRITEBACK_WINDOW, 2 * WRITEBACK_WINDOW + 1)
+    );
 }
 
 #[test]

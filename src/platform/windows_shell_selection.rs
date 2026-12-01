@@ -43,7 +43,16 @@ pub(super) fn shell_path(path: &str) -> Result<std::path::PathBuf, CommandError>
 pub(super) fn shell_wide(path: &str) -> Result<Vec<u16>, CommandError> {
     let wide = crate::utils::path_text::wide(shell_path(path)?)
         .map_err(|error| CommandError::PathError(error.to_string()))?;
-    Ok(wide.into_iter().map(|unit| if unit == u16::from(b'/') { u16::from(b'\\') } else { unit }).collect())
+    Ok(wide
+        .into_iter()
+        .map(|unit| {
+            if unit == u16::from(b'/') {
+                u16::from(b'\\')
+            } else {
+                unit
+            }
+        })
+        .collect())
 }
 
 fn shell_selection(paths: &[String]) -> Result<IShellItemArray, CommandError> {
@@ -93,7 +102,9 @@ fn properties_ui_object<T: windows::core::Interface>(paths: &[String]) -> Result
         for path in paths {
             let validated = shell_path(path)?;
             parents.push(validated.parent().map(|parent| {
-                crate::utils::path_text::encode(parent).replace('/', "\\").to_lowercase()
+                crate::utils::path_text::encode(parent)
+                    .replace('/', "\\")
+                    .to_lowercase()
             }));
             let wide = shell_wide(path)?;
             let mut pidl = std::ptr::null_mut();

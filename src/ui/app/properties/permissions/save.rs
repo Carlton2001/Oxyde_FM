@@ -11,9 +11,13 @@ fn detail(path: &str, error: &PermissionError, cx: &App) -> String {
     let text = match error {
         PermissionError::Changed => cx.i18n().text(Message::PermissionsChanged).to_string(),
         PermissionError::NotKept => cx.i18n().text(Message::PermissionsNotKept).to_string(),
-        PermissionError::Failed(detail) | PermissionError::Incomplete { first: detail, .. } => detail.clone(),
+        PermissionError::Failed(detail) | PermissionError::Incomplete { first: detail, .. } => {
+            detail.clone()
+        }
     };
-    let name = std::path::Path::new(path).file_name().map(|name| oxyde_lib::utils::path_text::display(&name.to_string_lossy()));
+    let name = std::path::Path::new(path)
+        .file_name()
+        .map(|name| oxyde_lib::utils::path_text::display(&name.to_string_lossy()));
     match (error, name) {
         (PermissionError::Incomplete { .. }, _) | (_, None) => text,
         (_, Some(name)) => format!("{name}: {text}"),
@@ -29,7 +33,9 @@ impl PropertiesWindow {
                     paths
                         .into_iter()
                         .filter_map(|path| {
-                            let loaded = oxyde_lib::commands::io::get_file_properties(path.clone()).ok()?.permissions?;
+                            let loaded = oxyde_lib::commands::io::get_file_properties(path.clone())
+                                .ok()?
+                                .permissions?;
                             Some((path, loaded))
                         })
                         .collect::<Vec<_>>()
@@ -77,10 +83,15 @@ impl PropertiesWindow {
         let window_handle = window.window_handle();
         let cancel = self.cancellation.clone();
         cx.spawn(async move |this, cx| {
-            let results = oxyde_lib::commands::io::set_selection_permissions(changes.clone(), cancel).await;
+            let results =
+                oxyde_lib::commands::io::set_selection_permissions(changes.clone(), cancel).await;
             let _ = window_handle.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
-                    let Some(dialog) = this.properties_dialog.as_mut().filter(|dialog| dialog.revision == revision) else {
+                    let Some(dialog) = this
+                        .properties_dialog
+                        .as_mut()
+                        .filter(|dialog| dialog.revision == revision)
+                    else {
                         return;
                     };
                     dialog.saving = false;
@@ -97,7 +108,12 @@ impl PropertiesWindow {
                     };
                     if let Some(edit) = &mut dialog.permissions {
                         for ((path, result), (_, change)) in results.iter().zip(&changes) {
-                            let Some(item) = edit.items.iter_mut().find(|item| &item.path == path).filter(|_| applied(result)) else {
+                            let Some(item) = edit
+                                .items
+                                .iter_mut()
+                                .find(|item| &item.path == path)
+                                .filter(|_| applied(result))
+                            else {
                                 continue;
                             };
                             item.loaded.mode = change.mode;
@@ -123,19 +139,36 @@ impl PropertiesWindow {
                     match error {
                         _ if selection => {
                             let mut args = FluentArgs::new();
-                            args.set("count", crate::ui::format::format_number(failed, cx.i18n().language()));
+                            args.set(
+                                "count",
+                                crate::ui::format::format_number(failed, cx.i18n().language()),
+                            );
                             args.set("detail", detail(path, error, cx));
-                            dialog.error =
-                                Some(cx.i18n().text_with_args(Message::PermissionsSelectionIncomplete, &args).to_string());
+                            dialog.error = Some(
+                                cx.i18n()
+                                    .text_with_args(Message::PermissionsSelectionIncomplete, &args)
+                                    .to_string(),
+                            );
                         }
-                        PermissionError::Changed => dialog.validation_error = Some(Message::PermissionsChanged),
-                        PermissionError::NotKept => dialog.validation_error = Some(Message::PermissionsNotKept),
+                        PermissionError::Changed => {
+                            dialog.validation_error = Some(Message::PermissionsChanged)
+                        }
+                        PermissionError::NotKept => {
+                            dialog.validation_error = Some(Message::PermissionsNotKept)
+                        }
                         PermissionError::Failed(detail) => dialog.error = Some(detail.clone()),
                         PermissionError::Incomplete { failed, first } => {
                             let mut args = FluentArgs::new();
-                            args.set("count", crate::ui::format::format_number(*failed, cx.i18n().language()));
+                            args.set(
+                                "count",
+                                crate::ui::format::format_number(*failed, cx.i18n().language()),
+                            );
                             args.set("detail", first.clone());
-                            dialog.error = Some(cx.i18n().text_with_args(Message::PermissionsIncomplete, &args).to_string());
+                            dialog.error = Some(
+                                cx.i18n()
+                                    .text_with_args(Message::PermissionsIncomplete, &args)
+                                    .to_string(),
+                            );
                         }
                     }
                     // Changed since the window opened: what they have now is read again, so

@@ -22,7 +22,9 @@ fn stamp(archive: &Path) -> Option<FileStamp> {
 }
 
 fn slot() -> std::sync::MutexGuard<'static, Option<Probed>> {
-    PROBED.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    PROBED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Lists the root of `archive`, keeping the listing for [`take`].
@@ -31,7 +33,12 @@ pub fn probe(archive: String) -> Result<(), CommandError> {
     // Taken before the listing: an archive changed during it is listed again.
     let before = stamp(&path);
     let entries = super::archive::list_archive_contents(archive, String::new())?;
-    *slot() = before.map(|stamp| Probed { archive: path, stamp, at: Instant::now(), entries });
+    *slot() = before.map(|stamp| Probed {
+        archive: path,
+        stamp,
+        at: Instant::now(),
+        entries,
+    });
     Ok(())
 }
 

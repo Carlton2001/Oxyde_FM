@@ -23,16 +23,26 @@ fn record_bytes(file: &mut File) -> io::Result<Vec<u8>> {
 
 pub(in crate::platform) fn entries(paths: &[PathBuf]) -> Result<Vec<TrashTransferEntry>, String> {
     // Most transfers never touch the trash: avoid listing it.
-    let candidates: Vec<_> = paths.iter().filter(|path| super::inside_trash(path)).collect();
+    let candidates: Vec<_> = paths
+        .iter()
+        .filter(|path| super::inside_trash(path))
+        .collect();
     if candidates.is_empty() {
         return Ok(Vec::new());
     }
     let items = platform().list_trash_items()?;
-    candidates.into_iter().map(|path| {
-        let item = items.iter().find(|item| content_path(item).as_deref() == Some(path))
-            .ok_or_else(|| format!("Only whole items can leave the trash: {}", path.display()))?;
-        entry(path, item).map_err(|error| error.to_string())
-    }).collect()
+    candidates
+        .into_iter()
+        .map(|path| {
+            let item = items
+                .iter()
+                .find(|item| content_path(item).as_deref() == Some(path))
+                .ok_or_else(|| {
+                    format!("Only whole items can leave the trash: {}", path.display())
+                })?;
+            entry(path, item).map_err(|error| error.to_string())
+        })
+        .collect()
 }
 
 fn entry(path: &Path, item: &trash::TrashItem) -> io::Result<TrashTransferEntry> {
@@ -50,7 +60,9 @@ fn entry(path: &Path, item: &trash::TrashItem) -> io::Result<TrashTransferEntry>
 
 /// Moves the record of an item that left aside, under a name no trash listing reads. An item
 /// still there, skipped or cancelled, keeps its record, as does one whose record changed.
-pub(in crate::platform) fn detach(entry: &TrashTransferEntry) -> Result<Option<DetachedTrashMetadata>, String> {
+pub(in crate::platform) fn detach(
+    entry: &TrashTransferEntry,
+) -> Result<Option<DetachedTrashMetadata>, String> {
     detach_checked(entry).map_err(|error| error.to_string())
 }
 
@@ -68,16 +80,31 @@ fn detach_checked(entry: &TrashTransferEntry) -> io::Result<Option<DetachedTrash
     }
     let hash = blake3::hash(&record_bytes(&mut file)?).to_hex().to_string();
     if hash != entry.metadata_hash {
-        return Err(io::Error::other(format!("Trash record changed during transfer: {}", entry.path.display())));
+        return Err(io::Error::other(format!(
+            "Trash record changed during transfer: {}",
+            entry.path.display()
+        )));
     }
     // Capture before mutation: a record without a usable proof stays where it was.
     let identity = HistoryMoveIdentity::from_file(&file)?;
-    let root = trash_root(&entry.metadata_path).ok_or_else(|| io::Error::other("Invalid trash record"))?;
+    let root =
+        trash_root(&entry.metadata_path).ok_or_else(|| io::Error::other("Invalid trash record"))?;
     let backup = root.join(format!(".oxyde-trash-{}.tmp", uuid::Uuid::new_v4()));
     let backup_parents = HeldParents::new(&backup)?;
-    platform().rename_operation_file(&file, &source, backup_parents.directory(), &backup_parents.resolved_path(&backup)?, false)?;
+    platform().rename_operation_file(
+        &file,
+        &source,
+        backup_parents.directory(),
+        &backup_parents.resolved_path(&backup)?,
+        false,
+    )?;
     forget_directory_sizes(&[&entry.metadata_path]);
-    Ok(Some(DetachedTrashMetadata { source: entry.metadata_path.clone(), backup, identity, hash }))
+    Ok(Some(DetachedTrashMetadata {
+        source: entry.metadata_path.clone(),
+        backup,
+        identity,
+        hash,
+    }))
 }
 
 #[cfg(test)]

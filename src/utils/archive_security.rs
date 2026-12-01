@@ -14,7 +14,10 @@ pub fn relative_archive_path(name: &str) -> io::Result<PathBuf> {
         .split('/')
         .filter(|part| !part.is_empty() && *part != ".")
     {
-        if part == ".." || part.chars().any(char::is_control) || (cfg!(windows) && windows_unsafe(part)) {
+        if part == ".."
+            || part.chars().any(char::is_control)
+            || (cfg!(windows) && windows_unsafe(part))
+        {
             return Err(unsafe_name(name));
         }
         path.push(part);
@@ -26,7 +29,9 @@ pub fn relative_archive_path(name: &str) -> io::Result<PathBuf> {
 /// Elsewhere they are ordinary names: `aux.c` in the Linux kernel sources,
 /// `12:30.log`.
 fn windows_unsafe(part: &str) -> bool {
-    part.ends_with(['.', ' ']) || part.contains(['<', '>', ':', '"', '|', '?', '*']) || reserved_windows_name(part)
+    part.ends_with(['.', ' '])
+        || part.contains(['<', '>', ':', '"', '|', '?', '*'])
+        || reserved_windows_name(part)
 }
 
 /// A device name Windows opens whatever the folder or extension: `NUL.txt`, `COM1`.
@@ -124,7 +129,12 @@ mod tests {
 
     #[test]
     fn rejects_windows_prefixes_streams_devices_and_ambiguous_components() {
-        for name in ["../outside", "a/../C:victim.txt", "\\\\server\\share\\file", "a\0b"] {
+        for name in [
+            "../outside",
+            "a/../C:victim.txt",
+            "\\\\server\\share\\file",
+            "a\0b",
+        ] {
             assert!(relative_archive_path(name).is_err(), "accepted {name:?}");
         }
         for name in [
@@ -137,7 +147,11 @@ mod tests {
             "COM1",
             "LPT¹.txt",
         ] {
-            assert_eq!(relative_archive_path(name).is_err(), cfg!(windows), "{name:?}");
+            assert_eq!(
+                relative_archive_path(name).is_err(),
+                cfg!(windows),
+                "{name:?}"
+            );
         }
         assert_eq!(
             relative_archive_path("./école\\folder/file.txt").unwrap(),

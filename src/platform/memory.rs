@@ -13,7 +13,10 @@ pub struct ProcessMemorySnapshot {
 #[cfg(target_os = "windows")]
 pub(super) fn read_windows() -> Result<ProcessMemorySnapshot, String> {
     use windows::Win32::System::{
-        Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_COMMIT, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE, MEM_RESERVE},
+        Memory::{
+            VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_COMMIT, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE,
+            MEM_RESERVE,
+        },
         ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX},
         Threading::GetCurrentProcess,
     };
@@ -21,8 +24,13 @@ pub(super) fn read_windows() -> Result<ProcessMemorySnapshot, String> {
     counters.cb = std::mem::size_of_val(&counters) as u32;
     // The pseudo-handle is borrowed; querying does not alter the working set.
     unsafe {
-        GetProcessMemoryInfo(GetCurrentProcess(), (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast(), counters.cb)
-    }.map_err(|error| error.to_string())?;
+        GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
+            counters.cb,
+        )
+    }
+    .map_err(|error| error.to_string())?;
     let mut snapshot = ProcessMemorySnapshot {
         private_bytes: counters.PrivateUsage as u64,
         working_set_bytes: counters.WorkingSetSize as u64,
@@ -32,8 +40,16 @@ pub(super) fn read_windows() -> Result<ProcessMemorySnapshot, String> {
     let mut address = 0usize;
     loop {
         let mut region = MEMORY_BASIC_INFORMATION::default();
-        let read = unsafe { VirtualQuery(Some(address as *const _), &mut region, std::mem::size_of_val(&region)) };
-        if read == 0 { break; }
+        let read = unsafe {
+            VirtualQuery(
+                Some(address as *const _),
+                &mut region,
+                std::mem::size_of_val(&region),
+            )
+        };
+        if read == 0 {
+            break;
+        }
         let size = region.RegionSize as u64;
         if region.State == MEM_RESERVE {
             snapshot.reserved_bytes += size;
@@ -45,8 +61,12 @@ pub(super) fn read_windows() -> Result<ProcessMemorySnapshot, String> {
                 _ => {}
             }
         }
-        let Some(next) = (region.BaseAddress as usize).checked_add(region.RegionSize) else { break };
-        if next <= address { break; }
+        let Some(next) = (region.BaseAddress as usize).checked_add(region.RegionSize) else {
+            break;
+        };
+        if next <= address {
+            break;
+        }
         address = next;
     }
     Ok(snapshot)

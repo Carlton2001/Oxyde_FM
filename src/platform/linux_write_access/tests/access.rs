@@ -4,9 +4,15 @@ use std::os::unix::fs::PermissionsExt;
 #[test]
 fn a_sticky_folder_guards_entries_only_from_users_who_own_neither_it_nor_them() {
     assert!(sticky_guards(0o1777, 0, 1000));
-    assert!(!sticky_guards(0o1777, 1000, 1000), "the folder's owner removes any entry");
+    assert!(
+        !sticky_guards(0o1777, 1000, 1000),
+        "the folder's owner removes any entry"
+    );
     assert!(!sticky_guards(0o1777, 0, 0), "root removes any entry");
-    assert!(!sticky_guards(0o777, 0, 1000), "without the sticky bit, write access decides");
+    assert!(
+        !sticky_guards(0o777, 0, 1000),
+        "without the sticky bit, write access decides"
+    );
 }
 
 #[test]

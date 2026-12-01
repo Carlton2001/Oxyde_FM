@@ -39,7 +39,9 @@ fn counts_animation_frames_and_dropped_unpublished_results() {
 fn reports_tracking_saturation_instead_of_claiming_complete_coverage() {
     let mut registry = Registry::default();
     let images: Vec<_> = (0..MAX_TRACKED + 1).map(|_| image()).collect();
-    for image in &images { registry.track(image, State::Shown); }
+    for image in &images {
+        registry.track(image, State::Shown);
+    }
     assert_eq!(registry.snapshot().live_images, MAX_TRACKED);
     assert_eq!(registry.snapshot().untracked_registrations, 1);
     drop(images);

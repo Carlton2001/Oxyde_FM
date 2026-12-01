@@ -361,7 +361,9 @@ mod tests {
         assert_eq!(&bytes, b"ef");
         assert_eq!(reader.read(&mut bytes).unwrap(), 0);
         assert_eq!(connection.lock().unwrap().calls, 2);
-        assert!(reader.seek(SeekFrom::Start(7)).is_ok_and(|_| reader.read(&mut bytes).is_err()));
+        assert!(reader
+            .seek(SeekFrom::Start(7))
+            .is_ok_and(|_| reader.read(&mut bytes).is_err()));
     }
 
     struct WrongReply;

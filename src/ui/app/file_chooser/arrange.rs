@@ -26,7 +26,14 @@ pub(super) struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { view: ViewMode::Details, sort: Default::default(), direction: Default::default(), folder: None, sidebar: None, clients: Vec::new() }
+        Self {
+            view: ViewMode::Details,
+            sort: Default::default(),
+            direction: Default::default(),
+            folder: None,
+            sidebar: None,
+            clients: Vec::new(),
+        }
     }
 }
 
@@ -35,9 +42,13 @@ const CLIENTS: usize = 32;
 
 impl Options {
     pub(super) fn from_value(value: Option<&serde_json::Value>) -> Self {
-        let mut options: Self = value.and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or_default();
+        let mut options: Self = value
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default();
         // Before the tiles, the view was kept as `grid: bool`.
-        if value.is_some_and(|value| value.get("view").is_none() && value.get("grid") == Some(&serde_json::Value::Bool(true))) {
+        if value.is_some_and(|value| {
+            value.get("view").is_none() && value.get("grid") == Some(&serde_json::Value::Bool(true))
+        }) {
             options.view = ViewMode::Grid;
         }
         options
@@ -48,12 +59,16 @@ impl Options {
     }
 
     pub(super) fn client_folder(&self, client: &str) -> Option<String> {
-        self.clients.iter().find(|(known, _)| known == client).map(|(_, folder)| folder.clone())
+        self.clients
+            .iter()
+            .find(|(known, _)| known == client)
+            .map(|(_, folder)| folder.clone())
     }
 
     pub(super) fn remember_client(&mut self, client: &str, folder: &str) {
         self.clients.retain(|(known, _)| known != client);
-        self.clients.insert(0, (client.to_owned(), folder.to_owned()));
+        self.clients
+            .insert(0, (client.to_owned(), folder.to_owned()));
         self.clients.truncate(CLIENTS);
     }
 }
@@ -68,7 +83,9 @@ pub(super) const PANE_MIN: f32 = 700.0;
 /// the pane keeps its minimum in a window `window` wide; both at the baseline scale.
 /// Without the main window's rail, a narrower drag stops at the minimum.
 pub(super) fn sidebar_width(requested: f32, window: f32) -> f32 {
-    requested.min(window - PANE_MIN).clamp(SIDEBAR_MIN, SIDEBAR_MAX)
+    requested
+        .min(window - PANE_MIN)
+        .clamp(SIDEBAR_MIN, SIDEBAR_MAX)
 }
 
 /// Which files the request lets the list show; folders always appear, to browse.
@@ -82,7 +99,10 @@ pub(super) struct Admission {
 
 /// Whether a filter needs the files' MIME types.
 pub(super) fn names_mime_types(filter: &FileTypeFilter) -> bool {
-    filter.patterns.iter().any(|pattern| matches!(pattern, FileTypePattern::MimeType(_)))
+    filter
+        .patterns
+        .iter()
+        .any(|pattern| matches!(pattern, FileTypePattern::MimeType(_)))
 }
 
 /// A type filter ready to test names: GTK's shell patterns keep case, those of Windows
@@ -94,7 +114,10 @@ struct Types<'a> {
 
 impl<'a> Types<'a> {
     fn of(filter: &'a FileTypeFilter) -> Self {
-        let mut types = Types { globs: Vec::new(), mime_types: Vec::new() };
+        let mut types = Types {
+            globs: Vec::new(),
+            mime_types: Vec::new(),
+        };
         for pattern in &filter.patterns {
             match pattern {
                 FileTypePattern::Glob(glob) => types.globs.extend(glob::Pattern::new(glob).ok()),
@@ -104,10 +127,27 @@ impl<'a> Types<'a> {
         types
     }
 
-    fn admit(&self, entry: &FileEntry, admission: &Admission, mime_matches: &dyn Fn(&str, &str) -> bool) -> bool {
-        let options = glob::MatchOptions { case_sensitive: !cfg!(target_os = "windows"), ..Default::default() };
-        self.globs.iter().any(|glob| glob.matches_with(&entry.name, options))
-            || admission.content_types.get(&entry.path).is_some_and(|mime| self.mime_types.iter().any(|pattern| mime_matches(mime, pattern)))
+    fn admit(
+        &self,
+        entry: &FileEntry,
+        admission: &Admission,
+        mime_matches: &dyn Fn(&str, &str) -> bool,
+    ) -> bool {
+        let options = glob::MatchOptions {
+            case_sensitive: !cfg!(target_os = "windows"),
+            ..Default::default()
+        };
+        self.globs
+            .iter()
+            .any(|glob| glob.matches_with(&entry.name, options))
+            || admission
+                .content_types
+                .get(&entry.path)
+                .is_some_and(|mime| {
+                    self.mime_types
+                        .iter()
+                        .any(|pattern| mime_matches(mime, pattern))
+                })
     }
 }
 
@@ -135,18 +175,31 @@ pub(super) fn arrange(
 ) -> Arranged {
     let filter = filter.to_lowercase();
     let types = admission.types.as_ref().map(Types::of);
-    let admitted = |entry: &FileEntry| entry.is_dir || (!admission.folders_only
-        && types.as_ref().is_none_or(|types| types.admit(entry, admission, mime_matches)));
-    let mut shown: Vec<FileEntry> = entries.iter()
+    let admitted = |entry: &FileEntry| {
+        entry.is_dir
+            || (!admission.folders_only
+                && types
+                    .as_ref()
+                    .is_none_or(|types| types.admit(entry, admission, mime_matches)))
+    };
+    let mut shown: Vec<FileEntry> = entries
+        .iter()
         .filter(|entry| admitted(entry))
         .filter(|entry| filter.is_empty() || entry.name.to_lowercase().contains(&filter))
         .cloned()
         .collect();
     crate::ui::workspace::sort_files(&mut shown, sort, direction);
-    let mut arranged = Arranged { folders: shown.iter().filter(|entry| entry.is_dir).count(), ..Default::default() };
+    let mut arranged = Arranged {
+        folders: shown.iter().filter(|entry| entry.is_dir).count(),
+        ..Default::default()
+    };
     for entry in entries.iter().filter(|_| measure) {
-        arranged.types.insert(crate::ui::components::file_list::file_type_label(entry));
-        arranged.sizes.insert((entry.size, entry.is_dir, entry.is_calculated));
+        arranged
+            .types
+            .insert(crate::ui::components::file_list::file_type_label(entry));
+        arranged
+            .sizes
+            .insert((entry.size, entry.is_dir, entry.is_calculated));
     }
     arranged.shown = shown;
     arranged

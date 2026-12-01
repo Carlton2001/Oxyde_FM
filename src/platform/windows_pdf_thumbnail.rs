@@ -160,7 +160,11 @@ fn render(path: &str, index: u32, max_side: u32) -> Result<RgbaImage, CommandErr
     render_page(&open(path)?, index, max_side)
 }
 
-pub(super) fn render_page(document: &PdfDocument, index: u32, max_side: u32) -> Result<RgbaImage, CommandError> {
+pub(super) fn render_page(
+    document: &PdfDocument,
+    index: u32,
+    max_side: u32,
+) -> Result<RgbaImage, CommandError> {
     if index >= document.PageCount()? {
         return Err(CommandError::Other("PDF page is out of range".into()));
     }
@@ -259,8 +263,17 @@ mod tests {
 
     #[test]
     fn pdf_preview_decoded_layout_checks_both_boundaries_before_allocating() {
-        assert_eq!(PixelLayout::new(1024, 1024).unwrap().byte_len, 4 * 1024 * 1024);
-        for (width, height) in [(0, 1), (1, 0), (MAX_SIDE + 1, 1), (1, MAX_SIDE + 1), (u32::MAX, u32::MAX)] {
+        assert_eq!(
+            PixelLayout::new(1024, 1024).unwrap().byte_len,
+            4 * 1024 * 1024
+        );
+        for (width, height) in [
+            (0, 1),
+            (1, 0),
+            (MAX_SIDE + 1, 1),
+            (1, MAX_SIDE + 1),
+            (u32::MAX, u32::MAX),
+        ] {
             assert!(PixelLayout::new(width, height).is_err());
         }
     }
@@ -366,7 +379,10 @@ mod tests {
             let document = open(&path).unwrap();
             let sizes = sizes_of(&document).unwrap();
             let (width, height) = sizes.trim().split_once(' ').unwrap();
-            assert_eq!(height.parse::<f32>().unwrap() / width.parse::<f32>().unwrap(), 2.0);
+            assert_eq!(
+                height.parse::<f32>().unwrap() / width.parse::<f32>().unwrap(),
+                2.0
+            );
             let image = render_page(&document, 0, VIEWER_SIDE).unwrap();
             assert_eq!(image.dimensions(), (VIEWER_SIDE / 2, VIEWER_SIDE));
             assert!(render_page(&document, 1, VIEWER_SIDE).is_err());

@@ -13,8 +13,12 @@ pub trait ScrollbarState {
     fn set_grab_offset(&mut self, offset: f32);
 }
 impl ScrollbarState for OxydeApp {
-    fn scrollbar_origins(&mut self) -> &mut std::collections::HashMap<String, Point<f32>> { &mut self.scrollbar_origins }
-    fn set_grab_offset(&mut self, offset: f32) { self.grab_offset = offset; }
+    fn scrollbar_origins(&mut self) -> &mut std::collections::HashMap<String, Point<f32>> {
+        &mut self.scrollbar_origins
+    }
+    fn set_grab_offset(&mut self, offset: f32) {
+        self.grab_offset = offset;
+    }
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -39,10 +43,14 @@ pub(crate) enum WheelTarget {
     List(ListState),
 }
 impl From<ScrollHandle> for WheelTarget {
-    fn from(handle: ScrollHandle) -> Self { Self::Handle(handle) }
+    fn from(handle: ScrollHandle) -> Self {
+        Self::Handle(handle)
+    }
 }
 impl From<ListState> for WheelTarget {
-    fn from(list: ListState) -> Self { Self::List(list) }
+    fn from(list: ListState) -> Self {
+        Self::List(list)
+    }
 }
 impl WheelTarget {
     /// Moves by a wheel step as GPUI's scroll containers do, bounded by the rail's overflow.
@@ -50,7 +58,11 @@ impl WheelTarget {
         match self {
             Self::Handle(handle) => {
                 let mut offset = handle.offset();
-                let along = if axis == ScrollbarAxis::Vertical { &mut offset.y } else { &mut offset.x };
+                let along = if axis == ScrollbarAxis::Vertical {
+                    &mut offset.y
+                } else {
+                    &mut offset.x
+                };
                 *along = (*along + step).clamp(px(-maximum), px(0.0));
                 handle.set_offset(offset);
             }
@@ -63,7 +75,11 @@ impl WheelTarget {
     fn jump(&self, axis: ScrollbarAxis, scrolled: f32) {
         if let Self::Handle(handle) = self {
             let mut offset = handle.offset();
-            *(if axis == ScrollbarAxis::Vertical { &mut offset.y } else { &mut offset.x }) = px(-scrolled);
+            *(if axis == ScrollbarAxis::Vertical {
+                &mut offset.y
+            } else {
+                &mut offset.x
+            }) = px(-scrolled);
             handle.set_offset(offset);
         }
     }
@@ -101,7 +117,11 @@ impl Thumb {
         let ratio = (viewport / content.max(1.0)).min(1.0);
         let minimum = minimum.unwrap_or_else(|| rem_pixels(THUMB_MIN_SIZE).as_f32());
         let size = (track * ratio).max(minimum).min(track);
-        Self { size, travel: track - size, range: (content - viewport).max(0.0) }
+        Self {
+            size,
+            travel: track - size,
+            range: (content - viewport).max(0.0),
+        }
     }
 
     /// Start of the thumb along the rail for a distance scrolled from the content's start.
@@ -180,7 +200,21 @@ pub fn render_scrollbar_with_pointer<T: ScrollbarState + 'static>(
     wheel: impl Into<WheelTarget>,
     on_drag: impl Fn(&mut T, String, f32, f32, Point<Pixels>, &mut App) + 'static,
 ) -> AnyElement {
-    render_scrollbar_on_track(theme, handle, axis, viewport_size, content_size, current_scroll, is_dragging, id_suffix, min_thumb_size, viewport_size, TrackShape::Square, wheel, on_drag)
+    render_scrollbar_on_track(
+        theme,
+        handle,
+        axis,
+        viewport_size,
+        content_size,
+        current_scroll,
+        is_dragging,
+        id_suffix,
+        min_thumb_size,
+        viewport_size,
+        TrackShape::Square,
+        wheel,
+        on_drag,
+    )
 }
 
 /// Separate the physical rail length from the scrollable content viewport.
@@ -211,7 +245,9 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
     let thumb_pos = geometry.position(current_scroll);
     // Inset only the painted grip. Keep its logical bounds for hit testing and
     // dragging so existing viewport/offset calculations retain their behavior.
-    let grip_inset = rem_pixels(THUMB_END_INSET).as_f32().min(geometry.size / 2.0);
+    let grip_inset = rem_pixels(THUMB_END_INSET)
+        .as_f32()
+        .min(geometry.size / 2.0);
     let grip_size = (geometry.size - grip_inset * 2.0).max(0.0);
 
     let track_id = format!(
@@ -220,25 +256,45 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
         id_suffix
     );
     let active = is_dragging || hovered(&track_id);
-    let (rest_width, rest_edge) = (rem_pixels(THUMB_REST.0).as_f32(), rem_pixels(THUMB_REST.1).as_f32());
-    let (active_width, active_edge) = (rem_pixels(THUMB_ACTIVE.0).as_f32(), rem_pixels(THUMB_ACTIVE.1).as_f32());
+    let (rest_width, rest_edge) = (
+        rem_pixels(THUMB_REST.0).as_f32(),
+        rem_pixels(THUMB_REST.1).as_f32(),
+    );
+    let (active_width, active_edge) = (
+        rem_pixels(THUMB_ACTIVE.0).as_f32(),
+        rem_pixels(THUMB_ACTIVE.1).as_f32(),
+    );
     let rest_color = theme.scrollbar_thumb;
-    let active_color = if is_dragging { theme.scrollbar_thumb_drag } else { theme.scrollbar_thumb_hover };
+    let active_color = if is_dragging {
+        theme.scrollbar_thumb_drag
+    } else {
+        theme.scrollbar_thumb_hover
+    };
     // Widening follows the pointer at the margin; the drag itself stays immediate.
     let thumb = div()
         .absolute()
         .rounded_full()
-        .map(|thumb| if is_v {
-            thumb.top(px(thumb_pos + grip_inset)).h(px(grip_size))
-        } else {
-            thumb.left(px(thumb_pos + grip_inset)).w(px(grip_size))
+        .map(|thumb| {
+            if is_v {
+                thumb.top(px(thumb_pos + grip_inset)).h(px(grip_size))
+            } else {
+                thumb.left(px(thumb_pos + grip_inset)).w(px(grip_size))
+            }
         })
-        .with_spring(SharedString::from(format!("{track_id}-active")), motion::presence(active), move |thumb, progress| {
-            let width = px(rest_width + (active_width - rest_width) * progress);
-            let edge = px(rest_edge + (active_edge - rest_edge) * progress);
-            let thumb = thumb.bg(rest_color.blend(active_color.opacity(progress)));
-            if is_v { thumb.w(width).right(edge) } else { thumb.h(width).bottom(edge) }
-        });
+        .with_spring(
+            SharedString::from(format!("{track_id}-active")),
+            motion::presence(active),
+            move |thumb, progress| {
+                let width = px(rest_width + (active_width - rest_width) * progress);
+                let edge = px(rest_edge + (active_edge - rest_edge) * progress);
+                let thumb = thumb.bg(rest_color.blend(active_color.opacity(progress)));
+                if is_v {
+                    thumb.w(width).right(edge)
+                } else {
+                    thumb.h(width).bottom(edge)
+                }
+            },
+        );
 
     let track_id_cap = track_id.clone();
     let handle_cap = handle.clone();
@@ -280,7 +336,11 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
             cx.stop_propagation();
             let delta = event.delta.pixel_delta(window.line_height());
             // A vertical wheel also moves a horizontal rail, as GTK and Windows do.
-            let step = if is_v || delta.x.is_zero() { delta.y } else { delta.x };
+            let step = if is_v || delta.x.is_zero() {
+                delta.y
+            } else {
+                delta.x
+            };
             if step.is_zero() {
                 return;
             }
@@ -298,12 +358,11 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
                         HOVERED_TRACK.with(|hovered| hovered.borrow_mut().take());
                         window.refresh();
                     }
-                    let origin = crate::ui::components::popup::owner_point(window, cx, bounds.origin);
+                    let origin =
+                        crate::ui::components::popup::owner_point(window, cx, bounds.origin);
                     handle_cap.update(cx, |this, _| {
-                        this.scrollbar_origins().insert(
-                            track_id_cap.clone(),
-                            origin.map(|p| p.to_f64() as f32),
-                        );
+                        this.scrollbar_origins()
+                            .insert(track_id_cap.clone(), origin.map(|p| p.to_f64() as f32));
                     });
                 },
             )
@@ -331,8 +390,13 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
 
                         // A press on the thumb keeps its grip; elsewhere the thumb
                         // centers under the pointer, as GTK warps it.
-                        let on_thumb = mouse_in_track >= t_pos && mouse_in_track <= t_pos + geometry.size;
-                        let grab_offset = if on_thumb { mouse_in_track - t_pos } else { geometry.size / 2.0 };
+                        let on_thumb =
+                            mouse_in_track >= t_pos && mouse_in_track <= t_pos + geometry.size;
+                        let grab_offset = if on_thumb {
+                            mouse_in_track - t_pos
+                        } else {
+                            geometry.size / 2.0
+                        };
                         // Every owner sees the thumb under the pointer at once, before
                         // any move; owners that place it themselves then do the same.
                         if !on_thumb {
@@ -358,10 +422,24 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
     // While the thumb is dragged, nothing else in the window reacts to the pointer passing over it.
     // Every owner tracks the drag with window-level handlers, which this hitbox does not intercept.
     track_container
-        .when(is_dragging, |track| track.child(deferred(canvas(
-            |_, window, _| window.insert_hitbox(Bounds::new(Point::default(), window.viewport_size()), HitboxBehavior::BlockMouse),
-            |_, _, _, _| {},
-        ).absolute().size_0()).with_priority(100)))
+        .when(is_dragging, |track| {
+            track.child(
+                deferred(
+                    canvas(
+                        |_, window, _| {
+                            window.insert_hitbox(
+                                Bounds::new(Point::default(), window.viewport_size()),
+                                HitboxBehavior::BlockMouse,
+                            )
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_0(),
+                )
+                .with_priority(100),
+            )
+        })
         .into_any_element()
 }
 

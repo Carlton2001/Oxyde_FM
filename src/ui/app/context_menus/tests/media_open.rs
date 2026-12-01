@@ -20,7 +20,11 @@ fn opening_commands_are_identified_by_canonical_verb() {
         assert!(!native_action_opens_media(&items, 8, false));
     }
     for verb in [None, Some("properties"), Some("copy"), Some("enqueue")] {
-        assert!(!native_action_opens_media(&[item(7, verb, vec![])], 7, false));
+        assert!(!native_action_opens_media(
+            &[item(7, verb, vec![])],
+            7,
+            false
+        ));
     }
 }
 
@@ -46,10 +50,14 @@ fn open_with_popup_without_a_canonical_verb_pauses_for_each_application() {
         " &Ouvrir &avec… ",
         "Open with...\tCtrl+O",
     ] {
-        let mut popup = item(-1, None, vec![
-            item(8, None, vec![]),
-            item(9, Some("Application.CustomVerb"), vec![]),
-        ]);
+        let mut popup = item(
+            -1,
+            None,
+            vec![
+                item(8, None, vec![]),
+                item(9, Some("Application.CustomVerb"), vec![]),
+            ],
+        );
         popup.label = label.into();
         let items = [popup, item(10, None, vec![])];
         assert!(native_action_opens_media(&items, 8, false), "{label}");

@@ -4,20 +4,36 @@ mod field;
 mod options;
 mod render;
 mod selection;
-pub(crate) use field::{
-    BAR_FIELD_HEIGHT, FIELD_PADDING, FieldEdge, control_frame, field_button, field_button_icon, field_option,
-    field_frame, field_icon, password_field, read_only_field,
-};
-pub(crate) use options::{InputAppearance, TextInputOptions};
 use crate::ui::scale::rem_pixels;
 use crate::ui::theme::ThemeContext;
+pub(crate) use field::{
+    control_frame, field_button, field_button_icon, field_frame, field_icon, field_option,
+    password_field, read_only_field, FieldEdge, BAR_FIELD_HEIGHT, FIELD_PADDING,
+};
 use gpui::prelude::*;
 use gpui::*;
+pub(crate) use options::{InputAppearance, TextInputOptions};
 use unicode_segmentation::*;
 
 actions!(
     input,
-    [Backspace, Delete, Left, Right, Home, End, SelectAll, Enter, Escape, Copy, Cut, Paste, CompletionUp, CompletionDown, CompletePath]
+    [
+        Backspace,
+        Delete,
+        Left,
+        Right,
+        Home,
+        End,
+        SelectAll,
+        Enter,
+        Escape,
+        Copy,
+        Cut,
+        Paste,
+        CompletionUp,
+        CompletionDown,
+        CompletePath
+    ]
 );
 
 pub fn bind_keys(cx: &mut App) {
@@ -102,7 +118,11 @@ fn completion_parts(text: &str) -> Option<(String, String, char)> {
 }
 
 /// What the address bar shows for the network view, as Windows Explorer or Nautilus.
-const NETWORK_TEXT: &str = if cfg!(target_os = "windows") { "\\\\" } else { "network:///" };
+const NETWORK_TEXT: &str = if cfg!(target_os = "windows") {
+    "\\\\"
+} else {
+    "network:///"
+};
 
 pub(crate) fn native_path_text(path: &str) -> String {
     if path == "__network_vincinity__" {
@@ -118,13 +138,19 @@ pub(crate) fn native_path_text(path: &str) -> String {
 /// `~` alone or followed by a separator names the home folder, as in Nautilus.
 fn expand_home(text: &str, home: Option<&std::path::Path>) -> String {
     match (text.strip_prefix('~'), home) {
-        (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with(std::path::is_separator) => {
+        (Some(rest), Some(home))
+            if rest.is_empty() || rest.starts_with(std::path::is_separator) =>
+        {
             let rest = rest.trim_start_matches(std::path::is_separator);
             let home = home.to_string_lossy();
             if rest.is_empty() {
                 home.into_owned()
             } else {
-                format!("{}{}{rest}", home.trim_end_matches(std::path::is_separator), std::path::MAIN_SEPARATOR)
+                format!(
+                    "{}{}{rest}",
+                    home.trim_end_matches(std::path::is_separator),
+                    std::path::MAIN_SEPARATOR
+                )
             }
         }
         _ => text.to_string(),
@@ -132,8 +158,15 @@ fn expand_home(text: &str, home: Option<&std::path::Path>) -> String {
 }
 
 pub(crate) fn navigation_path_text(text: &str) -> String {
-    let path = native_path_text(&expand_home(trim_path_text(text), dirs::home_dir().as_deref()));
-    if path == NETWORK_TEXT { "__network_vincinity__".to_string() } else { path }
+    let path = native_path_text(&expand_home(
+        trim_path_text(text),
+        dirs::home_dir().as_deref(),
+    ));
+    if path == NETWORK_TEXT {
+        "__network_vincinity__".to_string()
+    } else {
+        path
+    }
 }
 
 /// Windows drops the spaces around a name; elsewhere a name may begin or end with one,
@@ -175,7 +208,12 @@ impl TextInput {
         self
     }
 
-    pub(crate) fn set_path_visibility(&mut self, show_hidden: bool, show_system: bool, cx: &mut Context<Self>) {
+    pub(crate) fn set_path_visibility(
+        &mut self,
+        show_hidden: bool,
+        show_system: bool,
+        cx: &mut Context<Self>,
+    ) {
         if self.path_submit && self.path_visibility != (show_hidden, show_system) {
             self.path_visibility = (show_hidden, show_system);
             self.refresh_completions(cx);
@@ -374,7 +412,10 @@ impl TextInput {
 
     /// A range from the system, ordered even when it comes reversed.
     fn range_from_utf16(&self, range: std::ops::Range<usize>) -> std::ops::Range<usize> {
-        let (start, end) = (self.byte_offset_for_utf16(range.start), self.byte_offset_for_utf16(range.end));
+        let (start, end) = (
+            self.byte_offset_for_utf16(range.start),
+            self.byte_offset_for_utf16(range.end),
+        );
         start.min(end)..start.max(end)
     }
 
@@ -493,7 +534,15 @@ impl TextInput {
         cx.stop_propagation();
         let input = cx.entity();
         let position = crate::ui::components::popup::owner_point(window, cx, event.position);
-        crate::ui::components::popup::with_owner(window, cx, |window, cx| (self.on_context_menu)(input, self.has_selection() && !self.password, position, window, cx));
+        crate::ui::components::popup::with_owner(window, cx, |window, cx| {
+            (self.on_context_menu)(
+                input,
+                self.has_selection() && !self.password,
+                position,
+                window,
+                cx,
+            )
+        });
     }
 
     pub fn has_selection(&self) -> bool {
@@ -664,7 +713,8 @@ impl TextInput {
     fn dismiss_completions(&mut self, cx: &mut Context<Self>) {
         self.completion_epoch += 1;
         self.completion_task = None;
-        self.completion_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.completion_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.completion_chosen = false;
         if !self.completions.is_empty() {
             self.completions.clear();
@@ -678,7 +728,8 @@ impl TextInput {
         }
         self.completion_epoch += 1;
         self.completion_task = None;
-        self.completion_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.completion_cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.completions.clear();
         self.completion_index = 0;
         self.completion_chosen = false;
@@ -709,25 +760,33 @@ impl TextInput {
                     cancelled,
                 )
                 .await;
-                let paths = cx.background_executor().spawn(async move {
-                    let mut paths = result
-                        .map(|entries| {
-                            entries
-                                .into_iter()
-                                .filter(|entry| {
-                                    entry.is_dir && completion_matches(&entry.name, &prefix)
-                                })
-                                .map(|entry| format!("{}{}{}", parent, entry.name, separator))
-                                .collect::<Vec<_>>()
-                        })
-                        .unwrap_or_default();
-                    paths.sort_by_cached_key(|path| path.to_lowercase());
-                    paths
-                }).await;
+                let paths = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let mut paths = result
+                            .map(|entries| {
+                                entries
+                                    .into_iter()
+                                    .filter(|entry| {
+                                        entry.is_dir && completion_matches(&entry.name, &prefix)
+                                    })
+                                    .map(|entry| format!("{}{}{}", parent, entry.name, separator))
+                                    .collect::<Vec<_>>()
+                            })
+                            .unwrap_or_default();
+                        paths.sort_by_cached_key(|path| path.to_lowercase());
+                        paths
+                    })
+                    .await;
                 let _ = entity.update(&mut cx, |input, cx| {
                     if input.completion_epoch == epoch && input.content == text {
                         input.completions = paths;
-                        input.completion_scroll.0.borrow().base_handle.set_offset(point(px(0.0), px(0.0)));
+                        input
+                            .completion_scroll
+                            .0
+                            .borrow()
+                            .base_handle
+                            .set_offset(point(px(0.0), px(0.0)));
                         cx.notify();
                     }
                 });
@@ -736,23 +795,35 @@ impl TextInput {
     }
 
     fn completion_up(&mut self, _: &CompletionUp, _: &mut Window, cx: &mut Context<Self>) {
-        if self.completions.is_empty() { cx.propagate(); return; }
-        self.completion_index = (self.completion_index + self.completions.len() - 1) % self.completions.len();
+        if self.completions.is_empty() {
+            cx.propagate();
+            return;
+        }
+        self.completion_index =
+            (self.completion_index + self.completions.len() - 1) % self.completions.len();
         self.completion_chosen = true;
-        self.completion_scroll.scroll_to_item(self.completion_index, ScrollStrategy::Top);
+        self.completion_scroll
+            .scroll_to_item(self.completion_index, ScrollStrategy::Top);
         cx.notify();
     }
 
     fn completion_down(&mut self, _: &CompletionDown, _: &mut Window, cx: &mut Context<Self>) {
-        if self.completions.is_empty() { cx.propagate(); return; }
+        if self.completions.is_empty() {
+            cx.propagate();
+            return;
+        }
         self.completion_index = (self.completion_index + 1) % self.completions.len();
         self.completion_chosen = true;
-        self.completion_scroll.scroll_to_item(self.completion_index, ScrollStrategy::Bottom);
+        self.completion_scroll
+            .scroll_to_item(self.completion_index, ScrollStrategy::Bottom);
         cx.notify();
     }
 
     fn complete_path(&mut self, _: &CompletePath, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.completions.get(self.completion_index).cloned() else { cx.propagate(); return; };
+        let Some(path) = self.completions.get(self.completion_index).cloned() else {
+            cx.propagate();
+            return;
+        };
         self.accept_completion(path, window, cx);
     }
 
@@ -776,7 +847,11 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         if event.button == MouseButton::Left {
-            if !self.completions.is_empty() && self.completion_bounds.is_some_and(|bounds| bounds.contains(&event.position)) {
+            if !self.completions.is_empty()
+                && self
+                    .completion_bounds
+                    .is_some_and(|bounds| bounds.contains(&event.position))
+            {
                 return;
             }
             (self.on_enter)(window, cx);
@@ -856,7 +931,9 @@ impl EntityInputHandler for TextInput {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<std::ops::Range<usize>> {
-        self.marked_range.clone().map(|range| self.range_to_utf16(range))
+        self.marked_range
+            .clone()
+            .map(|range| self.range_to_utf16(range))
     }
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.ime_unmark(cx);
@@ -973,7 +1050,9 @@ impl Element for TextInputElement {
             input.placeholder.clone()
         } else {
             if input.password {
-                MASK.to_string().repeat(input.content.chars().count()).into()
+                MASK.to_string()
+                    .repeat(input.content.chars().count())
+                    .into()
             } else {
                 input.content.clone().into()
             }
@@ -990,13 +1069,21 @@ impl Element for TextInputElement {
         };
 
         let run = |len: usize, selected: bool, composing: bool| {
-            let color = if selected { selection_foreground } else { color };
+            let color = if selected {
+                selection_foreground
+            } else {
+                color
+            };
             TextRun {
                 len,
                 font: style.font(),
                 color,
                 background_color: selected.then_some(selection_background),
-                underline: composing.then_some(UnderlineStyle { color: Some(color), thickness: px(1.0), wavy: false }),
+                underline: composing.then_some(UnderlineStyle {
+                    color: Some(color),
+                    thickness: px(1.0),
+                    wavy: false,
+                }),
                 strikethrough: None,
             }
         };
@@ -1156,7 +1243,10 @@ mod password_tests {
             let end = content.chars().count() * MASK.len_utf8();
             assert_eq!(masked_display_index(content, content.len()), end);
             assert_eq!(masked_byte_index(content, end), content.len());
-            assert_eq!(masked_byte_index(content, end + MASK.len_utf8()), content.len());
+            assert_eq!(
+                masked_byte_index(content, end + MASK.len_utf8()),
+                content.len()
+            );
         }
     }
 }
@@ -1183,7 +1273,14 @@ mod completion_tests {
         .into_iter()
         .chain(windows)
         {
-            assert_eq!(completion_parts(text), Some((super::native_path_text(parent), prefix.into(), std::path::MAIN_SEPARATOR)));
+            assert_eq!(
+                completion_parts(text),
+                Some((
+                    super::native_path_text(parent),
+                    prefix.into(),
+                    std::path::MAIN_SEPARATOR
+                ))
+            );
         }
         for text in ["", "C:", "search://query", "trash://", "::{shell}"] {
             assert!(completion_parts(text).is_none());
@@ -1192,11 +1289,21 @@ mod completion_tests {
 
     #[::core::prelude::v1::test]
     fn tilde_names_home_only_before_a_separator() {
-        let home = std::path::Path::new(if cfg!(target_os = "windows") { r"C:\Users\a" } else { "/home/a" });
+        let home = std::path::Path::new(if cfg!(target_os = "windows") {
+            r"C:\Users\a"
+        } else {
+            "/home/a"
+        });
         let sep = std::path::MAIN_SEPARATOR;
         assert_eq!(super::expand_home("~", Some(home)), home.to_string_lossy());
-        assert_eq!(super::expand_home("~/Docs", Some(home)), format!("{}{sep}Docs", home.display()));
-        assert_eq!(super::expand_home(&format!("~{sep}"), Some(home)), home.to_string_lossy());
+        assert_eq!(
+            super::expand_home("~/Docs", Some(home)),
+            format!("{}{sep}Docs", home.display())
+        );
+        assert_eq!(
+            super::expand_home(&format!("~{sep}"), Some(home)),
+            home.to_string_lossy()
+        );
         assert_eq!(super::expand_home("~bob", Some(home)), "~bob");
         assert_eq!(super::expand_home("/x/~", Some(home)), "/x/~");
         assert_eq!(super::expand_home("~", None), "~");
@@ -1204,17 +1311,30 @@ mod completion_tests {
 
     #[::core::prelude::v1::test]
     fn native_display_preserves_virtual_paths_and_unc_roots() {
-        let network = if cfg!(target_os = "windows") { "\\\\" } else { "network:///" };
+        let network = if cfg!(target_os = "windows") {
+            "\\\\"
+        } else {
+            "network:///"
+        };
         assert_eq!(super::native_path_text("__network_vincinity__"), network);
-        assert_eq!(super::navigation_path_text(&format!(" {network} ")), "__network_vincinity__");
+        assert_eq!(
+            super::navigation_path_text(&format!(" {network} ")),
+            "__network_vincinity__"
+        );
         assert_eq!(super::navigation_path_text("\\\\SERVEUR"), "\\\\SERVEUR");
         assert_eq!(
             super::navigation_path_text("\\\\SERVEUR\\Partage commun"),
             "\\\\SERVEUR\\Partage commun"
         );
-        assert_eq!(super::navigation_path_text("smb://SERVEUR/"), "smb://SERVEUR/");
+        assert_eq!(
+            super::navigation_path_text("smb://SERVEUR/"),
+            "smb://SERVEUR/"
+        );
         if !cfg!(target_os = "windows") {
-            assert_eq!(super::trim_path_text("  /home/a/dossier \n"), "/home/a/dossier ");
+            assert_eq!(
+                super::trim_path_text("  /home/a/dossier \n"),
+                "/home/a/dossier "
+            );
             assert_eq!(super::trim_path_text(" nom "), " nom ");
             assert_eq!(super::trim_path_text(" smb://SERVEUR/ "), "smb://SERVEUR/");
         } else {

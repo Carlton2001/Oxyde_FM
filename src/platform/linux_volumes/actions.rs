@@ -17,7 +17,9 @@ pub(super) struct Release {
 /// `/run/media/$USER`.
 pub(super) fn mount(id: &str) -> Result<String, VolumeError> {
     if !id.starts_with("/org/freedesktop/UDisks2/block_devices/") {
-        return Err(VolumeError::Other(format!("{id} is not a UDisks2 block device")));
+        return Err(VolumeError::Other(format!(
+            "{id} is not a UDisks2 block device"
+        )));
     }
     udisks::mount(id).map_err(|error| match volume_error(error) {
         VolumeError::Other(detail) if hibernated(&detail) => VolumeError::WindowsHibernated,
@@ -28,13 +30,16 @@ pub(super) fn mount(id: &str) -> Result<String, VolumeError> {
 /// ntfs-3g refuses a volume that Windows hibernated, including after a Fast Startup shutdown.
 fn hibernated(detail: &str) -> bool {
     let detail = detail.to_lowercase();
-    ["hibernat", "fast restart", "fast startup"].iter().any(|clue| detail.contains(clue))
+    ["hibernat", "fast restart", "fast startup"]
+        .iter()
+        .any(|clue| detail.contains(clue))
 }
 
 pub(super) fn unmount(path: &str) -> Result<(), VolumeError> {
     let blocks = udisks::blocks().map_err(volume_error)?;
     let block = mounted_at(&blocks, path)?;
-    udisks::call(&block.object, FILESYSTEM, "Unmount").map_err(|error| named(volume_error(error), block))
+    udisks::call(&block.object, FILESYSTEM, "Unmount")
+        .map_err(|error| named(volume_error(error), block))
 }
 
 pub(super) fn eject(path: &str) -> Result<(), VolumeError> {
@@ -64,12 +69,25 @@ pub(super) fn eject(path: &str) -> Result<(), VolumeError> {
 pub(super) fn release(blocks: &[Block], path: &str) -> Result<Release, VolumeError> {
     let block = mounted_at(blocks, path)?;
     let Some(drive) = &block.drive else {
-        return Ok(Release { unmount: vec![block.object.clone()], drive: None });
+        return Ok(Release {
+            unmount: vec![block.object.clone()],
+            drive: None,
+        });
     };
     let unmount = blocks
         .iter()
-        .filter(|other| other.drive.as_ref().is_some_and(|other| other.object == drive.object))
-        .filter(|other| other.mount_points.as_ref().is_some_and(|points| !points.is_empty()))
+        .filter(|other| {
+            other
+                .drive
+                .as_ref()
+                .is_some_and(|other| other.object == drive.object)
+        })
+        .filter(|other| {
+            other
+                .mount_points
+                .as_ref()
+                .is_some_and(|points| !points.is_empty())
+        })
         .map(|other| other.object.clone())
         .collect();
     let method = if drive.optical && drive.ejectable {
@@ -81,13 +99,18 @@ pub(super) fn release(blocks: &[Block], path: &str) -> Result<Release, VolumeErr
     } else {
         None
     };
-    Ok(Release { unmount, drive: method.map(|method| (drive.object.clone(), method)) })
+    Ok(Release {
+        unmount,
+        drive: method.map(|method| (drive.object.clone(), method)),
+    })
 }
 
 /// Names the processes that keep a busy filesystem open.
 fn named(error: VolumeError, block: &Block) -> VolumeError {
     match error {
-        VolumeError::Busy(_) => VolumeError::Busy(super::holders::holders(block.mount_points.as_deref().unwrap_or_default())),
+        VolumeError::Busy(_) => VolumeError::Busy(super::holders::holders(
+            block.mount_points.as_deref().unwrap_or_default(),
+        )),
         error => error,
     }
 }
@@ -95,7 +118,12 @@ fn named(error: VolumeError, block: &Block) -> VolumeError {
 fn mounted_at<'a>(blocks: &'a [Block], path: &str) -> Result<&'a Block, VolumeError> {
     blocks
         .iter()
-        .find(|block| block.mount_points.as_ref().is_some_and(|points| points.iter().any(|point| point == path)))
+        .find(|block| {
+            block
+                .mount_points
+                .as_ref()
+                .is_some_and(|points| points.iter().any(|point| point == path))
+        })
         .ok_or_else(|| VolumeError::Other(format!("{path} is not a UDisks2 volume")))
 }
 

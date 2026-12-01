@@ -3,7 +3,10 @@ use super::{DragTarget, OxydeApp};
 use gpui::*;
 
 fn is_popup_scroll(target: Option<&DragTarget>) -> bool {
-    matches!(target, Some(DragTarget::ContextMenuV { .. } | DragTarget::BreadcrumbV { .. }))
+    matches!(
+        target,
+        Some(DragTarget::ContextMenuV { .. } | DragTarget::BreadcrumbV { .. })
+    )
 }
 
 impl OxydeApp {
@@ -12,7 +15,12 @@ impl OxydeApp {
         is_popup_scroll(self.drag_target.as_ref())
     }
 
-    pub(crate) fn move_popup_scroll(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn move_popup_scroll(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if is_popup_scroll(self.drag_target.as_ref()) {
             self.handle_pointer_move(event, window, cx);
         }

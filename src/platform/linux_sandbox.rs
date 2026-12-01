@@ -20,7 +20,11 @@ const BWRAP: &str = "bwrap";
 const STORES: [&str; 2] = ["/nix/store", "/gnu/store"];
 /// Search paths a Nix or Guix wrapper gives Oxyde instead of a system-wide one; the
 /// libraries it opens at run time (GStreamer, Poppler) and GStreamer's plugins.
-const STORE_SEARCH_PATHS: [&str; 3] = ["LD_LIBRARY_PATH", "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_PATH_1_0"];
+const STORE_SEARCH_PATHS: [&str; 3] = [
+    "LD_LIBRARY_PATH",
+    "GST_PLUGIN_SYSTEM_PATH_1_0",
+    "GST_PLUGIN_PATH_1_0",
+];
 /// Where a confined worker finds its document.
 const SOURCE: &str = "/oxyde/source";
 
@@ -64,14 +68,22 @@ pub(super) struct Launch {
     _descriptors: Vec<OwnedFd>,
 }
 
-pub(super) fn command(executable: &Path, profile: Profile, source: Option<(&Path, File)>) -> io::Result<Launch> {
+pub(super) fn command(
+    executable: &Path,
+    profile: Profile,
+    source: Option<(&Path, File)>,
+) -> io::Result<Launch> {
     if !available() {
         return without_bubblewrap(executable, profile, source);
     }
     bubblewrap(executable, profile, source)
 }
 
-fn bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path, File)>) -> io::Result<Launch> {
+fn bubblewrap(
+    executable: &Path,
+    profile: Profile,
+    source: Option<(&Path, File)>,
+) -> io::Result<Launch> {
     let mut arguments = Arguments::default();
     arguments.base();
     arguments.add(["--clearenv", "--setenv", "MALLOC_ARENA_MAX", "2"]);
@@ -85,9 +97,12 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path, File)>
     for (name, value) in store_search_paths() {
         arguments.setenv(name, value);
     }
-    arguments.add(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--chdir", "/"]);
+    arguments.add([
+        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--chdir", "/",
+    ]);
     // `/usr` and the stores are already there, where the program may be a link.
-    if !executable.starts_with("/usr") && !STORES.iter().any(|store| executable.starts_with(store)) {
+    if !executable.starts_with("/usr") && !STORES.iter().any(|store| executable.starts_with(store))
+    {
         arguments.bind("--ro-bind", executable);
     }
     match profile {
@@ -95,9 +110,24 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path, File)>
         Profile::Document => arguments.reach(Reach::fonts()),
         Profile::Video | Profile::Player | Profile::Registry => {
             if let Some(registry) = registry() {
-                arguments.bind(if profile == Profile::Registry { "--bind" } else { "--ro-bind" }, &registry);
+                arguments.bind(
+                    if profile == Profile::Registry {
+                        "--bind"
+                    } else {
+                        "--ro-bind"
+                    },
+                    &registry,
+                );
                 arguments.setenv("GST_REGISTRY", registry.join("registry.bin"));
-                arguments.add(["--setenv", "GST_REGISTRY_UPDATE", if profile == Profile::Registry { "yes" } else { "no" }]);
+                arguments.add([
+                    "--setenv",
+                    "GST_REGISTRY_UPDATE",
+                    if profile == Profile::Registry {
+                        "yes"
+                    } else {
+                        "no"
+                    },
+                ]);
             }
             if profile == Profile::Player {
                 arguments.reach(Reach::sound());
@@ -112,7 +142,11 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path, File)>
     }
     let source = source.map(|(path, file)| {
         let inside = inside_name(path);
-        arguments.add([OsString::from("--ro-bind-fd"), file.as_raw_fd().to_string().into(), inside.clone()]);
+        arguments.add([
+            OsString::from("--ro-bind-fd"),
+            file.as_raw_fd().to_string().into(),
+            inside.clone(),
+        ]);
         descriptors.push(file.into());
         inside
     });
@@ -124,16 +158,27 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path, File)>
     unsafe {
         command.pre_exec(move || {
             for &descriptor in &inherited {
-                rustix::io::fcntl_setfd(BorrowedFd::borrow_raw(descriptor), rustix::io::FdFlags::empty())?;
+                rustix::io::fcntl_setfd(
+                    BorrowedFd::borrow_raw(descriptor),
+                    rustix::io::FdFlags::empty(),
+                )?;
             }
             Ok(())
         });
     }
-    Ok(Launch { command, source, _descriptors: descriptors })
+    Ok(Launch {
+        command,
+        source,
+        _descriptors: descriptors,
+    })
 }
 
 /// As close to the sandbox above as Landlock allows: the same files and environment.
-fn without_bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path, File)>) -> io::Result<Launch> {
+fn without_bubblewrap(
+    executable: &Path,
+    profile: Profile,
+    source: Option<(&Path, File)>,
+) -> io::Result<Launch> {
     let mut command = Command::new(executable);
     command.env_clear().env("MALLOC_ARENA_MAX", "2");
     if let Some(home) = dirs::home_dir() {
@@ -146,12 +191,23 @@ fn without_bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path
         Some(ruleset) => ruleset.allow(path, rights),
         None => Ok(()),
     };
-    for name in ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"].into_iter().chain(STORES) {
+    for name in [
+        "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
+    ]
+    .into_iter()
+    .chain(STORES)
+    {
         allow(Path::new(name), landlock::RUN)?;
     }
     allow(executable, landlock::RUN)?;
     allow(Path::new("/etc/ld.so.cache"), landlock::READ)?;
-    for name in ["/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom"] {
+    for name in [
+        "/dev/null",
+        "/dev/zero",
+        "/dev/full",
+        "/dev/random",
+        "/dev/urandom",
+    ] {
         allow(Path::new(name), landlock::DEVICE)?;
     }
     let extra = match profile {
@@ -168,19 +224,39 @@ fn without_bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path
     }
     if profile.reads_media() || profile == Profile::Registry {
         if let Some(registry) = registry() {
-            allow(&registry, if profile == Profile::Registry { landlock::CHANGE } else { landlock::READ })?;
+            allow(
+                &registry,
+                if profile == Profile::Registry {
+                    landlock::CHANGE
+                } else {
+                    landlock::READ
+                },
+            )?;
             command.env("GST_REGISTRY", registry.join("registry.bin"));
-            command.env("GST_REGISTRY_UPDATE", if profile == Profile::Registry { "yes" } else { "no" });
+            command.env(
+                "GST_REGISTRY_UPDATE",
+                if profile == Profile::Registry {
+                    "yes"
+                } else {
+                    "no"
+                },
+            );
         }
     }
-    let path = source.map(|(path, file)| {
-        if let Some(ruleset) = &ruleset {
-            ruleset.allow_file(&file, landlock::READ)?;
-        }
-        io::Result::Ok(path.as_os_str().to_owned())
-    }).transpose()?;
+    let path = source
+        .map(|(path, file)| {
+            if let Some(ruleset) = &ruleset {
+                ruleset.allow_file(&file, landlock::READ)?;
+            }
+            io::Result::Ok(path.as_os_str().to_owned())
+        })
+        .transpose()?;
     // Only the player has a sound server to reach, by a path Landlock does not cover.
-    let filter = if profile == Profile::Player { seccomp::filter() } else { seccomp::filter_without_sockets() };
+    let filter = if profile == Profile::Player {
+        seccomp::filter()
+    } else {
+        seccomp::filter_without_sockets()
+    };
     let raw_ruleset = ruleset.map(|ruleset| {
         let descriptor = ruleset.into_descriptor();
         let raw = descriptor.as_raw_fd();
@@ -188,21 +264,29 @@ fn without_bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path
         raw
     });
     landlock::confine(&mut command, raw_ruleset, filter);
-    Ok(Launch { command, source: path, _descriptors: descriptors })
+    Ok(Launch {
+        command,
+        source: path,
+        _descriptors: descriptors,
+    })
 }
 
 /// The store entries of Oxyde's own search paths: the sandbox shows the stores read-only
 /// and nothing else of them, so a worker reaches no file it could not before.
 fn store_search_paths() -> Vec<(&'static str, OsString)> {
-    STORE_SEARCH_PATHS.into_iter()
+    STORE_SEARCH_PATHS
+        .into_iter()
         .filter_map(|name| Some((name, store_entries(&std::env::var_os(name)?)?)))
         .collect()
 }
 
 /// The entries of a search path that lie in a store, or None if none does.
 fn store_entries(value: &std::ffi::OsStr) -> Option<OsString> {
-    let kept = std::env::split_paths(value).filter(|path| STORES.iter().any(|store| path.starts_with(store)));
-    std::env::join_paths(kept).ok().filter(|joined| !joined.is_empty())
+    let kept = std::env::split_paths(value)
+        .filter(|path| STORES.iter().any(|store| path.starts_with(store)));
+    std::env::join_paths(kept)
+        .ok()
+        .filter(|joined| !joined.is_empty())
 }
 
 /// Formats without a signature are recognized by their extension; the rest of the
@@ -210,12 +294,20 @@ fn store_entries(value: &std::ffi::OsStr) -> Option<OsString> {
 /// `.gz` names a single compressed file.
 fn inside_name(path: &Path) -> OsString {
     let mut inside = OsString::from(SOURCE);
-    if path.file_stem().and_then(|stem| Path::new(stem).extension())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("tar")) {
+    if path
+        .file_stem()
+        .and_then(|stem| Path::new(stem).extension())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("tar"))
+    {
         inside.push(".tar");
     }
-    if let Some(extension) = path.extension().and_then(|extension| extension.to_str())
-        .filter(|extension| extension.len() <= 10 && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())) {
+    if let Some(extension) = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .filter(|extension| {
+            extension.len() <= 10 && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+    {
         inside.push(".");
         inside.push(extension);
     }
@@ -226,12 +318,15 @@ fn inside_name(path: &Path) -> OsString {
 /// to change what other programs load.
 pub(super) fn registry() -> Option<PathBuf> {
     static REGISTRY: OnceLock<Option<PathBuf>> = OnceLock::new();
-    REGISTRY.get_or_init(|| {
-        let directory = crate::app_paths::cache_dir()?.join("gstreamer-1.0");
-        std::fs::create_dir_all(&directory)
-            .inspect_err(|error| log::warn!("GStreamer registry folder unavailable: {error}")).ok()?;
-        Some(directory)
-    }).clone()
+    REGISTRY
+        .get_or_init(|| {
+            let directory = crate::app_paths::cache_dir()?.join("gstreamer-1.0");
+            std::fs::create_dir_all(&directory)
+                .inspect_err(|error| log::warn!("GStreamer registry folder unavailable: {error}"))
+                .ok()?;
+            Some(directory)
+        })
+        .clone()
 }
 
 #[derive(Default)]
@@ -256,8 +351,19 @@ impl Arguments {
 
     /// Own namespaces, without nested ones, and the system's programs and libraries.
     fn base(&mut self) {
-        self.add(["--unshare-user", "--unshare-ipc", "--unshare-pid", "--unshare-net", "--unshare-uts",
-            "--unshare-cgroup-try", "--disable-userns", "--new-session", "--ro-bind", "/usr", "/usr"]);
+        self.add([
+            "--unshare-user",
+            "--unshare-ipc",
+            "--unshare-pid",
+            "--unshare-net",
+            "--unshare-uts",
+            "--unshare-cgroup-try",
+            "--disable-userns",
+            "--new-session",
+            "--ro-bind",
+            "/usr",
+            "/usr",
+        ]);
         for name in ["/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"] {
             match std::fs::read_link(name) {
                 Ok(target) => self.add(["--symlink".into(), target.into_os_string(), name.into()]),
@@ -293,7 +399,10 @@ struct Reach {
 
 impl Reach {
     fn fonts() -> Self {
-        let mut reach = Self { read: vec!["/etc/fonts".into()], ..Self::default() };
+        let mut reach = Self {
+            read: vec!["/etc/fonts".into()],
+            ..Self::default()
+        };
         for (variable, root, folder) in [
             ("XDG_DATA_HOME", dirs::data_dir(), "fonts"),
             ("XDG_CONFIG_HOME", dirs::config_dir(), "fontconfig"),
@@ -313,7 +422,9 @@ impl Reach {
     /// PulseAudio's protocol, which PipeWire serves, then PipeWire's own.
     fn sound() -> Self {
         let mut reach = Self {
-            read: ["/etc/pipewire", "/etc/pulse", "/etc/machine-id"].map(PathBuf::from).to_vec(),
+            read: ["/etc/pipewire", "/etc/pulse", "/etc/machine-id"]
+                .map(PathBuf::from)
+                .to_vec(),
             ..Self::default()
         };
         if let Some(runtime) = dirs::runtime_dir() {
@@ -329,9 +440,20 @@ impl Reach {
 /// multicall coreutils (NixOS, uutils) acts on the name it runs under, and run as
 /// `coreutils` it fails.
 fn true_program() -> Option<PathBuf> {
-    let found = ["/usr/bin/true", "/bin/true"].map(PathBuf::from).into_iter().find(|path| path.is_file())
-        .or_else(|| std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join("true")).find(|path| path.is_file()))?;
-    Some(std::fs::canonicalize(found.parent()?).ok()?.join(found.file_name()?))
+    let found = ["/usr/bin/true", "/bin/true"]
+        .map(PathBuf::from)
+        .into_iter()
+        .find(|path| path.is_file())
+        .or_else(|| {
+            std::env::split_paths(&std::env::var_os("PATH")?)
+                .map(|folder| folder.join("true"))
+                .find(|path| path.is_file())
+        })?;
+    Some(
+        std::fs::canonicalize(found.parent()?)
+            .ok()?
+            .join(found.file_name()?),
+    )
 }
 
 /// Whether bubblewrap can build the sandbox here, as workers receive it: user namespaces
@@ -340,11 +462,17 @@ fn available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| {
         let tried = (|| {
-            let program = true_program().ok_or_else(|| io::Error::other("no true program to try it with"))?;
+            let program =
+                true_program().ok_or_else(|| io::Error::other("no true program to try it with"))?;
             // A document as workers receive one: an open descriptor mounted alone.
             let document = File::open(&program)?;
             let mut launch = bubblewrap(&program, Profile::Codec, Some((&program, document)))?;
-            launch.command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output()
+            launch
+                .command
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .output()
         })();
         let refusal = match tried {
             Ok(output) if output.status.success() => return true,

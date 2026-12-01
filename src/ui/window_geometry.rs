@@ -54,11 +54,21 @@ fn area(bounds: Bounds<Pixels>) -> f32 {
 /// A high display scale can leave less room than the usual minimum, which the compositor would
 /// honour by pushing the window's controls off screen. `reserved` is left for its panels.
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn fitting_min_size(min: Size<Pixels>, screens: &[Bounds<Pixels>], reserved: Pixels) -> Size<Pixels> {
-    let Some(screen) = screens.iter().max_by(|a, b| area(**a).total_cmp(&area(**b))) else {
+pub(crate) fn fitting_min_size(
+    min: Size<Pixels>,
+    screens: &[Bounds<Pixels>],
+    reserved: Pixels,
+) -> Size<Pixels> {
+    let Some(screen) = screens
+        .iter()
+        .max_by(|a, b| area(**a).total_cmp(&area(**b)))
+    else {
         return min;
     };
-    size(min.width.min(screen.size.width), min.height.min(screen.size.height - reserved))
+    size(
+        min.width.min(screen.size.width),
+        min.height.min(screen.size.height - reserved),
+    )
 }
 
 /// `min` matches the window's minimum size, so a smaller saved size cannot
@@ -82,7 +92,11 @@ pub(crate) fn restore(
         .or_else(|| screens.first());
     let bounds = if let Some(screen) = screen {
         let width = requested.size.width.max(min.width).min(screen.size.width);
-        let height = requested.size.height.max(min.height).min(screen.size.height);
+        let height = requested
+            .size
+            .height
+            .max(min.height)
+            .min(screen.size.height);
         let x = requested
             .origin
             .x
@@ -164,10 +178,19 @@ mod tests {
     #[test]
     fn saved_size_below_minimum_reopens_at_minimum() {
         let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(1920.0), px(1040.0)));
-        let saved = WindowPlacement { x: 100.0, y: 100.0, width: 300.0, height: 200.0, maximized: false };
+        let saved = WindowPlacement {
+            x: 100.0,
+            y: 100.0,
+            width: 300.0,
+            height: 200.0,
+            maximized: false,
+        };
         assert_eq!(
             restore(Some(saved), &[screen], size(px(720.0), px(480.0))),
-            WindowBounds::Windowed(Bounds::new(point(px(100.0), px(100.0)), size(px(720.0), px(480.0))))
+            WindowBounds::Windowed(Bounds::new(
+                point(px(100.0), px(100.0)),
+                size(px(720.0), px(480.0))
+            ))
         );
     }
 }

@@ -14,7 +14,9 @@ mod library;
 /// Worker side: initializing GStreamer scans the plugins that changed and writes the
 /// registry the sandbox names.
 pub(super) fn refresh_registry() -> std::io::Result<()> {
-    gst().map(|_| ()).ok_or_else(|| std::io::Error::other("GStreamer unavailable"))
+    gst()
+        .map(|_| ())
+        .ok_or_else(|| std::io::Error::other("GStreamer unavailable"))
 }
 
 pub(super) const READY: i32 = 2;
@@ -61,7 +63,9 @@ fn error_text(gst: &Gst, error: *mut GError, fallback: &str) -> String {
     }
     // SAFETY: an error GStreamer handed over, freed once read.
     unsafe {
-        let message = CStr::from_ptr((*error).message).to_string_lossy().into_owned();
+        let message = CStr::from_ptr((*error).message)
+            .to_string_lossy()
+            .into_owned();
         (gst.g_error_free)(error);
         message
     }
@@ -79,7 +83,10 @@ unsafe extern "C" fn limit_threads(_player: Object, element: Object, _data: *mut
             if property.is_null() || !matches!((*property).value_type, INT | UINT) {
                 continue;
             }
-            let mut value = Value { kind: 0, data: [0; 2] };
+            let mut value = Value {
+                kind: 0,
+                data: [0; 2],
+            };
             (gst.g_value_init)(&mut value, (*property).value_type);
             if (*property).value_type == INT {
                 (gst.g_value_set_int)(&mut value, THREADS as c_int);
@@ -118,7 +125,11 @@ pub(super) struct Events {
 }
 
 /// Codec name of a compressed stream's caps, as `MediaInfo` lists it.
-pub(super) fn codec_name(media_type: &str, mpeg_version: Option<i32>, layer: Option<i32>) -> Option<&'static str> {
+pub(super) fn codec_name(
+    media_type: &str,
+    mpeg_version: Option<i32>,
+    layer: Option<i32>,
+) -> Option<&'static str> {
     Some(match media_type {
         "video/x-h264" => "H.264",
         "video/x-h265" => "HEVC",
@@ -162,15 +173,22 @@ pub(super) fn codec_name(media_type: &str, mpeg_version: Option<i32>, layer: Opt
 ///
 /// # Safety
 /// `message` is a live element message.
-unsafe fn missing_decoder(gst: &Gst, message: *mut library::Message, missing: &mut crate::platform::MediaInfo) {
+unsafe fn missing_decoder(
+    gst: &Gst,
+    message: *mut library::Message,
+    missing: &mut crate::platform::MediaInfo,
+) {
     use super::viewer_media::{audio_codec_index, video_codec_index, MISSING_AUDIO, MISSING_VIDEO};
-    let text = |pointer: *const std::ffi::c_char| (!pointer.is_null()).then(|| unsafe { CStr::from_ptr(pointer) });
+    let text = |pointer: *const std::ffi::c_char| {
+        (!pointer.is_null()).then(|| unsafe { CStr::from_ptr(pointer) })
+    };
     // SAFETY: the message owns its structure and the caps it holds, read in place.
     unsafe {
         let structure = (gst.gst_message_get_structure)(message);
         if structure.is_null()
             || text((gst.gst_structure_get_name)(structure)) != Some(c"missing-plugin")
-            || text((gst.gst_structure_get_string)(structure, c"type".as_ptr())) != Some(c"decoder") {
+            || text((gst.gst_structure_get_string)(structure, c"type".as_ptr())) != Some(c"decoder")
+        {
             return;
         }
         let detail = (gst.gst_structure_get_value)(structure, c"detail".as_ptr());
@@ -178,8 +196,17 @@ unsafe fn missing_decoder(gst: &Gst, message: *mut library::Message, missing: &m
             return;
         }
         let caps = (gst.gst_value_get_caps)(detail);
-        let first = if caps.is_null() { caps } else { (gst.gst_caps_get_structure)(caps, 0) };
-        let Some(media_type) = (!first.is_null()).then(|| text((gst.gst_structure_get_name)(first))).flatten() else { return };
+        let first = if caps.is_null() {
+            caps
+        } else {
+            (gst.gst_caps_get_structure)(caps, 0)
+        };
+        let Some(media_type) = (!first.is_null())
+            .then(|| text((gst.gst_structure_get_name)(first)))
+            .flatten()
+        else {
+            return;
+        };
         let media_type = media_type.to_string_lossy();
         let int = |field: &CStr| {
             let mut value = 0;
@@ -214,25 +241,40 @@ unsafe fn describe_stream(gst: &Gst, stream: Object, info: &mut crate::platform:
             return;
         }
         let structure = (gst.gst_caps_get_structure)(caps, 0);
-        let name = (!structure.is_null()).then(|| (gst.gst_structure_get_name)(structure)).filter(|name| !name.is_null());
+        let name = (!structure.is_null())
+            .then(|| (gst.gst_structure_get_name)(structure))
+            .filter(|name| !name.is_null());
         if let Some(name) = name {
             let media_type = CStr::from_ptr(name).to_string_lossy();
             let int = |field: &CStr| {
                 let mut value = 0;
-                ((gst.gst_structure_get_int)(structure, field.as_ptr(), &mut value) != 0).then_some(value)
+                ((gst.gst_structure_get_int)(structure, field.as_ptr(), &mut value) != 0)
+                    .then_some(value)
             };
             let codec = codec_name(&media_type, int(c"mpegversion"), int(c"layer"));
             if kind & STREAM_VIDEO != 0 && info.video_codec == 0 {
                 info.video_codec = codec.map_or(0, video_codec_index);
                 let (mut numerator, mut denominator) = (0, 0);
-                if (gst.gst_structure_get_fraction)(structure, c"framerate".as_ptr(), &mut numerator, &mut denominator) != 0
-                    && numerator > 0 && denominator > 0 {
-                    info.frame_rate_milli = (i64::from(numerator) * 1000 / i64::from(denominator)).clamp(0, 1_000_000) as u32;
+                if (gst.gst_structure_get_fraction)(
+                    structure,
+                    c"framerate".as_ptr(),
+                    &mut numerator,
+                    &mut denominator,
+                ) != 0
+                    && numerator > 0
+                    && denominator > 0
+                {
+                    info.frame_rate_milli = (i64::from(numerator) * 1000 / i64::from(denominator))
+                        .clamp(0, 1_000_000) as u32;
                 }
             } else if kind & STREAM_AUDIO != 0 && info.audio_codec == 0 {
                 info.audio_codec = codec.map_or(0, audio_codec_index);
-                info.sample_rate = int(c"rate").filter(|rate| (1..=1_000_000).contains(rate)).unwrap_or(0) as u32;
-                info.channels = int(c"channels").filter(|channels| (1..=255).contains(channels)).unwrap_or(0) as u8;
+                info.sample_rate = int(c"rate")
+                    .filter(|rate| (1..=1_000_000).contains(rate))
+                    .unwrap_or(0) as u32;
+                info.channels = int(c"channels")
+                    .filter(|channels| (1..=255).contains(channels))
+                    .unwrap_or(0) as u8;
             }
         }
         (gst.gst_mini_object_unref)(caps);
@@ -259,10 +301,13 @@ impl Sample {
             let structure = (gst.gst_caps_get_structure)((gst.gst_sample_get_caps)(self.1), 0);
             let buffer = (gst.gst_sample_get_buffer)(self.1);
             let (mut width, mut height) = (0, 0);
-            if structure.is_null() || buffer.is_null()
+            if structure.is_null()
+                || buffer.is_null()
                 || (gst.gst_structure_get_int)(structure, c"width".as_ptr(), &mut width) == 0
                 || (gst.gst_structure_get_int)(structure, c"height".as_ptr(), &mut height) == 0
-                || !(1..=side as i32).contains(&width) || !(1..=side as i32).contains(&height) {
+                || !(1..=side as i32).contains(&width)
+                || !(1..=side as i32).contains(&height)
+            {
                 return Err(invalid());
             }
             let length = width as usize * height as usize * 4;
@@ -275,7 +320,9 @@ impl Sample {
             let pixels = (map.size == length && !map.data.is_null())
                 .then(|| std::slice::from_raw_parts(map.data, length).to_vec());
             (gst.gst_buffer_unmap)(buffer, &mut map);
-            let image = RgbaImage::from_raw(width as u32, height as u32, pixels.ok_or_else(invalid)?).ok_or_else(invalid)?;
+            let image =
+                RgbaImage::from_raw(width as u32, height as u32, pixels.ok_or_else(invalid)?)
+                    .ok_or_else(invalid)?;
             Ok((image, pts))
         }
     }
@@ -286,7 +333,10 @@ impl Sample {
         // SAFETY: a live sample.
         unsafe {
             let buffer = (self.0.gst_sample_get_buffer)(self.1);
-            (buffer as usize, if buffer.is_null() { 0 } else { (*buffer).pts })
+            (
+                buffer as usize,
+                if buffer.is_null() { 0 } else { (*buffer).pts },
+            )
         }
     }
 }
@@ -312,39 +362,66 @@ impl Drop for Player {
 
 impl Player {
     /// `player` describes playbin3, `output` the video sink bin; `state` starts it.
-    pub(super) fn open(path: &Path, player: &CStr, output: &CStr, state: i32) -> Result<Self, CommandError> {
-        let gst = gst().ok_or_else(|| CommandError::Other("Media playback needs GStreamer".into()))?;
-        let name = CString::new(path.as_os_str().as_bytes()).map_err(|_| CommandError::Other("Invalid media path".into()))?;
+    pub(super) fn open(
+        path: &Path,
+        player: &CStr,
+        output: &CStr,
+        state: i32,
+    ) -> Result<Self, CommandError> {
+        let gst =
+            gst().ok_or_else(|| CommandError::Other("Media playback needs GStreamer".into()))?;
+        let name = CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| CommandError::Other("Invalid media path".into()))?;
         let mut error = std::ptr::null_mut();
         // SAFETY: valid strings; every returned object is checked, then owned.
         unsafe {
             let pipeline = (gst.gst_parse_launch)(player.as_ptr(), &mut error);
             if pipeline.is_null() {
-                return Err(CommandError::Other(error_text(gst, error, "Cannot build the media pipeline")));
+                return Err(CommandError::Other(error_text(
+                    gst,
+                    error,
+                    "Cannot build the media pipeline",
+                )));
             }
             let pipeline = Owned(gst, pipeline);
             forget_warning(gst, &mut error);
             let handler: unsafe extern "C" fn(Object, Object, *mut c_void) = limit_threads;
-            (gst.g_signal_connect_data)(pipeline.1, c"element-setup".as_ptr(), handler as *const c_void,
-                std::ptr::null_mut(), std::ptr::null(), 0);
+            (gst.g_signal_connect_data)(
+                pipeline.1,
+                c"element-setup".as_ptr(),
+                handler as *const c_void,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                0,
+            );
             let output = (gst.gst_parse_bin_from_description)(output.as_ptr(), 1, &mut error);
             if output.is_null() {
                 (gst.gst_element_set_state)(pipeline.1, NULL);
-                return Err(CommandError::Other(error_text(gst, error, "Cannot build the video output")));
+                return Err(CommandError::Other(error_text(
+                    gst,
+                    error,
+                    "Cannot build the video output",
+                )));
             }
             forget_warning(gst, &mut error);
             let sink = (gst.gst_bin_get_by_name)(output, c"frames".as_ptr());
             let size = (gst.gst_bin_get_by_name)(output, c"size".as_ptr());
             let source = (gst.gst_bin_get_by_name)(output, c"source".as_ptr());
             // The bin's floating reference goes to playbin3, which owns it from here.
-            let mut value = Value { kind: 0, data: [0; 2] };
+            let mut value = Value {
+                kind: 0,
+                data: [0; 2],
+            };
             (gst.g_value_init)(&mut value, (gst.gst_element_get_type)());
             (gst.g_value_set_object)(&mut value, output);
             (gst.g_object_set_property)(pipeline.1, c"video-sink".as_ptr(), &value);
             (gst.g_value_unset)(&mut value);
             let bus = (gst.gst_element_get_bus)(pipeline.1);
             if sink.is_null() || bus.is_null() {
-                for object in [sink, bus, size, source].into_iter().filter(|object| !object.is_null()) {
+                for object in [sink, bus, size, source]
+                    .into_iter()
+                    .filter(|object| !object.is_null())
+                {
                     (gst.gst_object_unref)(object);
                 }
                 return Err(CommandError::Other("Incomplete media pipeline".into()));
@@ -359,16 +436,28 @@ impl Player {
             };
             let uri = (gst.gst_filename_to_uri)(name.as_ptr(), &mut error);
             if uri.is_null() {
-                return Err(CommandError::Other(error_text(gst, error, "Invalid media path")));
+                return Err(CommandError::Other(error_text(
+                    gst,
+                    error,
+                    "Invalid media path",
+                )));
             }
-            let mut value = Value { kind: 0, data: [0; 2] };
+            let mut value = Value {
+                kind: 0,
+                data: [0; 2],
+            };
             (gst.g_value_init)(&mut value, STRING);
             (gst.g_value_set_string)(&mut value, uri);
             (gst.g_object_set_property)(player.pipeline.1, c"uri".as_ptr(), &value);
             (gst.g_value_unset)(&mut value);
             (gst.g_free)(uri.cast());
             if !player.set_state(state) {
-                return Err(CommandError::Other(player.events().error.unwrap_or_else(|| "Cannot play the media".into())));
+                return Err(CommandError::Other(
+                    player
+                        .events()
+                        .error
+                        .unwrap_or_else(|| "Cannot play the media".into()),
+                ));
             }
             Ok(player)
         }
@@ -405,7 +494,8 @@ impl Player {
                         let mut video = false;
                         let mut info = crate::platform::MediaInfo::default();
                         for index in 0..(gst.gst_message_streams_selected_get_size)(message) {
-                            let stream = (gst.gst_message_streams_selected_get_stream)(message, index);
+                            let stream =
+                                (gst.gst_message_streams_selected_get_stream)(message, index);
                             if stream.is_null() {
                                 continue;
                             }
@@ -440,14 +530,18 @@ impl Player {
     pub(super) fn position(&self) -> Option<Duration> {
         let mut nanoseconds = 0;
         // SAFETY: a live pipeline and a writable integer.
-        let known = unsafe { (self.gst.gst_element_query_position)(self.pipeline.1, TIME, &mut nanoseconds) } != 0;
+        let known = unsafe {
+            (self.gst.gst_element_query_position)(self.pipeline.1, TIME, &mut nanoseconds)
+        } != 0;
         (known && nanoseconds >= 0).then(|| Duration::from_nanos(nanoseconds as u64))
     }
 
     pub(super) fn duration(&self) -> Option<Duration> {
         let mut nanoseconds = 0;
         // SAFETY: a live pipeline and a writable integer.
-        let known = unsafe { (self.gst.gst_element_query_duration)(self.pipeline.1, TIME, &mut nanoseconds) } != 0;
+        let known = unsafe {
+            (self.gst.gst_element_query_duration)(self.pipeline.1, TIME, &mut nanoseconds)
+        } != 0;
         (known && nanoseconds > 0).then(|| Duration::from_nanos(nanoseconds as u64))
     }
 
@@ -456,7 +550,10 @@ impl Player {
     pub(super) fn seek_key_before(&self, position: Duration) -> bool {
         let nanoseconds = i64::try_from(position.as_nanos()).unwrap_or(i64::MAX);
         // SAFETY: a live pipeline.
-        unsafe { (self.gst.gst_element_seek_simple)(self.pipeline.1, TIME, SEEK_KEY_BEFORE, nanoseconds) != 0 }
+        unsafe {
+            (self.gst.gst_element_seek_simple)(self.pipeline.1, TIME, SEEK_KEY_BEFORE, nanoseconds)
+                != 0
+        }
     }
 
     /// To the nearest key frame, as a progress bar drag needs.
@@ -487,14 +584,22 @@ impl Player {
             let known = !structure.is_null()
                 && (gst.gst_structure_get_int)(structure, c"width".as_ptr(), &mut width) != 0
                 && (gst.gst_structure_get_int)(structure, c"height".as_ptr(), &mut height) != 0;
-            if known && (gst.gst_structure_get_fraction)(structure, c"pixel-aspect-ratio".as_ptr(), &mut numerator, &mut denominator) == 0 {
+            if known
+                && (gst.gst_structure_get_fraction)(
+                    structure,
+                    c"pixel-aspect-ratio".as_ptr(),
+                    &mut numerator,
+                    &mut denominator,
+                ) == 0
+            {
                 (numerator, denominator) = (1, 1);
             }
             (gst.gst_mini_object_unref)(caps);
             if !known || width <= 0 || height <= 0 || numerator <= 0 || denominator <= 0 {
                 return None;
             }
-            let width = (i64::from(width) * i64::from(numerator) / i64::from(denominator)).clamp(1, i64::from(u32::MAX));
+            let width = (i64::from(width) * i64::from(numerator) / i64::from(denominator))
+                .clamp(1, i64::from(u32::MAX));
             Some((width as u32, height as u32))
         }
     }
@@ -509,7 +614,10 @@ impl Player {
             if caps.is_null() {
                 return;
             }
-            let mut value = Value { kind: 0, data: [0; 2] };
+            let mut value = Value {
+                kind: 0,
+                data: [0; 2],
+            };
             (gst.g_value_init)(&mut value, (gst.gst_caps_get_type)());
             (gst.g_value_set_boxed)(&mut value, caps);
             (gst.g_object_set_property)(size.1, c"caps".as_ptr(), &value);

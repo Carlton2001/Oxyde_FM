@@ -22,7 +22,10 @@ fn a_mistyped_field_is_read_as_missing_and_keeps_the_other_settings() {
     assert!(config.show_hidden);
     let missing: AppConfig = serde_json::from_str("{}").unwrap();
     assert_eq!(config.search_limit, missing.search_limit);
-    assert_eq!(fs::read_to_string(root.path().join("config.json.invalid")).unwrap(), text);
+    assert_eq!(
+        fs::read_to_string(root.path().join("config.json.invalid")).unwrap(),
+        text
+    );
 }
 
 #[test]

@@ -35,7 +35,11 @@ impl AdvancedSearchWindow {
             let active = d.help == help;
             tabs = tabs.child(
                 crate::ui::elements::segmented::segment(
-                    if help { "advanced-help" } else { "advanced-settings" },
+                    if help {
+                        "advanced-help"
+                    } else {
+                        "advanced-settings"
+                    },
                     active,
                     true,
                     theme,
@@ -44,7 +48,11 @@ impl AdvancedSearchWindow {
                 .px(rems(0.875))
                 .child(
                     svg()
-                        .path(if help { "icons/regex.svg" } else { "icons/target.svg" })
+                        .path(if help {
+                            "icons/regex.svg"
+                        } else {
+                            "icons/target.svg"
+                        })
                         .size(rems(0.875))
                         .flex_none()
                         .text_color(if active { theme.accent } else { theme.text }),
@@ -62,7 +70,13 @@ impl AdvancedSearchWindow {
                 }),
             );
         }
-        let tabs = div().flex().flex_none().justify_center().px(rems(1.0)).pt(rems(0.75)).child(tabs);
+        let tabs = div()
+            .flex()
+            .flex_none()
+            .justify_center()
+            .px(rems(1.0))
+            .pt(rems(0.75))
+            .child(tabs);
         if d.help {
             body = self.render_advanced_help(body, handle.clone(), cx);
         } else {
@@ -81,11 +95,19 @@ impl AdvancedSearchWindow {
         let keyboard = handle.clone();
         let compact = window.viewport_size().width < rems(30.0).to_pixels(window.rem_size());
         let height_limit = crate::ui::components::tool_window::content_height_limit(window, cx);
-        let body = crate::ui::components::scroll_area::scroll_area("advanced-form-scroll-state",
+        let body = crate::ui::components::scroll_area::scroll_area(
+            "advanced-form-scroll-state",
             div().when(d.help, |frame| frame.flex_1()),
-            div().id("advanced-form-scroll")
+            div()
+                .id("advanced-form-scroll")
                 .when(d.help, |body| body.flex_1().min_h_0())
-                .px(rems(1.0)).py(rems(1.25)).child(body), false, window, cx);
+                .px(rems(1.0))
+                .py(rems(1.25))
+                .child(body),
+            false,
+            window,
+            cx,
+        );
         let settings_height = d.settings_height.clone();
         let frame = div()
             .relative()
@@ -102,7 +124,11 @@ impl AdvancedSearchWindow {
                         |bounds, _, _| bounds,
                         move |bounds, _, window, cx| {
                             measured.set(Some(bounds.size.height));
-                            crate::ui::components::tool_window::fit_content_height(bounds.size.height, window, cx);
+                            crate::ui::components::tool_window::fit_content_height(
+                                bounds.size.height,
+                                window,
+                                cx,
+                            );
                         },
                     )
                     .absolute()
@@ -117,43 +143,50 @@ impl AdvancedSearchWindow {
                 window,
                 false,
                 cx,
-                |window, cx| { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() },
+                |window, cx| {
+                    crate::ui::components::tool_window::close_transients(window, cx);
+                    window.remove_window()
+                },
             ))
             .child(tabs)
             .child(body)
             .child(
                 crate::ui::components::tool_window::footer(cx)
                     .child(
-                        div().flex_1().min_w_0().flex()
-                            .when(compact, |reset| reset.w_full().flex_basis(relative(1.0))).child(
-                            crate::ui::components::tool_window::action_button(
-                                "advanced-reset",
-                                "".into(),
-                                false,
-                                cx,
-                            )
-                            .track_focus(&d.controls[11])
-                            .child(cx.i18n().text(Message::AdvancedReset))
-                            .on_click(move |_, window, cx| {
-                                reset.update(cx, |this, cx| {
-                                    let Some(d) = &mut this.advanced_search else {
-                                        return;
-                                    };
-                                    d.flags = [false, false, true, false, false, false];
-                                    d.unit = 1;
-                                    d.error = false;
-                                    for i in [0, 2, 3, 4, 5, 6] {
-                                        d.values[i].clear();
-                                        d.inputs[i].update(cx, |input, cx| {
-                                            input.set_content(String::new(), cx)
-                                        });
-                                    }
-                                    let focus = d.inputs[0].read(cx).focus_handle.clone();
-                                    window.focus(&focus, cx);
-                                    cx.notify();
-                                });
-                            }),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .when(compact, |reset| reset.w_full().flex_basis(relative(1.0)))
+                            .child(
+                                crate::ui::components::tool_window::action_button(
+                                    "advanced-reset",
+                                    "".into(),
+                                    false,
+                                    cx,
+                                )
+                                .track_focus(&d.controls[11])
+                                .child(cx.i18n().text(Message::AdvancedReset))
+                                .on_click(move |_, window, cx| {
+                                    reset.update(cx, |this, cx| {
+                                        let Some(d) = &mut this.advanced_search else {
+                                            return;
+                                        };
+                                        d.flags = [false, false, true, false, false, false];
+                                        d.unit = 1;
+                                        d.error = false;
+                                        for i in [0, 2, 3, 4, 5, 6] {
+                                            d.values[i].clear();
+                                            d.inputs[i].update(cx, |input, cx| {
+                                                input.set_content(String::new(), cx)
+                                            });
+                                        }
+                                        let focus = d.inputs[0].read(cx).focus_handle.clone();
+                                        window.focus(&focus, cx);
+                                        cx.notify();
+                                    });
+                                }),
+                            ),
                     )
                     .child(
                         crate::ui::components::tool_window::action_button(
@@ -331,13 +364,34 @@ impl Render for AdvancedSearchWindow {
                         format!("advanced-text-menu-{index}"),
                         // A list opens under its button as every list does; a text menu at the pointer.
                         match self.unit_bounds.filter(|_| menu.width > px(0.0)) {
-                            Some(bounds) => crate::ui::components::popup::PopupAnchor::element(bounds),
-                            None => crate::ui::components::popup::PopupAnchor::point(menu.position, false),
+                            Some(bounds) => {
+                                crate::ui::components::popup::PopupAnchor::element(bounds)
+                            }
+                            None => crate::ui::components::popup::PopupAnchor::point(
+                                menu.position,
+                                false,
+                            ),
                         },
-                        close.clone(), handle.clone(), items.clone(), scroll.clone(), (menu.width > px(0.0)).then(|| crate::ui::components::select_menu::list_width(menu.width).as_f32()), window, cx,
-                        move |view| view.context_menus.get(index).is_some_and(|menu| std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0)),
+                        close.clone(),
+                        handle.clone(),
+                        items.clone(),
+                        scroll.clone(),
+                        (menu.width > px(0.0)).then(|| {
+                            crate::ui::components::select_menu::list_width(menu.width).as_f32()
+                        }),
+                        window,
+                        cx,
+                        move |view| {
+                            view.context_menus.get(index).is_some_and(|menu| {
+                                std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0)
+                            })
+                        },
                         |view, _, cx| {
-                            if view.unit_menu.take().is_some_and(|unit| view.context_menus.first().is_some_and(|menu| std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &unit.0))) {
+                            if view.unit_menu.take().is_some_and(|unit| {
+                                view.context_menus.first().is_some_and(|menu| {
+                                    std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &unit.0)
+                                })
+                            }) {
                                 view.unit_menu_dismissed = Some(std::time::Instant::now());
                             }
                             view.context_menus.clear();
@@ -346,50 +400,54 @@ impl Render for AdvancedSearchWindow {
                     );
                     continue;
                 }
-                                {
-                // A list opened from a button takes its width; other menus a fixed one.
-                let width = if menu.width > px(0.0) {
-                    crate::ui::components::select_menu::list_width(menu.width)
-                } else {
-                    crate::ui::scale::rem_pixels(rems(13.0))
-                };
-                let height = crate::ui::scale::rem_pixels(crate::ui::style::MENU_ITEM_HEIGHT * items.len() as f32 + rems(1.0));
-                // The root starts after the Linux shadow margin; menu positions are window points.
-                let shown = crate::ui::components::client_decorations::content_bounds(window);
-                let viewport = shown.size;
-                let position = point(
-                    (menu.position.x - shown.origin.x).min((viewport.width - width).max(px(0.0))),
-                    (menu.position.y - shown.origin.y).min((viewport.height - height).max(px(0.0))),
-                );
-                root = root.child(deferred(
-                    div().absolute().left(position.x).top(position.y).child(
-                        crate::ui::components::dropdown::GenericDropdown {
-                            id: ("advanced-menu", index).into(),
-                            items: items.clone(),
-                            reserve_icon_space: true,
-                            is_context_menu: true,
-                            scroll_handle: menu.scroll_handle.clone(),
-                            h_app: handle.clone(),
-                            on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),
-                            on_close: std::rc::Rc::new(move |_, cx| {
-                                close.update(cx, |this, cx| {
-                                    this.context_menus.clear();
-                                    cx.notify();
-                                });
-                            }),
-                            on_outside: None,
-                            is_dragging: false,
-                            width: Some(width.as_f32()),
-                            min_width: None,
-                            max_height: viewport.height.as_f32(),
-                            header: None,
-                            footer: None,
-                            on_item_hover: None,
-                            on_width_calculated: None,
-                            on_hover_change: None,
-                        },
-                    ),
-                ));
+                {
+                    // A list opened from a button takes its width; other menus a fixed one.
+                    let width = if menu.width > px(0.0) {
+                        crate::ui::components::select_menu::list_width(menu.width)
+                    } else {
+                        crate::ui::scale::rem_pixels(rems(13.0))
+                    };
+                    let height = crate::ui::scale::rem_pixels(
+                        crate::ui::style::MENU_ITEM_HEIGHT * items.len() as f32 + rems(1.0),
+                    );
+                    // The root starts after the Linux shadow margin; menu positions are window points.
+                    let shown = crate::ui::components::client_decorations::content_bounds(window);
+                    let viewport = shown.size;
+                    let position = point(
+                        (menu.position.x - shown.origin.x)
+                            .min((viewport.width - width).max(px(0.0))),
+                        (menu.position.y - shown.origin.y)
+                            .min((viewport.height - height).max(px(0.0))),
+                    );
+                    root = root.child(deferred(
+                        div().absolute().left(position.x).top(position.y).child(
+                            crate::ui::components::dropdown::GenericDropdown {
+                                id: ("advanced-menu", index).into(),
+                                items: items.clone(),
+                                reserve_icon_space: true,
+                                is_context_menu: true,
+                                scroll_handle: menu.scroll_handle.clone(),
+                                h_app: handle.clone(),
+                                on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),
+                                on_close: std::rc::Rc::new(move |_, cx| {
+                                    close.update(cx, |this, cx| {
+                                        this.context_menus.clear();
+                                        cx.notify();
+                                    });
+                                }),
+                                on_outside: None,
+                                is_dragging: false,
+                                width: Some(width.as_f32()),
+                                min_width: None,
+                                max_height: viewport.height.as_f32(),
+                                header: None,
+                                footer: None,
+                                on_item_hover: None,
+                                on_width_calculated: None,
+                                on_hover_change: None,
+                            },
+                        ),
+                    ));
                 }
             }
         }

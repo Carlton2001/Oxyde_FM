@@ -1,5 +1,5 @@
-use super::rows::{render_sidebar_rows, SidebarRowPresentation};
 use super::reorder;
+use super::rows::{render_sidebar_rows, SidebarRowPresentation};
 use super::toolbar::sidebar_toolbar;
 use super::{pinned_display_name, sidebar_item_height, sidebar_row_h, visible_sidebar_items};
 use crate::ui::app::{DragTarget, OxydeApp, PlaceList};
@@ -19,12 +19,22 @@ pub(super) fn render_sidebar_tree(
 ) -> Div {
     let show_hidden = view.show_hidden;
     let show_system = view.show_system;
-    let expandable_drives: std::collections::HashSet<String> = view.state.drives.iter()
-        .filter(|drive| view.state.sidebar_nodes.get(&drive.path).is_some_and(|nodes| {
-            nodes.iter().any(|node| (show_hidden || !node.is_hidden)
-                && (show_system || !node.is_system))
-        }))
-        .map(|drive| drive.path.clone()).collect();
+    let expandable_drives: std::collections::HashSet<String> = view
+        .state
+        .drives
+        .iter()
+        .filter(|drive| {
+            view.state
+                .sidebar_nodes
+                .get(&drive.path)
+                .is_some_and(|nodes| {
+                    nodes.iter().any(|node| {
+                        (show_hidden || !node.is_hidden) && (show_system || !node.is_system)
+                    })
+                })
+        })
+        .map(|drive| drive.path.clone())
+        .collect();
     // Paths that are genuinely in Quick Access — only these get "Désépingler"
     let pinned_paths: std::collections::HashSet<String> = view
         .state
@@ -34,9 +44,14 @@ pub(super) fn render_sidebar_tree(
         .collect();
     // Shared with the list's row callback rather than copied for it.
     let sidebar_items: std::rc::Rc<Vec<SidebarItem>> = std::rc::Rc::new(
-        visible_sidebar_items(&view.state.sidebar_items, show_hidden, show_system, view.show_network())
-            .cloned()
-            .collect(),
+        visible_sidebar_items(
+            &view.state.sidebar_items,
+            show_hidden,
+            show_system,
+            view.show_network(),
+        )
+        .cloned()
+        .collect(),
     );
     let theme = *_cx.theme();
     let use_system_icons = cfg!(target_os = "windows") && view.use_system_icons();
@@ -50,21 +65,34 @@ pub(super) fn render_sidebar_tree(
         .map(|item| match item {
             SidebarItem::Header(_) => 0.0,
             SidebarItem::Pinned { item } | SidebarItem::CloudRoot { item } => {
-                labels.width(&pinned_display_name(item, _cx.i18n()), super::rows::is_virtual_place(&item.path)) + rem(PLACE_CHROME)
+                labels.width(
+                    &pinned_display_name(item, _cx.i18n()),
+                    super::rows::is_virtual_place(&item.path),
+                ) + rem(PLACE_CHROME)
             }
             SidebarItem::Linux { .. } => {
-                labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarLinux), true) + rem(DEVICE_CHROME)
+                labels.width(
+                    &_cx.i18n().text(crate::ui::i18n::Message::SidebarLinux),
+                    true,
+                ) + rem(DEVICE_CHROME)
             }
             SidebarItem::Favorites { .. } => {
-                labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarFavorites), true) + rem(DEVICE_CHROME)
+                labels.width(
+                    &_cx.i18n().text(crate::ui::i18n::Message::SidebarFavorites),
+                    true,
+                ) + rem(DEVICE_CHROME)
             }
             SidebarItem::Favorite { item, .. } => {
                 labels.width(&item.name, false) + rem(PLACE_CHROME + super::favorite_row::INDENT)
             }
             SidebarItem::Drive { drive, .. } => {
-                labels.width(&crate::ui::format::drive_name(drive, _cx.i18n()), true) + rem(DEVICE_CHROME)
+                labels.width(&crate::ui::format::drive_name(drive, _cx.i18n()), true)
+                    + rem(DEVICE_CHROME)
             }
-            SidebarItem::Volume { volume } => labels.width(&super::volume_row::name(volume, _cx.i18n()), false) + rem(DEVICE_CHROME),
+            SidebarItem::Volume { volume } => {
+                labels.width(&super::volume_row::name(volume, _cx.i18n()), false)
+                    + rem(DEVICE_CHROME)
+            }
             SidebarItem::Directory { node, depth, .. } => {
                 super::folder_row::chrome(*depth) + labels.width(&node.name, false)
             }
@@ -74,7 +102,8 @@ pub(super) fn render_sidebar_tree(
     let list_top = crate::ui::scale::rem_pixels(list_top_rems()).as_f32();
     // The paddings belong to the content, so the scrollbar covers them too.
     let padding = crate::ui::scale::rem_pixels(super::LIST_PADDING).as_f32();
-    let content_h = (sidebar_items.iter().map(sidebar_item_height).sum::<f32>() + padding * 2.0).max(1.0);
+    let content_h =
+        (sidebar_items.iter().map(sidebar_item_height).sum::<f32>() + padding * 2.0).max(1.0);
     // The list's side insets: a left margin, and on the right the vertical scrollbar's
     // gutter when the rows overflow even without a horizontal scrollbar.
     let natural_gutter = list_margins(content_h > (view.list_height - list_top).max(1.0));
@@ -84,14 +113,24 @@ pub(super) fn render_sidebar_tree(
     let content_w = calculated_content_w;
     // Reserve scrollbar gutters only when their axis actually overflows.
     let h_overflow = content_w > viewport_w + 1.0;
-    let list_bottom = if h_overflow { crate::ui::components::scrollbar::track_width() } else { 0.0 };
+    let list_bottom = if h_overflow {
+        crate::ui::components::scrollbar::track_width()
+    } else {
+        0.0
+    };
     let viewport_h = (view.list_height - list_top - list_bottom).max(1.0);
-    let list_right = if content_h > viewport_h { rems(1.125) } else { rems(0.5) };
+    let list_right = if content_h > viewport_h {
+        rems(1.125)
+    } else {
+        rems(0.5)
+    };
     // Rows fill the list's visible width until the content itself overflows it.
     let visible_w = viewport_w - crate::ui::scale::rem_pixels(rems(0.5) + list_right).as_f32();
     let row_w = natural_row_w.max(visible_w).max(1.0);
 
-    if (calculated_content_w - view.sidebar_content_width).abs() > 1.0 || (fit_w - view.sidebar_fit_width).abs() > 0.5 {
+    if (calculated_content_w - view.sidebar_content_width).abs() > 1.0
+        || (fit_w - view.sidebar_fit_width).abs() > 0.5
+    {
         let h = handle.clone();
         _cx.defer(move |cx| {
             h.update(cx, |this, _| {
@@ -114,7 +153,13 @@ pub(super) fn render_sidebar_tree(
     let scroll = view.sidebar_scroll.0.borrow().base_handle.clone();
     let actual_viewport = scroll.bounds().size.height.as_f32();
     let viewport = actual_viewport.max(logical(200.0));
-    let max_scroll = (content_h - if actual_viewport > 0.0 { actual_viewport } else { viewport }).max(0.0);
+    let max_scroll = (content_h
+        - if actual_viewport > 0.0 {
+            actual_viewport
+        } else {
+            viewport
+        })
+    .max(0.0);
     let offset = (-scroll.offset().y.as_f32()).clamp(0.0, max_scroll);
     if scroll.offset().y.as_f32() != -offset {
         scroll.set_offset(point(scroll.offset().x, px(-offset)));
@@ -126,12 +171,21 @@ pub(super) fn render_sidebar_tree(
         for item in sidebar_items.iter() {
             let path = match (reorder.list, item) {
                 (PlaceList::Pinned, SidebarItem::Pinned { item: pinned })
-                    if !pinned.name.is_empty() && pinned_paths.contains(&pinned.path) => Some(&pinned.path),
-                (PlaceList::Favorites, SidebarItem::Favorite { item: favorite, .. }) => Some(&favorite.path),
+                    if !pinned.name.is_empty() && pinned_paths.contains(&pinned.path) =>
+                {
+                    Some(&pinned.path)
+                }
+                (PlaceList::Favorites, SidebarItem::Favorite { item: favorite, .. }) => {
+                    Some(&favorite.path)
+                }
                 _ => None,
             };
             if let Some(path) = path {
-                reorder_slots.push(reorder::Slot { top, height: sidebar_item_height(item), path: path.clone() });
+                reorder_slots.push(reorder::Slot {
+                    top,
+                    height: sidebar_item_height(item),
+                    path: path.clone(),
+                });
             }
             top += sidebar_item_height(item);
         }
@@ -143,12 +197,21 @@ pub(super) fn render_sidebar_tree(
         .bg(theme.sidebar)
         .rounded_bl(view.window_corners.bottom_left)
         // Moving a pressed pinned or favorite folder starts the reorder; releasing first keeps the order.
-        .when(view.pinned_reorder.is_none(), |d| d
-            .on_mouse_move(_cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                if event.pressed_button == Some(MouseButton::Left) { this.drag_pinned(event.position, cx); }
+        .when(view.pinned_reorder.is_none(), |d| {
+            d.on_mouse_move(_cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                if event.pressed_button == Some(MouseButton::Left) {
+                    this.drag_pinned(event.position, cx);
+                }
             }))
-            .on_mouse_up(MouseButton::Left, _cx.listener(|this, _, _, cx| this.release_pinned(false, cx)))
-            .on_mouse_up_out(MouseButton::Left, _cx.listener(|this, _, _, cx| this.release_pinned(false, cx))))
+            .on_mouse_up(
+                MouseButton::Left,
+                _cx.listener(|this, _, _, cx| this.release_pinned(false, cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                _cx.listener(|this, _, _, cx| this.release_pinned(false, cx)),
+            )
+        })
         .on_scroll_wheel(_cx.listener(|_, _, window, cx| {
             crate::ui::components::tooltip::hover::dismiss(window, cx);
             cx.notify();
@@ -169,55 +232,95 @@ pub(super) fn render_sidebar_tree(
                         .right(list_right) // 12 px scrollbar track + 6 px clear margin when needed.
                         .overflow_hidden()
                         .child(crate::ui::components::tooltip::hover::region_container(
-                            handle.clone(), crate::ui::components::tooltip::hover::HoverRegion::DirectoryTree,
-                            px(0.0), px(0.0), _cx,
+                            handle.clone(),
+                            crate::ui::components::tooltip::hover::HoverRegion::DirectoryTree,
+                            px(0.0),
+                            px(0.0),
+                            _cx,
                         ))
-                        .child(div()
-                        .relative()
-                        .h_full()
-                        .left(view.sidebar_scroll_h.offset().x)
-                        .w(px(row_w))
-                        .child({
-                            let items_for_list = sidebar_items.clone();
-                            let h = handle.clone();
-                            let sel = selected_path.clone();
-                            let pinned_paths_for_list = pinned_paths.clone();
-                            let presentation = SidebarRowPresentation {
-                                row_w,
-                                pinned_paths: pinned_paths_for_list,
-                                expandable_drives,
-                                show_tooltips,
-                                use_system_icons,
-                                mounting_volume: mounting_volume.clone(),
-                                pinned_reorder: view.pinned_reorder.clone(),
-                                pinned_shifts: view.pinned_reorder.as_ref()
-                                    .map(|reorder| reorder::shifts(&reorder_slots, reorder)).unwrap_or_default(),
-                            };
-                            let render_rows = move |range: std::ops::Range<usize>, cx: &mut App| {
-                                render_sidebar_rows(range, cx, &items_for_list, &h, &sel, &presentation)
-                            };
-                            let scroll = scroll.clone();
-                            let mut start = 0;
-                            let mut top = padding;
-                            while start < sidebar_items.len() && top + sidebar_item_height(&sidebar_items[start]) < offset {
-                                top += sidebar_item_height(&sidebar_items[start]);
-                                start += 1;
-                            }
-                            let mut end = start;
-                            let mut bottom = top;
-                            while end < sidebar_items.len() && bottom < offset + viewport + sidebar_row_h() {
-                                bottom += sidebar_item_height(&sidebar_items[end]);
-                                end += 1;
-                            }
-                            let scroll_handle = handle.clone();
-                            div().id("sidebar-list").size_full().flex().flex_col().overflow_y_scroll().track_scroll(&scroll)
-                                .on_scroll_wheel(move |_, _, cx| scroll_handle.update(cx, |_, cx| cx.notify()))
-                                .child(div().flex_none().h(px(top)))
-                                .children(render_rows(start..end, _cx).into_iter().map(|row| div().flex_none().child(row)))
-                                .child(div().flex_none().h(px((content_h - bottom).max(0.0))))
-                        }))
-                        .children(reorder::overlay(view, handle.clone(), reorder_slots, scroll.clone(), theme))
-                )
+                        .child(
+                            div()
+                                .relative()
+                                .h_full()
+                                .left(view.sidebar_scroll_h.offset().x)
+                                .w(px(row_w))
+                                .child({
+                                    let items_for_list = sidebar_items.clone();
+                                    let h = handle.clone();
+                                    let sel = selected_path.clone();
+                                    let pinned_paths_for_list = pinned_paths.clone();
+                                    let presentation = SidebarRowPresentation {
+                                        row_w,
+                                        pinned_paths: pinned_paths_for_list,
+                                        expandable_drives,
+                                        show_tooltips,
+                                        use_system_icons,
+                                        mounting_volume: mounting_volume.clone(),
+                                        pinned_reorder: view.pinned_reorder.clone(),
+                                        pinned_shifts: view
+                                            .pinned_reorder
+                                            .as_ref()
+                                            .map(|reorder| reorder::shifts(&reorder_slots, reorder))
+                                            .unwrap_or_default(),
+                                    };
+                                    let render_rows =
+                                        move |range: std::ops::Range<usize>, cx: &mut App| {
+                                            render_sidebar_rows(
+                                                range,
+                                                cx,
+                                                &items_for_list,
+                                                &h,
+                                                &sel,
+                                                &presentation,
+                                            )
+                                        };
+                                    let scroll = scroll.clone();
+                                    let mut start = 0;
+                                    let mut top = padding;
+                                    while start < sidebar_items.len()
+                                        && top + sidebar_item_height(&sidebar_items[start]) < offset
+                                    {
+                                        top += sidebar_item_height(&sidebar_items[start]);
+                                        start += 1;
+                                    }
+                                    let mut end = start;
+                                    let mut bottom = top;
+                                    while end < sidebar_items.len()
+                                        && bottom < offset + viewport + sidebar_row_h()
+                                    {
+                                        bottom += sidebar_item_height(&sidebar_items[end]);
+                                        end += 1;
+                                    }
+                                    let scroll_handle = handle.clone();
+                                    div()
+                                        .id("sidebar-list")
+                                        .size_full()
+                                        .flex()
+                                        .flex_col()
+                                        .overflow_y_scroll()
+                                        .track_scroll(&scroll)
+                                        .on_scroll_wheel(move |_, _, cx| {
+                                            scroll_handle.update(cx, |_, cx| cx.notify())
+                                        })
+                                        .child(div().flex_none().h(px(top)))
+                                        .children(
+                                            render_rows(start..end, _cx)
+                                                .into_iter()
+                                                .map(|row| div().flex_none().child(row)),
+                                        )
+                                        .child(
+                                            div().flex_none().h(px((content_h - bottom).max(0.0))),
+                                        )
+                                }),
+                        )
+                        .children(reorder::overlay(
+                            view,
+                            handle.clone(),
+                            reorder_slots,
+                            scroll.clone(),
+                            theme,
+                        )),
+                ),
         );
 
     // Mark the toolbar edge only once rows have scrolled beneath it.
@@ -294,7 +397,6 @@ pub(super) fn render_sidebar_tree(
 
     container
 }
-
 
 /// The list starts right under the toolbar.
 fn list_top_rems() -> Rems {

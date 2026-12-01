@@ -94,8 +94,14 @@ impl Receipt {
             self.fail("Windows did not provide a completion receipt for the selected item".into());
         }
         let untracked = self.effects.untracked();
-        if let Some(error) = self.error.as_mut().filter(|_| !self.completed && untracked > 0) {
-            error.push_str(&format!("; {untracked} items inside were not tracked and may be deleted"));
+        if let Some(error) = self
+            .error
+            .as_mut()
+            .filter(|_| !self.completed && untracked > 0)
+        {
+            error.push_str(&format!(
+                "; {untracked} items inside were not tracked and may be deleted"
+            ));
         }
         ShellDeleteOutcome {
             completed: self.completed,
@@ -141,7 +147,8 @@ fn check_source(path: &Path, proof: Option<HistoryFileIdentity>) -> Result<(), S
         Ok(())
     } else {
         Err(crate::models::error::SourceSelectionFailure {
-            special: false, changed: true,
+            special: false,
+            changed: true,
             path: path.to_string_lossy().into_owned(),
         }
         .to_string())
@@ -198,9 +205,7 @@ impl DeleteSink_Impl {
         Ok(true)
     }
     fn record_failure(&self, error: String) -> Error {
-        self.receipt
-            .borrow_mut()
-            .fail(error);
+        self.receipt.borrow_mut().fail(error);
         Error::from_hresult(E_ABORT)
     }
 }
@@ -240,15 +245,9 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
                 self.receipt.borrow_mut().refused = true;
                 self.record_failure(e)
             })?;
-            self.receipt
-                .borrow_mut()
-                .preflight = true;
+            self.receipt.borrow_mut().preflight = true;
         } else {
-            let result = self
-                .receipt
-                .borrow_mut()
-                .effects
-                .pre(&self.path, item);
+            let result = self.receipt.borrow_mut().effects.pre(&self.path, item);
             result.map_err(|e| self.record_failure(e))?;
         }
         Ok(())
@@ -265,9 +264,7 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
             .map_err(|e| self.record_failure(e.to_string()))?
         {
             // Preserve the native completion before querying optional metadata.
-            self.receipt
-                .borrow_mut()
-                .post(result);
+            self.receipt.borrow_mut().post(result);
             let destination = if payload.ok().is_ok() {
                 Some(effects::path(payload).map_err(|e| self.record_failure(e))?)
             } else {
@@ -396,7 +393,10 @@ fn delete(
             }
         }
     };
-    let receipt = Rc::new(RefCell::new(Receipt { recycle, ..Default::default() }));
+    let receipt = Rc::new(RefCell::new(Receipt {
+        recycle,
+        ..Default::default()
+    }));
     if let Some(control) = &control {
         control.follow_turbo();
     }
@@ -428,9 +428,7 @@ fn delete(
         }
     })();
     let aborted = result.as_ref().copied().unwrap_or(false);
-    let outcome = receipt
-        .borrow_mut()
-        .outcome(result.map(|_| ()), aborted);
+    let outcome = receipt.borrow_mut().outcome(result.map(|_| ()), aborted);
     outcome
 }
 
@@ -689,14 +687,22 @@ mod tests {
     #[test]
     fn a_recycle_without_recycle_bin_destination_is_a_destruction() {
         let completed = |recycle, payload: Option<PathBuf>| {
-            let mut receipt = Receipt { recycle, preflight: true, payload, ..Default::default() };
+            let mut receipt = Receipt {
+                recycle,
+                preflight: true,
+                payload,
+                ..Default::default()
+            };
             receipt.post(S_OK);
             receipt.outcome(Ok(()), false)
         };
         let destroyed = completed(true, None);
         assert!(destroyed.completed && destroyed.destroyed);
         let error = destroyed.error.unwrap();
-        assert_eq!(crate::models::error::ShellDeleteFailure::cause(&error), Some(crate::models::error::ShellDeleteCause::NotRecyclable));
+        assert_eq!(
+            crate::models::error::ShellDeleteFailure::cause(&error),
+            Some(crate::models::error::ShellDeleteCause::NotRecyclable)
+        );
         let recycled = completed(true, Some(PathBuf::from(r"C:\$Recycle.Bin\S-1\$RABC.txt")));
         assert!(recycled.completed && !recycled.destroyed && recycled.error.is_none());
         // A permanent delete has no destination by design.
@@ -706,7 +712,11 @@ mod tests {
 
     #[test]
     fn a_declined_destruction_keeps_the_item_and_names_the_cause() {
-        let mut receipt = Receipt { recycle: true, preflight: true, ..Default::default() };
+        let mut receipt = Receipt {
+            recycle: true,
+            preflight: true,
+            ..Default::default()
+        };
         receipt.post(COPYENGINE_S_USER_IGNORED);
         let outcome = receipt.outcome(Ok(()), false);
         assert!(!outcome.completed && !outcome.destroyed);

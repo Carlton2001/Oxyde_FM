@@ -44,7 +44,12 @@ impl Global for Owners {}
 impl Owners {
     fn shares_image(&self, image: &Arc<RenderImage>) -> bool {
         let image = Arc::downgrade(image);
-        self.sources.values().any(|entry| entry.image.as_ref().is_some_and(|other| Weak::ptr_eq(other, &image)))
+        self.sources.values().any(|entry| {
+            entry
+                .image
+                .as_ref()
+                .is_some_and(|other| Weak::ptr_eq(other, &image))
+        })
     }
     fn retain(&mut self, source: Source) {
         self.sources.entry(source).or_default().cards += 1;

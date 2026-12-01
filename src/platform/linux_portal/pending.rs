@@ -13,14 +13,23 @@ struct Counts {
     forwarded: usize,
 }
 
-static PENDING: (Mutex<Counts>, Condvar) = (Mutex::new(Counts { waiting: 0, forwarded: 0 }), Condvar::new());
+static PENDING: (Mutex<Counts>, Condvar) = (
+    Mutex::new(Counts {
+        waiting: 0,
+        forwarded: 0,
+    }),
+    Condvar::new(),
+);
 
 /// Oxyde's interface can no longer show or answer a window, and the calls waiting for
 /// one, the next ones too, go to the portal after Oxyde's.
 static INTERFACE_FAILED: Mutex<(bool, Vec<oneshot::Sender<()>>)> = Mutex::new((false, Vec::new()));
 
 fn counts() -> MutexGuard<'static, Counts> {
-    PENDING.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    PENDING
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// One call not answered yet, until it drops.
@@ -66,11 +75,22 @@ pub(super) fn wait_for_replies(limit: Duration) {
     while counts.waiting > 0 {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() && counts.forwarded == 0 {
-            log::warn!("{} file chooser requests were still unanswered at exit", counts.waiting);
+            log::warn!(
+                "{} file chooser requests were still unanswered at exit",
+                counts.waiting
+            );
             return;
         }
-        let wait = if left.is_zero() { Duration::from_secs(60) } else { left };
-        counts = PENDING.1.wait_timeout(counts, wait).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+        let wait = if left.is_zero() {
+            Duration::from_secs(60)
+        } else {
+            left
+        };
+        counts = PENDING
+            .1
+            .wait_timeout(counts, wait)
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .0;
     }
 }
 
@@ -78,8 +98,13 @@ pub(super) fn wait_for_replies(limit: Duration) {
 pub(super) fn wait_until_idle(quiet: Duration) {
     let mut counts = counts();
     loop {
-        counts = PENDING.1.wait_while(counts, |counts| counts.waiting > 0).unwrap_or_else(|poisoned| poisoned.into_inner());
-        let (next, idle) = PENDING.1.wait_timeout_while(counts, quiet, |counts| counts.waiting == 0)
+        counts = PENDING
+            .1
+            .wait_while(counts, |counts| counts.waiting > 0)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (next, idle) = PENDING
+            .1
+            .wait_timeout_while(counts, quiet, |counts| counts.waiting == 0)
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if idle.timed_out() {
             return;
@@ -91,7 +116,9 @@ pub(super) fn wait_until_idle(quiet: Duration) {
 /// Resolves once Oxyde's interface has failed; at once when it already has.
 pub(super) fn interface_failure() -> oneshot::Receiver<()> {
     let (sender, receiver) = oneshot::channel();
-    let mut failed = INTERFACE_FAILED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut failed = INTERFACE_FAILED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if failed.0 {
         let _ = sender.send(());
     } else {
@@ -105,7 +132,9 @@ pub(super) fn interface_failure() -> oneshot::Receiver<()> {
 /// after Oxyde's, and this returns once all are answered.
 pub(super) fn fail_interface() {
     {
-        let mut failed = INTERFACE_FAILED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut failed = INTERFACE_FAILED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         failed.0 = true;
         for waiting in failed.1.drain(..) {
             let _ = waiting.send(());

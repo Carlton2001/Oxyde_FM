@@ -42,7 +42,9 @@ pub(super) fn encode<T: Exchange>(
     let seven_methods = |level: u32, turbo: bool| -> Vec<sevenz_rust2::EncoderConfiguration> {
         let mut methods = Vec::new();
         if let Some(password) = password {
-            methods.push(sevenz_rust2::encoder_options::AesEncoderOptions::new(password.seven()).into());
+            methods.push(
+                sevenz_rust2::encoder_options::AesEncoderOptions::new(password.seven()).into(),
+            );
         }
         methods.push(seven_options(level, turbo).into());
         methods
@@ -66,7 +68,11 @@ pub(super) fn encode<T: Exchange>(
                 budget.entry(&entry.name, entry.size)?;
                 notify(connection, Frame::new(Message::Begin { id }))?;
                 // Encryption happens as the writer stores: compressed jobs cannot be copied raw.
-                let count = if password.is_some() { 1 } else { threads(turbo(connection)?) };
+                let count = if password.is_some() {
+                    1
+                } else {
+                    threads(turbo(connection)?)
+                };
                 while jobs.full(entry.size.min(ZIP_BUFFER), count) {
                     jobs.drain_one(&mut writer, checkpoint)?;
                 }
@@ -94,7 +100,9 @@ pub(super) fn encode<T: Exchange>(
                         .map_err(io::Error::other)?;
                 } else {
                     let options = match password {
-                        Some(password) => options.with_aes_encryption(zip::AesMode::Aes256, password.expose()),
+                        Some(password) => {
+                            options.with_aes_encryption(zip::AesMode::Aes256, password.expose())
+                        }
                         None => options,
                     };
                     writer
@@ -116,8 +124,7 @@ pub(super) fn encode<T: Exchange>(
         Format::SevenZip => {
             let mut writer = sevenz_rust2::ArchiveWriter::new(output)
                 .map_err(super::super::archive_seven_open::archive_error)?;
-            writer
-                .set_content_methods(seven_methods(level as u32, turbo(connection)?));
+            writer.set_content_methods(seven_methods(level as u32, turbo(connection)?));
             let mut solid = Vec::new();
             let mut solid_bytes = 0u64;
             for id in 0..entries {

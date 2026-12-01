@@ -35,14 +35,27 @@ enum Progress {
 
 impl OxydeApp {
     /// Connects before listing; a share then opens at its local path.
-    pub(super) fn connect_remote_tab(&mut self, tab_id: String, request_id: u64, uri: String, cx: &mut Context<Self>) {
-        let Some(handle) = self.handle.clone() else { return };
+    pub(super) fn connect_remote_tab(
+        &mut self,
+        tab_id: String,
+        request_id: u64,
+        uri: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(handle) = self.handle.clone() else {
+            return;
+        };
         let cancel = Arc::new(AtomicBool::new(false));
-        self.remote_connections.insert(tab_id.clone(), (request_id, cancel.clone()));
+        self.remote_connections
+            .insert(tab_id.clone(), (request_id, cancel.clone()));
         cx.spawn(async move |_, cx| {
             let result = connect(&handle, cx, uri.clone(), cancel).await;
             handle.update(cx, |this, cx| {
-                if this.remote_connections.get(&tab_id).is_some_and(|(request, _)| *request == request_id) {
+                if this
+                    .remote_connections
+                    .get(&tab_id)
+                    .is_some_and(|(request, _)| *request == request_id)
+                {
                     this.remote_connections.remove(&tab_id);
                 }
                 if this.pending_file_requests.get(&tab_id) != Some(&request_id) {
@@ -56,15 +69,25 @@ impl OxydeApp {
     }
 
     fn finish_remote_connection(
-        &mut self, tab_id: &str, uri: &str, result: Result<RemoteLocation, RemoteError>, cx: &mut Context<Self>,
+        &mut self,
+        tab_id: &str,
+        uri: &str,
+        result: Result<RemoteLocation, RemoteError>,
+        cx: &mut Context<Self>,
     ) {
         let mut target = None;
         self.state.layout.visit_panes_mut(&mut |pane| {
-            if let Some(index) = pane.tabs.iter().position(|tab| tab.id == tab_id && tab.path == uri) {
+            if let Some(index) = pane
+                .tabs
+                .iter()
+                .position(|tab| tab.id == tab_id && tab.path == uri)
+            {
                 target = Some((pane.id.clone(), index));
             }
         });
-        let Some((pane_id, index)) = target else { return };
+        let Some((pane_id, index)) = target else {
+            return;
+        };
         let path = match result {
             Ok(RemoteLocation::Local(path)) => path.to_string_lossy().into_owned(),
             Ok(RemoteLocation::Browse(_)) => {
@@ -72,20 +95,31 @@ impl OxydeApp {
                 uri.to_string()
             }
             // Dismissed: back where the user came from, as Nautilus stays there.
-            Err(RemoteError::Cancelled) => self.state.find_tab_mut(tab_id)
+            Err(RemoteError::Cancelled) => self
+                .state
+                .find_tab_mut(tab_id)
                 .and_then(|tab| tab.back_stack.pop())
                 .unwrap_or_else(crate::ui::workspace::WorkspaceState::home_location),
             Err(error) => {
                 log::warn!("Cannot connect to {uri}: {error}");
                 if let Some(tab) = self.state.find_tab_mut(tab_id) {
-                    tab.load_status = crate::ui::workspace::TabLoadStatus::Error(Message::RemoteConnectFailed);
+                    tab.load_status =
+                        crate::ui::workspace::TabLoadStatus::Error(Message::RemoteConnectFailed);
                 }
-                self.toast(ToastKind::Error, Message::RemoteConnectFailedToast, error.to_string(), 0, cx);
+                self.toast(
+                    ToastKind::Error,
+                    Message::RemoteConnectFailedToast,
+                    error.to_string(),
+                    0,
+                    cx,
+                );
                 cx.notify();
                 return;
             }
         };
-        let Some(tab) = self.state.find_tab_mut(tab_id) else { return };
+        let Some(tab) = self.state.find_tab_mut(tab_id) else {
+            return;
+        };
         tab.path = path.clone();
         self.request_tab_files(&pane_id, index, path, true, cx);
         self.reconcile_watchers(cx);
@@ -97,7 +131,10 @@ impl OxydeApp {
     pub(crate) fn forget_recent_server(&mut self, uri: String, cx: &mut Context<Self>) {
         self.context_menus.clear();
         cx.spawn(async move |this, cx| {
-            let _ = tokio::task::spawn_blocking(move || oxyde_lib::platform::platform().forget_recent_server(&uri)).await;
+            let _ = tokio::task::spawn_blocking(move || {
+                oxyde_lib::platform::platform().forget_recent_server(&uri)
+            })
+            .await;
             let _ = this.update(cx, |this, cx| {
                 let mut tabs = Vec::new();
                 this.state.layout.visit_panes_mut(&mut |pane| {
@@ -120,15 +157,23 @@ impl OxydeApp {
         if let Some((_, cancel)) = self.remote_connections.remove(tab_id) {
             cancel.store(true, Ordering::Release);
             // Its credentials prompt would otherwise stay up and block the worker.
-            if self.remote_login.as_ref().is_some_and(|login| Arc::ptr_eq(&login.connection, &cancel)) {
+            if self
+                .remote_login
+                .as_ref()
+                .is_some_and(|login| Arc::ptr_eq(&login.connection, &cancel))
+            {
                 self.dismiss_remote_login();
             }
         }
     }
 
     fn show_remote_login(
-        &mut self, prompt: RemotePrompt, reply: oneshot::Sender<RemoteAnswer>, connection: Arc<AtomicBool>,
-        window: &mut Window, cx: &mut Context<Self>,
+        &mut self,
+        prompt: RemotePrompt,
+        reply: oneshot::Sender<RemoteAnswer>,
+        connection: Arc<AtomicBool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) {
         if connection.load(Ordering::Acquire) {
             let _ = reply.send(RemoteAnswer::Cancel);
@@ -142,7 +187,10 @@ impl OxydeApp {
         if !prompt.choices.is_empty() {
             let controls: Vec<_> = prompt.choices.iter().map(|_| cx.focus_handle()).collect();
             // The last choice is GVfs's refusal: the safe default.
-            let initial = controls.last().cloned().unwrap_or_else(|| cx.focus_handle());
+            let initial = controls
+                .last()
+                .cloned()
+                .unwrap_or_else(|| cx.focus_handle());
             self.remote_login = Some(RemoteLogin {
                 prompt,
                 initial,
@@ -161,37 +209,67 @@ impl OxydeApp {
         }
         let handle = cx.entity();
         let values = [prompt.user.clone(), prompt.domain.clone(), String::new()];
-        let inputs: Vec<_> = values.iter().cloned().enumerate().map(|(index, value)| {
-            let change = handle.clone();
-            let submit = handle.clone();
-            let cancel = handle.clone();
-            let menu = handle.clone();
-            cx.new(|cx| {
-                let input = TextInput::new(
-                    cx, "", value,
-                    move |text, _, cx| change.update(cx, |this, _| {
-                        if let Some(login) = &mut this.remote_login {
-                            login.values[index] = text.to_string();
-                        }
-                    }),
-                    move |window, cx| submit.update(cx, |this, cx| this.answer_remote_login(false, window, cx)),
-                    move |window, cx| cancel.update(cx, |this, cx| this.answer_remote_login(true, window, cx)),
-                    move |input, selected, point, window, cx| {
-                        menu.update(cx, |this, cx| this.open_text_context_menu(input, selected, point, window, cx))
-                    },
-                    // The password sits in `password_field`'s frame, by its eye.
-                    if index < 2 {
-                        TextInputOptions { clearable: true, ..Default::default() }
+        let inputs: Vec<_> = values
+            .iter()
+            .cloned()
+            .enumerate()
+            .map(|(index, value)| {
+                let change = handle.clone();
+                let submit = handle.clone();
+                let cancel = handle.clone();
+                let menu = handle.clone();
+                cx.new(|cx| {
+                    let input = TextInput::new(
+                        cx,
+                        "",
+                        value,
+                        move |text, _, cx| {
+                            change.update(cx, |this, _| {
+                                if let Some(login) = &mut this.remote_login {
+                                    login.values[index] = text.to_string();
+                                }
+                            })
+                        },
+                        move |window, cx| {
+                            submit
+                                .update(cx, |this, cx| this.answer_remote_login(false, window, cx))
+                        },
+                        move |window, cx| {
+                            cancel.update(cx, |this, cx| this.answer_remote_login(true, window, cx))
+                        },
+                        move |input, selected, point, window, cx| {
+                            menu.update(cx, |this, cx| {
+                                this.open_text_context_menu(input, selected, point, window, cx)
+                            })
+                        },
+                        // The password sits in `password_field`'s frame, by its eye.
+                        if index < 2 {
+                            TextInputOptions {
+                                clearable: true,
+                                ..Default::default()
+                            }
+                        } else {
+                            TextInputOptions {
+                                appearance: InputAppearance::Embedded,
+                                ..Default::default()
+                            }
+                        },
+                        window,
+                    );
+                    if index == 2 {
+                        input.password()
                     } else {
-                        TextInputOptions { appearance: InputAppearance::Embedded, ..Default::default() }
-                    },
-                    window,
-                );
-                if index == 2 { input.password() } else { input }
+                        input
+                    }
+                })
             })
-        }).collect();
+            .collect();
         // The password is what a known user still has to type.
-        let first = if prompt.needs_user && prompt.user.is_empty() { 0 } else { 2 };
+        let first = if prompt.needs_user && prompt.user.is_empty() {
+            0
+        } else {
+            2
+        };
         let initial = inputs[first].read(cx).focus_handle.clone();
         self.remote_login = Some(RemoteLogin {
             prompt,
@@ -209,8 +287,15 @@ impl OxydeApp {
         cx.notify();
     }
 
-    pub(crate) fn answer_remote_login(&mut self, cancel: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut login) = self.remote_login.take() else { return };
+    pub(crate) fn answer_remote_login(
+        &mut self,
+        cancel: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut login) = self.remote_login.take() else {
+            return;
+        };
         let answer = if cancel {
             RemoteAnswer::Cancel
         } else if login.anonymous {
@@ -221,7 +306,11 @@ impl OxydeApp {
                 user: user.trim().to_string(),
                 domain: domain.trim().to_string(),
                 password,
-                save: if login.prompt.saving { login.save } else { PasswordSave::Never },
+                save: if login.prompt.saving {
+                    login.save
+                } else {
+                    PasswordSave::Never
+                },
             }
         };
         if let Some(reply) = login.reply.take() {
@@ -233,8 +322,15 @@ impl OxydeApp {
     }
 
     /// Answers a server's question with the choice at `index`.
-    pub(crate) fn answer_remote_question(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut login) = self.remote_login.take() else { return };
+    pub(crate) fn answer_remote_question(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut login) = self.remote_login.take() else {
+            return;
+        };
         if let Some(reply) = login.reply.take() {
             let _ = reply.send(RemoteAnswer::Choice(index));
         }
@@ -244,20 +340,34 @@ impl OxydeApp {
 
     /// The dialog could not open: the connection gives up.
     pub(super) fn dismiss_remote_login(&mut self) {
-        if let Some(reply) = self.remote_login.take().and_then(|mut login| login.reply.take()) {
+        if let Some(reply) = self
+            .remote_login
+            .take()
+            .and_then(|mut login| login.reply.take())
+        {
             let _ = reply.send(RemoteAnswer::Cancel);
         }
     }
 
     pub(crate) fn toggle_remote_anonymous(&mut self, cx: &mut Context<Self>) {
-        let Some(login) = self.remote_login.as_mut().filter(|login| login.prompt.anonymous) else { return };
+        let Some(login) = self
+            .remote_login
+            .as_mut()
+            .filter(|login| login.prompt.anonymous)
+        else {
+            return;
+        };
         login.anonymous = !login.anonymous;
         cx.notify();
     }
 
     pub(crate) fn toggle_remote_password_reveal(&mut self, cx: &mut Context<Self>) {
-        let Some(login) = &mut self.remote_login else { return };
-        let Some(input) = login.inputs.get(2) else { return };
+        let Some(login) = &mut self.remote_login else {
+            return;
+        };
+        let Some(input) = login.inputs.get(2) else {
+            return;
+        };
         login.revealed = !login.revealed;
         let masked = !login.revealed;
         input.update(cx, |input, cx| input.set_masked(masked, cx));
@@ -265,36 +375,54 @@ impl OxydeApp {
     }
 
     pub(crate) fn set_remote_password_save(&mut self, save: PasswordSave, cx: &mut Context<Self>) {
-        let Some(login) = &mut self.remote_login else { return };
+        let Some(login) = &mut self.remote_login else {
+            return;
+        };
         login.save = save;
         cx.notify();
     }
 }
 
 /// Mounts on a blocking worker; each prompt waits for the dialog's answer.
-async fn connect(handle: &Entity<OxydeApp>, cx: &mut AsyncApp, uri: String, cancel: Arc<AtomicBool>) -> Result<RemoteLocation, RemoteError> {
+async fn connect(
+    handle: &Entity<OxydeApp>,
+    cx: &mut AsyncApp,
+    uri: String,
+    cancel: Arc<AtomicBool>,
+) -> Result<RemoteLocation, RemoteError> {
     let (sender, mut receiver) = mpsc::unbounded_channel();
     let target = uri.clone();
     let worker_cancel = cancel.clone();
     tokio::task::spawn_blocking(move || {
-        let result = oxyde_lib::platform::platform().connect_remote(&target, &mut |prompt| {
-            let (reply, answer) = oneshot::channel();
-            if sender.send(Progress::Prompt(prompt.clone(), reply)).is_err() {
-                return RemoteAnswer::Cancel;
-            }
-            answer.blocking_recv().unwrap_or(RemoteAnswer::Cancel)
-        }, &worker_cancel);
+        let result = oxyde_lib::platform::platform().connect_remote(
+            &target,
+            &mut |prompt| {
+                let (reply, answer) = oneshot::channel();
+                if sender
+                    .send(Progress::Prompt(prompt.clone(), reply))
+                    .is_err()
+                {
+                    return RemoteAnswer::Cancel;
+                }
+                answer.blocking_recv().unwrap_or(RemoteAnswer::Cancel)
+            },
+            &worker_cancel,
+        );
         let _ = sender.send(Progress::Done(result));
     });
     while let Some(progress) = receiver.recv().await {
         match progress {
             Progress::Prompt(prompt, reply) => {
                 // A dropped reply answers Cancel.
-                let Some(window) = handle.update(cx, |this, _| this.main_window) else { continue };
+                let Some(window) = handle.update(cx, |this, _| this.main_window) else {
+                    continue;
+                };
                 let handle = handle.clone();
                 let cancel = cancel.clone();
                 let _ = window.update(cx, |_, window, cx| {
-                    handle.update(cx, |this, cx| this.show_remote_login(prompt, reply, cancel, window, cx));
+                    handle.update(cx, |this, cx| {
+                        this.show_remote_login(prompt, reply, cancel, window, cx)
+                    });
                 });
             }
             Progress::Done(result) => return result,

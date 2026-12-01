@@ -1,23 +1,23 @@
 use super::{DragTarget, FileDragPreview, OxydeApp, OxydeTheme, ThemeContext};
+use crate::ui::components::scrollbar::drag_scrolled;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::scale::rem_pixels;
-use crate::ui::components::scrollbar::drag_scrolled;
 use gpui::prelude::*;
 use gpui::*;
-mod popup;
 pub(super) mod external;
-pub(crate) mod outgoing;
 #[cfg(target_os = "windows")]
 pub(super) mod native;
+pub(crate) mod outgoing;
+mod popup;
 pub(super) mod volumes;
 
 fn actionable_drop_paths(mut paths: Vec<String>, target: &str) -> Vec<String> {
     use crate::ui::paths::paths_match;
     paths.retain(|path| {
         !paths_match(path, target)
-            && !std::path::Path::new(path).parent().is_some_and(|parent| {
-                paths_match(&parent.to_string_lossy(), target)
-            })
+            && !std::path::Path::new(path)
+                .parent()
+                .is_some_and(|parent| paths_match(&parent.to_string_lossy(), target))
     });
     paths
 }
@@ -90,12 +90,21 @@ impl FileDragPreview {
             // A completed drag must never become a filename rename click.
             app.suppress_item_selection_click = true;
             app.rename_click_candidate = None;
-            app.file_drag_origin = app.state.find_pane(&app.state.active_pane_id)
+            app.file_drag_origin = app
+                .state
+                .find_pane(&app.state.active_pane_id)
                 .map(|pane| (pane.id.clone(), pane.active_tab().id.clone()));
         });
         let sub = cx.observe(&app_handle, |_, _entity, cx| cx.notify());
         #[cfg(target_os = "windows")]
-        native::begin(paths.clone(), single_is_dir, from_trash, app_handle.clone(), window, cx);
+        native::begin(
+            paths.clone(),
+            single_is_dir,
+            from_trash,
+            app_handle.clone(),
+            window,
+            cx,
+        );
         #[cfg(not(target_os = "windows"))]
         let _ = from_trash;
         Self {
@@ -125,12 +134,20 @@ fn drag_op_pill(key_hint: &str, label: &str, active: bool, theme: &OxydeTheme) -
         .when(active, |pill| pill.bg(theme.selected))
         .child(
             div()
-                .text_color(if active { theme.accent } else { theme.text_muted })
+                .text_color(if active {
+                    theme.accent
+                } else {
+                    theme.text_muted
+                })
                 .when(active, |label| label.font_weight(FontWeight::MEDIUM))
                 .child(label.to_string()),
         )
         .when(!key_hint.is_empty(), |pill| {
-            pill.child(div().text_color(theme.text_muted).child(key_hint.to_string()))
+            pill.child(
+                div()
+                    .text_color(theme.text_muted)
+                    .child(key_hint.to_string()),
+            )
         })
 }
 
@@ -138,50 +155,74 @@ impl Render for FileDragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_copy = self.app_handle.read(cx).drag_copy_mode;
         #[cfg(test)]
-        { self.rendered_copy_mode = Some(is_copy); }
+        {
+            self.rendered_copy_mode = Some(is_copy);
+        }
         let new_tab = self.app_handle.read(cx).drag_new_tab;
         let refused = self.app_handle.read(cx).drag_target_refused;
         #[cfg(target_os = "windows")]
-        if native::has_ghost(cx) { return div().into_any_element(); }
+        if native::has_ghost(cx) {
+            return div().into_any_element();
+        }
         let offset = self.cursor_offset;
-        div().relative().child(ghost_content(&self.paths, self.single_is_dir, is_copy, new_tab, refused, cx)
-            .absolute().left(offset.x + rem_pixels(rems(0.75))).top(offset.y + rem_pixels(rems(0.25))))
+        div()
+            .relative()
+            .child(
+                ghost_content(
+                    &self.paths,
+                    self.single_is_dir,
+                    is_copy,
+                    new_tab,
+                    refused,
+                    cx,
+                )
+                .absolute()
+                .left(offset.x + rem_pixels(rems(0.75)))
+                .top(offset.y + rem_pixels(rems(0.25))),
+            )
             .into_any_element()
     }
 }
 
-fn ghost_content(paths: &[String], single_is_dir: bool, is_copy: bool, new_tab: bool, unavailable: bool, cx: &mut App) -> Div {
-        let theme = *cx.theme();
+fn ghost_content(
+    paths: &[String],
+    single_is_dir: bool,
+    is_copy: bool,
+    new_tab: bool,
+    unavailable: bool,
+    cx: &mut App,
+) -> Div {
+    let theme = *cx.theme();
 
-        let (icon_path, name_label) = if paths.len() == 1 {
-            let p = std::path::Path::new(&paths[0]);
-            let is_dir = single_is_dir;
-            let name = p
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(cx.i18n().text(Message::FileTypeFile).as_ref())
-                .to_string();
-            (
-                if is_dir {
-                    "icons/folder.svg"
-                } else {
-                    "icons/file.svg"
-                },
-                name,
-            )
-        } else {
-            ("icons/file.svg", {
-                let mut args = FluentArgs::new();
-                args.set("count", paths.len());
-                args.set(
-                    "number",
-                    crate::ui::format::format_number(paths.len() as u64, cx.i18n().language()),
-                );
-                cx.i18n()
-                    .text_with_args(Message::DragItems, &args)
-                    .to_string()
-            })
-        };
+    let (icon_path, name_label) = if paths.len() == 1 {
+        let p = std::path::Path::new(&paths[0]);
+        let is_dir = single_is_dir;
+        let name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(cx.i18n().text(Message::FileTypeFile).as_ref())
+            .to_string();
+        (
+            if is_dir {
+                "icons/folder.svg"
+            } else {
+                "icons/file.svg"
+            },
+            name,
+        )
+    } else {
+        ("icons/file.svg", {
+            let mut args = FluentArgs::new();
+            args.set("count", paths.len());
+            args.set(
+                "number",
+                crate::ui::format::format_number(paths.len() as u64, cx.i18n().language()),
+            );
+            cx.i18n()
+                .text_with_args(Message::DragItems, &args)
+                .to_string()
+        })
+    };
 
     // The tooltips' frame and type, lifted by the same shadow.
     use crate::ui::components::tooltip::{frame, TITLE_SIZE};
@@ -200,7 +241,13 @@ fn ghost_content(paths: &[String], single_is_dir: bool, is_copy: bool, new_tab: 
                 .flex()
                 .items_center()
                 .gap(rems(0.5))
-                .child(svg().path(icon_path).size(rems(1.0)).flex_none().text_color(theme.accent))
+                .child(
+                    svg()
+                        .path(icon_path)
+                        .size(rems(1.0))
+                        .flex_none()
+                        .text_color(theme.accent),
+                )
                 .child(
                     div()
                         .max_w(rems(24.0))
@@ -216,20 +263,38 @@ fn ghost_content(paths: &[String], single_is_dir: bool, is_copy: bool, new_tab: 
                 .flex()
                 .gap(rems(0.25))
                 .ml(rems(-0.375))
-                .when(unavailable, |row| row.child(drag_op_pill("", cx.i18n().text(Message::DragUnavailable).as_ref(), false, &theme)))
-                .when(new_tab && !unavailable, |row| row.child(drag_op_pill("", cx.i18n().text(Message::DragNewTab).as_ref(), true, &theme)))
-                .when(!new_tab && !unavailable, |row| row.child(drag_op_pill(
-                    "Ctrl",
-                    cx.i18n().text(Message::DragCopy).as_ref(),
-                    is_copy,
-                    &theme,
-                )))
-                .when(!unavailable, |row| row.child(drag_op_pill(
-                    "Shift",
-                    cx.i18n().text(Message::DragMove).as_ref(),
-                    !is_copy,
-                    &theme,
-                ))),
+                .when(unavailable, |row| {
+                    row.child(drag_op_pill(
+                        "",
+                        cx.i18n().text(Message::DragUnavailable).as_ref(),
+                        false,
+                        &theme,
+                    ))
+                })
+                .when(new_tab && !unavailable, |row| {
+                    row.child(drag_op_pill(
+                        "",
+                        cx.i18n().text(Message::DragNewTab).as_ref(),
+                        true,
+                        &theme,
+                    ))
+                })
+                .when(!new_tab && !unavailable, |row| {
+                    row.child(drag_op_pill(
+                        "Ctrl",
+                        cx.i18n().text(Message::DragCopy).as_ref(),
+                        is_copy,
+                        &theme,
+                    ))
+                })
+                .when(!unavailable, |row| {
+                    row.child(drag_op_pill(
+                        "Shift",
+                        cx.i18n().text(Message::DragMove).as_ref(),
+                        !is_copy,
+                        &theme,
+                    ))
+                }),
         )
 }
 
@@ -249,7 +314,11 @@ impl OxydeApp {
     /// End pointer interactions, including releases missed outside the window.
     pub(crate) fn finish_pointer_drag(&mut self, cx: &mut Context<Self>) {
         #[cfg(target_os = "windows")]
-        if !self.file_drag_session.as_ref().is_some_and(|session| session.native) {
+        if !self
+            .file_drag_session
+            .as_ref()
+            .is_some_and(|session| session.native)
+        {
             self.file_drag_session = None;
             native::close(cx);
         }
@@ -303,11 +372,20 @@ impl OxydeApp {
             || self.is_read_only_path(target)
     }
 
-    pub(crate) fn note_drag_target(&mut self, paths: &[String], target: &str, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn note_drag_target(
+        &mut self,
+        paths: &[String],
+        target: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let refused = self.refuses_drop(target);
-        let default_copy = paths.first().is_some_and(|path| drives_differ(path, target));
+        let default_copy = paths
+            .first()
+            .is_some_and(|path| drives_differ(path, target));
         // The items of a drag share one folder: the first one tells for all.
-        let source_read_only = paths.first().and_then(|path| std::path::Path::new(path).parent())
+        let source_read_only = paths
+            .first()
+            .and_then(|path| std::path::Path::new(path).parent())
             .is_some_and(|parent| self.is_read_only_path(&parent.to_string_lossy()));
         if self.drag_source_read_only != source_read_only {
             self.drag_source_read_only = source_read_only;
@@ -329,7 +407,9 @@ impl OxydeApp {
     pub fn update_drag_copy_mode(&mut self, cx: &mut Context<Self>) {
         // The drop turns a move from a read-only location into a copy: so does the ghost.
         let new_mode = self.drag_source_read_only
-            || self.drag_modifier_copy.unwrap_or(self.drag_target_default_copy);
+            || self
+                .drag_modifier_copy
+                .unwrap_or(self.drag_target_default_copy);
         if self.drag_copy_mode != new_mode {
             self.drag_copy_mode = new_mode;
             cx.notify();
@@ -346,7 +426,9 @@ impl OxydeApp {
         cx.stop_active_drag(window);
         self.finish_pointer_drag(cx);
         if let Some((pane_id, tab_id)) = origin {
-            let index = self.state.find_pane(&pane_id)
+            let index = self
+                .state
+                .find_pane(&pane_id)
                 .and_then(|pane| pane.tabs.iter().position(|tab| tab.id == tab_id));
             if let Some(index) = index {
                 self.switch_tab(&pane_id, index, cx);
@@ -365,15 +447,29 @@ impl OxydeApp {
     }
 
     pub(crate) fn tab_drop_directories(&self, data: &super::FileDragData) -> Vec<String> {
-        let dragged: std::collections::HashSet<&str> = data.paths.iter().map(String::as_str).collect();
-        self.state.find_pane(&data.source_pane_id)
-            .map(|pane| pane.tabs.iter().flat_map(|tab| tab.files.iter())
-                .filter(|file| file.is_dir && dragged.contains(file.path.as_str()))
-                .map(|file| file.path.clone()).collect::<std::collections::BTreeSet<_>>()
-                .into_iter().collect()).unwrap_or_default()
+        let dragged: std::collections::HashSet<&str> =
+            data.paths.iter().map(String::as_str).collect();
+        self.state
+            .find_pane(&data.source_pane_id)
+            .map(|pane| {
+                pane.tabs
+                    .iter()
+                    .flat_map(|tab| tab.files.iter())
+                    .filter(|file| file.is_dir && dragged.contains(file.path.as_str()))
+                    .map(|file| file.path.clone())
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
-    pub(crate) fn execute_file_drop(&mut self, paths: Vec<String>, target: String, cx: &mut Context<Self>) {
+    pub(crate) fn execute_file_drop(
+        &mut self,
+        paths: Vec<String>,
+        target: String,
+        cx: &mut Context<Self>,
+    ) {
         if self.refuses_drop(&target) {
             return;
         }
@@ -389,46 +485,20 @@ impl OxydeApp {
     /// coordinates. Shared by pointer moves and the press that starts the drag.
     pub(crate) fn move_scrollbar_thumb(&mut self, target: &DragTarget, pos: Point<Pixels>) -> bool {
         match target.clone() {
-        DragTarget::SidebarV {
-            viewport_h,
-            content_h,
-            track_id,
-        } => {
-            if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                let target_px = drag_scrolled(viewport_h, content_h, viewport_h, pos.y.as_f32() - origin.y, self.grab_offset);
-                self.sidebar_scroll
-                    .0
-                    .borrow()
-                    .base_handle
-                    .set_offset(Point::new(px(0.0), px(-target_px)));
-                return true;
-            }
-        }
-        DragTarget::SidebarH {
-            viewport_w,
-            content_w,
-            track_id,
-        } => {
-            if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                let target_px = drag_scrolled(viewport_w, content_w, viewport_w, pos.x.as_f32() - origin.x, self.grab_offset);
-                self.sidebar_scroll_h
-                    .set_offset(Point::new(px(-target_px), px(0.0)));
-                return true;
-            }
-        }
-        DragTarget::FileListV {
-            pane_id,
-            viewport_h,
-            content_h,
-            track_id,
-        } => {
-            if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                if let Some(pane) =
-                    self.state.layout.find_pane_mut(&pane_id)
-                {
-                    let target_px = drag_scrolled(viewport_h, content_h, viewport_h, pos.y.as_f32() - origin.y, self.grab_offset);
-                    pane.active_tab_mut()
-                        .list_scroll
+            DragTarget::SidebarV {
+                viewport_h,
+                content_h,
+                track_id,
+            } => {
+                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
+                    let target_px = drag_scrolled(
+                        viewport_h,
+                        content_h,
+                        viewport_h,
+                        pos.y.as_f32() - origin.y,
+                        self.grab_offset,
+                    );
+                    self.sidebar_scroll
                         .0
                         .borrow()
                         .base_handle
@@ -436,50 +506,85 @@ impl OxydeApp {
                     return true;
                 }
             }
-        }
-        DragTarget::FileListH {
-            pane_id,
-            viewport_w,
-            content_w,
-            track_id,
-        } => {
-            if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                if let Some(pane) =
-                    self.state.layout.find_pane_mut(&pane_id)
-                {
-                    let target_px = drag_scrolled(viewport_w, content_w, viewport_w, pos.x.as_f32() - origin.x, self.grab_offset);
-                    pane.active_tab_mut()
-                        .list_scroll_h
+            DragTarget::SidebarH {
+                viewport_w,
+                content_w,
+                track_id,
+            } => {
+                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
+                    let target_px = drag_scrolled(
+                        viewport_w,
+                        content_w,
+                        viewport_w,
+                        pos.x.as_f32() - origin.x,
+                        self.grab_offset,
+                    );
+                    self.sidebar_scroll_h
                         .set_offset(Point::new(px(-target_px), px(0.0)));
                     return true;
                 }
             }
-        }
-        DragTarget::BreadcrumbV {
-            viewport_h,
-            content_h,
-            track_id,
-        } => {
-            if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                let target_px = drag_scrolled(viewport_h, content_h, viewport_h, pos.y.as_f32() - origin.y, self.grab_offset);
-                self.breadcrumb_scroll
-                    .0
-                    .borrow()
-                    .base_handle
-                    .set_offset(Point::new(px(0.0), px(-target_px)));
-                return true;
+            DragTarget::FileListV {
+                pane_id,
+                viewport_h,
+                content_h,
+                track_id,
+            } => {
+                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
+                    if let Some(pane) = self.state.layout.find_pane_mut(&pane_id) {
+                        let target_px = drag_scrolled(
+                            viewport_h,
+                            content_h,
+                            viewport_h,
+                            pos.y.as_f32() - origin.y,
+                            self.grab_offset,
+                        );
+                        pane.active_tab_mut()
+                            .list_scroll
+                            .0
+                            .borrow()
+                            .base_handle
+                            .set_offset(Point::new(px(0.0), px(-target_px)));
+                        return true;
+                    }
+                }
             }
-        }
-        DragTarget::ContextMenuV {
-            menu_idx,
-            viewport_h,
-            content_h,
-            track_id,
-        } => {
-            if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                if let Some(menu) = self.context_menus.get(menu_idx) {
-                    let target_px = drag_scrolled(viewport_h, content_h, viewport_h, pos.y.as_f32() - origin.y, self.grab_offset);
-                    menu.scroll_handle
+            DragTarget::FileListH {
+                pane_id,
+                viewport_w,
+                content_w,
+                track_id,
+            } => {
+                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
+                    if let Some(pane) = self.state.layout.find_pane_mut(&pane_id) {
+                        let target_px = drag_scrolled(
+                            viewport_w,
+                            content_w,
+                            viewport_w,
+                            pos.x.as_f32() - origin.x,
+                            self.grab_offset,
+                        );
+                        pane.active_tab_mut()
+                            .list_scroll_h
+                            .set_offset(Point::new(px(-target_px), px(0.0)));
+                        return true;
+                    }
+                }
+            }
+            DragTarget::BreadcrumbV {
+                viewport_h,
+                content_h,
+                track_id,
+            } => {
+                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
+                    let target_px = drag_scrolled(
+                        viewport_h,
+                        content_h,
+                        viewport_h,
+                        pos.y.as_f32() - origin.y,
+                        self.grab_offset,
+                    );
+                    self.breadcrumb_scroll
                         .0
                         .borrow()
                         .base_handle
@@ -487,13 +592,41 @@ impl OxydeApp {
                     return true;
                 }
             }
-        }
+            DragTarget::ContextMenuV {
+                menu_idx,
+                viewport_h,
+                content_h,
+                track_id,
+            } => {
+                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
+                    if let Some(menu) = self.context_menus.get(menu_idx) {
+                        let target_px = drag_scrolled(
+                            viewport_h,
+                            content_h,
+                            viewport_h,
+                            pos.y.as_f32() - origin.y,
+                            self.grab_offset,
+                        );
+                        menu.scroll_handle
+                            .0
+                            .borrow()
+                            .base_handle
+                            .set_offset(Point::new(px(0.0), px(-target_px)));
+                        return true;
+                    }
+                }
+            }
             _ => {}
         }
         false
     }
 
-    pub(super) fn handle_pointer_move(&mut self, e: &MouseMoveEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn handle_pointer_move(
+        &mut self,
+        e: &MouseMoveEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Mouse events also carry current modifiers when a key event was missed.
         self.sync_pointer_modifiers(e.modifiers, cx);
         if !e.dragging() {
@@ -510,8 +643,11 @@ impl OxydeApp {
                     self.resize_sidebar(pos.x.as_f32() - self.grab_offset);
                     cx.notify();
                 }
-                DragTarget::SidebarV { .. } | DragTarget::SidebarH { .. } | DragTarget::FileListV { .. }
-                | DragTarget::FileListH { .. } | DragTarget::BreadcrumbV { .. }
+                DragTarget::SidebarV { .. }
+                | DragTarget::SidebarH { .. }
+                | DragTarget::FileListV { .. }
+                | DragTarget::FileListH { .. }
+                | DragTarget::BreadcrumbV { .. }
                 | DragTarget::ContextMenuV { .. } => {
                     if self.move_scrollbar_thumb(&target, pos) {
                         cx.notify();
@@ -522,32 +658,24 @@ impl OxydeApp {
                     child_idx,
                     initial_weights,
                 } => {
-                    if let Some(total_size) =
-                        self.split_sizes.get(&split_id).cloned()
-                    {
+                    if let Some(total_size) = self.split_sizes.get(&split_id).cloned() {
                         if let Some((grid_handle, weights)) =
                             self.state.layout.find_split_mut(&split_id)
                         {
                             let current_pos = match grid_handle {
-                                crate::ui::workspace::LayoutAxis::Horizontal => {
-                                    pos.x.as_f32()
-                                }
-                                crate::ui::workspace::LayoutAxis::Vertical => {
-                                    pos.y.as_f32()
-                                }
+                                crate::ui::workspace::LayoutAxis::Horizontal => pos.x.as_f32(),
+                                crate::ui::workspace::LayoutAxis::Vertical => pos.y.as_f32(),
                             };
                             let delta = current_pos - self.grab_offset;
                             let total_weight: f32 = initial_weights.iter().sum();
-                            let weight_per_pixel =
-                                total_weight / total_size.max(1.0);
+                            let weight_per_pixel = total_weight / total_size.max(1.0);
                             let delta_weight = delta * weight_per_pixel;
 
                             let i = child_idx;
                             let j = i + 1;
 
                             if i < weights.len() && j < weights.len() {
-                                let total_pair_weight =
-                                    initial_weights[i] + initial_weights[j];
+                                let total_pair_weight = initial_weights[i] + initial_weights[j];
                                 let new_wi = resized_pair_weight(
                                     initial_weights[i],
                                     total_pair_weight,
@@ -563,7 +691,9 @@ impl OxydeApp {
                     }
                 }
                 DragTarget::SelectionRectangle { .. } => {
-                    if let Some(DragTarget::SelectionRectangle { current_pos, .. }) = &mut self.drag_target {
+                    if let Some(DragTarget::SelectionRectangle { current_pos, .. }) =
+                        &mut self.drag_target
+                    {
                         *current_pos = pos;
                     }
                     cx.notify();
@@ -591,14 +721,26 @@ impl DragTabSwitch {
 
 impl OxydeApp {
     /// Activates the hovered tab once the drag pointer has rested on it long enough.
-    pub(crate) fn hover_tab_during_drag(&mut self, pane_id: &str, tab_ix: usize, cx: &mut Context<Self>) {
+    pub(crate) fn hover_tab_during_drag(
+        &mut self,
+        pane_id: &str,
+        tab_ix: usize,
+        cx: &mut Context<Self>,
+    ) {
         let already_active = self.state.active_pane_id == pane_id
-            && self.state.find_pane(pane_id).is_some_and(|pane| pane.active_tab_index == tab_ix);
+            && self
+                .state
+                .find_pane(pane_id)
+                .is_some_and(|pane| pane.active_tab_index == tab_ix);
         if already_active {
             self.drag_tab_switch = None;
             return;
         }
-        if self.drag_tab_switch.as_ref().is_some_and(|switch| switch.targets(pane_id, tab_ix)) {
+        if self
+            .drag_tab_switch
+            .as_ref()
+            .is_some_and(|switch| switch.targets(pane_id, tab_ix))
+        {
             return;
         }
         let pane = pane_id.to_owned();
@@ -611,12 +753,20 @@ impl OxydeApp {
                 }
             });
         });
-        self.drag_tab_switch = Some(DragTabSwitch { pane_id: pane_id.to_owned(), tab_ix, _timer: timer });
+        self.drag_tab_switch = Some(DragTabSwitch {
+            pane_id: pane_id.to_owned(),
+            tab_ix,
+            _timer: timer,
+        });
     }
 
     /// Cancels a pending drag activation when the pointer leaves that tab.
     pub(crate) fn leave_tab_during_drag(&mut self, pane_id: &str, tab_ix: usize) {
-        if self.drag_tab_switch.as_ref().is_some_and(|switch| switch.targets(pane_id, tab_ix)) {
+        if self
+            .drag_tab_switch
+            .as_ref()
+            .is_some_and(|switch| switch.targets(pane_id, tab_ix))
+        {
             self.drag_tab_switch = None;
         }
     }

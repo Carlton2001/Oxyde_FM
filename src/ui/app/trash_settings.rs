@@ -6,19 +6,19 @@ use oxyde_lib::models::DriveInfo;
 mod actions;
 mod confirmation;
 mod deletion_policy;
+#[cfg(not(target_os = "windows"))]
+mod linux;
 #[cfg(target_os = "windows")]
 mod render;
 #[cfg(target_os = "windows")]
 mod settings;
-#[cfg(not(target_os = "windows"))]
-mod linux;
 
 pub(crate) use confirmation::render_delete_confirmation;
-#[cfg(target_os = "windows")]
-pub(crate) use render::render;
+pub(crate) use deletion_policy::{read_drive_policy, DeletePolicy};
 #[cfg(not(target_os = "windows"))]
 pub(crate) use linux::{render, TrashSettings};
-pub(crate) use deletion_policy::{DeletePolicy, read_drive_policy};
+#[cfg(target_os = "windows")]
+pub(crate) use render::render;
 
 #[cfg(target_os = "windows")]
 pub(crate) struct TrashSettings {
@@ -41,7 +41,9 @@ pub(crate) struct TrashSettings {
 
 #[cfg(target_os = "windows")]
 impl TrashSettings {
-    pub(super) fn request_id(&self) -> EntityId { self.input.entity_id() }
+    pub(super) fn request_id(&self) -> EntityId {
+        self.input.entity_id()
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -70,7 +72,6 @@ fn capacity_percent(max_size_mb: u64, total_bytes: u64) -> u64 {
     let scaled = max_size_mb as u128 * 1024 * 1024 * 100;
     ((scaled + total / 2) / total) as u64
 }
-
 
 /// What a confirmed delete prompt runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

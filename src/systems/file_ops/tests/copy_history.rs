@@ -165,12 +165,10 @@ fn native_readonly_copy_history_preserves_streams_on_redo() {
                 PathBuf::from(&identities[0].0),
                 std::fs::canonicalize(&target).unwrap()
             );
-            assert!(
-                identities[0]
-                    .1
-                    .matches(&std::fs::File::open(&target).unwrap())
-                    .unwrap()
-            );
+            assert!(identities[0]
+                .1
+                .matches(&std::fs::File::open(&target).unwrap())
+                .unwrap());
             // The journal contains values only; it must not keep a rename lock.
             let renamed = target_dir.join("temporarily-renamed.txt");
             std::fs::rename(&target, &renamed).unwrap();
@@ -244,7 +242,10 @@ fn overwrite_only_copy_is_recorded_as_non_undoable_history_entry() {
 
         let undo_stack = history.get_state().undo_stack;
         assert_eq!(undo_stack.len(), 1);
-        assert_eq!(undo_stack[0].undo_block(), Some(crate::models::transaction::UndoBlock::Overwrite));
+        assert_eq!(
+            undo_stack[0].undo_block(),
+            Some(crate::models::transaction::UndoBlock::Overwrite)
+        );
         assert_eq!(std::fs::read(&destination).unwrap(), b"new version");
         assert!(crate::commands::ops::undo_last_action(&history)
             .await

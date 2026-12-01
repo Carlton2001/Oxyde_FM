@@ -1,7 +1,10 @@
 use std::path::Path;
 
 #[cfg(target_os = "windows")]
-use std::{collections::hash_map::DefaultHasher, hash::{Hash, Hasher}};
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+};
 #[cfg(target_os = "windows")]
 use windows::core::PCWSTR;
 #[cfg(target_os = "windows")]
@@ -87,7 +90,10 @@ pub fn get_physical_disk_id(path: &Path) -> u64 {
         return 0;
     };
     // Callers ask once per file: the files of one folder share its answer.
-    let folder = Path::new(&*path_str).parent().unwrap_or(Path::new(&*path_str)).to_path_buf();
+    let folder = Path::new(&*path_str)
+        .parent()
+        .unwrap_or(Path::new(&*path_str))
+        .to_path_buf();
     if let Some(id) = DISK_IDS.get(&folder) {
         return id;
     }
@@ -122,7 +128,11 @@ pub fn is_ssd(path: &Path) -> bool {
 
 /// Answers per folder, kept briefly: a drive can be replugged or remounted.
 #[cfg(target_os = "windows")]
-struct FolderCache(std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (u64, std::time::Instant)>>>);
+struct FolderCache(
+    std::sync::LazyLock<
+        std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (u64, std::time::Instant)>>,
+    >,
+);
 
 #[cfg(target_os = "windows")]
 static DISK_IDS: FolderCache = FolderCache(std::sync::LazyLock::new(Default::default));
@@ -133,12 +143,21 @@ impl FolderCache {
     const CAPACITY: usize = 4096;
 
     fn get(&self, folder: &Path) -> Option<u64> {
-        let cache = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        cache.get(folder).filter(|(_, at)| at.elapsed() < Self::LIFETIME).map(|(id, _)| *id)
+        let cache = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache
+            .get(folder)
+            .filter(|(_, at)| at.elapsed() < Self::LIFETIME)
+            .map(|(id, _)| *id)
     }
 
     fn insert(&self, folder: std::path::PathBuf, id: u64) {
-        let mut cache = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cache = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if cache.len() >= Self::CAPACITY {
             cache.retain(|_, (_, at)| at.elapsed() < Self::LIFETIME);
             if cache.len() >= Self::CAPACITY {

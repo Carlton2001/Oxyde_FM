@@ -12,8 +12,10 @@ pub(super) fn check_conflicts_real(
 ) -> Result<Vec<ConflictEntry>, CommandError> {
     let mut conflicts = Vec::new();
     let mut summaries = TreeSummaries::default();
-    crate::models::error::UnrepresentablePathFailure::check(paths.iter().chain([&target_dir]).map(String::as_str))
-        .map_err(|failure| CommandError::PathError(failure.to_string()))?;
+    crate::models::error::UnrepresentablePathFailure::check(
+        paths.iter().chain([&target_dir]).map(String::as_str),
+    )
+    .map_err(|failure| CommandError::PathError(failure.to_string()))?;
     let target_base = validate_path(&target_dir)?;
 
     let sources: Vec<_> = paths.iter().map(PathBuf::from).collect();
@@ -36,7 +38,13 @@ pub(super) fn check_conflicts_real(
             }
             if occupied(&target_path) {
                 // Initial top-level conflict found
-                add_conflict_recursive(&source_path, &target_path, &mut conflicts, &mut summaries, 0)?;
+                add_conflict_recursive(
+                    &source_path,
+                    &target_path,
+                    &mut conflicts,
+                    &mut summaries,
+                    0,
+                )?;
             }
         }
     }
@@ -52,7 +60,8 @@ fn occupied(path: &std::path::Path) -> bool {
 }
 #[cfg(not(target_os = "windows"))]
 fn copied_as_link(path: &std::path::Path) -> bool {
-    path.symlink_metadata().is_ok_and(|metadata| metadata.file_type().is_symlink())
+    path.symlink_metadata()
+        .is_ok_and(|metadata| metadata.file_type().is_symlink())
 }
 #[cfg(target_os = "windows")]
 fn copied_as_link(_path: &std::path::Path) -> bool {
@@ -96,7 +105,10 @@ fn add_conflict_recursive(
         let children = match std::fs::read_dir(source_path) {
             Ok(children) => children,
             Err(error) if depth > 0 => {
-                log::debug!("Conflicts not checked in {}: {error}", source_path.display());
+                log::debug!(
+                    "Conflicts not checked in {}: {error}",
+                    source_path.display()
+                );
                 return Ok(());
             }
             Err(error) => return Err(error.into()),
@@ -108,7 +120,13 @@ fn add_conflict_recursive(
             let target_child_path = target_path.join(&entry_name);
 
             if occupied(&target_child_path) {
-                add_conflict_recursive(&entry_path, &target_child_path, conflicts, summaries, depth + 1)?;
+                add_conflict_recursive(
+                    &entry_path,
+                    &target_child_path,
+                    conflicts,
+                    summaries,
+                    depth + 1,
+                )?;
             }
         }
     } else {

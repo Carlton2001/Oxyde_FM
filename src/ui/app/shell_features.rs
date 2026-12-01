@@ -15,14 +15,19 @@ impl OxydeApp {
         let source = path.clone();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                let path = oxyde_lib::commands::archive::prepare_archive_file_for_open(std::path::Path::new(&path))?;
-                oxyde_lib::platform::platform().open_item(&path.to_string_lossy())
+                let path = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    std::path::Path::new(&path),
+                )?;
+                oxyde_lib::platform::platform()
+                    .open_item(&path.to_string_lossy())
                     .map_err(oxyde_lib::models::CommandError::SystemError)
-            }).await;
+            })
+            .await;
             let error = match result {
                 Ok(Ok(())) => return,
                 Ok(Err(oxyde_lib::models::CommandError::ArchiveCache(issue))) => {
-                    let _ = this.update(cx, |this, cx| this.archive_cache_failed(issue, source, cx));
+                    let _ =
+                        this.update(cx, |this, cx| this.archive_cache_failed(issue, source, cx));
                     return;
                 }
                 Ok(Err(error)) => error.to_string(),
@@ -31,18 +36,27 @@ impl OxydeApp {
             let _ = this.update(cx, |this, cx| {
                 let archive = super::archive_password::archive_of(&source);
                 let retry = source.clone();
-                if this.ask_archive_password(&archive, &error, move |this, cx| this.open_external_item(retry, cx), cx) {
+                if this.ask_archive_password(
+                    &archive,
+                    &error,
+                    move |this, cx| this.open_external_item(retry, cx),
+                    cx,
+                ) {
                     return;
                 }
                 this.toast(ToastKind::Error, Message::OpenItemFailed, error, 0, cx);
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 
     pub(crate) fn open_terminal(&mut self, path: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let result = tokio::task::spawn_blocking(move || oxyde_lib::platform::platform().open_terminal(&path)).await;
+            let result = tokio::task::spawn_blocking(move || {
+                oxyde_lib::platform::platform().open_terminal(&path)
+            })
+            .await;
             let error = match result {
                 Ok(Ok(())) => return,
                 Ok(Err(error)) => error,
@@ -52,17 +66,27 @@ impl OxydeApp {
                 this.toast(ToastKind::Error, Message::OpenItemFailed, error, 0, cx);
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 
     /// The folder selected alone, or else the folder on display.
     pub(super) fn open_terminal_for_selection(&mut self, cx: &mut Context<Self>) {
-        let Some(pane) = self.state.find_pane(&self.state.active_pane_id) else { return };
+        let Some(pane) = self.state.find_pane(&self.state.active_pane_id) else {
+            return;
+        };
         let tab = pane.active_tab();
-        let selected = (tab.selected_paths.len() == 1 && tab.path != "trash://").then(|| tab.files.iter()
-            .find(|file| file.is_dir && tab.selected_paths.contains(&file.path))).flatten();
+        let selected = (tab.selected_paths.len() == 1 && tab.path != "trash://")
+            .then(|| {
+                tab.files
+                    .iter()
+                    .find(|file| file.is_dir && tab.selected_paths.contains(&file.path))
+            })
+            .flatten();
         let path = selected.map_or(&tab.path, |file| &file.path).clone();
-        if oxyde_lib::platform::platform().offers_terminal() && crate::ui::components::is_terminal_folder(&path) {
+        if oxyde_lib::platform::platform().offers_terminal()
+            && crate::ui::components::is_terminal_folder(&path)
+        {
             self.open_terminal(path, cx);
         }
     }
@@ -81,7 +105,10 @@ impl OxydeApp {
         } else if is_dir || navigable_archive {
             self.open_directory_item(pane_id, path, false, cx);
         } else if entry.archive_path.is_none()
-            && oxyde_lib::utils::archive_volumes::old_naming_first_volume(&oxyde_lib::utils::path_text::decode(&path)).is_some()
+            && oxyde_lib::utils::archive_volumes::old_naming_first_volume(
+                &oxyde_lib::utils::path_text::decode(&path),
+            )
+            .is_some()
         {
             self.open_old_naming_volume(pane_id, path, cx);
         } else {
@@ -93,7 +120,10 @@ impl OxydeApp {
     /// first volume, or past a missing one, the file goes to its application.
     fn open_old_naming_volume(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {
         let pane = pane_id.to_string();
-        let origin = self.state.find_pane(pane_id).map(|pane| (pane.active_tab().id.clone(), pane.active_tab().path.clone()));
+        let origin = self
+            .state
+            .find_pane(pane_id)
+            .map(|pane| (pane.active_tab().id.clone(), pane.active_tab().path.clone()));
         cx.spawn(async move |this, cx| {
             let volume = oxyde_lib::utils::path_text::decode(&path);
             let first = tokio::task::spawn_blocking(move || {
@@ -102,16 +132,20 @@ impl OxydeApp {
             .await
             .ok()
             .flatten();
-            let _ = this.update(cx, |this, cx| match first {
-                Some(first) => {
-                    // The tab moved on meanwhile: the set does not replace what it shows now.
-                    if this.state.find_pane(&pane).map(|pane| (pane.active_tab().id.clone(), pane.active_tab().path.clone())) == origin {
-                        let first = oxyde_lib::utils::path_text::encode(&first);
-                        this.open_directory_item(&pane, first, false, cx);
+            let _ =
+                this.update(cx, |this, cx| match first {
+                    Some(first) => {
+                        // The tab moved on meanwhile: the set does not replace what it shows now.
+                        if this.state.find_pane(&pane).map(|pane| {
+                            (pane.active_tab().id.clone(), pane.active_tab().path.clone())
+                        }) == origin
+                        {
+                            let first = oxyde_lib::utils::path_text::encode(&first);
+                            this.open_directory_item(&pane, first, false, cx);
+                        }
                     }
-                }
-                None => this.open_external_item(path, cx),
-            });
+                    None => this.open_external_item(path, cx),
+                });
         })
         .detach();
     }
@@ -120,9 +154,12 @@ impl OxydeApp {
         let pane_id = self.state.active_pane_id.clone();
         if let Some(pane) = self.state.layout.find_pane(&pane_id) {
             let tab = pane.active_tab();
-            let paths: Vec<(String, bool)> = tab.files.iter()
+            let paths: Vec<(String, bool)> = tab
+                .files
+                .iter()
                 .filter(|entry| tab.selected_paths.contains(&entry.path))
-                .map(|entry| (entry.path.clone(), entry.is_dir)).collect();
+                .map(|entry| (entry.path.clone(), entry.is_dir))
+                .collect();
             if paths.len() > super::open_many::CONFIRM_ABOVE {
                 self.ask_open_many(pane_id, paths, cx);
                 return;
@@ -152,9 +189,20 @@ impl OxydeApp {
                 }
                 let result = result.map(|(items, roots, distributions)| {
                     let wsl_root = oxyde_lib::platform::WSL_ROOT;
-                    let known = this.state.sidebar_nodes.get(wsl_root).map(Vec::as_slice).unwrap_or_default();
-                    if !known.iter().map(|node| &node.path).eq(distributions.iter().map(|node| &node.path)) {
-                        this.state.sidebar_nodes.insert(wsl_root.to_string(), distributions);
+                    let known = this
+                        .state
+                        .sidebar_nodes
+                        .get(wsl_root)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default();
+                    if !known
+                        .iter()
+                        .map(|node| &node.path)
+                        .eq(distributions.iter().map(|node| &node.path))
+                    {
+                        this.state
+                            .sidebar_nodes
+                            .insert(wsl_root.to_string(), distributions);
                         this.state.refresh_sidebar();
                         cx.notify();
                     }
@@ -163,8 +211,18 @@ impl OxydeApp {
                         this.has_cloud_roots = has_cloud_roots;
                         cx.notify();
                     }
-                    let roots = if this.config.show_cloud_roots { roots } else { Vec::new() };
-                    if !this.state.cloud_root_items.iter().map(|i| (&i.path, &i.name)).eq(roots.iter().map(|i| (&i.path, &i.name))) {
+                    let roots = if this.config.show_cloud_roots {
+                        roots
+                    } else {
+                        Vec::new()
+                    };
+                    if !this
+                        .state
+                        .cloud_root_items
+                        .iter()
+                        .map(|i| (&i.path, &i.name))
+                        .eq(roots.iter().map(|i| (&i.path, &i.name)))
+                    {
                         this.state.cloud_root_items = roots;
                         this.state.refresh_sidebar();
                         cx.notify();
@@ -173,7 +231,8 @@ impl OxydeApp {
                 });
                 match result {
                     Ok(Ok(items)) => {
-                        let items = super::pinned_order::apply_order(items, &this.config.pinned_order);
+                        let items =
+                            super::pinned_order::apply_order(items, &this.config.pinned_order);
                         if !this
                             .state
                             .pinned_items
@@ -202,7 +261,9 @@ impl OxydeApp {
             let revision = Arc::new(ChangeSignal::new());
             let callback_revision = revision.clone();
             let registration = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform().quick_access().watch(callback_revision)
+                oxyde_lib::platform::platform()
+                    .quick_access()
+                    .watch(callback_revision)
             })
             .await;
             let _guard = match registration {
@@ -222,7 +283,9 @@ impl OxydeApp {
             let mut observed = 0;
             let mut pending = None;
             // Due at once; the clock may not reach 10 s back in the first seconds after boot.
-            let mut refresh = Instant::now().checked_sub(Duration::from_secs(10)).unwrap_or_else(Instant::now);
+            let mut refresh = Instant::now()
+                .checked_sub(Duration::from_secs(10))
+                .unwrap_or_else(Instant::now);
             loop {
                 let now = Instant::now();
                 let current = revision.value();
@@ -267,10 +330,13 @@ impl OxydeApp {
                 let now = Instant::now();
                 let mut wait = Duration::from_secs(5).saturating_sub(now.duration_since(refresh));
                 if let Some(changed) = pending {
-                    wait = wait.min(Duration::from_millis(350).saturating_sub(now.duration_since(changed)));
+                    wait = wait.min(
+                        Duration::from_millis(350).saturating_sub(now.duration_since(changed)),
+                    );
                 }
                 let timer = cx.background_executor().timer(wait);
-                futures::future::select(std::pin::pin!(timer), std::pin::pin!(revision.changed())).await;
+                futures::future::select(std::pin::pin!(timer), std::pin::pin!(revision.changed()))
+                    .await;
             }
         }));
     }

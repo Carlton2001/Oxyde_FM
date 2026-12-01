@@ -2,7 +2,12 @@ use super::*;
 use std::os::unix::fs::symlink;
 
 fn entry(point: &str, fs_type: &str, source: &str) -> MountEntry {
-    MountEntry { point: point.into(), fs_type: fs_type.into(), source: source.into(), read_only: false }
+    MountEntry {
+        point: point.into(),
+        fs_type: fs_type.into(),
+        source: source.into(),
+        read_only: false,
+    }
 }
 
 /// A fake sysfs: an NVMe SSD with two partitions, a rotating disk, and a LUKS volume on it.
@@ -58,10 +63,19 @@ fn paths_resolve_to_their_whole_disk_through_partitions_and_device_mapper() {
         entry("/tmp", "tmpfs", "tmpfs"),
     ];
     let disk = |path: &str| resolve(Path::new(path), &entries, sys.path(), &device);
-    let nvme = Disk { id: (259 << 20) + 1, ssd: true };
+    let nvme = Disk {
+        id: (259 << 20) + 1,
+        ssd: true,
+    };
     assert_eq!(disk("/home/user/file"), nvme);
     assert_eq!(disk("/run/media/user/Data/photo.jpg"), nvme);
-    assert_eq!(disk("/run/media/user/Backup/a"), Disk { id: (8 << 20) + 1, ssd: false });
+    assert_eq!(
+        disk("/run/media/user/Backup/a"),
+        Disk {
+            id: (8 << 20) + 1,
+            ssd: false
+        }
+    );
     assert_eq!(disk("/home/user/Vault/a"), disk("/run/media/user/Backup"));
     assert_eq!(disk("/tmp/file"), Disk::default());
     // Mount points match whole components only.

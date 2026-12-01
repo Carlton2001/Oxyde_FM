@@ -11,19 +11,32 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, KEY_READ};
 const VERB: &str = "Oxyde";
 const CLASSES: [&str; 3] = ["Directory", r"Directory\Background", "Drive"];
 /// Where the Setup records the folder it installed Oxyde in.
-const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Oxyde.GPUI.Windows_is1";
+const UNINSTALL: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Oxyde.GPUI.Windows_is1";
 
 /// The verb's values, running `program` under `label`; none exists when `label` is None.
 fn values(program: &str, label: Option<&str>) -> Vec<Value> {
-    let value = |key: String, name: &str, data: Option<String>| Value { key, name: name.into(), data, expand: false };
-    CLASSES.iter().flat_map(|class| {
-        let verb = format!(r"{class}\shell\{VERB}");
-        [
-            value(verb.clone(), "", label.map(str::to_owned)),
-            value(verb.clone(), "Icon", label.map(|_| program.to_owned())),
-            value(format!(r"{verb}\command"), "", label.map(|_| format!("\"{program}\" \"%V\""))),
-        ]
-    }).collect()
+    let value = |key: String, name: &str, data: Option<String>| Value {
+        key,
+        name: name.into(),
+        data,
+        expand: false,
+    };
+    CLASSES
+        .iter()
+        .flat_map(|class| {
+            let verb = format!(r"{class}\shell\{VERB}");
+            [
+                value(verb.clone(), "", label.map(str::to_owned)),
+                value(verb.clone(), "Icon", label.map(|_| program.to_owned())),
+                value(
+                    format!(r"{verb}\command"),
+                    "",
+                    label.map(|_| format!("\"{program}\" \"%V\"")),
+                ),
+            ]
+        })
+        .collect()
 }
 
 /// Whether the Setup installed the program in `folder`.
@@ -38,24 +51,39 @@ fn listed(installed: bool, default: Option<bool>) -> bool {
 }
 
 fn program() -> Option<String> {
-    let program = std::env::current_exe().ok()?.into_os_string().into_string().ok()?;
+    let program = std::env::current_exe()
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()?;
     let program = program.strip_prefix(r"\\?\").unwrap_or(&program);
     // A quote cannot be part of a Windows file name; `%` would be read as a parameter.
     (!program.contains(['"', '%'])).then(|| program.to_owned())
 }
 
 fn installed(program: &str) -> bool {
-    let recorded = open(HKEY_CURRENT_USER, UNINSTALL, KEY_READ).and_then(|key| text(&key, "InstallLocation")).map(|(folder, _)| folder);
-    std::path::Path::new(program).parent().and_then(|folder| folder.to_str()).is_some_and(|folder| installed_in(recorded.as_deref(), folder))
+    let recorded = open(HKEY_CURRENT_USER, UNINSTALL, KEY_READ)
+        .and_then(|key| text(&key, "InstallLocation"))
+        .map(|(folder, _)| folder);
+    std::path::Path::new(program)
+        .parent()
+        .and_then(|folder| folder.to_str())
+        .is_some_and(|folder| installed_in(recorded.as_deref(), folder))
 }
 
 fn apply(values: &[Value]) {
     for value in values {
         if let Err(error) = write(value) {
-            log::warn!("Cannot change the menu of folders at {}: {error}", value.key);
+            log::warn!(
+                "Cannot change the menu of folders at {}: {error}",
+                value.key
+            );
         }
     }
-    values.iter().filter(|value| value.data.is_none()).for_each(|value| remove_empty(&value.key));
+    values
+        .iter()
+        .filter(|value| value.data.is_none())
+        .for_each(|value| remove_empty(&value.key));
 }
 
 /// Lists Oxyde in the menus of folders under `label`, or removes it, as this copy and
@@ -67,7 +95,10 @@ pub(in crate::platform) fn refresh(label: &str) {
     if !installed {
         return;
     }
-    apply(&values(&program, listed(installed, super::enabled()).then_some(label)));
+    apply(&values(
+        &program,
+        listed(installed, super::enabled()).then_some(label),
+    ));
 }
 
 /// Removes Oxyde from the menus of folders, as the uninstaller asks.

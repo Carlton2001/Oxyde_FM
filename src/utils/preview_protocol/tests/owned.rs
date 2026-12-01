@@ -9,9 +9,27 @@ fn an_owned_reply_keeps_its_single_image_and_kinds_match_decoding() {
         Delay::from_numer_denom_ms(30, 1),
     );
     let mut bytes = Vec::new();
-    encode(Reply::Images { frames: vec![frame], limited: true, natural_size: Some((21, 30)) }, &mut bytes).unwrap();
-    assert!(matches!(reply_kind_with(&bytes, PREVIEW).unwrap(), ReplyKind::Images(1)));
-    let Reply::Images { frames, limited, natural_size } = decode_owned_with(bytes.clone(), PREVIEW).unwrap() else { panic!() };
+    encode(
+        Reply::Images {
+            frames: vec![frame],
+            limited: true,
+            natural_size: Some((21, 30)),
+        },
+        &mut bytes,
+    )
+    .unwrap();
+    assert!(matches!(
+        reply_kind_with(&bytes, PREVIEW).unwrap(),
+        ReplyKind::Images(1)
+    ));
+    let Reply::Images {
+        frames,
+        limited,
+        natural_size,
+    } = decode_owned_with(bytes.clone(), PREVIEW).unwrap()
+    else {
+        panic!()
+    };
     assert!(limited);
     assert_eq!(natural_size, Some((21, 30)));
     assert_eq!(frames[0].buffer().as_raw(), &[1, 2, 3, 4, 1, 2, 3, 4]);
@@ -20,6 +38,11 @@ fn an_owned_reply_keeps_its_single_image_and_kinds_match_decoding() {
     assert!(decode_owned_with(bytes, PREVIEW).is_err());
     let mut text = Vec::new();
     encode(Reply::Text(String::new()), &mut text).unwrap();
-    assert!(matches!(reply_kind_with(&text, PREVIEW).unwrap(), ReplyKind::Text(true)));
-    assert!(matches!(decode_owned_with(text, PREVIEW).unwrap(), Reply::Text(text) if text.is_empty()));
+    assert!(matches!(
+        reply_kind_with(&text, PREVIEW).unwrap(),
+        ReplyKind::Text(true)
+    ));
+    assert!(
+        matches!(decode_owned_with(text, PREVIEW).unwrap(), Reply::Text(text) if text.is_empty())
+    );
 }

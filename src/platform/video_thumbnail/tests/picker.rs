@@ -22,7 +22,10 @@ fn shows_the_frame_on_screen_at_two_seconds() {
 
 #[test]
 fn shorter_videos_show_their_first_frame() {
-    assert_eq!(run(&[(1, 0), (2, 500), (3, 1500), (4, 0), (5, 500)]), Some(1));
+    assert_eq!(
+        run(&[(1, 0), (2, 500), (3, 1500), (4, 0), (5, 500)]),
+        Some(1)
+    );
     assert_eq!(run(&[(1, 0), (2, 500)]), Some(1));
 }
 

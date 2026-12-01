@@ -28,7 +28,11 @@ struct Hold {
 
 impl Hold {
     fn allows(&self, increase: bool) -> bool {
-        if increase { self.can_increase.get() } else { self.can_decrease.get() }
+        if increase {
+            self.can_increase.get()
+        } else {
+            self.can_decrease.get()
+        }
     }
 
     fn release(&self) {
@@ -57,12 +61,24 @@ pub(crate) fn stepper(
     theme: OxydeTheme,
     on_step: Step,
 ) -> Stepper {
-    Stepper { id, value: value.into(), can_decrease, can_increase, reset: None, theme, on_step }
+    Stepper {
+        id,
+        value: value.into(),
+        can_decrease,
+        can_increase,
+        reset: None,
+        theme,
+        on_step,
+    }
 }
 
 impl Stepper {
     /// A click on the value restores the default, explained by `tooltip`.
-    pub(crate) fn reset(mut self, tooltip: SharedString, reset: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    pub(crate) fn reset(
+        mut self,
+        tooltip: SharedString,
+        reset: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
         self.reset = Some((tooltip, Rc::new(reset)));
         self
     }
@@ -70,8 +86,26 @@ impl Stepper {
 
 impl RenderOnce for Stepper {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Stepper { id, value, can_decrease, can_increase, reset, theme, on_step } = self;
-        stepper_element(id, value, can_decrease, can_increase, reset, theme, on_step, window, cx)
+        let Stepper {
+            id,
+            value,
+            can_decrease,
+            can_increase,
+            reset,
+            theme,
+            on_step,
+        } = self;
+        stepper_element(
+            id,
+            value,
+            can_decrease,
+            can_increase,
+            reset,
+            theme,
+            on_step,
+            window,
+            cx,
+        )
     }
 }
 
@@ -87,56 +121,84 @@ fn stepper_element(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    let hold = window.use_keyed_state(SharedString::from(format!("{id}-hold")), cx, |_, _| Rc::new(Hold::default()))
-        .read(cx).clone();
+    let hold = window
+        .use_keyed_state(SharedString::from(format!("{id}-hold")), cx, |_, _| {
+            Rc::new(Hold::default())
+        })
+        .read(cx)
+        .clone();
     hold.can_decrease.set(can_decrease);
     hold.can_increase.set(can_increase);
     use super::segmented::SegmentPlace;
     let button = |increase: bool, enabled: bool| {
-        let (on_step, hold, release, release_out) = (on_step.clone(), hold.clone(), hold.clone(), hold.clone());
+        let (on_step, hold, release, release_out) =
+            (on_step.clone(), hold.clone(), hold.clone(), hold.clone());
         super::segmented::segment(
-                SharedString::from(format!("{id}-{}", if increase { "increase" } else { "decrease" })),
-                false,
-                enabled,
-                theme,
-            )
-            .place(usize::from(increase) * 2, 3)
-            .w(rems(1.5))
-            .px_0()
-            .child(svg().path(if increase { "icons/plus.svg" } else { "icons/minus.svg" }).size(rems(0.875)).flex_none()
-                .text_color(if enabled { theme.text } else { theme.icon_disabled }))
-            .when(enabled, |button| button.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            SharedString::from(format!(
+                "{id}-{}",
+                if increase { "increase" } else { "decrease" }
+            )),
+            false,
+            enabled,
+            theme,
+        )
+        .place(usize::from(increase) * 2, 3)
+        .w(rems(1.5))
+        .px_0()
+        .child(
+            svg()
+                .path(if increase {
+                    "icons/plus.svg"
+                } else {
+                    "icons/minus.svg"
+                })
+                .size(rems(0.875))
+                .flex_none()
+                .text_color(if enabled {
+                    theme.text
+                } else {
+                    theme.icon_disabled
+                }),
+        )
+        .when(enabled, |button| {
+            button.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 cx.stop_propagation();
                 on_step(increase, window, cx);
                 hold.release();
                 hold.held.set(true);
                 let press = hold.press.get();
                 let (hold, on_step) = (hold.clone(), on_step.clone());
-                window.spawn(cx, async move |cx| {
-                    let mut wait = REPEAT_DELAY;
-                    loop {
-                        cx.background_executor().timer(wait).await;
-                        wait = REPEAT_INTERVAL;
-                        if !hold.held.get() || hold.press.get() != press || !hold.allows(increase) {
-                            break;
-                        }
-                        // A window that lost the focus never sees the release: stop there.
-                        let stepped = cx.update(|window, cx| {
-                            let active = window.is_window_active();
-                            if active {
-                                on_step(increase, window, cx);
+                window
+                    .spawn(cx, async move |cx| {
+                        let mut wait = REPEAT_DELAY;
+                        loop {
+                            cx.background_executor().timer(wait).await;
+                            wait = REPEAT_INTERVAL;
+                            if !hold.held.get()
+                                || hold.press.get() != press
+                                || !hold.allows(increase)
+                            {
+                                break;
                             }
-                            active
-                        });
-                        if !stepped.unwrap_or(false) {
-                            hold.release();
-                            break;
+                            // A window that lost the focus never sees the release: stop there.
+                            let stepped = cx.update(|window, cx| {
+                                let active = window.is_window_active();
+                                if active {
+                                    on_step(increase, window, cx);
+                                }
+                                active
+                            });
+                            if !stepped.unwrap_or(false) {
+                                hold.release();
+                                break;
+                            }
                         }
-                    }
-                }).detach();
-            }))
-            .on_mouse_up(MouseButton::Left, move |_, _, _| release.release())
-            .on_mouse_up_out(MouseButton::Left, move |_, _, _| release_out.release())
+                    })
+                    .detach();
+            })
+        })
+        .on_mouse_up(MouseButton::Left, move |_, _, _| release.release())
+        .on_mouse_up_out(MouseButton::Left, move |_, _, _| release_out.release())
     };
     let value = div()
         .id(SharedString::from(format!("{id}-value")))

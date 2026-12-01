@@ -33,7 +33,10 @@ fn same_volume_move_preserves_file_identity_without_copying() {
     let locked = op.lock().unwrap();
     assert_eq!(locked.moved_files.len(), 1);
     assert_eq!(locked.moved_file_identities.len(), 1);
-    assert!(locked.moved_file_identities[0].1.snapshot().unwrap()
+    assert!(locked.moved_file_identities[0]
+        .1
+        .snapshot()
+        .unwrap()
         .matches(&std::fs::File::open(target_dir.join("file.bin")).unwrap())
         .unwrap());
     assert!(locked.copied_files.is_empty());
@@ -51,10 +54,18 @@ fn real_directory_delete_preserves_junction_targets_and_reports_completion() {
     std::fs::write(selected.join("nested/content"), b"selected").unwrap();
     std::fs::write(outside.join("witness"), b"outside witness").unwrap();
     crate::platform::windows_reparse_tests::junction(&selected.join("link"), &outside);
-    let op = Arc::new(Mutex::new(FileOperation::new(FileOpType::Delete, vec![selected.clone()], None, None)));
+    let op = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Delete,
+        vec![selected.clone()],
+        None,
+        None,
+    )));
     FileOperationManager::perform_delete(&op, vec![selected.clone()]).unwrap();
     assert!(!selected.exists());
-    assert_eq!(std::fs::read(outside.join("witness")).unwrap(), b"outside witness");
+    assert_eq!(
+        std::fs::read(outside.join("witness")).unwrap(),
+        b"outside witness"
+    );
     let locked = op.lock().unwrap();
     assert_eq!(locked.total_files, 1);
     assert_eq!(locked.processed_files, 1);
@@ -73,12 +84,27 @@ fn directory_copy_refuses_a_nested_destination_junction_before_creation() {
     std::fs::write(outside.join("witness"), b"outside witness").unwrap();
     crate::platform::windows_reparse_tests::junction(&target.join("source"), &outside);
     let op = operation();
-    let result = FileOperationManager::perform_copy(&op, vec![source.clone()], Some(target.clone()), false, None);
+    let result = FileOperationManager::perform_copy(
+        &op,
+        vec![source.clone()],
+        Some(target.clone()),
+        false,
+        None,
+    );
     let created_outside = outside.join("nested").exists();
     std::fs::remove_dir(target.join("source")).unwrap();
-    assert!(result.is_err(), "directory creation accepted a nested destination junction");
-    assert!(!created_outside, "directory creation escaped into a junction target");
-    assert_eq!(std::fs::read(outside.join("witness")).unwrap(), b"outside witness");
+    assert!(
+        result.is_err(),
+        "directory creation accepted a nested destination junction"
+    );
+    assert!(
+        !created_outside,
+        "directory creation escaped into a junction target"
+    );
+    assert_eq!(
+        std::fs::read(outside.join("witness")).unwrap(),
+        b"outside witness"
+    );
     assert!(source.join("nested/empty").is_dir());
     assert!(op.lock().unwrap().created_dirs.is_empty());
 }

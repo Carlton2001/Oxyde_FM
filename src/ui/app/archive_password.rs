@@ -59,8 +59,17 @@ fn transfer_archive(sources: &[PathBuf], destination: Option<&Path>) -> Option<P
                 .filter(|(_, internal)| !internal.is_empty())
                 .map(|(archive, _)| archive)
         })
-        .or_else(|| destination.map(|path| archive_of(&path.to_string_lossy())).filter(|archive| oxyde_lib::utils::archive::is_archive(archive)))
-        .or_else(|| sources.iter().find(|path| oxyde_lib::utils::archive::is_archive(path)).cloned())
+        .or_else(|| {
+            destination
+                .map(|path| archive_of(&path.to_string_lossy()))
+                .filter(|archive| oxyde_lib::utils::archive::is_archive(archive))
+        })
+        .or_else(|| {
+            sources
+                .iter()
+                .find(|path| oxyde_lib::utils::archive::is_archive(path))
+                .cloned()
+        })
 }
 
 pub(crate) fn password_failure(detail: &str) -> Option<ArchivePasswordFailure> {
@@ -71,14 +80,27 @@ pub(crate) fn password_failure(detail: &str) -> Option<ArchivePasswordFailure> {
 /// is tried, so the password is asked over the current folder rather than an empty one.
 pub(crate) fn locks_its_listing(path: &str) -> bool {
     let path = Path::new(path);
-    matches!(oxyde_lib::utils::archive::ArchiveFormat::from_path(path), Some(oxyde_lib::utils::archive::ArchiveFormat::SevenZip | oxyde_lib::utils::archive::ArchiveFormat::Rar))
-        && archive_password::for_archive(path).is_none()
+    matches!(
+        oxyde_lib::utils::archive::ArchiveFormat::from_path(path),
+        Some(
+            oxyde_lib::utils::archive::ArchiveFormat::SevenZip
+                | oxyde_lib::utils::archive::ArchiveFormat::Rar
+        )
+    ) && archive_password::for_archive(path).is_none()
 }
 
 impl OxydeApp {
-    pub(super) fn open_locked_archive(&mut self, pane_id: &str, path: String, new_tab: bool, cx: &mut Context<Self>) {
+    pub(super) fn open_locked_archive(
+        &mut self,
+        pane_id: &str,
+        path: String,
+        new_tab: bool,
+        cx: &mut Context<Self>,
+    ) {
         let pane = pane_id.to_string();
-        let origin = self.state.find_pane(pane_id)
+        let origin = self
+            .state
+            .find_pane(pane_id)
             .map(|pane| (pane.active_tab().id.clone(), pane.active_tab().path.clone()));
         cx.spawn(async move |this, cx| {
             let probe = path.clone();
@@ -93,7 +115,9 @@ impl OxydeApp {
             .flatten();
             let _ = this.update(cx, |this, cx| {
                 // The user went elsewhere meanwhile.
-                let current = this.state.find_pane(&pane)
+                let current = this
+                    .state
+                    .find_pane(&pane)
                     .map(|pane| (pane.active_tab().id.clone(), pane.active_tab().path.clone()));
                 if !new_tab && current != origin {
                     oxyde_lib::commands::archive_probe::forget();
@@ -127,11 +151,16 @@ impl OxydeApp {
         retry: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(failure) = password_failure(detail) else { return false };
+        let Some(failure) = password_failure(detail) else {
+            return false;
+        };
         let wrong = failure == ArchivePasswordFailure::Wrong;
         // A refusal arriving while a new password is checked came from the old one:
         // forgetting it would drop the password being checked.
-        let checking = self.archive_password.as_ref().is_some_and(|prompt| prompt.checking && prompt.archive == archive);
+        let checking = self
+            .archive_password
+            .as_ref()
+            .is_some_and(|prompt| prompt.checking && prompt.archive == archive);
         if wrong && !checking {
             archive_password::forget(archive);
         }
@@ -139,13 +168,21 @@ impl OxydeApp {
         let retry: Retry = Box::new(retry);
         // One prompt at a time: the others wait for it.
         if self.archive_password.is_some() {
-            self.archive_password_queue.push(QueuedAsk { archive, wrong, retry });
+            self.archive_password_queue.push(QueuedAsk {
+                archive,
+                wrong,
+                retry,
+            });
             return true;
         }
-        let Some(window) = self.main_window else { return false };
+        let Some(window) = self.main_window else {
+            return false;
+        };
         cx.spawn(async move |this, cx| {
             let _ = window.update(cx, |_, window, cx| {
-                let _ = this.update(cx, |this, cx| this.show_archive_password(archive, wrong, retry, window, cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.show_archive_password(archive, wrong, retry, window, cx)
+                });
             });
         })
         .detach();
@@ -161,28 +198,48 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         if self.archive_password.is_some() {
-            self.archive_password_queue.push(QueuedAsk { archive, wrong, retry });
+            self.archive_password_queue.push(QueuedAsk {
+                archive,
+                wrong,
+                retry,
+            });
             return;
         }
         let handle = cx.entity();
-        let (change, submit, cancel, menu) = (handle.clone(), handle.clone(), handle.clone(), handle);
+        let (change, submit, cancel, menu) =
+            (handle.clone(), handle.clone(), handle.clone(), handle);
         let input = cx.new(|cx| {
             TextInput::new(
                 cx,
                 "",
                 String::new(),
-                move |text, _, cx| change.update(cx, |this, _| {
-                    if let Some(prompt) = &mut this.archive_password {
-                        prompt.value = zeroize::Zeroizing::new(text.to_string());
-                        prompt.too_long = false;
-                    }
-                }),
-                move |window, cx| submit.update(cx, |this, cx| this.answer_archive_password(false, window, cx)),
-                move |window, cx| cancel.update(cx, |this, cx| this.answer_archive_password(true, window, cx)),
-                move |input, selected, point, window, cx| {
-                    menu.update(cx, |this, cx| this.open_text_context_menu(input, selected, point, window, cx))
+                move |text, _, cx| {
+                    change.update(cx, |this, _| {
+                        if let Some(prompt) = &mut this.archive_password {
+                            prompt.value = zeroize::Zeroizing::new(text.to_string());
+                            prompt.too_long = false;
+                        }
+                    })
                 },
-                TextInputOptions { appearance: InputAppearance::Embedded, ..Default::default() },
+                move |window, cx| {
+                    submit.update(cx, |this, cx| {
+                        this.answer_archive_password(false, window, cx)
+                    })
+                },
+                move |window, cx| {
+                    cancel.update(cx, |this, cx| {
+                        this.answer_archive_password(true, window, cx)
+                    })
+                },
+                move |input, selected, point, window, cx| {
+                    menu.update(cx, |this, cx| {
+                        this.open_text_context_menu(input, selected, point, window, cx)
+                    })
+                },
+                TextInputOptions {
+                    appearance: InputAppearance::Embedded,
+                    ..Default::default()
+                },
                 window,
             )
             .password()
@@ -207,19 +264,31 @@ impl OxydeApp {
 
     /// Cancels, or checks the typed password off the UI thread. A wrong one keeps the
     /// dialog open: the field shakes, empties and says so, as the path bar does.
-    pub(crate) fn answer_archive_password(&mut self, cancel: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn answer_archive_password(
+        &mut self,
+        cancel: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if cancel {
             if let Some(prompt) = self.archive_password.take() {
                 self.context_menus.clear();
                 window.focus(&self.focus_handle, cx);
                 // Declining an archive declines every request waiting for it.
-                self.archive_password_queue.retain(|ask| ask.archive != prompt.archive);
+                self.archive_password_queue
+                    .retain(|ask| ask.archive != prompt.archive);
                 self.ask_next_queued_password(cx);
                 cx.notify();
             }
             return;
         }
-        let Some(prompt) = self.archive_password.as_mut().filter(|prompt| !prompt.checking) else { return };
+        let Some(prompt) = self
+            .archive_password
+            .as_mut()
+            .filter(|prompt| !prompt.checking)
+        else {
+            return;
+        };
         // Refused before any check, as a wrong one is: the field shakes and says why.
         if prompt.value.len() > archive_password::MAX_BYTES {
             prompt.too_long = true;
@@ -227,7 +296,9 @@ impl OxydeApp {
             cx.notify();
             return;
         }
-        let Some(secret) = ArchiveSecret::new(std::mem::take(&mut *prompt.value)) else { return };
+        let Some(secret) = ArchiveSecret::new(std::mem::take(&mut *prompt.value)) else {
+            return;
+        };
         prompt.checking = true;
         static CHECKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let check = CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -244,16 +315,31 @@ impl OxydeApp {
             .await;
             let wrong = matches!(&result, Ok(Err(error))
                 if password_failure(&error.to_string()) == Some(ArchivePasswordFailure::Wrong));
-            let _ = this.update(cx, |this, cx| this.finish_password_check(&archive, check, wrong, cx));
+            let _ = this.update(cx, |this, cx| {
+                this.finish_password_check(&archive, check, wrong, cx)
+            });
         })
         .detach();
     }
 
-    fn finish_password_check(&mut self, archive: &Path, check: u64, wrong: bool, cx: &mut Context<Self>) {
-        if self.archive_password.as_ref().is_none_or(|prompt| prompt.check != check || !prompt.checking) {
+    fn finish_password_check(
+        &mut self,
+        archive: &Path,
+        check: u64,
+        wrong: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .archive_password
+            .as_ref()
+            .is_none_or(|prompt| prompt.check != check || !prompt.checking)
+        {
             // Cancelled while checking: the password was remembered unconfirmed. A newer
             // check of the same archive owns what is remembered now.
-            let newer = self.archive_password.as_ref().is_some_and(|prompt| prompt.checking && prompt.archive == archive);
+            let newer = self
+                .archive_password
+                .as_ref()
+                .is_some_and(|prompt| prompt.checking && prompt.archive == archive);
             if !newer {
                 archive_password::forget(archive);
             }
@@ -268,13 +354,17 @@ impl OxydeApp {
                 // The Unlock button had the focus: typing again starts in the field.
                 prompt.refocus.set(true);
                 // A task of its own: the field is not updating itself here.
-                prompt.input.update(cx, |input, cx| input.set_content(String::new(), cx));
+                prompt
+                    .input
+                    .update(cx, |input, cx| input.set_content(String::new(), cx));
             }
             cx.notify();
             return;
         }
         // Any other outcome is the action's to report.
-        let Some(mut prompt) = self.archive_password.take() else { return };
+        let Some(mut prompt) = self.archive_password.take() else {
+            return;
+        };
         self.context_menus.clear();
         if let Some(window) = self.main_window {
             let focus = self.focus_handle.clone();
@@ -297,12 +387,20 @@ impl OxydeApp {
                 (ask.retry)(self, cx);
                 continue;
             }
-            let Some(window) = self.main_window else { return };
-            let QueuedAsk { archive, wrong, retry } = ask;
+            let Some(window) = self.main_window else {
+                return;
+            };
+            let QueuedAsk {
+                archive,
+                wrong,
+                retry,
+            } = ask;
             // Shown by the task; a request arriving meanwhile queues itself behind it there.
             cx.spawn(async move |this, cx| {
                 let _ = window.update(cx, |_, window, cx| {
-                    let _ = this.update(cx, |this, cx| this.show_archive_password(archive, wrong, retry, window, cx));
+                    let _ = this.update(cx, |this, cx| {
+                        this.show_archive_password(archive, wrong, retry, window, cx)
+                    });
                 });
             })
             .detach();
@@ -311,10 +409,14 @@ impl OxydeApp {
     }
 
     pub(crate) fn toggle_archive_password_prompt_reveal(&mut self, cx: &mut Context<Self>) {
-        let Some(prompt) = &mut self.archive_password else { return };
+        let Some(prompt) = &mut self.archive_password else {
+            return;
+        };
         prompt.revealed = !prompt.revealed;
         let masked = !prompt.revealed;
-        prompt.input.update(cx, |input, cx| input.set_masked(masked, cx));
+        prompt
+            .input
+            .update(cx, |input, cx| input.set_masked(masked, cx));
         cx.notify();
     }
 
@@ -326,42 +428,69 @@ impl OxydeApp {
     }
 
     /// A tab whose archive refused its listing lists it again once unlocked.
-    pub(super) fn ask_listing_password(&mut self, tab_id: &str, path: &str, detail: &str, cx: &mut Context<Self>) {
+    pub(super) fn ask_listing_password(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        detail: &str,
+        cx: &mut Context<Self>,
+    ) {
         let (tab_id, path) = (tab_id.to_string(), path.to_string());
         let archive = archive_of(&path);
-        self.ask_archive_password(&archive, detail, move |this, cx| {
-            let mut target = None;
-            this.state.layout.visit_panes(&mut |pane| {
-                if let Some(index) = pane.tabs.iter().position(|tab| tab.id == tab_id && tab.path == path) {
-                    target = Some((pane.id.clone(), index));
+        self.ask_archive_password(
+            &archive,
+            detail,
+            move |this, cx| {
+                let mut target = None;
+                this.state.layout.visit_panes(&mut |pane| {
+                    if let Some(index) = pane
+                        .tabs
+                        .iter()
+                        .position(|tab| tab.id == tab_id && tab.path == path)
+                    {
+                        target = Some((pane.id.clone(), index));
+                    }
+                });
+                if let Some((pane, index)) = target {
+                    if let Some(tab) = this.state.find_tab_mut(&tab_id) {
+                        tab.load_status = crate::ui::workspace::TabLoadStatus::Loading;
+                    }
+                    this.request_tab_files(&pane, index, path, false, cx);
                 }
-            });
-            if let Some((pane, index)) = target {
-                if let Some(tab) = this.state.find_tab_mut(&tab_id) {
-                    tab.load_status = crate::ui::workspace::TabLoadStatus::Loading;
-                }
-                this.request_tab_files(&pane, index, path, false, cx);
-            }
-        }, cx);
+            },
+            cx,
+        );
     }
 
     /// An operation refused for an archive's password (extraction, copy out of or into
     /// it, deletion inside it) runs again for the sources it left untouched, with the
     /// same destination, conflict decisions and settings. When one may hold part of the
     /// work, the refusal is reported instead: running it again could do that part twice.
-    pub(super) fn retry_operation_with_password(&mut self, op_id: &str, error: &str, cx: &mut Context<Self>) -> bool {
+    pub(super) fn retry_operation_with_password(
+        &mut self,
+        op_id: &str,
+        error: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if password_failure(error).is_none() {
             return false;
         }
-        let Some(retry) = self.file_ops.untouched_retry(op_id) else { return false };
+        let Some(retry) = self.file_ops.untouched_retry(op_id) else {
+            return false;
+        };
         let Some(archive) = transfer_archive(&retry.sources, retry.destination.as_deref()) else {
             return false;
         };
         // Files dropped from another application stay staged until their copy runs again.
         let staging = self.drop_stagings.remove(op_id);
-        self.ask_archive_password(&archive, error, move |this, cx| {
-            this.requeue_operation(retry, staging, cx);
-        }, cx)
+        self.ask_archive_password(
+            &archive,
+            error,
+            move |this, cx| {
+                this.requeue_operation(retry, staging, cx);
+            },
+            cx,
+        )
     }
 
     /// A copy or a move refused before it started, while its conflicts were looked for in
@@ -379,10 +508,17 @@ impl OxydeApp {
             return false;
         }
         let sources: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-        let Some(archive) = transfer_archive(&sources, Some(Path::new(&target_dir))) else { return false };
-        self.ask_archive_password(&archive, error, move |this, cx| {
-            this.prepare_file_operation(paths, target_dir, is_move, staging, cx);
-        }, cx)
+        let Some(archive) = transfer_archive(&sources, Some(Path::new(&target_dir))) else {
+            return false;
+        };
+        self.ask_archive_password(
+            &archive,
+            error,
+            move |this, cx| {
+                this.prepare_file_operation(paths, target_dir, is_move, staging, cx);
+            },
+            cx,
+        )
     }
 
     fn requeue_operation(
@@ -395,7 +531,9 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let runtime = tokio::runtime::Handle::current();
             let _ = this.update(cx, |this, cx| {
-                let id = this.file_ops.queue_operation_on(&runtime, this.history.clone(), operation);
+                let id =
+                    this.file_ops
+                        .queue_operation_on(&runtime, this.history.clone(), operation);
                 if let Some(staging) = staging {
                     this.drop_stagings.insert(id.clone(), staging);
                 }

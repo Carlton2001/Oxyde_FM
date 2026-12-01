@@ -18,8 +18,8 @@ mod content;
 mod criteria;
 mod utf16_text;
 use content::{text_reader_contains_content, ContentPattern};
-use criteria::{SearchParams, SearchPattern};
 pub use criteria::ArchiveSearchLimitation;
+use criteria::{SearchParams, SearchPattern};
 
 static DISK_IO_LOCKS: Lazy<DashMap<u64, Arc<Mutex<()>>>> = Lazy::new(DashMap::new);
 
@@ -128,7 +128,11 @@ pub fn advanced_search(
                 } else {
                     options.content.clone()
                 };
-                let query = if options.content_regex { query } else { regex::escape(&query) };
+                let query = if options.content_regex {
+                    query
+                } else {
+                    regex::escape(&query)
+                };
                 Some(ContentPattern::new(&query, options.case_sensitive)?)
             };
             let params = SearchParams {
@@ -177,17 +181,32 @@ pub fn advanced_search(
                     }
                     continue;
                 }
-                let modified = m.modified().ok()
+                let modified = m
+                    .modified()
+                    .ok()
                     .and_then(|date| date.duration_since(SystemTime::UNIX_EPOCH).ok())
                     .map(|date| date.as_millis() as u64);
                 let mut matches = params.matches_metadata(&name, m.is_dir(), m.len(), modified);
                 if let Some(pattern) = params.content.as_ref().filter(|_| matches) {
-                    matches = match file_contains_content(path, pattern, options.ignore_accents, &cancellation) {
+                    matches = match file_contains_content(
+                        path,
+                        pattern,
+                        options.ignore_accents,
+                        &cancellation,
+                    ) {
                         Ok(matched) => matched,
                         Err(_) if cancellation.load(Ordering::Relaxed) => return Ok(()),
                         Err(error) => {
                             log::warn!("Content search skipped {}: {error}", path.display());
-                            if sender.send(QuickSearchEvent::ContentSkipped { path: path.to_string_lossy().into_owned(), detail: error.to_string() }).is_err() { return Ok(()); }
+                            if sender
+                                .send(QuickSearchEvent::ContentSkipped {
+                                    path: path.to_string_lossy().into_owned(),
+                                    detail: error.to_string(),
+                                })
+                                .is_err()
+                            {
+                                return Ok(());
+                            }
                             false
                         }
                     };
@@ -196,21 +215,30 @@ pub fn advanced_search(
                     return Ok(());
                 }
                 if matches {
-                    batch.push(FileEntry {
-                        content_stamp: crate::models::FileStamp::for_entry(path, &m),
-                        created: m.created().ok().and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok()).and_then(|duration| duration.as_millis().try_into().ok()),
-                        name,
-                        path: crate::utils::path_text::encode(path),
-                        is_dir: m.is_dir(),
-                        size: if m.is_dir() { 0 } else { m.len() },
-                        modified: modified.unwrap_or_default(),
-                        is_hidden: hidden,
-                        is_system: system,
-                        is_symlink: entry.file_type().is_symlink(),
-                        mode: crate::models::file_entry::unix_mode(&m),
-                        is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(&m),
-                        ..Default::default()
-                    }.with_cloud_status(cloud_status.as_ref().and_then(|probe| probe(path, &m))));
+                    batch.push(
+                        FileEntry {
+                            content_stamp: crate::models::FileStamp::for_entry(path, &m),
+                            created: m
+                                .created()
+                                .ok()
+                                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+                                .and_then(|duration| duration.as_millis().try_into().ok()),
+                            name,
+                            path: crate::utils::path_text::encode(path),
+                            is_dir: m.is_dir(),
+                            size: if m.is_dir() { 0 } else { m.len() },
+                            modified: modified.unwrap_or_default(),
+                            is_hidden: hidden,
+                            is_system: system,
+                            is_symlink: entry.file_type().is_symlink(),
+                            mode: crate::models::file_entry::unix_mode(&m),
+                            is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(
+                                &m,
+                            ),
+                            ..Default::default()
+                        }
+                        .with_cloud_status(cloud_status.as_ref().and_then(|probe| probe(path, &m))),
+                    );
                 }
                 if options.archives && !m.is_dir() && is_archive(path) {
                     match search_archive(path, &params, &cancellation) {
@@ -285,7 +313,8 @@ pub fn quick_search(
         } else {
             SearchPattern::literal(query, false, false)
         };
-        let attributes = std::cell::RefCell::new(crate::utils::visibility::WalkAttributes::default());
+        let attributes =
+            std::cell::RefCell::new(crate::utils::visibility::WalkAttributes::default());
         let cloud_status = crate::platform::platform().cloud_status_probe(Path::new(&root));
         let walker = walkdir::WalkDir::new(&root)
             .follow_links(false)
@@ -301,7 +330,8 @@ pub fn quick_search(
                 let Ok(metadata) = entry.metadata() else {
                     return false;
                 };
-                let (hidden, system, _) = attributes.borrow_mut().of(entry.path(), &metadata, &name);
+                let (hidden, system, _) =
+                    attributes.borrow_mut().of(entry.path(), &metadata, &name);
                 crate::utils::visibility::is_visible(hidden, system, show_hidden, show_system)
             });
         let mut batch = Vec::new();
@@ -325,27 +355,44 @@ pub fn quick_search(
             let name = entry.file_name().to_string_lossy().into_owned();
             if pattern.matches(&name) {
                 if let Ok(metadata) = entry.metadata() {
-                    let (hidden, system, _) = attributes.borrow_mut().of(entry.path(), &metadata, &name);
-                    batch.push(FileEntry {
-                        content_stamp: crate::models::FileStamp::for_entry(entry.path(), &metadata),
-                        created: metadata.created().ok().and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok()).and_then(|duration| duration.as_millis().try_into().ok()),
-                        name,
-                        path: crate::utils::path_text::encode(entry.path()),
-                        is_dir: metadata.is_dir(),
-                        is_hidden: hidden,
-                        is_system: system,
-                        is_symlink: entry.file_type().is_symlink(),
-                        mode: crate::models::file_entry::unix_mode(&metadata),
-                        is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(&metadata),
-                        size: if metadata.is_dir() { 0 } else { metadata.len() },
-                        modified: metadata
-                            .modified()
-                            .unwrap_or(SystemTime::UNIX_EPOCH)
-                            .duration_since(SystemTime::UNIX_EPOCH)
-                            .unwrap_or_default()
-                            .as_millis() as u64,
-                        ..FileEntry::default()
-                    }.with_cloud_status(cloud_status.as_ref().and_then(|probe| probe(entry.path(), &metadata))));
+                    let (hidden, system, _) =
+                        attributes.borrow_mut().of(entry.path(), &metadata, &name);
+                    batch.push(
+                        FileEntry {
+                            content_stamp: crate::models::FileStamp::for_entry(
+                                entry.path(),
+                                &metadata,
+                            ),
+                            created: metadata
+                                .created()
+                                .ok()
+                                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+                                .and_then(|duration| duration.as_millis().try_into().ok()),
+                            name,
+                            path: crate::utils::path_text::encode(entry.path()),
+                            is_dir: metadata.is_dir(),
+                            is_hidden: hidden,
+                            is_system: system,
+                            is_symlink: entry.file_type().is_symlink(),
+                            mode: crate::models::file_entry::unix_mode(&metadata),
+                            is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(
+                                &metadata,
+                            ),
+                            size: if metadata.is_dir() { 0 } else { metadata.len() },
+                            modified: metadata
+                                .modified()
+                                .unwrap_or(SystemTime::UNIX_EPOCH)
+                                .duration_since(SystemTime::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_millis() as u64,
+                            ..FileEntry::default()
+                        }
+                        .with_cloud_status(
+                            cloud_status
+                                .as_ref()
+                                .and_then(|probe| probe(entry.path(), &metadata)),
+                        ),
+                    );
                     count += 1;
                 }
             }
@@ -390,11 +437,17 @@ fn search_archive(
     // Report the limitation instead of treating an unchecked criterion as a match.
     let limitation = if params.content.is_some() {
         Some(ArchiveSearchLimitation::ContentNotSearched)
-    } else if params.has_date_filter() && matches!(format, ArchiveFormat::Iso | ArchiveFormat::SevenZip) {
+    } else if params.has_date_filter()
+        && matches!(format, ArchiveFormat::Iso | ArchiveFormat::SevenZip)
+    {
         Some(ArchiveSearchLimitation::DatesUnavailable)
-    } else { None };
+    } else {
+        None
+    };
     if let Some(reason) = limitation {
-        return Err(crate::models::CommandError::ArchiveError(reason.message().into()));
+        return Err(crate::models::CommandError::ArchiveError(
+            reason.message().into(),
+        ));
     }
 
     let checkpoint = || {
@@ -448,7 +501,14 @@ fn is_office_doc(path: &std::path::Path) -> bool {
             | "xlsx"
             | "pptx"
             | "docm"
-            | "dotx" | "dotm" | "xltx" | "xltm" | "potx" | "potm" | "ppsx" | "ppsm"
+            | "dotx"
+            | "dotm"
+            | "xltx"
+            | "xltm"
+            | "potx"
+            | "potm"
+            | "ppsx"
+            | "ppsm"
             | "xlsm"
             | "pptm"
             | "odt"
@@ -514,7 +574,8 @@ fn content_lock<'a>(
 /// A file whose content is not on this disk: reading it would download it, so a content
 /// search leaves it out (OneDrive Files On-Demand, offline files).
 fn is_cloud_placeholder(path: &std::path::Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|metadata| crate::models::file_entry::is_cloud_placeholder(&metadata))
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|metadata| crate::models::file_entry::is_cloud_placeholder(&metadata))
 }
 
 fn file_contains_content(
@@ -528,20 +589,44 @@ fn file_contains_content(
         return Ok(false);
     }
     let office = is_office_doc(path);
-    let text = if office { None } else {
-        let Some(text) = open_text(path) else { return Ok(false) };
+    let text = if office {
+        None
+    } else {
+        let Some(text) = open_text(path) else {
+            return Ok(false);
+        };
         Some(text)
     };
     let vol_id = get_physical_disk_id(path);
-    let lock = DISK_IO_LOCKS.entry(vol_id).or_insert_with(|| Arc::new(Mutex::new(()))).clone();
-    let Some(_guard) = content_lock(&lock, cancellation) else { return Ok(false); };
+    let lock = DISK_IO_LOCKS
+        .entry(vol_id)
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone();
+    let Some(_guard) = content_lock(&lock, cancellation) else {
+        return Ok(false);
+    };
     match text {
-        Some((file, start)) => Ok(text_contains_content(file, start, pattern, ignore_accents, cancellation)),
+        Some((file, start)) => Ok(text_contains_content(
+            file,
+            start,
+            pattern,
+            ignore_accents,
+            cancellation,
+        )),
         None => {
             let text = crate::platform::platform().office_search_text(path, &|| {
-                if cancellation.load(Ordering::Relaxed) { Err(std::io::ErrorKind::Interrupted.into()) } else { Ok(()) }
+                if cancellation.load(Ordering::Relaxed) {
+                    Err(std::io::ErrorKind::Interrupted.into())
+                } else {
+                    Ok(())
+                }
             })?;
-            Ok(text_reader_contains_content(std::io::Cursor::new(text), pattern, ignore_accents, cancellation))
+            Ok(text_reader_contains_content(
+                std::io::Cursor::new(text),
+                pattern,
+                ignore_accents,
+                cancellation,
+            ))
         }
     }
 }
@@ -557,7 +642,12 @@ fn text_contains_content(
     let utf16 = utf16_text::byte_order(&start);
     let reader = std::io::Cursor::new(start).chain(file);
     match utf16 {
-        Some(big_endian) => text_reader_contains_content(utf16_text::Utf16Reader::new(reader, big_endian), pattern, ignore_accents, cancellation),
+        Some(big_endian) => text_reader_contains_content(
+            utf16_text::Utf16Reader::new(reader, big_endian),
+            pattern,
+            ignore_accents,
+            cancellation,
+        ),
         None => text_reader_contains_content(reader, pattern, ignore_accents, cancellation),
     }
 }

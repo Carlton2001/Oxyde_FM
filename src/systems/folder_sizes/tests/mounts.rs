@@ -7,7 +7,15 @@ fn bind(source: &Path, target: &Path) -> bool {
     let source = std::ffi::CString::new(source.as_os_str().as_bytes()).unwrap();
     let target = std::ffi::CString::new(target.as_os_str().as_bytes()).unwrap();
     // SAFETY: two paths; no file system type nor data for a bind mount.
-    unsafe { libc::mount(source.as_ptr(), target.as_ptr(), std::ptr::null(), libc::MS_BIND, std::ptr::null()) == 0 }
+    unsafe {
+        libc::mount(
+            source.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            libc::MS_BIND,
+            std::ptr::null(),
+        ) == 0
+    }
 }
 
 fn unbind(target: &Path) {
@@ -40,5 +48,8 @@ fn a_folder_bound_inside_is_counted_but_not_entered() {
     );
     unbind(&measured.join("mount"));
     let result = result.unwrap();
-    assert_eq!((result.files_count, result.folders_count, result.size), (1, 1, 3));
+    assert_eq!(
+        (result.files_count, result.folders_count, result.size),
+        (1, 1, 3)
+    );
 }

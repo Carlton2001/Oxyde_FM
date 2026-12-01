@@ -50,7 +50,14 @@ fn fullscreen_controls_are_owned_nonactivating_and_never_globally_topmost() {
     let owner = create();
     let controls = create_popup();
     let foreground = unsafe { GetForegroundWindow() };
-    place(raw(controls.0), raw(owner.0), [20, 30, 500, 57], false, false).unwrap();
+    place(
+        raw(controls.0),
+        raw(owner.0),
+        [20, 30, 500, 57],
+        false,
+        false,
+    )
+    .unwrap();
     unsafe {
         assert_eq!(GetWindow(controls.0, GW_OWNER).unwrap(), owner.0);
         let style = GetWindowLongPtrW(controls.0, GWL_EXSTYLE) as u32;
@@ -73,8 +80,21 @@ fn video_overlays_are_owned_by_the_surface_and_released_before_it_closes() {
     let class = crate::platform::windows_viewer_media::surface_class().unwrap();
     let owner = create();
     let surface = TestWindow(unsafe {
-        CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, class, w!("surface"), WS_POPUP,
-            0, 0, 50, 50, Some(owner.0), None, None, None).unwrap()
+        CreateWindowExW(
+            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+            class,
+            w!("surface"),
+            WS_POPUP,
+            0,
+            0,
+            50,
+            50,
+            Some(owner.0),
+            None,
+            None,
+            None,
+        )
+        .unwrap()
     });
     let overlay = create();
     unsafe {
@@ -98,7 +118,10 @@ fn video_overlays_show_above_an_inactive_owner_without_global_topmost() {
         // The owner is shown without activation, so it is not in the foreground.
         place(raw(overlay.0), raw(owner.0), [0, 0, 10, 10], true, true).unwrap();
         assert!(IsWindowVisible(overlay.0).as_bool());
-        assert_eq!(GetWindowLongPtrW(overlay.0, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0, 0);
+        assert_eq!(
+            GetWindowLongPtrW(overlay.0, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0,
+            0
+        );
         place(raw(overlay.0), raw(owner.0), [0, 0, 10, 10], false, true).unwrap();
         assert!(!IsWindowVisible(overlay.0).as_bool());
     }
@@ -115,8 +138,21 @@ fn an_overlay_outlives_a_surface_whose_thread_ends_and_returns_to_the_ui_window(
     let worker = std::thread::spawn(move || {
         let class = crate::platform::windows_viewer_media::surface_class().unwrap();
         let surface = unsafe {
-            CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, class, w!("surface"), WS_POPUP,
-                0, 0, 50, 50, Some(HWND(owner_handle as *mut _)), None, None, None).unwrap()
+            CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                class,
+                w!("surface"),
+                WS_POPUP,
+                0,
+                0,
+                50,
+                50,
+                Some(HWND(owner_handle as *mut _)),
+                None,
+                None,
+                None,
+            )
+            .unwrap()
         };
         let _ = unsafe { ShowWindow(surface, SW_SHOWNOACTIVATE) };
         shown.send(surface.0 as isize).unwrap();

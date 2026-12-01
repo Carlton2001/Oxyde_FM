@@ -50,7 +50,12 @@ impl PropertiesWindow {
                         // A field edited: the message about the last OK no longer applies.
                         move |_, _, cx| {
                             changed.update(cx, |this, cx| {
-                                if this.properties_dialog.as_mut().and_then(|dialog| dialog.validation_error.take()).is_some() {
+                                if this
+                                    .properties_dialog
+                                    .as_mut()
+                                    .and_then(|dialog| dialog.validation_error.take())
+                                    .is_some()
+                                {
                                     cx.notify();
                                 }
                             })
@@ -98,7 +103,11 @@ impl PropertiesWindow {
         if dialog.saving {
             return;
         }
-        let changes = dialog.permissions.as_ref().map(|edit| edit.changes()).unwrap_or_default();
+        let changes = dialog
+            .permissions
+            .as_ref()
+            .map(|edit| edit.changes())
+            .unwrap_or_default();
         if !changes.is_empty() {
             self.save_permissions(changes, window, cx);
             return;

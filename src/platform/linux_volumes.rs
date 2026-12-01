@@ -1,6 +1,8 @@
 //! Linux volume domain: UDisks2 inventory, unmounting and ejection, mount table fallback
 //! and notifications.
-use super::{DriveActions, MountedDiskImage, UnmountedVolume, VolumeError, Volumes, WriteProtection};
+use super::{
+    DriveActions, MountedDiskImage, UnmountedVolume, VolumeError, Volumes, WriteProtection,
+};
 use crate::models::DriveInfo;
 
 mod actions;
@@ -19,18 +21,21 @@ pub struct LinuxVolumes;
 
 /// Shares GVfs mounted, for Oxyde or Nautilus, as GTK's sidebar lists them.
 fn gvfs_shares() -> Vec<DriveInfo> {
-    super::linux_gio::mounts().into_iter().map(|mount| DriveInfo {
-        file_system: protocol(&mount.uri).map(str::to_string),
-        path: mount.path.to_string_lossy().into_owned(),
-        label: mount.name,
-        drive_type: "remote".into(),
-        total_bytes: 0,
-        free_bytes: 0,
-        media_type: None,
-        physical_id: None,
-        remote_path: Some(mount.uri),
-        volume_bytes: 0,
-    }).collect()
+    super::linux_gio::mounts()
+        .into_iter()
+        .map(|mount| DriveInfo {
+            file_system: protocol(&mount.uri).map(str::to_string),
+            path: mount.path.to_string_lossy().into_owned(),
+            label: mount.name,
+            drive_type: "remote".into(),
+            total_bytes: 0,
+            free_bytes: 0,
+            media_type: None,
+            physical_id: None,
+            remote_path: Some(mount.uri),
+            volume_bytes: 0,
+        })
+        .collect()
 }
 
 fn protocol(uri: &str) -> Option<&'static str> {
@@ -49,7 +54,9 @@ fn protocol(uri: &str) -> Option<&'static str> {
 fn gvfs_share(path: &str) -> bool {
     let path = std::path::Path::new(path);
     super::linux_gio::fuse_root().is_some_and(|root| path.parent() == Some(root.as_path()))
-        && path.file_name().is_some_and(super::linux_gio::network_mount_name)
+        && path
+            .file_name()
+            .is_some_and(super::linux_gio::network_mount_name)
 }
 
 impl Volumes for LinuxVolumes {
@@ -64,7 +71,9 @@ impl Volumes for LinuxVolumes {
             }
             Err(error) => {
                 static REPORTED: std::sync::Once = std::sync::Once::new();
-                REPORTED.call_once(|| log::warn!("UDisks2 unavailable, listing the mount table: {error}"));
+                REPORTED.call_once(|| {
+                    log::warn!("UDisks2 unavailable, listing the mount table: {error}")
+                });
                 let mut drives = fallback::drives(&table);
                 drives.extend(gvfs_shares());
                 drives
@@ -72,7 +81,10 @@ impl Volumes for LinuxVolumes {
         };
         if !skip_hardware_info {
             // Network mounts can block statvfs indefinitely; they keep unknown capacities.
-            for drive in drives.iter_mut().filter(|drive| drive.drive_type != "remote") {
+            for drive in drives
+                .iter_mut()
+                .filter(|drive| drive.drive_type != "remote")
+            {
                 if let Ok(stats) = rustix::fs::statvfs(drive.path.as_str()) {
                     drive.total_bytes = stats.f_blocks.saturating_mul(stats.f_frsize);
                     drive.free_bytes = stats.f_bavail.saturating_mul(stats.f_frsize);
@@ -90,8 +102,10 @@ impl Volumes for LinuxVolumes {
         protection::write_protection(&mounts::table(), roots)
     }
 
-    fn watch(&self, revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>)
-        -> Result<Option<Box<dyn Send>>, String> {
+    fn watch(
+        &self,
+        revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>,
+    ) -> Result<Option<Box<dyn Send>>, String> {
         watch::start(revision).map(|watch| Some(Box::new(watch) as Box<dyn Send>))
     }
 
@@ -105,13 +119,19 @@ impl Volumes for LinuxVolumes {
     /// unmounted. Without UDisks2, the mount table offers neither.
     fn actions(&self, drive: &DriveInfo) -> DriveActions {
         if gvfs_share(&drive.path) {
-            return DriveActions { unmount: true, eject: false };
+            return DriveActions {
+                unmount: true,
+                eject: false,
+            };
         }
         if !udisks::available() || drive.path == "/" || drive.drive_type == "remote" {
             return DriveActions::default();
         }
         let eject = matches!(drive.drive_type.as_str(), "removable" | "cdrom");
-        DriveActions { unmount: !eject, eject }
+        DriveActions {
+            unmount: !eject,
+            eject,
+        }
     }
 
     fn unmounted(&self) -> Vec<UnmountedVolume> {
@@ -129,7 +149,10 @@ impl Volumes for LinuxVolumes {
             return super::linux_gio::unmount(std::path::Path::new(path));
         }
         // A mounted image releases its loop device too, as from the image's own menu.
-        if let Some(image) = udisks::blocks().ok().and_then(|blocks| images::image_at(&blocks, path)) {
+        if let Some(image) = udisks::blocks()
+            .ok()
+            .and_then(|blocks| images::image_at(&blocks, path))
+        {
             return images::unmount(std::path::Path::new(&image));
         }
         actions::unmount(path)
@@ -148,7 +171,9 @@ impl Volumes for LinuxVolumes {
     }
 
     fn mounted_disk_images(&self) -> Result<Vec<MountedDiskImage>, String> {
-        udisks::blocks().map(|blocks| images::mounted(&blocks)).map_err(|error| error.to_string())
+        udisks::blocks()
+            .map(|blocks| images::mounted(&blocks))
+            .map_err(|error| error.to_string())
     }
     fn mount_disk_image(&self, path: &str) -> Result<Vec<String>, String> {
         images::mount(std::path::Path::new(path)).map_err(|error| error.to_string())

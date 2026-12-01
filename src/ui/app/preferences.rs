@@ -8,8 +8,14 @@ use std::sync::Mutex;
 /// Generation of the last snapshot on disk; an older one is never written over it.
 static WRITTEN_GENERATION: Mutex<u64> = Mutex::new(0);
 
-fn write_snapshot(path: &std::path::Path, snapshot: &AppConfig, generation: u64) -> Result<(), oxyde_lib::models::CommandError> {
-    let mut written = WRITTEN_GENERATION.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+fn write_snapshot(
+    path: &std::path::Path,
+    snapshot: &AppConfig,
+    generation: u64,
+) -> Result<(), oxyde_lib::models::CommandError> {
+    let mut written = WRITTEN_GENERATION
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if *written >= generation {
         return Ok(());
     }
@@ -19,7 +25,9 @@ fn write_snapshot(path: &std::path::Path, snapshot: &AppConfig, generation: u64)
 }
 
 impl OxydeApp {
-    pub(crate) fn default_turbo_mode(&self) -> bool { self.config.default_turbo_mode }
+    pub(crate) fn default_turbo_mode(&self) -> bool {
+        self.config.default_turbo_mode
+    }
 
     pub(crate) fn toggle_default_turbo(&mut self, cx: &mut Context<Self>) {
         self.config.default_turbo_mode = !self.config.default_turbo_mode;
@@ -39,7 +47,8 @@ impl OxydeApp {
 
     pub(crate) fn step_search_limit(&mut self, increase: bool, cx: &mut Context<Self>) {
         self.config.search_limit = oxyde_lib::models::preferences::stepped_search_limit(
-            self.config.search_limit, increase,
+            self.config.search_limit,
+            increase,
         );
         self.save_preferences(cx);
     }
@@ -83,7 +92,9 @@ impl OxydeApp {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(confirmation) = self.settings_confirmation.take() else { return; };
+        let Some(confirmation) = self.settings_confirmation.take() else {
+            return;
+        };
         self.settings_open = true;
         window.focus(&self.focus_handle, cx);
         if confirm {
@@ -96,18 +107,37 @@ impl OxydeApp {
     }
 
     pub(crate) fn clear_cache(&mut self, cx: &mut Context<Self>) {
-        if self.clearing_cache { return; }
+        if self.clearing_cache {
+            return;
+        }
         self.clearing_cache = true;
         crate::ui::audio_covers::clear();
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = cx.background_executor().spawn(async {
-                oxyde_lib::commands::system::clear_app_cache()
-            }).await;
+            let result = cx
+                .background_executor()
+                .spawn(async { oxyde_lib::commands::system::clear_app_cache() })
+                .await;
             let _ = this.update(cx, |this, cx| {
                 this.clearing_cache = false;
-                this.toast(if result.is_ok() { super::ToastKind::Success } else { super::ToastKind::Error }, if result.is_ok() { Message::SettingsCacheCleared } else { Message::SettingsCacheError }, String::new(), 0, cx);
-                if let Err(error) = result { log::warn!("Cache cleanup failed: {error}"); }
+                this.toast(
+                    if result.is_ok() {
+                        super::ToastKind::Success
+                    } else {
+                        super::ToastKind::Error
+                    },
+                    if result.is_ok() {
+                        Message::SettingsCacheCleared
+                    } else {
+                        Message::SettingsCacheError
+                    },
+                    String::new(),
+                    0,
+                    cx,
+                );
+                if let Err(error) = result {
+                    log::warn!("Cache cleanup failed: {error}");
+                }
                 // The grid thumbnails are all dropped at once; per file, only the icons and the
                 // tooltip previews remain, without scanning the thumbnails again for each.
                 crate::ui::components::file_list::clear_grid_thumbnails(cx);
@@ -115,15 +145,20 @@ impl OxydeApp {
                 this.state.layout.visit_panes(&mut |pane| {
                     for tab in &pane.tabs {
                         for file in tab.files.iter() {
-                            crate::ui::components::icons::invalidate_file_icon_assets(&file.path, cx);
-                            crate::ui::components::tooltip::invalidate_media_preview(&file.path, cx);
+                            crate::ui::components::icons::invalidate_file_icon_assets(
+                                &file.path, cx,
+                            );
+                            crate::ui::components::tooltip::invalidate_media_preview(
+                                &file.path, cx,
+                            );
                         }
                     }
                 });
                 cx.refresh_windows();
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 
     pub(crate) fn reset_preferences(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
@@ -150,50 +185,73 @@ impl OxydeApp {
         });
         self.set_theme(ThemeChoice::default(), cx);
         self.set_language(Language::default(), cx);
-        cx.set_global(crate::ui::format::DateFormatPreference(crate::ui::format::DateFormat::default()));
+        cx.set_global(crate::ui::format::DateFormatPreference(
+            crate::ui::format::DateFormat::default(),
+        ));
         crate::ui::scale::set_reference(self.config.ui_rem_size);
         window.set_rem_size(gpui::px(self.config.ui_rem_size as f32));
         self.context_menus.clear();
         self.breadcrumb_menu = None;
         self.refresh_all_tabs(cx);
         self.save_workspace(cx);
-        self.toast(super::ToastKind::Success, Message::SettingsPreferencesReset, String::new(), 0, cx);
+        self.toast(
+            super::ToastKind::Success,
+            Message::SettingsPreferencesReset,
+            String::new(),
+            0,
+            cx,
+        );
         // Resolve the regional default away from the UI thread.
         cx.spawn(async move |this, cx| {
-            let format = cx.background_executor().spawn(async {
-                crate::ui::format::DateFormat::for_locale(
-                    &oxyde_lib::platform::platform().regional_locale().unwrap_or_default())
-            }).await;
+            let format = cx
+                .background_executor()
+                .spawn(async {
+                    crate::ui::format::DateFormat::for_locale(
+                        &oxyde_lib::platform::platform()
+                            .regional_locale()
+                            .unwrap_or_default(),
+                    )
+                })
+                .await;
             let _ = this.update(cx, |this, cx| {
                 if this.config.date_format.is_empty() {
                     this.set_date_format(format, cx);
                 }
             });
-        }).detach();
+        })
+        .detach();
         cx.refresh_windows();
         cx.notify();
     }
 
-    pub(crate) fn follows_active_path(&self) -> bool { self.config.sync_sidebar_with_path }
+    pub(crate) fn follows_active_path(&self) -> bool {
+        self.config.sync_sidebar_with_path
+    }
     pub(crate) fn toggle_path_tracking(&mut self, cx: &mut Context<Self>) {
         self.config.sync_sidebar_with_path = !self.config.sync_sidebar_with_path;
         self.sidebar_follow_path = None;
         self.sidebar_follow_task = None;
         self.save_preferences(cx);
     }
-    pub(crate) fn show_checkboxes(&self) -> bool { self.config.show_checkboxes }
+    pub(crate) fn show_checkboxes(&self) -> bool {
+        self.config.show_checkboxes
+    }
     pub(crate) fn toggle_checkboxes(&mut self, cx: &mut Context<Self>) {
         self.config.show_checkboxes = !self.config.show_checkboxes;
         self.save_preferences(cx);
     }
     /// The column exists only where files carry Unix permissions.
-    pub(crate) fn show_permissions_column(&self) -> bool { cfg!(unix) && self.config.show_permissions_column }
+    pub(crate) fn show_permissions_column(&self) -> bool {
+        cfg!(unix) && self.config.show_permissions_column
+    }
     pub(crate) fn toggle_permissions_column(&mut self, cx: &mut Context<Self>) {
         self.config.show_permissions_column = !self.config.show_permissions_column;
         self.save_preferences(cx);
         cx.notify();
     }
-    pub(crate) fn use_system_icons(&self) -> bool { self.config.use_system_icons }
+    pub(crate) fn use_system_icons(&self) -> bool {
+        self.config.use_system_icons
+    }
     pub(crate) fn toggle_system_icons(&mut self, cx: &mut Context<Self>) {
         self.config.use_system_icons = !self.config.use_system_icons;
         self.save_preferences(cx);
@@ -285,7 +343,11 @@ impl OxydeApp {
 
     /// Show the saved selection again, after a preview.
     pub(crate) fn apply_theme(&mut self, cx: &mut Context<Self>) {
-        cx.set_global(OxydeTheme::for_choice(&self.theme_choice, &self.config.custom_themes, self.color_vision()));
+        cx.set_global(OxydeTheme::for_choice(
+            &self.theme_choice,
+            &self.config.custom_themes,
+            self.color_vision(),
+        ));
         cx.refresh_windows();
     }
 
@@ -316,7 +378,12 @@ impl OxydeApp {
     /// Add or replace a user theme and select it.
     pub(crate) fn save_custom_theme(&mut self, theme: CustomTheme, cx: &mut Context<Self>) {
         let id = theme.id.clone();
-        match self.config.custom_themes.iter_mut().find(|saved| saved.id == id) {
+        match self
+            .config
+            .custom_themes
+            .iter_mut()
+            .find(|saved| saved.id == id)
+        {
             Some(saved) => *saved = theme,
             None => self.config.custom_themes.push(theme),
         }
@@ -327,7 +394,12 @@ impl OxydeApp {
 
     /// A deleted theme in use gives way to the built-in theme it started from.
     pub(crate) fn delete_custom_theme(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(index) = self.config.custom_themes.iter().position(|theme| theme.id == id) else {
+        let Some(index) = self
+            .config
+            .custom_themes
+            .iter()
+            .position(|theme| theme.id == id)
+        else {
             return;
         };
         let removed = self.config.custom_themes.remove(index);
@@ -338,7 +410,11 @@ impl OxydeApp {
         self.save_preferences(cx);
     }
 
-    pub(crate) fn set_date_format(&mut self, format: crate::ui::format::DateFormat, cx: &mut Context<Self>) {
+    pub(crate) fn set_date_format(
+        &mut self,
+        format: crate::ui::format::DateFormat,
+        cx: &mut Context<Self>,
+    ) {
         self.config.date_format = format.as_str().into();
         cx.set_global(crate::ui::format::DateFormatPreference(format));
         self.save_preferences(cx);
@@ -357,9 +433,13 @@ impl OxydeApp {
         }
         self.refresh_quick_access(cx);
     }
-    pub(crate) fn show_cloud_roots(&self) -> bool { self.config.show_cloud_roots }
+    pub(crate) fn show_cloud_roots(&self) -> bool {
+        self.config.show_cloud_roots
+    }
 
-    pub(crate) fn show_network(&self) -> bool { self.config.show_network }
+    pub(crate) fn show_network(&self) -> bool {
+        self.config.show_network
+    }
 
     pub(crate) fn set_language(&mut self, language: Language, cx: &mut Context<Self>) {
         if self.language == language {
@@ -382,7 +462,9 @@ impl OxydeApp {
         self.state.layout.visit_panes(&mut |pane| {
             for tab in &pane.tabs {
                 if let Some(input) = &tab.search_input {
-                    input.update(cx, |input, cx| input.set_placeholder(placeholder.clone(), cx));
+                    input.update(cx, |input, cx| {
+                        input.set_placeholder(placeholder.clone(), cx)
+                    });
                 }
             }
         });
@@ -443,7 +525,10 @@ impl OxydeApp {
                 .background_executor()
                 .spawn(async move { write_snapshot(&path, &snapshot, generation) })
                 .await;
-            log::info!("preferences write finished; generation={generation}; success={}", result.is_ok());
+            log::info!(
+                "preferences write finished; generation={generation}; success={}",
+                result.is_ok()
+            );
             if let Err(error) = &result {
                 log::warn!("Cannot save preferences: {error:?}");
             }
@@ -466,7 +551,10 @@ impl OxydeApp {
         let generation = self.preferences_save_generation;
         Some(super::shutdown::begin_preferences_write(move || {
             let result = write_snapshot(&path, &snapshot, generation);
-            log::info!("final preferences write finished; generation={generation}; success={}", result.is_ok());
+            log::info!(
+                "final preferences write finished; generation={generation}; success={}",
+                result.is_ok()
+            );
             if let Err(error) = result {
                 log::warn!("Cannot save preferences: {error:?}");
             }
@@ -483,20 +571,30 @@ impl OxydeApp {
         self.set_main_window(window.window_handle());
         #[cfg(target_os = "windows")]
         {
-            let activation = cx.observe_window_activation(window, |app, window, cx| app.promote_file_drag(window, cx));
+            let activation = cx.observe_window_activation(window, |app, window, cx| {
+                app.promote_file_drag(window, cx)
+            });
             self._subscriptions.push(activation);
         }
         let subscription = cx.observe_window_bounds(window, |this, window, cx| {
             if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
-                if let Err(error) = oxyde_lib::platform::platform().follow_fixed_dialog_owner(handle.as_raw()) {
+                if let Err(error) =
+                    oxyde_lib::platform::platform().follow_fixed_dialog_owner(handle.as_raw())
+                {
                     log::debug!("Cannot recenter fixed dialogs: {error}");
                 }
             }
-            let Some(placement) = crate::ui::window_geometry::capture(window) else { return; };
-            if this.config.window_placement == Some(placement) { return; }
+            let Some(placement) = crate::ui::window_geometry::capture(window) else {
+                return;
+            };
+            if this.config.window_placement == Some(placement) {
+                return;
+            }
             this.config.window_placement = Some(placement);
             this.window_geometry_save_task = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(std::time::Duration::from_millis(350)).await;
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(350))
+                    .await;
                 let _ = this.update(cx, |this, cx| this.save_preferences(cx));
             }));
         });
@@ -504,7 +602,9 @@ impl OxydeApp {
         // A field that goes away focused (the address bar after Enter) left nothing focused,
         // and the files' keys waited for a click on the title bar: as Zed's workspace, the
         // window takes the focus back.
-        let refocus = cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus_handle, cx));
+        let refocus = cx.on_focus_lost(window, |this, window, cx| {
+            window.focus(&this.focus_handle, cx)
+        });
         self._subscriptions.push(refocus);
     }
 }

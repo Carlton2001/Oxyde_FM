@@ -101,7 +101,9 @@ pub(super) fn parse_dropfiles(bytes: &[u8]) -> Result<Vec<String>, CommandError>
         return Ok(Vec::new());
     }
     let mut characters = bytes[offset..]
-        .as_chunks::<2>().0.iter()
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]));
     let mut files = Vec::new();
     let mut name = Vec::new();
@@ -165,7 +167,10 @@ pub fn get_clipboard_files() -> Result<(Vec<String>, bool), CommandError> {
     // A source may publish paths before writing them (VMware Tools stages host
     // folders only when the shell pastes): leave those to the shell's Paste. Some
     // missing among existing ones is a stale selection, which Oxyde's paste reports.
-    if files.iter().all(|path| std::fs::symlink_metadata(path).is_err()) {
+    if files
+        .iter()
+        .all(|path| std::fs::symlink_metadata(path).is_err())
+    {
         return Ok((Vec::new(), false));
     }
     Ok((files, is_cut))
@@ -278,7 +283,10 @@ mod read_tests {
         let files = parse_dropfiles(&bytes).unwrap();
         assert_eq!(files[0], r"C:\First.txt");
         use std::os::windows::ffi::OsStrExt;
-        let decoded: Vec<u16> = crate::utils::path_text::decode(&files[1]).as_os_str().encode_wide().collect();
+        let decoded: Vec<u16> = crate::utils::path_text::decode(&files[1])
+            .as_os_str()
+            .encode_wide()
+            .collect();
         assert_eq!(decoded, [0xd800]);
         assert_eq!(files.len(), 2);
     }

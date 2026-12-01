@@ -1,11 +1,11 @@
+use super::SettingsPicker;
+use crate::ui::app::OxydeApp;
 use crate::ui::components::popup::keyboard::{self, KeyboardItem};
 use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
-use crate::ui::app::OxydeApp;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use super::SettingsPicker;
 use std::{cell::Cell, rc::Rc};
 
 /// Corner of every row, as the menus' entries.
@@ -42,7 +42,12 @@ fn label(label: SharedString, hint: Option<SharedString>, theme: OxydeTheme) -> 
         .when(hint.is_some(), |column| column.py(rems(0.375)))
         .child(div().whitespace_nowrap().child(label))
         .when_some(hint, |column, hint| {
-            column.child(div().text_size(rems(0.75)).text_color(theme.text_muted).child(hint))
+            column.child(
+                div()
+                    .text_size(rems(0.75))
+                    .text_color(theme.text_muted)
+                    .child(hint),
+            )
         })
 }
 
@@ -123,14 +128,21 @@ pub(super) fn picker(
                 hover::cancel(cx);
             } else {
                 let open = hover_open.clone();
-                hover::intend(format!("settings-open-{id}"), window, cx, move |_, cx| open(cx));
+                hover::intend(format!("settings-open-{id}"), window, cx, move |_, cx| {
+                    open(cx)
+                });
             }
         })
         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
             hover::cancel(cx);
             open(cx);
         });
-    keyboard::item(row, Rc::new(move |_, cx| key_open(cx)), Some(Rc::new(move |_, cx| submenu_open(cx))), None)
+    keyboard::item(
+        row,
+        Rc::new(move |_, cx| key_open(cx)),
+        Some(Rc::new(move |_, cx| submenu_open(cx))),
+        None,
+    )
 }
 
 /// Row opening a separate window; the settings menu closes behind it.
@@ -148,7 +160,12 @@ pub(super) fn window_row(
         .child(label(text, None, theme))
         .child(icon("icons/external-link.svg", theme))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| open(window, cx));
-    keyboard::item(row, Rc::new(move |window, cx| key_open(window, cx)), None, None)
+    keyboard::item(
+        row,
+        Rc::new(move |window, cx| key_open(window, cx)),
+        None,
+        None,
+    )
 }
 
 /// A row holding a stepper: one keyboard stop, Left and Right step, Enter restores the default.
@@ -175,49 +192,102 @@ pub(super) fn scale_row(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> 
     let reset_handle = handle.clone();
     let on_reset: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
         crate::ui::components::popup::with_owner(window, cx, |window, cx| {
-            reset_handle.update(cx, |view, cx| view.set_ui_rem_size(BASE_REM_SIZE, window, cx))
+            reset_handle.update(cx, |view, cx| {
+                view.set_ui_rem_size(BASE_REM_SIZE, window, cx)
+            })
         })
     });
     let on_step: crate::ui::elements::stepper::Step = Rc::new(move |increase, window, cx| {
-        crate::ui::components::popup::with_owner(window, cx, |window, cx| handle.update(cx, |view, cx| {
-            let reference = view.ui_rem_size();
-            let next = if increase { reference + 1 } else { reference.saturating_sub(1) };
-            view.set_ui_rem_size(next, window, cx);
-        }));
+        crate::ui::components::popup::with_owner(window, cx, |window, cx| {
+            handle.update(cx, |view, cx| {
+                let reference = view.ui_rem_size();
+                let next = if increase {
+                    reference + 1
+                } else {
+                    reference.saturating_sub(1)
+                };
+                view.set_ui_rem_size(next, window, cx);
+            })
+        });
     });
     let reset = on_reset.clone();
-    let stepper = crate::ui::elements::stepper::stepper("scale", scale_value(reference, cx),
-            reference > MIN_REM_SIZE, reference < MAX_REM_SIZE, theme, on_step.clone())
-        .reset(cx.i18n().text(Message::SettingsScaleReset), move |window, cx| reset(window, cx));
-    stepper_row("settings-scale-row", "icons/type.svg", cx.i18n().text(Message::SettingsScale), None,
-        stepper, on_step, on_reset, theme)
+    let stepper = crate::ui::elements::stepper::stepper(
+        "scale",
+        scale_value(reference, cx),
+        reference > MIN_REM_SIZE,
+        reference < MAX_REM_SIZE,
+        theme,
+        on_step.clone(),
+    )
+    .reset(
+        cx.i18n().text(Message::SettingsScaleReset),
+        move |window, cx| reset(window, cx),
+    );
+    stepper_row(
+        "settings-scale-row",
+        "icons/type.svg",
+        cx.i18n().text(Message::SettingsScale),
+        None,
+        stepper,
+        on_step,
+        on_reset,
+        theme,
+    )
 }
 
 /// The interface scale shown for a reference rem size, as a percentage.
 pub(super) fn scale_value(reference: u32, cx: &App) -> SharedString {
     use crate::ui::scale::BASE_REM_SIZE;
     let mut args = FluentArgs::new();
-    args.set("percentage", (reference * 100 + BASE_REM_SIZE / 2) / BASE_REM_SIZE);
+    args.set(
+        "percentage",
+        (reference * 100 + BASE_REM_SIZE / 2) / BASE_REM_SIZE,
+    );
     cx.i18n().text_with_args(Message::SettingsScaleValue, &args)
 }
 
-pub(super) fn search_limit_row(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> impl IntoElement {
-    use oxyde_lib::models::preferences::{SEARCH_LIMIT_STEP, MAX_SEARCH_LIMIT};
+pub(super) fn search_limit_row(
+    view: &OxydeApp,
+    handle: Entity<OxydeApp>,
+    cx: &App,
+) -> impl IntoElement {
+    use oxyde_lib::models::preferences::{MAX_SEARCH_LIMIT, SEARCH_LIMIT_STEP};
     let theme = *cx.theme();
     let limit = view.search_limit();
     let reset_handle = handle.clone();
     let on_reset: Rc<dyn Fn(&mut Window, &mut App)> =
         Rc::new(move |_, cx| reset_handle.update(cx, |view, cx| view.reset_search_limit(cx)));
-    let on_step: crate::ui::elements::stepper::Step =
-        Rc::new(move |increase, _, cx| handle.update(cx, |view, cx| view.step_search_limit(increase, cx)));
+    let on_step: crate::ui::elements::stepper::Step = Rc::new(move |increase, _, cx| {
+        handle.update(cx, |view, cx| view.step_search_limit(increase, cx))
+    });
     let reset = on_reset.clone();
-    let stepper = crate::ui::elements::stepper::stepper("search-limit", limit.to_string(),
-            limit > SEARCH_LIMIT_STEP, limit < MAX_SEARCH_LIMIT, theme, on_step.clone())
-        .reset(cx.i18n().text(Message::SettingsSearchLimitReset), move |window, cx| reset(window, cx));
-    div().id("settings-search-limit-tooltip")
-        .fixed_tooltip(Tooltip::text(cx.i18n().text(Message::SettingsSearchLimitDescription)))
-        .child(stepper_row("settings-search-limit-row", "icons/search.svg", cx.i18n().text(Message::SettingsSearchLimit),
-            Some(cx.i18n().text(Message::SettingsSearchLimitHint)), stepper, on_step, on_reset, theme))
+    let stepper = crate::ui::elements::stepper::stepper(
+        "search-limit",
+        limit.to_string(),
+        limit > SEARCH_LIMIT_STEP,
+        limit < MAX_SEARCH_LIMIT,
+        theme,
+        on_step.clone(),
+    )
+    .reset(
+        cx.i18n().text(Message::SettingsSearchLimitReset),
+        move |window, cx| reset(window, cx),
+    );
+    div()
+        .id("settings-search-limit-tooltip")
+        .fixed_tooltip(Tooltip::text(
+            cx.i18n().text(Message::SettingsSearchLimitDescription),
+        ))
+        .child(stepper_row(
+            "settings-search-limit-row",
+            "icons/search.svg",
+            cx.i18n().text(Message::SettingsSearchLimit),
+            Some(cx.i18n().text(Message::SettingsSearchLimitHint)),
+            stepper,
+            on_step,
+            on_reset,
+            theme,
+        ))
 }
 
 /// A choice of a list drawn in a submenu, its check in the icon column.
@@ -255,13 +325,23 @@ pub(super) fn toggle_row(
 ) -> impl IntoElement {
     let theme = *cx.theme();
     let i18n = cx.i18n();
-    let action = Rc::new(move |cx: &mut App| { handle.update(cx, |view, cx| on_toggle(view, cx)); });
+    let action = Rc::new(move |cx: &mut App| {
+        handle.update(cx, |view, cx| on_toggle(view, cx));
+    });
     let key_action = action.clone();
     let row = row(toggle.id, toggle.icon, theme)
         .hover(|s| s.bg(theme.menu_hover))
         .fixed_tooltip(Tooltip::text(i18n.text(toggle.description)))
-        .child(label(i18n.text(toggle.label), toggle.hint.map(|hint| i18n.text(hint)), theme))
-        .child(crate::ui::elements::toggle::toggle("switch", toggle.value, theme))
+        .child(label(
+            i18n.text(toggle.label),
+            toggle.hint.map(|hint| i18n.text(hint)),
+            theme,
+        ))
+        .child(crate::ui::elements::toggle::toggle(
+            "switch",
+            toggle.value,
+            theme,
+        ))
         .on_mouse_down(MouseButton::Left, move |_, _, cx| action(cx));
     keyboard::item(row, Rc::new(move |_, cx| key_action(cx)), None, None)
 }

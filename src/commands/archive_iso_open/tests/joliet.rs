@@ -66,8 +66,11 @@ fn joliet_image(escape: &[u8; 3]) -> (tempfile::TempDir, PathBuf) {
 }
 
 fn names(archive: &Path, internal: &str) -> Vec<String> {
-    let mut names: Vec<_> =
-        list_iso(archive, internal).unwrap().into_iter().map(|entry| entry.name).collect();
+    let mut names: Vec<_> = list_iso(archive, internal)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
     names.sort();
     names
 }

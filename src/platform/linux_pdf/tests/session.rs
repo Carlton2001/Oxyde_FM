@@ -5,7 +5,10 @@ use super::*;
 /// The application binary, which serves as its own worker.
 fn oxyde() -> PathBuf {
     let executable = crate::platform::built_binary::path("oxyde");
-    assert!(executable.is_file(), "Build oxyde before worker tests: cargo build --offline --bins");
+    assert!(
+        executable.is_file(),
+        "Build oxyde before worker tests: cargo build --offline --bins"
+    );
     executable
 }
 
@@ -22,7 +25,10 @@ fn session_keeps_the_document_open_across_page_requests() {
     let last = session.page(1).unwrap();
     assert!(last.width() > last.height());
     assert!(session.page(2).is_err());
-    assert!(session.page(0).is_ok(), "A page error must not close the session");
+    assert!(
+        session.page(0).is_ok(),
+        "A page error must not close the session"
+    );
     session.close().unwrap();
     assert!(session.page(0).is_err());
 }
@@ -32,8 +38,14 @@ fn thumbnails_come_back_at_their_side() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("wide.pdf");
     write_pdf(&path, &[(200, 100, 0)]);
-    assert_eq!(thumbnail_in(&oxyde(), &path, true).unwrap().dimensions(), (128, 64));
-    assert_eq!(thumbnail_in(&oxyde(), &path, false).unwrap().dimensions(), (1024, 512));
+    assert_eq!(
+        thumbnail_in(&oxyde(), &path, true).unwrap().dimensions(),
+        (128, 64)
+    );
+    assert_eq!(
+        thumbnail_in(&oxyde(), &path, false).unwrap().dimensions(),
+        (1024, 512)
+    );
 }
 
 #[test]

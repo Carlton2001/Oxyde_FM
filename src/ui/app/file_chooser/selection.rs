@@ -25,7 +25,11 @@ pub(super) struct Kept {
 impl Kept {
     /// One entry, such as the folder just left.
     pub(super) fn path(path: String) -> Self {
-        Self { cursor: Some(path.clone()), anchor: Some(path.clone()), marked: vec![path] }
+        Self {
+            cursor: Some(path.clone()),
+            anchor: Some(path.clone()),
+            marked: vec![path],
+        }
     }
 }
 
@@ -85,7 +89,8 @@ impl Selection {
         if !add {
             self.marked.clear();
         }
-        self.marked.extend(anchor.min(position)..=anchor.max(position));
+        self.marked
+            .extend(anchor.min(position)..=anchor.max(position));
         self.cursor = Some(position);
     }
 
@@ -102,35 +107,70 @@ impl Selection {
 
     /// A selection rectangle's entries; the anchor stays only while Ctrl or Shift
     /// combine them with an earlier selection. Whether anything changed.
-    pub(super) fn cover(&mut self, marked: std::collections::HashSet<usize>, keep_anchor: bool) -> bool {
+    pub(super) fn cover(
+        &mut self,
+        marked: std::collections::HashSet<usize>,
+        keep_anchor: bool,
+    ) -> bool {
         let marked: BTreeSet<usize> = marked.into_iter().collect();
         let anchor = if keep_anchor { self.anchor } else { None };
-        let cursor = self.cursor.filter(|cursor| marked.contains(cursor)).or_else(|| marked.first().copied());
+        let cursor = self
+            .cursor
+            .filter(|cursor| marked.contains(cursor))
+            .or_else(|| marked.first().copied());
         let changed = self.marked != marked || self.anchor != anchor || self.cursor != cursor;
-        *self = Self { cursor, anchor, marked };
+        *self = Self {
+            cursor,
+            anchor,
+            marked,
+        };
         changed
     }
 
     pub(super) fn keep(&self, shown: &[FileEntry]) -> Kept {
-        let path = |position: Option<usize>| position.and_then(|position| shown.get(position)).map(|entry| entry.path.clone());
+        let path = |position: Option<usize>| {
+            position
+                .and_then(|position| shown.get(position))
+                .map(|entry| entry.path.clone())
+        };
         Kept {
             cursor: path(self.cursor),
             anchor: path(self.anchor),
-            marked: self.marked.iter().filter_map(|position| shown.get(*position)).map(|entry| entry.path.clone()).collect(),
+            marked: self
+                .marked
+                .iter()
+                .filter_map(|position| shown.get(*position))
+                .map(|entry| entry.path.clone())
+                .collect(),
         }
     }
 
     /// The kept entries still shown.
     pub(super) fn restore(kept: &Kept, shown: &[FileEntry]) -> Self {
-        let positions: HashMap<&str, usize> = shown.iter().enumerate().map(|(position, entry)| (entry.path.as_str(), position)).collect();
-        let find = |path: &Option<String>| path.as_deref().and_then(|path| positions.get(path).copied());
-        let marked: BTreeSet<usize> = kept.marked.iter().filter_map(|path| positions.get(path.as_str()).copied()).collect();
+        let positions: HashMap<&str, usize> = shown
+            .iter()
+            .enumerate()
+            .map(|(position, entry)| (entry.path.as_str(), position))
+            .collect();
+        let find = |path: &Option<String>| {
+            path.as_deref()
+                .and_then(|path| positions.get(path).copied())
+        };
+        let marked: BTreeSet<usize> = kept
+            .marked
+            .iter()
+            .filter_map(|path| positions.get(path.as_str()).copied())
+            .collect();
         let cursor = find(&kept.cursor).or_else(|| marked.first().copied());
         let anchor = find(&kept.anchor).or(cursor);
         if marked.is_empty() {
             return Self::default();
         }
-        Self { cursor, anchor, marked }
+        Self {
+            cursor,
+            anchor,
+            marked,
+        }
     }
 }
 

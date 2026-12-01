@@ -31,8 +31,18 @@ pub(super) fn icon(entry: Option<&FileEntry>, path: &std::path::Path) -> (String
         Some(entry) => (entry.path.clone(), entry_icon(entry)),
         None => {
             let full = path.to_string_lossy().into_owned();
-            let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
-            let icon = crate::ui::components::icons::get_icon_type(&name, false, Some(&full), false, false);
+            let name = path
+                .file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy()
+                .into_owned();
+            let icon = crate::ui::components::icons::get_icon_type(
+                &name,
+                false,
+                Some(&full),
+                false,
+                false,
+            );
             (full, icon)
         }
     }

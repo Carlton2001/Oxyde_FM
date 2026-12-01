@@ -1,6 +1,7 @@
 //! Compact disk thumbnails for the grid; tooltip previews remain RAM-only.
 use gpui::{RenderImage, SvgRenderer};
 use image::{Frame, RgbaImage};
+use oxyde_lib::models::FileStamp as Stamp;
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -9,7 +10,6 @@ use std::{
         Arc, Mutex, OnceLock, Weak,
     },
 };
-use oxyde_lib::models::FileStamp as Stamp;
 
 const SIDE: u32 = oxyde_lib::utils::image_preview_decode::POLICY.output_side;
 const MAX_BYTES: usize = 24 * 1024;
@@ -19,11 +19,18 @@ mod audio_refs;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 fn generation_lock(key: Option<&Key>) -> Option<Arc<Mutex<()>>> {
-    static LOCKS: OnceLock<Mutex<std::collections::HashMap<PathBuf, Weak<Mutex<()>>>>> = OnceLock::new();
+    static LOCKS: OnceLock<Mutex<std::collections::HashMap<PathBuf, Weak<Mutex<()>>>>> =
+        OnceLock::new();
     let key = key?;
-    let mut locks = LOCKS.get_or_init(Default::default).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut locks = LOCKS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     locks.retain(|_, lock| lock.strong_count() > 0);
-    let lock = locks.get(&key.file).and_then(Weak::upgrade).unwrap_or_else(|| Arc::new(Mutex::new(())));
+    let lock = locks
+        .get(&key.file)
+        .and_then(Weak::upgrade)
+        .unwrap_or_else(|| Arc::new(Mutex::new(())));
     locks.insert(key.file.clone(), Arc::downgrade(&lock));
     Some(lock)
 }
@@ -46,7 +53,11 @@ struct Pixels {
 }
 impl Key {
     fn new(source: &Path, kind: &str) -> Option<Self> {
-        Self::in_root(source, kind, &oxyde_lib::app_paths::cache_dir()?.join("thumbnails"))
+        Self::in_root(
+            source,
+            kind,
+            &oxyde_lib::app_paths::cache_dir()?.join("thumbnails"),
+        )
     }
     fn in_root(source: &Path, kind: &str, root: &Path) -> Option<Self> {
         let stamp = read_stamp(source)?;
@@ -92,10 +103,15 @@ impl Key {
             return None;
         }
         let (animated, limited) = (trailer[8] != 0, trailer[9] != 0);
-        let mut reader = image::ImageReader::new(
-            std::io::Cursor::new(&bytes[..bytes.len() - 10]),
-        ).with_guessed_format().ok()?;
-        if !matches!(reader.format(), Some(image::ImageFormat::Jpeg | image::ImageFormat::Png)) { return None; }
+        let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes[..bytes.len() - 10]))
+            .with_guessed_format()
+            .ok()?;
+        if !matches!(
+            reader.format(),
+            Some(image::ImageFormat::Jpeg | image::ImageFormat::Png)
+        ) {
+            return None;
+        }
         let mut limits = image::Limits::default();
         limits.max_image_width = Some(self.side);
         limits.max_image_height = Some(self.side);
@@ -115,7 +131,10 @@ impl Key {
         })
     }
     fn png_file(&self) -> PathBuf {
-        self.file.with_file_name(format!("{}_large.png", self.file.file_stem().unwrap().to_string_lossy()))
+        self.file.with_file_name(format!(
+            "{}_large.png",
+            self.file.file_stem().unwrap().to_string_lossy()
+        ))
     }
     fn write(&self, pixels: &Pixels) {
         if !self.valid() {
@@ -131,14 +150,24 @@ impl Key {
             }
             let rgba = if rgba.width() > self.side || rgba.height() > self.side {
                 image::DynamicImage::ImageRgba8(rgba)
-                    .resize(self.side, self.side, image::imageops::FilterType::Triangle).to_rgba8()
-            } else { rgba };
+                    .resize(self.side, self.side, image::imageops::FilterType::Triangle)
+                    .to_rgba8()
+            } else {
+                rgba
+            };
             let transparent = rgba.pixels().any(|pixel| pixel.0[3] != 255);
-            let destination = if transparent { self.png_file() } else { self.file.clone() };
+            let destination = if transparent {
+                self.png_file()
+            } else {
+                self.file.clone()
+            };
             let mut bytes = Vec::new();
             if transparent {
                 image::DynamicImage::ImageRgba8(rgba)
-                    .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+                    .write_to(
+                        &mut std::io::Cursor::new(&mut bytes),
+                        image::ImageFormat::Png,
+                    )
                     .map_err(std::io::Error::other)?;
             } else {
                 let rgb = image::DynamicImage::ImageRgba8(rgba).to_rgb8();
@@ -170,11 +199,14 @@ impl Key {
 }
 
 fn publish_cache_bytes(destination: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let temporary = destination.with_file_name(format!("{}.{}.{}.tmp",
-        destination.file_stem().unwrap().to_string_lossy(), std::process::id(),
-        TEMP_ID.fetch_add(1, Ordering::Relaxed)));
-    oxyde_lib::platform::platform().write_preview_cache(destination, &temporary,
-        &mut |file| file.write_all(bytes))
+    let temporary = destination.with_file_name(format!(
+        "{}.{}.{}.tmp",
+        destination.file_stem().unwrap().to_string_lossy(),
+        std::process::id(),
+        TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    oxyde_lib::platform::platform()
+        .write_preview_cache(destination, &temporary, &mut |file| file.write_all(bytes))
 }
 
 fn first_frame(image: &RenderImage) -> Option<RgbaImage> {
@@ -187,16 +219,37 @@ fn first_frame(image: &RenderImage) -> Option<RgbaImage> {
 }
 
 /// All metadata checks and decoding in this function run on a preview worker.
-pub(crate) fn load_grid(path: &str, expected: Option<&Stamp>, audio: bool, renderer: &SvgRenderer) -> Result<Arc<RenderImage>, String> {
-    let load = || checked_grid_image(Path::new(path), expected, || load_grid_pixels(path, audio, renderer));
-    if audio { crate::ui::audio_covers::load_grid(path, expected, load) } else { load() }
+pub(crate) fn load_grid(
+    path: &str,
+    expected: Option<&Stamp>,
+    audio: bool,
+    renderer: &SvgRenderer,
+) -> Result<Arc<RenderImage>, String> {
+    let load = || {
+        checked_grid_image(Path::new(path), expected, || {
+            load_grid_pixels(path, audio, renderer)
+        })
+    };
+    if audio {
+        crate::ui::audio_covers::load_grid(path, expected, load)
+    } else {
+        load()
+    }
 }
 
-fn checked_grid_image(path: &Path, expected: Option<&Stamp>, load: impl FnOnce() -> Result<RgbaImage, String>) -> Result<Arc<RenderImage>, String> {
-    checked_grid_image_with_metadata(expected, || {
-        let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
-        Ok((metadata.len(), Stamp::from_metadata(&metadata)))
-    }, load)
+fn checked_grid_image(
+    path: &Path,
+    expected: Option<&Stamp>,
+    load: impl FnOnce() -> Result<RgbaImage, String>,
+) -> Result<Arc<RenderImage>, String> {
+    checked_grid_image_with_metadata(
+        expected,
+        || {
+            let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
+            Ok((metadata.len(), Stamp::from_metadata(&metadata)))
+        },
+        load,
+    )
 }
 
 fn checked_grid_image_with_metadata(
@@ -224,12 +277,26 @@ fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<R
     let pdf = Path::new(path)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
-    let video = !audio && matches!(crate::ui::components::icons::get_preview_type(path),
-        crate::ui::components::icons::PreviewType::Video);
-    let kind = if audio { "grid-audio-cover-v2" } else if pdf { "grid-pdf" } else if video { "grid-video-2s" } else { "grid-image" };
+    let video = !audio
+        && matches!(
+            crate::ui::components::icons::get_preview_type(path),
+            crate::ui::components::icons::PreviewType::Video
+        );
+    let kind = if audio {
+        "grid-audio-cover-v2"
+    } else if pdf {
+        "grid-pdf"
+    } else if video {
+        "grid-video-2s"
+    } else {
+        "grid-image"
+    };
     let key = Key::new(Path::new(path), kind);
     let lease = generation_lock(key.as_ref());
-    let _guard = lease.as_ref().map(|lock| lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+    let _guard = lease.as_ref().map(|lock| {
+        lock.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    });
     let pixels = if let Some(cached) = key.as_ref().and_then(Key::read) {
         cached.bgra
     } else {
@@ -239,20 +306,37 @@ fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<R
             first_frame(&cover).ok_or("Missing audio cover frame")?
         } else if video {
             // Hover keeps the first frames, not the one at two seconds.
-            oxyde_lib::platform::platform().video_grid_thumbnail(path.into()).map_err(|error| error.to_string())?
+            oxyde_lib::platform::platform()
+                .video_grid_thumbnail(path.into())
+                .map_err(|error| error.to_string())?
         } else if let Some(image) = crate::ui::components::tooltip::cached_media_pixels(path, pdf) {
             first_frame(&image).ok_or("Missing cached preview frame")?
         } else if pdf {
-            oxyde_lib::platform::platform().pdf_grid_thumbnail(path.into()).map_err(|error| error.to_string())?
+            oxyde_lib::platform::platform()
+                .pdf_grid_thumbnail(path.into())
+                .map_err(|error| error.to_string())?
         } else {
-            first_frame(&crate::ui::image_preview::load_thumbnail(Path::new(path), renderer).map_err(|error| error.to_string())?.image)
-                .ok_or("Missing grid preview frame")?
+            first_frame(
+                &crate::ui::image_preview::load_thumbnail(Path::new(path), renderer)
+                    .map_err(|error| error.to_string())?
+                    .image,
+            )
+            .ok_or("Missing grid preview frame")?
         };
         let pixels = if source.width() > GRID_SIDE || source.height() > GRID_SIDE {
             image::DynamicImage::ImageRgba8(source)
-                .resize(GRID_SIDE, GRID_SIDE, image::imageops::FilterType::Triangle).to_rgba8()
-        } else { source };
-        if let Some(key) = key { key.write(&Pixels { bgra: pixels.clone(), animated: false, limited: false }); }
+                .resize(GRID_SIDE, GRID_SIDE, image::imageops::FilterType::Triangle)
+                .to_rgba8()
+        } else {
+            source
+        };
+        if let Some(key) = key {
+            key.write(&Pixels {
+                bgra: pixels.clone(),
+                animated: false,
+                limited: false,
+            });
+        }
         pixels
     };
     Ok(pixels)

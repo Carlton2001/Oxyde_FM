@@ -9,6 +9,8 @@ pub trait QuickAccess: Send + Sync {
     fn pin(&self, path: &str) -> Result<(), CommandError>;
     fn unpin(&self, path: &str) -> Result<(), CommandError>;
     /// The returned guard owns the watcher; callbacks only notify `revision`.
-    fn watch(&self, revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>)
-        -> Result<Option<Box<dyn Send>>, String>;
+    fn watch(
+        &self,
+        revision: std::sync::Arc<crate::utils::change_signal::ChangeSignal>,
+    ) -> Result<Option<Box<dyn Send>>, String>;
 }

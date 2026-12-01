@@ -27,5 +27,11 @@ library! { Poppler from "libpoppler-glib.so.8" {
 
 pub(super) fn poppler() -> Option<&'static Poppler> {
     static POPPLER: std::sync::OnceLock<Option<Poppler>> = std::sync::OnceLock::new();
-    POPPLER.get_or_init(|| Poppler::load().inspect_err(|error| log::warn!("poppler unavailable: {error}")).ok()).as_ref()
+    POPPLER
+        .get_or_init(|| {
+            Poppler::load()
+                .inspect_err(|error| log::warn!("poppler unavailable: {error}"))
+                .ok()
+        })
+        .as_ref()
 }

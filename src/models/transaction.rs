@@ -31,7 +31,8 @@ pub struct TransactionDetails {
     pub moved_links: Option<Vec<HistoryLink>>,
     /// Attributes each folder the transfer created took from its source, for the
     /// folders Undo and Redo recreate. Windows ignores them.
-    pub directory_attributes: Option<Vec<(std::path::PathBuf, crate::platform::DirectoryAttributes)>>,
+    pub directory_attributes:
+        Option<Vec<(std::path::PathBuf, crate::platform::DirectoryAttributes)>>,
     pub renamed_dirs: Option<Vec<HistoryRenamedDirectory>>,
     pub new_folder_identity: Option<HistoryFileIdentity>,
 }
@@ -128,7 +129,10 @@ impl HistoryFileIdentity {
         // The WebDAV redirector applies a copied creation date only once the file is
         // closed: on a volume identified by path, the date would change under the proof.
         if identity.is_path() {
-            return Ok(Self { identity, created: None });
+            return Ok(Self {
+                identity,
+                created: None,
+            });
         }
         let created = file.metadata()?.created();
         #[cfg(target_os = "windows")]
@@ -182,13 +186,19 @@ impl HistoryDirectoryIdentity {
     pub(crate) fn snapshot(&self) -> Option<HistoryFileIdentity> {
         // The value is a copy: a panic elsewhere cannot leave it half written, and a
         // poisoned lock must not abort the process from HistoryManager's Drop.
-        *self.current.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        *self
+            .current
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub(crate) fn refresh_from_file(&self, file: &std::fs::File) -> std::io::Result<()> {
         let captured = HistoryFileIdentity::from_file(file);
         // A failed capture invalidates the old proof; it must never be reused.
-        *self.current.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = captured.as_ref().ok().copied();
+        *self
+            .current
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = captured.as_ref().ok().copied();
         captured.map(|_| ())
     }
 }
@@ -210,12 +220,23 @@ pub struct HistoryDeletedItem {
 }
 #[cfg(not(target_os = "windows"))]
 impl HistoryDeletedItem {
-    pub(crate) fn trashed(path: String, identity: HistoryFileIdentity, content: std::path::PathBuf) -> Self {
-        Self { path, identity: Some(identity), content: std::sync::Arc::new(std::sync::Mutex::new(Some(content))) }
+    pub(crate) fn trashed(
+        path: String,
+        identity: HistoryFileIdentity,
+        content: std::path::PathBuf,
+    ) -> Self {
+        Self {
+            path,
+            identity: Some(identity),
+            content: std::sync::Arc::new(std::sync::Mutex::new(Some(content))),
+        }
     }
     /// Where the item lies in the trash, until Undo restores it.
     pub(crate) fn content(&self) -> Option<std::path::PathBuf> {
-        self.content.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.content
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
     pub(crate) fn set_content(&self, content: Option<std::path::PathBuf>) {
         *self.content.lock().unwrap_or_else(|p| p.into_inner()) = content;
@@ -239,12 +260,21 @@ impl HistoryDeletedItem {
             .store(value, std::sync::atomic::Ordering::Release);
     }
     pub(crate) fn remember_partial(&self, effects: Vec<Self>) {
-        self.partial.lock().unwrap_or_else(|p| p.into_inner()).extend(effects);
+        self.partial
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .extend(effects);
     }
     pub(crate) fn partial(&self) -> Vec<Self> {
-        self.partial.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.partial
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
     pub(crate) fn discard_restored_partial(&self) {
-        self.partial.lock().unwrap_or_else(|p| p.into_inner()).retain(|entry| !entry.is_restored());
+        self.partial
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|entry| !entry.is_restored());
     }
 }

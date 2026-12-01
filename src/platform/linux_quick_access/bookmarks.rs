@@ -1,15 +1,30 @@
 //! GTK bookmarks: one `URI [name]` per line. Oxyde lists local folders and rewrites the
 //! file atomically, keeping the lines it does not show (network locations, names).
 use crate::models::QuickAccessItem;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::io;
 use std::path::Path;
 
 /// Characters GLib's `g_filename_to_uri` leaves unescaped in a path.
 const PATH: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'/').remove(b'-').remove(b'.').remove(b'_').remove(b'~')
-    .remove(b'!').remove(b'$').remove(b'&').remove(b'\'').remove(b'(').remove(b')')
-    .remove(b'*').remove(b'+').remove(b',').remove(b';').remove(b'=').remove(b':').remove(b'@');
+    .remove(b'/')
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~')
+    .remove(b'!')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')')
+    .remove(b'*')
+    .remove(b'+')
+    .remove(b',')
+    .remove(b';')
+    .remove(b'=')
+    .remove(b':')
+    .remove(b'@');
 
 /// The local folder a line points to, and its optional name.
 fn parse(line: &str) -> Option<(String, Option<&str>)> {
@@ -33,12 +48,24 @@ fn read(file: &Path) -> io::Result<String> {
 
 /// Replaces the file as GTK does, so that a reader never sees half of it.
 fn write(file: &Path, lines: &[&str]) -> io::Result<()> {
-    let folder = file.parent().ok_or_else(|| io::Error::other("Bookmarks have no folder"))?;
+    let folder = file
+        .parent()
+        .ok_or_else(|| io::Error::other("Bookmarks have no folder"))?;
     std::fs::create_dir_all(folder)?;
     let mut temporary = tempfile::NamedTempFile::new_in(folder)?;
-    io::Write::write_all(&mut temporary, lines.iter().map(|line| format!("{line}\n")).collect::<String>().as_bytes())?;
+    io::Write::write_all(
+        &mut temporary,
+        lines
+            .iter()
+            .map(|line| format!("{line}\n"))
+            .collect::<String>()
+            .as_bytes(),
+    )?;
     temporary.as_file().sync_all()?;
-    temporary.persist(file).map(|_| ()).map_err(|error| error.error)
+    temporary
+        .persist(file)
+        .map(|_| ())
+        .map_err(|error| error.error)
 }
 
 pub(super) fn items(file: &Path) -> Vec<QuickAccessItem> {
@@ -63,7 +90,11 @@ pub(super) fn items(file: &Path) -> Vec<QuickAccessItem> {
 
 pub(super) fn pin(file: &Path, path: &str) -> io::Result<()> {
     let content = read(file)?;
-    if content.lines().filter_map(parse).any(|(pinned, _)| pinned == path) {
+    if content
+        .lines()
+        .filter_map(parse)
+        .any(|(pinned, _)| pinned == path)
+    {
         return Ok(());
     }
     let line = format!("file://{}", utf8_percent_encode(path, PATH));

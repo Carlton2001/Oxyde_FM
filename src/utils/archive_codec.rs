@@ -114,7 +114,12 @@ impl Codec {
         self != Self::Lzma
     }
 
-    pub fn encoder<W: Write>(self, output: W, level: Level, threads: usize) -> io::Result<Encoder<W>> {
+    pub fn encoder<W: Write>(
+        self,
+        output: W,
+        level: Level,
+        threads: usize,
+    ) -> io::Result<Encoder<W>> {
         let pick = |fast: u32, normal: u32, best: u32| match level {
             Level::Fast => fast,
             Level::Normal => normal,
@@ -148,7 +153,12 @@ impl Codec {
                     .content_checksum(true),
                 output,
             )),
-            Self::Lzma => return Err(io::Error::new(io::ErrorKind::Unsupported, "LZMA output is not supported")),
+            Self::Lzma => {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "LZMA output is not supported",
+                ))
+            }
         })
     }
 }
@@ -182,7 +192,10 @@ fn xz_stream(preset: u32, threads: usize) -> io::Result<xz2::stream::Stream> {
     let mut count = threads.max(1) as u32;
     loop {
         let mut builder = xz2::stream::MtStreamBuilder::new();
-        builder.preset(preset).threads(count).check(xz2::stream::Check::Crc64);
+        builder
+            .preset(preset)
+            .threads(count)
+            .check(xz2::stream::Check::Crc64);
         if count == 1 || builder.memusage() <= XZ_ENCODER_MEMORY {
             return builder.encoder().map_err(io::Error::other);
         }

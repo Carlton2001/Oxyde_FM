@@ -377,7 +377,10 @@ impl Session {
             // Not one of ours (Thumbs.db, desktop.ini, a backup tool's file): left alone, and
             // never a reason to refuse every later opening from an archive.
             if !item.file_name().to_string_lossy().starts_with("entry-") {
-                log::debug!("Archive cache ignores the unrecognized entry {}", path.display());
+                log::debug!(
+                    "Archive cache ignores the unrecognized entry {}",
+                    path.display()
+                );
                 continue;
             }
             let metadata = match fs::symlink_metadata(&path) {
@@ -706,7 +709,10 @@ mod tests {
             match CacheEntry::prepare(base, policy, now) {
                 Err(error)
                     if error.kind() == io::ErrorKind::WouldBlock
-                        && error.get_ref().and_then(|inner| inner.downcast_ref::<ArchiveCacheIssue>()).is_none()
+                        && error
+                            .get_ref()
+                            .and_then(|inner| inner.downcast_ref::<ArchiveCacheIssue>())
+                            .is_none()
                         && started.elapsed() < Duration::from_secs(5) =>
                 {
                     std::thread::sleep(Duration::from_millis(5))

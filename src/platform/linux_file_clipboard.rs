@@ -16,7 +16,9 @@ struct Selection {
 static SELECTION: Mutex<Option<Selection>> = Mutex::new(None);
 
 fn selection() -> MutexGuard<'static, Option<Selection>> {
-    SELECTION.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    SELECTION
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn hold(paths: Vec<String>, cut: bool) {
@@ -38,7 +40,9 @@ fn current(text: Option<&str>) -> Option<(Vec<String>, bool)> {
 
 /// Another file manager would take a trashed item's content without its record.
 fn trashed(paths: &[String]) -> bool {
-    paths.iter().any(|path| super::linux_trash::inside_trash(std::path::Path::new(path)))
+    paths
+        .iter()
+        .any(|path| super::linux_trash::inside_trash(std::path::Path::new(path)))
 }
 
 pub struct LinuxFileClipboard;
@@ -64,7 +68,11 @@ impl FileClipboard for LinuxFileClipboard {
     }
 
     fn external_files_types(&self) -> &'static [&'static str] {
-        if wayland::session() { &wayland::TYPES } else { &[] }
+        if wayland::session() {
+            &wayland::TYPES
+        } else {
+            &[]
+        }
     }
 }
 

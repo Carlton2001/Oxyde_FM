@@ -94,18 +94,46 @@ pub(crate) fn load_path(path: &Path, renderer: &SvgRenderer) -> Result<PreviewIm
     load_path_mode(path, renderer, "image", POLICY)
 }
 
-pub(crate) fn load_thumbnail(path: &Path, renderer: &SvgRenderer) -> Result<PreviewImage, PreviewError> {
-    load_path_mode(path, renderer, "image-thumbnail", Policy { output_side: 128, frame_count: 1, ..POLICY })
+pub(crate) fn load_thumbnail(
+    path: &Path,
+    renderer: &SvgRenderer,
+) -> Result<PreviewImage, PreviewError> {
+    load_path_mode(
+        path,
+        renderer,
+        "image-thumbnail",
+        Policy {
+            output_side: 128,
+            frame_count: 1,
+            ..POLICY
+        },
+    )
 }
 
 /// Larger raster for the Viewer; the display still fits it to the pane.
-pub(crate) fn load_viewer(path: &Path, renderer: &SvgRenderer) -> Result<PreviewImage, PreviewError> {
-    let preview = load_path_mode(path, renderer, "image-viewer", oxyde_lib::utils::image_preview_decode::VIEWER_POLICY)?;
-    crate::ui::memory_diagnostics::track(&preview.image, crate::ui::memory_diagnostics::State::Decoded);
+pub(crate) fn load_viewer(
+    path: &Path,
+    renderer: &SvgRenderer,
+) -> Result<PreviewImage, PreviewError> {
+    let preview = load_path_mode(
+        path,
+        renderer,
+        "image-viewer",
+        oxyde_lib::utils::image_preview_decode::VIEWER_POLICY,
+    )?;
+    crate::ui::memory_diagnostics::track(
+        &preview.image,
+        crate::ui::memory_diagnostics::State::Decoded,
+    );
     Ok(preview)
 }
 
-fn load_path_mode(path: &Path, renderer: &SvgRenderer, mode: &str, policy: Policy) -> Result<PreviewImage, PreviewError> {
+fn load_path_mode(
+    path: &Path,
+    renderer: &SvgRenderer,
+    mode: &str,
+    policy: Policy,
+) -> Result<PreviewImage, PreviewError> {
     // The Viewer owns one full-resolution image; it is not a retained tooltip.
     let viewer = mode == "image-viewer";
     // Retain the cheap admission and missing-file classification in the parent.
@@ -126,7 +154,11 @@ fn load_path_mode(path: &Path, renderer: &SvgRenderer, mode: &str, policy: Polic
         .and_then(|bytes| oxyde_lib::utils::preview_protocol::decode_owned_with(bytes, limits))
         .map_err(|error| PreviewError::Worker(error.to_string()))?;
     match reply {
-        oxyde_lib::utils::preview_protocol::Reply::Images { frames, limited, natural_size } => {
+        oxyde_lib::utils::preview_protocol::Reply::Images {
+            frames,
+            limited,
+            natural_size,
+        } => {
             let image = Arc::new(RenderImage::new(frames));
             if !viewer {
                 crate::ui::preview_budget::admit(&image).map_err(PreviewError::Memory)?;
@@ -149,11 +181,18 @@ fn load_path_mode(path: &Path, renderer: &SvgRenderer, mode: &str, policy: Polic
 
 /// Worker side of the image modes. Fonts load only for an SVG: rasters must not pay.
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn worker_reply(mode: &str, path: &Path) -> Option<oxyde_lib::utils::preview_protocol::Reply> {
+pub(crate) fn worker_reply(
+    mode: &str,
+    path: &Path,
+) -> Option<oxyde_lib::utils::preview_protocol::Reply> {
     use oxyde_lib::utils::{image_preview_decode as decoder, preview_protocol::Reply};
     let policy = match mode {
         "image" => POLICY,
-        "image-thumbnail" => Policy { output_side: 128, frame_count: 1, ..POLICY },
+        "image-thumbnail" => Policy {
+            output_side: 128,
+            frame_count: 1,
+            ..POLICY
+        },
         "image-viewer" => decoder::VIEWER_POLICY,
         _ => return None,
     };
@@ -161,11 +200,21 @@ pub(crate) fn worker_reply(mode: &str, path: &Path) -> Option<oxyde_lib::utils::
     let decoded = oxyde_lib::utils::open_regular::open_regular(std::path::Path::new(path))
         .map_err(|error| decoder::PreviewError::Read(error.to_string()))
         .and_then(|file| decoder::read_bounded(file, policy.encoded_bytes))
-        .and_then(|data| decoder::decode(&data, policy, &|data, policy| {
-            svg::svg(data, renderer.get_or_init(|| SvgRenderer::new(Arc::new(()))), policy)
-        }));
+        .and_then(|data| {
+            decoder::decode(&data, policy, &|data, policy| {
+                svg::svg(
+                    data,
+                    renderer.get_or_init(|| SvgRenderer::new(Arc::new(()))),
+                    policy,
+                )
+            })
+        });
     Some(match decoded {
-        Ok(decoded) => Reply::Images { frames: decoded.frames, limited: decoded.limited, natural_size: decoded.natural_size },
+        Ok(decoded) => Reply::Images {
+            frames: decoded.frames,
+            limited: decoded.limited,
+            natural_size: decoded.natural_size,
+        },
         Err(error) => Reply::Error {
             limit: matches!(error, decoder::PreviewError::Limit(_)),
             detail: error.to_string(),
@@ -182,7 +231,11 @@ pub(crate) fn load_path_local(
 }
 
 #[cfg(any(target_os = "windows", test))]
-fn load_path_local_with_policy(path: &Path, renderer: &SvgRenderer, policy: Policy) -> Result<PreviewImage, PreviewError> {
+fn load_path_local_with_policy(
+    path: &Path,
+    renderer: &SvgRenderer,
+    policy: Policy,
+) -> Result<PreviewImage, PreviewError> {
     let file = std::fs::File::open(path).map_err(|error| PreviewError::Read(error.to_string()))?;
     if file
         .metadata()

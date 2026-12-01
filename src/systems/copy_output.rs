@@ -39,7 +39,9 @@ impl Output {
         // creation itself is checked by `capture`.
         let metadata = parents.directory().metadata()?;
         if !metadata.is_dir() || platform().file_attributes(&metadata, "").2 {
-            return Err(io::Error::other("Copy destination folder changed during the operation"));
+            return Err(io::Error::other(
+                "Copy destination folder changed during the operation",
+            ));
         }
         let path = if replacing {
             let name = destination
@@ -88,8 +90,11 @@ impl Output {
             return Err(error);
         }
         let created = file.metadata()?.created().ok();
-        *self.journal.borrow_mut() =
-            super::staging_journal::record_file(&self.path, platform().file_identity(file)?, created);
+        *self.journal.borrow_mut() = super::staging_journal::record_file(
+            &self.path,
+            platform().file_identity(file)?,
+            created,
+        );
         Ok(())
     }
 
@@ -142,7 +147,10 @@ impl Output {
     pub fn verified_writer(&self) -> io::Result<Option<File>> {
         let _timer = Timer::start(Phase::OutputOpen);
         let writer = self.writer.borrow();
-        let Some(writer) = writer.as_ref().filter(|writer| platform().copy_writer_verifies(writer)) else {
+        let Some(writer) = writer
+            .as_ref()
+            .filter(|writer| platform().copy_writer_verifies(writer))
+        else {
             return Ok(None);
         };
         // Taken again: a native copy applied the source's dates after its last callback.
@@ -188,7 +196,9 @@ impl Output {
             None => return Ok(()),
         };
         if self.misplaced.get() {
-            return Err(io::Error::other("Copy output created outside its folder was kept"));
+            return Err(io::Error::other(
+                "Copy output created outside its folder was kept",
+            ));
         }
         let file = match platform().open_copied_file(&self.directory, &self.path) {
             Ok(file) => file,
@@ -243,7 +253,11 @@ fn with_sharing_retries(mut open: impl FnMut() -> io::Result<File>) -> io::Resul
     let mut attempts = 0;
     loop {
         match open() {
-            Err(error) if cfg!(target_os = "windows") && error.raw_os_error() == Some(SHARING_VIOLATION) && attempts < 5 => {
+            Err(error)
+                if cfg!(target_os = "windows")
+                    && error.raw_os_error() == Some(SHARING_VIOLATION)
+                    && attempts < 5 =>
+            {
                 attempts += 1;
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
@@ -273,7 +287,10 @@ fn shortened(name: &OsStr, budget: usize) -> OsString {
     if units.len() > budget {
         units.truncate(budget);
         // Never end on the first half of a surrogate pair.
-        if units.last().is_some_and(|unit| (0xD800..0xDC00).contains(unit)) {
+        if units
+            .last()
+            .is_some_and(|unit| (0xD800..0xDC00).contains(unit))
+        {
             units.pop();
         }
     }

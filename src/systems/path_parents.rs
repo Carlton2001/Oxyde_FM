@@ -227,8 +227,14 @@ fn path_identity_after_move(
     destination_parents: &HeldParents,
     destination: &Path,
 ) -> Option<crate::models::transaction::HistoryMoveIdentity> {
-    let file = platform().track_source_item(destination_parents.directory(), destination).ok()?;
-    platform().file_identity(&file).ok()?.is_path().then(|| crate::models::transaction::HistoryMoveIdentity::from_file(&file).ok())?
+    let file = platform()
+        .track_source_item(destination_parents.directory(), destination)
+        .ok()?;
+    platform()
+        .file_identity(&file)
+        .ok()?
+        .is_path()
+        .then(|| crate::models::transaction::HistoryMoveIdentity::from_file(&file).ok())?
 }
 
 pub(crate) fn remove(
@@ -246,7 +252,7 @@ mod tests {
     use super::*;
     #[test]
     fn recursive_delete_removes_selected_and_nested_junctions_without_traversal() {
-        use crate::platform::windows_reparse_tests::{Retarget, junction};
+        use crate::platform::windows_reparse_tests::{junction, Retarget};
         for (nested, workers) in [(false, 1), (true, 1), (false, 4), (true, 4)] {
             let root = tempfile::tempdir().unwrap();
             let first = root.path().join("first");
@@ -291,7 +297,7 @@ mod tests {
     #[test]
     fn recursive_delete_never_enumerates_a_new_reparse_target() {
         for workers in [1, 4] {
-            use crate::platform::windows_reparse_tests::{Retarget, junction};
+            use crate::platform::windows_reparse_tests::{junction, Retarget};
             let root = tempfile::tempdir().unwrap();
             let selected = root.path().join("selected");
             let outside = root.path().join("outside");
@@ -422,7 +428,7 @@ mod tests {
     }
     #[test]
     fn move_never_follows_a_reparse_point_installed_on_the_retained_parent() {
-        use crate::platform::windows_reparse_tests::{Retarget, junction};
+        use crate::platform::windows_reparse_tests::{junction, Retarget};
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");
         let selected = root.path().join("selected");
@@ -469,7 +475,7 @@ mod tests {
     }
     #[test]
     fn move_keeps_source_and_destination_bound_when_junctions_are_retargeted() {
-        use crate::platform::windows_reparse_tests::{Retarget, junction};
+        use crate::platform::windows_reparse_tests::{junction, Retarget};
         let root = tempfile::tempdir().unwrap();
         for name in [
             "source",
@@ -590,7 +596,7 @@ mod tests {
     }
     #[test]
     fn deletion_cannot_be_redirected_by_attribute_only_junction_retargeting() {
-        use crate::platform::windows_reparse_tests::{Retarget, junction};
+        use crate::platform::windows_reparse_tests::{junction, Retarget};
         let root = tempfile::tempdir().unwrap();
         let selected = root.path().join("selected");
         let outside = root.path().join("outside");

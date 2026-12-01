@@ -30,14 +30,27 @@ pub(crate) struct PinnedReorder {
 pub(crate) fn apply_order(items: Vec<QuickAccessItem>, order: &[String]) -> Vec<QuickAccessItem> {
     let mut items: Vec<(usize, QuickAccessItem)> = items
         .into_iter()
-        .map(|item| (order.iter().position(|path| *path == item.path).unwrap_or(usize::MAX), item))
+        .map(|item| {
+            (
+                order
+                    .iter()
+                    .position(|path| *path == item.path)
+                    .unwrap_or(usize::MAX),
+                item,
+            )
+        })
         .collect();
     items.sort_by_key(|(rank, _)| *rank);
     items.into_iter().map(|(_, item)| item).collect()
 }
 
 /// Moves `path` before or after `target`, or returns `None` when nothing changes.
-pub(crate) fn moved(items: &[QuickAccessItem], path: &str, target: &str, after: bool) -> Option<Vec<QuickAccessItem>> {
+pub(crate) fn moved(
+    items: &[QuickAccessItem],
+    path: &str,
+    target: &str,
+    after: bool,
+) -> Option<Vec<QuickAccessItem>> {
     if path == target {
         return None;
     }
@@ -90,28 +103,51 @@ impl OxydeApp {
 
     /// Starts the reorder once the pressed folder has moved far enough.
     pub(crate) fn drag_pinned(&mut self, pointer: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some((_, _, origin)) = &self.pinned_press else { return };
+        let Some((_, _, origin)) = &self.pinned_press else {
+            return;
+        };
         let travel = pointer - *origin;
         if travel.x.as_f32().hypot(travel.y.as_f32()) < DRAG_THRESHOLD {
             return;
         }
-        let Some((list, path, _)) = self.pinned_press.take() else { return };
-        self.pinned_reorder = Some(PinnedReorder { list, path, target: None, pointer });
+        let Some((list, path, _)) = self.pinned_press.take() else {
+            return;
+        };
+        self.pinned_reorder = Some(PinnedReorder {
+            list,
+            path,
+            target: None,
+            pointer,
+        });
         cx.notify();
     }
 
     /// Ends a press or a reorder in `list` whose folder left it, or the layer would stay.
     pub(crate) fn drop_vanished_press(&mut self, list: PlaceList) {
-        let present = |this: &Self, path: &str| this.place_list(list).iter().any(|item| item.path == path);
-        if self.pinned_press.as_ref().is_some_and(|(pressed, path, _)| *pressed == list && !present(self, path)) {
+        let present =
+            |this: &Self, path: &str| this.place_list(list).iter().any(|item| item.path == path);
+        if self
+            .pinned_press
+            .as_ref()
+            .is_some_and(|(pressed, path, _)| *pressed == list && !present(self, path))
+        {
             self.pinned_press = None;
         }
-        if self.pinned_reorder.as_ref().is_some_and(|reorder| reorder.list == list && !present(self, &reorder.path)) {
+        if self
+            .pinned_reorder
+            .as_ref()
+            .is_some_and(|reorder| reorder.list == list && !present(self, &reorder.path))
+        {
             self.pinned_reorder = None;
         }
     }
 
-    pub(crate) fn move_pinned_reorder(&mut self, pointer: Point<Pixels>, target: Option<(String, bool)>, cx: &mut Context<Self>) {
+    pub(crate) fn move_pinned_reorder(
+        &mut self,
+        pointer: Point<Pixels>,
+        target: Option<(String, bool)>,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(reorder) = &mut self.pinned_reorder {
             reorder.pointer = pointer;
             // Over its own slot too: the room stays open and releasing changes nothing.
@@ -123,10 +159,17 @@ impl OxydeApp {
     /// Ends the press or the reorder; `commit` applies the hovered position.
     pub(crate) fn release_pinned(&mut self, commit: bool, cx: &mut Context<Self>) {
         self.pinned_press = None;
-        let Some(reorder) = self.pinned_reorder.take() else { return };
+        let Some(reorder) = self.pinned_reorder.take() else {
+            return;
+        };
         cx.notify();
-        let Some((target, after)) = reorder.target.filter(|_| commit) else { return };
-        let Some(items) = moved(self.place_list(reorder.list), &reorder.path, &target, after) else { return };
+        let Some((target, after)) = reorder.target.filter(|_| commit) else {
+            return;
+        };
+        let Some(items) = moved(self.place_list(reorder.list), &reorder.path, &target, after)
+        else {
+            return;
+        };
         let shown: Vec<String> = items.iter().map(|item| item.path.clone()).collect();
         match reorder.list {
             PlaceList::Pinned => {

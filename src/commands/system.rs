@@ -1,7 +1,9 @@
 use crate::models::{CommandError, DriveInfo, QuickAccessItem};
 
 pub fn get_drives(skip_hardware_info: Option<bool>) -> Vec<DriveInfo> {
-    crate::platform::platform().volumes().list(skip_hardware_info.unwrap_or(false))
+    crate::platform::platform()
+        .volumes()
+        .list(skip_hardware_info.unwrap_or(false))
 }
 
 pub fn get_quick_access_items() -> Result<Vec<QuickAccessItem>, CommandError> {
@@ -38,7 +40,10 @@ fn clear_generated_cache(root: &std::path::Path) -> Result<(), CommandError> {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
-                first_error.get_or_insert(CommandError::IoError(format!("{}: {error}", path.display())));
+                first_error.get_or_insert(CommandError::IoError(format!(
+                    "{}: {error}",
+                    path.display()
+                )));
             }
         }
     }
@@ -46,7 +51,9 @@ fn clear_generated_cache(root: &std::path::Path) -> Result<(), CommandError> {
 }
 
 pub async fn open_peek(path: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || crate::platform::platform().open_peek(&path)).await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || crate::platform::platform().open_peek(&path))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]
@@ -66,7 +73,10 @@ mod cache_tests {
         assert!(!root.path().join("icons").exists());
         assert!(!root.path().join("thumbnails").exists());
         assert!(root.path().join("other-data/asset").exists());
-        assert_eq!(std::fs::read(root.path().join("config.json")).unwrap(), b"preferences");
+        assert_eq!(
+            std::fs::read(root.path().join("config.json")).unwrap(),
+            b"preferences"
+        );
         clear_generated_cache(root.path()).unwrap();
     }
 

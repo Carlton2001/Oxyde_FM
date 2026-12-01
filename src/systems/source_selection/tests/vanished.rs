@@ -7,7 +7,9 @@ fn a_child_gone_before_its_capture_reports_not_found() {
     std::fs::create_dir(&folder).unwrap();
     let selected = SelectedEntry::select(&folder).unwrap();
     let directory = Arc::clone(selected.directory.as_ref().unwrap());
-    let error = SelectedEntry::child(folder.join("gone.tmp"), directory).err().unwrap();
+    let error = SelectedEntry::child(folder.join("gone.tmp"), directory)
+        .err()
+        .unwrap();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
 }
 
@@ -24,9 +26,10 @@ fn the_walk_lists_every_child_still_present() {
         seen.push(entry.path.strip_prefix(root.path()).unwrap().to_path_buf());
     }
     seen.sort();
-    let expected: Vec<std::path::PathBuf> = ["folder", "folder/a.txt", "folder/sub", "folder/sub/b.txt"]
-        .iter()
-        .map(|path| path.split('/').collect())
-        .collect();
+    let expected: Vec<std::path::PathBuf> =
+        ["folder", "folder/a.txt", "folder/sub", "folder/sub/b.txt"]
+            .iter()
+            .map(|path| path.split('/').collect())
+            .collect();
     assert_eq!(seen, expected);
 }

@@ -144,7 +144,10 @@ fn git_archive_global_header_extracts_through_the_worker_and_the_verifier() {
         let bytes = builder.into_inner().unwrap();
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         gz.write_all(&bytes).unwrap();
-        for (name, bytes) in [("source.tar", bytes.clone()), ("source.tar.gz", gz.finish().unwrap())] {
+        for (name, bytes) in [
+            ("source.tar", bytes.clone()),
+            ("source.tar.gz", gz.finish().unwrap()),
+        ] {
             let source = root.path().join(name);
             fs::write(&source, bytes).unwrap();
             let destination = root.path().join(format!("{name}-output"));
@@ -154,7 +157,10 @@ fn git_archive_global_header_extracts_through_the_worker_and_the_verifier() {
                 Some(destination.clone()),
             )
             .unwrap();
-            assert_eq!(fs::read(destination.join("project/readme")).unwrap(), b"safe");
+            assert_eq!(
+                fs::read(destination.join("project/readme")).unwrap(),
+                b"safe"
+            );
             assert!(!destination.join("pax_global_header").exists());
         }
     });

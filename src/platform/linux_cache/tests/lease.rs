@@ -8,7 +8,10 @@ fn eventually(path: &std::path::Path) -> File {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
         match open_cleanup(path, false) {
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock && std::time::Instant::now() < deadline => {
+            Err(error)
+                if error.kind() == io::ErrorKind::WouldBlock
+                    && std::time::Instant::now() < deadline =>
+            {
                 std::thread::sleep(Duration::from_millis(10))
             }
             result => return result.unwrap(),
@@ -28,7 +31,10 @@ fn a_closed_file_is_leased_until_its_handle_closes() {
     let (_root, path) = cached();
     let file = eventually(&path);
     still_exclusive(&file).unwrap();
-    assert_eq!(open_cleanup(&path, false).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(
+        open_cleanup(&path, false).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
     drop(file);
     drop(eventually(&path));
 }
@@ -37,10 +43,20 @@ fn a_closed_file_is_leased_until_its_handle_closes() {
 fn a_reader_in_this_or_another_process_prevents_cleanup() {
     let (_root, path) = cached();
     let reader = File::open(&path).unwrap();
-    assert_eq!(open_cleanup(&path, false).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(
+        open_cleanup(&path, false).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
     drop(reader);
-    let mut child = Command::new("sleep").arg("5").stdin(File::open(&path).unwrap()).spawn().unwrap();
-    assert_eq!(open_cleanup(&path, false).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    let mut child = Command::new("sleep")
+        .arg("5")
+        .stdin(File::open(&path).unwrap())
+        .spawn()
+        .unwrap();
+    assert_eq!(
+        open_cleanup(&path, false).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
     child.kill().unwrap();
     child.wait().unwrap();
     drop(eventually(&path));
@@ -51,9 +67,16 @@ fn an_opener_during_cleanup_is_noticed_and_waits_without_a_signal() {
     let (_root, path) = cached();
     let file = eventually(&path);
     // The child blocks in open() until the lease is released.
-    let mut child = Command::new("cat").arg(&path).stdout(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new("cat")
+        .arg(&path)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(still_exclusive(&file).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(
+        still_exclusive(&file).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
     assert!(child.try_wait().unwrap().is_none());
     drop(file);
     let output = child.wait_with_output().unwrap();
@@ -72,6 +95,10 @@ fn links_and_special_files_are_refused_and_folders_open_unleased() {
     still_exclusive(&folder).unwrap();
     assert!(open_cleanup(root.path(), false).is_err());
     let fifo = root.path().join("fifo");
-    assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    assert!(Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success());
     assert!(open_cleanup(&fifo, false).is_err());
 }

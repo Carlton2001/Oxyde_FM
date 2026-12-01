@@ -7,10 +7,12 @@ pub(crate) fn close_operations_windows(cx: &mut App) -> bool {
     let mut closed = false;
     for handle in cx.windows() {
         if let Some(handle) = handle.downcast::<OperationsPanelView>() {
-            closed |= handle.update(cx, |_, window, cx| {
-                super::super::tool_window::close_transients(window, cx);
-                window.remove_window();
-            }).is_ok();
+            closed |= handle
+                .update(cx, |_, window, cx| {
+                    super::super::tool_window::close_transients(window, cx);
+                    window.remove_window();
+                })
+                .is_ok();
         }
     }
     closed
@@ -18,7 +20,11 @@ pub(crate) fn close_operations_windows(cx: &mut App) -> bool {
 
 /// Opens the operations window, or brings it forward, on `operation` when given,
 /// else on the newest running one; with none running, the selection stays.
-pub(crate) fn open_operations_window(app: Entity<OxydeApp>, operation: Option<String>, cx: &mut App) {
+pub(crate) fn open_operations_window(
+    app: Entity<OxydeApp>,
+    operation: Option<String>,
+    cx: &mut App,
+) {
     if app.read(cx).file_ops.operation_counts().0 == 0 {
         return;
     }
@@ -69,12 +75,16 @@ pub(crate) fn open_operations_window(app: Entity<OxydeApp>, operation: Option<St
             WindowOptions {
                 app_id: Some(crate::ui::APP_ID.into()),
                 window_decorations: crate::ui::window_decorations(),
-                window_bounds: Some(crate::ui::app::tool_geometry::restore_sized("icons/download.svg", Bounds::new(
-                    point(px(160.0), px(140.0)),
-                    size(px(1000.0), px(640.0)),
-                ), cx)),
+                window_bounds: Some(crate::ui::app::tool_geometry::restore_sized(
+                    "icons/download.svg",
+                    Bounds::new(point(px(160.0), px(140.0)), size(px(1000.0), px(640.0))),
+                    cx,
+                )),
                 // The list beside a details list keeping its name column readable.
-                window_min_size: Some(size(px(crate::ui::scale::logical(760.0)), px(crate::ui::scale::logical(460.0)))),
+                window_min_size: Some(size(
+                    px(crate::ui::scale::logical(760.0)),
+                    px(crate::ui::scale::logical(460.0)),
+                )),
                 titlebar: Some(TitlebarOptions {
                     appears_transparent: true,
                     title: Some(title),

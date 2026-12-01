@@ -101,7 +101,13 @@ impl CardLayout {
         // and the type, with a gap between each.
         let grid = |min_width: f32, media: f32, icon: f32, thumbnail_width: f32| CardSpec {
             min_width: rems(min_width),
-            row_height: rems(media + 2.0 * (CARD_MARGIN.0 + CARD_BORDER.0 + GRID_CARD_PADDING_Y.0 + GRID_CARD_GAP.0) + CARD_NAME_HEIGHT.0 + CARD_DETAIL_HEIGHT.0),
+            row_height: rems(
+                media
+                    + 2.0
+                        * (CARD_MARGIN.0 + CARD_BORDER.0 + GRID_CARD_PADDING_Y.0 + GRID_CARD_GAP.0)
+                    + CARD_NAME_HEIGHT.0
+                    + CARD_DETAIL_HEIGHT.0,
+            ),
             media: rems(media),
             icon: rems(icon),
             thumbnail_width: rems(thumbnail_width),

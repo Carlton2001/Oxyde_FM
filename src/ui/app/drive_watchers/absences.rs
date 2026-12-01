@@ -24,7 +24,12 @@ pub(super) struct DriveAbsences {
 impl DriveAbsences {
     /// Of the drives `missing` from the survey made at `now`, those still to be shown.
     /// A drive back in a survey starts again from zero.
-    pub(super) fn still_shown<T>(&mut self, missing: Vec<T>, path: impl Fn(&T) -> &str, now: Instant) -> Vec<T> {
+    pub(super) fn still_shown<T>(
+        &mut self,
+        missing: Vec<T>,
+        path: impl Fn(&T) -> &str,
+        now: Instant,
+    ) -> Vec<T> {
         let mut since = HashMap::with_capacity(missing.len());
         let mut shown = Vec::new();
         for drive in missing {
@@ -52,7 +57,12 @@ impl OxydeApp {
             return;
         }
         let on_back = |path: &str| back.iter().any(|root| path_on_drive(path, root));
-        let mut renewed: Vec<String> = self._path_watchers.keys().filter(|path| on_back(path)).cloned().collect();
+        let mut renewed: Vec<String> = self
+            ._path_watchers
+            .keys()
+            .filter(|path| on_back(path))
+            .cloned()
+            .collect();
         for path in &renewed {
             if let Some(watcher) = self._path_watchers.remove(path) {
                 let path = path.clone();
@@ -64,7 +74,12 @@ impl OxydeApp {
             }
         }
         // A watch being installed may have reached the old mount: its result is dropped.
-        renewed.extend(self.pending_watchers.keys().filter(|path| on_back(path)).cloned());
+        renewed.extend(
+            self.pending_watchers
+                .keys()
+                .filter(|path| on_back(path))
+                .cloned(),
+        );
         self.pending_watchers.retain(|path, _| !on_back(path));
         self.failed_watchers.retain(|path, _| !on_back(path));
         if let Ok(mut queue) = self.watcher_changes.lock() {

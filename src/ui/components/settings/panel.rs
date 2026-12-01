@@ -1,5 +1,8 @@
 //! The panel's surface: both columns, then a save or integration error.
-use super::{aims_right, columns, measure::{Measure, COLUMN_GAP}};
+use super::{
+    aims_right, columns,
+    measure::{Measure, COLUMN_GAP},
+};
 use crate::ui::app::OxydeApp;
 use crate::ui::components::popup::{self, hover};
 use crate::ui::elements::button::{action, button_style, ButtonVariant};
@@ -9,7 +12,12 @@ use gpui::prelude::*;
 use gpui::*;
 
 /// A failure, in the rows' margins, with Retry when saving failed.
-fn error_row(error: Message, handle: Entity<OxydeApp>, theme: OxydeTheme, cx: &App) -> impl IntoElement {
+fn error_row(
+    error: Message,
+    handle: Entity<OxydeApp>,
+    theme: OxydeTheme,
+    cx: &App,
+) -> impl IntoElement {
     div()
         .px(rems(0.375))
         .py(rems(0.5))
@@ -19,33 +27,53 @@ fn error_row(error: Message, handle: Entity<OxydeApp>, theme: OxydeTheme, cx: &A
         .text_color(theme.error)
         .child(div().flex_1().min_w_0().child(cx.i18n().text(error)))
         .when(error == Message::SettingsSaveError, |row| {
-            row.child(action(button_style(div().id("settings-retry-save"), theme, ButtonVariant::Secondary, true))
+            row.child(
+                action(button_style(
+                    div().id("settings-retry-save"),
+                    theme,
+                    ButtonVariant::Secondary,
+                    true,
+                ))
                 .child(cx.i18n().text(Message::Retry))
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     cx.stop_propagation();
                     handle.update(cx, |view, cx| view.save_preferences(cx));
-                }))
+                }),
+            )
         })
 }
 
-pub(super) fn render(view: &OxydeApp, handle: Entity<OxydeApp>, window: &mut Window, cx: &mut Context<OxydeApp>) -> Stateful<Div> {
+pub(super) fn render(
+    view: &OxydeApp,
+    handle: Entity<OxydeApp>,
+    window: &mut Window,
+    cx: &mut Context<OxydeApp>,
+) -> Stateful<Div> {
     let theme = *cx.theme();
     let measure = Measure::new(window, cx.i18n(), theme);
     let left_width = measure.left(&columns::left_rows(cx));
     let right_width = measure.right(&columns::right_rows());
-    let width = left_width + right_width + COLUMN_GAP + crate::ui::components::select_menu::chrome().0;
+    let width =
+        left_width + right_width + COLUMN_GAP + crate::ui::components::select_menu::chrome().0;
     let body = div()
         .flex()
         .flex_col()
-        .child(div().flex().gap(rems(COLUMN_GAP))
-            .child(columns::left_column(view, handle.clone(), left_width, cx))
-            .child(columns::right_column(view, handle.clone(), right_width, cx)))
-        .when_some(view.settings_error, |body, error| body.child(error_row(error, handle.clone(), theme, cx)));
+        .child(
+            div()
+                .flex()
+                .gap(rems(COLUMN_GAP))
+                .child(columns::left_column(view, handle.clone(), left_width, cx))
+                .child(columns::right_column(view, handle.clone(), right_width, cx)),
+        )
+        .when_some(view.settings_error, |body, error| {
+            body.child(error_row(error, handle.clone(), theme, cx))
+        });
     let available = popup::available_size(window, cx);
     let margin = crate::ui::scale::rem_pixels(rems(0.375));
-    let top = view
-        .settings_button_bounds
-        .map_or(px(crate::ui::components::title_bar::titlebar_h()), |button| button.bottom());
+    let top = view.settings_button_bounds.map_or(
+        px(crate::ui::components::title_bar::titlebar_h()),
+        |button| button.bottom(),
+    );
     let height = (available.height - top - margin).max(px(1.0));
     // The menus' surface: corner, padding, outline and shadow.
     crate::ui::components::select_menu::surface(theme)
@@ -74,7 +102,12 @@ pub(super) fn render(view: &OxydeApp, handle: Entity<OxydeApp>, window: &mut Win
         .max_h(height)
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-        .child(crate::ui::components::scroll_area::scroll_area("settings-panel-scroll-state",
+        .child(crate::ui::components::scroll_area::scroll_area(
+            "settings-panel-scroll-state",
             div().max_h((height - window.rem_size()).max(px(1.0))),
-            div().id("settings-panel-scroll").child(body), true, window, cx))
+            div().id("settings-panel-scroll").child(body),
+            true,
+            window,
+            cx,
+        ))
 }

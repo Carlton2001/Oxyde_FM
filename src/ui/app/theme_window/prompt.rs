@@ -30,7 +30,12 @@ impl ThemeWindow {
     }
 
     /// Chooses `choice`, after asking when the draft has changes it would drop.
-    pub(super) fn choose(&mut self, choice: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose(
+        &mut self,
+        choice: ThemeChoice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.draft.as_ref().is_some_and(|draft| draft.is_modified()) {
             self.ask(ThemePrompt::Leave(choice), window, cx);
         } else {
@@ -38,8 +43,15 @@ impl ThemeWindow {
         }
     }
 
-    pub(super) fn answer_prompt(&mut self, confirm: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(prompt) = self.prompt.take() else { return };
+    pub(super) fn answer_prompt(
+        &mut self,
+        confirm: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(prompt) = self.prompt.take() else {
+            return;
+        };
         window.focus(&self.focus, cx);
         if confirm {
             match prompt {
@@ -52,19 +64,40 @@ impl ThemeWindow {
 
     /// Tab moves between the question's two buttons while it is shown.
     pub(super) fn prompt_order(&self) -> Option<Vec<FocusHandle>> {
-        self.prompt.as_ref().map(|_| vec![self.stops.prompt_cancel.clone(), self.stops.prompt_confirm.clone()])
+        self.prompt.as_ref().map(|_| {
+            vec![
+                self.stops.prompt_cancel.clone(),
+                self.stops.prompt_confirm.clone(),
+            ]
+        })
     }
 
     pub(super) fn render_prompt(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let prompt = self.prompt.as_ref()?;
         let theme = *cx.theme();
         let mut args = FluentArgs::new();
-        args.set("name", self.draft.as_ref().map(|draft| draft.name.clone()).unwrap_or_default());
+        args.set(
+            "name",
+            self.draft
+                .as_ref()
+                .map(|draft| draft.name.clone())
+                .unwrap_or_default(),
+        );
         let (icon, tone, title, question, confirm) = match prompt {
-            ThemePrompt::Delete => ("icons/trash-2.svg", Tone::Danger, Message::ThemeDelete,
-                Message::ThemeDeleteQuestion, Message::ThemeDelete),
-            ThemePrompt::Leave(_) => ("icons/palette.svg", Tone::Neutral, Message::ThemeUnsavedTitle,
-                Message::ThemeLeaveQuestion, Message::ThemeDiscard),
+            ThemePrompt::Delete => (
+                "icons/trash-2.svg",
+                Tone::Danger,
+                Message::ThemeDelete,
+                Message::ThemeDeleteQuestion,
+                Message::ThemeDelete,
+            ),
+            ThemePrompt::Leave(_) => (
+                "icons/palette.svg",
+                Tone::Neutral,
+                Message::ThemeUnsavedTitle,
+                Message::ThemeLeaveQuestion,
+                Message::ThemeDiscard,
+            ),
         };
         let question = cx.i18n().text_with_args(question, &args);
         let body = confirmation::body(icon, tone, question, Vec::new(), None, theme);
@@ -78,12 +111,24 @@ impl ThemeWindow {
         let modal = Modal::new("theme-prompt", cx.i18n().text(title), body)
             .title_icon(icon)
             .on_close(answer(false))
-            .action(dialog::button("theme-prompt-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
+            .action(
+                dialog::button(
+                    "theme-prompt-cancel",
+                    cx.i18n().text(Message::Cancel),
+                    ButtonVariant::Secondary,
+                )
                 .focus(&self.stops.prompt_cancel)
-                .on_press(answer(false)))
-            .action(dialog::button("theme-prompt-confirm", cx.i18n().text(confirm), tone.variant())
+                .on_press(answer(false)),
+            )
+            .action(
+                dialog::button(
+                    "theme-prompt-confirm",
+                    cx.i18n().text(confirm),
+                    tone.variant(),
+                )
                 .focus(&self.stops.prompt_confirm)
-                .on_press(answer(true)));
+                .on_press(answer(true)),
+            );
         Some(div().absolute().inset_0().child(modal).into_any_element())
     }
 }

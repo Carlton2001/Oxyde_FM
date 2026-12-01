@@ -21,8 +21,14 @@ fn comparable(path: &Path) -> PathBuf {
             // Both names of the root, and the distribution's name, ignore case.
             let rest = rest.trim_start_matches('\\');
             let (distribution, inner) = rest.split_once('\\').unwrap_or((rest, ""));
-            return PathBuf::from(format!(r"{}\{}\{inner}", oxyde_lib::platform::WSL_ROOT, distribution.to_lowercase())
-                .trim_end_matches('\\'));
+            return PathBuf::from(
+                format!(
+                    r"{}\{}\{inner}",
+                    oxyde_lib::platform::WSL_ROOT,
+                    distribution.to_lowercase()
+                )
+                .trim_end_matches('\\'),
+            );
         }
         PathBuf::from(text.to_lowercase())
     }
@@ -57,21 +63,30 @@ pub(crate) fn parent_location(path: &str, drives: &[DriveInfo]) -> Option<String
     if let Some(uri) = gvfs_mount_uri(path, drives) {
         return Some(mount_parent(uri));
     }
-    Path::new(path).parent().filter(|parent| !parent.as_os_str().is_empty())
+    Path::new(path)
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
         .map(|parent| parent.to_string_lossy().into_owned())
 }
 
 /// The entry that stands for `previous` in `parent` when Up led there from the root of
 /// a share GVfs mounted: its server lists the share by URI, not by its local folder.
-pub(crate) fn share_left_for_server(parent: &str, previous: &str, drives: &[DriveInfo]) -> Option<String> {
+pub(crate) fn share_left_for_server(
+    parent: &str,
+    previous: &str,
+    drives: &[DriveInfo],
+) -> Option<String> {
     let uri = gvfs_mount_uri(previous, drives)?;
     (mount_parent(uri) == parent).then(|| uri.trim_end_matches('/').to_owned())
 }
 
 /// The URI of the GVfs mount whose root is `path`.
 fn gvfs_mount_uri<'a>(path: &str, drives: &'a [DriveInfo]) -> Option<&'a str> {
-    drives.iter().find(|drive| drive.drive_type == "remote" && paths_match(&drive.path, path))
-        .and_then(|drive| drive.remote_path.as_deref()).filter(|uri| uri.contains("://"))
+    drives
+        .iter()
+        .find(|drive| drive.drive_type == "remote" && paths_match(&drive.path, path))
+        .and_then(|drive| drive.remote_path.as_deref())
+        .filter(|uri| uri.contains("://"))
 }
 
 const NETWORK_NEIGHBORHOOD: &str = "__network_vincinity__";
@@ -79,7 +94,8 @@ const NETWORK_NEIGHBORHOOD: &str = "__network_vincinity__";
 /// Above a GVfs mount of `uri`: an SMB share's server, which lists its shares, else
 /// the network neighborhood, as the mount is the server itself or a folder in it.
 fn mount_parent(uri: &str) -> String {
-    let server = uri.split_once("://")
+    let server = uri
+        .split_once("://")
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("smb"))
         .and_then(|(_, rest)| rest.trim_end_matches('/').split_once('/'))
         .filter(|(server, share)| !server.is_empty() && !share.is_empty() && !share.contains('/'));
@@ -93,10 +109,15 @@ fn mount_parent(uri: &str) -> String {
 /// root. A WSL distribution is no share of a listable server.
 #[cfg(target_os = "windows")]
 fn share_server(path: &str) -> Option<String> {
-    let tail = path.strip_prefix(r"\\?\UNC\").or_else(|| path.strip_prefix(r"\\"))?;
+    let tail = path
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| path.strip_prefix(r"\\"))?;
     let (server, share) = tail.split_once('\\')?;
     let share = share.trim_end_matches('\\');
-    let valid = !server.is_empty() && !matches!(server, "?" | ".") && !share.is_empty() && !share.contains('\\');
+    let valid = !server.is_empty()
+        && !matches!(server, "?" | ".")
+        && !share.is_empty()
+        && !share.contains('\\');
     (valid && !oxyde_lib::platform::is_wsl_path(path)).then(|| format!(r"\\{server}"))
 }
 

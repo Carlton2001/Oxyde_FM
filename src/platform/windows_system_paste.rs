@@ -16,7 +16,8 @@ use windows::{
                 CMINVOKECOMMANDINFO,
             },
             WindowsAndMessaging::{
-                DispatchMessageW, FindWindowW, GetWindowThreadProcessId, PeekMessageW, TranslateMessage, MSG, PM_REMOVE, SW_SHOWNORMAL,
+                DispatchMessageW, FindWindowW, GetWindowThreadProcessId, PeekMessageW,
+                TranslateMessage, MSG, PM_REMOVE, SW_SHOWNORMAL,
             },
         },
     },
@@ -63,7 +64,9 @@ fn invoke_paste(target: &str) -> windows::core::Result<()> {
 
 fn pump_messages(duration: Duration) {
     let started = Instant::now();
-    while started.elapsed() < duration || (started.elapsed() < PUMP_WHILE_TRANSFERRING && transferring()) {
+    while started.elapsed() < duration
+        || (started.elapsed() < PUMP_WHILE_TRANSFERRING && transferring())
+    {
         let mut message = MSG::default();
         while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
             unsafe {

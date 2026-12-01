@@ -1,8 +1,12 @@
 use super::*;
 
 fn resolve(root: &Path) -> io::Result<StoragePaths> {
-    StoragePaths::resolve(&root.join("Oxyde_FM.exe"), Some(root.join("profile/config")),
-        Some(root.join("profile/cache")), root.join("system-temp"))
+    StoragePaths::resolve(
+        &root.join("Oxyde_FM.exe"),
+        Some(root.join("profile/config")),
+        Some(root.join("profile/cache")),
+        root.join("system-temp"),
+    )
 }
 
 #[test]
@@ -10,8 +14,14 @@ fn absent_data_directory_preserves_installed_paths() {
     let root = tempfile::tempdir().unwrap();
     let paths = resolve(root.path()).unwrap();
     assert!(!paths.portable);
-    assert_eq!(paths.config.unwrap(), root.path().join("profile/config/Oxyde"));
-    assert_eq!(paths.cache.unwrap(), root.path().join("profile/cache/Oxyde"));
+    assert_eq!(
+        paths.config.unwrap(),
+        root.path().join("profile/config/Oxyde")
+    );
+    assert_eq!(
+        paths.cache.unwrap(),
+        root.path().join("profile/cache/Oxyde")
+    );
     assert_eq!(paths.temporary, root.path().join("system-temp"));
 }
 
@@ -49,7 +59,10 @@ fn portable_storage_never_uses_existing_user_preferences() {
     std::fs::create_dir(root.path().join("data")).unwrap();
     let paths = resolve(root.path()).unwrap();
     assert!(!paths.config.unwrap().join("config.json").exists());
-    assert_eq!(std::fs::read(profile.join("config.json")).unwrap(), b"existing preferences");
+    assert_eq!(
+        std::fs::read(profile.join("config.json")).unwrap(),
+        b"existing preferences"
+    );
 }
 
 #[test]
@@ -90,23 +103,40 @@ fn portable_process_routes_configuration_caches_and_environment_locally() {
     let root = tempfile::tempdir().unwrap();
     let unrelated = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("data")).unwrap();
-    let executable = root.path().join(if cfg!(windows) { "storage-test.exe" } else { "storage-test" });
+    let executable = root.path().join(if cfg!(windows) {
+        "storage-test.exe"
+    } else {
+        "storage-test"
+    });
     std::fs::copy(std::env::current_exe().unwrap(), &executable).unwrap();
-    let run = || std::process::Command::new(&executable)
+    let run = || {
+        std::process::Command::new(&executable)
         .args(["--exact", "app_paths::tests::portable_process_routes_configuration_caches_and_environment_locally", "--nocapture"])
-        .env(CHILD, real_path(root.path())).current_dir(unrelated.path()).output();
+        .env(CHILD, real_path(root.path())).current_dir(unrelated.path()).output()
+    };
     // Linux: a process forked by another test while the copy was open for writing holds
     // that descriptor until it executes, and the copy is busy until then.
     let mut output = run();
     for _ in 0..100 {
-        if !matches!(&output, Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy) { break }
+        if !matches!(&output, Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy)
+        {
+            break;
+        }
         std::thread::sleep(std::time::Duration::from_millis(20));
         output = run();
     }
     let output = output.unwrap();
-    assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-    assert_eq!(std::fs::read(root.path().join("data/config.json")).unwrap(), b"portable session");
+    assert_eq!(
+        std::fs::read(root.path().join("data/config.json")).unwrap(),
+        b"portable session"
+    );
     assert_eq!(std::fs::read_dir(unrelated.path()).unwrap().count(), 0);
 }
 
@@ -126,16 +156,31 @@ fn junctions_in_application_roots_resolve_to_plain_paths() {
     assert!(status.status.success());
     let resolved = real_path(&link);
     assert!(!resolved.to_string_lossy().starts_with(r"\\?\"));
-    assert_eq!(std::fs::canonicalize(&resolved).unwrap(), std::fs::canonicalize(&real).unwrap());
+    assert_eq!(
+        std::fs::canonicalize(&resolved).unwrap(),
+        std::fs::canonicalize(&real).unwrap()
+    );
     assert_eq!(resolved.file_name(), real.file_name());
     // A missing root stays as given.
-    assert_eq!(real_path(&root.path().join("missing")), root.path().join("missing"));
+    assert_eq!(
+        real_path(&root.path().join("missing")),
+        root.path().join("missing")
+    );
 }
 
 #[cfg(windows)]
 #[test]
 fn verbatim_prefixes_stay_where_the_plain_form_names_another_file() {
-    assert_eq!(without_verbatim_prefix(PathBuf::from(r"\\?\C:\folder\name.")), PathBuf::from(r"\\?\C:\folder\name."));
-    assert_eq!(without_verbatim_prefix(PathBuf::from(r"\\?\C:\folder\name")), PathBuf::from(r"C:\folder\name"));
-    assert_eq!(without_verbatim_prefix(PathBuf::from(r"\\?\UNC\server\share")), PathBuf::from(r"\\?\UNC\server\share"));
+    assert_eq!(
+        without_verbatim_prefix(PathBuf::from(r"\\?\C:\folder\name.")),
+        PathBuf::from(r"\\?\C:\folder\name.")
+    );
+    assert_eq!(
+        without_verbatim_prefix(PathBuf::from(r"\\?\C:\folder\name")),
+        PathBuf::from(r"C:\folder\name")
+    );
+    assert_eq!(
+        without_verbatim_prefix(PathBuf::from(r"\\?\UNC\server\share")),
+        PathBuf::from(r"\\?\UNC\server\share")
+    );
 }

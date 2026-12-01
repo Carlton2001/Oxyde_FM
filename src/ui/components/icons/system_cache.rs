@@ -27,12 +27,20 @@ struct SystemIconCache {
 impl Global for SystemIconCache {}
 
 /// The icon for `source`, loading it as needed. `unique` marks an icon proper to one file.
-pub(super) fn use_icon(source: &Source, unique: bool, window: &mut Window, cx: &mut App) -> Option<Output> {
+pub(super) fn use_icon(
+    source: &Source,
+    unique: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Output> {
     let result = window.use_asset::<SystemIconAsset>(source, cx);
     match &result {
         Some(Err(_)) => {
             let cache = cx.default_global::<SystemIconCache>();
-            let since = *cache.failed.entry(source.clone()).or_insert_with(Instant::now);
+            let since = *cache
+                .failed
+                .entry(source.clone())
+                .or_insert_with(Instant::now);
             if since.elapsed() >= RETRY_AFTER {
                 cache.failed.remove(source);
                 cx.remove_asset::<SystemIconAsset>(source);
@@ -45,8 +53,14 @@ pub(super) fn use_icon(source: &Source, unique: bool, window: &mut Window, cx: &
             let shown = cache.shown;
             cache.unique.insert(source.clone(), (shown, image.clone()));
             if cache.unique.len() > MAX_UNIQUE_ICONS {
-                let oldest = cache.unique.iter().min_by_key(|(_, (shown, _))| *shown).map(|(key, _)| key.clone());
-                if let Some((key, (_, image))) = oldest.and_then(|key| cache.unique.remove_entry(&key)) {
+                let oldest = cache
+                    .unique
+                    .iter()
+                    .min_by_key(|(_, (shown, _))| *shown)
+                    .map(|(key, _)| key.clone());
+                if let Some((key, (_, image))) =
+                    oldest.and_then(|key| cache.unique.remove_entry(&key))
+                {
                     cx.remove_asset::<SystemIconAsset>(&key);
                     // The window being drawn is out of App.windows until it is done.
                     cx.defer(move |cx| cx.drop_image(image, None));

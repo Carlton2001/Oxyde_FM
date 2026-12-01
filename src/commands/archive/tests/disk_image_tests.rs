@@ -47,8 +47,7 @@ fn iso_navigation_extraction_and_cancellation() {
     let temp = tempfile::tempdir().unwrap();
     let image = temp.path().join("disc.ISO");
     test_iso_image(&image);
-    let root =
-        list_archive_contents(image.to_string_lossy().into_owned(), String::new()).unwrap();
+    let root = list_archive_contents(image.to_string_lossy().into_owned(), String::new()).unwrap();
     assert_eq!(root.len(), 2);
     let docs = root.iter().find(|entry| entry.name == "DOCS").unwrap();
     assert!(docs.is_dir);

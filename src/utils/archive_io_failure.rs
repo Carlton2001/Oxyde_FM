@@ -1,6 +1,8 @@
 //! A worker's reported failure, turned into the parent's typed errors. Its limits are
 //! accepted only if they are the ones the parent gave it.
-use crate::models::error::{ArchiveLimitFailure, ArchivePasswordFailure, ArchiveLimitKind, ArchiveSourceConflict};
+use crate::models::error::{
+    ArchiveLimitFailure, ArchiveLimitKind, ArchivePasswordFailure, ArchiveSourceConflict,
+};
 use crate::utils::archive_io_protocol::{invalid, FailureKind, Frame, Message, Operation};
 use std::io;
 

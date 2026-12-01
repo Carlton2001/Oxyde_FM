@@ -21,10 +21,17 @@ impl OxydeApp {
             let Ok((denied, undeletable)) = tokio::task::spawn_blocking(move || {
                 let platform = oxyde_lib::platform::platform();
                 let folder = std::path::Path::new(&listed);
-                let denied = if subfolders.is_empty() { Vec::new() } else { platform.denied_subfolders(folder, subfolders) };
+                let denied = if subfolders.is_empty() {
+                    Vec::new()
+                } else {
+                    platform.denied_subfolders(folder, subfolders)
+                };
                 (
                     denied.into_iter().collect::<HashSet<_>>(),
-                    platform.undeletable_entries(folder).into_iter().collect::<HashSet<_>>(),
+                    platform
+                        .undeletable_entries(folder)
+                        .into_iter()
+                        .collect::<HashSet<_>>(),
                 )
             })
             .await
@@ -33,7 +40,11 @@ impl OxydeApp {
             };
             let _ = this.update(cx, |this, cx| {
                 // A tab gone elsewhere meanwhile keeps nothing; drops read it on their next move.
-                if let Some(tab) = this.state.find_tab_mut(&tab_id).filter(|tab| tab.path == folder) {
+                if let Some(tab) = this
+                    .state
+                    .find_tab_mut(&tab_id)
+                    .filter(|tab| tab.path == folder)
+                {
                     let changed = tab.undeletable_entries.as_ref() != &undeletable;
                     tab.denied_subfolders = std::sync::Arc::new(denied);
                     tab.undeletable_entries = std::sync::Arc::new(undeletable);

@@ -32,14 +32,20 @@ pub(super) fn file_extension(name: &str) -> String {
 
 /// Mirrors `Viewer::load_current`: each kind skips only to its own kind.
 pub(super) fn media_kind(file: &FileEntry) -> Option<MediaKind> {
-    use crate::ui::components::icons::{get_preview_type, PreviewType, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS};
+    use crate::ui::components::icons::{
+        get_preview_type, PreviewType, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS,
+    };
     if file.is_dir || file.archive_path.is_some() {
         return None;
     }
     let extension = file_extension(&file.name);
-    if AUDIO_EXTENSIONS.contains(extension.as_str()) || file.native_kind == Some(NativeFileKind::Audio) {
+    if AUDIO_EXTENSIONS.contains(extension.as_str())
+        || file.native_kind == Some(NativeFileKind::Audio)
+    {
         Some(MediaKind::Audio)
-    } else if VIDEO_EXTENSIONS.contains(extension.as_str()) || file.native_kind == Some(NativeFileKind::Video) {
+    } else if VIDEO_EXTENSIONS.contains(extension.as_str())
+        || file.native_kind == Some(NativeFileKind::Video)
+    {
         Some(MediaKind::Video)
     } else if get_preview_type(&file.name) == PreviewType::Image {
         Some(MediaKind::Image)
@@ -59,7 +65,11 @@ impl Part {
     const ALL: [Part; 3] = [Part::Fullscreen, Part::Previous, Part::Next];
 
     fn extent(self) -> Rems {
-        if self == Part::Fullscreen { rems(2.0) } else { rems(2.5) }
+        if self == Part::Fullscreen {
+            rems(2.0)
+        } else {
+            rems(2.5)
+        }
     }
 }
 
@@ -93,13 +103,19 @@ impl Overlay {
     /// The media's visible part, or the whole area before any media is placed.
     fn visible_media(&self) -> Bounds<Pixels> {
         let media = self.media.intersect(&self.area);
-        if media.size.width > px(0.0) && media.size.height > px(0.0) { media } else { self.area }
+        if media.size.width > px(0.0) && media.size.height > px(0.0) {
+            media
+        } else {
+            self.area
+        }
     }
 
     /// Every part lies in its own zone, so the polled pointer keeps a part
     /// shown over its popup: the popup's own exit event can be missed.
     fn shown(&self, part: Part, neighbors: (bool, bool)) -> bool {
-        let Some(pointer) = self.pointer else { return false };
+        let Some(pointer) = self.pointer else {
+            return false;
+        };
         let media = self.visible_media();
         if !self.area.contains(&pointer) {
             return false;
@@ -109,7 +125,9 @@ impl Overlay {
             // In fullscreen the exit button follows motion over the whole
             // screen and leaves when the pointer rests, unless it is on it.
             Part::Fullscreen if self.audio => false,
-            Part::Fullscreen if self.fullscreen => !self.resting || self.bounds(part).contains(&pointer),
+            Part::Fullscreen if self.fullscreen => {
+                !self.resting || self.bounds(part).contains(&pointer)
+            }
             Part::Fullscreen => media.contains(&pointer),
             _ => self.zone(pointer, neighbors) == Some(part),
         }
@@ -147,7 +165,10 @@ impl Overlay {
         let origin = match part {
             Part::Fullscreen => point(media.right() - margin - extent, media.top() + margin),
             Part::Previous => point(self.area.left() + margin, media.center().y - extent / 2.0),
-            Part::Next => point(self.area.right() - margin - extent, media.center().y - extent / 2.0),
+            Part::Next => point(
+                self.area.right() - margin - extent,
+                media.center().y - extent / 2.0,
+            ),
         };
         Bounds::new(origin, size(extent, extent))
     }
@@ -169,11 +190,17 @@ fn chip(part: Part, shown: bool, fullscreen: bool) -> Div {
         .bg(hsla(0.0, 0.0, 0.0, 0.55))
         .border(rems(0.0625))
         .border_color(hsla(0.0, 0.0, 1.0, 0.14))
-        .when(shown, |chip| chip.hover(|style| style.bg(hsla(0.0, 0.0, 0.0, 0.72))))
+        .when(shown, |chip| {
+            chip.hover(|style| style.bg(hsla(0.0, 0.0, 0.0, 0.72)))
+        })
         .child(
             svg()
                 .path(icon)
-                .size(if part == Part::Fullscreen { rems(1.0) } else { rems(1.375) })
+                .size(if part == Part::Fullscreen {
+                    rems(1.0)
+                } else {
+                    rems(1.375)
+                })
                 .text_color(hsla(0.0, 0.0, 1.0, 0.95)),
         )
 }
@@ -188,15 +215,19 @@ fn presence<E: Styled + IntoElement + 'static>(
     top: Pixels,
 ) -> impl IntoElement {
     let glide = px(4.0);
-    element.with_spring(id, motion::presence(shown).from(0.0), move |element, progress| {
-        let shift = glide * (1.0 - progress);
-        let (left, top) = match part {
-            Part::Fullscreen => (left, top + shift),
-            Part::Previous => (left + shift, top),
-            Part::Next => (left - shift, top),
-        };
-        element.left(left).top(top).opacity(progress)
-    })
+    element.with_spring(
+        id,
+        motion::presence(shown).from(0.0),
+        move |element, progress| {
+            let shift = glide * (1.0 - progress);
+            let (left, top) = match part {
+                Part::Fullscreen => (left, top + shift),
+                Part::Previous => (left + shift, top),
+                Part::Next => (left - shift, top),
+            };
+            element.left(left).top(top).opacity(progress)
+        },
+    )
 }
 
 /// Before a Viewer window closes, take its overlays back from the video
@@ -221,7 +252,11 @@ impl Viewer {
     }
 
     /// A press in an edge band skips, wherever the arrow itself is drawn.
-    pub(super) fn overlay_click(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) -> bool {
+    pub(super) fn overlay_click(
+        &mut self,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         match self.overlay.zone(position, self.neighbor_flags()) {
             Some(part) => {
                 self.step(part == Part::Next, cx);
@@ -231,7 +266,11 @@ impl Viewer {
         }
     }
 
-    pub(super) fn overlay_pointer_moved(&mut self, position: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+    pub(super) fn overlay_pointer_moved(
+        &mut self,
+        position: Option<Point<Pixels>>,
+        cx: &mut Context<Self>,
+    ) {
         if self.overlay.pointer == position {
             return;
         }
@@ -269,7 +308,9 @@ impl Viewer {
                         this.overlay.timer = None;
                         return false;
                     }
-                    let resting = overlay.last_motion.is_some_and(|at| at.elapsed() >= FULLSCREEN_IDLE);
+                    let resting = overlay
+                        .last_motion
+                        .is_some_and(|at| at.elapsed() >= FULLSCREEN_IDLE);
                     if resting != overlay.resting {
                         this.overlay.resting = resting;
                         cx.notify();
@@ -286,7 +327,8 @@ impl Viewer {
                     }
                     let overlay = &this.overlay;
                     let scale = overlay.scale.max(0.1);
-                    let pointer = overlay.owner_raw
+                    let pointer = overlay
+                        .owner_raw
                         .and_then(|raw| oxyde_lib::platform::platform().cursor_client_position(raw))
                         .map(|[x, y]| point(px(x as f32 / scale), px(y as f32 / scale)))
                         .filter(|pointer| overlay.area.contains(pointer));
@@ -311,10 +353,21 @@ impl Viewer {
     /// or it would stay hidden after its first fade-out or a surface change.
     fn restack_overlay(&self, cx: &mut Context<Self>) {
         let neighbors = self.neighbor_flags();
-        let mut handles: Vec<(AnyWindowHandle, bool)> = self.overlay.popups.iter()
-            .map(|(part, handle)| ((*handle).into(), self.overlay.video && self.overlay.shown(*part, neighbors)))
+        let mut handles: Vec<(AnyWindowHandle, bool)> = self
+            .overlay
+            .popups
+            .iter()
+            .map(|(part, handle)| {
+                (
+                    (*handle).into(),
+                    self.overlay.video && self.overlay.shown(*part, neighbors),
+                )
+            })
             .collect();
-        handles.extend(self.fullscreen_controls_window().map(|handle| (handle, self.fullscreen_controls_visible())));
+        handles.extend(
+            self.fullscreen_controls_window()
+                .map(|handle| (handle, self.fullscreen_controls_visible())),
+        );
         if handles.is_empty() {
             return;
         }
@@ -344,7 +397,12 @@ impl Viewer {
     }
 
     /// The layer above the content: in-window chips for images, popups for video.
-    pub(super) fn render_overlay(&mut self, window: &Window, failed: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_overlay(
+        &mut self,
+        window: &Window,
+        failed: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let video = self.native_media && !self.audio && !failed && !self.blocked;
         // Chips stay mounted while the next image loads, under a resting pointer.
         let image = self.file.as_ref().and_then(media_kind) == Some(MediaKind::Image)
@@ -358,25 +416,33 @@ impl Viewer {
         self.overlay.audio = audio;
         self.overlay.enabled = image || video || audio;
         // A pointer kept across a skip is still followed.
-        if (video || self.overlay.fullscreen) && self.overlay.pointer.is_some() && self.overlay.timer.is_none() {
+        if (video || self.overlay.fullscreen)
+            && self.overlay.pointer.is_some()
+            && self.overlay.timer.is_none()
+        {
             self.wake_overlay(cx);
         }
         let handle = cx.entity().downgrade();
-        let measure = canvas(|_, _, _| (), move |bounds, _, window, cx| {
-            let _ = handle.update(cx, |this, cx| {
-                if this.overlay.area != bounds {
-                    this.overlay.area = bounds;
-                    cx.notify();
-                }
-                // The fullscreen poll reads the real pointer for images too;
-                // without this window it would report none and hide the chips.
-                this.overlay.scale = window.scale_factor();
-                this.overlay.owner_raw = HasWindowHandle::window_handle(window).ok().map(|raw| raw.as_raw());
-                if this.overlay.video && cfg!(target_os = "windows") {
-                    this.place_overlay_popups(window, cx);
-                }
-            });
-        })
+        let measure = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                let _ = handle.update(cx, |this, cx| {
+                    if this.overlay.area != bounds {
+                        this.overlay.area = bounds;
+                        cx.notify();
+                    }
+                    // The fullscreen poll reads the real pointer for images too;
+                    // without this window it would report none and hide the chips.
+                    this.overlay.scale = window.scale_factor();
+                    this.overlay.owner_raw = HasWindowHandle::window_handle(window)
+                        .ok()
+                        .map(|raw| raw.as_raw());
+                    if this.overlay.video && cfg!(target_os = "windows") {
+                        this.place_overlay_popups(window, cx);
+                    }
+                });
+            },
+        )
         .absolute()
         .size_full();
         let layer = div().absolute().inset_0().child(measure);
@@ -393,12 +459,22 @@ impl Viewer {
                     .id(SharedString::from(format!("viewer-overlay-{part:?}")))
                     .absolute()
                     .when(shown, |chip| {
-                        chip.on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.activate_part(part, window, cx);
-                        }))
+                        chip.on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.activate_part(part, window, cx);
+                            }),
+                        )
                     });
-                presence(chip, format!("viewer-overlay-presence-{part:?}").into(), part, shown, origin.x, origin.y)
+                presence(
+                    chip,
+                    format!("viewer-overlay-presence-{part:?}").into(),
+                    part,
+                    shown,
+                    origin.x,
+                    origin.y,
+                )
             }))
             .into_any_element()
     }
@@ -411,15 +487,21 @@ impl Viewer {
         }
         self.overlay.owner = Some(owner);
         self.overlay.scale = window.scale_factor();
-        self.overlay.owner_raw = HasWindowHandle::window_handle(window).ok().map(|raw| raw.as_raw());
+        self.overlay.owner_raw = HasWindowHandle::window_handle(window)
+            .ok()
+            .map(|raw| raw.as_raw());
         let neighbors = self.neighbor_flags();
         if !self.overlay.popups.is_empty() {
             self.restack_overlay(cx);
             return;
         }
         // Create the popups on the first hover only.
-        if self.overlay.pending || self.overlay.failed
-            || !Part::ALL.iter().any(|part| self.overlay.shown(*part, neighbors)) {
+        if self.overlay.pending
+            || self.overlay.failed
+            || !Part::ALL
+                .iter()
+                .any(|part| self.overlay.shown(*part, neighbors))
+        {
             return;
         }
         let raw_owner = match HasWindowHandle::window_handle(window).map(|raw| raw.as_raw()) {
@@ -436,7 +518,9 @@ impl Viewer {
         let origin = window.bounds().origin;
         let viewer = cx.entity().downgrade();
         cx.defer(move |cx| {
-            let Some(entity) = viewer.upgrade() else { return };
+            let Some(entity) = viewer.upgrade() else {
+                return;
+            };
             if entity.read(cx).overlay.revision != revision {
                 return;
             }
@@ -454,16 +538,20 @@ impl Viewer {
                         is_resizable: false,
                         is_minimizable: false,
                         is_movable: false,
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(extent, extent)))),
+                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                            origin,
+                            size(extent, extent),
+                        ))),
                         ..Default::default()
                     },
                     |window, cx| {
                         window.set_rem_size(rem);
                         cx.new(|cx| {
                             let observer = cx.observe(&entity, |_, _, cx| cx.notify());
-                            let release = cx.observe_release_in(&entity, window, |_, _, window, _| {
-                                window.remove_window()
-                            });
+                            let release =
+                                cx.observe_release_in(&entity, window, |_, _, window, _| {
+                                    window.remove_window()
+                                });
                             OverlayWindow {
                                 viewer: viewer.clone(),
                                 part,
@@ -521,9 +609,16 @@ impl Render for OverlayWindow {
         };
         // Popup rectangles are in the owner's physical client coordinates.
         let scale = viewer.read(cx).overlay.scale;
-        let rect = [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height]
-            .map(|value| (value.as_f32() * scale).round() as i32);
-        let raw = HasWindowHandle::window_handle(window).ok().map(|raw| raw.as_raw());
+        let rect = [
+            rect.origin.x,
+            rect.origin.y,
+            rect.size.width,
+            rect.size.height,
+        ]
+        .map(|value| (value.as_f32() * scale).round() as i32);
+        let raw = HasWindowHandle::window_handle(window)
+            .ok()
+            .map(|raw| raw.as_raw());
         let owner = self.owner;
         let hover = self.viewer.clone();
         let press = self.viewer.clone();
@@ -541,8 +636,12 @@ impl Render for OverlayWindow {
             })
             .when(shown, |chip| {
                 chip.on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                    let Some(viewer) = press.upgrade() else { return };
-                    let Some(window) = viewer.read(cx).overlay.owner else { return };
+                    let Some(viewer) = press.upgrade() else {
+                        return;
+                    };
+                    let Some(window) = viewer.read(cx).overlay.owner else {
+                        return;
+                    };
                     // Act in the Viewer's window, never in this popup.
                     cx.defer(move |cx| {
                         let _ = window.update(cx, |_, window, cx| {
@@ -552,18 +651,32 @@ impl Render for OverlayWindow {
                 })
             });
         // The popup stays placed until its fade-out completes.
-        chip.with_spring("viewer-media-control-presence", motion::presence(shown).from(0.0), move |chip, progress| {
-            chip.opacity(progress).child(canvas(|_, _, _| (), move |_, _, _, cx| {
-                if let Some(raw) = raw {
-                    cx.defer(move |_| {
-                        let visible = shown || progress > 0.01;
-                        if let Err(error) = oxyde_lib::platform::platform().place_viewer_overlay(raw, owner, rect, visible) {
-                            log::warn!("Cannot place Viewer media controls: {error}");
-                        }
-                    });
-                }
-            }).absolute().inset_0().size_full())
-        })
+        chip.with_spring(
+            "viewer-media-control-presence",
+            motion::presence(shown).from(0.0),
+            move |chip, progress| {
+                chip.opacity(progress).child(
+                    canvas(
+                        |_, _, _| (),
+                        move |_, _, _, cx| {
+                            if let Some(raw) = raw {
+                                cx.defer(move |_| {
+                                    let visible = shown || progress > 0.01;
+                                    if let Err(error) = oxyde_lib::platform::platform()
+                                        .place_viewer_overlay(raw, owner, rect, visible)
+                                    {
+                                        log::warn!("Cannot place Viewer media controls: {error}");
+                                    }
+                                });
+                            }
+                        },
+                    )
+                    .absolute()
+                    .inset_0()
+                    .size_full(),
+                )
+            },
+        )
         .into_any_element()
     }
 }

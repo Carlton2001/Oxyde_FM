@@ -1,5 +1,5 @@
-use crate::ui::components::tooltip::NativeTooltipExt;
 use super::DuplicateWindow;
+use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
@@ -11,9 +11,15 @@ const PANEL_RADIUS: Rems = rems(0.5);
 const PANEL_INNER_RADIUS: Rems = rems(0.4375);
 
 impl DuplicateWindow {
-    pub(super) fn render_sources(&self, theme: OxydeTheme, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn render_sources(
+        &self,
+        theme: OxydeTheme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let section_title = |icon: &'static str, message: Message, cx: &App| {
-            crate::ui::components::tool_window::section(cx.i18n().text(message), Some(icon), cx).mb(rems(0.5))
+            crate::ui::components::tool_window::section(cx.i18n().text(message), Some(icon), cx)
+                .mb(rems(0.5))
         };
         let mut sidebar = div()
             .id("duplicate-sidebar")
@@ -26,7 +32,11 @@ impl DuplicateWindow {
             .flex_col()
             .border_r(rems(0.0625))
             .border_color(theme.border)
-            .child(section_title("icons/database.svg", Message::DuplicateLocations, cx));
+            .child(section_title(
+                "icons/database.svg",
+                Message::DuplicateLocations,
+                cx,
+            ));
         let mut locations = div()
             .flex_none()
             .rounded(PANEL_RADIUS)
@@ -116,7 +126,9 @@ impl DuplicateWindow {
                 div()
                     .id(("location", index))
                     .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
-                    .when(index + 1 == self.locations.len(), |row| row.rounded_b(PANEL_INNER_RADIUS))
+                    .when(index + 1 == self.locations.len(), |row| {
+                        row.rounded_b(PANEL_INNER_RADIUS)
+                    })
                     .flex_none()
                     .tab_index(0)
                     .focus_visible(move |s| s.bg(theme.selected))
@@ -176,7 +188,11 @@ impl DuplicateWindow {
                     .child(cx.i18n().text(Message::DuplicateWarning)),
             );
         }
-        sidebar = sidebar.child(div().mt(rems(1.75)).child(section_title("icons/settings-2.svg", Message::DuplicateSettings, cx)));
+        sidebar = sidebar.child(div().mt(rems(1.75)).child(section_title(
+            "icons/settings-2.svg",
+            Message::DuplicateSettings,
+            cx,
+        )));
         let mut options = div()
             .flex_none()
             .rounded(PANEL_RADIUS)
@@ -206,7 +222,10 @@ impl DuplicateWindow {
                     .gap(rems(0.5))
                     .child(crate::ui::elements::focus_ring::focus_ring(
                         crate::ui::elements::checkbox::checkbox(theme, checked, false),
-                        crate::ui::elements::focus_ring::keyboard_focused(&self.option_focus[index], window),
+                        crate::ui::elements::focus_ring::keyboard_focused(
+                            &self.option_focus[index],
+                            window,
+                        ),
                         false,
                         theme,
                     ))
@@ -216,7 +235,8 @@ impl DuplicateWindow {
                             this.options[index] = !this.options[index];
                             let options = this.options;
                             let _ = this.owner.update(cx, |owner, cx| {
-                                owner.config.duplicate_search_options = Some(serde_json::json!(options));
+                                owner.config.duplicate_search_options =
+                                    Some(serde_json::json!(options));
                                 owner.save_preferences(cx);
                             });
                             cx.notify();

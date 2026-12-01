@@ -17,6 +17,12 @@ fn portrait_pdf_uses_tauri_height_limit() {
 
 #[test]
 fn small_source_is_not_enlarged_and_wide_source_is_bounded() {
-    assert_eq!(fit_media_size(80.0, 40.0, px(774.0), px(200.0)), size(px(80.0), px(40.0)));
-    assert_eq!(fit_media_size(2000.0, 100.0, px(774.0), px(200.0)), size(px(774.0), px(38.7)));
+    assert_eq!(
+        fit_media_size(80.0, 40.0, px(774.0), px(200.0)),
+        size(px(80.0), px(40.0))
+    );
+    assert_eq!(
+        fit_media_size(2000.0, 100.0, px(774.0), px(200.0)),
+        size(px(774.0), px(38.7))
+    );
 }

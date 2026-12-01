@@ -1,5 +1,7 @@
 //! Headless codec dispatch: no native paths, user state, caches, or GPUI.
-use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchivePasswordFailure, ArchiveSourceConflict};
+use crate::models::error::{
+    ArchiveLimitFailure, ArchiveLimitKind, ArchivePasswordFailure, ArchiveSourceConflict,
+};
 use crate::utils::archive_io_protocol::{invalid, FailureKind, Frame, Message, Wire, MAX_ERROR};
 use crate::utils::archive_io_stream::Exchange;
 use std::io::{self, Read, Write};
@@ -92,10 +94,13 @@ impl<R: Read, W: Write> Exchange for Client<R, W> {
 pub fn error_frame(error: &crate::models::CommandError) -> Frame {
     let detail = error.to_string();
     let (cause, limit) = if let crate::models::CommandError::ArchivePassword(failure) = error {
-        (match failure {
-            ArchivePasswordFailure::Required => FailureKind::PasswordRequired,
-            ArchivePasswordFailure::Wrong => FailureKind::PasswordWrong,
-        }, 0)
+        (
+            match failure {
+                ArchivePasswordFailure::Required => FailureKind::PasswordRequired,
+                ArchivePasswordFailure::Wrong => FailureKind::PasswordWrong,
+            },
+            0,
+        )
     } else if let Some(failure) = ArchiveLimitFailure::from_message(&detail) {
         (
             match failure.kind {

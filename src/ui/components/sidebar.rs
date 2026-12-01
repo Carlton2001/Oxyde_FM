@@ -1,8 +1,8 @@
+pub(crate) mod favorite_row;
 pub(crate) mod folder_row;
 mod linux_row;
 pub(crate) mod measure;
 mod menus;
-pub(crate) mod favorite_row;
 mod pinned;
 mod rail;
 mod reorder;
@@ -24,9 +24,13 @@ pub(crate) const RAIL_WIDTH: Rems = rems(2.25);
 
 /// Folders of the tree, at the height of the file list's rows.
 const SIDEBAR_ROW_H: Rems = rems(1.75);
-fn sidebar_row_h() -> f32 { rem_pixels(SIDEBAR_ROW_H).as_f32() }
+fn sidebar_row_h() -> f32 {
+    rem_pixels(SIDEBAR_ROW_H).as_f32()
+}
 /// Places, devices and WSL, at the height of the bars and menu entries.
-fn sidebar_entry_h() -> f32 { crate::ui::style::menu_item_height() }
+fn sidebar_entry_h() -> f32 {
+    crate::ui::style::menu_item_height()
+}
 /// Space above the first row and below the last one.
 pub(crate) const LIST_PADDING: Rems = rems(0.5);
 
@@ -35,18 +39,30 @@ pub(crate) fn sidebar_item_height(item: &SidebarItem) -> f32 {
         SidebarItem::Directory { .. } => sidebar_row_h(),
         // A section is a separator between groups, as in menus.
         SidebarItem::Header(_) => crate::ui::style::menu_separator_height(),
-        SidebarItem::Pinned { .. } | SidebarItem::CloudRoot { .. } | SidebarItem::Linux { .. }
-        | SidebarItem::Favorites { .. } | SidebarItem::Favorite { .. }
-        | SidebarItem::Drive { .. } | SidebarItem::Volume { .. } => sidebar_entry_h(),
+        SidebarItem::Pinned { .. }
+        | SidebarItem::CloudRoot { .. }
+        | SidebarItem::Linux { .. }
+        | SidebarItem::Favorites { .. }
+        | SidebarItem::Favorite { .. }
+        | SidebarItem::Drive { .. }
+        | SidebarItem::Volume { .. } => sidebar_entry_h(),
     }
 }
 
-pub(crate) fn sidebar_item_visible(item: &SidebarItem, show_hidden: bool, show_system: bool, show_network: bool) -> bool {
+pub(crate) fn sidebar_item_visible(
+    item: &SidebarItem,
+    show_hidden: bool,
+    show_system: bool,
+    show_network: bool,
+) -> bool {
     match item {
-        SidebarItem::Directory { node, .. } =>
-            (show_hidden || !node.is_hidden) && (show_system || !node.is_system),
-        SidebarItem::Pinned { item } => (show_network || item.path != "__network_vincinity__")
-            && (show_hidden || !item.name.starts_with('.')),
+        SidebarItem::Directory { node, .. } => {
+            (show_hidden || !node.is_hidden) && (show_system || !node.is_system)
+        }
+        SidebarItem::Pinned { item } => {
+            (show_network || item.path != "__network_vincinity__")
+                && (show_hidden || !item.name.starts_with('.'))
+        }
         SidebarItem::Header(Message::SidebarQuickAccess) => false,
         _ => true,
     }
@@ -65,7 +81,10 @@ pub(crate) fn visible_sidebar_items(
             SidebarItem::Directory { depth, .. } => Some(*depth),
             _ => None,
         };
-        if depth.zip(hidden_below).is_some_and(|(depth, hidden)| depth > hidden) {
+        if depth
+            .zip(hidden_below)
+            .is_some_and(|(depth, hidden)| depth > hidden)
+        {
             return false;
         }
         let visible = sidebar_item_visible(item, show_hidden, show_system, show_network);

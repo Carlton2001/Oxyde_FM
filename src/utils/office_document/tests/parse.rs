@@ -3,7 +3,10 @@ use super::*;
 #[test]
 fn attributes_respect_boundaries_spacing_and_both_xml_quotes() {
     assert_eq!(attribute("c t = 's' r=\"ZZ999\"", "t"), Some("s"));
-    assert_eq!(attribute("sheet name='école budget' r:id = 'r1'", "r:id"), Some("r1"));
+    assert_eq!(
+        attribute("sheet name='école budget' r:id = 'r1'", "r:id"),
+        Some("r1")
+    );
     assert_eq!(attribute("c other-t=\"s\"", "t"), None);
     assert_eq!(attribute("c t=\"unterminated", "t"), None);
 }
@@ -42,7 +45,10 @@ fn odf_headings_and_paragraphs_ignore_markup_between_blocks() {
 <text:h text:outline-level="2">Title</text:h>
 <text:p>Some <text:span>styled</text:span> text</text:p>
 </office:text></office:body></office:document-content>"#;
-    assert_eq!(parse(xml, Some(Odf::Text)), "h2\tTitle\np\tSome styled text\n");
+    assert_eq!(
+        parse(xml, Some(Odf::Text)),
+        "h2\tTitle\np\tSome styled text\n"
+    );
 }
 
 fn archive(parts: &[(&str, &str)], extension: &str) -> String {
@@ -51,7 +57,9 @@ fn archive(parts: &[(&str, &str)], extension: &str) -> String {
     let path = directory.path().join(format!("document.{extension}"));
     let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
     for (name, content) in parts {
-        writer.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(content.as_bytes()).unwrap();
     }
     writer.finish().unwrap();
@@ -62,11 +70,26 @@ fn archive(parts: &[(&str, &str)], extension: &str) -> String {
 fn spreadsheets_list_every_sheet_with_shared_strings_and_column_gaps() {
     let output = archive(
         &[
-            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="Budget &amp; plan" r:id="rId1"/><sheet name="Two" r:id="rId2"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>"#),
-            ("xl/sharedStrings.xml", r#"<sst><si><t>Name</t></si><si><r><t>Va</t></r><r><t>lue</t></r></si></sst>"#),
-            ("xl/worksheets/sheet1.xml", r#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row><row r="2"><c r="A2"><v>42</v></c><c r="B2" t="b"><v>1</v></c></row></sheetData></worksheet>"#),
-            ("xl/worksheets/sheet2.xml", r#"<worksheet><sheetData><row><c t="inlineStr"><is><t>inline</t></is></c></row></sheetData></worksheet>"#),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="Budget &amp; plan" r:id="rId1"/><sheet name="Two" r:id="rId2"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/sharedStrings.xml",
+                r#"<sst><si><t>Name</t></si><si><r><t>Va</t></r><r><t>lue</t></r></si></sst>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row><row r="2"><c r="A2"><v>42</v></c><c r="B2" t="b"><v>1</v></c></row></sheetData></worksheet>"#,
+            ),
+            (
+                "xl/worksheets/sheet2.xml",
+                r#"<worksheet><sheetData><row><c t="inlineStr"><is><t>inline</t></is></c></row></sheetData></worksheet>"#,
+            ),
         ],
         "xlsx",
     );
@@ -80,10 +103,22 @@ fn spreadsheets_list_every_sheet_with_shared_strings_and_column_gaps() {
 fn presentations_keep_slide_order_and_skip_empty_paragraphs() {
     let output = archive(
         &[
-            ("ppt/presentation.xml", r#"<p:presentation><p:sldIdLst><p:sldId r:id="rId3"/><p:sldId r:id="rId2"/></p:sldIdLst></p:presentation>"#),
-            ("ppt/_rels/presentation.xml.rels", r#"<Relationships><Relationship Id="rId2" Target="slides/slide1.xml"/><Relationship Id="rId3" Target="slides/slide2.xml"/></Relationships>"#),
-            ("ppt/slides/slide1.xml", r#"<p:sld><a:p><a:r><a:t>Second</a:t></a:r></a:p></p:sld>"#),
-            ("ppt/slides/slide2.xml", r#"<p:sld><a:p><a:r><a:t>First</a:t></a:r></a:p><a:p></a:p></p:sld>"#),
+            (
+                "ppt/presentation.xml",
+                r#"<p:presentation><p:sldIdLst><p:sldId r:id="rId3"/><p:sldId r:id="rId2"/></p:sldIdLst></p:presentation>"#,
+            ),
+            (
+                "ppt/_rels/presentation.xml.rels",
+                r#"<Relationships><Relationship Id="rId2" Target="slides/slide1.xml"/><Relationship Id="rId3" Target="slides/slide2.xml"/></Relationships>"#,
+            ),
+            (
+                "ppt/slides/slide1.xml",
+                r#"<p:sld><a:p><a:r><a:t>Second</a:t></a:r></a:p></p:sld>"#,
+            ),
+            (
+                "ppt/slides/slide2.xml",
+                r#"<p:sld><a:p><a:r><a:t>First</a:t></a:r></a:p><a:p></a:p></p:sld>"#,
+            ),
         ],
         "pptx",
     );
@@ -107,7 +142,11 @@ fn open_document_sheets_and_slides_have_headers_and_bounded_cells() {
 
 #[test]
 fn word_outline_levels_end_at_body_text_without_overflowing() {
-    let paragraph = |level: &str| format!(r#"<w:body><w:p><w:pPr><w:outlineLvl w:val="{level}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p></w:body>"#);
+    let paragraph = |level: &str| {
+        format!(
+            r#"<w:body><w:p><w:pPr><w:outlineLvl w:val="{level}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p></w:body>"#
+        )
+    };
     assert_eq!(parse(&paragraph("0"), None), "h1\tx\n");
     assert_eq!(parse(&paragraph("9"), None), "p\tx\n");
     assert_eq!(parse(&paragraph("255"), None), "p\tx\n");
@@ -119,5 +158,8 @@ fn an_odf_text_box_inside_a_paragraph_keeps_both_texts() {
 <text:p>Before <draw:frame><draw:text-box><text:p>Boxed</text:p></draw:text-box></draw:frame> after</text:p>
 <text:p>Next</text:p>
 </office:text></office:body>"#;
-    assert_eq!(parse(xml, Some(Odf::Text)), "p\tBefore\np\tBoxed\np\t after\np\tNext\n");
+    assert_eq!(
+        parse(xml, Some(Odf::Text)),
+        "p\tBefore\np\tBoxed\np\t after\np\tNext\n"
+    );
 }

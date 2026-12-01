@@ -8,16 +8,35 @@ fn set_mode(path: &Path, mode: u32) {
 }
 
 fn transfer(source: &Path, target: &Path, is_move: bool) -> Result<(), String> {
-    let kind = if is_move { FileOpType::Move } else { FileOpType::Copy };
-    let op = Arc::new(Mutex::new(FileOperation::new(kind, vec![source.to_path_buf()], Some(target.to_path_buf()), None)));
-    FileOperationManager::perform_copy(&op, vec![source.to_path_buf()], Some(target.to_path_buf()), is_move, None)
+    let kind = if is_move {
+        FileOpType::Move
+    } else {
+        FileOpType::Copy
+    };
+    let op = Arc::new(Mutex::new(FileOperation::new(
+        kind,
+        vec![source.to_path_buf()],
+        Some(target.to_path_buf()),
+        None,
+    )));
+    FileOperationManager::perform_copy(
+        &op,
+        vec![source.to_path_buf()],
+        Some(target.to_path_buf()),
+        is_move,
+        None,
+    )
 }
 
 /// Gives every folder back its permissions so the temporary tree can be removed.
 struct Restore(PathBuf);
 impl Drop for Restore {
     fn drop(&mut self) {
-        let _ = std::process::Command::new("chmod").arg("-R").arg("u+rwx").arg(&self.0).status();
+        let _ = std::process::Command::new("chmod")
+            .arg("-R")
+            .arg("u+rwx")
+            .arg(&self.0)
+            .status();
     }
 }
 
@@ -32,7 +51,9 @@ fn tree() -> (tempfile::TempDir, PathBuf, PathBuf, Restore) {
 
 #[test]
 fn an_unreadable_file_moves_and_renames_on_its_disk() {
-    if rustix::process::geteuid().is_root() { return }
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
     let (_root, a, b, _restore) = tree();
     let secret = a.join("secret");
     std::fs::write(&secret, b"kept").unwrap();
@@ -45,7 +66,9 @@ fn an_unreadable_file_moves_and_renames_on_its_disk() {
 
 #[test]
 fn a_folder_that_cannot_be_listed_moves_but_does_not_copy() {
-    if rustix::process::geteuid().is_root() { return }
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
     let (_root, a, b, _restore) = tree();
     let folder = a.join("drop-box");
     std::fs::create_dir(&folder).unwrap();
@@ -62,7 +85,9 @@ fn a_folder_that_cannot_be_listed_moves_but_does_not_copy() {
 
 #[test]
 fn traversable_ancestors_and_write_only_targets_are_enough() {
-    if rustix::process::geteuid().is_root() { return }
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
     let (root, a, b, _restore) = tree();
     let shared = root.path().join("shared");
     std::fs::create_dir_all(shared.join("public")).unwrap();
@@ -89,12 +114,24 @@ fn traversable_ancestors_and_write_only_targets_are_enough() {
 /// - `mine`, owned by the tester, holding `copied`.
 #[test]
 fn rights_given_by_acl_entries_are_enough() {
-    let Some(fixture) = std::env::var_os("OXYDE_TEST_ACL").map(PathBuf::from) else { return };
+    let Some(fixture) = std::env::var_os("OXYDE_TEST_ACL").map(PathBuf::from) else {
+        return;
+    };
     let (file, drop_box) = (fixture.join("shared/public/file"), fixture.join("drop"));
-    assert!(std::fs::read(&file).is_err() && std::fs::read_dir(&drop_box).is_err(), "fixture grants too much");
+    assert!(
+        std::fs::read(&file).is_err() && std::fs::read_dir(&drop_box).is_err(),
+        "fixture grants too much"
+    );
     transfer(&file, &drop_box, true).unwrap();
     transfer(&fixture.join("mine/copied"), &drop_box, false).unwrap();
-    assert!(std::fs::symlink_metadata(drop_box.join("file")).unwrap().is_file());
-    assert_eq!(std::fs::symlink_metadata(drop_box.join("copied")).unwrap().len(), 7);
+    assert!(std::fs::symlink_metadata(drop_box.join("file"))
+        .unwrap()
+        .is_file());
+    assert_eq!(
+        std::fs::symlink_metadata(drop_box.join("copied"))
+            .unwrap()
+            .len(),
+        7
+    );
     assert!(std::fs::symlink_metadata(&file).is_err());
 }

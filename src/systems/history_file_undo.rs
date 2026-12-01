@@ -1,7 +1,7 @@
 //! Reversible Copy/Move Undo effects, retained until every filesystem phase succeeds.
 use super::history_move::hash_file;
 use super::path_parents::HeldParents;
-use crate::models::transaction::{HistoryLink, HistoryDirectoryIdentity, HistoryFileIdentity};
+use crate::models::transaction::{HistoryDirectoryIdentity, HistoryFileIdentity, HistoryLink};
 use crate::models::{CommandError, TransactionDetails};
 use crate::platform::platform;
 use std::collections::{HashMap, HashSet};
@@ -290,7 +290,10 @@ impl Plan {
                 Err(error) => return Err(error),
             }
             let parents = HeldParents::new(&link.path)?;
-            verified_link(link, &platform().track_source_item(parents.directory(), &link.path)?)?;
+            verified_link(
+                link,
+                &platform().track_source_item(parents.directory(), &link.path)?,
+            )?;
         }
         let discard = verified_outputs(created, &hashes, &moved_targets)?;
         let identities: HashMap<_, _> = details
@@ -375,7 +378,9 @@ impl Plan {
             moved_links,
             source_dirs,
             remove_dirs,
-            source_attributes: super::history_directory_attributes::RecordedDirectories::sources(details),
+            source_attributes: super::history_directory_attributes::RecordedDirectories::sources(
+                details,
+            ),
         })
     }
 }
@@ -618,15 +623,18 @@ impl Journal {
                     (effect.to, result)
                 }
                 Effect::RemovedLink(link) => {
-                    let result = self.directories.file_parents(&link.path).and_then(|parents| {
-                        let created = platform().create_link(
-                            parents.directory(),
-                            &link.path,
-                            &link.target,
-                            false,
-                        )?;
-                        link.identity.refresh_from_file(&created)
-                    });
+                    let result = self
+                        .directories
+                        .file_parents(&link.path)
+                        .and_then(|parents| {
+                            let created = platform().create_link(
+                                parents.directory(),
+                                &link.path,
+                                &link.target,
+                                false,
+                            )?;
+                            link.identity.refresh_from_file(&created)
+                        });
                     (link.path, result)
                 }
                 Effect::RestoredLink(link) => {
@@ -760,8 +768,12 @@ pub(crate) fn undo_copy(details: &TransactionDetails) -> Result<Vec<PathBuf>, Co
 }
 fn undo_with(ops: &impl UndoIo, details: &TransactionDetails) -> io::Result<Vec<PathBuf>> {
     let started = std::time::Instant::now();
-    log::info!("Move undo journal: moved={:?}; created={:?}; source_dirs={:?}",
-        details.moved_files, details.created_files, details.moved_dirs);
+    log::info!(
+        "Move undo journal: moved={:?}; created={:?}; source_dirs={:?}",
+        details.moved_files,
+        details.created_files,
+        details.moved_dirs
+    );
     let result = Plan::new(details).and_then(|plan| {
         let renamed = super::history_renamed_dirs::apply(details, false)?;
         apply_plan(ops, plan).map_err(|error| renamed.revert(error))
@@ -852,7 +864,8 @@ fn apply_plan(ops: &impl UndoIo, plan: Plan) -> io::Result<Vec<PathBuf>> {
                 _ => None,
             })
             .collect();
-        plan.source_attributes.apply(&mut journal.directories, &recreated);
+        plan.source_attributes
+            .apply(&mut journal.directories, &recreated);
         Ok::<_, io::Error>(())
     })();
     if let Err(error) = result {

@@ -5,7 +5,12 @@ fn docx(xml: &str) -> (tempfile::TempDir, File) {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("note.docx");
     let mut writer = zip::ZipWriter::new(File::create(&path).unwrap());
-    writer.start_file("word/document.xml", zip::write::SimpleFileOptions::default()).unwrap();
+    writer
+        .start_file(
+            "word/document.xml",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
     writer.write_all(xml.as_bytes()).unwrap();
     writer.finish().unwrap();
     let file = File::open(&path).unwrap();

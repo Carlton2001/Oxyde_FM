@@ -8,7 +8,11 @@ fn size_column_keeps_measured_width_in_narrow_and_search_panes() {
         for search in [false, true] {
             for width in [320.0, 600.0, 1000.0] {
                 let columns = DetailsColumnWidths::for_viewport_with_search(
-                    logical(width), 140.0, 120.0, 180.0, search,
+                    logical(width),
+                    140.0,
+                    120.0,
+                    180.0,
+                    search,
                 );
                 assert_eq!(columns.size, logical(120.0));
                 assert_eq!(columns.date, logical(180.0));

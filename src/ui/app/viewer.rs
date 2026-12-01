@@ -1,22 +1,22 @@
-mod content;
-mod deletion;
-mod image_interaction;
 mod audio;
 mod autoscroll;
+mod content;
 mod content_render;
+mod deletion;
+mod display_options;
+mod fullscreen_controls;
+mod image_interaction;
+mod markdown;
 mod media;
 mod media_bar;
 mod media_labels;
 mod media_overlay;
-mod video_layout;
-mod fullscreen_controls;
-mod markdown;
-mod display_options;
 mod pdf;
 mod render;
 mod scrollbar;
 mod text;
 mod tree;
+mod video_layout;
 mod window;
 pub(crate) use window::close_viewer_windows;
 
@@ -174,7 +174,7 @@ impl OxydeApp {
             } else {
                 viewer.update(cx, |viewer, cx| {
                     viewer.close_fullscreen_controls(cx);
-                viewer.close_overlay(cx);
+                    viewer.close_overlay(cx);
                     viewer.media = None;
                     viewer.loading = None;
                     // Closing frees the GPU textures of its image or PDF pages.
@@ -202,9 +202,15 @@ impl OxydeApp {
             }
             let owner = cx.entity();
             let initial = source.clone();
-            let options = (self.config.viewer_markdown_rendered, self.config.viewer_syntax_highlighting, self.config.viewer_media_autoplay);
+            let options = (
+                self.config.viewer_markdown_rendered,
+                self.config.viewer_syntax_highlighting,
+                self.config.viewer_media_autoplay,
+            );
             let deletions = self.viewer_deletions.clone();
-            let viewer = cx.new(|cx| Viewer::with_deletions(owner, id.clone(), initial, options, deletions, cx));
+            let viewer = cx.new(|cx| {
+                Viewer::with_deletions(owner, id.clone(), initial, options, deletions, cx)
+            });
             self.viewers.insert(id, viewer);
         }
     }
@@ -227,16 +233,28 @@ impl Source {
             .as_ref()
             .filter(|path| self.selected.contains(*path))
             .and_then(|path| self.files.iter().position(|file| &file.path == path))
-            .or_else(|| self.files.iter().position(|file| self.selected.contains(&file.path)));
+            .or_else(|| {
+                self.files
+                    .iter()
+                    .position(|file| self.selected.contains(&file.path))
+            });
         let Some(index) = index else {
             return Resolved::default();
         };
         let file = self.files[index].clone();
         let kind = media_overlay::media_kind(&file);
-        let same = |candidate: &&FileEntry| kind.is_some() && media_overlay::media_kind(candidate) == kind;
+        let same =
+            |candidate: &&FileEntry| kind.is_some() && media_overlay::media_kind(candidate) == kind;
         Resolved {
-            previous: self.files[..index].iter().rev().find(same).map(|file| file.path.clone()),
-            next: self.files[index + 1..].iter().find(same).map(|file| file.path.clone()),
+            previous: self.files[..index]
+                .iter()
+                .rev()
+                .find(same)
+                .map(|file| file.path.clone()),
+            next: self.files[index + 1..]
+                .iter()
+                .find(same)
+                .map(|file| file.path.clone()),
             file: Some(file),
         }
     }
@@ -248,7 +266,10 @@ impl Source {
             } else {
                 Arc::new((*tab.selected_paths).clone())
             },
-            focus: tab.keyboard_cursor.clone().filter(|path| tab.selected_paths.contains(path))
+            focus: tab
+                .keyboard_cursor
+                .clone()
+                .filter(|path| tab.selected_paths.contains(path))
                 .or_else(|| tab.selection_anchor.clone()),
             files: tab.cached_filtered_files.clone(),
             listing: tree::Listing {
@@ -310,7 +331,11 @@ impl Viewer {
         let subscription = cx.observe(&owner, |this, owner, cx| {
             let app = owner.read(cx);
             let source = Source::capture(app, &this.source);
-            let options = (app.config.viewer_markdown_rendered, app.config.viewer_syntax_highlighting, app.config.viewer_media_autoplay);
+            let options = (
+                app.config.viewer_markdown_rendered,
+                app.config.viewer_syntax_highlighting,
+                app.config.viewer_media_autoplay,
+            );
             this.blocked = !this.detached && (app.settings_open || app.dragging_tab.is_some());
             this.set_source(source, cx);
             this.sync_tree_listing(cx);
@@ -383,14 +408,20 @@ impl Viewer {
             return;
         }
         // A large directory scan must not block selection or playback controls.
-        if !self.file.as_ref().is_some_and(|file| source.selected.contains(&file.path)) {
+        if !self
+            .file
+            .as_ref()
+            .is_some_and(|file| source.selected.contains(&file.path))
+        {
             self.file = None;
             self.neighbors = (None, None);
             self.load_current(cx);
         }
         self.source = source.clone();
         let expected = source.clone();
-        let work = cx.background_executor().spawn(async move { source.resolve() });
+        let work = cx
+            .background_executor()
+            .spawn(async move { source.resolve() });
         self.preparation = Some(cx.spawn(async move |this, cx| {
             let resolved = work.await;
             let _ = this.update(cx, |this, cx| {
@@ -405,12 +436,16 @@ impl Viewer {
     }
 
     fn publish(&mut self, resolved: Resolved, cx: &mut Context<Self>) {
-        let unchanged = self.file.as_ref().zip(resolved.file.as_ref()).is_some_and(|(old, file)| {
-            old.path == file.path
-                && old.content_stamp == file.content_stamp
-                && old.modified == file.modified
-                && old.size == file.size
-        });
+        let unchanged =
+            self.file
+                .as_ref()
+                .zip(resolved.file.as_ref())
+                .is_some_and(|(old, file)| {
+                    old.path == file.path
+                        && old.content_stamp == file.content_stamp
+                        && old.modified == file.modified
+                        && old.size == file.size
+                });
         self.file = resolved.file;
         self.neighbors = (resolved.previous, resolved.next);
         if !unchanged {
@@ -421,7 +456,11 @@ impl Viewer {
     /// Skips to the neighboring media of the same kind by selecting it in the
     /// source pane; the Viewer then follows that selection.
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let target = if forward { &self.neighbors.1 } else { &self.neighbors.0 };
+        let target = if forward {
+            &self.neighbors.1
+        } else {
+            &self.neighbors.0
+        };
         let (Some(path), Some(owner)) = (target.clone(), self.owner.upgrade()) else {
             return;
         };
@@ -434,7 +473,8 @@ impl Viewer {
         // Overlay popups survive skipping, so the pointer can rest on an arrow.
         self.image_view = Default::default();
         self.generation += 1;
-        self.wanted.store(self.generation, std::sync::atomic::Ordering::Release);
+        self.wanted
+            .store(self.generation, std::sync::atomic::Ordering::Release);
         self.loading = None;
         self.replace_content(content::Content::None, cx);
         self.media = None;

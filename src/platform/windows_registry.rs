@@ -1,9 +1,9 @@
 //! Read-only registry helpers.
-use windows::Win32::System::Registry::{
-    HKEY, KEY_ENUMERATE_SUB_KEYS, KEY_QUERY_VALUE, REG_SZ, REG_VALUE_TYPE, RegCloseKey,
-    RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
-};
 use windows::core::{PCWSTR, PWSTR};
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, KEY_ENUMERATE_SUB_KEYS,
+    KEY_QUERY_VALUE, REG_SZ, REG_VALUE_TYPE,
+};
 
 pub(super) struct Key(pub(super) HKEY);
 impl Drop for Key {

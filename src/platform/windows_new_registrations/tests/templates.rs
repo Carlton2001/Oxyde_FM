@@ -1,7 +1,7 @@
 use super::*;
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, KEY_WRITE, REG_BINARY, REG_OPTION_VOLATILE, REG_SZ, REG_VALUE_TYPE,
-    RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
+    RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW, HKEY_CURRENT_USER, KEY_WRITE, REG_BINARY,
+    REG_OPTION_VOLATILE, REG_SZ, REG_VALUE_TYPE,
 };
 
 struct RegistryFixture {
@@ -105,7 +105,11 @@ fn reads_direct_and_progid_registrations_and_uses_windows_value_precedence() {
     assert_eq!(template.item_name, None);
     text(&direct, w!("ItemName"), " Direct item ");
     assert_eq!(
-        registry.template(".oxyde-test").unwrap().item_name.as_deref(),
+        registry
+            .template(".oxyde-test")
+            .unwrap()
+            .item_name
+            .as_deref(),
         Some("Direct item")
     );
     text(&direct, w!("ItemName"), "Not: a name");
@@ -160,13 +164,11 @@ fn rejects_non_local_names_and_leaves_no_file_when_a_model_is_missing() {
     }
 
     template.contents = Contents::File(dir.path().join("missing.test"));
-    assert!(
-        create_file(
-            dir.path(),
-            &template,
-            &mut ["New file".to_owned()].into_iter()
-        )
-        .is_err()
-    );
+    assert!(create_file(
+        dir.path(),
+        &template,
+        &mut ["New file".to_owned()].into_iter()
+    )
+    .is_err());
     assert_eq!(dir.path().read_dir().unwrap().count(), 0);
 }

@@ -9,9 +9,13 @@ pub fn normalized_search_limit(value: u32) -> u32 {
 pub fn stepped_search_limit(value: u32, increase: bool) -> u32 {
     let value = normalized_search_limit(value);
     if increase {
-        value.saturating_add(SEARCH_LIMIT_STEP).min(MAX_SEARCH_LIMIT)
+        value
+            .saturating_add(SEARCH_LIMIT_STEP)
+            .min(MAX_SEARCH_LIMIT)
     } else {
-        value.saturating_sub(SEARCH_LIMIT_STEP).max(SEARCH_LIMIT_STEP)
+        value
+            .saturating_sub(SEARCH_LIMIT_STEP)
+            .max(SEARCH_LIMIT_STEP)
     }
 }
 
@@ -29,7 +33,10 @@ mod search_limit_tests {
         assert_eq!(normalized_search_limit(3200), 3200);
         assert_eq!(stepped_search_limit(3200, true), 3700);
         assert_eq!(stepped_search_limit(u32::MAX, true), MAX_SEARCH_LIMIT);
-        assert_eq!(stepped_search_limit(MAX_SEARCH_LIMIT, false), MAX_SEARCH_LIMIT - 500);
+        assert_eq!(
+            stepped_search_limit(MAX_SEARCH_LIMIT, false),
+            MAX_SEARCH_LIMIT - 500
+        );
         assert_eq!(normalized_search_limit(4_000_000_000), 100_000);
         assert_eq!(MAX_SEARCH_LIMIT % SEARCH_LIMIT_STEP, 0);
     }
@@ -55,17 +62,31 @@ pub enum ThemeId {
 
 impl ThemeId {
     pub const ALL: [Self; 13] = [
-        Self::Light, Self::Dark,
-        Self::AyuLight, Self::AyuDark,
-        Self::GithubLight, Self::GithubDark,
+        Self::Light,
+        Self::Dark,
+        Self::AyuLight,
+        Self::AyuDark,
+        Self::GithubLight,
+        Self::GithubDark,
         Self::Monokai,
-        Self::OneLight, Self::OneDark,
-        Self::SolarizedLight, Self::SolarizedDark,
-        Self::WindowsLight, Self::WindowsDark,
+        Self::OneLight,
+        Self::OneDark,
+        Self::SolarizedLight,
+        Self::SolarizedDark,
+        Self::WindowsLight,
+        Self::WindowsDark,
     ];
 
     pub fn is_light(self) -> bool {
-        matches!(self, Self::Light | Self::AyuLight | Self::GithubLight | Self::OneLight | Self::SolarizedLight | Self::WindowsLight)
+        matches!(
+            self,
+            Self::Light
+                | Self::AyuLight
+                | Self::GithubLight
+                | Self::OneLight
+                | Self::SolarizedLight
+                | Self::WindowsLight
+        )
     }
 
     pub fn name(self) -> &'static str {
@@ -158,7 +179,13 @@ pub enum Language {
 }
 
 impl Language {
-    pub const ALL: [Self; 5] = [Self::French, Self::English, Self::German, Self::Spanish, Self::Italian];
+    pub const ALL: [Self; 5] = [
+        Self::French,
+        Self::English,
+        Self::German,
+        Self::Spanish,
+        Self::Italian,
+    ];
 
     /// Unsupported and empty identifiers use the initial French UI language.
     pub fn from_id(id: &str) -> Self {

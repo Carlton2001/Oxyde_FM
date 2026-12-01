@@ -5,7 +5,12 @@ use gpui::prelude::FluentBuilder;
 use gpui::*;
 
 /// A small uppercase title with its icon, above the card it introduces.
-pub(super) fn section(label: SharedString, icon: &'static str, content: impl IntoElement, theme: OxydeTheme) -> Div {
+pub(super) fn section(
+    label: SharedString,
+    icon: &'static str,
+    content: impl IntoElement,
+    theme: OxydeTheme,
+) -> Div {
     div()
         .flex()
         .flex_col()
@@ -19,7 +24,13 @@ pub(super) fn section(label: SharedString, icon: &'static str, content: impl Int
                 .text_size(rems(0.6875))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.text_muted)
-                .child(svg().path(icon).size(rems(0.8125)).flex_none().text_color(theme.text))
+                .child(
+                    svg()
+                        .path(icon)
+                        .size(rems(0.8125))
+                        .flex_none()
+                        .text_color(theme.text),
+                )
                 .child(label.to_uppercase()),
         )
         .child(content)
@@ -44,14 +55,22 @@ pub(super) fn rule(theme: OxydeTheme) -> Div {
 }
 
 /// A label and its value; `compact` stacks them in a narrow window.
-pub(super) fn row(label: SharedString, value: impl IntoElement, label_width: Pixels, compact: bool, theme: OxydeTheme) -> Div {
+pub(super) fn row(
+    label: SharedString,
+    value: impl IntoElement,
+    label_width: Pixels,
+    compact: bool,
+    theme: OxydeTheme,
+) -> Div {
     div()
         .flex()
         .gap(rems(0.75))
         .items_center()
         .min_h(rems(1.5))
         .min_w_0()
-        .when(compact, |row| row.flex_col().items_stretch().gap(rems(0.25)))
+        .when(compact, |row| {
+            row.flex_col().items_stretch().gap(rems(0.25))
+        })
         .child(
             div()
                 .w(label_width)
@@ -61,11 +80,22 @@ pub(super) fn row(label: SharedString, value: impl IntoElement, label_width: Pix
                 .when(!compact, |label| label.whitespace_nowrap())
                 .child(label),
         )
-        .child(div().min_w_0().when(!compact, |value| value.flex_1()).when(compact, |value| value.w_full()).child(value))
+        .child(
+            div()
+                .min_w_0()
+                .when(!compact, |value| value.flex_1())
+                .when(compact, |value| value.w_full())
+                .child(value),
+        )
 }
 
 /// The item's graphic beside its name and a line describing it.
-pub(super) fn header(graphic: impl IntoElement, title: impl IntoElement, subtitle: impl IntoElement, theme: OxydeTheme) -> Div {
+pub(super) fn header(
+    graphic: impl IntoElement,
+    title: impl IntoElement,
+    subtitle: impl IntoElement,
+    theme: OxydeTheme,
+) -> Div {
     div()
         .flex()
         .items_center()
@@ -79,13 +109,25 @@ pub(super) fn header(graphic: impl IntoElement, title: impl IntoElement, subtitl
                 .flex()
                 .flex_col()
                 .gap(rems(0.25))
-                .child(div().text_size(rems(1.0)).font_weight(FontWeight::MEDIUM).line_height(relative(1.3)).child(title))
+                .child(
+                    div()
+                        .text_size(rems(1.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .line_height(relative(1.3))
+                        .child(title),
+                )
                 .child(div().text_color(theme.text_muted).child(subtitle)),
         )
 }
 
 /// A whole row toggling a switch.
-pub(super) fn toggle_row(id: impl Into<ElementId>, label: SharedString, value: bool, enabled: bool, theme: OxydeTheme) -> Stateful<Div> {
+pub(super) fn toggle_row(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    value: bool,
+    enabled: bool,
+    theme: OxydeTheme,
+) -> Stateful<Div> {
     div()
         .id(id)
         .flex()

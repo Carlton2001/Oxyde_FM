@@ -33,7 +33,10 @@ impl OxydeApp {
     }
 
     pub(crate) fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
-        if matches!(self.update_status, UpdateStatus::Checking | UpdateStatus::Downloading) {
+        if matches!(
+            self.update_status,
+            UpdateStatus::Checking | UpdateStatus::Downloading
+        ) {
             return;
         }
         // A silent automatic check never replaces a result the user already sees.
@@ -43,30 +46,53 @@ impl OxydeApp {
         self.update_status = UpdateStatus::Checking;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = tokio::task::spawn_blocking(updates::check).await
+            let result = tokio::task::spawn_blocking(updates::check)
+                .await
                 .unwrap_or_else(|error| Err(error.to_string()));
             let _ = this.update(cx, |this, cx| this.finish_update_check(result, manual, cx));
         })
         .detach();
     }
 
-    fn finish_update_check(&mut self, result: Result<Option<Update>, String>, manual: bool, cx: &mut Context<Self>) {
+    fn finish_update_check(
+        &mut self,
+        result: Result<Option<Update>, String>,
+        manual: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.update_status = match result {
             Ok(Some(update)) => {
                 // Announce each version once; portable copies are updated by hand.
-                if !manual && !oxyde_lib::app_paths::is_portable()
+                if !manual
+                    && !oxyde_lib::app_paths::is_portable()
                     && self.config.last_notified_update.as_deref() != Some(update.version.as_str())
                 {
                     self.config.last_notified_update = Some(update.version.clone());
                     self.save_preferences(cx);
-                    self.toast(ToastKind::Success, Message::UpdateAvailableToast, update.version.clone(), 0, cx);
+                    self.toast(
+                        ToastKind::Success,
+                        Message::UpdateAvailableToast,
+                        update.version.clone(),
+                        0,
+                        cx,
+                    );
                 }
                 UpdateStatus::Available(update)
             }
-            Ok(None) => if manual { UpdateStatus::Current } else { UpdateStatus::Idle },
+            Ok(None) => {
+                if manual {
+                    UpdateStatus::Current
+                } else {
+                    UpdateStatus::Idle
+                }
+            }
             Err(error) => {
                 log::warn!("Update check failed: {error}");
-                if manual { UpdateStatus::Failed } else { UpdateStatus::Idle }
+                if manual {
+                    UpdateStatus::Failed
+                } else {
+                    UpdateStatus::Idle
+                }
             }
         };
         cx.notify();
@@ -74,10 +100,18 @@ impl OxydeApp {
 
     /// Install the available update, or open its download for a portable copy or a package.
     pub(crate) fn install_update(&mut self, cx: &mut Context<Self>) {
-        let UpdateStatus::Available(update) = self.update_status.clone() else { return; };
+        let UpdateStatus::Available(update) = self.update_status.clone() else {
+            return;
+        };
         // The installer closes Oxyde, which would cut unfinished operations short.
         if !updates_by_hand() && self.file_ops.operation_counts().1 > 0 {
-            self.toast(ToastKind::Error, Message::UpdateWaitsForOperations, String::new(), 0, cx);
+            self.toast(
+                ToastKind::Error,
+                Message::UpdateWaitsForOperations,
+                String::new(),
+                0,
+                cx,
+            );
             return;
         }
         if updates_by_hand() {
@@ -93,7 +127,9 @@ impl OxydeApp {
                 .unwrap_or_else(|error| Err(error.to_string()));
             // An operation started during the download would be cut short at the close.
             let busy = downloaded.is_ok()
-                && this.read_with(cx, |this, _| this.file_ops.operation_counts().1 > 0).unwrap_or(true);
+                && this
+                    .read_with(cx, |this, _| this.file_ops.operation_counts().1 > 0)
+                    .unwrap_or(true);
             if busy {
                 if let Ok(setup) = &downloaded {
                     let setup = setup.clone();
@@ -101,7 +137,13 @@ impl OxydeApp {
                 }
                 let _ = this.update(cx, |this, cx| {
                     this.update_status = UpdateStatus::Available(update_again);
-                    this.toast(ToastKind::Error, Message::UpdateWaitsForOperations, String::new(), 0, cx);
+                    this.toast(
+                        ToastKind::Error,
+                        Message::UpdateWaitsForOperations,
+                        String::new(),
+                        0,
+                        cx,
+                    );
                     cx.notify();
                 });
                 return;
@@ -128,12 +170,19 @@ impl OxydeApp {
     /// close is refused (exit confirmation), the update is offered again instead of staying
     /// "Downloading" while the installer waits.
     fn close_for_update(&mut self, update: Update, cx: &mut Context<Self>) {
-        let (Some(window), Some(handle)) = (self.main_window, self.handle.clone()) else { return; };
+        let (Some(window), Some(handle)) = (self.main_window, self.handle.clone()) else {
+            return;
+        };
         cx.defer(move |cx| {
             let _ = window.update(cx, |_, window, cx| {
                 let quits = handle.update(cx, |view, cx| view.may_quit(window, cx));
                 if quits {
-                    crate::ui::components::title_bar::close_main_window_now(&handle, "update installation", window, cx);
+                    crate::ui::components::title_bar::close_main_window_now(
+                        &handle,
+                        "update installation",
+                        window,
+                        cx,
+                    );
                 } else {
                     handle.update(cx, |view, cx| {
                         view.update_status = UpdateStatus::Available(update);
@@ -153,5 +202,8 @@ pub(crate) fn receives_updates() -> bool {
 /// Portable copies and system packages download releases; the user installs them.
 pub(crate) fn updates_by_hand() -> bool {
     oxyde_lib::app_paths::is_portable()
-        || matches!(oxyde_lib::platform::platform().installation(), oxyde_lib::platform::Installation::Package { .. })
+        || matches!(
+            oxyde_lib::platform::platform().installation(),
+            oxyde_lib::platform::Installation::Package { .. }
+        )
 }

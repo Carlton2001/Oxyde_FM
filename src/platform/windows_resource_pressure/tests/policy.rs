@@ -51,8 +51,9 @@ fn native_worker_handle_saturation_stops_work_and_allows_a_subsequent_worker() {
     assert!(error.to_string().contains("Worker handle pressure"));
     let reply = windows_preview_worker::supervise(
         native_probe::command("success"),
-        Duration::from_secs(15)
-    ).unwrap();
+        Duration::from_secs(15),
+    )
+    .unwrap();
     assert_eq!(reply, [1]);
 }
 
@@ -66,5 +67,9 @@ fn a_small_machine_needs_a_smaller_physical_floor() {
         available_commit: MIN_AVAILABLE,
     };
     assert!(small.admitted());
-    assert!(!Sample { available_physical: 200 * 1024 * 1024, ..small }.admitted());
+    assert!(!Sample {
+        available_physical: 200 * 1024 * 1024,
+        ..small
+    }
+    .admitted());
 }

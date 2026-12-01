@@ -8,6 +8,9 @@ fn an_arrow_from_a_folded_group_reaches_the_nearest_file_shown() {
     let shown: HashSet<usize> = [0, 1, 4, 5].into_iter().collect();
     assert_eq!(nearest_shown(&order, &shown, 3, true), Some(4));
     assert_eq!(nearest_shown(&order, &shown, 2, false), Some(1));
-    assert_eq!(nearest_shown(&order, &[0].into_iter().collect(), 3, true), None);
+    assert_eq!(
+        nearest_shown(&order, &[0].into_iter().collect(), 3, true),
+        None
+    );
     assert_eq!(nearest_shown(&order, &shown, 9, true), None);
 }

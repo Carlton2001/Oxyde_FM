@@ -26,7 +26,10 @@
 pub(super) mod registration;
 pub(super) mod relay;
 
-use super::{FileChooserAnswer, FileChooserChoice, FileChooserExtras, FileChooserField, FileChooserParent, FileChooserPlace, FileChooserPurpose, FileChooserRequest, FileTypeFilter, FileTypePattern};
+use super::{
+    FileChooserAnswer, FileChooserChoice, FileChooserExtras, FileChooserField, FileChooserParent,
+    FileChooserPlace, FileChooserPurpose, FileChooserRequest, FileTypeFilter, FileTypePattern,
+};
 use futures::channel::oneshot;
 use std::io::Write;
 use std::os::windows::io::AsRawHandle;
@@ -34,7 +37,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE};
+use windows::Win32::System::Threading::{
+    OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+};
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
 
 /// What Oxyde writes once the window is open; the answer follows.
@@ -61,46 +66,101 @@ struct Asked {
 /// The patterns of a filter, written `*.png;*.jpg`. Windows reads `*.*` as every
 /// file, with or without an extension.
 fn patterns(specification: &str) -> Vec<FileTypePattern> {
-    specification.split(';')
+    specification
+        .split(';')
         .map(str::trim)
         .filter(|pattern| !pattern.is_empty())
-        .map(|pattern| FileTypePattern::Glob(if pattern == "*.*" { "*".into() } else { pattern.to_owned() }))
+        .map(|pattern| {
+            FileTypePattern::Glob(if pattern == "*.*" {
+                "*".into()
+            } else {
+                pattern.to_owned()
+            })
+        })
         .collect()
 }
 
 fn asked(lines: &[String]) -> Asked {
     let mut asked = Asked::default();
     for line in lines {
-        let Some((key, value)) = line.split_once('\t') else { continue };
+        let Some((key, value)) = line.split_once('\t') else {
+            continue;
+        };
         match key {
             "purpose" => asked.purpose = value.to_owned(),
             "multiple" => asked.multiple = value == "1",
             "title" => asked.title = value.to_owned(),
-            "accept" => asked.accept = Some(value.replace('&', "")).filter(|label| !label.is_empty()),
+            "accept" => {
+                asked.accept = Some(value.replace('&', "")).filter(|label| !label.is_empty())
+            }
             "name" => asked.name = value.to_owned(),
-            "folder" => asked.folder = Some(PathBuf::from(value)).filter(|folder| folder.is_absolute()),
-            "extension" => asked.extension = Some(value.trim_start_matches('.').to_owned()).filter(|extension| !extension.is_empty()),
+            "folder" => {
+                asked.folder = Some(PathBuf::from(value)).filter(|folder| folder.is_absolute())
+            }
+            "extension" => {
+                asked.extension = Some(value.trim_start_matches('.').to_owned())
+                    .filter(|extension| !extension.is_empty())
+            }
             "owner" => asked.owner = value.parse().ok().filter(|owner| *owner != 0),
             "filter-index" => asked.filter = value.parse().ok(),
             "choice" => {
                 let mut parts = value.splitn(3, '\t');
-                let (Some(id), Some(initial), label) = (parts.next(), parts.next(), parts.next()) else { continue };
-                asked.choices.push(FileChooserChoice { id: id.to_owned(), label: label.unwrap_or_default().to_owned(), options: Vec::new(), initial: initial.to_owned() });
+                let (Some(id), Some(initial), label) = (parts.next(), parts.next(), parts.next())
+                else {
+                    continue;
+                };
+                asked.choices.push(FileChooserChoice {
+                    id: id.to_owned(),
+                    label: label.unwrap_or_default().to_owned(),
+                    options: Vec::new(),
+                    initial: initial.to_owned(),
+                });
             }
             "option" => {
                 let mut parts = value.splitn(3, '\t');
-                let (Some(id), Some(item), label) = (parts.next(), parts.next(), parts.next()) else { continue };
-                let accept = asked.extras.accept_menu.iter_mut().filter(|menu| menu.id == id);
-                if let Some(choice) = asked.choices.iter_mut().rev().find(|choice| choice.id == id).or(accept.into_iter().next()) {
-                    choice.options.push((item.to_owned(), label.unwrap_or_default().to_owned()));
+                let (Some(id), Some(item), label) = (parts.next(), parts.next(), parts.next())
+                else {
+                    continue;
+                };
+                let accept = asked
+                    .extras
+                    .accept_menu
+                    .iter_mut()
+                    .filter(|menu| menu.id == id);
+                if let Some(choice) = asked
+                    .choices
+                    .iter_mut()
+                    .rev()
+                    .find(|choice| choice.id == id)
+                    .or(accept.into_iter().next())
+                {
+                    choice
+                        .options
+                        .push((item.to_owned(), label.unwrap_or_default().to_owned()));
                 }
             }
             "filter" => {
                 let (name, specification) = value.split_once('\t').unwrap_or((value, ""));
-                asked.filters.push(FileTypeFilter { name: name.to_owned(), patterns: patterns(specification) });
+                asked.filters.push(FileTypeFilter {
+                    name: name.to_owned(),
+                    patterns: patterns(specification),
+                });
             }
-            "name-label" => asked.extras.name_label = Some(value.replace('&', "").trim().trim_end_matches(':').trim().to_owned()).filter(|label| !label.is_empty()),
-            "cancel-label" => asked.extras.cancel_label = Some(value.replace('&', "")).filter(|label| !label.is_empty()),
+            "name-label" => {
+                asked.extras.name_label = Some(
+                    value
+                        .replace('&', "")
+                        .trim()
+                        .trim_end_matches(':')
+                        .trim()
+                        .to_owned(),
+                )
+                .filter(|label| !label.is_empty())
+            }
+            "cancel-label" => {
+                asked.extras.cancel_label =
+                    Some(value.replace('&', "")).filter(|label| !label.is_empty())
+            }
             "show-hidden" => asked.extras.show_hidden = value == "1",
             "no-overwrite-prompt" => asked.extras.no_overwrite_prompt = value == "1",
             "strict-types" => asked.extras.strict_types = value == "1",
@@ -111,20 +171,40 @@ fn asked(lines: &[String]) -> Asked {
                 let (side, path) = value.split_once('\t').unwrap_or(("bottom", value));
                 let path = PathBuf::from(path);
                 if path.is_absolute() {
-                    asked.extras.places.push(FileChooserPlace { path, first: side == "top" });
+                    asked.extras.places.push(FileChooserPlace {
+                        path,
+                        first: side == "top",
+                    });
                 }
             }
-            "client" => asked.extras.client = Some(value.to_owned()).filter(|client| !client.is_empty()),
-            "default-folder" => asked.extras.default_folder = Some(PathBuf::from(value)).filter(|folder| folder.is_absolute()),
+            "client" => {
+                asked.extras.client = Some(value.to_owned()).filter(|client| !client.is_empty())
+            }
+            "default-folder" => {
+                asked.extras.default_folder =
+                    Some(PathBuf::from(value)).filter(|folder| folder.is_absolute())
+            }
             "edit" => {
                 let mut parts = value.splitn(3, '\t');
-                let (Some(id), Some(text), label) = (parts.next(), parts.next(), parts.next()) else { continue };
-                asked.extras.fields.push(FileChooserField { id: id.to_owned(), label: label.unwrap_or_default().to_owned(), text: text.to_owned() });
+                let (Some(id), Some(text), label) = (parts.next(), parts.next(), parts.next())
+                else {
+                    continue;
+                };
+                asked.extras.fields.push(FileChooserField {
+                    id: id.to_owned(),
+                    label: label.unwrap_or_default().to_owned(),
+                    text: text.to_owned(),
+                });
             }
             "note" => asked.extras.notes.push(value.to_owned()),
             "accept-menu" => {
                 let (id, initial) = value.split_once('\t').unwrap_or((value, ""));
-                asked.extras.accept_menu = Some(FileChooserChoice { id: id.to_owned(), label: String::new(), options: Vec::new(), initial: initial.to_owned() });
+                asked.extras.accept_menu = Some(FileChooserChoice {
+                    id: id.to_owned(),
+                    label: String::new(),
+                    options: Vec::new(),
+                    initial: initial.to_owned(),
+                });
             }
             "disabled" => asked.extras.disabled.push(value.to_owned()),
             _ => {}
@@ -135,19 +215,26 @@ fn asked(lines: &[String]) -> Asked {
 
 /// The answer, as the library reads it.
 fn answer_text(answer: Option<&FileChooserAnswer>) -> String {
-    let Some(answer) = answer else { return "cancel\n".into() };
+    let Some(answer) = answer else {
+        return "cancel\n".into();
+    };
     let mut text = String::from("ok\n");
     if let Some(filter) = answer.filter {
         text.push_str(&format!("filter\t{}\n", filter + 1));
     }
     for path in &answer.paths {
         let Some(path) = path.to_str().filter(|path| !path.contains(['\r', '\n'])) else {
-            log::warn!("Left a path out of the answer that the dialog's protocol cannot carry: {}", path.display());
+            log::warn!(
+                "Left a path out of the answer that the dialog's protocol cannot carry: {}",
+                path.display()
+            );
             continue;
         };
         text.push_str(&format!("path\t{path}\n"));
     }
-    for (id, value) in answer.choices.iter().filter(|(id, value)| !id.contains(['\t', '\r', '\n']) && !value.contains(['\t', '\r', '\n'])) {
+    for (id, value) in answer.choices.iter().filter(|(id, value)| {
+        !id.contains(['\t', '\r', '\n']) && !value.contains(['\t', '\r', '\n'])
+    }) {
         text.push_str(&format!("choice\t{id}\t{value}\n"));
     }
     text
@@ -176,7 +263,9 @@ impl Pending {
     }
 }
 impl Drop for Pending {
-    fn drop(&mut self) { PENDING.fetch_sub(1, Ordering::SeqCst); }
+    fn drop(&mut self) {
+        PENDING.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// The launcher's pipe for this dialog, once it is known to be the user's.
@@ -192,15 +281,25 @@ type Withdraw = Arc<Mutex<Option<oneshot::Sender<()>>>>;
 
 /// Tells the launcher the window is shown, then what the user chose. A window that
 /// never opens, or closes unanswered, closes the pipe: the system's dialog is shown.
-fn reply(name: String, showing: oneshot::Receiver<()>, answered: oneshot::Receiver<Option<FileChooserAnswer>>, _withdraw: Withdraw, _pending: Pending) {
+fn reply(
+    name: String,
+    showing: oneshot::Receiver<()>,
+    answered: oneshot::Receiver<Option<FileChooserAnswer>>,
+    _withdraw: Withdraw,
+    _pending: Pending,
+) {
     if futures::executor::block_on(showing).is_err() {
         return;
     }
     let written = reply_pipe(&name).and_then(|mut pipe| {
         pipe.write_all(SHOWN.as_bytes())?;
-        let Ok(answer) = futures::executor::block_on(answered) else { return Ok(()) };
+        let Ok(answer) = futures::executor::block_on(answered) else {
+            return Ok(());
+        };
         // The application takes the foreground back from the window that closes.
-        unsafe { let _ = AllowSetForegroundWindow(ASFW_ANY); }
+        unsafe {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+        }
         pipe.write_all(answer_text(answer.as_ref()).as_bytes())?;
         pipe.flush()
     });
@@ -219,7 +318,11 @@ fn watch(launcher: u32, withdraw: Withdraw) {
             let _ = CloseHandle(process);
         }
     }
-    if let Some(withdraw) = withdraw.lock().ok().and_then(|mut withdraw| withdraw.take()) {
+    if let Some(withdraw) = withdraw
+        .lock()
+        .ok()
+        .and_then(|mut withdraw| withdraw.take())
+    {
         let _ = withdraw.send(());
     }
 }
@@ -246,15 +349,27 @@ pub(super) fn request(lines: &[String], launcher: Option<u32>) -> Option<FileCho
     let withdraw: Withdraw = Arc::new(Mutex::new(Some(withdraw)));
     let pending = Pending::start();
     let (name, kept) = (pipe.clone(), withdraw.clone());
-    std::thread::Builder::new().name("oxyde-dialog-answer".into()).spawn(move || reply(name, showing, answered, kept, pending)).ok()?;
+    std::thread::Builder::new()
+        .name("oxyde-dialog-answer".into())
+        .spawn(move || reply(name, showing, answered, kept, pending))
+        .ok()?;
     if let Some(launcher) = launcher {
-        let _ = std::thread::Builder::new().name("oxyde-dialog-watch".into()).spawn(move || watch(launcher, withdraw));
+        let _ = std::thread::Builder::new()
+            .name("oxyde-dialog-watch".into())
+            .spawn(move || watch(launcher, withdraw));
     }
     let folders = asked.purpose == "folder";
-    let current_filter = asked.filter.and_then(|filter| filter.checked_sub(1)).filter(|filter| *filter < asked.filters.len())
+    let current_filter = asked
+        .filter
+        .and_then(|filter| filter.checked_sub(1))
+        .filter(|filter| *filter < asked.filters.len())
         .or((!asked.filters.is_empty()).then_some(0));
     Some(FileChooserRequest {
-        purpose: if asked.purpose == "save" { FileChooserPurpose::Save { name: asked.name } } else { FileChooserPurpose::Open },
+        purpose: if asked.purpose == "save" {
+            FileChooserPurpose::Save { name: asked.name }
+        } else {
+            FileChooserPurpose::Open
+        },
         title: asked.title,
         accept_label: asked.accept,
         multiple: asked.multiple && asked.purpose != "save",
@@ -268,9 +383,18 @@ pub(super) fn request(lines: &[String], launcher: Option<u32>) -> Option<FileCho
         choices: asked.choices.into_iter().map(offered).collect(),
         extras: FileChooserExtras {
             // Read here too: places and folders that are gone are left out.
-            places: asked.extras.places.into_iter().filter(|place| place.path.is_dir()).collect(),
+            places: asked
+                .extras
+                .places
+                .into_iter()
+                .filter(|place| place.path.is_dir())
+                .collect(),
             default_folder: asked.extras.default_folder.filter(|folder| folder.is_dir()),
-            accept_menu: asked.extras.accept_menu.map(offered).filter(|menu| !menu.options.is_empty()),
+            accept_menu: asked
+                .extras
+                .accept_menu
+                .map(offered)
+                .filter(|menu| !menu.options.is_empty()),
             ..asked.extras
         },
         parent: asked.owner.map(FileChooserParent::Windows),

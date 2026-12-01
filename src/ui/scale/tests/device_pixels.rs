@@ -15,7 +15,11 @@ fn menu_viewport_contains_its_rows_at_every_zoom_and_display_scale() {
             for (rows, separators) in [(1.0, 0.0), (8.0, 4.0), (40.0, 12.0)] {
                 let viewport = rows * row + separators * separator;
                 let content = rows * laid_out(row, scale) + separators * laid_out(separator, scale);
-                assert_eq!(laid_out(viewport, scale), content, "rem {rem} at scale {scale}");
+                assert_eq!(
+                    laid_out(viewport, scale),
+                    content,
+                    "rem {rem} at scale {scale}"
+                );
             }
         }
     }

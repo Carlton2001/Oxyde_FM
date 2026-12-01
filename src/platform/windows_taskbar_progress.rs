@@ -18,7 +18,9 @@ thread_local! {
 }
 
 pub(super) fn set(window: RawWindowHandle, progress: TaskbarProgress) {
-    let RawWindowHandle::Win32(handle) = window else { return };
+    let RawWindowHandle::Win32(handle) = window else {
+        return;
+    };
     let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
     TASKBAR.with_borrow_mut(|taskbar| {
         let taskbar = taskbar.get_or_insert_with(|| unsafe {
@@ -33,10 +35,14 @@ pub(super) fn set(window: RawWindowHandle, progress: TaskbarProgress) {
         let result = unsafe {
             match progress {
                 TaskbarProgress::None => taskbar.SetProgressState(hwnd, TBPF_NOPROGRESS),
-                TaskbarProgress::Indeterminate => taskbar.SetProgressState(hwnd, TBPF_INDETERMINATE),
-                TaskbarProgress::Running(ratio) => taskbar.SetProgressState(hwnd, TBPF_NORMAL)
+                TaskbarProgress::Indeterminate => {
+                    taskbar.SetProgressState(hwnd, TBPF_INDETERMINATE)
+                }
+                TaskbarProgress::Running(ratio) => taskbar
+                    .SetProgressState(hwnd, TBPF_NORMAL)
                     .and_then(|_| taskbar.SetProgressValue(hwnd, value(ratio), STEPS)),
-                TaskbarProgress::Paused(ratio) => taskbar.SetProgressState(hwnd, TBPF_PAUSED)
+                TaskbarProgress::Paused(ratio) => taskbar
+                    .SetProgressState(hwnd, TBPF_PAUSED)
                     .and_then(|_| taskbar.SetProgressValue(hwnd, value(ratio), STEPS)),
             }
         };

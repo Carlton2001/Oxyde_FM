@@ -6,7 +6,10 @@ use oxyde_lib::models::FileEntry;
 fn checking_values_of_a_column_keeps_its_facet_key_and_other_changes_do_not() {
     let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
     let mut tab = TabState::new("facets".into(), "C:\\".into());
-    tab.files = std::sync::Arc::new(vec![FileEntry { name: "a.txt".into(), ..Default::default() }]);
+    tab.files = std::sync::Arc::new(vec![FileEntry {
+        name: "a.txt".into(),
+        ..Default::default()
+    }]);
     let key = tab.facet_key(FilterColumn::Type, today);
     tab.filter_types.insert("TXT".into());
     assert!(tab.facet_key(FilterColumn::Type, today) == key);

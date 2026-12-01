@@ -23,7 +23,10 @@ pub(super) fn set(priority: ThreadPriority) {
     // SAFETY: a system call on the calling thread, with integer arguments.
     let result = unsafe { libc::syscall(libc::SYS_ioprio_set, WHO_THREAD, 0, value(priority)) };
     if result != 0 {
-        log::debug!("I/O priority {priority:?} not applied: {}", std::io::Error::last_os_error());
+        log::debug!(
+            "I/O priority {priority:?} not applied: {}",
+            std::io::Error::last_os_error()
+        );
     }
 }
 

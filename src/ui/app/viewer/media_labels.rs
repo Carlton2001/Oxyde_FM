@@ -35,7 +35,11 @@ pub(super) fn row(id: SharedString, labels: Vec<SharedString>, cx: &App) -> AnyE
                 .text_color(theme.text_muted)
                 .child(label)
         }))
-        .with_spring(id, crate::ui::elements::motion::presence(true).from(0.0), |row, progress| row.opacity(progress))
+        .with_spring(
+            id,
+            crate::ui::elements::motion::presence(true).from(0.0),
+            |row, progress| row.opacity(progress),
+        )
         .into_any_element()
 }
 
@@ -53,7 +57,10 @@ pub(super) fn missing_codec(video: bool, info: &MediaInfo, cx: &App) -> SharedSt
 
 /// What cannot be played and how to fix it, in place of the picture or of the file.
 pub(super) fn missing_codec_notice(info: &MediaInfo, cx: &App) -> Div {
-    let lines = [(info.video_decoder_missing(), true), (info.audio_decoder_missing(), false)];
+    let lines = [
+        (info.video_decoder_missing(), true),
+        (info.audio_decoder_missing(), false),
+    ];
     div()
         .flex()
         .flex_col()
@@ -62,15 +69,32 @@ pub(super) fn missing_codec_notice(info: &MediaInfo, cx: &App) -> Div {
         .text_center()
         .min_w_0()
         .max_w_full()
-        .children(lines.into_iter().filter(|(missing, _)| *missing).map(|(_, video)| super::content_render::wrapping(missing_codec(video, info, cx))))
-        .child(super::content_render::wrapping(cx.i18n().text(Message::ViewerCodecMissingHint)).text_size(rems(0.75)).opacity(0.75))
+        .children(
+            lines
+                .into_iter()
+                .filter(|(missing, _)| *missing)
+                .map(|(_, video)| super::content_render::wrapping(missing_codec(video, info, cx))),
+        )
+        .child(
+            super::content_render::wrapping(cx.i18n().text(Message::ViewerCodecMissingHint))
+                .text_size(rems(0.75))
+                .opacity(0.75),
+        )
 }
 
 /// `value` with at most `decimals` digits, trailing zeros removed, in the UI's notation.
 fn decimal(value: f64, decimals: usize, cx: &App) -> String {
     let text = format!("{value:.decimals$}");
-    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
-    if cx.i18n().language() == Language::English { text.to_owned() } else { text.replace('.', ",") }
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &text
+    };
+    if cx.i18n().language() == Language::English {
+        text.to_owned()
+    } else {
+        text.replace('.', ",")
+    }
 }
 
 pub(super) fn sample_rate(hertz: u32, cx: &App) -> SharedString {
@@ -105,11 +129,17 @@ pub(super) fn definition(width: u32, height: u32) -> Option<&'static str> {
     })
 }
 
-pub(super) fn video(dimensions: (u32, u32), info: Option<MediaInfo>, cx: &App) -> Vec<SharedString> {
+pub(super) fn video(
+    dimensions: (u32, u32),
+    info: Option<MediaInfo>,
+    cx: &App,
+) -> Vec<SharedString> {
     let mut labels: Vec<SharedString> = Vec::new();
     let (width, height) = dimensions;
     // Nothing until the streams are described too, so the row appears whole.
-    let Some(info) = info.filter(|_| width > 0 && height > 0) else { return labels };
+    let Some(info) = info.filter(|_| width > 0 && height > 0) else {
+        return labels;
+    };
     {
         labels.extend(definition(width, height).map(SharedString::from));
         labels.push(format!("{width} × {height}").into());
@@ -117,7 +147,10 @@ pub(super) fn video(dimensions: (u32, u32), info: Option<MediaInfo>, cx: &App) -
     labels.extend(info.video_codec_name().map(SharedString::from));
     if info.frame_rate_milli > 0 {
         let mut args = FluentArgs::new();
-        args.set("rate", decimal(f64::from(info.frame_rate_milli) / 1000.0, 3, cx));
+        args.set(
+            "rate",
+            decimal(f64::from(info.frame_rate_milli) / 1000.0, 3, cx),
+        );
         labels.push(cx.i18n().text_with_args(Message::VideoFrameRate, &args));
     }
     if info.audio_decoder_missing() {
@@ -135,11 +168,21 @@ pub(super) fn video(dimensions: (u32, u32), info: Option<MediaInfo>, cx: &App) -
 }
 
 /// Format, size in pixels, megapixels and frame count of a picture.
-pub(super) fn image(image: &RenderImage, natural: Option<(u32, u32)>, extension: Option<&str>, cx: &App) -> Vec<SharedString> {
+pub(super) fn image(
+    image: &RenderImage,
+    natural: Option<(u32, u32)>,
+    extension: Option<&str>,
+    cx: &App,
+) -> Vec<SharedString> {
     let mut labels: Vec<SharedString> = Vec::new();
-    labels.extend(extension.filter(|ext| !ext.is_empty()).map(|ext| ext.to_uppercase().into()));
+    labels.extend(
+        extension
+            .filter(|ext| !ext.is_empty())
+            .map(|ext| ext.to_uppercase().into()),
+    );
     let raster = image.size(0);
-    let (width, height) = natural.unwrap_or((raster.width.0.max(0) as u32, raster.height.0.max(0) as u32));
+    let (width, height) =
+        natural.unwrap_or((raster.width.0.max(0) as u32, raster.height.0.max(0) as u32));
     if width > 0 && height > 0 {
         labels.push(format!("{width} × {height}").into());
         let megapixels = f64::from(width) * f64::from(height) / 1_000_000.0;

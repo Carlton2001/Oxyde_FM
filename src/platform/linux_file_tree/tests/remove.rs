@@ -7,7 +7,17 @@ fn tree() -> (tempfile::TempDir, PathBuf) {
     let folder = root.path().join("folder");
     std::fs::create_dir_all(folder.join("sub/deep")).unwrap();
     std::fs::create_dir_all(folder.join("other/more")).unwrap();
-    for (index, path) in ["a", "sub/b", "sub/deep/c", "sub/deep/d", "other/e", "other/more/f"].iter().enumerate() {
+    for (index, path) in [
+        "a",
+        "sub/b",
+        "sub/deep/c",
+        "sub/deep/d",
+        "other/e",
+        "other/more/f",
+    ]
+    .iter()
+    .enumerate()
+    {
         std::fs::write(folder.join(path), [index as u8]).unwrap();
     }
     std::fs::write(root.path().join("outside"), b"kept").unwrap();
@@ -25,7 +35,11 @@ fn walk(path: &Path) -> usize {
         .unwrap()
         .map(|entry| {
             let entry = entry.unwrap();
-            1 + if entry.file_type().unwrap().is_dir() { walk(&entry.path()) } else { 0 }
+            1 + if entry.file_type().unwrap().is_dir() {
+                walk(&entry.path())
+            } else {
+                0
+            }
         })
         .sum()
 }
@@ -43,7 +57,10 @@ fn a_tree_goes_without_following_its_links() {
         assert!(!folder.exists());
         assert_eq!(std::fs::read(root.path().join("outside")).unwrap(), b"kept");
         // One check per item and per folder emptied: pause and cancel reach every step.
-        assert!(checks.load(Ordering::Relaxed) >= 15, "{workers}: {checks:?}");
+        assert!(
+            checks.load(Ordering::Relaxed) >= 15,
+            "{workers}: {checks:?}"
+        );
     }
 }
 
@@ -55,7 +72,10 @@ fn cancellation_stops_between_items_and_keeps_the_rest() {
         let error = remove(&parent(&folder), &folder, workers, &|| {
             // Five folders at most are entered first: the sixth step always removes something.
             if checks.fetch_add(1, Ordering::Relaxed) >= 6 {
-                Err(io::Error::new(io::ErrorKind::Interrupted, "Operation cancelled"))
+                Err(io::Error::new(
+                    io::ErrorKind::Interrupted,
+                    "Operation cancelled",
+                ))
             } else {
                 Ok(())
             }
@@ -70,7 +90,13 @@ fn cancellation_stops_between_items_and_keeps_the_rest() {
 #[test]
 fn files_and_links_are_removed_alone() {
     let (root, folder) = tree();
-    remove(&parent(&folder.join("link")), &folder.join("link"), 4, &|| Ok(())).unwrap();
+    remove(
+        &parent(&folder.join("link")),
+        &folder.join("link"),
+        4,
+        &|| Ok(()),
+    )
+    .unwrap();
     remove(&parent(&folder.join("a")), &folder.join("a"), 4, &|| Ok(())).unwrap();
     assert!(!folder.join("a").exists() && std::fs::symlink_metadata(folder.join("link")).is_err());
     assert!(root.path().join("outside").exists() && folder.join("sub").exists());
@@ -78,7 +104,9 @@ fn files_and_links_are_removed_alone() {
 
 #[test]
 fn an_unreadable_folder_stops_the_deletion_with_its_name() {
-    if rustix::process::geteuid().is_root() { return }
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
     for workers in [1, 4] {
         let (_root, folder) = tree();
         let deep = folder.join("sub/deep");
@@ -102,7 +130,9 @@ fn only_btrfs_removes_one_folder_at_a_time() {
 /// A file system mounted inside the tree: `OXYDE_TEST_MOUNTED=<folder>:<mount inside it>`.
 #[test]
 fn another_file_system_inside_is_never_entered() {
-    let Some(paths) = std::env::var_os("OXYDE_TEST_MOUNTED") else { return };
+    let Some(paths) = std::env::var_os("OXYDE_TEST_MOUNTED") else {
+        return;
+    };
     let paths: Vec<_> = std::env::split_paths(&paths).collect();
     let marker = paths[1].join("oxyde-mounted-marker");
     for workers in [1, 4] {
@@ -121,7 +151,15 @@ fn bind(source: &Path, target: &Path) -> bool {
     let source = std::ffi::CString::new(source.as_os_str().as_bytes()).unwrap();
     let target = std::ffi::CString::new(target.as_os_str().as_bytes()).unwrap();
     // SAFETY: two paths; no file system type nor data for a bind mount.
-    unsafe { libc::mount(source.as_ptr(), target.as_ptr(), std::ptr::null(), libc::MS_BIND, std::ptr::null()) == 0 }
+    unsafe {
+        libc::mount(
+            source.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            libc::MS_BIND,
+            std::ptr::null(),
+        ) == 0
+    }
 }
 
 fn unbind(target: &Path) {
@@ -147,7 +185,10 @@ fn a_bind_mount_inside_is_never_entered() {
         let error = remove(&parent(&folder), &folder, workers, &|| Ok(())).unwrap_err();
         let after = walk(&folder);
         unbind(&mount);
-        assert!(error.to_string().contains("not entered"), "{workers}: {error}");
+        assert!(
+            error.to_string().contains("not entered"),
+            "{workers}: {error}"
+        );
         assert_eq!(std::fs::read(shown.join("data")).unwrap(), b"kept");
         assert_eq!(after, before, "{workers}: refused before anything goes");
     }
@@ -167,7 +208,10 @@ fn a_selected_mount_point_is_not_emptied() {
         }
         let error = remove(&parent(&mount), &mount, workers, &|| Ok(())).unwrap_err();
         unbind(&mount);
-        assert!(error.to_string().contains("not entered"), "{workers}: {error}");
+        assert!(
+            error.to_string().contains("not entered"),
+            "{workers}: {error}"
+        );
         assert_eq!(std::fs::read(shown.join("inner/data")).unwrap(), b"kept");
     }
 }
@@ -181,7 +225,10 @@ fn an_entry_the_listing_passed_is_found_by_another_pass() {
         remove(&parent(&folder), &folder, workers, &|| {
             // Once deep is gone, sub gains a file its listing has most likely read past;
             // another worker may remove sub meanwhile, and a later call tries again.
-            if !deep.exists() && !planted.load(Ordering::Relaxed) && std::fs::write(folder.join("sub/late"), b"late").is_ok() {
+            if !deep.exists()
+                && !planted.load(Ordering::Relaxed)
+                && std::fs::write(folder.join("sub/late"), b"late").is_ok()
+            {
                 planted.store(true, Ordering::Relaxed);
             }
             Ok(())

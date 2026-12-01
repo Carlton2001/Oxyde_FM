@@ -10,26 +10,31 @@ use std::path::{Path, PathBuf};
 /// archive members need materializing first and names that are not UTF-8 cannot be
 /// operated on yet.
 fn offered_paths(paths: &[String]) -> Option<Vec<PathBuf>> {
-    paths.iter().map(|path| {
-        let offered = !path.is_empty()
-            && Path::new(path).is_absolute()
-            && !oxyde_lib::utils::path_text::is_encoded(path)
-            && !oxyde_lib::utils::archive::split_virtual_path(path)
-                .is_some_and(|(_, member)| !member.is_empty());
-        offered.then(|| PathBuf::from(path))
-    }).collect()
+    paths
+        .iter()
+        .map(|path| {
+            let offered = !path.is_empty()
+                && Path::new(path).is_absolute()
+                && !oxyde_lib::utils::path_text::is_encoded(path)
+                && !oxyde_lib::utils::archive::split_virtual_path(path)
+                    .is_some_and(|(_, member)| !member.is_empty());
+            offered.then(|| PathBuf::from(path))
+        })
+        .collect()
 }
 
 /// Called at most once per drag, when the pointer leaves the window.
-pub(crate) fn resolver()
-    -> impl Fn(&FileDragData, &mut Window, &mut App) -> Option<ExternalDragPayload> + 'static {
+pub(crate) fn resolver(
+) -> impl Fn(&FileDragData, &mut Window, &mut App) -> Option<ExternalDragPayload> + 'static {
     move |data, _, _| {
         // Other applications would take a trashed item's content without its record.
         if data.from_trash {
             return None;
         }
         // The flag tells macOS about folders; Wayland only sends URIs.
-        let entries = offered_paths(&data.paths)?.into_iter().map(|path| (path, false));
+        let entries = offered_paths(&data.paths)?
+            .into_iter()
+            .map(|path| (path, false));
         Some(ExternalDragPayload::Files(FileDragPaths::new(entries)))
     }
 }

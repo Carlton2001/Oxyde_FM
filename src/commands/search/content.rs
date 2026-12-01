@@ -172,7 +172,12 @@ fn decode_line(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
         Ok(text) => text.into(),
         Err(_) => bytes
             .utf8_chunks()
-            .flat_map(|chunk| chunk.valid().chars().chain(chunk.invalid().iter().map(|&byte| cp1252(byte))))
+            .flat_map(|chunk| {
+                chunk
+                    .valid()
+                    .chars()
+                    .chain(chunk.invalid().iter().map(|&byte| cp1252(byte)))
+            })
             .collect::<String>()
             .into(),
     }

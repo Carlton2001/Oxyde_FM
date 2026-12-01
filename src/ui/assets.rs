@@ -35,7 +35,12 @@ impl EmbeddedAssetSource {
             }
         }
         #[cfg(target_os = "linux")]
-        embedded_fonts.extend(LinuxStaticFonts::iter().filter(|path| path.ends_with(".ttf")).filter_map(|path| LinuxStaticFonts::get(&path)).map(|file| file.data));
+        embedded_fonts.extend(
+            LinuxStaticFonts::iter()
+                .filter(|path| path.ends_with(".ttf"))
+                .filter_map(|path| LinuxStaticFonts::get(&path))
+                .map(|file| file.data),
+        );
         cx.text_system().add_fonts(embedded_fonts)?;
         Ok(())
     }

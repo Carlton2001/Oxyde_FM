@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn new_folder_undo_preserves_a_reparse_replacement_and_stays_in_its_bound_parent() {
-        use crate::platform::windows_reparse_tests::{Retarget, junction};
+        use crate::platform::windows_reparse_tests::{junction, Retarget};
         let root = tempfile::tempdir().unwrap();
         let selected = root.path().join("selected");
         let outside = root.path().join("outside");

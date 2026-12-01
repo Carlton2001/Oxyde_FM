@@ -19,12 +19,22 @@ pub(super) struct Placement {
 
 impl Placement {
     pub(super) fn new(shape: Option<bool>, pointer: Point<Pixels>, inset: Pixels) -> Self {
-        Self { shape, inset, pointer: Cell::new(pointer), placed: Cell::new(None) }
+        Self {
+            shape,
+            inset,
+            pointer: Cell::new(pointer),
+            placed: Cell::new(None),
+        }
     }
 
     /// Moves or resizes the surface, only when something changed: each request costs a
     /// round trip to the compositor.
-    pub(super) fn apply(&self, fixed: Option<Bounds<Pixels>>, measured: Size<Pixels>, window: &mut Window) {
+    pub(super) fn apply(
+        &self,
+        fixed: Option<Bounds<Pixels>>,
+        measured: Size<Pixels>,
+        window: &mut Window,
+    ) {
         let measured = size(measured.width.ceil(), measured.height.ceil());
         let rect = placement(fixed, self.pointer.get(), self.inset).0;
         if self.placed.get() != Some((rect, measured)) && window.reposition_popup(rect, measured) {
@@ -45,16 +55,34 @@ pub(super) fn shape(fixed: Option<Bounds<Pixels>>, inset: Pixels) -> Option<bool
 /// The surface includes transparent shadow margins of `inset`, which the placement cancels so
 /// that the visible frame keeps its gap. They also keep the surface overlapping its parent
 /// at the window's edges, without which Mutter dismisses it.
-fn placement(fixed: Option<Bounds<Pixels>>, pointer: Point<Pixels>, inset: Pixels) -> (Bounds<Pixels>, popup::PopupAnchor, popup::PopupGravity, Point<Pixels>) {
+fn placement(
+    fixed: Option<Bounds<Pixels>>,
+    pointer: Point<Pixels>,
+    inset: Pixels,
+) -> (
+    Bounds<Pixels>,
+    popup::PopupAnchor,
+    popup::PopupGravity,
+    Point<Pixels>,
+) {
     match fixed {
         // Centered under its element, as GTK places tooltips; the compositor flips it above
         // only when the screen ends below. The shadow margins are even, so centering the
         // surface centers its visible frame.
         Some(bounds) => {
             let y = flip_axis(bounds.top(), bounds.bottom(), ELEMENT_GAP, inset, true);
-            let rect = Bounds::from_corners(point(bounds.left(), y.start), point(bounds.right(), y.end));
-            let anchor = if y.at_end { popup::PopupAnchor::Bottom } else { popup::PopupAnchor::Top };
-            let gravity = if y.forward { popup::PopupGravity::Bottom } else { popup::PopupGravity::Top };
+            let rect =
+                Bounds::from_corners(point(bounds.left(), y.start), point(bounds.right(), y.end));
+            let anchor = if y.at_end {
+                popup::PopupAnchor::Bottom
+            } else {
+                popup::PopupAnchor::Top
+            };
+            let gravity = if y.forward {
+                popup::PopupGravity::Bottom
+            } else {
+                popup::PopupGravity::Top
+            };
             (rect, anchor, gravity, point(px(0.0), y.offset))
         }
         None => positioner(
@@ -64,7 +92,12 @@ fn placement(fixed: Option<Bounds<Pixels>>, pointer: Point<Pixels>, inset: Pixel
     }
 }
 
-pub(super) fn options(parent: AnyWindowHandle, fixed: Option<Bounds<Pixels>>, pointer: Point<Pixels>, inset: Pixels) -> popup::PopupOptions {
+pub(super) fn options(
+    parent: AnyWindowHandle,
+    fixed: Option<Bounds<Pixels>>,
+    pointer: Point<Pixels>,
+    inset: Pixels,
+) -> popup::PopupOptions {
     use popup::PopupConstraintAdjustment as Adjust;
     let (anchor_rect, anchor, gravity, offset) = placement(fixed, pointer, inset);
     let constraint_adjustment = if fixed.is_some() {
@@ -72,7 +105,15 @@ pub(super) fn options(parent: AnyWindowHandle, fixed: Option<Bounds<Pixels>>, po
     } else {
         Adjust::FLIP_X | Adjust::FLIP_Y | Adjust::SLIDE_X | Adjust::SLIDE_Y
     };
-    popup::PopupOptions { parent, anchor_rect, anchor, gravity, constraint_adjustment, offset, grab: false }
+    popup::PopupOptions {
+        parent,
+        anchor_rect,
+        anchor,
+        gravity,
+        constraint_adjustment,
+        offset,
+        grab: false,
+    }
 }
 
 #[cfg(test)]

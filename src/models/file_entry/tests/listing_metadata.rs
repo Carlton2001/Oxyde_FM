@@ -48,7 +48,11 @@ fn listing_creation_time_comes_from_the_supplied_metadata() {
     let path = root.path().join("created.txt");
     std::fs::write(&path, b"created").unwrap();
     let metadata = std::fs::symlink_metadata(&path).unwrap();
-    let expected = metadata.created().ok().and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok()).and_then(|duration| duration.as_millis().try_into().ok());
+    let expected = metadata
+        .created()
+        .ok()
+        .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .and_then(|duration| duration.as_millis().try_into().ok());
     let actual = file_entry_from_metadata(&path, &metadata);
     assert_eq!(actual.created, expected);
 }
@@ -59,7 +63,11 @@ fn links_behave_like_their_target_and_broken_links_stay_links() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("folder")).unwrap();
     std::fs::write(root.path().join("file"), b"payload").unwrap();
-    for (link, target) in [("to-folder", "folder"), ("to-file", "file"), ("broken", "missing")] {
+    for (link, target) in [
+        ("to-folder", "folder"),
+        ("to-file", "file"),
+        ("broken", "missing"),
+    ] {
         std::os::unix::fs::symlink(target, root.path().join(link)).unwrap();
     }
     let entry = |name: &str| get_file_entry_from_path(&root.path().join(name)).unwrap();

@@ -21,7 +21,14 @@ pub(super) struct SelectionProperties {
 fn inspect_selection(
     paths: &[String],
     cancellation: &AtomicBool,
-) -> Result<(SelectionProperties, Vec<String>, Option<super::permissions::PermissionsEdit>), String> {
+) -> Result<
+    (
+        SelectionProperties,
+        Vec<String>,
+        Option<super::permissions::PermissionsEdit>,
+    ),
+    String,
+> {
     let mut properties = Vec::with_capacity(paths.len());
     let mut failure = None;
     for path in paths {
@@ -61,13 +68,18 @@ fn inspect_selection(
         unreadable,
     };
     let mut directories = Vec::new();
-    let selected_directories: std::collections::HashSet<&std::path::Path> = properties.iter()
+    let selected_directories: std::collections::HashSet<&std::path::Path> = properties
+        .iter()
         .filter(|p| p.is_dir)
         .map(|p| std::path::Path::new(&p.path))
         .collect();
     for p in &properties {
         // A directory scan already includes selected descendants from search results.
-        if std::path::Path::new(&p.path).ancestors().skip(1).any(|parent| selected_directories.contains(parent)) {
+        if std::path::Path::new(&p.path)
+            .ancestors()
+            .skip(1)
+            .any(|parent| selected_directories.contains(parent))
+        {
             continue;
         }
         if p.is_dir {
@@ -83,9 +95,19 @@ fn inspect_selection(
         .then_some(&properties)
         .into_iter()
         .flatten()
-        .map(|p| Some(super::permissions::Item { path: p.path.clone(), loaded: p.permissions.clone()? }))
+        .map(|p| {
+            Some(super::permissions::Item {
+                path: p.path.clone(),
+                loaded: p.permissions.clone()?,
+            })
+        })
         .collect::<Option<_>>()
-        .and_then(|items| super::permissions::PermissionsEdit::new(items, oxyde_lib::commands::io::enclosed_defaults()));
+        .and_then(|items| {
+            super::permissions::PermissionsEdit::new(
+                items,
+                oxyde_lib::commands::io::enclosed_defaults(),
+            )
+        });
     Ok((summary, directories, permissions))
 }
 
@@ -195,10 +217,14 @@ pub(super) fn render(
         "number",
         crate::ui::format::format_number(dialog.paths.len() as u64, cx.i18n().language()),
     );
-    let name = cx.i18n().text_with_args(Message::PropertiesSelectionItems, &args);
+    let name = cx
+        .i18n()
+        .text_with_args(Message::PropertiesSelectionItems, &args);
     let row = |label, value| super::section::row(label, value, px(label_width), compact, theme);
     let total = if dialog.calculating {
-        cx.i18n().text(Message::PropertiesCalculatingSize).to_string()
+        cx.i18n()
+            .text(Message::PropertiesCalculatingSize)
+            .to_string()
     } else if dialog.error.is_some() {
         cx.i18n().text(Message::OperationFailed).to_string()
     } else if let Some(summary) = &dialog.selection {
@@ -206,7 +232,10 @@ pub(super) fn render(
     } else {
         cx.i18n().text(Message::PropertiesLoading).to_string()
     };
-    let graphic = svg().path("icons/folder.svg").size(rems(3.0)).text_color(theme.text);
+    let graphic = svg()
+        .path("icons/folder.svg")
+        .size(rems(3.0))
+        .text_color(theme.text);
     let mut body = div()
         .flex()
         .flex_col()
@@ -214,8 +243,14 @@ pub(super) fn render(
         .child(super::section::header(graphic, name, total, theme));
     if let Some(summary) = &dialog.selection {
         let mut args = FluentArgs::new();
-        args.set("files", crate::ui::format::format_number(summary.files, cx.i18n().language()));
-        args.set("folders", crate::ui::format::format_number(summary.folders, cx.i18n().language()));
+        args.set(
+            "files",
+            crate::ui::format::format_number(summary.files, cx.i18n().language()),
+        );
+        args.set(
+            "folders",
+            crate::ui::format::format_number(summary.folders, cx.i18n().language()),
+        );
         args.set("file_count", summary.files);
         args.set("folder_count", summary.folders);
         let details = super::section::card(theme)
@@ -225,16 +260,24 @@ pub(super) fn render(
                     .location
                     .as_deref()
                     .map(|location| super::location_text(location, cx.i18n()))
-                    .unwrap_or_else(|| cx.i18n().text(Message::PropertiesMultipleLocations).to_string()),
+                    .unwrap_or_else(|| {
+                        cx.i18n()
+                            .text(Message::PropertiesMultipleLocations)
+                            .to_string()
+                    }),
             ))
             .child(row(
                 cx.i18n().text(Message::PropertiesContains),
-                cx.i18n().text_with_args(Message::PropertiesCounts, &args).to_string(),
+                cx.i18n()
+                    .text_with_args(Message::PropertiesCounts, &args)
+                    .to_string(),
             ))
-            .when(summary.unreadable > 0, |card| card.child(row(
-                cx.i18n().text(Message::PropertiesUnreadable),
-                crate::ui::format::format_number(summary.unreadable, cx.i18n().language()),
-            )));
+            .when(summary.unreadable > 0, |card| {
+                card.child(row(
+                    cx.i18n().text(Message::PropertiesUnreadable),
+                    crate::ui::format::format_number(summary.unreadable, cx.i18n().language()),
+                ))
+            });
         body = body.child(super::section::section(
             cx.i18n().text(Message::PropertiesSectionDetails),
             "icons/info.svg",

@@ -24,9 +24,14 @@ use core::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::OnceLock;
 use windows::core::{IUnknown, IUnknown_Vtbl, Interface, BOOL, GUID, HRESULT, HSTRING, PCSTR};
-use windows::Win32::Foundation::{CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_FAIL, E_NOINTERFACE, E_POINTER, HMODULE, MAX_PATH, S_FALSE, S_OK};
+use windows::Win32::Foundation::{
+    CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_FAIL, E_NOINTERFACE, E_POINTER, HMODULE,
+    MAX_PATH, S_FALSE, S_OK,
+};
 use windows::Win32::System::Com::{IClassFactory, IClassFactory_Vtbl};
-use windows::Win32::System::LibraryLoader::{DisableThreadLibraryCalls, GetModuleFileNameW, GetProcAddress, LoadLibraryW};
+use windows::Win32::System::LibraryLoader::{
+    DisableThreadLibraryCalls, GetModuleFileNameW, GetProcAddress, LoadLibraryW,
+};
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::IFileDialog;
 
@@ -44,7 +49,8 @@ pub(crate) fn module_path() -> Option<std::path::PathBuf> {
     }
     let mut path = vec![0u16; 32 * 1024];
     let length = unsafe { GetModuleFileNameW(Some(HMODULE(module)), &mut path) } as usize;
-    (length > 0 && length < path.len()).then(|| std::path::PathBuf::from(String::from_utf16_lossy(&path[..length])))
+    (length > 0 && length < path.len())
+        .then(|| std::path::PathBuf::from(String::from_utf16_lossy(&path[..length])))
 }
 
 /// Whether the application asking is a program of Oxyde's own folder. Oxyde keeps the
@@ -52,7 +58,14 @@ pub(crate) fn module_path() -> Option<std::path::PathBuf> {
 pub(crate) fn within_oxyde() -> bool {
     static WITHIN: OnceLock<bool> = OnceLock::new();
     *WITHIN.get_or_init(|| {
-        let folder = |path: std::path::PathBuf| path.parent().map(|folder| folder.to_string_lossy().trim_start_matches(r"\\?\").to_lowercase());
+        let folder = |path: std::path::PathBuf| {
+            path.parent().map(|folder| {
+                folder
+                    .to_string_lossy()
+                    .trim_start_matches(r"\\?\")
+                    .to_lowercase()
+            })
+        };
         let library = module_path().and_then(folder);
         library.is_some() && library == std::env::current_exe().ok().and_then(folder)
     })
@@ -60,19 +73,35 @@ pub(crate) fn within_oxyde() -> bool {
 
 /// The user's registration of the Open dialog, which Oxyde writes and removes along
 /// with the Save one.
-const REGISTRATION: windows::core::PCWSTR = windows::core::w!(r"Software\Classes\CLSID\{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}\InprocServer32");
+const REGISTRATION: windows::core::PCWSTR = windows::core::w!(
+    r"Software\Classes\CLSID\{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}\InprocServer32"
+);
 
 /// Whether the user's registration names this library.
 fn registered_here() -> bool {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let mut text = vec![0u16; 32 * 1024];
     let mut size = (text.len() * 2) as u32;
-    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, REGISTRATION, None, RRF_RT_REG_SZ, None, Some(text.as_mut_ptr().cast()), Some(&mut size)) };
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            REGISTRATION,
+            None,
+            RRF_RT_REG_SZ,
+            None,
+            Some(text.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
     if read.is_err() {
         return false;
     }
     let registered = String::from_utf16_lossy(&text[..(size as usize / 2).saturating_sub(1)]);
-    module_path().is_some_and(|path| path.to_string_lossy().trim_start_matches(r"\\?\").eq_ignore_ascii_case(registered.trim_start_matches(r"\\?\")))
+    module_path().is_some_and(|path| {
+        path.to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .eq_ignore_ascii_case(registered.trim_start_matches(r"\\?\"))
+    })
 }
 
 /// Whether the library was registered when the application loaded it.
@@ -87,13 +116,24 @@ pub(crate) fn withdrawn() -> bool {
 /// Appends a line to the log the environment names, if it names one.
 pub(crate) fn log(line: impl FnOnce() -> String) {
     static LOG: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
-    let Some(path) = LOG.get_or_init(|| std::env::var_os("OXYDE_FILE_DIALOG_LOG").map(Into::into)) else { return };
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = std::io::Write::write_all(&mut file, format!("[{}] {}\n", std::process::id(), line()).as_bytes());
+    let Some(path) = LOG.get_or_init(|| std::env::var_os("OXYDE_FILE_DIALOG_LOG").map(Into::into))
+    else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = std::io::Write::write_all(
+            &mut file,
+            format!("[{}] {}\n", std::process::id(), line()).as_bytes(),
+        );
     }
 }
 
-type GetClassObject = unsafe extern "system" fn(*const GUID, *const GUID, *mut *mut c_void) -> HRESULT;
+type GetClassObject =
+    unsafe extern "system" fn(*const GUID, *const GUID, *mut *mut c_void) -> HRESULT;
 
 /// `DllGetClassObject` of the system's `comdlg32.dll`, named in full: the user's
 /// registration, which leads here, is not consulted.
@@ -105,9 +145,13 @@ fn system_classes() -> Option<GetClassObject> {
         if length == 0 || length >= folder.len() {
             return None;
         }
-        let library = format!(r"{}\comdlg32.dll", String::from_utf16_lossy(&folder[..length]));
+        let library = format!(
+            r"{}\comdlg32.dll",
+            String::from_utf16_lossy(&folder[..length])
+        );
         let module = LoadLibraryW(&HSTRING::from(library)).ok()?;
-        GetProcAddress(module, PCSTR(c"DllGetClassObject".as_ptr().cast())).map(|function| function as usize)
+        GetProcAddress(module, PCSTR(c"DllGetClassObject".as_ptr().cast()))
+            .map(|function| function as usize)
     });
     found.map(|function| unsafe { std::mem::transmute::<usize, GetClassObject>(function) })
 }
@@ -129,7 +173,11 @@ struct Factory {
 }
 unsafe impl Sync for Factory {}
 
-unsafe extern "system" fn query(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+unsafe extern "system" fn query(
+    this: *mut c_void,
+    iid: *const GUID,
+    out: *mut *mut c_void,
+) -> HRESULT {
     if iid.is_null() || out.is_null() {
         return E_POINTER;
     }
@@ -146,7 +194,12 @@ unsafe extern "system" fn counted(_this: *mut c_void) -> u32 {
     1
 }
 
-unsafe extern "system" fn create(this: *mut c_void, outer: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+unsafe extern "system" fn create(
+    this: *mut c_void,
+    outer: *mut c_void,
+    iid: *const GUID,
+    out: *mut *mut c_void,
+) -> HRESULT {
     if iid.is_null() || out.is_null() {
         return E_POINTER;
     }
@@ -169,12 +222,22 @@ unsafe extern "system" fn lock(_this: *mut c_void, _lock: BOOL) -> HRESULT {
 }
 
 static FACTORY: IClassFactory_Vtbl = IClassFactory_Vtbl {
-    base__: IUnknown_Vtbl { QueryInterface: query, AddRef: counted, Release: counted },
+    base__: IUnknown_Vtbl {
+        QueryInterface: query,
+        AddRef: counted,
+        Release: counted,
+    },
     CreateInstance: create,
     LockServer: lock,
 };
-static OPENS: Factory = Factory { table: &FACTORY, class: OPEN };
-static SAVES: Factory = Factory { table: &FACTORY, class: SAVE };
+static OPENS: Factory = Factory {
+    table: &FACTORY,
+    class: OPEN,
+};
+static SAVES: Factory = Factory {
+    table: &FACTORY,
+    class: SAVE,
+};
 
 #[no_mangle]
 unsafe extern "system" fn DllMain(module: HMODULE, reason: u32, _reserved: *mut c_void) -> BOOL {
@@ -187,7 +250,11 @@ unsafe extern "system" fn DllMain(module: HMODULE, reason: u32, _reserved: *mut 
 }
 
 #[no_mangle]
-unsafe extern "system" fn DllGetClassObject(class: *const GUID, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+unsafe extern "system" fn DllGetClassObject(
+    class: *const GUID,
+    iid: *const GUID,
+    out: *mut *mut c_void,
+) -> HRESULT {
     if class.is_null() || iid.is_null() || out.is_null() {
         return E_POINTER;
     }

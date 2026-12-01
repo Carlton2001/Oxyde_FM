@@ -10,38 +10,37 @@ fn operation() -> Arc<Mutex<FileOperation>> {
     )))
 }
 
-
-mod archive_preparation;
-mod progress;
-mod archives;
-mod archive_names;
-mod scheduler;
-mod archive_moves;
-mod native_copy;
-mod copy_history;
-mod history_redo;
 mod archive_history;
-mod move_history;
-mod transfer_safety;
-mod destination_collisions;
+mod archive_moves;
+mod archive_names;
+mod archive_preparation;
+mod archives;
 #[cfg(target_os = "linux")]
 mod caseless_destinations;
-mod real_archive_directories;
-#[cfg(target_os = "linux")]
-mod link_copy;
-#[cfg(target_os = "linux")]
-mod file_dates;
+mod copy_history;
+mod destination_collisions;
 #[cfg(target_os = "linux")]
 mod extended_attributes;
 #[cfg(target_os = "linux")]
-mod whole_moves;
+mod file_dates;
+mod history_redo;
 #[cfg(target_os = "linux")]
 mod invalid_names;
 #[cfg(target_os = "linux")]
-mod unread_access;
+mod link_copy;
 #[cfg(target_os = "linux")]
 mod linux_delete_control;
 #[cfg(target_os = "linux")]
-mod open_file_limit;
-#[cfg(target_os = "linux")]
 mod linux_trash_journal;
+mod move_history;
+mod native_copy;
+#[cfg(target_os = "linux")]
+mod open_file_limit;
+mod progress;
+mod real_archive_directories;
+mod scheduler;
+mod transfer_safety;
+#[cfg(target_os = "linux")]
+mod unread_access;
+#[cfg(target_os = "linux")]
+mod whole_moves;

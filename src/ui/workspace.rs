@@ -1,22 +1,22 @@
-mod filters;
-mod operations;
 mod closed_tabs;
+mod filters;
+mod folder_sizes;
+mod operations;
+mod preparation;
+mod presentation;
+mod selected_paths;
 mod sidebar;
 mod snapshots;
-mod tab;
-mod presentation;
 mod sorting;
-mod preparation;
-mod folder_sizes;
-mod selected_paths;
-pub(crate) use selected_paths::SelectedPaths;
-pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
-pub(crate) use folder_sizes::{measurable as measurable_folder, SIZE_FLASH_DURATION};
-pub(crate) use sorting::sort_files;
-pub use filters::{DateRange, FilterColumn, FilterValue, SizeRange};
-pub(crate) use filters::{deleted_ms, FacetKey, NameMatcher};
+mod tab;
 #[cfg(test)]
 pub(crate) use filters::ColumnFilterFlags;
+pub(crate) use filters::{deleted_ms, FacetKey, NameMatcher};
+pub use filters::{DateRange, FilterColumn, FilterValue, SizeRange};
+pub(crate) use folder_sizes::{measurable as measurable_folder, SIZE_FLASH_DURATION};
+pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
+pub(crate) use selected_paths::SelectedPaths;
+pub(crate) use sorting::sort_files;
 mod tree;
 mod viewer;
 
@@ -130,17 +130,26 @@ pub enum SortDirection {
 
 #[derive(Clone, Debug)]
 pub enum SidebarItem {
-    CloudRoot { item: QuickAccessItem },
+    CloudRoot {
+        item: QuickAccessItem,
+    },
     /// Parent of the WSL distributions, whose rows are ordinary directories.
-    Linux { is_expanded: bool },
+    Linux {
+        is_expanded: bool,
+    },
     Header(Message),
     Pinned {
         item: QuickAccessItem,
     },
     /// Heads Oxyde's own favorite folders, which it folds and unfolds.
-    Favorites { is_expanded: bool },
+    Favorites {
+        is_expanded: bool,
+    },
     /// A favorite folder; `missing` when it could not be found at the last check.
-    Favorite { item: QuickAccessItem, missing: bool },
+    Favorite {
+        item: QuickAccessItem,
+        missing: bool,
+    },
     Drive {
         drive: DriveInfo,
         is_expanded: bool,
@@ -204,7 +213,8 @@ pub struct TabState {
     /// Last position of the scroll-to-top button, kept while it fades out.
     pub scroll_top_anchor: std::rc::Rc<std::cell::Cell<f32>>,
     /// Start time, start offset and target of a breadcrumb glide; no target means its end.
-    pub breadcrumb_glide: std::rc::Rc<std::cell::Cell<Option<(std::time::Instant, f32, Option<f32>)>>>,
+    pub breadcrumb_glide:
+        std::rc::Rc<std::cell::Cell<Option<(std::time::Instant, f32, Option<f32>)>>>,
     pub sort_column: SortColumn,
     pub sort_direction: SortDirection,
     pub filter_types: std::collections::HashSet<String>,
@@ -239,7 +249,11 @@ pub struct TabState {
     filter_cache_revision: u64,
     /// The order the last preparation left `files` in. Valid for that vector only:
     /// its Weak keeps the address from another.
-    files_sorted: Option<(SortColumn, SortDirection, std::sync::Weak<Vec<oxyde_lib::models::FileEntry>>)>,
+    files_sorted: Option<(
+        SortColumn,
+        SortDirection,
+        std::sync::Weak<Vec<oxyde_lib::models::FileEntry>>,
+    )>,
     calendar_reference: Option<CalendarReference>,
     pub type_col_width: f32,
     pub size_col_width: f32,
@@ -248,7 +262,11 @@ pub struct TabState {
     pub permissions_col_width: f32,
     pub column_type_labels: std::collections::HashSet<String>,
     pub column_size_values: std::collections::HashSet<(u64, bool, bool)>,
-    pub column_measurement_key: Option<(u32, crate::ui::i18n::Language, crate::ui::format::DateFormat)>,
+    pub column_measurement_key: Option<(
+        u32,
+        crate::ui::i18n::Language,
+        crate::ui::format::DateFormat,
+    )>,
     pub load_status: TabLoadStatus,
 }
 

@@ -270,28 +270,58 @@ const EXTENSION_ONLY: &[&str] = &["build", "builder", "config"];
 
 pub(crate) fn is_code_file(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    if std::path::Path::new(&name).extension().is_some_and(|extension| BINARY_CODE.iter().any(|binary| extension == *binary)) {
+    if std::path::Path::new(&name)
+        .extension()
+        .is_some_and(|extension| BINARY_CODE.iter().any(|binary| extension == *binary))
+    {
         return false;
     }
-    if CODE_SUFFIXES.contains(name.as_str()) && !EXTENSION_ONLY.contains(&name.as_str()) { return true; }
+    if CODE_SUFFIXES.contains(name.as_str()) && !EXTENSION_ONLY.contains(&name.as_str()) {
+        return true;
+    }
     // Compound extensions and dotfiles share the same catalog as simple suffixes.
-    name.match_indices('.').any(|(at, _)| CODE_SUFFIXES.contains(&name[at + 1..]))
+    name.match_indices('.')
+        .any(|(at, _)| CODE_SUFFIXES.contains(&name[at + 1..]))
 }
 
 pub(crate) fn is_script_file(name: &str) -> bool {
-    std::path::Path::new(name).extension().and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ["ps1", "psm1", "psd1", "sh", "bash", "zsh", "fish", "bat", "cmd", "vbs"]
-            .iter().any(|known| ext.eq_ignore_ascii_case(known)))
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            [
+                "ps1", "psm1", "psd1", "sh", "bash", "zsh", "fish", "bat", "cmd", "vbs",
+            ]
+            .iter()
+            .any(|known| ext.eq_ignore_ascii_case(known))
+        })
 }
 
 /// Installable application packages (Linux distributions, Flatpak, Snap, Android).
 /// Checked before archives: an Arch package ends with `.pkg.tar.zst`.
 pub(crate) fn is_package_file(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    [".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz"].iter().any(|suffix| name.ends_with(suffix))
-        || std::path::Path::new(&name).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
-            matches!(ext, "deb" | "udeb" | "rpm" | "srpm" | "apk" | "appimage" | "flatpak" | "flatpakref" | "flatpakrepo" | "snap")
-        })
+    [".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz"]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+        || std::path::Path::new(&name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                matches!(
+                    ext,
+                    "deb"
+                        | "udeb"
+                        | "rpm"
+                        | "srpm"
+                        | "apk"
+                        | "appimage"
+                        | "flatpak"
+                        | "flatpakref"
+                        | "flatpakrepo"
+                        | "snap"
+                )
+            })
 }
 
 #[cfg(test)]

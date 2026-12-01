@@ -14,5 +14,8 @@ fn replaced_file_with_its_own_icon_gets_a_new_key() {
 
 #[test]
 fn shared_type_icons_keep_a_path_only_key() {
-    assert_eq!(cache_key("oxyde_ext_txt", "large"), cache_key("OXYDE_EXT_TXT", "large"));
+    assert_eq!(
+        cache_key("oxyde_ext_txt", "large"),
+        cache_key("OXYDE_EXT_TXT", "large")
+    );
 }

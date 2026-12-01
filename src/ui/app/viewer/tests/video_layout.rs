@@ -19,6 +19,9 @@ fn fullscreen_video_preserves_proportions_on_other_screens() {
     ] {
         let screen = Bounds::new(point(px(0.0), px(0.0)), size(px(width), px(height)));
         let video = fitted_video(screen, 16.0 / 9.0, px(0.0));
-        assert_eq!(video, Bounds::new(point(px(x), px(y)), size(px(video_width), px(video_height))));
+        assert_eq!(
+            video,
+            Bounds::new(point(px(x), px(y)), size(px(video_width), px(video_height)))
+        );
     }
 }

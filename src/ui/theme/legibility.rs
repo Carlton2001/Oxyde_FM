@@ -15,7 +15,13 @@ pub(super) const ROW_HOVER: f32 = 1.15;
 
 pub(super) fn luminance(color: Hsla) -> f32 {
     let color: Rgba = color.into();
-    let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let linear = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
     0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
 }
 
@@ -25,7 +31,10 @@ pub(super) fn contrast(a: Hsla, b: Hsla) -> f32 {
 }
 
 fn worst(color: Hsla, surfaces: &[Hsla]) -> f32 {
-    surfaces.iter().map(|s| contrast(color, *s)).fold(f32::INFINITY, f32::min)
+    surfaces
+        .iter()
+        .map(|s| contrast(color, *s))
+        .fold(f32::INFINITY, f32::min)
 }
 
 /// Smallest blend of `color` toward `toward` reaching `min` against every surface.
@@ -41,11 +50,22 @@ fn reach(color: Hsla, toward: Hsla, surfaces: &[Hsla], min: f32) -> Hsla {
 
 pub(super) fn enforce(theme: &mut OxydeTheme) {
     let t = *theme;
-    let panes = [t.background, t.active_background, t.sidebar, t.header, t.surface];
+    let panes = [
+        t.background,
+        t.active_background,
+        t.sidebar,
+        t.header,
+        t.surface,
+    ];
     theme.border = reach(t.border, t.text, &panes, BORDER);
     theme.menu_border = reach(t.menu_border, t.text, &[t.menu_surface], MENU_BORDER);
     let holders = [t.surface, t.active_background, t.header, t.menu_surface];
     theme.control_hover = reach(t.control_hover, t.text, &holders, CONTROL);
-    theme.hover = reach(t.hover, t.text, &[t.background, t.active_background], ROW_HOVER);
+    theme.hover = reach(
+        t.hover,
+        t.text,
+        &[t.background, t.active_background],
+        ROW_HOVER,
+    );
     theme.menu_hover = reach(t.menu_hover, t.text, &[t.menu_surface], CONTROL);
 }

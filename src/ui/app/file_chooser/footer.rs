@@ -24,7 +24,13 @@ pub(super) struct Footer {
 
 impl Footer {
     pub(super) fn new(cx: &mut App) -> Self {
-        Self { types: cx.focus_handle(), cancel: cx.focus_handle(), accept: cx.focus_handle(), accept_menu: cx.focus_handle(), scroll: ScrollHandle::new() }
+        Self {
+            types: cx.focus_handle(),
+            cancel: cx.focus_handle(),
+            accept: cx.focus_handle(),
+            accept_menu: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
+        }
     }
 }
 
@@ -40,24 +46,48 @@ fn label_column(labels: &[SharedString], window: &Window, cx: &App) -> f32 {
     font.family = "Inter".into();
     font.weight = crate::ui::style::DEFAULT_FONT_WEIGHT;
     let rem = crate::ui::scale::rem_pixels(rems(1.0)).as_f32();
-    labels.iter().map(|label| {
-        let line = window.text_system().shape_line(label.clone(), crate::ui::scale::rem_pixels(rems(0.8125)), &[TextRun {
-            len: label.len(), font: font.clone(), color: cx.theme().text, background_color: None, underline: None, strikethrough: None,
-        }], None);
-        line.width.as_f32() / rem
-    }).fold(0.0, f32::max).ceil()
+    labels
+        .iter()
+        .map(|label| {
+            let line = window.text_system().shape_line(
+                label.clone(),
+                crate::ui::scale::rem_pixels(rems(0.8125)),
+                &[TextRun {
+                    len: label.len(),
+                    font: font.clone(),
+                    color: cx.theme().text,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                }],
+                None,
+            );
+            line.width.as_f32() / rem
+        })
+        .fold(0.0, f32::max)
+        .ceil()
 }
 
 /// A label, ended to its control, in the label column.
 fn label(text: SharedString, width: f32) -> Div {
-    div().flex_none().w(rems(width)).flex().justify_end().child(text)
+    div()
+        .flex_none()
+        .w(rems(width))
+        .flex()
+        .justify_end()
+        .child(text)
 }
 
 impl FileChooserWindow {
     /// The keyboard's stops in order: the entries, then the footer's controls shown.
     fn tab_order(&self, cx: &App) -> Vec<FocusHandle> {
         let mut order = vec![self.focus.clone()];
-        order.extend(self.name.input.as_ref().map(|input| input.read(cx).focus_handle.clone()));
+        order.extend(
+            self.name
+                .input
+                .as_ref()
+                .map(|input| input.read(cx).focus_handle.clone()),
+        );
         if self.shows_type_filter() {
             order.push(self.footer.types.clone());
         }
@@ -77,9 +107,18 @@ impl FileChooserWindow {
     /// The form's row holding `focus`, as `render_footer` lays the rows out.
     fn form_row(&self, focus: &FocusHandle, cx: &App) -> Option<usize> {
         let mut rows: Vec<Vec<FocusHandle>> = Vec::new();
-        rows.extend(self.name.input.as_ref().map(|input| vec![input.read(cx).focus_handle.clone()]));
-        let menus: Vec<FocusHandle> = self.shows_type_filter().then(|| self.footer.types.clone()).into_iter()
-            .chain(self.choice_menu_focus()).collect();
+        rows.extend(
+            self.name
+                .input
+                .as_ref()
+                .map(|input| vec![input.read(cx).focus_handle.clone()]),
+        );
+        let menus: Vec<FocusHandle> = self
+            .shows_type_filter()
+            .then(|| self.footer.types.clone())
+            .into_iter()
+            .chain(self.choice_menu_focus())
+            .collect();
         if menus.len() > DENSE_MENUS {
             rows.push(menus);
         } else {
@@ -93,15 +132,28 @@ impl FileChooserWindow {
 
     /// Tab and Escape while a stop has the keyboard; a field typing a path or a filter,
     /// or a name edited in place, keeps them.
-    pub(super) fn footer_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn footer_key(
+        &mut self,
+        key: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let m = key.modifiers;
-        if m.control || m.alt || m.platform || m.function { return false; }
+        if m.control || m.alt || m.platform || m.function {
+            return false;
+        }
         let order = self.tab_order(cx);
-        let Some(current) = order.iter().position(|focus| focus.is_focused(window)) else { return false };
+        let Some(current) = order.iter().position(|focus| focus.is_focused(window)) else {
+            return false;
+        };
         match key.key.as_str() {
             "tab" => {
                 let count = order.len();
-                let next = if m.shift { (current + count - 1) % count } else { (current + 1) % count };
+                let next = if m.shift {
+                    (current + count - 1) % count
+                } else {
+                    (current + 1) % count
+                };
                 window.focus(&order[next], cx);
                 if let Some(row) = self.form_row(&order[next], cx) {
                     self.footer.scroll.scroll_to_item(row);
@@ -115,80 +167,172 @@ impl FileChooserWindow {
         true
     }
 
-    pub(super) fn render_footer(&self, theme: OxydeTheme, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_footer(
+        &self,
+        theme: OxydeTheme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let i18n = cx.i18n();
-        let default_label = if self.saving() { Message::FileChooserSave }
-            else if self.directory { Message::FileChooserSelect }
-            else { Message::Open };
-        let accept = self.accept_label.clone().unwrap_or_else(|| i18n.text(default_label));
+        let default_label = if self.saving() {
+            Message::FileChooserSave
+        } else if self.directory {
+            Message::FileChooserSelect
+        } else {
+            Message::Open
+        };
+        let accept = self
+            .accept_label
+            .clone()
+            .unwrap_or_else(|| i18n.text(default_label));
         let enabled = self.can_accept(cx);
         let (cancelled, accepted) = (cx.entity().downgrade(), cx.entity().downgrade());
-        let cancel_label = self.extras.cancel_label.clone().filter(|label| !label.is_empty()).map(SharedString::from)
+        let cancel_label = self
+            .extras
+            .cancel_label
+            .clone()
+            .filter(|label| !label.is_empty())
+            .map(SharedString::from)
             .unwrap_or_else(|| i18n.text(Message::Cancel));
-        let cancel = crate::ui::components::dialog::button("file-chooser-cancel", cancel_label, ButtonVariant::Secondary)
-            .focus(&self.footer.cancel)
-            .on_press(move |window, cx| { let _ = cancelled.update(cx, |this, cx| this.finish(None, window, cx)); });
-        let open = crate::ui::components::dialog::button("file-chooser-open", accept, ButtonVariant::Primary)
-            .focus(&self.footer.accept)
-            .enabled(enabled)
-            .on_press(move |window, cx| { let _ = accepted.update(cx, |this, cx| this.accept(window, cx)); });
-        let name_label = self.extras.name_label.clone().filter(|label| !label.is_empty()).map(SharedString::from)
+        let cancel = crate::ui::components::dialog::button(
+            "file-chooser-cancel",
+            cancel_label,
+            ButtonVariant::Secondary,
+        )
+        .focus(&self.footer.cancel)
+        .on_press(move |window, cx| {
+            let _ = cancelled.update(cx, |this, cx| this.finish(None, window, cx));
+        });
+        let open = crate::ui::components::dialog::button(
+            "file-chooser-open",
+            accept,
+            ButtonVariant::Primary,
+        )
+        .focus(&self.footer.accept)
+        .enabled(enabled)
+        .on_press(move |window, cx| {
+            let _ = accepted.update(cx, |this, cx| this.accept(window, cx));
+        });
+        let name_label = self
+            .extras
+            .name_label
+            .clone()
+            .filter(|label| !label.is_empty())
+            .map(SharedString::from)
             .unwrap_or_else(|| i18n.text(Message::FileChooserName));
         let type_label = i18n.text(Message::FileChooserType);
         let open = self.render_accept(open.into_any_element(), enabled, theme, window, cx);
-        let name = self.render_name_field(theme).map(|field| (name_label, field));
-        let menus: Vec<(SharedString, AnyElement)> = self.render_type_filter(window, cx)
-            .map(|menu| (type_label, menu)).into_iter()
-            .chain(self.render_choice_menus(window, cx)).collect();
+        let name = self
+            .render_name_field(theme)
+            .map(|field| (name_label, field));
+        let menus: Vec<(SharedString, AnyElement)> = self
+            .render_type_filter(window, cx)
+            .map(|menu| (type_label, menu))
+            .into_iter()
+            .chain(self.render_choice_menus(window, cx))
+            .collect();
         let fields = self.render_fields(cx);
         let checkboxes = self.render_choice_checkboxes(theme, window, cx);
         let notes = self.render_notes(theme);
         // The secondary windows' footer, on their background to the window's lower corners.
         let corners = crate::ui::components::client_decorations::inner_corners(window);
         let footer = crate::ui::components::tool_window::footer(cx)
-            .bg(theme.active_background).rounded_bl(corners.bottom_left).rounded_br(corners.bottom_right)
+            .bg(theme.active_background)
+            .rounded_bl(corners.bottom_left)
+            .rounded_br(corners.bottom_right)
             .child(cancel)
             .child(open);
         let zone = div().flex_none().flex().flex_col();
-        if name.is_none() && menus.is_empty() && fields.is_empty() && checkboxes.is_empty() && notes.is_empty() {
+        if name.is_none()
+            && menus.is_empty()
+            && fields.is_empty()
+            && checkboxes.is_empty()
+            && notes.is_empty()
+        {
             return zone.child(footer);
         }
 
-        let labels: Vec<SharedString> = name.iter().map(|(label, _)| label.clone())
+        let labels: Vec<SharedString> = name
+            .iter()
+            .map(|(label, _)| label.clone())
             .chain(menus.iter().map(|(label, _)| label.clone()))
-            .chain(fields.iter().map(|(label, _)| label.clone())).collect();
+            .chain(fields.iter().map(|(label, _)| label.clone()))
+            .collect();
         let column = label_column(&labels, window, cx);
         let dense = menus.len() > DENSE_MENUS;
         // The form's rows, which the keyboard scrolls into view (`form_row`).
         let mut rows: Vec<AnyElement> = Vec::new();
         if let Some((text, field)) = name {
-            rows.push(div().flex().items_center().gap(LABEL_GAP).child(label(text, column)).child(field).into_any_element());
+            rows.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(LABEL_GAP)
+                    .child(label(text, column))
+                    .child(field)
+                    .into_any_element(),
+            );
         }
-        let pairs = menus.into_iter().map(|(text, menu)| div()
-            .flex().items_center().gap(LABEL_GAP)
-            .when(!dense, |pair| pair.w_full())
-            .when(dense, |pair| pair.flex_none())
-            .child(label(text, column))
-            .child(menu)
-            .into_any_element());
+        let pairs = menus.into_iter().map(|(text, menu)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(LABEL_GAP)
+                .when(!dense, |pair| pair.w_full())
+                .when(dense, |pair| pair.flex_none())
+                .child(label(text, column))
+                .child(menu)
+                .into_any_element()
+        });
         if dense {
             // Several menus wrap into columns, each pair as wide as the label column and a menu.
-            rows.push(div().flex().flex_wrap().gap_x(rems(1.5)).gap_y(ROW_GAP).children(pairs).into_any_element());
+            rows.push(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(rems(1.5))
+                    .gap_y(ROW_GAP)
+                    .children(pairs)
+                    .into_any_element(),
+            );
         } else {
             rows.extend(pairs);
         }
-        rows.extend(fields.into_iter().map(|(text, field)| div()
-            .flex().items_center().gap(LABEL_GAP).child(label(text, column)).child(field).into_any_element()));
+        rows.extend(fields.into_iter().map(|(text, field)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(LABEL_GAP)
+                .child(label(text, column))
+                .child(field)
+                .into_any_element()
+        }));
         // Below the menus and fields, on the controls' edge.
-        let aligned = |content: Div| div().flex().items_center().gap(LABEL_GAP)
-            .when(column > 0.0, |row| row.child(div().flex_none().w(rems(column))))
-            .child(content.flex_1().min_w_0())
-            .into_any_element();
+        let aligned = |content: Div| {
+            div()
+                .flex()
+                .items_center()
+                .gap(LABEL_GAP)
+                .when(column > 0.0, |row| {
+                    row.child(div().flex_none().w(rems(column)))
+                })
+                .child(content.flex_1().min_w_0())
+                .into_any_element()
+        };
         if !checkboxes.is_empty() {
-            rows.push(aligned(div().flex().flex_wrap().gap_x(rems(1.5)).gap_y(ROW_GAP).children(checkboxes)));
+            rows.push(aligned(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(rems(1.5))
+                    .gap_y(ROW_GAP)
+                    .children(checkboxes),
+            ));
         }
         if !notes.is_empty() {
-            rows.push(aligned(div().flex().flex_col().gap(rems(0.25)).children(notes)));
+            rows.push(aligned(
+                div().flex().flex_col().gap(rems(0.25)).children(notes),
+            ));
         }
 
         // Up to a third of the window, past which the form scrolls with the shared scrollbar.
@@ -199,9 +343,27 @@ impl FileChooserWindow {
         let scrolled = div()
             .relative()
             .min_h_0()
-            .child(div().id("file-chooser-form").max_h(px(limit)).overflow_y_scroll().track_scroll(&scroll)
-                .flex().flex_col().gap(ROW_GAP).children(rows))
-            .when(content > viewport + 0.5, |area| area.child(self.render_vertical_scrollbar(theme, super::scroll::FORM, scroll, viewport, content, cx)));
+            .child(
+                div()
+                    .id("file-chooser-form")
+                    .max_h(px(limit))
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .flex()
+                    .flex_col()
+                    .gap(ROW_GAP)
+                    .children(rows),
+            )
+            .when(content > viewport + 0.5, |area| {
+                area.child(self.render_vertical_scrollbar(
+                    theme,
+                    super::scroll::FORM,
+                    scroll,
+                    viewport,
+                    content,
+                    cx,
+                ))
+            });
         let form = div()
             .border_t(rems(0.0625))
             .border_color(theme.border)

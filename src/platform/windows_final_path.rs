@@ -33,7 +33,9 @@ pub(super) fn canonicalize(path: &Path) -> io::Result<PathBuf> {
 pub(super) fn of_handle(file: &File, named: &Path) -> io::Result<PathBuf> {
     match final_name(file, GETFINALPATHNAMEBYHANDLE_FLAGS(0)) {
         Ok(path) => Ok(with_root_separator(path.into())),
-        Err(error) => translated(file, named).map(with_root_separator).ok_or(error),
+        Err(error) => translated(file, named)
+            .map(with_root_separator)
+            .ok_or(error),
     }
 }
 
@@ -67,7 +69,9 @@ fn translated(file: &File, named: &Path) -> Option<PathBuf> {
     let device = drive.and_then(|letter| dos_device(letter as char));
     let candidate = dos_form(
         &native.to_string_lossy(),
-        drive.zip(device.as_deref()).map(|(letter, device)| (letter as char, device)),
+        drive
+            .zip(device.as_deref())
+            .map(|(letter, device)| (letter as char, device)),
     )?;
     let candidate = PathBuf::from(candidate);
     let reopened = OpenOptions::new()
@@ -87,14 +91,18 @@ fn dos_form(native: &str, drive: Option<(char, &str)>) -> Option<String> {
     let below = |device: &str| {
         let head = native.get(..device.len())?;
         let rest = &native[device.len()..];
-        (head.eq_ignore_ascii_case(device) && (rest.is_empty() || rest.starts_with('\\'))).then_some(rest)
+        (head.eq_ignore_ascii_case(device) && (rest.is_empty() || rest.starts_with('\\')))
+            .then_some(rest)
     };
     if let Some(rest) = below(r"\Device\Mup").filter(|rest| !rest.is_empty()) {
         return Some(format!(r"\\?\UNC{rest}"));
     }
     let (letter, device) = drive?;
     let rest = below(device)?;
-    Some(format!(r"\\?\{letter}:{}", if rest.is_empty() { "\\" } else { rest }))
+    Some(format!(
+        r"\\?\{letter}:{}",
+        if rest.is_empty() { "\\" } else { rest }
+    ))
 }
 
 /// Whether the handle is the root directory of its volume.
@@ -103,9 +111,14 @@ pub(super) fn is_volume_root(file: &File) -> io::Result<bool> {
     Ok(final_name(file, GETFINALPATHNAMEBYHANDLE_FLAGS(0x4))? == "\\")
 }
 
-pub(super) fn final_name(file: &File, flags: GETFINALPATHNAMEBYHANDLE_FLAGS) -> io::Result<OsString> {
+pub(super) fn final_name(
+    file: &File,
+    flags: GETFINALPATHNAMEBYHANDLE_FLAGS,
+) -> io::Result<OsString> {
     let mut buffer = vec![0u16; 32768];
-    let count = unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), &mut buffer, flags) } as usize;
+    let count =
+        unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), &mut buffer, flags) }
+            as usize;
     if count == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -117,10 +130,15 @@ pub(super) fn final_name(file: &File, flags: GETFINALPATHNAMEBYHANDLE_FLAGS) -> 
 
 /// The first native target of a drive letter, e.g. `\Device\ImDisk0`.
 pub(super) fn dos_device(letter: char) -> Option<String> {
-    let name: Vec<u16> = std::ffi::OsStr::new(&format!("{letter}:")).encode_wide().chain(Some(0)).collect();
+    let name: Vec<u16> = std::ffi::OsStr::new(&format!("{letter}:"))
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
     let mut buffer = vec![0u16; 1024];
     let count = unsafe { QueryDosDeviceW(PCWSTR(name.as_ptr()), Some(&mut buffer)) } as usize;
-    let first = buffer[..count.min(buffer.len())].split(|c| *c == 0).next()?;
+    let first = buffer[..count.min(buffer.len())]
+        .split(|c| *c == 0)
+        .next()?;
     (!first.is_empty()).then(|| String::from_utf16_lossy(first))
 }
 

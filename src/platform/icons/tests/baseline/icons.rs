@@ -17,7 +17,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::HICON;
 
 lazy_static! {
-    static ref ICON_CACHE: Mutex<super::windows_icon_cache::IconCache> = Mutex::new(Default::default());
+    static ref ICON_CACHE: Mutex<super::windows_icon_cache::IconCache> =
+        Mutex::new(Default::default());
 }
 
 pub fn purge_icon_cache() {
@@ -103,7 +104,9 @@ fn generate_icon_png(path: &str, size: &str, use_attributes: bool) -> Result<Vec
             flags,
         );
 
-        if result == 0 { return Err("Shell icon lookup failed".into()); }
+        if result == 0 {
+            return Err("Shell icon lookup failed".into());
+        }
         let icon_index = shfileinfo.iIcon;
 
         // Try to get high quality icon (JUMBO = 256, EXTRALARGE = 48)
@@ -132,7 +135,12 @@ fn generate_icon_png(path: &str, size: &str, use_attributes: bool) -> Result<Vec
                 attributes,
                 Some(&mut shfileinfo_fallback),
                 std::mem::size_of::<SHFILEINFOW>() as u32,
-                fallback_flags | if use_attributes { windows::Win32::UI::Shell::SHGFI_USEFILEATTRIBUTES } else { windows::Win32::UI::Shell::SHGFI_FLAGS(0) },
+                fallback_flags
+                    | if use_attributes {
+                        windows::Win32::UI::Shell::SHGFI_USEFILEATTRIBUTES
+                    } else {
+                        windows::Win32::UI::Shell::SHGFI_FLAGS(0)
+                    },
             );
             hicon = shfileinfo_fallback.hIcon;
         }

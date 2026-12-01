@@ -119,7 +119,9 @@ pub struct AppConfig {
     pub file_chooser_options: Option<serde_json::Value>,
 }
 
-fn default_archive_format() -> String { "zip".into() }
+fn default_archive_format() -> String {
+    "zip".into()
+}
 
 fn default_theme() -> String {
     "dark".to_string()
@@ -132,7 +134,9 @@ fn default_true() -> bool {
     true
 }
 
-fn default_ui_rem_size() -> u32 { 16 }
+fn default_ui_rem_size() -> u32 {
+    16
+}
 
 impl Default for AppConfig {
     fn default() -> Self {
@@ -186,7 +190,9 @@ impl Default for AppConfig {
 impl AppConfig {
     pub fn for_system_locale(locale: Option<&str>) -> Self {
         Self {
-            language: super::preferences::Language::from_system_locale(locale).as_str().into(),
+            language: super::preferences::Language::from_system_locale(locale)
+                .as_str()
+                .into(),
             ..Self::default()
         }
     }
@@ -247,7 +253,11 @@ mod reset_tests {
             duplicate_search_window_size: Some(serde_json::json!([900.0, 650.0])),
             operations_list_width: Some(20.0),
             window_placement: Some(super::WindowPlacement {
-                x: -800.0, y: 30.0, width: 700.0, height: 500.0, maximized: true,
+                x: -800.0,
+                y: 30.0,
+                width: 700.0,
+                height: 500.0,
+                maximized: true,
             }),
             ..AppConfig::default()
         };
@@ -261,8 +271,14 @@ mod reset_tests {
         assert_eq!(config.search_limit, 3000);
         assert!(config.default_turbo_mode);
         assert_eq!(config.workspace_state, previous.workspace_state);
-        assert_eq!(config.duplicate_search_options, previous.duplicate_search_options);
-        assert_eq!(config.duplicate_search_window_size, previous.duplicate_search_window_size);
+        assert_eq!(
+            config.duplicate_search_options,
+            previous.duplicate_search_options
+        );
+        assert_eq!(
+            config.duplicate_search_window_size,
+            previous.duplicate_search_window_size
+        );
         assert_eq!(config.operations_list_width, Some(20.0));
         assert_eq!(config.window_placement, previous.window_placement);
     }
@@ -286,9 +302,13 @@ impl ConfigManager {
     pub fn read_from_path(path: &std::path::Path) -> Result<AppConfig, CommandError> {
         let mut config: AppConfig = match fs::read_to_string(path) {
             // Editors may save a byte order mark, which JSON does not allow.
-            Ok(content) => parse_config(content.strip_prefix('\u{feff}').unwrap_or(&content), path)?,
+            Ok(content) => {
+                parse_config(content.strip_prefix('\u{feff}').unwrap_or(&content), path)?
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                AppConfig::for_system_locale(crate::platform::platform().interface_locale().as_deref())
+                AppConfig::for_system_locale(
+                    crate::platform::platform().interface_locale().as_deref(),
+                )
             }
             Err(error) => return Err(CommandError::IoError(error.to_string())),
         };
@@ -313,7 +333,9 @@ impl ConfigManager {
 
     /// Themes are written first, so the configuration never drops them before they are saved.
     pub fn write_to_path(path: &std::path::Path, config: &AppConfig) -> Result<(), CommandError> {
-        let themes = ThemesFile { themes: config.custom_themes.clone() };
+        let themes = ThemesFile {
+            themes: config.custom_themes.clone(),
+        };
         write_json(&Self::themes_path(path), &themes)?;
         write_json(path, config)
     }
@@ -327,7 +349,8 @@ fn parse_config(content: &str, path: &std::path::Path) -> Result<AppConfig, Comm
         Ok(config) => return Ok(config),
         Err(error) => CommandError::Other(error.to_string()),
     };
-    let Ok(serde_json::Value::Object(fields)) = serde_json::from_str::<serde_json::Value>(content) else {
+    let Ok(serde_json::Value::Object(fields)) = serde_json::from_str::<serde_json::Value>(content)
+    else {
         return Err(error);
     };
     let mut kept = serde_json::Map::new();
@@ -378,7 +401,9 @@ fn write_json(path: &std::path::Path, value: &impl Serialize) -> Result<(), Comm
     for attempt in 0.. {
         match temporary.persist(path) {
             Ok(_) => break,
-            Err(error) if attempt < 4 && error.error.kind() == std::io::ErrorKind::PermissionDenied => {
+            Err(error)
+                if attempt < 4 && error.error.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
                 temporary = error.file;
                 std::thread::sleep(std::time::Duration::from_millis(50 << attempt));
             }
@@ -407,7 +432,10 @@ mod tests {
         for language in Language::ALL {
             let config = AppConfig::for_system_locale(Some(language.as_str()));
             ConfigManager::write_to_path(&path, &config).unwrap();
-            assert_eq!(ConfigManager::read_from_path(&path).unwrap().language, language.as_str());
+            assert_eq!(
+                ConfigManager::read_from_path(&path).unwrap().language,
+                language.as_str()
+            );
         }
     }
 
@@ -452,7 +480,10 @@ mod tests {
             assert!(defaults.get(key).is_none());
         }
         let mut input = retired.clone();
-        input.as_object_mut().unwrap().extend(current.as_object().unwrap().clone());
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(current.as_object().unwrap().clone());
         fs::write(&path, serde_json::to_vec(&input).unwrap()).unwrap();
         let mut config = ConfigManager::read_from_path(&path).unwrap();
         assert_eq!(config.ui_rem_size, 16);
@@ -514,7 +545,10 @@ mod tests {
             assert_eq!(config.date_format, "ISO");
             assert_eq!(config.show_network, theme == ThemeId::Light);
             assert_eq!(config.operations_list_width, Some(19.25));
-            assert_eq!(config.duplicate_search_options, Some(serde_json::json!([false, true, true])));
+            assert_eq!(
+                config.duplicate_search_options,
+                Some(serde_json::json!([false, true, true]))
+            );
         }
     }
 
@@ -531,7 +565,8 @@ mod tests {
                 .language,
             crate::models::preferences::Language::from_system_locale(
                 crate::platform::platform().interface_locale().as_deref()
-            ).as_str()
+            )
+            .as_str()
         );
     }
 }

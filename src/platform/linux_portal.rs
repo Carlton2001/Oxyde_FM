@@ -18,7 +18,11 @@ use pending::wait_for_replies;
 use std::path::{Path, PathBuf};
 
 /// Debug builds are a portal of their own, as they are an instance of their own.
-const ID: &str = if cfg!(debug_assertions) { "oxyde-devel" } else { "oxyde" };
+const ID: &str = if cfg!(debug_assertions) {
+    "oxyde-devel"
+} else {
+    "oxyde"
+};
 pub(super) const NAME: &str = if cfg!(debug_assertions) {
     "org.freedesktop.impl.portal.desktop.oxyde.Devel"
 } else {
@@ -31,7 +35,9 @@ const FOLDER: &str = "xdg-desktop-portal";
 const SERVICE: &str = "xdg-desktop-portal.service";
 
 pub(super) fn launched() -> bool {
-    std::env::args_os().skip(1).any(|argument| argument == LAUNCH)
+    std::env::args_os()
+        .skip(1)
+        .any(|argument| argument == LAUNCH)
 }
 
 /// Whether this start for the portal is to show no window, its last ones having failed.
@@ -92,9 +98,16 @@ struct Places {
 }
 
 fn search_path(variable: &str, default: &str) -> Vec<PathBuf> {
-    let value = std::env::var(variable).ok().filter(|value| !value.is_empty());
-    value.as_deref().unwrap_or(default).split(':').map(PathBuf::from)
-        .filter(|path| path.is_absolute()).collect()
+    let value = std::env::var(variable)
+        .ok()
+        .filter(|value| !value.is_empty());
+    value
+        .as_deref()
+        .unwrap_or(default)
+        .split(':')
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .collect()
 }
 
 impl Places {
@@ -105,11 +118,18 @@ impl Places {
             data_home: dirs::data_dir()?,
             data_dirs: search_path("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
             built_in: ["/etc".into(), "/usr/share".into()],
-            desktops: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':')
-                .filter(|desktop| !desktop.is_empty()).map(str::to_ascii_lowercase).collect(),
+            desktops: std::env::var("XDG_CURRENT_DESKTOP")
+                .unwrap_or_default()
+                .split(':')
+                .filter(|desktop| !desktop.is_empty())
+                .map(str::to_ascii_lowercase)
+                .collect(),
             // NixOS renames the variable its patched portal reads.
-            portal_dir: ["XDG_DESKTOP_PORTAL_DIR", "NIX_XDG_DESKTOP_PORTAL_DIR"].into_iter()
-                .filter_map(std::env::var_os).map(PathBuf::from).find(|path| path.is_absolute()),
+            portal_dir: ["XDG_DESKTOP_PORTAL_DIR", "NIX_XDG_DESKTOP_PORTAL_DIR"]
+                .into_iter()
+                .filter_map(std::env::var_os)
+                .map(PathBuf::from)
+                .find(|path| path.is_absolute()),
         })
     }
 
@@ -126,53 +146,73 @@ impl Places {
 
     /// The desktop's own file first, then the generic one.
     fn config_names(&self) -> Vec<String> {
-        self.desktops.iter().map(|desktop| format!("{desktop}-portals.conf"))
-            .chain(["portals.conf".to_owned()]).collect()
+        self.desktops
+            .iter()
+            .map(|desktop| format!("{desktop}-portals.conf"))
+            .chain(["portals.conf".to_owned()])
+            .collect()
     }
 
     fn config_in(&self, folder: &Path) -> Option<PathBuf> {
-        self.config_names().into_iter().map(|name| folder.join(name)).find(|path| path.is_file())
+        self.config_names()
+            .into_iter()
+            .map(|name| folder.join(name))
+            .find(|path| path.is_file())
     }
 
     /// The configuration the portal reads: the first folder holding one decides.
     fn config(&self) -> Option<PathBuf> {
-        self.config_folders().iter().find_map(|folder| self.config_in(folder))
+        self.config_folders()
+            .iter()
+            .find_map(|folder| self.config_in(folder))
     }
 
     /// The user's configuration Oxyde edits: the one they have, or a new one for the desktop.
     fn user_config(&self) -> PathBuf {
         let folder = self.config_home.join(FOLDER);
-        self.config_in(&folder).unwrap_or_else(|| folder.join(&self.config_names()[0]))
+        self.config_in(&folder)
+            .unwrap_or_else(|| folder.join(&self.config_names()[0]))
     }
 
     fn portal_folders(&self) -> Vec<PathBuf> {
         if let Some(folder) = &self.portal_dir {
             return vec![folder.clone()];
         }
-        std::iter::once(&self.data_home).chain(&self.data_dirs).chain([&self.built_in[1]])
-            .map(|folder| folder.join(FOLDER).join("portals")).collect()
+        std::iter::once(&self.data_home)
+            .chain(&self.data_dirs)
+            .chain([&self.built_in[1]])
+            .map(|folder| folder.join(FOLDER).join("portals"))
+            .collect()
     }
 
     fn portal_file(&self) -> PathBuf {
-        self.data_home.join(FOLDER).join("portals").join(format!("{ID}.portal"))
+        self.data_home
+            .join(FOLDER)
+            .join("portals")
+            .join(format!("{ID}.portal"))
     }
 
     /// Whether the portal finds Oxyde's `.portal` file: the one Oxyde writes, unless the
     /// system confines the portal to a folder of its own, where only a package puts one.
     fn portal_found(&self) -> bool {
-        self.portal_folders().iter().any(|folder| folder.join(format!("{ID}.portal")).is_file())
+        self.portal_folders()
+            .iter()
+            .any(|folder| folder.join(format!("{ID}.portal")).is_file())
     }
 
     /// Whether Oxyde can become the file chooser: the portal reads the folder Oxyde
     /// writes in, or already lists Oxyde.
     fn portal_reachable(&self) -> bool {
-        self.portal_folders().iter().any(|folder| self.portal_file().parent() == Some(folder.as_path()))
+        self.portal_folders()
+            .iter()
+            .any(|folder| self.portal_file().parent() == Some(folder.as_path()))
             || self.portal_found()
     }
 
     /// Whether the portal would ask Oxyde first for a file.
     fn named(&self) -> bool {
-        self.config().and_then(|path| std::fs::read_to_string(path).ok())
+        self.config()
+            .and_then(|path| std::fs::read_to_string(path).ok())
             .is_some_and(|text| conf::portals(&text).first().map(String::as_str) == Some(ID))
     }
 }
@@ -210,28 +250,38 @@ fn fallback() -> Option<String> {
     let places = Places::session()?;
     let text = std::fs::read_to_string(places.config()?).ok()?;
     let folders = places.portal_folders();
-    conf::portals(&text).into_iter().filter(|id| id != ID && id != "*" && id != "none").find_map(|id| {
-        folders.iter().find_map(|folder| {
-            let text = std::fs::read_to_string(folder.join(format!("{id}.portal"))).ok()?;
-            backend_name(&text)
+    conf::portals(&text)
+        .into_iter()
+        .filter(|id| id != ID && id != "*" && id != "none")
+        .find_map(|id| {
+            folders.iter().find_map(|folder| {
+                let text = std::fs::read_to_string(folder.join(format!("{id}.portal"))).ok()?;
+                backend_name(&text)
+            })
         })
-    })
 }
 
 /// The bus name a `.portal` file gives, when it implements FileChooser.
 fn backend_name(text: &str) -> Option<String> {
-    let entry = |key: &str| text.lines().find_map(|line| {
-        let (name, value) = line.split_once('=')?;
-        (name.trim() == key).then(|| value.trim())
-    });
-    entry("Interfaces")?.split(';').any(|interface| interface.trim() == INTERFACE)
-        .then(|| entry("DBusName").map(str::to_owned)).flatten()
+    let entry = |key: &str| {
+        text.lines().find_map(|line| {
+            let (name, value) = line.split_once('=')?;
+            (name.trim() == key).then(|| value.trim())
+        })
+    };
+    entry("Interfaces")?
+        .split(';')
+        .any(|interface| interface.trim() == INTERFACE)
+        .then(|| entry("DBusName").map(str::to_owned))
+        .flatten()
 }
 
 /// Writes `contents` atomically in place of the file `path` leads to, links kept.
 fn replace(path: &Path, contents: &str) -> std::io::Result<()> {
     let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-    let folder = target.parent().ok_or_else(|| std::io::Error::other("No parent folder"))?;
+    let folder = target
+        .parent()
+        .ok_or_else(|| std::io::Error::other("No parent folder"))?;
     std::fs::create_dir_all(folder)?;
     let mut temporary = tempfile::NamedTempFile::new_in(folder)?;
     std::io::Write::write_all(&mut temporary, contents.as_bytes())?;
@@ -265,18 +315,27 @@ fn edit_config(places: &Places, enabled: bool) -> std::io::Result<()> {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
         Err(_) if !enabled => return Ok(()),
         Err(_) => match places.config() {
-            Some(source) => conf::created(&source.to_string_lossy(), &std::fs::read_to_string(&source)?),
+            Some(source) => conf::created(
+                &source.to_string_lossy(),
+                &std::fs::read_to_string(&source)?,
+            ),
             None => conf::created_alone(),
         },
     };
-    let edited = if enabled { conf::with_portal(&text, ID) } else { conf::without_portal(&text, ID) };
+    let edited = if enabled {
+        conf::with_portal(&text, ID)
+    } else {
+        conf::without_portal(&text, ID)
+    };
     if !enabled {
         // Left behind, it would hide a configuration the system gets later.
         if conf::empty_creation(&edited) {
             return remove(&path);
         }
         if let Some((source, rest)) = conf::creation(&edited) {
-            if std::fs::read_to_string(source).is_ok_and(|original| original.trim_end() == rest.trim_end()) {
+            if std::fs::read_to_string(source)
+                .is_ok_and(|original| original.trim_end() == rest.trim_end())
+            {
                 return remove(&path);
             }
         }
@@ -294,7 +353,10 @@ pub(super) fn serve(enabled: bool) {
 
 /// Where the portal exports what applications are using: sessions (screen casts, remote
 /// desktops) and requests whose dialog has not answered. A restart would end them.
-const IN_USE: [&str; 2] = ["/org/freedesktop/portal/desktop/session", "/org/freedesktop/portal/desktop/request"];
+const IN_USE: [&str; 2] = [
+    "/org/freedesktop/portal/desktop/session",
+    "/org/freedesktop/portal/desktop/request",
+];
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 
 /// Whether introspection data lists child objects.
@@ -304,14 +366,27 @@ fn has_children(xml: &str) -> bool {
 
 /// A portal that is not running has nothing to lose; asking it would start it.
 fn portal_in_use(connection: &zbus::blocking::Connection) -> bool {
-    let running = connection.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus",
-        Some("org.freedesktop.DBus"), "NameHasOwner", &(PORTAL,))
+    let running = connection
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "NameHasOwner",
+            &(PORTAL,),
+        )
         .and_then(|reply| reply.body().deserialize::<bool>());
     if !matches!(running, Ok(true)) {
         return false;
     }
     IN_USE.iter().any(|path| {
-        connection.call_method(Some(PORTAL), *path, Some("org.freedesktop.DBus.Introspectable"), "Introspect", &())
+        connection
+            .call_method(
+                Some(PORTAL),
+                *path,
+                Some("org.freedesktop.DBus.Introspectable"),
+                "Introspect",
+                &(),
+            )
             .and_then(|reply| reply.body().deserialize::<String>())
             .is_ok_and(|xml| has_children(&xml))
     })
@@ -324,27 +399,31 @@ fn restart_portal_when_idle() {
     if WAITING.swap(true, std::sync::atomic::Ordering::AcqRel) {
         return;
     }
-    let waiter = std::thread::Builder::new().name("portal-restart".into()).spawn(|| {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3600);
-        let mut waited = false;
-        loop {
-            let in_use = super::linux_instance::connection().is_some_and(portal_in_use);
-            if !in_use {
-                restart_portal();
-                break;
+    let waiter = std::thread::Builder::new()
+        .name("portal-restart".into())
+        .spawn(|| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+            let mut waited = false;
+            loop {
+                let in_use = super::linux_instance::connection().is_some_and(portal_in_use);
+                if !in_use {
+                    restart_portal();
+                    break;
+                }
+                if std::time::Instant::now() >= deadline {
+                    log::warn!(
+                        "{SERVICE} stayed in use; the file chooser changes at the next session"
+                    );
+                    break;
+                }
+                if !waited {
+                    log::info!("{SERVICE} is in use; it restarts for the file chooser once free");
+                    waited = true;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(5));
             }
-            if std::time::Instant::now() >= deadline {
-                log::warn!("{SERVICE} stayed in use; the file chooser changes at the next session");
-                break;
-            }
-            if !waited {
-                log::info!("{SERVICE} is in use; it restarts for the file chooser once free");
-                waited = true;
-            }
-            std::thread::sleep(std::time::Duration::from_secs(5));
-        }
-        WAITING.store(false, std::sync::atomic::Ordering::Release);
-    });
+            WAITING.store(false, std::sync::atomic::Ordering::Release);
+        });
     if let Err(error) = waiter {
         WAITING.store(false, std::sync::atomic::Ordering::Release);
         log::warn!("Cannot wait to restart {SERVICE}: {error}");
@@ -353,12 +432,21 @@ fn restart_portal_when_idle() {
 
 /// The portal reads its configuration and portals only when it starts.
 fn restart_portal() {
-    let Some(connection) = super::linux_instance::connection() else { return };
-    let restarted = connection.call_method(Some("org.freedesktop.systemd1"), "/org/freedesktop/systemd1",
-        Some("org.freedesktop.systemd1.Manager"), "RestartUnit", &(SERVICE, "replace"));
+    let Some(connection) = super::linux_instance::connection() else {
+        return;
+    };
+    let restarted = connection.call_method(
+        Some("org.freedesktop.systemd1"),
+        "/org/freedesktop/systemd1",
+        Some("org.freedesktop.systemd1.Manager"),
+        "RestartUnit",
+        &(SERVICE, "replace"),
+    );
     match restarted {
         Ok(_) => log::info!("{SERVICE} restarted for the file chooser"),
-        Err(error) => log::warn!("Cannot restart {SERVICE}; the file chooser changes at the next session: {error}"),
+        Err(error) => log::warn!(
+            "Cannot restart {SERVICE}; the file chooser changes at the next session: {error}"
+        ),
     }
 }
 
@@ -385,13 +473,19 @@ pub(super) fn set(enabled: bool) -> Result<(), String> {
 /// At startup, while the portal names Oxyde: files an update or a cleanup changed are
 /// written again, and this Oxyde answers for the portal.
 pub(super) fn follow() {
-    let Some(places) = Places::session() else { return };
+    let Some(places) = Places::session() else {
+        return;
+    };
     if !places.named() {
         return;
     }
-    let Some(executable) = executable() else { return };
-    let portal_changed = write(&places.portal_file(), &portal_file())
-        .unwrap_or_else(|error| { log::warn!("Cannot write the file chooser portal: {error}"); false });
+    let Some(executable) = executable() else {
+        return;
+    };
+    let portal_changed = write(&places.portal_file(), &portal_file()).unwrap_or_else(|error| {
+        log::warn!("Cannot write the file chooser portal: {error}");
+        false
+    });
     let service = super::linux_instance::service_file(NAME, &executable, Some(LAUNCH));
     match super::linux_instance::write_service(&service_name(), &service) {
         Ok(true) => super::linux_instance::reload_services(),

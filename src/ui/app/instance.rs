@@ -11,13 +11,22 @@ use oxyde_lib::platform::{InstanceMessage, InstanceRequest};
 pub(super) fn by_folder(items: Vec<String>) -> Vec<(String, Vec<String>)> {
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
     for item in items {
-        let Some(folder) = std::path::Path::new(&item).parent().map(|folder| folder.to_string_lossy().into_owned()) else {
-            if !groups.iter().any(|(known, members)| members.is_empty() && shows(known, &item)) {
+        let Some(folder) = std::path::Path::new(&item)
+            .parent()
+            .map(|folder| folder.to_string_lossy().into_owned())
+        else {
+            if !groups
+                .iter()
+                .any(|(known, members)| members.is_empty() && shows(known, &item))
+            {
                 groups.push((item, Vec::new()));
             }
             continue;
         };
-        match groups.iter_mut().find(|(known, members)| !members.is_empty() && *known == folder) {
+        match groups
+            .iter_mut()
+            .find(|(known, members)| !members.is_empty() && *known == folder)
+        {
             Some((_, members)) => members.push(item),
             None => groups.push((folder, vec![item])),
         }
@@ -49,17 +58,23 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             while let Some(message) = requests.next().await {
                 let token = message.activation_token.clone();
-                let Ok(shown) = this.update(cx, |this, cx| this.show_instance_request(message.request, cx)) else {
+                let Ok(shown) = this.update(cx, |this, cx| {
+                    this.show_instance_request(message.request, cx)
+                }) else {
                     break;
                 };
-                let Some((window, properties)) = shown else { continue };
+                let Some((window, properties)) = shown else {
+                    continue;
+                };
                 // Oxyde started for a file chooser, or its main window closed while one
                 // stayed open: the window opens now, on the tabs just added.
                 let window = match window {
                     Some(window) => window,
                     None => {
                         let Some(app) = this.upgrade() else { break };
-                        let Some(window) = cx.update(|cx| super::main_window::open(app, cx)) else { continue };
+                        let Some(window) = cx.update(|cx| super::main_window::open(app, cx)) else {
+                            continue;
+                        };
                         window
                     }
                 };
@@ -68,17 +83,24 @@ impl OxydeApp {
                 let _ = window.update(cx, move |_, window, cx| {
                     window.activate_window_with_token(token);
                     if !properties.is_empty() {
-                        let _ = this.update(cx, |this, cx| this.open_properties_for_paths(properties, window, cx));
+                        let _ = this.update(cx, |this, cx| {
+                            this.open_properties_for_paths(properties, window, cx)
+                        });
                     }
                 });
             }
-        }).detach();
+        })
+        .detach();
     }
 
     /// Opens the tabs a request names, and returns the main window to bring forward,
     /// None when it is not open yet, with the items whose Properties open there. A
     /// file chooser has a window of its own.
-    fn show_instance_request(&mut self, request: InstanceRequest, cx: &mut Context<Self>) -> Option<(Option<gpui::AnyWindowHandle>, Vec<String>)> {
+    fn show_instance_request(
+        &mut self,
+        request: InstanceRequest,
+        cx: &mut Context<Self>,
+    ) -> Option<(Option<gpui::AnyWindowHandle>, Vec<String>)> {
         log::info!("received from another process: {request:?}");
         let pane = self.state.active_pane_id.clone();
         let properties = match request {
@@ -92,7 +114,10 @@ impl OxydeApp {
                 for (folder, members) in by_folder(items) {
                     // The folder often just opened for these items: the program that
                     // shows a file in its folder opens the folder first.
-                    let shown = self.state.find_pane(&pane).is_some_and(|pane| shows(&pane.active_tab().path, &folder));
+                    let shown = self
+                        .state
+                        .find_pane(&pane)
+                        .is_some_and(|pane| shows(&pane.active_tab().path, &folder));
                     if !shown {
                         self.add_tab(&pane, folder, true, cx);
                     }
@@ -113,9 +138,17 @@ impl OxydeApp {
 
     /// Shows `folder` in the main window, in a new tab unless the active one shows it,
     /// with `item` selected; returns the window to bring forward, if it is open.
-    pub(crate) fn show_in_main_window(&mut self, folder: String, item: Option<String>, cx: &mut Context<Self>) -> Option<gpui::AnyWindowHandle> {
+    pub(crate) fn show_in_main_window(
+        &mut self,
+        folder: String,
+        item: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyWindowHandle> {
         let pane = self.state.active_pane_id.clone();
-        let shown = self.state.find_pane(&pane).is_some_and(|pane| shows(&pane.active_tab().path, &folder));
+        let shown = self
+            .state
+            .find_pane(&pane)
+            .is_some_and(|pane| shows(&pane.active_tab().path, &folder));
         if !shown {
             self.add_tab(&pane, folder, true, cx);
         }
@@ -130,8 +163,13 @@ impl OxydeApp {
     /// first once the listing is there.
     fn select_received_items(&mut self, items: Vec<String>, cx: &mut Context<Self>) {
         let pane_id = self.state.active_pane_id.clone();
-        let width = self.pane_sizes.get(&pane_id).map_or(self.list_width, |size| size.width);
-        let Some(pane) = self.state.find_pane_mut(&pane_id) else { return };
+        let width = self
+            .pane_sizes
+            .get(&pane_id)
+            .map_or(self.list_width, |size| size.width);
+        let Some(pane) = self.state.find_pane_mut(&pane_id) else {
+            return;
+        };
         let tab = pane.active_tab_mut();
         tab.selected_paths.clear();
         tab.selected_paths.extend(items.iter().cloned());

@@ -26,7 +26,12 @@ impl SplitZone {
 }
 
 /// Half-pane highlight that grows from the targeted edge and glides to the next zone.
-fn split_highlight(pane_id: &str, zone: SplitZone, visible: bool, theme: OxydeTheme) -> impl IntoElement {
+fn split_highlight(
+    pane_id: &str,
+    zone: SplitZone,
+    visible: bool,
+    theme: OxydeTheme,
+) -> impl IntoElement {
     let [left, top, width, height] = zone.rect(1.0);
     let [from_left, from_top, from_width, from_height] = zone.rect(0.85);
     let id = |part: &str| SharedString::from(format!("split-highlight-{part}-{pane_id}"));
@@ -41,28 +46,47 @@ fn split_highlight(pane_id: &str, zone: SplitZone, visible: bool, theme: OxydeTh
             SplitZone::Top => rect.border_b(border),
             SplitZone::Bottom => rect.border_t(border),
         })
-        .with_spring(id("left"), motion::slide(left).from(from_left), |rect, v| rect.left(relative(v)))
+        .with_spring(
+            id("left"),
+            motion::slide(left).from(from_left),
+            |rect, v| rect.left(relative(v)),
+        )
         .with_spring(id("top"), motion::slide(top).from(from_top), |rect, v| {
             rect.map_element(|rect| rect.top(relative(v)))
         })
-        .with_spring(id("width"), motion::slide(width).from(from_width), |rect, v| {
-            rect.map_element(|rect| rect.map_element(|rect| rect.w(relative(v))))
-        })
-        .with_spring(id("height"), motion::slide(height).from(from_height), |rect, v| {
-            rect.map_element(|rect| rect.map_element(|rect| rect.map_element(|rect| rect.h(relative(v)))))
-        })
-        .with_spring(id("presence"), motion::presence(visible).from(0.0), |rect, v| {
-            rect.map_element(|rect| {
-                rect.map_element(|rect| rect.map_element(|rect| rect.map_element(|rect| rect.opacity(v))))
-            })
-        })
+        .with_spring(
+            id("width"),
+            motion::slide(width).from(from_width),
+            |rect, v| rect.map_element(|rect| rect.map_element(|rect| rect.w(relative(v)))),
+        )
+        .with_spring(
+            id("height"),
+            motion::slide(height).from(from_height),
+            |rect, v| {
+                rect.map_element(|rect| {
+                    rect.map_element(|rect| rect.map_element(|rect| rect.h(relative(v))))
+                })
+            },
+        )
+        .with_spring(
+            id("presence"),
+            motion::presence(visible).from(0.0),
+            |rect, v| {
+                rect.map_element(|rect| {
+                    rect.map_element(|rect| {
+                        rect.map_element(|rect| rect.map_element(|rect| rect.opacity(v)))
+                    })
+                })
+            },
+        )
 }
 
 impl OxydeApp {
     /// Zone to highlight in this pane and whether it is targeted, while it is visible or fading out.
     fn split_highlight(&self, pane_id: &str) -> Option<(SplitZone, bool)> {
         let visible = self.highlight_split_pane.as_deref() == Some(pane_id);
-        let fading = self.dragging_tab.is_some() && self.split_highlight_last.as_deref() == Some(pane_id);
+        let fading =
+            self.dragging_tab.is_some() && self.split_highlight_last.as_deref() == Some(pane_id);
         if !visible && !fading {
             return None;
         }

@@ -24,10 +24,18 @@ pub(super) fn raise() -> Option<String> {
     if target <= received {
         return None;
     }
-    match setrlimit(Resource::Nofile, Rlimit { current: Some(target), maximum: limit.maximum }) {
+    match setrlimit(
+        Resource::Nofile,
+        Rlimit {
+            current: Some(target),
+            maximum: limit.maximum,
+        },
+    ) {
         Ok(()) => {
             RECEIVED.store(received, Ordering::Relaxed);
-            Some(format!("open file limit raised from {received} to {target}"))
+            Some(format!(
+                "open file limit raised from {received} to {target}"
+            ))
         }
         Err(error) => Some(format!("open file limit kept at {received}: {error}")),
     }
@@ -59,7 +67,13 @@ pub(super) unsafe extern "C" fn restore_in_child(_data: *mut std::ffi::c_void) {
 /// A failure leaves the raised limit, which the child can live with.
 fn restore(received: u64) {
     let maximum = getrlimit(Resource::Nofile).maximum;
-    let _ = setrlimit(Resource::Nofile, Rlimit { current: Some(received), maximum });
+    let _ = setrlimit(
+        Resource::Nofile,
+        Rlimit {
+            current: Some(received),
+            maximum,
+        },
+    );
 }
 
 #[cfg(test)]

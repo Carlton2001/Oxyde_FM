@@ -30,7 +30,9 @@ pub(super) struct ThemeDraft {
 impl ThemeDraft {
     /// A new theme always counts as modified: Cancel abandons it, Save creates it.
     pub(super) fn is_modified(&self) -> bool {
-        self.saved.as_ref().is_none_or(|(name, colors)| *name != self.name || *colors != self.colors)
+        self.saved
+            .as_ref()
+            .is_none_or(|(name, colors)| *name != self.name || *colors != self.colors)
     }
 }
 
@@ -41,7 +43,14 @@ pub(super) fn builtin_label(id: ThemeId, cx: &App) -> SharedString {
     }
     let mut args = FluentArgs::new();
     args.set("name", id.name());
-    cx.i18n().text_with_args(if id.is_light() { Message::ThemeLight } else { Message::ThemeDark }, &args)
+    cx.i18n().text_with_args(
+        if id.is_light() {
+            Message::ThemeLight
+        } else {
+            Message::ThemeDark
+        },
+        &args,
+    )
 }
 
 impl ThemeWindow {
@@ -57,17 +66,29 @@ impl ThemeWindow {
                     return;
                 };
                 let colors = theme.colors(ThemeSeed::for_id(theme.base()).colors());
-                let name = if edit { theme.name.clone() } else { new_name(theme.name.clone().into(), cx) };
+                let name = if edit {
+                    theme.name.clone()
+                } else {
+                    new_name(theme.name.clone().into(), cx)
+                };
                 (edit.then(|| id.clone()), theme.base(), name, colors)
             }
-            ThemeChoice::Builtin(id) => (None, *id, new_name(builtin_label(*id, cx), cx), ThemeSeed::for_id(*id).colors()),
+            ThemeChoice::Builtin(id) => (
+                None,
+                *id,
+                new_name(builtin_label(*id, cx), cx),
+                ThemeSeed::for_id(*id).colors(),
+            ),
         };
         let handle = cx.entity().downgrade();
         let name_input = cx.new(|cx| {
             let change = handle.clone();
             let enter = handle.clone();
             let escape = handle.clone();
-            TextInput::new(cx, "", name.clone(),
+            TextInput::new(
+                cx,
+                "",
+                name.clone(),
                 move |value, _, cx| {
                     let _ = change.update(cx, |this, cx| {
                         if let Some(draft) = &mut this.draft {
@@ -76,52 +97,82 @@ impl ThemeWindow {
                         cx.notify();
                     });
                 },
-                move |_, cx| { let _ = enter.update(cx, |this, cx| this.save_draft(cx)); },
-                move |_, cx| { let _ = escape.update(cx, |this, cx| this.discard_draft(cx)); },
+                move |_, cx| {
+                    let _ = enter.update(cx, |this, cx| this.save_draft(cx));
+                },
+                move |_, cx| {
+                    let _ = escape.update(cx, |this, cx| this.discard_draft(cx));
+                },
                 |_, _, _, _, _| {},
-                TextInputOptions::default(), window)
+                TextInputOptions::default(),
+                window,
+            )
         });
-        let hex_inputs: Vec<Entity<TextInput>> = (0..6).map(|index| {
-            let change = handle.clone();
-            let enter = handle.clone();
-            let escape = handle.clone();
-            cx.new(|cx| {
-                let input = cx.entity().downgrade();
-                TextInput::new(cx, "#rrggbb", format_hex_color(colors[index]),
-                    move |value, _, cx| {
-                        let parsed = parse_hex_color(value);
-                        let _ = change.update(cx, |this, cx| {
-                            if let Some(color) = parsed {
-                                this.set_color(index, color, false, cx);
-                            }
-                        });
-                        // The input is being updated: mark it once this change is done.
-                        if parsed.is_none() {
-                            let input = input.clone();
-                            cx.defer(move |cx| {
-                                let _ = input.update(cx, |input, cx| input.mark_invalid(cx));
+        let hex_inputs: Vec<Entity<TextInput>> = (0..6)
+            .map(|index| {
+                let change = handle.clone();
+                let enter = handle.clone();
+                let escape = handle.clone();
+                cx.new(|cx| {
+                    let input = cx.entity().downgrade();
+                    TextInput::new(
+                        cx,
+                        "#rrggbb",
+                        format_hex_color(colors[index]),
+                        move |value, _, cx| {
+                            let parsed = parse_hex_color(value);
+                            let _ = change.update(cx, |this, cx| {
+                                if let Some(color) = parsed {
+                                    this.set_color(index, color, false, cx);
+                                }
                             });
-                        }
-                    },
-                    move |_, cx| { let _ = enter.update(cx, |this, cx| this.save_draft(cx)); },
-                    move |_, cx| { let _ = escape.update(cx, |this, cx| this.discard_draft(cx)); },
-                    |_, _, _, _, _| {},
-                    TextInputOptions::default(), window)
+                            // The input is being updated: mark it once this change is done.
+                            if parsed.is_none() {
+                                let input = input.clone();
+                                cx.defer(move |cx| {
+                                    let _ = input.update(cx, |input, cx| input.mark_invalid(cx));
+                                });
+                            }
+                        },
+                        move |_, cx| {
+                            let _ = enter.update(cx, |this, cx| this.save_draft(cx));
+                        },
+                        move |_, cx| {
+                            let _ = escape.update(cx, |this, cx| this.discard_draft(cx));
+                        },
+                        |_, _, _, _, _| {},
+                        TextInputOptions::default(),
+                        window,
+                    )
+                })
             })
-        }).collect();
+            .collect();
         // Reaching a code, by Tab or a click, edits its seed in the picker.
-        let settle = hex_inputs.iter().enumerate().flat_map(|(index, input)| {
-            let focus = input.read(cx).focus_handle.clone();
-            [
-                cx.on_focus(&focus, window, move |this, _, cx| this.select_color(index, cx)),
-                cx.on_focus_out(&focus, window, move |this, _, _, cx| this.settle_code(index, cx)),
-            ]
-        }).collect();
+        let settle = hex_inputs
+            .iter()
+            .enumerate()
+            .flat_map(|(index, input)| {
+                let focus = input.read(cx).focus_handle.clone();
+                [
+                    cx.on_focus(&focus, window, move |this, _, cx| {
+                        this.select_color(index, cx)
+                    }),
+                    cx.on_focus_out(&focus, window, move |this, _, _, cx| {
+                        this.settle_code(index, cx)
+                    }),
+                ]
+            })
+            .collect();
         let focus = name_input.read(cx).focus_handle.clone();
         let saved = edit.then(|| (name.clone(), colors));
         self.draft = Some(ThemeDraft {
             saved,
-            id, base, name, name_input, colors, hex_inputs,
+            id,
+            base,
+            name,
+            name_input,
+            colors,
+            hex_inputs,
             active: 5,
             hsv: Hsv::from_rgb(colors[5]),
             _settle: settle,
@@ -158,7 +209,9 @@ impl ThemeWindow {
             return;
         };
         if rewrite {
-            draft.hex_inputs[index].update(cx, |input, cx| input.set_content(format_hex_color(color), cx));
+            draft.hex_inputs[index].update(cx, |input, cx| {
+                input.set_content(format_hex_color(color), cx)
+            });
         } else if draft.active == index {
             draft.hsv = Hsv::from_rgb(color);
         }
@@ -178,7 +231,12 @@ impl ThemeWindow {
         self.set_color(index, hsv.to_rgb(), true, cx);
     }
 
-    pub(super) fn press_picker(&mut self, part: PickerPart, position: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn press_picker(
+        &mut self,
+        part: PickerPart,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         self.drag = Some(part);
         self.drag_picker(position, cx);
     }
@@ -189,12 +247,22 @@ impl ThemeWindow {
         };
         let hsv = draft.hsv;
         match part {
-            PickerPart::Field => if let Some(bounds) = self.field_bounds.get() {
-                self.set_hsv(color_picker::field_value(bounds, position, hsv.h), cx);
-            },
-            PickerPart::Hue => if let Some(bounds) = self.hue_bounds.get() {
-                self.set_hsv(Hsv { h: color_picker::hue_value(bounds, position), ..hsv }, cx);
-            },
+            PickerPart::Field => {
+                if let Some(bounds) = self.field_bounds.get() {
+                    self.set_hsv(color_picker::field_value(bounds, position, hsv.h), cx);
+                }
+            }
+            PickerPart::Hue => {
+                if let Some(bounds) = self.hue_bounds.get() {
+                    self.set_hsv(
+                        Hsv {
+                            h: color_picker::hue_value(bounds, position),
+                            ..hsv
+                        },
+                        cx,
+                    );
+                }
+            }
         }
     }
 
@@ -210,17 +278,25 @@ impl ThemeWindow {
         self.previewing = true;
         cx.spawn(async move |this, cx| loop {
             let Ok(Some((colors, vision))) = this.update(cx, |this, cx| {
-                let wanted = this.preview_wanted.take()
+                let wanted = this
+                    .preview_wanted
+                    .take()
                     .zip(this.owner.read_with(cx, |app, _| app.color_vision()).ok());
                 // Checked and cleared together: a later preview starts a new loop.
                 this.previewing = wanted.is_some();
                 wanted
-            }) else { return };
-            let theme = cx.background_spawn(async move { OxydeTheme::from_colors(colors, vision) }).await;
+            }) else {
+                return;
+            };
+            let theme = cx
+                .background_spawn(async move { OxydeTheme::from_colors(colors, vision) })
+                .await;
             let applied = this.update(cx, |this, cx| {
                 // A draft closed meanwhile has restored the saved theme.
                 if this.draft.is_some() {
-                    let _ = this.owner.update(cx, |app, cx| app.preview_theme(theme, cx));
+                    let _ = this
+                        .owner
+                        .update(cx, |app, cx| app.preview_theme(theme, cx));
                 }
             });
             if applied.is_err() {
@@ -239,7 +315,11 @@ impl ThemeWindow {
         let name = draft.name.trim().to_string();
         let saved = self.owner.update(cx, |app, cx| {
             let id = id.unwrap_or_else(|| CustomTheme::next_id(app.custom_themes()));
-            let name = if name.is_empty() { builtin_label(base, cx).to_string() } else { name };
+            let name = if name.is_empty() {
+                builtin_label(base, cx).to_string()
+            } else {
+                name
+            };
             app.save_custom_theme(CustomTheme::new(id.clone(), name, base, colors), cx);
             id
         });
@@ -252,7 +332,12 @@ impl ThemeWindow {
     }
 
     /// Selecting a user theme opens its colors; any other selection closes the editor.
-    pub(super) fn choose_now(&mut self, choice: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose_now(
+        &mut self,
+        choice: ThemeChoice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.discard_draft(cx);
         let custom = matches!(choice, ThemeChoice::Custom(_));
         let _ = self.owner.update(cx, |app, cx| app.set_theme(choice, cx));
@@ -276,7 +361,9 @@ impl ThemeWindow {
         };
         self.draft = None;
         self.drag = None;
-        let _ = self.owner.update(cx, |app, cx| app.delete_custom_theme(&id, cx));
+        let _ = self
+            .owner
+            .update(cx, |app, cx| app.delete_custom_theme(&id, cx));
         cx.notify();
     }
 
@@ -292,5 +379,7 @@ impl ThemeWindow {
 fn new_name(source: SharedString, cx: &App) -> String {
     let mut args = FluentArgs::new();
     args.set("name", source.to_string());
-    cx.i18n().text_with_args(Message::ThemeNewName, &args).to_string()
+    cx.i18n()
+        .text_with_args(Message::ThemeNewName, &args)
+        .to_string()
 }

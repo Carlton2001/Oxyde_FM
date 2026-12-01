@@ -1,9 +1,9 @@
 //! Window moves, frame and edge resizes for Linux compositors that leave decorations to the
 //! application. Windows keeps native caption, borders and hit-testing: only the title area's
 //! system menu needs help there.
-use gpui::*;
 #[cfg(target_os = "linux")]
 use gpui::prelude::FluentBuilder;
+use gpui::*;
 
 pub(crate) trait ClientDecorationsExt: InteractiveElement + Sized {
     /// Title area: drag moves, double-click maximizes, right-click opens the window menu.
@@ -26,7 +26,9 @@ pub(crate) trait ClientDecorationsExt: InteractiveElement + Sized {
         {
             self.on_mouse_up(MouseButton::Right, |_, window, _| {
                 if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
-                    if let Err(error) = oxyde_lib::platform::platform().show_window_system_menu(handle.as_raw()) {
+                    if let Err(error) =
+                        oxyde_lib::platform::platform().show_window_system_menu(handle.as_raw())
+                    {
                         log::warn!("Cannot open the window menu: {error}");
                     }
                 }
@@ -42,7 +44,12 @@ impl<T: InteractiveElement> ClientDecorationsExt for T {}
 
 /// Wrap a window root. On Linux with client decorations, a transparent margin carries the
 /// shadow and the resize zones; tiled, maximized and fullscreen sides have none.
-pub(crate) fn frame(content: impl IntoElement + Styled, border: Hsla, window: &mut Window, cx: &App) -> AnyElement {
+pub(crate) fn frame(
+    content: impl IntoElement + Styled,
+    border: Hsla,
+    window: &mut Window,
+    cx: &App,
+) -> AnyElement {
     #[cfg(target_os = "linux")]
     {
         let Decorations::Client { tiling } = window.window_decorations() else {
@@ -60,44 +67,75 @@ pub(crate) fn frame(content: impl IntoElement + Styled, border: Hsla, window: &m
             .pb(margin.bottom)
             .pl(margin.left)
             // Window-wide, as the pointer may leave the title area before the threshold.
-            .child(canvas(|_, _, _| (), |_, _, window, _| {
-                window.on_mouse_event(|event: &MouseMoveEvent, phase, window, _| {
-                    let Some(pressed) = PENDING_MOVE.get() else { return };
-                    if phase != DispatchPhase::Bubble || event.pressed_button != Some(MouseButton::Left) {
-                        return;
-                    }
-                    let travel = event.position - pressed;
-                    if travel.x.as_f32().hypot(travel.y.as_f32()) >= MOVE_THRESHOLD {
-                        PENDING_MOVE.set(None);
-                        window.start_window_move();
-                    }
-                });
-                window.on_mouse_event(|_: &MouseUpEvent, _, _, _| PENDING_MOVE.set(None));
-            }).absolute().size_0())
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    |_, _, window, _| {
+                        window.on_mouse_event(|event: &MouseMoveEvent, phase, window, _| {
+                            let Some(pressed) = PENDING_MOVE.get() else {
+                                return;
+                            };
+                            if phase != DispatchPhase::Bubble
+                                || event.pressed_button != Some(MouseButton::Left)
+                            {
+                                return;
+                            }
+                            let travel = event.position - pressed;
+                            if travel.x.as_f32().hypot(travel.y.as_f32()) >= MOVE_THRESHOLD {
+                                PENDING_MOVE.set(None);
+                                window.start_window_move();
+                            }
+                        });
+                        window.on_mouse_event(|_: &MouseUpEvent, _, _, _| PENDING_MOVE.set(None));
+                    },
+                )
+                .absolute()
+                .size_0(),
+            )
             // Only the frame and the resize band take the pointer; the rest of the shadow lets
             // clicks through to what lies beneath, as GTK does.
-            .child(canvas(move |_, window, cx| {
-                let region = input_region(content_bounds(window), tiling, window.is_resizable());
-                let last = window.use_keyed_state("client-input-region", cx, |_, _| None);
-                if *last.read(cx) != Some(region) {
-                    last.update(cx, |last, _| *last = Some(region));
-                    window.set_input_region(Some(&[region]));
-                }
-            }, |_, _, _, _| ()).absolute().size_0())
+            .child(
+                canvas(
+                    move |_, window, cx| {
+                        let region =
+                            input_region(content_bounds(window), tiling, window.is_resizable());
+                        let last = window.use_keyed_state("client-input-region", cx, |_, _| None);
+                        if *last.read(cx) != Some(region) {
+                            last.update(cx, |last, _| *last = Some(region));
+                            window.set_input_region(Some(&[region]));
+                        }
+                    },
+                    |_, _, _, _| (),
+                )
+                .absolute()
+                .size_0(),
+            )
             .when(window.is_resizable(), |frame| {
                 frame
-                    .child(canvas(
-                        move |_, window, _| resize_zones(window.viewport_size(), tiling)
-                            .map(|(edge, zone)| (edge, window.insert_hitbox(zone, HitboxBehavior::Normal)))
-                            .collect::<Vec<_>>(),
-                        |_, zones, window, _| {
-                            for (edge, hitbox) in &zones {
-                                window.set_cursor_style(resize_cursor(*edge), hitbox);
-                            }
-                        },
-                    ).absolute().top_0().left_0().size_full())
+                    .child(
+                        canvas(
+                            move |_, window, _| {
+                                resize_zones(window.viewport_size(), tiling)
+                                    .map(|(edge, zone)| {
+                                        (edge, window.insert_hitbox(zone, HitboxBehavior::Normal))
+                                    })
+                                    .collect::<Vec<_>>()
+                            },
+                            |_, zones, window, _| {
+                                for (edge, hitbox) in &zones {
+                                    window.set_cursor_style(resize_cursor(*edge), hitbox);
+                                }
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
                     .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                        if let Some(edge) = resize_edge(event.position, window.viewport_size(), tiling) {
+                        if let Some(edge) =
+                            resize_edge(event.position, window.viewport_size(), tiling)
+                        {
                             window.start_window_resize(edge);
                             cx.stop_propagation();
                         }
@@ -110,11 +148,16 @@ pub(crate) fn frame(content: impl IntoElement + Styled, border: Hsla, window: &m
                     .when(!tiling.is_tiled(), |window_area| window_area.shadow(shadow))
                     .child(round(content, corners, ALL))
                     // Drawn over the content so the border takes no layout space.
-                    .child(round(div(), corners, ALL).absolute().inset_0().border_color(border)
-                        .border_t(side(tiling.top))
-                        .border_r(side(tiling.right))
-                        .border_b(side(tiling.bottom))
-                        .border_l(side(tiling.left))),
+                    .child(
+                        round(div(), corners, ALL)
+                            .absolute()
+                            .inset_0()
+                            .border_color(border)
+                            .border_t(side(tiling.top))
+                            .border_r(side(tiling.right))
+                            .border_b(side(tiling.bottom))
+                            .border_l(side(tiling.left)),
+                    ),
             )
             .into_any_element()
     }
@@ -152,8 +195,18 @@ pub(crate) fn round<E: Styled>(mut element: E, corners: Corners<Pixels>, mask: C
 
 /// Corners of an edge, for `round`.
 #[cfg(target_os = "linux")]
-const ALL: Corners<bool> = Corners { top_left: true, top_right: true, bottom_right: true, bottom_left: true };
-pub(crate) const TOP: Corners<bool> = Corners { top_left: true, top_right: true, bottom_right: false, bottom_left: false };
+const ALL: Corners<bool> = Corners {
+    top_left: true,
+    top_right: true,
+    bottom_right: true,
+    bottom_left: true,
+};
+pub(crate) const TOP: Corners<bool> = Corners {
+    top_left: true,
+    top_right: true,
+    bottom_right: false,
+    bottom_left: false,
+};
 
 /// Window area showing content: the viewport less the Linux shadow margin.
 pub(crate) fn content_bounds(window: &Window) -> Bounds<Pixels> {
@@ -161,10 +214,13 @@ pub(crate) fn content_bounds(window: &Window) -> Bounds<Pixels> {
     #[cfg(target_os = "linux")]
     if let Decorations::Client { tiling } = window.window_decorations() {
         let margin = margin(tiling);
-        return Bounds::new(point(margin.left, margin.top), size(
-            (viewport.width - margin.left - margin.right).max(px(0.0)),
-            (viewport.height - margin.top - margin.bottom).max(px(0.0)),
-        ));
+        return Bounds::new(
+            point(margin.left, margin.top),
+            size(
+                (viewport.width - margin.left - margin.right).max(px(0.0)),
+                (viewport.height - margin.top - margin.bottom).max(px(0.0)),
+            ),
+        );
     }
     Bounds::new(Point::default(), viewport)
 }
@@ -173,7 +229,10 @@ pub(crate) fn content_bounds(window: &Window) -> Bounds<Pixels> {
 pub(crate) fn window_size_for(content: Size<Pixels>, window: &Window) -> Size<Pixels> {
     let shown = content_bounds(window).size;
     let viewport = window.viewport_size();
-    size(content.width + viewport.width - shown.width, content.height + viewport.height - shown.height)
+    size(
+        content.width + viewport.width - shown.width,
+        content.height + viewport.height - shown.height,
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -250,9 +309,17 @@ fn margin(tiling: Tiling) -> Edges<Pixels> {
 /// Non-overlapping zones of the margin. A corner between two free sides also runs
 /// `CORNER_GRAB` along both edges; tiled sides have no zone.
 #[cfg(target_os = "linux")]
-fn resize_zones(size: Size<Pixels>, tiling: Tiling) -> impl Iterator<Item = (ResizeEdge, Bounds<Pixels>)> {
+fn resize_zones(
+    size: Size<Pixels>,
+    tiling: Tiling,
+) -> impl Iterator<Item = (ResizeEdge, Bounds<Pixels>)> {
     let outer = margin(tiling);
-    let Edges { top, right, bottom, left } = band(tiling);
+    let Edges {
+        top,
+        right,
+        bottom,
+        left,
+    } = band(tiling);
     // The band lies against the frame: zones are laid out in the area it bounds, then moved.
     let shift = point(outer.left - left, outer.top - top);
     let width = size.width - (outer.left - left) - (outer.right - right);
@@ -267,41 +334,100 @@ fn resize_zones(size: Size<Pixels>, tiling: Tiling) -> impl Iterator<Item = (Res
     let zone = |x, y, w, h| Bounds::new(point(x, y), gpui::size(w, h));
     let mut zones = Vec::with_capacity(12);
     if top_left {
-        zones.push((ResizeEdge::TopLeft, zone(px(0.0), px(0.0), left + grab_x, top)));
+        zones.push((
+            ResizeEdge::TopLeft,
+            zone(px(0.0), px(0.0), left + grab_x, top),
+        ));
         zones.push((ResizeEdge::TopLeft, zone(px(0.0), top, left, grab_y)));
     }
     if top_right {
-        zones.push((ResizeEdge::TopRight, zone(width - right - grab_x, px(0.0), right + grab_x, top)));
-        zones.push((ResizeEdge::TopRight, zone(width - right, top, right, grab_y)));
+        zones.push((
+            ResizeEdge::TopRight,
+            zone(width - right - grab_x, px(0.0), right + grab_x, top),
+        ));
+        zones.push((
+            ResizeEdge::TopRight,
+            zone(width - right, top, right, grab_y),
+        ));
     }
     if bottom_left {
-        zones.push((ResizeEdge::BottomLeft, zone(px(0.0), height - bottom, left + grab_x, bottom)));
-        zones.push((ResizeEdge::BottomLeft, zone(px(0.0), height - bottom - grab_y, left, grab_y)));
+        zones.push((
+            ResizeEdge::BottomLeft,
+            zone(px(0.0), height - bottom, left + grab_x, bottom),
+        ));
+        zones.push((
+            ResizeEdge::BottomLeft,
+            zone(px(0.0), height - bottom - grab_y, left, grab_y),
+        ));
     }
     if bottom_right {
-        zones.push((ResizeEdge::BottomRight, zone(width - right - grab_x, height - bottom, right + grab_x, bottom)));
-        zones.push((ResizeEdge::BottomRight, zone(width - right, height - bottom - grab_y, right, grab_y)));
+        zones.push((
+            ResizeEdge::BottomRight,
+            zone(
+                width - right - grab_x,
+                height - bottom,
+                right + grab_x,
+                bottom,
+            ),
+        ));
+        zones.push((
+            ResizeEdge::BottomRight,
+            zone(width - right, height - bottom - grab_y, right, grab_y),
+        ));
     }
     let top_start = if top_left { left + grab_x } else { px(0.0) };
-    let top_end = if top_right { width - right - grab_x } else { width };
-    zones.push((ResizeEdge::Top, zone(top_start, px(0.0), top_end - top_start, top)));
+    let top_end = if top_right {
+        width - right - grab_x
+    } else {
+        width
+    };
+    zones.push((
+        ResizeEdge::Top,
+        zone(top_start, px(0.0), top_end - top_start, top),
+    ));
     let bottom_start = if bottom_left { left + grab_x } else { px(0.0) };
-    let bottom_end = if bottom_right { width - right - grab_x } else { width };
-    zones.push((ResizeEdge::Bottom, zone(bottom_start, height - bottom, bottom_end - bottom_start, bottom)));
+    let bottom_end = if bottom_right {
+        width - right - grab_x
+    } else {
+        width
+    };
+    zones.push((
+        ResizeEdge::Bottom,
+        zone(
+            bottom_start,
+            height - bottom,
+            bottom_end - bottom_start,
+            bottom,
+        ),
+    ));
     let left_start = top + along(top_left, grab_y);
     let left_end = height - bottom - along(bottom_left, grab_y);
-    zones.push((ResizeEdge::Left, zone(px(0.0), left_start, left, left_end - left_start)));
+    zones.push((
+        ResizeEdge::Left,
+        zone(px(0.0), left_start, left, left_end - left_start),
+    ));
     let right_start = top + along(top_right, grab_y);
     let right_end = height - bottom - along(bottom_right, grab_y);
-    zones.push((ResizeEdge::Right, zone(width - right, right_start, right, right_end - right_start)));
-    zones.into_iter().filter(|(_, zone)| !zone.is_empty()).map(move |(edge, zone)| (edge, Bounds::new(zone.origin + shift, zone.size)))
+    zones.push((
+        ResizeEdge::Right,
+        zone(width - right, right_start, right, right_end - right_start),
+    ));
+    zones
+        .into_iter()
+        .filter(|(_, zone)| !zone.is_empty())
+        .map(move |(edge, zone)| (edge, Bounds::new(zone.origin + shift, zone.size)))
 }
 
 /// Resize band of each side; tiled sides have none.
 #[cfg(target_os = "linux")]
 fn band(tiling: Tiling) -> Edges<Pixels> {
     let side = |tiled: bool| if tiled { px(0.0) } else { RESIZE_BAND };
-    Edges { top: side(tiling.top), right: side(tiling.right), bottom: side(tiling.bottom), left: side(tiling.left) }
+    Edges {
+        top: side(tiling.top),
+        right: side(tiling.right),
+        bottom: side(tiling.bottom),
+        left: side(tiling.left),
+    }
 }
 
 /// Surface area taking the pointer: the frame, with its resize band when resizable.
@@ -310,10 +436,18 @@ fn input_region(content: Bounds<Pixels>, tiling: Tiling, resizable: bool) -> Bou
     if !resizable {
         return content;
     }
-    let Edges { top, right, bottom, left } = band(tiling);
+    let Edges {
+        top,
+        right,
+        bottom,
+        left,
+    } = band(tiling);
     Bounds::new(
         point(content.left() - left, content.top() - top),
-        size(content.size.width + left + right, content.size.height + top + bottom),
+        size(
+            content.size.width + left + right,
+            content.size.height + top + bottom,
+        ),
     )
 }
 
@@ -323,7 +457,8 @@ fn resize_edge(position: Point<Pixels>, size: Size<Pixels>, tiling: Tiling) -> O
     resize_zones(size, tiling)
         .find(|(_, zone)| {
             let end = zone.bottom_right();
-            (zone.origin.x..end.x).contains(&position.x) && (zone.origin.y..end.y).contains(&position.y)
+            (zone.origin.x..end.x).contains(&position.x)
+                && (zone.origin.y..end.y).contains(&position.y)
         })
         .map(|(edge, _)| edge)
 }

@@ -105,7 +105,10 @@ impl Pool {
                 std::thread::Builder::new()
                     .name("zip-encode".into())
                     .spawn(move || loop {
-                        let task = receiver.lock().map_err(|_| ()).and_then(|r| r.recv().map_err(|_| ()));
+                        let task = receiver
+                            .lock()
+                            .map_err(|_| ())
+                            .and_then(|r| r.recv().map_err(|_| ()));
                         let Ok(task) = task else { break };
                         // A panicking job drops its result sender: drain_one
                         // reports it, and the thread stays for the next job.
@@ -163,10 +166,7 @@ impl ZipJobs {
                 let options = super::zip_options(&entry, level);
                 if entry.directory {
                     writer
-                        .add_directory(
-                            format!("{}/", entry.name.trim_end_matches('/')),
-                            options,
-                        )
+                        .add_directory(format!("{}/", entry.name.trim_end_matches('/')), options)
                         .map_err(io::Error::other)?;
                 } else {
                     writer

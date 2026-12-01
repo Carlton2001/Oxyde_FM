@@ -1,12 +1,12 @@
-use crate::ui::paths::paths_match;
-use crate::ui::scale::{logical};
 use crate::ui::app::OxydeApp;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::paths::paths_match;
+use crate::ui::scale::logical;
 use gpui::*;
+use oxyde_lib::commands::io::list_dir_unsorted_until as list_dir;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use oxyde_lib::commands::io::list_dir_unsorted_until as list_dir;
 
 mod trash_loading;
 
@@ -30,23 +30,41 @@ impl OxydeApp {
             self.sidebar_follow_path = None;
             return;
         }
-        let Some(path) = self.state.find_pane(&self.state.active_pane_id)
-            .map(|pane| pane.active_tab().path.clone()) else { return; };
-        if self.sidebar_follow_path.as_ref() == Some(&path) { return; }
+        let Some(path) = self
+            .state
+            .find_pane(&self.state.active_pane_id)
+            .map(|pane| pane.active_tab().path.clone())
+        else {
+            return;
+        };
+        if self.sidebar_follow_path.as_ref() == Some(&path) {
+            return;
+        }
         self.sidebar_follow_task = None;
         self.sidebar_follow_path = Some(path.clone());
-        let ancestors: Vec<String> = std::path::Path::new(&path).ancestors()
+        let ancestors: Vec<String> = std::path::Path::new(&path)
+            .ancestors()
             .filter(|p| !p.as_os_str().is_empty())
-            .map(|p| p.to_string_lossy().into_owned()).collect();
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
         let Some((root, root_index)) = self.state.drives.iter().find_map(|drive| {
-            ancestors.iter().position(|ancestor| paths_match(ancestor, &drive.path))
+            ancestors
+                .iter()
+                .position(|ancestor| paths_match(ancestor, &drive.path))
                 .map(|index| (drive.path.clone(), index))
-        }) else { return; };
+        }) else {
+            return;
+        };
         let targets: Vec<String> = ancestors[..root_index].iter().rev().cloned().collect();
         let cached: std::collections::HashMap<_, _> = std::iter::once(&root)
-            .chain(targets.iter()).take(targets.len())
-            .filter_map(|parent| self.state.sidebar_nodes.get(parent)
-                .map(|nodes| (parent.clone(), nodes.clone())))
+            .chain(targets.iter())
+            .take(targets.len())
+            .filter_map(|parent| {
+                self.state
+                    .sidebar_nodes
+                    .get(parent)
+                    .map(|nodes| (parent.clone(), nodes.clone()))
+            })
             .collect();
         self.sidebar_follow_task = Some(cx.spawn(async move |this, cx| {
             let mut current = root;
@@ -55,11 +73,18 @@ impl OxydeApp {
                 // Refresh the immediate parent so newly created folders can be revealed,
                 // and any cached level that lacks the next folder: it was made since.
                 let nodes = if index + 1 < targets.len() {
-                    cached.get(&current).filter(|nodes| nodes.iter().any(|node| paths_match(&node.path, target))).cloned()
-                } else { None };
+                    cached
+                        .get(&current)
+                        .filter(|nodes| nodes.iter().any(|node| paths_match(&node.path, target)))
+                        .cloned()
+                } else {
+                    None
+                };
                 let nodes = match nodes {
                     Some(nodes) => nodes,
-                    None => match oxyde_lib::commands::sidebar::get_sidebar_nodes(current.clone()).await {
+                    None => match oxyde_lib::commands::sidebar::get_sidebar_nodes(current.clone())
+                        .await
+                    {
                         Ok(nodes) => nodes,
                         Err(error) => {
                             log::warn!("Cannot follow sidebar path {current}: {error:?}");
@@ -67,17 +92,25 @@ impl OxydeApp {
                         }
                     },
                 };
-                let next = nodes.iter().find(|node| paths_match(&node.path, target))
+                let next = nodes
+                    .iter()
+                    .find(|node| paths_match(&node.path, target))
                     .map(|node| node.path.clone());
                 loaded.push((current.clone(), nodes));
-                let Some(next) = next else { break; };
+                let Some(next) = next else {
+                    break;
+                };
                 current = next;
             }
             let _ = this.update(cx, |this, cx| {
-                if !this.follows_active_path() || this.sidebar_collapsed
+                if !this.follows_active_path()
+                    || this.sidebar_collapsed
                     || this.sidebar_follow_path.as_ref() != Some(&path)
-                    || this.state.find_pane(&this.state.active_pane_id)
-                        .is_none_or(|pane| pane.active_tab().path != path) {
+                    || this
+                        .state
+                        .find_pane(&this.state.active_pane_id)
+                        .is_none_or(|pane| pane.active_tab().path != path)
+                {
                     return;
                 }
                 for (parent, nodes) in loaded {
@@ -86,15 +119,40 @@ impl OxydeApp {
                 }
                 this.state.refresh_sidebar();
                 if let Some(index) = sidebar_reveal_index(
-                    &this.state.sidebar_items, &path, this.show_hidden, this.show_system, this.show_network(),
+                    &this.state.sidebar_items,
+                    &path,
+                    this.show_hidden,
+                    this.show_system,
+                    this.show_network(),
                 ) {
                     this.sidebar_selected_path = Some(current);
-                    let visible: Vec<_> = crate::ui::components::sidebar::visible_sidebar_items(&this.state.sidebar_items, this.show_hidden, this.show_system, this.show_network()).collect();
-                    let top: f32 = crate::ui::scale::rem_pixels(crate::ui::components::sidebar::LIST_PADDING).as_f32() + visible.iter().take(index).map(|item| crate::ui::components::sidebar::sidebar_item_height(item)).sum::<f32>();
-                    let height = visible.get(index).map(|item| crate::ui::components::sidebar::sidebar_item_height(item)).unwrap_or(0.0);
+                    let visible: Vec<_> = crate::ui::components::sidebar::visible_sidebar_items(
+                        &this.state.sidebar_items,
+                        this.show_hidden,
+                        this.show_system,
+                        this.show_network(),
+                    )
+                    .collect();
+                    let top: f32 =
+                        crate::ui::scale::rem_pixels(crate::ui::components::sidebar::LIST_PADDING)
+                            .as_f32()
+                            + visible
+                                .iter()
+                                .take(index)
+                                .map(|item| {
+                                    crate::ui::components::sidebar::sidebar_item_height(item)
+                                })
+                                .sum::<f32>();
+                    let height = visible
+                        .get(index)
+                        .map(|item| crate::ui::components::sidebar::sidebar_item_height(item))
+                        .unwrap_or(0.0);
                     let scroll = this.sidebar_scroll.0.borrow().base_handle.clone();
                     let viewport = scroll.bounds().size.height.as_f32();
-                    scroll.set_offset(point(scroll.offset().x, px(-(top + height / 2.0 - viewport / 2.0).max(0.0))));
+                    scroll.set_offset(point(
+                        scroll.offset().x,
+                        px(-(top + height / 2.0 - viewport / 2.0).max(0.0)),
+                    ));
                 }
                 this.reconcile_watchers(cx);
                 cx.notify();
@@ -121,12 +179,18 @@ impl OxydeApp {
 
     pub(crate) fn resize_sidebar(&mut self, width: f32) {
         let baseline_width = width / logical(1.0);
-        resize_sidebar_state(&mut self.sidebar_width, &mut self.sidebar_collapsed, baseline_width);
+        resize_sidebar_state(
+            &mut self.sidebar_width,
+            &mut self.sidebar_collapsed,
+            baseline_width,
+        );
     }
 
     /// Double click on the sidebar's edge: the width of its widest row.
     pub(crate) fn fit_sidebar(&mut self) {
-        if self.sidebar_collapsed || self.sidebar_fit_width <= 0.0 { return; }
+        if self.sidebar_collapsed || self.sidebar_fit_width <= 0.0 {
+            return;
+        }
         self.resize_sidebar(self.sidebar_fit_width.max(logical(150.0)));
     }
 
@@ -137,7 +201,10 @@ impl OxydeApp {
         let show_hidden = self.show_hidden;
         let show_system = self.show_system;
         let cancel = Arc::new(AtomicBool::new(false));
-        if let Some(previous) = self.sidebar_bulk_expands.insert(path.clone(), cancel.clone()) {
+        if let Some(previous) = self
+            .sidebar_bulk_expands
+            .insert(path.clone(), cancel.clone())
+        {
             previous.store(true, Ordering::Relaxed);
         }
         cx.spawn(move |_, cx: &mut AsyncApp| {
@@ -151,11 +218,17 @@ impl OxydeApp {
                 )
                 .await;
                 handle.update(&mut cx, move |this, cx| {
-                    if this.sidebar_bulk_expands.get(&path).is_some_and(|current| Arc::ptr_eq(current, &cancel)) {
+                    if this
+                        .sidebar_bulk_expands
+                        .get(&path)
+                        .is_some_and(|current| Arc::ptr_eq(current, &cancel))
+                    {
                         this.sidebar_bulk_expands.remove(&path);
                     }
                     // A folder collapsed during the walk stays collapsed.
-                    let Ok(tree) = result else { return; };
+                    let Ok(tree) = result else {
+                        return;
+                    };
                     // Read with other visibility settings: newer nodes must not be replaced.
                     if cancel.load(Ordering::Relaxed)
                         || this.show_hidden != show_hidden
@@ -182,7 +255,10 @@ impl OxydeApp {
     /// Stops the « Expand all » walks at or under a folder the user collapsed.
     pub(crate) fn cancel_sidebar_bulk_expands(&mut self, collapsed: &str) {
         self.sidebar_bulk_expands.retain(|root, cancel| {
-            let stop = crate::ui::paths::path_within(std::path::Path::new(root), std::path::Path::new(collapsed));
+            let stop = crate::ui::paths::path_within(
+                std::path::Path::new(root),
+                std::path::Path::new(collapsed),
+            );
             if stop {
                 cancel.store(true, Ordering::Relaxed);
             }
@@ -219,7 +295,9 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         let is_drive = self.state.drives.iter().any(|drive| drive.path == path);
-        if self.ejecting_drive { return; }
+        if self.ejecting_drive {
+            return;
+        }
         if (!self.state.expanded_paths.contains(&path) && !is_drive)
             || (!force && self.state.sidebar_nodes.contains_key(&path))
             || (!force && self.pending_sidebar_requests.contains_key(&path))
@@ -243,8 +321,14 @@ impl OxydeApp {
                     }
                     this.pending_sidebar_requests.remove(&path);
                     match result {
-                        Ok(nodes) if this.state.expanded_paths.contains(&path)
-                            || this.state.drives.iter().any(|drive| paths_match(&drive.path, &path)) => {
+                        Ok(nodes)
+                            if this.state.expanded_paths.contains(&path)
+                                || this
+                                    .state
+                                    .drives
+                                    .iter()
+                                    .any(|drive| paths_match(&drive.path, &path)) =>
+                        {
                             this.state.sidebar_nodes.insert(path, nodes);
                             this.state.refresh_sidebar();
                             this.reconcile_watchers(cx);
@@ -265,8 +349,15 @@ impl OxydeApp {
     }
 
     pub fn navigate_to(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {
-        if path == "viewer://" { self.open_viewer(cx); return; }
-        if self.state.find_pane(pane_id).is_some_and(|pane| pane.active_tab().is_viewer()) {
+        if path == "viewer://" {
+            self.open_viewer(cx);
+            return;
+        }
+        if self
+            .state
+            .find_pane(pane_id)
+            .is_some_and(|pane| pane.active_tab().is_viewer())
+        {
             self.add_panel_right(cx);
             let target = self.state.active_pane_id.clone();
             self.load_path(&target, path, cx);
@@ -284,13 +375,19 @@ impl OxydeApp {
         }
     }
 
-/// Opens `target`'s folder in the pane and selects `target` alone, scrolled into view.
+    /// Opens `target`'s folder in the pane and selects `target` alone, scrolled into view.
     pub(crate) fn reveal_item(&mut self, pane_id: &str, target: String, cx: &mut Context<Self>) {
-        let Some(parent) = std::path::Path::new(&target).parent().map(|parent| parent.to_string_lossy().into_owned()) else {
+        let Some(parent) = std::path::Path::new(&target)
+            .parent()
+            .map(|parent| parent.to_string_lossy().into_owned())
+        else {
             return;
         };
         self.navigate_to(pane_id, parent, cx);
-        let width = self.pane_sizes.get(pane_id).map_or(self.list_width, |size| size.width);
+        let width = self
+            .pane_sizes
+            .get(pane_id)
+            .map_or(self.list_width, |size| size.width);
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let tab = pane.active_tab_mut();
             tab.selected_paths.clear();
@@ -352,11 +449,25 @@ impl OxydeApp {
     }
 
     /// Moves `steps` locations back or forward at once, keeping the skipped ones on the other side.
-    pub(crate) fn go_through_history(&mut self, pane_id: &str, forward: bool, steps: usize, cx: &mut Context<Self>) {
-        let Some(pane) = self.state.find_pane_mut(pane_id) else { return };
+    pub(crate) fn go_through_history(
+        &mut self,
+        pane_id: &str,
+        forward: bool,
+        steps: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pane) = self.state.find_pane_mut(pane_id) else {
+            return;
+        };
         let tab = pane.active_tab_mut();
-        let (from, to) = if forward { (&mut tab.forward_stack, &mut tab.back_stack) } else { (&mut tab.back_stack, &mut tab.forward_stack) };
-        if steps == 0 || steps > from.len() { return; }
+        let (from, to) = if forward {
+            (&mut tab.forward_stack, &mut tab.back_stack)
+        } else {
+            (&mut tab.back_stack, &mut tab.forward_stack)
+        };
+        if steps == 0 || steps > from.len() {
+            return;
+        }
         let mut target = tab.path.clone();
         for _ in 0..steps {
             to.push(target);
@@ -366,12 +477,21 @@ impl OxydeApp {
     }
 
     pub fn add_tab(&mut self, pane_id: &str, path: String, activate: bool, cx: &mut Context<Self>) {
-        if path == "viewer://" { self.open_viewer(cx); return; }
-        if self.state.find_pane(pane_id).is_some_and(|pane| pane.active_tab().is_viewer()) {
+        if path == "viewer://" {
+            self.open_viewer(cx);
+            return;
+        }
+        if self
+            .state
+            .find_pane(pane_id)
+            .is_some_and(|pane| pane.active_tab().is_viewer())
+        {
             self.navigate_to(pane_id, path, cx);
             return;
         }
-        let tab_idx = self.state.find_pane(pane_id)
+        let tab_idx = self
+            .state
+            .find_pane(pane_id)
             .map(|pane| (pane.active_tab_index + 1).min(pane.tabs.len()));
         self.state.add_tab(pane_id, path, activate);
         if let (Some(pane), Some(tab_idx)) = (self.state.find_pane(pane_id), tab_idx) {
@@ -388,7 +508,12 @@ impl OxydeApp {
     /// `WorkspaceState::duplicate_tab` only updates the synchronous UI state;
     /// directory contents are loaded through `request_tab_files`.
     pub fn duplicate_tab(&mut self, pane_id: &str, tab_idx: usize, cx: &mut Context<Self>) {
-        if self.state.find_pane(pane_id).and_then(|pane| pane.tabs.get(tab_idx)).is_some_and(|tab| tab.is_viewer()) {
+        if self
+            .state
+            .find_pane(pane_id)
+            .and_then(|pane| pane.tabs.get(tab_idx))
+            .is_some_and(|tab| tab.is_viewer())
+        {
             self.open_viewer(cx);
             return;
         }
@@ -447,8 +572,11 @@ impl OxydeApp {
                 && matches!(
                     pane.active_tab().load_status,
                     crate::ui::workspace::TabLoadStatus::Loading
-                ) && pane.active_tab().quick_search.is_none()
-                && !self.pending_file_requests.contains_key(&pane.active_tab().id))
+                )
+                && pane.active_tab().quick_search.is_none()
+                && !self
+                    .pending_file_requests
+                    .contains_key(&pane.active_tab().id))
             .then(|| (pane.active_tab_index, pane.active_tab().path.clone()))
         });
         if let Some((index, path)) = reload {
@@ -461,8 +589,14 @@ impl OxydeApp {
 
     /// Reopen the last closed tab, with its opening flash, where it was closed when possible.
     pub fn reopen_closed_tab(&mut self, cx: &mut Context<Self>) {
-        let Some((pane_id, index)) = self.state.reopen_closed_tab() else { return };
-        if let Some(path) = self.state.find_pane(&pane_id).map(|pane| pane.tabs[index].path.clone()) {
+        let Some((pane_id, index)) = self.state.reopen_closed_tab() else {
+            return;
+        };
+        if let Some(path) = self
+            .state
+            .find_pane(&pane_id)
+            .map(|pane| pane.tabs[index].path.clone())
+        {
             self.request_tab_files(&pane_id, index, path, false, cx);
         }
         self.reconcile_watchers(cx);
@@ -480,25 +614,46 @@ impl OxydeApp {
     }
 
     fn active_tab_id(&self, pane_id: &str) -> Option<String> {
-        self.state.find_pane(pane_id).map(|pane| pane.active_tab().id.clone())
+        self.state
+            .find_pane(pane_id)
+            .map(|pane| pane.active_tab().id.clone())
     }
 
     /// The path typed in a pane belongs to the tab it was typed in: another tab shown
     /// there, or the pane gone, ends its edit.
-    fn end_breadcrumb_edit_if_tab_changed(&mut self, pane_id: &str, before: Option<String>, cx: &mut Context<Self>) {
-        if self.breadcrumb_pane_id.as_deref() == Some(pane_id) && self.active_tab_id(pane_id) != before {
+    fn end_breadcrumb_edit_if_tab_changed(
+        &mut self,
+        pane_id: &str,
+        before: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.breadcrumb_pane_id.as_deref() == Some(pane_id)
+            && self.active_tab_id(pane_id) != before
+        {
             self.cancel_breadcrumb_edit(cx);
         }
     }
 
     pub fn load_path(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {
-        if path == "viewer://" { return; }
-        if self.state.find_pane(pane_id).is_some_and(|pane| pane.active_tab().is_viewer()) { return; }
+        if path == "viewer://" {
+            return;
+        }
+        if self
+            .state
+            .find_pane(pane_id)
+            .is_some_and(|pane| pane.active_tab().is_viewer())
+        {
+            return;
+        }
         if self.breadcrumb_pane_id.as_deref() == Some(pane_id) {
             self.cancel_breadcrumb_edit(cx);
         }
         let share_left = self.state.find_pane(pane_id).and_then(|pane| {
-            crate::ui::paths::share_left_for_server(&path, &pane.active_tab().path, &self.state.drives)
+            crate::ui::paths::share_left_for_server(
+                &path,
+                &pane.active_tab().path,
+                &self.state.drives,
+            )
         });
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let tab_idx = pane.active_tab_index;
@@ -507,14 +662,19 @@ impl OxydeApp {
             let previous = std::mem::replace(&mut active_tab.path, path.clone());
             // Within the same archive the root is known before the listing: until it
             // arrives, the tab still watches the archive's folder, not a path inside it.
-            active_tab.archive_root = active_tab.archive_root.take()
+            active_tab.archive_root = active_tab
+                .archive_root
+                .take()
                 .filter(|root| crate::ui::paths::path_within(std::path::Path::new(&path), root));
             active_tab.search_revision = active_tab.search_revision.wrapping_add(1);
             active_tab.search_input = None;
             active_tab.search_text.clear();
             active_tab.pending_reveal = None;
             if let Some(search) = active_tab.quick_search.take() {
-                search.cancellation.0.store(true, std::sync::atomic::Ordering::Relaxed);
+                search
+                    .cancellation
+                    .0
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             active_tab.clear_files();
             if !active_tab.keep_filters {
@@ -547,8 +707,13 @@ impl OxydeApp {
         reset_scroll: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(id) = self.state.find_pane(pane_id).and_then(|pane| pane.tabs.get(tab_idx))
-            .filter(|tab| tab.path == path).map(|tab| tab.id.clone()) {
+        if let Some(id) = self
+            .state
+            .find_pane(pane_id)
+            .and_then(|pane| pane.tabs.get(tab_idx))
+            .filter(|tab| tab.path == path)
+            .map(|tab| tab.id.clone())
+        {
             self.refresh_folder_size_requests(&id, cx);
         }
         self.request_tab_listing(pane_id, tab_idx, path, reset_scroll, cx);
@@ -586,7 +751,9 @@ impl OxydeApp {
         reset_scroll: bool,
         cx: &mut Context<Self>,
     ) {
-        if path == "viewer://" { return; }
+        if path == "viewer://" {
+            return;
+        }
         if path.starts_with("search://") {
             self.request_quick_search(pane_id, tab_idx, path, cx);
             return;
@@ -609,18 +776,27 @@ impl OxydeApp {
         self.pending_file_requests
             .insert(tab_id.clone(), request_id);
         let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        if let Some(previous) = self.listing_cancels.insert(tab_id.clone(), cancelled.clone()) {
+        if let Some(previous) = self
+            .listing_cancels
+            .insert(tab_id.clone(), cancelled.clone())
+        {
             previous.store(true, std::sync::atomic::Ordering::Release);
         }
         self.cancel_remote_connection(&tab_id);
         let show_hidden = self.show_hidden;
         let show_system = self.show_system;
-        let pane_width = self.pane_sizes.get(pane_id).map(|size| size.width).unwrap_or(self.list_width);
+        let pane_width = self
+            .pane_sizes
+            .get(pane_id)
+            .map(|size| size.width)
+            .unwrap_or(self.list_width);
         if path == "trash://" {
             self.request_trash_files(tab_id, request_id, pane_width, reset_scroll, cx);
             return;
         }
-        if oxyde_lib::platform::platform().is_remote_uri(&path) && !self.browsable_remotes.contains(&path) {
+        if oxyde_lib::platform::platform().is_remote_uri(&path)
+            && !self.browsable_remotes.contains(&path)
+        {
             self.connect_remote_tab(tab_id, request_id, path, cx);
             return;
         }
@@ -635,11 +811,21 @@ impl OxydeApp {
                 let listing = Box::pin(async move {
                     let (archive_root, denied) = tokio::task::spawn_blocking(move || {
                         let path = std::path::Path::new(&context_path);
-                        let archive = oxyde_lib::utils::archive::resolve_virtual_path(path).map(|(archive, _)| archive);
-                        let denied = archive.is_none() && oxyde_lib::platform::platform().folder_denies_writes(path);
+                        let archive = oxyde_lib::utils::archive::resolve_virtual_path(path)
+                            .map(|(archive, _)| archive);
+                        let denied = archive.is_none()
+                            && oxyde_lib::platform::platform().folder_denies_writes(path);
                         (archive, denied)
-                    }).await.unwrap_or((None, false));
-                    let result = list_dir(listed_path, Some(show_hidden), Some(show_system), listing_cancelled).await;
+                    })
+                    .await
+                    .unwrap_or((None, false));
+                    let result = list_dir(
+                        listed_path,
+                        Some(show_hidden),
+                        Some(show_system),
+                        listing_cancelled,
+                    )
+                    .await;
                     (archive_root, denied, result)
                 });
                 // A server that stopped answering holds the read: the tab says so in time.
@@ -650,8 +836,13 @@ impl OxydeApp {
                         futures::future::Either::Right(_) => {
                             cancelled.store(true, std::sync::atomic::Ordering::Release);
                             log::warn!("Gave up listing {path}: the server did not answer in time");
-                            let error = oxyde_lib::models::error::ServerNoAnswer { path: path.clone() };
-                            (None, false, Err(oxyde_lib::models::CommandError::IoError(error.to_string())))
+                            let error =
+                                oxyde_lib::models::error::ServerNoAnswer { path: path.clone() };
+                            (
+                                None,
+                                false,
+                                Err(oxyde_lib::models::CommandError::IoError(error.to_string())),
+                            )
                         }
                     },
                 };
@@ -661,10 +852,16 @@ impl OxydeApp {
                         let subfolders: Vec<String> = if archive_root.is_some() {
                             Vec::new()
                         } else {
-                            entries.iter().filter(|entry| entry.is_dir).map(|entry| entry.path.clone()).collect()
+                            entries
+                                .iter()
+                                .filter(|entry| entry.is_dir)
+                                .map(|entry| entry.path.clone())
+                                .collect()
                         };
                         let owner = super::file_preparation::Owner::Listing {
-                            id: tab_id.clone(), path: path.clone(), request: request_id,
+                            id: tab_id.clone(),
+                            path: path.clone(),
+                            request: request_id,
                         };
                         // Network-provider listings did not receive the old natural
                         // pre-sort. Keep their UI ties in provider arrival order.
@@ -676,7 +873,8 @@ impl OxydeApp {
                         } else {
                             crate::ui::workspace::FileUpdate::Listing(entries.into())
                         };
-                        if !super::file_preparation::prepare(&handle, &mut cx, &owner, update).await {
+                        if !super::file_preparation::prepare(&handle, &mut cx, &owner, update).await
+                        {
                             // Superseded or failed: a request left pending would keep later
                             // tab switches from listing this tab again.
                             handle.update(&mut cx, |this, _| {
@@ -692,7 +890,11 @@ impl OxydeApp {
                 };
                 let handle_for_subdirectory_check = handle.clone();
                 handle.update(&mut cx, move |this, cx| {
-                    if this.listing_cancels.get(&tab_id).is_some_and(|flag| std::sync::Arc::ptr_eq(flag, &cancelled)) {
+                    if this
+                        .listing_cancels
+                        .get(&tab_id)
+                        .is_some_and(|flag| std::sync::Arc::ptr_eq(flag, &cancelled))
+                    {
                         this.listing_cancels.remove(&tab_id);
                     }
                     if this.pending_file_requests.get(&tab_id) != Some(&request_id) {
@@ -715,7 +917,9 @@ impl OxydeApp {
                                 subfolders = listed;
                                 tab.archive_root = archive_root;
                                 tab.denied_folder = denied.then(|| path.clone());
-                                if tab.archive_root.is_some() { tab.reset_folder_sizes(); }
+                                if tab.archive_root.is_some() {
+                                    tab.reset_folder_sizes();
+                                }
                                 tab.queue_missing_folder_sizes();
                                 tab.load_status = crate::ui::workspace::TabLoadStatus::Ready;
                                 refresh_subdirectory_flags = path != "trash://";
@@ -730,7 +934,10 @@ impl OxydeApp {
                             // gone, refused or locked still says so.
                             Err(error)
                                 if !reset_scroll
-                                    && matches!(tab.load_status, crate::ui::workspace::TabLoadStatus::Ready)
+                                    && matches!(
+                                        tab.load_status,
+                                        crate::ui::workspace::TabLoadStatus::Ready
+                                    )
                                     && !tab.files.is_empty()
                                     && matches!(
                                         crate::ui::errors::path_load_status(&error),
@@ -750,7 +957,10 @@ impl OxydeApp {
                                 log::warn!("Cannot list {}: {error:?}", path);
                                 locked = Some(error.to_string());
                                 vanished = restored
-                                    && matches!(error, oxyde_lib::models::CommandError::PathNotFound(_));
+                                    && matches!(
+                                        error,
+                                        oxyde_lib::models::CommandError::PathNotFound(_)
+                                    );
                             }
                         }
                         cx.notify();
@@ -767,7 +977,11 @@ impl OxydeApp {
                     if this.watcher_pending_listings.remove(&tab_id) {
                         let mut reload = None;
                         this.state.layout.visit_panes(&mut |pane| {
-                            if let Some(index) = pane.tabs.iter().position(|tab| tab.id == tab_id && tab.path == path) {
+                            if let Some(index) = pane
+                                .tabs
+                                .iter()
+                                .position(|tab| tab.id == tab_id && tab.path == path)
+                            {
                                 reload = Some((pane.id.clone(), index));
                             }
                         });
@@ -820,7 +1034,11 @@ impl OxydeApp {
         // filters, selection, scroll position, or loading state on each tab.
         let mut requests = Vec::new();
         self.state.layout.visit_panes(&mut |pane| {
-            requests.push((pane.id.clone(), pane.active_tab_index, pane.active_tab().path.clone()));
+            requests.push((
+                pane.id.clone(),
+                pane.active_tab_index,
+                pane.active_tab().path.clone(),
+            ));
         });
         for (pane_id, index, path) in requests {
             self.request_tab_files(&pane_id, index, path, false, cx);
@@ -842,7 +1060,9 @@ impl OxydeApp {
     pub fn refresh_all_tabs(&mut self, cx: &mut Context<Self>) {
         if self.breadcrumb_editing {
             if let Some(input) = self.editing_view.clone() {
-                input.update(cx, |input, cx| input.set_path_visibility(self.show_hidden, self.show_system, cx));
+                input.update(cx, |input, cx| {
+                    input.set_path_visibility(self.show_hidden, self.show_system, cx)
+                });
             }
         }
         let mut requests = Vec::new();
@@ -867,12 +1087,17 @@ fn sidebar_reveal_index(
     show_network: bool,
 ) -> Option<usize> {
     use crate::ui::workspace::SidebarItem;
-    crate::ui::components::sidebar::visible_sidebar_items(items, show_hidden, show_system, show_network)
-        .position(|item| match item {
-            SidebarItem::Drive { drive, .. } => paths_match(&drive.path, path),
-            SidebarItem::Directory { node, .. } => paths_match(&node.path, path),
-            _ => false,
-        })
+    crate::ui::components::sidebar::visible_sidebar_items(
+        items,
+        show_hidden,
+        show_system,
+        show_network,
+    )
+    .position(|item| match item {
+        SidebarItem::Drive { drive, .. } => paths_match(&drive.path, path),
+        SidebarItem::Directory { node, .. } => paths_match(&node.path, path),
+        _ => false,
+    })
 }
 
 fn resize_sidebar_state(saved_width: &mut f32, collapsed: &mut bool, requested_width: f32) {
@@ -887,7 +1112,9 @@ fn resize_sidebar_state(saved_width: &mut f32, collapsed: &mut bool, requested_w
 /// The entry of `ancestor` that leads to `descendant`, when `ancestor` contains it.
 fn child_toward(ancestor: &str, descendant: &str) -> Option<String> {
     let ancestor_path = std::path::Path::new(ancestor);
-    let rest = std::path::Path::new(descendant).strip_prefix(ancestor_path).ok()?;
+    let rest = std::path::Path::new(descendant)
+        .strip_prefix(ancestor_path)
+        .ok()?;
     let first = rest.components().next()?;
     Some(ancestor_path.join(first).to_string_lossy().into_owned())
 }
@@ -901,10 +1128,14 @@ mod sidebar_tests {
         use crate::ui::{i18n::Message, workspace::SidebarItem};
         let directory = |path: &str, hidden, system| SidebarItem::Directory {
             node: oxyde_lib::models::SidebarNode {
-                name: path.into(), path: path.into(), is_hidden: hidden, is_system: system,
+                name: path.into(),
+                path: path.into(),
+                is_hidden: hidden,
+                is_system: system,
                 has_subdirs: false,
             },
-            depth: 1, is_expanded: false,
+            depth: 1,
+            is_expanded: false,
         };
         let items = vec![
             SidebarItem::Header(Message::SidebarQuickAccess),
@@ -913,28 +1144,54 @@ mod sidebar_tests {
             directory("/system", false, true),
             directory("/current", false, false),
         ];
-        assert_eq!(super::sidebar_reveal_index(&items, "/current", false, false, true), Some(1));
-        assert_eq!(super::sidebar_reveal_index(&items, "/current", true, false, true), Some(2));
-        assert_eq!(super::sidebar_reveal_index(&items, "/current", true, true, true), Some(3));
-        assert_eq!(super::sidebar_reveal_index(&items, "/missing", true, true, true), None);
+        assert_eq!(
+            super::sidebar_reveal_index(&items, "/current", false, false, true),
+            Some(1)
+        );
+        assert_eq!(
+            super::sidebar_reveal_index(&items, "/current", true, false, true),
+            Some(2)
+        );
+        assert_eq!(
+            super::sidebar_reveal_index(&items, "/current", true, true, true),
+            Some(3)
+        );
+        assert_eq!(
+            super::sidebar_reveal_index(&items, "/missing", true, true, true),
+            None
+        );
     }
 
     #[test]
     fn network_visibility_keeps_reveal_indices_in_sync() {
         use crate::ui::workspace::SidebarItem;
         let items = vec![
-            SidebarItem::Pinned { item: oxyde_lib::models::QuickAccessItem {
-                name: "Network".into(), path: "__network_vincinity__".into(),
-            } },
+            SidebarItem::Pinned {
+                item: oxyde_lib::models::QuickAccessItem {
+                    name: "Network".into(),
+                    path: "__network_vincinity__".into(),
+                },
+            },
             SidebarItem::Directory {
                 node: oxyde_lib::models::SidebarNode {
-                    name: "current".into(), path: "/current".into(), is_hidden: false,
-                    is_system: false, has_subdirs: false,
-                }, depth: 1, is_expanded: false,
+                    name: "current".into(),
+                    path: "/current".into(),
+                    is_hidden: false,
+                    is_system: false,
+                    has_subdirs: false,
+                },
+                depth: 1,
+                is_expanded: false,
             },
         ];
-        assert_eq!(super::sidebar_reveal_index(&items, "/current", false, false, true), Some(1));
-        assert_eq!(super::sidebar_reveal_index(&items, "/current", false, false, false), Some(0));
+        assert_eq!(
+            super::sidebar_reveal_index(&items, "/current", false, false, true),
+            Some(1)
+        );
+        assert_eq!(
+            super::sidebar_reveal_index(&items, "/current", false, false, false),
+            Some(0)
+        );
     }
 
     #[test]

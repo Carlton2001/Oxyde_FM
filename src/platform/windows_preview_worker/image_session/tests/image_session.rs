@@ -38,20 +38,12 @@ fn persistent_image_session_reuses_pid_for_different_files_and_output_policies()
     let mut session = start();
     let process = HANDLE(session.worker.child.as_raw_handle());
     let pid = unsafe { GetProcessId(process) };
-    let first = pixels(
-        &session
-            .request(&red, 0, Instant::now(), DEADLINE)
-            .unwrap(),
-    );
+    let first = pixels(&session.request(&red, 0, Instant::now(), DEADLINE).unwrap());
     let cold_time = cold.elapsed();
     assert_eq!(first[0].buffer().dimensions(), (256, 128));
     assert_eq!(first[0].buffer().get_pixel(128, 64).0, [0, 0, 255, 255]);
     let warm = Instant::now();
-    let second = pixels(
-        &session
-            .request(&blue, 1, Instant::now(), DEADLINE)
-            .unwrap(),
-    );
+    let second = pixels(&session.request(&blue, 1, Instant::now(), DEADLINE).unwrap());
     eprintln!(
         "Image session cold: {cold_time:?}; warm: {:?}",
         warm.elapsed()
@@ -89,11 +81,7 @@ fn persistent_image_session_renders_svg_then_raster_without_stale_pixels() {
         );
     }
     let file = source(directory.path(), "blue.png", [0, 0, 255, 255]);
-    let frames = pixels(
-        &session
-            .request(&file, 0, Instant::now(), DEADLINE)
-            .unwrap(),
-    );
+    let frames = pixels(&session.request(&file, 0, Instant::now(), DEADLINE).unwrap());
     assert_eq!(frames[0].buffer().get_pixel(128, 64).0, [255, 0, 0, 255]);
 }
 
@@ -107,11 +95,7 @@ fn persistent_image_session_closes_sources_and_recycles_after_32_requests() {
     let mut baseline = 0;
     for index in 1..=SESSION_REQUESTS {
         let file = std::fs::File::open(&path).unwrap();
-        pixels(
-            &session
-                .request(&file, 1, Instant::now(), DEADLINE)
-                .unwrap(),
-        );
+        pixels(&session.request(&file, 1, Instant::now(), DEADLINE).unwrap());
         if index < SESSION_REQUESTS {
             let mut count = 0;
             unsafe { GetProcessHandleCount(process, &mut count) }.unwrap();
@@ -126,9 +110,7 @@ fn persistent_image_session_closes_sources_and_recycles_after_32_requests() {
     }
     assert!(!session.reusable());
     let file = std::fs::File::open(path).unwrap();
-    assert!(session
-        .request(&file, 0, Instant::now(), DEADLINE)
-        .is_err());
+    assert!(session.request(&file, 0, Instant::now(), DEADLINE).is_err());
 }
 
 #[test]
@@ -294,7 +276,9 @@ fn persistent_image_session_rejects_a_crashed_child() {
 fn viewer_session_keeps_full_resolution_and_is_reused() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("large.png");
-    image::RgbaImage::from_pixel(3000, 2000, image::Rgba([200, 30, 10, 255])).save(&path).unwrap();
+    image::RgbaImage::from_pixel(3000, 2000, image::Rgba([200, 30, 10, 255]))
+        .save(&path)
+        .unwrap();
     let started = Instant::now();
     let mut session = Session::start_with(&executable(), started, VIEWER).unwrap();
     let startup = started.elapsed();
@@ -302,9 +286,13 @@ fn viewer_session_keeps_full_resolution_and_is_reused() {
     for _ in 0..2 {
         let file = std::fs::File::open(&path).unwrap();
         let request = Instant::now();
-        let reply = session.request(&file, VIEWER_KIND, request, VIEWER.deadline).unwrap();
+        let reply = session
+            .request(&file, VIEWER_KIND, request, VIEWER.deadline)
+            .unwrap();
         decode.push(request.elapsed());
-        let Reply::Images { frames, .. } = preview_protocol::decode_with(&reply, preview_protocol::VIEWER).unwrap() else {
+        let Reply::Images { frames, .. } =
+            preview_protocol::decode_with(&reply, preview_protocol::VIEWER).unwrap()
+        else {
             panic!("Expected viewer pixels");
         };
         assert_eq!(frames[0].buffer().dimensions(), (3000, 2000));

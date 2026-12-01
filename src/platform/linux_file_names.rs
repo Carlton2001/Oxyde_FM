@@ -31,13 +31,24 @@ pub(super) fn rules(directory: &File) -> io::Result<FileNameRules> {
         return Ok(FileNameRules::linux_casefold());
     }
     let kind = rustix::fs::fstatfs(directory)?.f_type as i64;
-    let caseless = CASELESS.contains(&kind) || (kind == FUSE && fuse_type(directory).is_some_and(|kind| caseless_fuse(&kind)));
-    Ok(if caseless { FileNameRules::linux_caseless() } else { FileNameRules::sensitive() })
+    let caseless = CASELESS.contains(&kind)
+        || (kind == FUSE && fuse_type(directory).is_some_and(|kind| caseless_fuse(&kind)));
+    Ok(if caseless {
+        FileNameRules::linux_caseless()
+    } else {
+        FileNameRules::sensitive()
+    })
 }
 
 /// The FUSE file system type of the mount holding `directory`, from the mount table.
 fn fuse_type(directory: &File) -> Option<String> {
-    let status = rustix::fs::statx(directory, "", rustix::fs::AtFlags::EMPTY_PATH, rustix::fs::StatxFlags::MNT_ID).ok()?;
+    let status = rustix::fs::statx(
+        directory,
+        "",
+        rustix::fs::AtFlags::EMPTY_PATH,
+        rustix::fs::StatxFlags::MNT_ID,
+    )
+    .ok()?;
     if status.stx_mask & rustix::fs::StatxFlags::MNT_ID.bits() == 0 {
         return None;
     }
@@ -47,8 +58,14 @@ fn fuse_type(directory: &File) -> Option<String> {
 
 /// `id parent dev root point options [optional…] - fs_type source super_options`
 fn mount_type(table: &str, id: u64) -> Option<String> {
-    table.lines()
-        .find(|line| line.split(' ').next().and_then(|field| field.parse::<u64>().ok()) == Some(id))
+    table
+        .lines()
+        .find(|line| {
+            line.split(' ')
+                .next()
+                .and_then(|field| field.parse::<u64>().ok())
+                == Some(id)
+        })
         .and_then(|line| line.split_once(" - "))
         .and_then(|(_, filesystem)| filesystem.split(' ').next())
         .map(str::to_owned)
@@ -57,14 +74,22 @@ fn mount_type(table: &str, id: u64) -> Option<String> {
 /// FUSE servers of case-insensitive file systems: block devices (exFAT, NTFS, whose
 /// Windows names prudence treats alike) and GVfs, which serves Windows shares.
 fn caseless_fuse(kind: &str) -> bool {
-    kind == "fuseblk" || ["gvfsd-fuse", "exfat", "ntfs", "smb", "cifs"].iter().any(|name| kind.starts_with("fuse") && kind.contains(name))
+    kind == "fuseblk"
+        || ["gvfsd-fuse", "exfat", "ntfs", "smb", "cifs"]
+            .iter()
+            .any(|name| kind.starts_with("fuse") && kind.contains(name))
 }
 
 /// The flag needs a readable descriptor; a held directory may be `O_PATH`. Systems
 /// without inode flags (FAT, FUSE) have no casefold folder either.
 fn casefold(directory: &File) -> bool {
     let flags = rustix::fs::ioctl_getflags(directory).or_else(|_| {
-        let readable = rustix::fs::openat(directory, ".", OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())?;
+        let readable = rustix::fs::openat(
+            directory,
+            ".",
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
         rustix::fs::ioctl_getflags(readable)
     });
     flags.is_ok_and(|flags| flags.bits() & CASEFOLD != 0)
@@ -72,7 +97,9 @@ fn casefold(directory: &File) -> bool {
 
 /// One character for one, as FAT, exFAT and Windows servers upcase names.
 pub(super) fn upcase(name: &OsStr) -> OsString {
-    let Some(name) = name.to_str() else { return name.to_os_string() };
+    let Some(name) = name.to_str() else {
+        return name.to_os_string();
+    };
     name.chars()
         .map(|character| {
             let mut upper = character.to_uppercase();
@@ -88,7 +115,9 @@ pub(super) fn upcase(name: &OsStr) -> OsString {
 /// The kernel's casefold compares normalized (NFD) and case-folded names; upper then
 /// lower case approaches full folding (« ß » and « SS » meet).
 pub(super) fn casefold_key(name: &OsStr) -> OsString {
-    let Some(name) = name.to_str() else { return name.to_os_string() };
+    let Some(name) = name.to_str() else {
+        return name.to_os_string();
+    };
     name.nfd()
         .flat_map(char::to_uppercase)
         .flat_map(char::to_lowercase)

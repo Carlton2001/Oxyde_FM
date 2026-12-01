@@ -156,7 +156,9 @@ fn calendar_group(timestamp: Option<u64>, today: NaiveDate) -> GroupKey {
 pub fn group_for_file(file: &FileEntry, mode: GroupMode, today: NaiveDate) -> GroupKey {
     match mode {
         // An unknown date is no old one, as in the other date modes.
-        GroupMode::None | GroupMode::Date => calendar_group(Some(file.modified).filter(|&modified| modified > 0), today),
+        GroupMode::None | GroupMode::Date => {
+            calendar_group(Some(file.modified).filter(|&modified| modified > 0), today)
+        }
         GroupMode::Created => calendar_group(file.created, today),
         GroupMode::Deleted => calendar_group(
             file.deleted_time.and_then(|time| u64::try_from(time).ok()),
@@ -193,7 +195,14 @@ pub fn display_rows(
     collapsed: &HashSet<GroupKey>,
     columns: usize,
 ) -> Vec<DisplayRow> {
-    display_data(files, mode, collapsed, columns, chrono::Local::now().date_naive()).0
+    display_data(
+        files,
+        mode,
+        collapsed,
+        columns,
+        chrono::Local::now().date_naive(),
+    )
+    .0
 }
 
 /// `today` dates the calendar sections: the day a cached presentation was keyed by.

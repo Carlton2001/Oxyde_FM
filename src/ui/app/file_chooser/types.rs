@@ -17,12 +17,21 @@ impl FileChooserWindow {
     /// Whether the footer offers the type filters: not when the application gives
     /// none, or when it asks for folders, which filters leave alone.
     pub(super) fn shows_type_filter(&self) -> bool {
-        !self.directory && self.type_filter.is_some_and(|filter| filter < self.filters.len())
+        !self.directory
+            && self
+                .type_filter
+                .is_some_and(|filter| filter < self.filters.len())
     }
 
     /// The filter shown and the menu of the others.
-    pub(super) fn render_type_filter(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.shows_type_filter() { return None; }
+    pub(super) fn render_type_filter(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.shows_type_filter() {
+            return None;
+        }
         let label = self.filters.get(self.type_filter?)?.name.clone();
         let focus = self.footer.types.clone();
         Some(self.render_menu(FooterMenu::Types, label, &focus, true, window, cx))

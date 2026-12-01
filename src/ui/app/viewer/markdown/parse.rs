@@ -1,10 +1,7 @@
-use pulldown_cmark::{Alignment, BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-use std::{
-    collections::HashMap,
-    ops::Range,
-    path::Path,
-    sync::Arc,
+use pulldown_cmark::{
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd,
 };
+use std::{collections::HashMap, ops::Range, path::Path, sync::Arc};
 
 /// Code a document colors, counted in bytes so the same file always shows the same.
 const MAX_HIGHLIGHTED_BYTES: usize = 1024 * 1024;
@@ -120,12 +117,15 @@ impl Builder<'_> {
         if self.stopped || (self.cancelled)() {
             return;
         }
-        if self.text.is_empty() && !matches!(self.kind, Kind::Image(_) | Kind::Rule | Kind::AlertTitle(_)) {
+        if self.text.is_empty()
+            && !matches!(self.kind, Kind::Image(_) | Kind::Rule | Kind::AlertTitle(_))
+        {
             return;
         }
         let text = std::mem::take(&mut self.text);
         let mut spans = std::mem::take(&mut self.spans);
-        if matches!(self.kind, Kind::Code) && self.highlighted + text.len() <= MAX_HIGHLIGHTED_BYTES {
+        if matches!(self.kind, Kind::Code) && self.highlighted + text.len() <= MAX_HIGHLIGHTED_BYTES
+        {
             self.highlighted += text.len();
             spans = super::super::text::code_highlights(&self.language, &text)
                 .into_iter()
@@ -355,7 +355,9 @@ pub(super) fn parse_progressively(
             Event::Start(Tag::BlockQuote(alert)) => {
                 builder.flush();
                 // A nested quote keeps the color of the alert around it.
-                builder.quotes.push(alert.or(builder.quotes.last().copied().flatten()));
+                builder
+                    .quotes
+                    .push(alert.or(builder.quotes.last().copied().flatten()));
                 if let Some(alert) = alert {
                     builder.kind = Kind::AlertTitle(alert);
                     builder.flush();
@@ -403,10 +405,7 @@ pub(super) fn parse_progressively(
             Event::End(TagEnd::TableCell) => builder.append("\t", false),
             Event::End(TagEnd::CodeBlock) => builder.end_code(),
             Event::End(
-                TagEnd::Paragraph
-                | TagEnd::Heading(_)
-                | TagEnd::Item
-                | TagEnd::TableRow,
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::TableRow,
             ) => builder.flush(),
             Event::Code(value) => builder.append(&value, true),
             Event::SoftBreak => builder.append(
@@ -421,7 +420,10 @@ pub(super) fn parse_progressively(
             Event::TaskListMarker(checked) => {
                 // A task item shows its box icon in place of the bullet, like
                 // GitHub and Zed: the view draws it from the block's task.
-                let prefix = builder.text.strip_suffix("• ").filter(|indent| indent.bytes().all(|byte| byte == b' '));
+                let prefix = builder
+                    .text
+                    .strip_suffix("• ")
+                    .filter(|indent| indent.bytes().all(|byte| byte == b' '));
                 if let Some(indent) = prefix {
                     let depth = indent.len() / 2;
                     builder.text.clear();
@@ -469,8 +471,15 @@ pub(super) fn parse_progressively(
         // Footnotes close the document, in reference order, like on GitHub.
         let mut notes = std::mem::take(&mut builder.notes);
         notes.sort_by_key(|(number, _)| *number);
-        builder.blocks.push(Block { kind: Kind::Rule, text: String::new(), spans: Vec::new(), task: None });
-        builder.blocks.extend(notes.into_iter().map(|(_, block)| block));
+        builder.blocks.push(Block {
+            kind: Kind::Rule,
+            text: String::new(),
+            spans: Vec::new(),
+            task: None,
+        });
+        builder
+            .blocks
+            .extend(notes.into_iter().map(|(_, block)| block));
     }
     if !builder.stopped && !cancelled() && !builder.blocks.is_empty() {
         (builder.publish)(builder.blocks);
@@ -486,7 +495,9 @@ fn html_code_tag(value: &str) -> Option<bool> {
         Some(rest) => (true, rest),
         None => (false, inner),
     };
-    let name = inner.split(|c: char| c.is_whitespace() || c == '/').next()?;
+    let name = inner
+        .split(|c: char| c.is_whitespace() || c == '/')
+        .next()?;
     (CODE_TAGS.iter().any(|tag| name.eq_ignore_ascii_case(tag)) && !inner.ends_with('/'))
         .then_some(!closing)
 }
@@ -506,8 +517,13 @@ fn html_code_block(value: &str, continued: bool) -> Option<String> {
         let end = closed.map(|end| end + 1).unwrap_or(tail.len());
         // Without a `>`, the tag runs to the end: do not cut inside its last character.
         let tag = tail[1..closed.unwrap_or(tail.len())].trim_start_matches('/');
-        let name = tag.split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
-        if !(name.eq_ignore_ascii_case("pre") || CODE_TAGS.iter().any(|code| name.eq_ignore_ascii_case(code))) {
+        let name = tag
+            .split(|c: char| c.is_whitespace() || c == '/')
+            .next()
+            .unwrap_or("");
+        if !(name.eq_ignore_ascii_case("pre")
+            || CODE_TAGS.iter().any(|code| name.eq_ignore_ascii_case(code)))
+        {
             text.push_str(&tail[..end]);
         }
         rest = &tail[end..];

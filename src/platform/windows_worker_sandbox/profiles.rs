@@ -33,7 +33,9 @@ pub(super) fn sweep_once() {
             let wide: Vec<u16> = moniker.encode_utf16().chain(Some(0)).collect();
             match unsafe { DeleteAppContainerProfile(PCWSTR(wide.as_ptr())) } {
                 Ok(()) => log::info!("Removed leftover worker profile {moniker}"),
-                Err(error) => log::warn!("Cannot remove leftover worker profile {moniker}: {error}"),
+                Err(error) => {
+                    log::warn!("Cannot remove leftover worker profile {moniker}: {error}")
+                }
             }
         }
     });
@@ -98,7 +100,10 @@ fn moniker(key: &Key, subkey: &[u16]) -> Option<String> {
         return None;
     }
     let units = (size as usize / 2).min(value.len());
-    let end = value[..units].iter().position(|&unit| unit == 0).unwrap_or(units);
+    let end = value[..units]
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(units);
     String::from_utf16(&value[..end]).ok()
 }
 

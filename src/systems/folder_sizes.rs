@@ -179,7 +179,9 @@ fn scan(
                 } else if entry.file_type().is_dir() {
                     directory_folders += 1;
                     if root_place.is_some_and(|root| {
-                        crate::platform::platform().mount_place(&entry.path()).is_some_and(|place| !root.holds(place))
+                        crate::platform::platform()
+                            .mount_place(&entry.path())
+                            .is_some_and(|place| !root.holds(place))
                     }) {
                         entry.read_children = None;
                     }

@@ -3,7 +3,11 @@ use std::collections::BTreeSet;
 use std::os::windows::fs::OpenOptionsExt;
 
 fn open_directory(path: &Path) -> File {
-    std::fs::OpenOptions::new().read(true).custom_flags(0x02000000).open(path).unwrap()
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(0x02000000)
+        .open(path)
+        .unwrap()
 }
 
 #[test]
@@ -55,7 +59,13 @@ fn malformed_entries_are_refused() {
     let read = |bytes: Vec<u8>| {
         let mut names = Names::new(bytes.len().max(4));
         // SAFETY: the buffer holds at least bytes.len() bytes.
-        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), names.buffer.as_mut_ptr().cast::<u8>(), bytes.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                names.buffer.as_mut_ptr().cast::<u8>(),
+                bytes.len(),
+            )
+        };
         names.filled = bytes.len();
         names.offset = Some(0);
         names.first = false;
@@ -75,7 +85,10 @@ fn malformed_entries_are_refused() {
     let mut two = entry(16, 2, &a);
     two.extend_from_slice(&[0, 0]);
     two.extend(entry(0, 2, &a));
-    assert_eq!(read(two).unwrap(), [OsString::from("a"), OsString::from("a")]);
+    assert_eq!(
+        read(two).unwrap(),
+        [OsString::from("a"), OsString::from("a")]
+    );
     // Odd, empty or overlong names.
     assert!(read(entry(0, 1, &a)).is_err());
     assert!(read(entry(0, 0, &[])).is_err());

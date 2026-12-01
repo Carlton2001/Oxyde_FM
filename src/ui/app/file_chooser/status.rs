@@ -6,8 +6,8 @@ use super::{FileChooserWindow, Listing};
 use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::ui::format::{format_number, format_size};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
-use crate::ui::theme::OxydeTheme;
 use crate::ui::style::TabularFigures;
+use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
 
@@ -22,19 +22,38 @@ impl FileChooserWindow {
             _ if !self.entries.is_empty() => (i18n.text(Message::EmptyFiltered).to_string(), false),
             Listing::Loading => (i18n.text(Message::FolderLoading).to_string(), false),
             Listing::Ready => (i18n.text(Message::FolderEmpty).to_string(), false),
-            Listing::Failed(message) => (i18n.text(message).to_string(), message == Message::PathAccessDenied),
+            Listing::Failed(message) => (
+                i18n.text(message).to_string(),
+                message == Message::PathAccessDenied,
+            ),
         })
     }
 
     fn view_mode_switch(&self, theme: OxydeTheme, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut switch = crate::ui::elements::segmented::segmented("file-chooser-view-mode", None, theme);
+        let mut switch =
+            crate::ui::elements::segmented::segmented("file-chooser-view-mode", None, theme);
         use crate::ui::elements::segmented::SegmentPlace;
         use crate::ui::workspace::ViewMode;
         // In the main window's order (`presentation.rs`).
         let modes = [
-            (ViewMode::Details, "file-chooser-view-details", "icons/list.svg", Message::ViewDetails),
-            (ViewMode::Tiles, "file-chooser-view-tiles", "icons/layout-list.svg", Message::ViewTiles),
-            (ViewMode::Grid, "file-chooser-view-grid", "icons/layout-grid.svg", Message::ViewGrid),
+            (
+                ViewMode::Details,
+                "file-chooser-view-details",
+                "icons/list.svg",
+                Message::ViewDetails,
+            ),
+            (
+                ViewMode::Tiles,
+                "file-chooser-view-tiles",
+                "icons/layout-list.svg",
+                Message::ViewTiles,
+            ),
+            (
+                ViewMode::Grid,
+                "file-chooser-view-grid",
+                "icons/layout-grid.svg",
+                Message::ViewGrid,
+            ),
         ];
         let count = modes.len();
         for (index, (mode, name, icon, tooltip)) in modes.into_iter().enumerate() {
@@ -45,17 +64,28 @@ impl FileChooserWindow {
                     .w(rems(1.75))
                     .px_0()
                     .fixed_tooltip(Tooltip::text(cx.i18n().text(tooltip)))
-                    .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.set_view(mode, cx);
-                    }))
-                    .child(svg().path(icon).size(rems(0.875)).text_color(if selected { theme.accent } else { theme.text })),
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.set_view(mode, cx);
+                        }),
+                    )
+                    .child(svg().path(icon).size(rems(0.875)).text_color(if selected {
+                        theme.accent
+                    } else {
+                        theme.text
+                    })),
             );
         }
         switch
     }
 
-    pub(super) fn render_status_bar(&self, theme: OxydeTheme, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_status_bar(
+        &self,
+        theme: OxydeTheme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let language = cx.i18n().language();
         let count_label = |count: usize, message| {
             let mut args = FluentArgs::new();
@@ -64,13 +94,24 @@ impl FileChooserWindow {
             cx.i18n().text_with_args(message, &args)
         };
         let folders_label = count_label(self.folders, Message::StatusFolders);
-        let files_label = count_label(self.shown.len().saturating_sub(self.folders), Message::StatusFiles);
+        let files_label = count_label(
+            self.shown.len().saturating_sub(self.folders),
+            Message::StatusFiles,
+        );
         // The selection's summary, as the main window's status bar gives it.
-        let selected: Vec<_> = self.selection.positions().filter_map(|position| self.shown_entry(position)).collect();
+        let selected: Vec<_> = self
+            .selection
+            .positions()
+            .filter_map(|position| self.shown_entry(position))
+            .collect();
         let selection_summary = (!selected.is_empty()).then(|| {
             let folders = selected.iter().filter(|entry| entry.is_dir).count();
             let files = selected.len() - folders;
-            let size: u64 = selected.iter().filter(|entry| !entry.is_dir || entry.is_calculated).map(|entry| entry.size).sum();
+            let size: u64 = selected
+                .iter()
+                .filter(|entry| !entry.is_dir || entry.is_calculated)
+                .map(|entry| entry.size)
+                .sum();
             let mut args = FluentArgs::new();
             args.set("count", selected.len());
             args.set("number", format_number(selected.len() as u64, language));

@@ -23,21 +23,44 @@ const SECTIONS: [(ApplicationFit, Message); 3] = [
 
 /// The list child showing choice `index`, counting the section headings before it.
 pub(crate) fn row_child(prompt: &OpenWithPrompt, index: usize) -> usize {
-    let Some(choices) = &prompt.choices else { return index };
-    let Some(fit) = choices.get(index).map(|choice| choice.fit) else { return index };
+    let Some(choices) = &prompt.choices else {
+        return index;
+    };
+    let Some(fit) = choices.get(index).map(|choice| choice.fit) else {
+        return index;
+    };
     let visible = prompt.visible();
-    let position = visible.iter().position(|shown| *shown == index).unwrap_or(0);
-    let headings = SECTIONS.iter()
-        .filter(|(section, _)| *section <= fit && visible.iter().any(|shown| choices[*shown].fit == *section))
+    let position = visible
+        .iter()
+        .position(|shown| *shown == index)
+        .unwrap_or(0);
+    let headings = SECTIONS
+        .iter()
+        .filter(|(section, _)| {
+            *section <= fit && visible.iter().any(|shown| choices[*shown].fit == *section)
+        })
         .count();
     position + headings
 }
 
-fn row(choice: &ApplicationChoice, index: usize, selected: bool, handle: &Entity<OxydeApp>, cx: &App) -> AnyElement {
+fn row(
+    choice: &ApplicationChoice,
+    index: usize,
+    selected: bool,
+    handle: &Entity<OxydeApp>,
+    cx: &App,
+) -> AnyElement {
     let theme = *cx.theme();
     let icon = match &choice.icon {
-        Some(path) => img(path.clone()).size(rems(1.5)).object_fit(ObjectFit::Contain).into_any_element(),
-        None => svg().path("icons/app-window.svg").size(rems(1.25)).text_color(theme.text_muted).into_any_element(),
+        Some(path) => img(path.clone())
+            .size(rems(1.5))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element(),
+        None => svg()
+            .path("icons/app-window.svg")
+            .size(rems(1.25))
+            .text_color(theme.text_muted)
+            .into_any_element(),
     };
     let handle = handle.clone();
     div()
@@ -51,12 +74,31 @@ fn row(choice: &ApplicationChoice, index: usize, selected: bool, handle: &Entity
         .rounded_md()
         .when(selected, |row| row.bg(theme.selected))
         .when(!selected, |row| row.hover(|row| row.bg(theme.hover)))
-        .child(div().flex_none().size(rems(1.5)).flex().items_center().justify_center().child(icon))
-        .child(div().flex_1().min_w_0().truncate().child(choice.name.clone()))
-        .when(choice.is_default, |row| row.child(
-            div().flex_none().text_size(rems(0.75)).text_color(theme.text_muted)
-                .child(cx.i18n().text(Message::OpenWithDefault)),
-        ))
+        .child(
+            div()
+                .flex_none()
+                .size(rems(1.5))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(choice.name.clone()),
+        )
+        .when(choice.is_default, |row| {
+            row.child(
+                div()
+                    .flex_none()
+                    .text_size(rems(0.75))
+                    .text_color(theme.text_muted)
+                    .child(cx.i18n().text(Message::OpenWithDefault)),
+            )
+        })
         .on_mouse_down(MouseButton::Left, move |event, _, cx| {
             handle.update(cx, |view, cx| {
                 view.select_open_with(index, cx);
@@ -83,7 +125,11 @@ pub(crate) fn render_open_with_dialog(
         [only] => {
             let mut args = FluentArgs::new();
             let path = std::path::Path::new(only);
-            args.set("name", path.file_name().map_or_else(|| only.clone(), |name| name.to_string_lossy().into_owned()));
+            args.set(
+                "name",
+                path.file_name()
+                    .map_or_else(|| only.clone(), |name| name.to_string_lossy().into_owned()),
+            );
             i18n.text_with_args(Message::OpenWithPrompt, &args)
         }
         paths => {
@@ -106,30 +152,58 @@ pub(crate) fn render_open_with_dialog(
         .rounded_md()
         .bg(theme.background);
     match &prompt.choices {
-        None => list = list.child(div().p(rems(0.5)).text_color(theme.text_muted).child(i18n.text(Message::OpenWithLoading))),
+        None => {
+            list = list.child(
+                div()
+                    .p(rems(0.5))
+                    .text_color(theme.text_muted)
+                    .child(i18n.text(Message::OpenWithLoading)),
+            )
+        }
         Some(choices) if visible.is_empty() => {
             let _ = choices;
-            list = list.child(div().p(rems(0.5)).text_color(theme.text_muted).child(i18n.text(Message::OpenWithNone)));
+            list = list.child(
+                div()
+                    .p(rems(0.5))
+                    .text_color(theme.text_muted)
+                    .child(i18n.text(Message::OpenWithNone)),
+            );
         }
         Some(choices) => {
             for (fit, heading) in SECTIONS {
-                let shown: Vec<_> = visible.iter().copied().filter(|index| choices[*index].fit == fit).collect();
+                let shown: Vec<_> = visible
+                    .iter()
+                    .copied()
+                    .filter(|index| choices[*index].fit == fit)
+                    .collect();
                 if shown.is_empty() {
                     continue;
                 }
                 list = list.child(
-                    div().px(rems(0.5)).pt(rems(0.5)).pb(rems(0.25)).text_size(rems(0.75))
-                        .text_color(theme.text_muted).child(i18n.text(heading)),
+                    div()
+                        .px(rems(0.5))
+                        .pt(rems(0.5))
+                        .pb(rems(0.25))
+                        .text_size(rems(0.75))
+                        .text_color(theme.text_muted)
+                        .child(i18n.text(heading)),
                 );
                 for index in shown {
-                    list = list.child(row(&choices[index], index, prompt.selected == Some(index), &handle, cx));
+                    list = list.child(row(
+                        &choices[index],
+                        index,
+                        prompt.selected == Some(index),
+                        &handle,
+                        cx,
+                    ));
                 }
             }
         }
     }
     let toggle = handle.clone();
     // The default application is already used for this type: the switch shows it, fixed.
-    let is_default = prompt.selected
+    let is_default = prompt
+        .selected
         .and_then(|index| prompt.choices.as_ref()?.get(index))
         .is_some_and(|choice| choice.is_default);
     let remember = div()
@@ -140,14 +214,23 @@ pub(crate) fn render_open_with_dialog(
         .items_center()
         .gap(rems(0.5))
         .pt(rems(0.25))
-        .child(div().flex_1().min_w_0().child(i18n.text(Message::OpenWithAlways)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(i18n.text(Message::OpenWithAlways)),
+        )
         .child(crate::ui::elements::focus_ring::focus_ring(
             crate::ui::elements::toggle::toggle("switch", prompt.remember || is_default, theme),
             crate::ui::elements::focus_ring::keyboard_focused(&prompt.controls[REMEMBER], window),
             false,
             theme,
         ))
-        .when(!is_default, |row| row.on_click(move |_, _, cx| toggle.update(cx, |view, cx| view.toggle_open_with_remember(cx))));
+        .when(!is_default, |row| {
+            row.on_click(move |_, _, cx| {
+                toggle.update(cx, |view, cx| view.toggle_open_with_remember(cx))
+            })
+        });
     let body = div()
         .flex()
         .flex_col()
@@ -157,20 +240,30 @@ pub(crate) fn render_open_with_dialog(
         .child(list)
         .child(remember);
     let (cancel, open, close) = (handle.clone(), handle.clone(), handle.clone());
-    let can_open = prompt.selected.is_some_and(|index| visible.contains(&index));
+    let can_open = prompt
+        .selected
+        .is_some_and(|index| visible.contains(&index));
     let modal = Modal::new("open-with", i18n.text(Message::OpenWith), body)
         .title_icon("icons/app-window.svg")
         .on_close(move |_, cx| close.update(cx, |view, cx| view.answer_open_with(false, cx)))
         .action(
-            dialog::button("open-with-cancel", i18n.text(Message::Cancel), ButtonVariant::Secondary)
-                .focus(&prompt.controls[CANCEL])
-                .on_press(move |_, cx| cancel.update(cx, |view, cx| view.answer_open_with(false, cx))),
+            dialog::button(
+                "open-with-cancel",
+                i18n.text(Message::Cancel),
+                ButtonVariant::Secondary,
+            )
+            .focus(&prompt.controls[CANCEL])
+            .on_press(move |_, cx| cancel.update(cx, |view, cx| view.answer_open_with(false, cx))),
         )
         .action(
-            dialog::button("open-with-open", i18n.text(Message::Open), ButtonVariant::Primary)
-                .focus(&prompt.controls[OPEN])
-                .enabled(can_open)
-                .on_press(move |_, cx| open.update(cx, |view, cx| view.answer_open_with(true, cx))),
+            dialog::button(
+                "open-with-open",
+                i18n.text(Message::Open),
+                ButtonVariant::Primary,
+            )
+            .focus(&prompt.controls[OPEN])
+            .enabled(can_open)
+            .on_press(move |_, cx| open.update(cx, |view, cx| view.answer_open_with(true, cx))),
         );
     let keyboard = handle;
     div()
@@ -180,17 +273,26 @@ pub(crate) fn render_open_with_dialog(
         // In the search field, the arrows arrive as its completion actions.
         .on_action({
             let handle = keyboard.clone();
-            move |_: &crate::ui::components::input::CompletionUp, _, cx| handle.update(cx, |view, cx| view.move_open_with_selection(-1, cx))
+            move |_: &crate::ui::components::input::CompletionUp, _, cx| {
+                handle.update(cx, |view, cx| view.move_open_with_selection(-1, cx))
+            }
         })
         .on_action({
             let handle = keyboard.clone();
-            move |_: &crate::ui::components::input::CompletionDown, _, cx| handle.update(cx, |view, cx| view.move_open_with_selection(1, cx))
+            move |_: &crate::ui::components::input::CompletionDown, _, cx| {
+                handle.update(cx, |view, cx| view.move_open_with_selection(1, cx))
+            }
         })
         .on_key_down(move |event, window, cx| {
-            let typing = keyboard.read(cx).open_with.as_ref()
+            let typing = keyboard
+                .read(cx)
+                .open_with
+                .as_ref()
                 .is_some_and(|prompt| prompt.input.read(cx).focus_handle.is_focused(window));
             keyboard.update(cx, |view, cx| {
-                let Some(prompt) = &view.open_with else { return };
+                let Some(prompt) = &view.open_with else {
+                    return;
+                };
                 let on_switch = prompt.controls[REMEMBER].is_focused(window);
                 match event.keystroke.key.as_str() {
                     "escape" => view.answer_open_with(false, cx),
@@ -200,7 +302,8 @@ pub(crate) fn render_open_with_dialog(
                         dialog::cycle(&order, event.keystroke.modifiers.shift, window, cx);
                     }
                     "space" if on_switch => {
-                        let is_default = prompt.selected
+                        let is_default = prompt
+                            .selected
                             .and_then(|index| prompt.choices.as_ref()?.get(index))
                             .is_some_and(|choice| choice.is_default);
                         if !is_default {

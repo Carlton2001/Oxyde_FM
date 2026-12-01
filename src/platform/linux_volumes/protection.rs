@@ -20,7 +20,11 @@ pub(super) fn write_protection(table: &[MountEntry], roots: &[DriveInfo]) -> Wri
     let links = roots
         .iter()
         .filter(|root| root.drive_type != "remote")
-        .filter(|root| mounts.iter().any(|(point, read_only)| *read_only && *point == root.path))
+        .filter(|root| {
+            mounts
+                .iter()
+                .any(|(point, read_only)| *read_only && *point == root.path)
+        })
         .flat_map(|root| top_links(Path::new(&root.path)))
         .collect();
     WriteProtection { mounts, links }
@@ -29,14 +33,19 @@ pub(super) fn write_protection(table: &[MountEntry], roots: &[DriveInfo]) -> Wri
 /// Links directly under `root`, with their target resolved lexically: the target is never
 /// opened, so a link to an unreachable share cannot block.
 fn top_links(root: &Path) -> Vec<(String, String)> {
-    let Ok(entries) = std::fs::read_dir(root) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
     entries
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
         .filter_map(|entry| {
             let link = entry.path();
             let target = lexical(&root.join(std::fs::read_link(&link).ok()?))?;
-            Some((link.to_string_lossy().into_owned(), target.to_string_lossy().into_owned()))
+            Some((
+                link.to_string_lossy().into_owned(),
+                target.to_string_lossy().into_owned(),
+            ))
         })
         .collect()
 }

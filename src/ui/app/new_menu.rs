@@ -2,16 +2,16 @@
 //! Oxyde, then the Windows Shell's own New submenu, or the user's templates folder
 //! on Linux, as Nautilus lists it under New Document.
 
-use super::context_menus::{NATIVE_MENU_TIMEOUT, NativeMenuLoad};
+use super::context_menus::{NativeMenuLoad, NATIVE_MENU_TIMEOUT};
 use super::{ContextMenuContent, ContextMenuInstance, OxydeApp};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
-use crate::ui::components::icons::IconType;
 #[cfg(target_os = "windows")]
 use crate::ui::components::icons::get_icon_type;
+use crate::ui::components::icons::IconType;
 use crate::ui::i18n::{I18n, I18nContext, Message};
 use gpui::*;
 #[cfg(target_os = "windows")]
-use oxyde_lib::platform::{ShellNewCommand, ShellNewTemplate, platform};
+use oxyde_lib::platform::{platform, ShellNewCommand, ShellNewTemplate};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -164,7 +164,10 @@ fn same_rows(left: &[Row], right: &[Row]) -> bool {
                     #[cfg(not(target_os = "windows"))]
                     (
                         Action::Document { path, name },
-                        Action::Document { path: other_path, name: other_name },
+                        Action::Document {
+                            path: other_path,
+                            name: other_name,
+                        },
                     ) => path == other_path && name == other_name,
                     #[cfg(not(target_os = "windows"))]
                     (Action::Folder(left), Action::Folder(right)) => same_rows(left, right),
@@ -386,7 +389,12 @@ impl OxydeApp {
     /// Shows the templates folder in the pane, after creating it if `user-dirs.dirs`
     /// names a folder that does not exist yet.
     #[cfg(not(target_os = "windows"))]
-    fn open_templates_folder(&mut self, pane_id: String, folder: Arc<Path>, cx: &mut Context<Self>) {
+    fn open_templates_folder(
+        &mut self,
+        pane_id: String,
+        folder: Arc<Path>,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| {
             let path = folder.clone();
             let created = tokio::task::spawn_blocking(move || std::fs::create_dir_all(&path)).await;
@@ -420,7 +428,14 @@ impl OxydeApp {
             return;
         }
         let items = self.row_items(rows, target, depth, cx);
-        self.push_new_submenu(depth, items, UniformListScrollHandle::new(), position, open_left, cx);
+        self.push_new_submenu(
+            depth,
+            items,
+            UniformListScrollHandle::new(),
+            position,
+            open_left,
+            cx,
+        );
     }
 
     fn new_menu_items(&self, target: &Target, cx: &Context<Self>) -> Vec<DropdownItem> {
@@ -476,7 +491,13 @@ impl OxydeApp {
     }
 
     /// The items of `rows`, shown in menu `depth`.
-    fn row_items(&self, rows: &[Row], target: &Target, depth: usize, cx: &Context<Self>) -> Vec<DropdownItem> {
+    fn row_items(
+        &self,
+        rows: &[Row],
+        target: &Target,
+        depth: usize,
+        cx: &Context<Self>,
+    ) -> Vec<DropdownItem> {
         // Only the templates folder has submenus of its own.
         let _ = depth;
         let app = cx.entity();
@@ -491,25 +512,40 @@ impl OxydeApp {
             if let Action::OpenFolder(folder) = &row.action {
                 let (app, pane_id, folder) = (app.clone(), target.pane_id.clone(), folder.clone());
                 items.push(
-                    DropdownItem::new(cx.i18n().text(Message::OpenTemplatesFolder).to_string(), move |_, cx| {
-                        app.update(cx, |this, cx| this.open_templates_folder(pane_id.clone(), folder.clone(), cx));
-                    })
+                    DropdownItem::new(
+                        cx.i18n().text(Message::OpenTemplatesFolder).to_string(),
+                        move |_, cx| {
+                            app.update(cx, |this, cx| {
+                                this.open_templates_folder(pane_id.clone(), folder.clone(), cx)
+                            });
+                        },
+                    )
                     .icon(row.icon.clone()),
                 );
                 continue;
             }
             #[cfg(not(target_os = "windows"))]
             if let Action::Folder(children) = &row.action {
-                let (click_app, click_target, click_rows) = (app.clone(), target.clone(), children.clone());
+                let (click_app, click_target, click_rows) =
+                    (app.clone(), target.clone(), children.clone());
                 let (app, target, children) = (app.clone(), target.clone(), children.clone());
                 items.push(
                     // A click opens the submenu again once the keyboard has closed it.
                     DropdownItem::new(row.label.clone(), move |_, cx| {
                         click_app.update(cx, |this, cx| {
                             if this.context_menus.len() == depth + 1 {
-                                let (position, open_left) =
-                                    (this.context_menus[depth].position, this.context_menus[depth].open_left);
-                                this.open_template_folder(&click_rows, &click_target, depth + 1, position, open_left, cx);
+                                let (position, open_left) = (
+                                    this.context_menus[depth].position,
+                                    this.context_menus[depth].open_left,
+                                );
+                                this.open_template_folder(
+                                    &click_rows,
+                                    &click_target,
+                                    depth + 1,
+                                    position,
+                                    open_left,
+                                    cx,
+                                );
                             }
                         });
                     })
@@ -518,7 +554,14 @@ impl OxydeApp {
                     .has_submenu(true)
                     .on_hover(move |position, open_left, cx| {
                         app.update(cx, |this, cx| {
-                            this.open_template_folder(&children, &target, depth + 1, position, open_left, cx)
+                            this.open_template_folder(
+                                &children,
+                                &target,
+                                depth + 1,
+                                position,
+                                open_left,
+                                cx,
+                            )
                         });
                     }),
                 );

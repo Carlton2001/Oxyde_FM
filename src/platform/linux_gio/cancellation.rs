@@ -22,7 +22,10 @@ pub(super) struct Watched<R> {
 /// Runs `run` with a cancellable, cancelled when `cancel` is set or once `limit` has
 /// passed. `None` when GIO cannot create one.
 pub(super) fn watched<R>(
-    gio: &'static Gio, cancel: &AtomicBool, limit: Option<Duration>, run: impl FnOnce(Object) -> R,
+    gio: &'static Gio,
+    cancel: &AtomicBool,
+    limit: Option<Duration>,
+    run: impl FnOnce(Object) -> R,
 ) -> Option<Watched<R>> {
     // SAFETY: a new object, released when this call returns.
     let cancellable = Owned::new(gio, unsafe { (gio.g_cancellable_new)() })?;
@@ -35,7 +38,8 @@ pub(super) fn watched<R>(
         scope.spawn(move || {
             let target = target;
             // The call's end disconnects the channel and wakes the watcher at once.
-            while let Err(RecvTimeoutError::Timeout) = over.recv_timeout(Duration::from_millis(100)) {
+            while let Err(RecvTimeoutError::Timeout) = over.recv_timeout(Duration::from_millis(100))
+            {
                 let late = deadline.is_some_and(|deadline| Instant::now() >= deadline);
                 if cancel.load(Ordering::Acquire) || late {
                     expired.store(late, Ordering::Release);
@@ -49,5 +53,8 @@ pub(super) fn watched<R>(
         drop(finished);
         result
     });
-    Some(Watched { result, expired: expired.load(Ordering::Acquire) })
+    Some(Watched {
+        result,
+        expired: expired.load(Ordering::Acquire),
+    })
 }

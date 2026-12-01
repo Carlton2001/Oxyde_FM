@@ -70,12 +70,19 @@ pub(super) fn key(key: &str, window: &mut Window, cx: &mut App) -> bool {
             window.refresh();
         }
         "left" | "right" if nav.rows.iter().all(|row| row.horizontal) => {
-            nav.selected = selection(nav.selected, count, if key == "left" { "up" } else { "down" });
+            nav.selected = selection(
+                nav.selected,
+                count,
+                if key == "left" { "up" } else { "down" },
+            );
             window.refresh();
         }
         "left" | "right" => {
             // Left is the menu's own key elsewhere: the caller closes a submenu with it.
-            let adjust = nav.selected.and_then(|index| nav.rows.get(index)).and_then(|row| row.adjust.clone());
+            let adjust = nav
+                .selected
+                .and_then(|index| nav.rows.get(index))
+                .and_then(|row| row.adjust.clone());
             if let Some(adjust) = adjust {
                 adjust(key == "right", window, cx);
             } else if key == "left" {

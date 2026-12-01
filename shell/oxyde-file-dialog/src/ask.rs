@@ -5,20 +5,26 @@
 use crate::request::{answer, Answer};
 use std::cell::Cell;
 use windows::core::{HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, HWND, LPARAM, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{
+    CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, HWND, LPARAM, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
+};
 use windows::Win32::Security::SECURITY_ATTRIBUTES;
 use windows::Win32::Storage::FileSystem::{ReadFile, WriteFile};
 use windows::Win32::System::Pipes::{CreatePipe, PeekNamedPipe};
 use windows::Win32::System::Threading::{
-    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess, InitializeProcThreadAttributeList, TerminateProcess,
-    UpdateProcThreadAttribute, WaitForSingleObject, CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT, INFINITE,
-    LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess,
+    InitializeProcThreadAttributeList, TerminateProcess, UpdateProcThreadAttribute,
+    WaitForSingleObject, CREATE_NO_WINDOW, EXTENDED_STARTUPINFO_PRESENT, INFINITE,
+    LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    STARTF_USESTDHANDLES, STARTUPINFOEXW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, DispatchMessageW, EnumWindows, GetAncestor, GetWindow, GetWindowThreadProcessId, IsWindow,
-    IsWindowVisible, MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, SetForegroundWindow, TranslateMessage, ASFW_ANY,
-    GA_ROOT, GW_OWNER, MSG, PM_REMOVE, QS_ALLINPUT, WM_QUIT,
+    AllowSetForegroundWindow, DispatchMessageW, EnumWindows, GetAncestor, GetWindow,
+    GetWindowThreadProcessId, IsWindow, IsWindowVisible, MsgWaitForMultipleObjects, PeekMessageW,
+    PostQuitMessage, SetForegroundWindow, TranslateMessage, ASFW_ANY, GA_ROOT, GW_OWNER, MSG,
+    PM_REMOVE, QS_ALLINPUT, WM_QUIT,
 };
 
 /// The launcher, next to this library.
@@ -37,7 +43,9 @@ struct Handle(HANDLE);
 impl Drop for Handle {
     fn drop(&mut self) {
         if !self.0.is_invalid() && !self.0 .0.is_null() {
-            unsafe { let _ = CloseHandle(self.0); }
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
         }
     }
 }
@@ -51,7 +59,11 @@ struct Launched {
 
 /// A pipe whose `inherited` end (the reading one, or the writing one) is the launcher's.
 fn pipe(inherited_reads: bool) -> Option<(Handle, Handle)> {
-    let attributes = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: std::ptr::null_mut(), bInheritHandle: true.into() };
+    let attributes = SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: std::ptr::null_mut(),
+        bInheritHandle: true.into(),
+    };
     let (mut read, mut write) = (HANDLE::default(), HANDLE::default());
     unsafe { CreatePipe(&mut read, &mut write, Some(&attributes), 64 * 1024) }.ok()?;
     let (read, write) = (Handle(read), Handle(write));
@@ -68,7 +80,10 @@ fn launch() -> Option<Launched> {
     let (its_input, input) = pipe(true)?;
     let (output, its_output) = pipe(false)?;
     let program = HSTRING::from(launcher.as_os_str());
-    let mut command: Vec<u16> = format!("\"{}\" --choose", launcher.display()).encode_utf16().chain([0]).collect();
+    let mut command: Vec<u16> = format!("\"{}\" --choose", launcher.display())
+        .encode_utf16()
+        .chain([0])
+        .collect();
     unsafe {
         // The launcher inherits its two pipes and nothing else of the application.
         let mut size = 0usize;
@@ -77,7 +92,15 @@ fn launch() -> Option<Launched> {
         let list = LPPROC_THREAD_ATTRIBUTE_LIST(memory.as_mut_ptr().cast());
         InitializeProcThreadAttributeList(Some(list), 1, None, &mut size).ok()?;
         let handles = [its_input.0, its_output.0];
-        let listed = UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize, Some(handles.as_ptr().cast()), std::mem::size_of_val(&handles), None, None);
+        let listed = UpdateProcThreadAttribute(
+            list,
+            0,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+            Some(handles.as_ptr().cast()),
+            std::mem::size_of_val(&handles),
+            None,
+            None,
+        );
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -85,29 +108,37 @@ fn launch() -> Option<Launched> {
         startup.StartupInfo.hStdOutput = its_output.0;
         startup.lpAttributeList = list;
         let mut started = PROCESS_INFORMATION::default();
-        let created = listed.and_then(|()| CreateProcessW(
-            &program,
-            Some(PWSTR(command.as_mut_ptr())),
-            None,
-            None,
-            true,
-            EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
-            None,
-            PCWSTR::null(),
-            &startup.StartupInfo,
-            &mut started,
-        ));
+        let created = listed.and_then(|()| {
+            CreateProcessW(
+                &program,
+                Some(PWSTR(command.as_mut_ptr())),
+                None,
+                None,
+                true,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+                None,
+                PCWSTR::null(),
+                &startup.StartupInfo,
+                &mut started,
+            )
+        });
         DeleteProcThreadAttributeList(list);
         created.ok()?;
         drop(Handle(started.hThread));
-        Some(Launched { process: Handle(started.hProcess), input, output })
+        Some(Launched {
+            process: Handle(started.hProcess),
+            input,
+            output,
+        })
     }
 }
 
 fn write_all(handle: HANDLE, mut bytes: &[u8]) -> bool {
     while !bytes.is_empty() {
         let mut written = 0u32;
-        if unsafe { WriteFile(handle, Some(bytes), Some(&mut written), None) }.is_err() || written == 0 {
+        if unsafe { WriteFile(handle, Some(bytes), Some(&mut written), None) }.is_err()
+            || written == 0
+        {
             return false;
         }
         bytes = &bytes[written as usize..];
@@ -127,7 +158,9 @@ fn read_all(handle: Handle, process: isize) -> Vec<u8> {
             return read;
         }
         if available == 0 {
-            let ended = unsafe { WaitForSingleObject(HANDLE(process as *mut core::ffi::c_void), 0) } != WAIT_TIMEOUT;
+            let ended =
+                unsafe { WaitForSingleObject(HANDLE(process as *mut core::ffi::c_void), 0) }
+                    != WAIT_TIMEOUT;
             // One more look once it ended: its last write may have come after the first.
             if ended && std::mem::replace(&mut ending, true) {
                 return read;
@@ -136,7 +169,9 @@ fn read_all(handle: Handle, process: isize) -> Vec<u8> {
             continue;
         }
         let mut count = 0u32;
-        if unsafe { ReadFile(handle.0, Some(&mut chunk), Some(&mut count), None) }.is_err() || count == 0 {
+        if unsafe { ReadFile(handle.0, Some(&mut chunk), Some(&mut count), None) }.is_err()
+            || count == 0
+        {
             return read;
         }
         read.extend_from_slice(&chunk[..count as usize]);
@@ -154,7 +189,11 @@ fn wait(process: HANDLE, owner: HWND) -> bool {
     let mut looking = (!owner.0.is_null()).then_some(LOOKING);
     unsafe {
         loop {
-            let timeout = if looking.is_some() { LOOK_EVERY } else { INFINITE };
+            let timeout = if looking.is_some() {
+                LOOK_EVERY
+            } else {
+                INFINITE
+            };
             let waited = MsgWaitForMultipleObjects(Some(&[process]), false, timeout, QS_ALLINPUT);
             if waited == WAIT_OBJECT_0 {
                 return true;
@@ -190,7 +229,11 @@ const LOOKING: u32 = 200;
 
 /// A visible window of another process that `owner` owns: Oxyde's.
 fn owned_by_another(owner: HWND) -> Option<HWND> {
-    struct Search { owner: HWND, process: u32, found: Option<HWND> }
+    struct Search {
+        owner: HWND,
+        process: u32,
+        found: Option<HWND>,
+    }
     unsafe extern "system" fn visit(window: HWND, search: LPARAM) -> windows::core::BOOL {
         let search = unsafe { &mut *(search.0 as *mut Search) };
         let mut process = 0u32;
@@ -202,8 +245,14 @@ fn owned_by_another(owner: HWND) -> Option<HWND> {
         }
         true.into()
     }
-    let mut search = Search { owner, process: std::process::id(), found: None };
-    unsafe { let _ = EnumWindows(Some(visit), LPARAM(&mut search as *mut Search as isize)); }
+    let mut search = Search {
+        owner,
+        process: std::process::id(),
+        found: None,
+    };
+    unsafe {
+        let _ = EnumWindows(Some(visit), LPARAM(&mut search as *mut Search as isize));
+    }
     search.found
 }
 
@@ -214,7 +263,11 @@ pub(crate) fn top_level(owner: HWND) -> HWND {
             return HWND::default();
         }
         let root = GetAncestor(owner, GA_ROOT);
-        if root.0.is_null() { owner } else { root }
+        if root.0.is_null() {
+            owner
+        } else {
+            root
+        }
     }
 }
 
@@ -222,28 +275,51 @@ pub(crate) fn top_level(owner: HWND) -> HWND {
 /// launcher's process meanwhile, which `Close` ends.
 pub(crate) fn ask(request: &str, owner: HWND, showing: &Cell<isize>) -> Outcome {
     // This process has the foreground: the window Oxyde opens may take it.
-    unsafe { let _ = AllowSetForegroundWindow(ASFW_ANY); }
-    let Some(Launched { process, input, output }) = launch() else { return Outcome::Unavailable };
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+    let Some(Launched {
+        process,
+        input,
+        output,
+    }) = launch()
+    else {
+        return Outcome::Unavailable;
+    };
     let asked = write_all(input.0, request.as_bytes());
     drop(input);
     // A launcher that cannot take the request, having ended already, shows nothing.
     if !asked {
-        unsafe { let _ = TerminateProcess(process.0, 1); }
+        unsafe {
+            let _ = TerminateProcess(process.0, 1);
+        }
         return Outcome::Unavailable;
     }
-    let Ok(reader) = std::thread::Builder::new().name("oxyde-file-dialog".into()).spawn({ let process = process.0 .0 as isize; move || read_all(output, process) }) else {
-        unsafe { let _ = TerminateProcess(process.0, 1); }
+    let Ok(reader) = std::thread::Builder::new()
+        .name("oxyde-file-dialog".into())
+        .spawn({
+            let process = process.0 .0 as isize;
+            move || read_all(output, process)
+        })
+    else {
+        unsafe {
+            let _ = TerminateProcess(process.0, 1);
+        }
         return Outcome::Unavailable;
     };
     let disabled = !owner.0.is_null() && unsafe { IsWindowEnabled(owner).as_bool() };
     if disabled {
-        unsafe { let _ = EnableWindow(owner, false); }
+        unsafe {
+            let _ = EnableWindow(owner, false);
+        }
     }
     showing.set(process.0 .0 as isize);
     let waited = wait(process.0, owner);
     let closed = showing.replace(0) == 0;
     if !waited {
-        unsafe { let _ = TerminateProcess(process.0, 1); }
+        unsafe {
+            let _ = TerminateProcess(process.0, 1);
+        }
     }
     let mut code = 1u32;
     unsafe {
@@ -256,7 +332,10 @@ pub(crate) fn ask(request: &str, owner: HWND, showing: &Cell<isize>) -> Outcome 
     } else if code != 0 {
         Outcome::Unavailable
     } else {
-        match std::str::from_utf8(&written).map_err(|_| ()).and_then(answer) {
+        match std::str::from_utf8(&written)
+            .map_err(|_| ())
+            .and_then(answer)
+        {
             Ok(Some(answer)) => Outcome::Chosen(answer),
             Ok(None) => Outcome::Cancelled,
             Err(()) => Outcome::Unavailable,
@@ -280,6 +359,8 @@ pub(crate) fn close(showing: &Cell<isize>) -> bool {
     if process == 0 {
         return false;
     }
-    unsafe { let _ = TerminateProcess(HANDLE(process as _), 1); }
+    unsafe {
+        let _ = TerminateProcess(HANDLE(process as _), 1);
+    }
     true
 }

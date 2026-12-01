@@ -18,11 +18,27 @@ pub(crate) struct ThemeSeed {
 impl ThemeSeed {
     /// Order shared with `CustomTheme::colors` and the theme editor.
     pub(crate) fn colors(self) -> [u32; 6] {
-        [self.background, self.active_background, self.sidebar, self.surface, self.text, self.accent]
+        [
+            self.background,
+            self.active_background,
+            self.sidebar,
+            self.surface,
+            self.text,
+            self.accent,
+        ]
     }
 
-    pub(crate) fn from_colors([background, active_background, sidebar, surface, text, accent]: [u32; 6]) -> Self {
-        Self { background, active_background, sidebar, surface, text, accent }
+    pub(crate) fn from_colors(
+        [background, active_background, sidebar, surface, text, accent]: [u32; 6],
+    ) -> Self {
+        Self {
+            background,
+            active_background,
+            sidebar,
+            surface,
+            text,
+            accent,
+        }
     }
 
     pub(crate) fn for_id(id: ThemeId) -> Self {
@@ -44,7 +60,9 @@ impl ThemeSeed {
             ThemeId::Monokai => s(0x272822, 0x32332c, 0x1e1f1c, 0x3e3d32, 0xf8f8f2, 0xfd971f),
             ThemeId::OneLight => s(0xeaeaeb, 0xfafafa, 0xf3f3f3, 0xffffff, 0x383a42, 0x4078f2),
             ThemeId::OneDark => s(0x21252b, 0x282c34, 0x21252b, 0x2c313a, 0xabb2bf, 0x61afef),
-            ThemeId::SolarizedLight => s(0xeee8d5, 0xfdf6e3, 0xeee8d5, 0xfdf6e3, 0x465c64, 0xd33682),
+            ThemeId::SolarizedLight => {
+                s(0xeee8d5, 0xfdf6e3, 0xeee8d5, 0xfdf6e3, 0x465c64, 0xd33682)
+            }
             ThemeId::SolarizedDark => s(0x00252f, 0x002b36, 0x001e26, 0x0b3a46, 0xa9b8b8, 0x268bd2),
             ThemeId::WindowsLight => s(0xeeeeee, 0xfbfbfb, 0xf2f2f2, 0xffffff, 0x2e2e2e, 0x0672cb),
             ThemeId::WindowsDark => s(0x181818, 0x222222, 0x111111, 0x1e1e1e, 0xd0d0d0, 0x52a8ff),
@@ -57,7 +75,12 @@ const TEXT_MUTED_FADE: f32 = 0.4;
 
 /// Smallest blend of `color` toward `toward` reaching `min` against every surface.
 fn reach(color: Hsla, toward: Hsla, surfaces: &[Hsla], min: f32) -> Hsla {
-    let worst = |c: Hsla| surfaces.iter().map(|s| legibility::contrast(c, *s)).fold(f32::INFINITY, f32::min);
+    let worst = |c: Hsla| {
+        surfaces
+            .iter()
+            .map(|s| legibility::contrast(c, *s))
+            .fold(f32::INFINITY, f32::min)
+    };
     if worst(color) >= min {
         return color;
     }
@@ -69,25 +92,40 @@ fn reach(color: Hsla, toward: Hsla, surfaces: &[Hsla], min: f32) -> Hsla {
 
 /// `light` picks the status colors; the caller provides file colors fitting the seed.
 /// `vision` moves success off green where red-green deficiencies would merge it with errors.
-pub(super) fn derive(seed: ThemeSeed, light: bool, file_icons: FileIconPalette, vision: ColorVision) -> OxydeTheme {
+pub(super) fn derive(
+    seed: ThemeSeed,
+    light: bool,
+    file_icons: FileIconPalette,
+    vision: ColorVision,
+) -> OxydeTheme {
     let red_green = vision == ColorVision::RedGreen;
     let c = |value: u32| -> Hsla { rgb(value).into() };
-    let (background, active_background, sidebar, surface) =
-        (c(seed.background), c(seed.active_background), c(seed.sidebar), c(seed.surface));
+    let (background, active_background, sidebar, surface) = (
+        c(seed.background),
+        c(seed.active_background),
+        c(seed.sidebar),
+        c(seed.surface),
+    );
     let (text, accent) = (c(seed.text), c(seed.accent));
     let panes = [background, active_background, sidebar, surface];
     // Secondary text: a step from text toward the background, kept legible on every pane.
-    let text_muted = reach(text.blend(background.opacity(TEXT_MUTED_FADE)), text, &panes, 4.5);
+    let text_muted = reach(
+        text.blend(background.opacity(TEXT_MUTED_FADE)),
+        text,
+        &panes,
+        4.5,
+    );
     // Scrollbar thumbs sit on their rail, a faint tint over each pane; three lightness
     // steps keep rest, hover and drag apart without relying on hue.
     let scrollbar_track = text_muted.opacity(0.094);
     let rails = panes.map(|pane| pane.blend(scrollbar_track));
     let (on_dark, on_light): (Hsla, Hsla) = (c(0x0e0c15), c(0xffffff));
-    let text_on_accent = if legibility::contrast(on_dark, accent) >= legibility::contrast(on_light, accent) {
-        on_dark
-    } else {
-        on_light
-    };
+    let text_on_accent =
+        if legibility::contrast(on_dark, accent) >= legibility::contrast(on_light, accent) {
+            on_dark
+        } else {
+            on_light
+        };
     let pick = |l: u32, d: u32| c(if light { l } else { d });
     OxydeTheme {
         light,
@@ -102,7 +140,12 @@ pub(super) fn derive(seed: ThemeSeed, light: bool, file_icons: FileIconPalette, 
         text,
         text_muted,
         accent,
-        hover: reach(active_background, text, &[background, active_background], legibility::ROW_HOVER),
+        hover: reach(
+            active_background,
+            text,
+            &[background, active_background],
+            legibility::ROW_HOVER,
+        ),
         selected: accent.opacity(0.2),
         media_ssd: c(0x087f5b),
         media_hdd: c(0x2563b7),
@@ -114,11 +157,20 @@ pub(super) fn derive(seed: ThemeSeed, light: bool, file_icons: FileIconPalette, 
         warning_background: pick(0xfff8df, 0x302618),
         warning_text: pick(0x915500, 0xf3c56a),
         toast_success: c(if red_green { 0x2563eb } else { 0x10b981 }),
-        success_text: if red_green { pick(0x1d4ed8, 0x7cb8ff) } else { pick(0x08613f, 0x49d6a4) },
+        success_text: if red_green {
+            pick(0x1d4ed8, 0x7cb8ff)
+        } else {
+            pick(0x08613f, 0x49d6a4)
+        },
         toast_error: c(0xef4444),
         error: pick(0xb42335, 0xf87171),
         text_on_accent,
-        control_hover: reach(surface, text, &[surface, active_background, sidebar], legibility::CONTROL),
+        control_hover: reach(
+            surface,
+            text,
+            &[surface, active_background, sidebar],
+            legibility::CONTROL,
+        ),
         menu_surface: surface,
         menu_border: reach(surface, text, &[surface], legibility::MENU_BORDER),
         menu_hover: reach(surface, text, &[surface], legibility::CONTROL),

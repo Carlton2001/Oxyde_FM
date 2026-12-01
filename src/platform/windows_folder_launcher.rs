@@ -20,7 +20,10 @@ const PROGRAMS: [&str; 2] = ["Oxyde_FM.exe", "oxyde.exe"];
 
 pub(super) fn program() -> Option<PathBuf> {
     let launcher = std::env::current_exe().ok()?;
-    PROGRAMS.iter().map(|name| launcher.with_file_name(name)).find(|program| program.is_file())
+    PROGRAMS
+        .iter()
+        .map(|name| launcher.with_file_name(name))
+        .find(|program| program.is_file())
 }
 
 /// How long an Oxyde this launcher started may take to listen for the items to select.
@@ -46,15 +49,23 @@ fn select(items: &[String]) {
 }
 
 pub fn run() {
-    if std::env::args_os().nth(1).is_some_and(|argument| argument == super::windows_file_dialog::relay::SWITCH) {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|argument| argument == super::windows_file_dialog::relay::SWITCH)
+    {
         std::process::exit(super::windows_file_dialog::relay::run());
     }
-    if std::env::args_os().nth(1).is_some_and(|argument| argument == super::windows_folder_handler::DIRECT_LAUNCH_SWITCH) {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|argument| argument == super::windows_folder_handler::DIRECT_LAUNCH_SWITCH)
+    {
         return super::windows_folder_handler::run_direct_launch_step();
     }
     let current = std::env::current_dir().unwrap_or_default();
     let locations = super::windows_startup::locations(std::env::args_os().skip(1), &current);
-    let [folder] = locations.as_slice() else { return open(&locations) };
+    let [folder] = locations.as_slice() else {
+        return open(&locations);
+    };
     if super::windows_explorer_browse::browse_where_opened(folder) {
         return;
     }

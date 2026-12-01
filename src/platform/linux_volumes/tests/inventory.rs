@@ -1,7 +1,14 @@
 use super::*;
 
 fn drive(removable: bool, optical: bool, usb: bool) -> Drive {
-    Drive { object: String::new(), removable, optical, usb, ejectable: removable, can_power_off: usb }
+    Drive {
+        object: String::new(),
+        removable,
+        optical,
+        usb,
+        ejectable: removable,
+        can_power_off: usb,
+    }
 }
 
 fn internal() -> Drive {
@@ -12,9 +19,18 @@ fn usb_key() -> Drive {
     drive(true, false, true)
 }
 
-fn block(device: &str, label: &str, hint_ignore: bool, mounts: Option<&[&str]>, drive: Drive) -> Block {
+fn block(
+    device: &str,
+    label: &str,
+    hint_ignore: bool,
+    mounts: Option<&[&str]>,
+    drive: Drive,
+) -> Block {
     Block {
-        object: format!("/org/freedesktop/UDisks2/block_devices/{}", device.trim_start_matches("/dev/")),
+        object: format!(
+            "/org/freedesktop/UDisks2/block_devices/{}",
+            device.trim_start_matches("/dev/")
+        ),
         device: device.into(),
         label: label.into(),
         id_type: String::new(),
@@ -32,7 +48,10 @@ fn block(device: &str, label: &str, hint_ignore: bool, mounts: Option<&[&str]>, 
 }
 
 fn session() -> Session {
-    Session { home: "/home/user".into(), user: "user".into() }
+    Session {
+        home: "/home/user".into(),
+        user: "user".into(),
+    }
 }
 
 /// A Fedora machine with a Windows disk and a live USB key, as UDisks2 reports it.
@@ -41,11 +60,29 @@ fn machine() -> Vec<Block> {
         block("/dev/nvme0n1p1", "BigSpace", false, Some(&[]), internal()),
         block("/dev/nvme1n1p1", "", true, Some(&["/boot/efi"]), internal()),
         block("/dev/nvme1n1p4", "", true, Some(&[]), internal()),
-        block("/dev/nvme1n1p5", "Data", false, Some(&["/run/media/user/Data"]), internal()),
-        block("/dev/nvme1n1p6", "boot", false, Some(&["/boot"]), internal()),
+        block(
+            "/dev/nvme1n1p5",
+            "Data",
+            false,
+            Some(&["/run/media/user/Data"]),
+            internal(),
+        ),
+        block(
+            "/dev/nvme1n1p6",
+            "boot",
+            false,
+            Some(&["/boot"]),
+            internal(),
+        ),
         block("/dev/nvme1n1p7", "fedora", false, Some(&["/"]), internal()),
         block("/dev/sda", "Fedora-Live", false, None, usb_key()),
-        block("/dev/sda1", "Fedora-Live", false, Some(&["/run/media/user/Fedora-Live"]), usb_key()),
+        block(
+            "/dev/sda1",
+            "Fedora-Live",
+            false,
+            Some(&["/run/media/user/Fedora-Live"]),
+            usb_key(),
+        ),
         block("/dev/sda2", "BOOT", true, Some(&[]), usb_key()),
     ]
 }
@@ -55,7 +92,13 @@ fn mounted_volumes_follow_nautilus() {
     let drives = mounted(&machine(), &session());
     let shown: Vec<_> = drives
         .iter()
-        .map(|drive| (drive.path.as_str(), drive.label.as_str(), drive.drive_type.as_str()))
+        .map(|drive| {
+            (
+                drive.path.as_str(),
+                drive.label.as_str(),
+                drive.drive_type.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         shown,
@@ -71,7 +114,12 @@ fn mounted_volumes_follow_nautilus() {
 #[test]
 fn only_mounts_the_user_owns_are_shown() {
     let session = session();
-    for point in ["/", "/media/disk", "/run/media/user/Key", "/home/user/mnt/sshfs"] {
+    for point in [
+        "/",
+        "/media/disk",
+        "/run/media/user/Key",
+        "/home/user/mnt/sshfs",
+    ] {
         assert!(session.shows(point), "{point}");
     }
     for point in [
@@ -89,7 +137,13 @@ fn only_mounts_the_user_owns_are_shown() {
 
 #[test]
 fn root_stays_first_even_when_udisks2_does_not_know_it() {
-    let blocks = vec![block("/dev/sdb1", "", false, Some(&["/run/media/user/4A2B"]), usb_key())];
+    let blocks = vec![block(
+        "/dev/sdb1",
+        "",
+        false,
+        Some(&["/run/media/user/4A2B"]),
+        usb_key(),
+    )];
     let drives = mounted(&blocks, &session());
     assert_eq!(drives[0].path, "/");
     assert_eq!(drives[0].label, "Root");
@@ -100,15 +154,30 @@ fn root_stays_first_even_when_udisks2_does_not_know_it() {
 #[test]
 fn optical_media_are_cd_drives() {
     let disc = drive(true, true, false);
-    let blocks = vec![block("/dev/sr0", "DVD", false, Some(&["/run/media/user/DVD"]), disc)];
+    let blocks = vec![block(
+        "/dev/sr0",
+        "DVD",
+        false,
+        Some(&["/run/media/user/DVD"]),
+        disc,
+    )];
     assert_eq!(mounted(&blocks, &session())[1].drive_type, "cdrom");
 }
 
 #[test]
 fn volumes_name_their_file_system_as_file_managers_do() {
-    let mut data = block("/dev/nvme1n1p5", "Data", false, Some(&["/run/media/user/Data"]), internal());
+    let mut data = block(
+        "/dev/nvme1n1p5",
+        "Data",
+        false,
+        Some(&["/run/media/user/Data"]),
+        internal(),
+    );
     data.id_type = "ntfs".into();
-    assert_eq!(mounted(&[data], &session())[1].file_system.as_deref(), Some("NTFS"));
+    assert_eq!(
+        mounted(&[data], &session())[1].file_system.as_deref(),
+        Some("NTFS")
+    );
     for (kind, version, name) in [
         ("vfat", "FAT32", Some("FAT32")),
         ("vfat", "", Some("FAT")),
@@ -141,48 +210,135 @@ fn unmounted_filesystems_follow_the_gvfs_volume_monitor() {
     shown.fstab = Some(("/srv/archive".into(), "noauto,x-gvfs-show".into()));
     blocks.extend([windows, swap, hidden, shown]);
     let volumes = unmounted(&blocks, &session());
-    let listed: Vec<_> = volumes.iter().map(|volume| (volume.label.as_str(), volume.removable)).collect();
-    assert_eq!(listed, [("BigSpace", false), ("", false), ("Archive", true)]);
-    assert_eq!(volumes[1].id, "/org/freedesktop/UDisks2/block_devices/nvme1n1p3");
-    assert_eq!((volumes[1].size, volumes[1].file_system.as_deref()), (523_170_217_984, Some("NTFS")));
+    let listed: Vec<_> = volumes
+        .iter()
+        .map(|volume| (volume.label.as_str(), volume.removable))
+        .collect();
+    assert_eq!(
+        listed,
+        [("BigSpace", false), ("", false), ("Archive", true)]
+    );
+    assert_eq!(
+        volumes[1].id,
+        "/org/freedesktop/UDisks2/block_devices/nvme1n1p3"
+    );
+    assert_eq!(
+        (volumes[1].size, volumes[1].file_system.as_deref()),
+        (523_170_217_984, Some("NTFS"))
+    );
 }
 
 #[test]
 fn drives_list_internal_then_removable_volumes_by_name() {
     let blocks = vec![
-        block("/dev/sda1", "Key", false, Some(&["/run/media/user/Key"]), usb_key()),
-        block("/dev/nvme1n1p5", "Data", false, Some(&["/run/media/user/Data"]), internal()),
+        block(
+            "/dev/sda1",
+            "Key",
+            false,
+            Some(&["/run/media/user/Key"]),
+            usb_key(),
+        ),
+        block(
+            "/dev/nvme1n1p5",
+            "Data",
+            false,
+            Some(&["/run/media/user/Data"]),
+            internal(),
+        ),
         block("/dev/nvme1n1p7", "fedora", false, Some(&["/"]), internal()),
-        block("/dev/nvme0n1p1", "BigSpace", false, Some(&["/run/media/user/BigSpace"]), internal()),
-        block("/dev/sdb1", "Archive", false, Some(&["/run/media/user/Archive"]), usb_key()),
+        block(
+            "/dev/nvme0n1p1",
+            "BigSpace",
+            false,
+            Some(&["/run/media/user/BigSpace"]),
+            internal(),
+        ),
+        block(
+            "/dev/sdb1",
+            "Archive",
+            false,
+            Some(&["/run/media/user/Archive"]),
+            usb_key(),
+        ),
     ];
-    let labels: Vec<_> = mounted(&blocks, &session()).into_iter().map(|drive| drive.label).collect();
+    let labels: Vec<_> = mounted(&blocks, &session())
+        .into_iter()
+        .map(|drive| drive.label)
+        .collect();
     assert_eq!(labels, ["Root", "BigSpace", "Data", "Archive", "Key"]);
 }
 
 #[test]
 fn unlabeled_volumes_keep_no_name_and_follow_named_ones() {
-    let mut windows = block("/dev/nvme1n1p3", "", false, Some(&["/run/media/user/4E723CC1723CAF97"]), internal());
+    let mut windows = block(
+        "/dev/nvme1n1p3",
+        "",
+        false,
+        Some(&["/run/media/user/4E723CC1723CAF97"]),
+        internal(),
+    );
     windows.size = 523_170_217_984;
-    let blocks = vec![windows, block("/dev/nvme1n1p5", "Data", false, Some(&["/run/media/user/Data"]), internal())];
+    let blocks = vec![
+        windows,
+        block(
+            "/dev/nvme1n1p5",
+            "Data",
+            false,
+            Some(&["/run/media/user/Data"]),
+            internal(),
+        ),
+    ];
     let drives = mounted(&blocks, &session());
-    let named: Vec<_> = drives.iter().map(|drive| (drive.label.as_str(), drive.volume_bytes)).collect();
+    let named: Vec<_> = drives
+        .iter()
+        .map(|drive| (drive.label.as_str(), drive.volume_bytes))
+        .collect();
     assert_eq!(named, [("Root", 0), ("Data", 0), ("", 523_170_217_984)]);
 }
 
 #[test]
 fn fstab_mounts_outside_the_user_places_follow_their_gvfs_options() {
-    let mut shown = block("/dev/sdb1", "Games", false, Some(&["/mnt/games"]), internal());
-    shown.fstab = Some(("/mnt/games/".into(), "nofail,x-gvfs-show,x-gvfs-name=Jeux".into()));
-    let mut plain = block("/dev/sdb2", "Backup", false, Some(&["/mnt/backup"]), internal());
+    let mut shown = block(
+        "/dev/sdb1",
+        "Games",
+        false,
+        Some(&["/mnt/games"]),
+        internal(),
+    );
+    shown.fstab = Some((
+        "/mnt/games/".into(),
+        "nofail,x-gvfs-show,x-gvfs-name=Jeux".into(),
+    ));
+    let mut plain = block(
+        "/dev/sdb2",
+        "Backup",
+        false,
+        Some(&["/mnt/backup"]),
+        internal(),
+    );
     plain.fstab = Some(("/mnt/backup".into(), "defaults".into()));
-    let mut hidden = block("/dev/sdb3", "Media", false, Some(&["/media/library"]), internal());
+    let mut hidden = block(
+        "/dev/sdb3",
+        "Media",
+        false,
+        Some(&["/media/library"]),
+        internal(),
+    );
     hidden.fstab = Some(("/media/library".into(), "x-gvfs-hide".into()));
     // Mounted elsewhere than its fstab entry, the filesystem follows its mount point.
-    let mut moved = block("/dev/sdb4", "Moved", false, Some(&["/mnt/moved"]), internal());
+    let mut moved = block(
+        "/dev/sdb4",
+        "Moved",
+        false,
+        Some(&["/mnt/moved"]),
+        internal(),
+    );
     moved.fstab = Some(("/mnt/elsewhere".into(), "x-gvfs-show".into()));
     let mut both = block("/dev/sdb5", "Both", false, Some(&["/srv/both"]), internal());
     both.fstab = Some(("/srv/both".into(), "x-gvfs-hide,x-gvfs-show".into()));
-    let paths: Vec<_> = mounted(&[shown, plain, hidden, moved, both], &session()).into_iter().map(|drive| drive.path).collect();
+    let paths: Vec<_> = mounted(&[shown, plain, hidden, moved, both], &session())
+        .into_iter()
+        .map(|drive| drive.path)
+        .collect();
     assert_eq!(paths, ["/", "/srv/both", "/mnt/games"]);
 }

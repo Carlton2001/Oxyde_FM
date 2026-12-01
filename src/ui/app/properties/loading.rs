@@ -10,9 +10,16 @@ impl PropertiesWindow {
                 let mut properties = oxyde_lib::commands::io::get_file_properties(path)?;
                 // A link keeps its own label; a broken one has no type to read.
                 if properties.link_target.is_none() {
-                    properties.mime_type = oxyde_lib::commands::io::describe_mime_type(&properties.path, properties.is_dir, language);
+                    properties.mime_type = oxyde_lib::commands::io::describe_mime_type(
+                        &properties.path,
+                        properties.is_dir,
+                        language,
+                    );
                 }
-                Ok::<_, oxyde_lib::models::CommandError>((properties, oxyde_lib::commands::io::enclosed_defaults()))
+                Ok::<_, oxyde_lib::models::CommandError>((
+                    properties,
+                    oxyde_lib::commands::io::enclosed_defaults(),
+                ))
             })
             .await;
             let scan = this
@@ -27,12 +34,19 @@ impl PropertiesWindow {
                             let scan = (properties.is_dir
                                 && dialog.drive.is_none()
                                 && properties.link_target.is_none())
-                                .then(|| properties.path.clone());
+                            .then(|| properties.path.clone());
                             dialog.calculating = scan.is_some();
-                            dialog.permissions = properties.permissions.clone().and_then(|loaded| {
-                                let item = super::permissions::Item { path: properties.path.clone(), loaded };
-                                super::permissions::PermissionsEdit::new(vec![item], enclosed_defaults)
-                            });
+                            dialog.permissions =
+                                properties.permissions.clone().and_then(|loaded| {
+                                    let item = super::permissions::Item {
+                                        path: properties.path.clone(),
+                                        loaded,
+                                    };
+                                    super::permissions::PermissionsEdit::new(
+                                        vec![item],
+                                        enclosed_defaults,
+                                    )
+                                });
                             dialog.properties = Some(properties);
                             scan
                         }
@@ -95,7 +109,10 @@ impl PropertiesWindow {
         cx.defer(move |cx| {
             let _ = owner_window.update(cx, |_, window, _| window.activate_window());
         });
-        { crate::ui::components::tool_window::close_transients(window, cx); window.remove_window() };
+        {
+            crate::ui::components::tool_window::close_transients(window, cx);
+            window.remove_window()
+        };
         cx.notify();
     }
 
@@ -112,12 +129,14 @@ impl PropertiesWindow {
         cx.spawn(async move |_, _| {
             let result = tokio::task::spawn_blocking(move || {
                 oxyde_lib::platform::platform().show_selection_properties(&paths)
-            }).await;
+            })
+            .await;
             match result {
                 Ok(Ok(())) => {}
                 Ok(Err(error)) => log::error!("Cannot open system properties: {error}"),
                 Err(error) => log::error!("System properties task failed: {error}"),
             }
-        }).detach();
+        })
+        .detach();
     }
 }

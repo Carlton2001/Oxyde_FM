@@ -1,6 +1,6 @@
 use super::*;
-use crate::ui::components::{confirmation, dialog};
 use crate::ui::components::modal::Modal;
+use crate::ui::components::{confirmation, dialog};
 use crate::ui::elements::button::ButtonVariant;
 use crate::ui::i18n::FluentArgs;
 use crate::ui::theme::ThemeContext;
@@ -18,29 +18,41 @@ pub(crate) fn render_delete_confirmation(
     if !pending.focus.is_focused(window) && !pending.confirm_focus.is_focused(window) {
         window.focus(&pending.focus, cx);
     }
-    let tone = if pending.permanent_prompt { confirmation::Tone::Danger } else { confirmation::Tone::Neutral };
+    let tone = if pending.permanent_prompt {
+        confirmation::Tone::Danger
+    } else {
+        confirmation::Tone::Neutral
+    };
     let body = delete_body(pending, tone, cx);
     let title = cx.i18n().text(match pending.target {
-        DeleteTarget::WholeTrash | DeleteTarget::TrashItems { all: true } => Message::TrashDeleteAll,
+        DeleteTarget::WholeTrash | DeleteTarget::TrashItems { all: true } => {
+            Message::TrashDeleteAll
+        }
         _ if pending.permanent_prompt => Message::TrashDeletePermanent,
         _ => Message::Delete,
     });
-    let answer = move |handle: &Entity<OxydeApp>, confirm: bool, window: &mut Window, cx: &mut App| {
-        handle.update(cx, |this, cx| {
-            if let Some(pending) = this.pending_trash_delete.take() {
-                if confirm {
-                    match pending.target {
-                        DeleteTarget::Files { permanent } => this.queue_trash_delete(pending.paths, permanent, cx),
-                        DeleteTarget::TrashItems { .. } => this.run_trash_action(false, pending.paths, cx),
-                        DeleteTarget::WholeTrash => this.empty_trash_confirmed(cx),
+    let answer =
+        move |handle: &Entity<OxydeApp>, confirm: bool, window: &mut Window, cx: &mut App| {
+            handle.update(cx, |this, cx| {
+                if let Some(pending) = this.pending_trash_delete.take() {
+                    if confirm {
+                        match pending.target {
+                            DeleteTarget::Files { permanent } => {
+                                this.queue_trash_delete(pending.paths, permanent, cx)
+                            }
+                            DeleteTarget::TrashItems { .. } => {
+                                this.run_trash_action(false, pending.paths, cx)
+                            }
+                            DeleteTarget::WholeTrash => this.empty_trash_confirmed(cx),
+                        }
                     }
                 }
-            }
-            window.focus(&this.focus_handle, cx);
-            cx.notify();
-        });
-    };
-    let (cancel, confirm, close, keyboard) = (handle.clone(), handle.clone(), handle.clone(), handle);
+                window.focus(&this.focus_handle, cx);
+                cx.notify();
+            });
+        };
+    let (cancel, confirm, close, keyboard) =
+        (handle.clone(), handle.clone(), handle.clone(), handle);
     // Cancel holds the keyboard first.
     div()
         .absolute()
@@ -49,7 +61,9 @@ pub(crate) fn render_delete_confirmation(
             match event.keystroke.key.as_str() {
                 "escape" => answer(&keyboard, false, window, cx),
                 "tab" => {
-                    let Some(pending) = &keyboard.read(cx).pending_trash_delete else { return };
+                    let Some(pending) = &keyboard.read(cx).pending_trash_delete else {
+                        return;
+                    };
                     let order = [pending.focus.clone(), pending.confirm_focus.clone()];
                     dialog::cycle(&order, event.keystroke.modifiers.shift, window, cx);
                     keyboard.update(cx, |_, cx| cx.notify());
@@ -63,9 +77,13 @@ pub(crate) fn render_delete_confirmation(
                 .title_icon("icons/trash-2.svg")
                 .on_close(move |window, cx| answer(&close, false, window, cx))
                 .action(
-                    dialog::button("trash-delete-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
-                        .focus(&pending.focus)
-                        .on_press(move |window, cx| answer(&cancel, false, window, cx)),
+                    dialog::button(
+                        "trash-delete-cancel",
+                        cx.i18n().text(Message::Cancel),
+                        ButtonVariant::Secondary,
+                    )
+                    .focus(&pending.focus)
+                    .on_press(move |window, cx| answer(&cancel, false, window, cx)),
                 )
                 .action(
                     dialog::button("trash-delete-confirm", title, tone.variant())
@@ -85,26 +103,52 @@ fn delete_body(pending: &PendingDelete, tone: confirmation::Tone, cx: &App) -> D
     args.set("count", count as i64);
     args.set("number", crate::ui::format::format_number(count, language));
     let question = cx.i18n().text_with_args(
-        if pending.permanent_prompt { Message::DeletePermanentPromptCount } else { Message::DeletePromptCount },
+        if pending.permanent_prompt {
+            Message::DeletePermanentPromptCount
+        } else {
+            Message::DeletePromptCount
+        },
         &args,
     );
     let mut details: Vec<AnyElement> = pending
         .names
         .iter()
         .take(SHOWN_NAMES)
-        .map(|name| div().min_w_0().truncate().child(name.clone()).into_any_element())
+        .map(|name| {
+            div()
+                .min_w_0()
+                .truncate()
+                .child(name.clone())
+                .into_any_element()
+        })
         .collect();
     // The whole trash names no item: its count alone says what goes.
     let shown = details.len() as u64;
     if shown > 0 && count > shown {
         let mut args = FluentArgs::new();
         args.set("count", (count - shown) as i64);
-        args.set("number", crate::ui::format::format_number(count - shown, language));
-        details.push(confirmation::detail(cx.i18n().text_with_args(Message::DeleteMore, &args), theme));
+        args.set(
+            "number",
+            crate::ui::format::format_number(count - shown, language),
+        );
+        details.push(confirmation::detail(
+            cx.i18n().text_with_args(Message::DeleteMore, &args),
+            theme,
+        ));
     }
     if !pending.permanent_prompt {
-        details.push(div().mt(rems(0.25)).child(confirmation::detail(cx.i18n().text(Message::DeleteRestoreHint), theme)).into_any_element());
+        details.push(
+            div()
+                .mt(rems(0.25))
+                .child(confirmation::detail(
+                    cx.i18n().text(Message::DeleteRestoreHint),
+                    theme,
+                ))
+                .into_any_element(),
+        );
     }
-    let warning = pending.permanent_prompt.then(|| cx.i18n().text(Message::DeleteIrreversible));
+    let warning = pending
+        .permanent_prompt
+        .then(|| cx.i18n().text(Message::DeleteIrreversible));
     confirmation::body("icons/trash-2.svg", tone, question, details, warning, theme)
 }

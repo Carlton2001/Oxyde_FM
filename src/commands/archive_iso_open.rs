@@ -9,9 +9,9 @@ use crate::utils::archive_security::relative_archive_path;
 use crate::utils::archive_security::ExtractionRoot;
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
 #[cfg(test)]
 use std::io::Write;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 #[path = "archive_iso_open/rock_ridge.rs"]
@@ -189,7 +189,9 @@ enum Names {
     Iso,
     Joliet,
     /// The bytes skipped before each record's system use area.
-    RockRidge { skip: usize },
+    RockRidge {
+        skip: usize,
+    },
 }
 
 fn volume_root(descriptor: &[u8; 2048]) -> io::Result<(u64, Record)> {
@@ -248,7 +250,9 @@ fn root_record<R: Read + Seek>(image: &mut Image<'_, R>) -> io::Result<Tree> {
                 }
             }
             // A damaged Joliet tree leaves the primary one readable.
-            2 if joliet.is_none() && is_joliet(&descriptor) => joliet = volume_root(&descriptor).ok(),
+            2 if joliet.is_none() && is_joliet(&descriptor) => {
+                joliet = volume_root(&descriptor).ok()
+            }
             255 => break,
             _ => {}
         }
@@ -257,11 +261,23 @@ fn root_record<R: Read + Seek>(image: &mut Image<'_, R>) -> io::Result<Tree> {
     let (block_size, root) =
         primary.ok_or_else(|| invalid("Missing ISO primary volume descriptor"))?;
     if let Some(skip) = rock_ridge::detect(image, &root, block_size) {
-        return Ok(Tree { block_size, root, names: Names::RockRidge { skip } });
+        return Ok(Tree {
+            block_size,
+            root,
+            names: Names::RockRidge { skip },
+        });
     }
     Ok(match joliet {
-        Some((block_size, root)) => Tree { block_size, root, names: Names::Joliet },
-        None => Tree { block_size, root, names: Names::Iso },
+        Some((block_size, root)) => Tree {
+            block_size,
+            root,
+            names: Names::Joliet,
+        },
+        None => Tree {
+            block_size,
+            root,
+            names: Names::Iso,
+        },
     })
 }
 
@@ -269,18 +285,29 @@ fn root_record<R: Read + Seek>(image: &mut Image<'_, R>) -> io::Result<Tree> {
 fn identifier(raw: &[u8], joliet: bool) -> io::Result<String> {
     let encoding = || invalid("Invalid ISO file identifier encoding");
     if !joliet {
-        return std::str::from_utf8(raw).map(str::to_owned).map_err(|_| encoding());
+        return std::str::from_utf8(raw)
+            .map(str::to_owned)
+            .map_err(|_| encoding());
     }
     if !raw.len().is_multiple_of(2) {
         return Err(encoding());
     }
-    char::decode_utf16(raw.as_chunks::<2>().0.iter().map(|pair| u16::from_be_bytes(*pair)))
-        .collect::<Result<String, _>>()
-        .map_err(|_| encoding())
+    char::decode_utf16(
+        raw.as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_be_bytes(*pair)),
+    )
+    .collect::<Result<String, _>>()
+    .map_err(|_| encoding())
 }
 
 fn index<R: Read + Seek>(image: &mut Image<'_, R>) -> Result<Vec<Entry>, CommandError> {
-    let Tree { block_size, root, names } = root_record(image)?;
+    let Tree {
+        block_size,
+        root,
+        names,
+    } = root_record(image)?;
     let mut directories = vec![(PathBuf::new(), root.extent)];
     let mut visited = HashSet::new();
     let mut paths = HashSet::new();
@@ -401,10 +428,16 @@ fn index<R: Read + Seek>(image: &mut Image<'_, R>) -> Result<Vec<Entry>, Command
     if matches!(names, Names::RockRidge { .. }) {
         // The folder that holds relocated directories, empty once they are listed where
         // they belong: mkisofs names it `rr_moved`, xorriso `.rr_moved`.
-        let holds = |folder: &Path| entries.iter().any(|entry| entry.path.parent() == Some(folder));
+        let holds = |folder: &Path| {
+            entries
+                .iter()
+                .any(|entry| entry.path.parent() == Some(folder))
+        };
         let moved: Vec<PathBuf> = entries
             .iter()
-            .filter(|entry| entry.directory && matches!(entry.path.to_str(), Some("rr_moved" | ".rr_moved")))
+            .filter(|entry| {
+                entry.directory && matches!(entry.path.to_str(), Some("rr_moved" | ".rr_moved"))
+            })
             .map(|entry| entry.path.clone())
             .filter(|path| !holds(path))
             .collect();
@@ -452,7 +485,11 @@ pub(super) fn indexed_files(
 ) -> Result<Vec<FileEntry>, CommandError> {
     let parents = HeldParents::new(archive)?;
     let source = parents.resolved_path(archive)?;
-    indexed_file(archive, platform().open_archive_source(&source, false)?, checkpoint)
+    indexed_file(
+        archive,
+        platform().open_archive_source(&source, false)?,
+        checkpoint,
+    )
 }
 pub(super) fn indexed_file(
     archive: &Path,
@@ -460,11 +497,7 @@ pub(super) fn indexed_file(
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let budget = ArchiveBudget::new(ArchiveLimits::LISTING);
-    let mut image = image(
-        file,
-        &budget,
-        checkpoint,
-    )?;
+    let mut image = image(file, &budget, checkpoint)?;
     let archive_origin = std::sync::Arc::new(archive.to_path_buf());
     index(&mut image)?
         .iter()
@@ -521,8 +554,8 @@ pub(super) fn extract_iso(
     Ok(())
 }
 
-type EntryCallback<'a> =
-    dyn FnMut(&crate::utils::archive_io_protocol::Entry, Option<&mut dyn Read>) -> io::Result<()> + 'a;
+type EntryCallback<'a> = dyn FnMut(&crate::utils::archive_io_protocol::Entry, Option<&mut dyn Read>) -> io::Result<()>
+    + 'a;
 
 /// The same checked ISO index, with a seekable source and streamed output only.
 pub(super) fn stream_iso<R: Read + Seek>(

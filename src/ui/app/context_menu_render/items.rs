@@ -1,5 +1,7 @@
+use crate::ui::app::context_menus::{
+    context_menu_contains_point, context_menu_height, context_menu_visible_top,
+};
 use crate::ui::app::{DragTarget, OxydeApp};
-use crate::ui::app::context_menus::{context_menu_contains_point, context_menu_height, context_menu_visible_top};
 use crate::ui::components::dropdown::{DropdownItem, GenericDropdown};
 use crate::ui::scale::rem_pixels;
 use gpui::*;
@@ -51,7 +53,16 @@ impl OxydeApp {
                 let h = h.clone();
                 std::rc::Rc::new(move |_, cx| {
                     h.update(cx, |this, cx| {
-                        if this.context_menus.get(m_idx.wrapping_sub(1)).is_some_and(|menu| matches!(menu.content, crate::ui::app::ContextMenuContent::ColumnFilter(_))) {
+                        if this
+                            .context_menus
+                            .get(m_idx.wrapping_sub(1))
+                            .is_some_and(|menu| {
+                                matches!(
+                                    menu.content,
+                                    crate::ui::app::ContextMenuContent::ColumnFilter(_)
+                                )
+                            })
+                        {
                             this.context_menus.truncate(m_idx);
                         } else {
                             this.context_menus.clear();
@@ -66,16 +77,11 @@ impl OxydeApp {
                 let h = h.clone();
                 std::rc::Rc::new(move |position, _, cx| {
                     h.update(cx, |this, cx| {
-                        let inside_sibling = this.context_menus.iter().enumerate().any(
-                            |(index, menu)| {
+                        let inside_sibling =
+                            this.context_menus.iter().enumerate().any(|(index, menu)| {
                                 index != m_idx
-                                    && context_menu_contains_point(
-                                        menu,
-                                        position,
-                                        px(win_h),
-                                    )
-                            },
-                        );
+                                    && context_menu_contains_point(menu, position, px(win_h))
+                            });
                         if !inside_sibling {
                             this.context_menus.clear();
                             this.submenu_timer = None;
@@ -272,17 +278,16 @@ impl OxydeApp {
                                     async move {
                                         cx_val
                                             .background_executor()
-                                            .timer(std::time::Duration::from_millis(
-                                                250,
-                                            ))
+                                            .timer(std::time::Duration::from_millis(250))
                                             .await;
                                         let _ = wh.update(&mut cx_val, |_, _, cx| {
                                             let h_inner = h_close.clone();
                                             cx.defer(move |cx| {
                                                 h_inner.update(cx, |this, cx| {
-                                                    if this.context_menus.len() > m_idx + 1 && !this.menu_stays_open(m_idx + 1) {
-                                                        this.context_menus
-                                                            .truncate(m_idx + 1);
+                                                    if this.context_menus.len() > m_idx + 1
+                                                        && !this.menu_stays_open(m_idx + 1)
+                                                    {
+                                                        this.context_menus.truncate(m_idx + 1);
                                                         cx.notify();
                                                     }
                                                 });

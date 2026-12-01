@@ -21,7 +21,10 @@ pub(crate) fn render(
     let theme = *cx.theme();
     let mut args = FluentArgs::new();
     args.set("count", confirmation.count() as i64);
-    args.set("number", crate::ui::format::format_number(confirmation.count() as u64, cx.i18n().language()));
+    args.set(
+        "number",
+        crate::ui::format::format_number(confirmation.count() as u64, cx.i18n().language()),
+    );
     let (keyboard, cancel, open, close) = (handle.clone(), handle.clone(), handle.clone(), handle);
     div()
         .absolute()
@@ -31,7 +34,10 @@ pub(crate) fn render(
                 "escape" => view.resolve_open_many(false, window, cx),
                 "tab" => {
                     if let Some(confirmation) = &view.open_many {
-                        let order = [confirmation.focus.clone(), confirmation.confirm_focus.clone()];
+                        let order = [
+                            confirmation.focus.clone(),
+                            confirmation.confirm_focus.clone(),
+                        ];
                         dialog::cycle(&order, event.keystroke.modifiers.shift, window, cx);
                     }
                 }
@@ -57,18 +63,26 @@ pub(crate) fn render(
                 close.update(cx, |view, cx| view.resolve_open_many(false, window, cx));
             })
             .action(
-                dialog::button("open-many-cancel", cx.i18n().text(Message::Cancel), ButtonVariant::Secondary)
-                    .focus(&confirmation.focus)
-                    .on_press(move |window, cx| {
-                        cancel.update(cx, |view, cx| view.resolve_open_many(false, window, cx));
-                    }),
+                dialog::button(
+                    "open-many-cancel",
+                    cx.i18n().text(Message::Cancel),
+                    ButtonVariant::Secondary,
+                )
+                .focus(&confirmation.focus)
+                .on_press(move |window, cx| {
+                    cancel.update(cx, |view, cx| view.resolve_open_many(false, window, cx));
+                }),
             )
             .action(
-                dialog::button("open-many-open", cx.i18n().text(Message::OpenManyConfirm), Tone::Neutral.variant())
-                    .focus(&confirmation.confirm_focus)
-                    .on_press(move |window, cx| {
-                        open.update(cx, |view, cx| view.resolve_open_many(true, window, cx));
-                    }),
+                dialog::button(
+                    "open-many-open",
+                    cx.i18n().text(Message::OpenManyConfirm),
+                    Tone::Neutral.variant(),
+                )
+                .focus(&confirmation.confirm_focus)
+                .on_press(move |window, cx| {
+                    open.update(cx, |view, cx| view.resolve_open_many(true, window, cx));
+                }),
             ),
         )
 }

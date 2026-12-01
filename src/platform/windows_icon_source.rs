@@ -41,7 +41,8 @@ pub(super) fn source(path: &str, is_dir: bool, preserve_path: bool) -> String {
 
 fn extension(path: &str) -> Option<String> {
     let name = path.rsplit('\\').next().unwrap_or(path);
-    name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase())
+    name.rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
 }
 
 /// A file whose icon is its own (an .exe, .lnk or .ico), not its type's.

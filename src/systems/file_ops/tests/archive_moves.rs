@@ -11,12 +11,22 @@ fn archive_move_publication_conflict_preserves_held_real_sources() {
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
     let op = operation();
     let result = FileOperationManager::perform_archive_transfer_with(
-        &op, vec![source.clone()], Some(archive.clone()), true, None,
+        &op,
+        vec![source.clone()],
+        Some(archive.clone()),
+        true,
+        None,
         &mut || {
-            assert!(std::fs::OpenOptions::new().write(true).open(&source).is_err());
+            assert!(std::fs::OpenOptions::new()
+                .write(true)
+                .open(&source)
+                .is_err());
             assert!(std::fs::remove_file(&source).is_err());
             let output = op.lock().unwrap().copied_files[0].1.clone();
-            assert!(std::fs::OpenOptions::new().write(true).open(&output).is_err());
+            assert!(std::fs::OpenOptions::new()
+                .write(true)
+                .open(&output)
+                .is_err());
             assert!(std::fs::remove_file(&output).is_err());
             std::fs::write(&archive, b"foreign archive edit").map_err(|error| error.to_string())
         },
@@ -24,7 +34,10 @@ fn archive_move_publication_conflict_preserves_held_real_sources() {
     assert!(result.is_err());
     assert_eq!(std::fs::read(&source).unwrap(), b"source data");
     assert_eq!(std::fs::read(&archive).unwrap(), b"foreign archive edit");
-    assert!(std::fs::OpenOptions::new().write(true).open(&source).is_ok());
+    assert!(std::fs::OpenOptions::new()
+        .write(true)
+        .open(&source)
+        .is_ok());
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
 }
 
@@ -41,20 +54,42 @@ fn archive_move_locks_copied_files_but_preserves_editable_skipped_conflicts() {
     std::fs::write(seed.join("keep"), b"existing archive entry").unwrap();
     std::fs::write(source.join("keep"), b"skipped source").unwrap();
     std::fs::write(source.join("move"), b"moved source").unwrap();
-    FileOperationManager::perform_compress(&operation(), vec![seed], Some(archive.clone())).unwrap();
-    let resolutions = HashMap::from([(source.join("keep").to_string_lossy().into_owned(), ConflictAction::Skip)]);
+    FileOperationManager::perform_compress(&operation(), vec![seed], Some(archive.clone()))
+        .unwrap();
+    let resolutions = HashMap::from([(
+        source.join("keep").to_string_lossy().into_owned(),
+        ConflictAction::Skip,
+    )]);
     FileOperationManager::perform_archive_transfer_with(
-        &operation(), vec![source.clone()], Some(archive.clone()), true, Some(resolutions),
+        &operation(),
+        vec![source.clone()],
+        Some(archive.clone()),
+        true,
+        Some(resolutions),
         &mut || {
-            assert!(std::fs::OpenOptions::new().write(true).open(source.join("move")).is_err());
-            std::fs::write(source.join("keep"), b"edited skipped source").map_err(|error| error.to_string())
+            assert!(std::fs::OpenOptions::new()
+                .write(true)
+                .open(source.join("move"))
+                .is_err());
+            std::fs::write(source.join("keep"), b"edited skipped source")
+                .map_err(|error| error.to_string())
         },
-    ).unwrap();
-    assert_eq!(std::fs::read(source.join("keep")).unwrap(), b"edited skipped source");
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read(source.join("keep")).unwrap(),
+        b"edited skipped source"
+    );
     assert!(!source.join("move").exists());
     let workspace = ArchiveWorkspace::open(archive).unwrap();
-    assert_eq!(std::fs::read(workspace.root().join("source/keep")).unwrap(), b"existing archive entry");
-    assert_eq!(std::fs::read(workspace.root().join("source/move")).unwrap(), b"moved source");
+    assert_eq!(
+        std::fs::read(workspace.root().join("source/keep")).unwrap(),
+        b"existing archive entry"
+    );
+    assert_eq!(
+        std::fs::read(workspace.root().join("source/move")).unwrap(),
+        b"moved source"
+    );
 }
 
 #[test]
@@ -67,13 +102,20 @@ fn archive_directory_move_preserves_a_replacement_after_copy() {
     std::fs::create_dir(&source).unwrap();
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
     let result = FileOperationManager::perform_archive_transfer_with(
-        &operation(), vec![source.clone()], Some(archive), true, None,
+        &operation(),
+        vec![source.clone()],
+        Some(archive),
+        true,
+        None,
         &mut || {
             std::fs::rename(&source, &original).map_err(|error| error.to_string())?;
             std::fs::create_dir(&source).map_err(|error| error.to_string())
         },
     );
-    assert!(source.is_dir(), "archive transfer deleted a replacement directory");
+    assert!(
+        source.is_dir(),
+        "archive transfer deleted a replacement directory"
+    );
     assert!(original.is_dir());
     assert!(result.unwrap_err().contains("replacement was preserved"));
 }
@@ -96,12 +138,23 @@ fn archive_directory_move_keeps_the_initial_parent_after_junction_retargeting() 
     let retarget = Retarget::new(&link, &template);
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
     FileOperationManager::perform_archive_transfer_with(
-        &operation(), vec![link.join("source")], Some(archive), true, None,
-        &mut || { retarget.apply(); Ok(()) },
-    ).unwrap();
+        &operation(),
+        vec![link.join("source")],
+        Some(archive),
+        true,
+        None,
+        &mut || {
+            retarget.apply();
+            Ok(())
+        },
+    )
+    .unwrap();
     assert!(outside.join("source").is_dir());
     assert!(!chosen.join("source").exists());
-    assert_eq!(std::fs::read(outside.join("witness")).unwrap(), b"foreign witness");
+    assert_eq!(
+        std::fs::read(outside.join("witness")).unwrap(),
+        b"foreign witness"
+    );
     drop(retarget);
     std::fs::remove_dir(&link).unwrap();
     std::fs::remove_dir(&template).unwrap();
@@ -116,9 +169,14 @@ fn archive_directory_move_preserves_a_new_empty_child_absent_from_the_plan() {
     std::fs::create_dir(&source).unwrap();
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
     FileOperationManager::perform_archive_transfer_with(
-        &operation(), vec![source.clone()], Some(archive), true, None,
+        &operation(),
+        vec![source.clone()],
+        Some(archive),
+        true,
+        None,
         &mut || std::fs::create_dir(source.join("new")).map_err(|error| error.to_string()),
-    ).unwrap();
+    )
+    .unwrap();
     assert!(source.join("new").is_dir());
 }
 
@@ -139,7 +197,11 @@ fn archive_directory_move_rejects_a_changed_destination_before_publication() {
     let op = operation();
     let mut retarget = None;
     let result = FileOperationManager::perform_archive_transfer_with(
-        &op, vec![source.clone()], Some(archive.clone()), true, None,
+        &op,
+        vec![source.clone()],
+        Some(archive.clone()),
+        true,
+        None,
         &mut || {
             let destination = op.lock().unwrap().created_dirs.last().unwrap().clone();
             let changed = Retarget::new(&destination, &template);
@@ -173,10 +235,25 @@ fn archive_directory_move_roundtrips_nested_empty_directories_in_all_writable_fo
         let archive = root.path().join(format!("target.{extension}"));
         std::fs::create_dir_all(source.join("écriture/空")).unwrap();
         std::fs::create_dir(&output).unwrap();
-        FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
-        FileOperationManager::perform_copy(&operation(), vec![source.clone()], Some(archive.clone()), true, None).unwrap();
+        FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone()))
+            .unwrap();
+        FileOperationManager::perform_copy(
+            &operation(),
+            vec![source.clone()],
+            Some(archive.clone()),
+            true,
+            None,
+        )
+        .unwrap();
         assert!(!source.exists(), "{extension}");
-        FileOperationManager::perform_copy(&operation(), vec![archive.join("source")], Some(output.clone()), true, None).unwrap();
+        FileOperationManager::perform_copy(
+            &operation(),
+            vec![archive.join("source")],
+            Some(output.clone()),
+            true,
+            None,
+        )
+        .unwrap();
         assert!(output.join("source/écriture/空").is_dir(), "{extension}");
         let workspace = ArchiveWorkspace::open(archive).unwrap();
         assert!(!workspace.root().join("source").exists(), "{extension}");
@@ -192,12 +269,23 @@ fn archive_directory_move_cancellation_keeps_the_original_archive() {
     let archive = root.path().join("source.zip");
     std::fs::create_dir_all(source.join("nested/empty")).unwrap();
     std::fs::create_dir(&output).unwrap();
-    FileOperationManager::perform_compress(&operation(), vec![source], Some(archive.clone())).unwrap();
+    FileOperationManager::perform_compress(&operation(), vec![source], Some(archive.clone()))
+        .unwrap();
     let original = std::fs::read(&archive).unwrap();
     let op = operation();
     let result = FileOperationManager::perform_archive_transfer_with(
-        &op, vec![archive.join("source")], Some(output), true, None,
-        &mut || { op.lock().unwrap().cancel_flag.store(true, Ordering::Relaxed); Ok(()) },
+        &op,
+        vec![archive.join("source")],
+        Some(output),
+        true,
+        None,
+        &mut || {
+            op.lock()
+                .unwrap()
+                .cancel_flag
+                .store(true, Ordering::Relaxed);
+            Ok(())
+        },
     );
     assert!(result.is_err());
     assert_eq!(std::fs::read(archive).unwrap(), original);
@@ -216,11 +304,25 @@ fn archive_directory_move_keeps_an_entire_subtree_skipped_for_a_file_conflict() 
     std::fs::create_dir_all(source.join("blocked/nested")).unwrap();
     std::fs::write(source.join("blocked/nested/keep"), b"skipped source data").unwrap();
     std::fs::create_dir(source.join("empty")).unwrap();
-    FileOperationManager::perform_compress(&operation(), vec![seed], Some(archive.clone())).unwrap();
-    FileOperationManager::perform_copy(&operation(), vec![source.clone()], Some(archive.clone()), true, None).unwrap();
-    assert_eq!(std::fs::read(source.join("blocked/nested/keep")).unwrap(), b"skipped source data");
+    FileOperationManager::perform_compress(&operation(), vec![seed], Some(archive.clone()))
+        .unwrap();
+    FileOperationManager::perform_copy(
+        &operation(),
+        vec![source.clone()],
+        Some(archive.clone()),
+        true,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read(source.join("blocked/nested/keep")).unwrap(),
+        b"skipped source data"
+    );
     assert!(!source.join("empty").exists());
     let workspace = ArchiveWorkspace::open(archive).unwrap();
-    assert_eq!(std::fs::read(workspace.root().join("source/blocked")).unwrap(), b"existing archive file");
+    assert_eq!(
+        std::fs::read(workspace.root().join("source/blocked")).unwrap(),
+        b"existing archive file"
+    );
     assert!(workspace.root().join("source/empty").is_dir());
 }

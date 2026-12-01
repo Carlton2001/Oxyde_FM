@@ -2,8 +2,8 @@
 use crate::ui::app::OxydeApp;
 use crate::ui::components::confirmation::{self, Tone};
 use crate::ui::components::dialog;
-use crate::ui::elements::button::ButtonVariant;
 use crate::ui::components::modal::Modal;
+use crate::ui::elements::button::ButtonVariant;
 use crate::ui::format::{display_paths, error_detail, format_number};
 use crate::ui::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
@@ -38,18 +38,29 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
             args.set("count", format_number(recovery.omitted, i18n.language()));
             i18n.text_with_args(Message::ArchiveRecoveryMore, &args)
         });
-        let cause = crate::ui::format::recovery_cause_is_explained(&recovery.cause).then(|| error_detail(&recovery.cause, i18n));
+        let cause = crate::ui::format::recovery_cause_is_explained(&recovery.cause)
+            .then(|| error_detail(&recovery.cause, i18n));
         let (heading, hint) = if recovery.completed {
-            (Message::ArchiveRecoveryCompletedHeading, Message::ArchiveRecoveryCompletedHint)
+            (
+                Message::ArchiveRecoveryCompletedHeading,
+                Message::ArchiveRecoveryCompletedHint,
+            )
         } else {
-            (Message::ArchiveRecoveryStoppedHeading, Message::ArchiveRecoveryStoppedHint)
+            (
+                Message::ArchiveRecoveryStoppedHeading,
+                Message::ArchiveRecoveryStoppedHint,
+            )
         };
         return Notice {
             title: i18n.text(Message::ArchiveRecoveryNotice),
             heading: i18n.text(heading),
             note: None,
             cause,
-            locations: recovery.locations.iter().map(|path| display_paths(path)).collect(),
+            locations: recovery
+                .locations
+                .iter()
+                .map(|path| display_paths(path))
+                .collect(),
             more,
             hint: Some(i18n.text(hint)),
         };
@@ -60,9 +71,16 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
         let (heading, note, cause) = match &batch {
             Some(batch) => {
                 let mut args = FluentArgs::new();
-                args.set("failed", format_number(batch.failed as u64, i18n.language()));
+                args.set(
+                    "failed",
+                    format_number(batch.failed as u64, i18n.language()),
+                );
                 args.set("total", format_number(batch.total as u64, i18n.language()));
-                (i18n.text_with_args(Message::DeleteBatchFailed, &args), Some(i18n.text(Message::DeleteBatchProcessed)), batch.first.as_str())
+                (
+                    i18n.text_with_args(Message::DeleteBatchFailed, &args),
+                    Some(i18n.text(Message::DeleteBatchProcessed)),
+                    batch.first.as_str(),
+                )
             }
             None => (i18n.text(Message::DeleteSingleFailed), None, detail),
         };
@@ -103,21 +121,38 @@ fn panel(theme: OxydeTheme, tint: Hsla, label: SharedString) -> Div {
         .py(rems(0.5))
         .rounded_md()
         .bg(tint.opacity(0.08))
-        .child(div().text_size(rems(0.75)).text_color(theme.text_muted).child(label))
+        .child(
+            div()
+                .text_size(rems(0.75))
+                .text_color(theme.text_muted)
+                .child(label),
+        )
 }
 
 fn paragraphs(notice: Notice, i18n: &I18n, theme: OxydeTheme) -> Vec<AnyElement> {
-    let mut paragraphs = vec![div().font_weight(FontWeight::MEDIUM).child(notice.heading).into_any_element()];
+    let mut paragraphs = vec![div()
+        .font_weight(FontWeight::MEDIUM)
+        .child(notice.heading)
+        .into_any_element()];
     if let Some(note) = notice.note {
         paragraphs.push(confirmation::detail(note, theme));
     }
     if !notice.locations.is_empty() {
-        let mut list = panel(theme, theme.text_muted, i18n.text(Message::ArchiveRecoveryLocations));
+        let mut list = panel(
+            theme,
+            theme.text_muted,
+            i18n.text(Message::ArchiveRecoveryLocations),
+        );
         for location in notice.locations {
             list = list.child(div().child(location));
         }
         if let Some(more) = notice.more {
-            list = list.child(div().text_size(rems(0.75)).text_color(theme.text_muted).child(more));
+            list = list.child(
+                div()
+                    .text_size(rems(0.75))
+                    .text_color(theme.text_muted)
+                    .child(more),
+            );
         }
         paragraphs.push(list.into_any_element());
     }
@@ -129,7 +164,12 @@ fn paragraphs(notice: Notice, i18n: &I18n, theme: OxydeTheme) -> Vec<AnyElement>
         );
     }
     if let Some(hint) = notice.hint {
-        paragraphs.push(div().mt(rems(0.5)).child(confirmation::detail(hint, theme)).into_any_element());
+        paragraphs.push(
+            div()
+                .mt(rems(0.5))
+                .child(confirmation::detail(hint, theme))
+                .into_any_element(),
+        );
     }
     paragraphs
 }
@@ -144,7 +184,10 @@ pub(super) fn render_notice(
     let Some((key, detail)) = app.file_operation_notice.clone() else {
         return div();
     };
-    let retry = app.delete_retry.as_ref().is_some_and(|retry| retry.detail == detail);
+    let retry = app
+        .delete_retry
+        .as_ref()
+        .is_some_and(|retry| retry.detail == detail);
     let theme = *cx.theme();
     let notice = notice(key, &detail, retry, cx.i18n());
     let title = notice.title.clone();
@@ -160,25 +203,47 @@ pub(super) fn render_notice(
         });
     };
     // Close holds the dialog window's own focus, the first it gets.
-    let retry_focus = window.use_keyed_state("operation-notice-retry", cx, |_, cx| cx.focus_handle()).read(cx).clone();
-    let order: Vec<FocusHandle> = if retry { vec![focus.clone(), retry_focus.clone()] } else { vec![focus.clone()] };
+    let retry_focus = window
+        .use_keyed_state("operation-notice-retry", cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    let order: Vec<FocusHandle> = if retry {
+        vec![focus.clone(), retry_focus.clone()]
+    } else {
+        vec![focus.clone()]
+    };
     let modal = Modal::new(
         "operation-notice",
         title,
-        confirmation::body("icons/circle-x.svg", Tone::Danger, SharedString::default(), paragraphs, None, theme),
+        confirmation::body(
+            "icons/circle-x.svg",
+            Tone::Danger,
+            SharedString::default(),
+            paragraphs,
+            None,
+            theme,
+        ),
     )
     .title_icon("icons/circle-x.svg")
     .on_close(move |_, cx| dismiss(&close, cx))
     .action(
-        dialog::button("operation-notice-close", cx.i18n().text(Message::Close), ButtonVariant::Secondary)
-            .focus(focus)
-            .on_press(move |_, cx| dismiss(&button, cx)),
+        dialog::button(
+            "operation-notice-close",
+            cx.i18n().text(Message::Close),
+            ButtonVariant::Secondary,
+        )
+        .focus(focus)
+        .on_press(move |_, cx| dismiss(&button, cx)),
     );
     let modal = if retry {
         modal.action(
-            dialog::button("operation-notice-retry", cx.i18n().text(Message::Retry), Tone::Neutral.variant())
-                .focus(&retry_focus)
-                .on_press(move |_, cx| retry_button.update(cx, |app, cx| app.retry_failed_delete(cx))),
+            dialog::button(
+                "operation-notice-retry",
+                cx.i18n().text(Message::Retry),
+                Tone::Neutral.variant(),
+            )
+            .focus(&retry_focus)
+            .on_press(move |_, cx| retry_button.update(cx, |app, cx| app.retry_failed_delete(cx))),
         )
     } else {
         modal

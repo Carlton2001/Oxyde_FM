@@ -29,7 +29,9 @@ pub(crate) struct TrashSettings {
 }
 
 impl TrashSettings {
-    pub(in crate::ui::app) fn request_id(&self) -> EntityId { self.days.entity_id() }
+    pub(in crate::ui::app) fn request_id(&self) -> EntityId {
+        self.days.entity_id()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -39,12 +41,21 @@ enum Field {
 }
 
 fn parse_days(value: &str) -> Option<u32> {
-    value.trim().parse().ok().filter(|days| (1..=36_500).contains(days))
+    value
+        .trim()
+        .parse()
+        .ok()
+        .filter(|days| (1..=36_500).contains(days))
 }
 
 /// KDE stores a share of the partition; accept a decimal comma as typed in French.
 fn parse_percent(value: &str) -> Option<f64> {
-    value.trim().replace(',', ".").parse().ok().filter(|percent| (0.1..=100.0).contains(percent))
+    value
+        .trim()
+        .replace(',', ".")
+        .parse()
+        .ok()
+        .filter(|percent| (0.1..=100.0).contains(percent))
 }
 
 fn format_percent(percent: f64) -> String {
@@ -62,30 +73,50 @@ fn typed_percent(text: &str, read: f64) -> Option<f64> {
 }
 
 impl OxydeApp {
-    fn trash_number_input(&self, field: Field, window: &mut Window, cx: &mut Context<Self>) -> Entity<TextInput> {
+    fn trash_number_input(
+        &self,
+        field: Field,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextInput> {
         let h = self.handle.as_ref().unwrap().clone();
         let (change, enter, escape, context) = (h.clone(), h.clone(), h.clone(), h);
-        cx.new(|cx| TextInput::new(
-            cx,
-            "",
-            String::new(),
-            move |value, _, cx| change.update(cx, |this, cx| {
-                if let Some(dialog) = this.trash_settings.as_mut().filter(|dialog| !dialog.busy && !dialog.loading) {
-                    match field {
-                        Field::Days => dialog.days_value = value.into(),
-                        Field::Percent => dialog.percent_value = value.into(),
-                    }
-                }
-                cx.notify();
-            }),
-            move |_, cx| enter.update(cx, |this, cx| this.save_trash_settings(cx)),
-            move |window, cx| escape.update(cx, |this, cx| this.close_trash_settings(window, cx)),
-            move |input, selection, position, window, cx| context.update(cx, |this, cx| {
-                this.open_text_context_menu(input, selection, position, window, cx)
-            }),
-            TextInputOptions { appearance: InputAppearance::Bare, ..Default::default() },
-            window,
-        ))
+        cx.new(|cx| {
+            TextInput::new(
+                cx,
+                "",
+                String::new(),
+                move |value, _, cx| {
+                    change.update(cx, |this, cx| {
+                        if let Some(dialog) = this
+                            .trash_settings
+                            .as_mut()
+                            .filter(|dialog| !dialog.busy && !dialog.loading)
+                        {
+                            match field {
+                                Field::Days => dialog.days_value = value.into(),
+                                Field::Percent => dialog.percent_value = value.into(),
+                            }
+                        }
+                        cx.notify();
+                    })
+                },
+                move |_, cx| enter.update(cx, |this, cx| this.save_trash_settings(cx)),
+                move |window, cx| {
+                    escape.update(cx, |this, cx| this.close_trash_settings(window, cx))
+                },
+                move |input, selection, position, window, cx| {
+                    context.update(cx, |this, cx| {
+                        this.open_text_context_menu(input, selection, position, window, cx)
+                    })
+                },
+                TextInputOptions {
+                    appearance: InputAppearance::Bare,
+                    ..Default::default()
+                },
+                window,
+            )
+        })
     }
 
     pub(crate) fn open_trash_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -129,7 +160,11 @@ impl OxydeApp {
             })
             .await;
             let _ = this.update(cx, |this, cx| {
-                let Some(dialog) = this.trash_settings.as_mut().filter(|dialog| dialog.request_id() == request) else {
+                let Some(dialog) = this
+                    .trash_settings
+                    .as_mut()
+                    .filter(|dialog| dialog.request_id() == request)
+                else {
                     return;
                 };
                 dialog.loading = false;
@@ -152,7 +187,11 @@ impl OxydeApp {
     }
 
     pub(crate) fn close_trash_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.trash_settings.as_ref().is_some_and(|dialog| dialog.busy) {
+        if self
+            .trash_settings
+            .as_ref()
+            .is_some_and(|dialog| dialog.busy)
+        {
             return;
         }
         self.trash_settings = None;
@@ -162,27 +201,41 @@ impl OxydeApp {
 
     /// Fill the inputs from the GNOME setting or the selected KDE trash directory.
     fn show_trash_retention_values(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = &mut self.trash_settings else { return };
+        let Some(dialog) = &mut self.trash_settings else {
+            return;
+        };
         let (days, percent) = match &dialog.retention {
             TrashRetention::Gnome { days, .. } => (days.to_string(), String::new()),
-            TrashRetention::Kde(limits) => limits.get(dialog.selected)
+            TrashRetention::Kde(limits) => limits
+                .get(dialog.selected)
                 .map(|limits| (limits.days.to_string(), format_percent(limits.percent)))
                 .unwrap_or_default(),
             TrashRetention::Unavailable => (String::new(), String::new()),
         };
         dialog.days_value = days.clone();
         dialog.percent_value = percent.clone();
-        dialog.days.update(cx, |input, cx| input.set_content(days, cx));
-        dialog.percent.update(cx, |input, cx| input.set_content(percent, cx));
+        dialog
+            .days
+            .update(cx, |input, cx| input.set_content(days, cx));
+        dialog
+            .percent
+            .update(cx, |input, cx| input.set_content(percent, cx));
     }
 
     /// Validate the typed values into the retention being edited.
     fn commit_trash_retention_values(&mut self) -> bool {
-        let Some(dialog) = &mut self.trash_settings else { return false };
+        let Some(dialog) = &mut self.trash_settings else {
+            return false;
+        };
         let valid = match &mut dialog.retention {
-            TrashRetention::Gnome { days, .. } => parse_days(&dialog.days_value).map(|value| *days = value).is_some(),
+            TrashRetention::Gnome { days, .. } => parse_days(&dialog.days_value)
+                .map(|value| *days = value)
+                .is_some(),
             TrashRetention::Kde(limits) => match limits.get_mut(dialog.selected) {
-                Some(limits) => match (parse_days(&dialog.days_value), typed_percent(&dialog.percent_value, limits.percent)) {
+                Some(limits) => match (
+                    parse_days(&dialog.days_value),
+                    typed_percent(&dialog.percent_value, limits.percent),
+                ) {
                     (Some(days), Some(percent)) => {
                         limits.days = days;
                         limits.percent = percent;
@@ -199,7 +252,10 @@ impl OxydeApp {
     }
 
     pub(crate) fn select_trash_location(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self.trash_settings.as_ref().is_some_and(|dialog| dialog.busy || dialog.loading || dialog.selected == index)
+        if self
+            .trash_settings
+            .as_ref()
+            .is_some_and(|dialog| dialog.busy || dialog.loading || dialog.selected == index)
             || !self.commit_trash_retention_values()
         {
             cx.notify();
@@ -212,8 +268,16 @@ impl OxydeApp {
         cx.notify();
     }
 
-    fn edit_trash_retention(&mut self, edit: impl FnOnce(&mut TrashRetention, usize), cx: &mut Context<Self>) {
-        if let Some(dialog) = self.trash_settings.as_mut().filter(|dialog| !dialog.busy && !dialog.loading) {
+    fn edit_trash_retention(
+        &mut self,
+        edit: impl FnOnce(&mut TrashRetention, usize),
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(dialog) = self
+            .trash_settings
+            .as_mut()
+            .filter(|dialog| !dialog.busy && !dialog.loading)
+        {
             edit(&mut dialog.retention, dialog.selected);
         }
         cx.notify();
@@ -227,7 +291,10 @@ impl OxydeApp {
             cx.notify();
             return;
         }
-        if self.trash_settings.as_ref().is_none_or(|dialog| dialog.loading || dialog.busy)
+        if self
+            .trash_settings
+            .as_ref()
+            .is_none_or(|dialog| dialog.loading || dialog.busy)
             || !self.commit_trash_retention_values()
         {
             cx.notify();
@@ -269,7 +336,9 @@ impl OxydeApp {
     }
 
     pub(crate) fn empty_trash_from_settings(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = &self.trash_settings else { return };
+        let Some(dialog) = &self.trash_settings else {
+            return;
+        };
         if dialog.busy || dialog.loading || dialog.usage.1 == 0 {
             return;
         }

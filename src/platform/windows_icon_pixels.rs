@@ -60,8 +60,13 @@ impl PixelCache {
 static CACHE: OnceLock<Mutex<PixelCache>> = OnceLock::new();
 
 pub(super) fn diagnostic_snapshot() -> Option<(usize, usize)> {
-    let Some(cache) = CACHE.get() else { return Some((0, 0)) };
-    cache.try_lock().ok().map(|cache| (cache.images.len(), cache.bytes))
+    let Some(cache) = CACHE.get() else {
+        return Some((0, 0));
+    };
+    cache
+        .try_lock()
+        .ok()
+        .map(|cache| (cache.images.len(), cache.bytes))
 }
 
 fn cache() -> &'static Mutex<PixelCache> {

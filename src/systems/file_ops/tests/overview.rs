@@ -7,21 +7,36 @@ fn paths(names: &[&str]) -> Vec<PathBuf> {
 
 #[test]
 fn common_parent_needs_every_source_in_one_folder() {
-    assert_eq!(common_parent(&paths(&["/a/x", "/a/y"])), Some(PathBuf::from("/a")));
+    assert_eq!(
+        common_parent(&paths(&["/a/x", "/a/y"])),
+        Some(PathBuf::from("/a"))
+    );
     assert_eq!(common_parent(&paths(&["/a/x", "/b/y"])), None);
     assert_eq!(common_parent(&[]), None);
 }
 
 #[test]
 fn first_sources_follow_natural_name_order() {
-    let sources = paths(&["/a/fichier-10", "/a/Fichier-2", "/a/big", "/a/fichier-1", "/a/dossier"]);
+    let sources = paths(&[
+        "/a/fichier-10",
+        "/a/Fichier-2",
+        "/a/big",
+        "/a/fichier-1",
+        "/a/dossier",
+    ]);
     assert_eq!(
         first_by_name(&sources, 3),
         paths(&["/a/big", "/a/dossier", "/a/fichier-1"]),
     );
     assert_eq!(
         first_by_name(&sources, 9),
-        paths(&["/a/big", "/a/dossier", "/a/fichier-1", "/a/Fichier-2", "/a/fichier-10"]),
+        paths(&[
+            "/a/big",
+            "/a/dossier",
+            "/a/fichier-1",
+            "/a/Fichier-2",
+            "/a/fichier-10"
+        ]),
     );
 }
 

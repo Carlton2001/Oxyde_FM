@@ -25,11 +25,15 @@ pub(crate) fn toggle(id: impl Into<ElementId>, value: bool, theme: OxydeTheme) -
         (0.20, 0.55, 1.0)
     };
     let off_track = theme.surface.blend(theme.text_muted.opacity(track_opacity));
-    let off_outline = theme.surface.blend(theme.text_muted.opacity(outline_opacity));
+    let off_outline = theme
+        .surface
+        .blend(theme.text_muted.opacity(outline_opacity));
     let off_thumb = if light {
         theme.surface.blend(theme.text_muted.opacity(thumb_opacity))
     } else {
-        theme.surface.blend(theme.text.opacity(0.85 * thumb_opacity))
+        theme
+            .surface
+            .blend(theme.text.opacity(0.85 * thumb_opacity))
     };
     let on = if value { 1.0 } else { 0.0 };
     div()
@@ -72,5 +76,11 @@ fn mix(from: Hsla, to: Hsla, progress: f32) -> Hsla {
     let from = from.to_rgb();
     let to = to.to_rgb();
     let lerp = |a: f32, b: f32| a + (b - a) * progress;
-    Rgba { r: lerp(from.r, to.r), g: lerp(from.g, to.g), b: lerp(from.b, to.b), a: lerp(from.a, to.a) }.into()
+    Rgba {
+        r: lerp(from.r, to.r),
+        g: lerp(from.g, to.g),
+        b: lerp(from.b, to.b),
+        a: lerp(from.a, to.a),
+    }
+    .into()
 }

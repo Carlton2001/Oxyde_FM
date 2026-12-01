@@ -9,8 +9,8 @@ use std::sync::Arc;
 const LIST_OVERDRAW: Pixels = px(800.0);
 /// Office Open XML and OpenDocument formats rendered as complete documents.
 const DOCUMENT_EXTENSIONS: &[&str] = &[
-    "docx", "docm", "dotx", "dotm", "xlsx", "xlsm", "xltx", "xltm", "pptx", "pptm", "potx",
-    "potm", "ppsx", "ppsm", "odt", "ott", "ods", "ots", "odp", "otp",
+    "docx", "docm", "dotx", "dotm", "xlsx", "xlsm", "xltx", "xltm", "pptx", "pptm", "potx", "potm",
+    "ppsx", "ppsm", "odt", "ott", "ods", "ots", "odp", "otp",
 ];
 
 pub(super) enum Content {
@@ -48,7 +48,9 @@ pub(super) struct Block {
 }
 
 fn extension(name: &str) -> String {
-    name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default()
+    name.rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 pub(super) fn parse_document(text: &str) -> Vec<Block> {
@@ -74,7 +76,11 @@ pub(super) fn parse_document(text: &str) -> Vec<Block> {
             } else {
                 Vec::new()
             };
-            Some(Block { kind, text: text.to_owned().into(), cells })
+            Some(Block {
+                kind,
+                text: text.to_owned().into(),
+                cells,
+            })
         })
         .collect()
 }
@@ -93,14 +99,18 @@ impl Content {
 
 /// Retire displayed pixels after GPUI restores the window currently being updated.
 pub(super) fn retire_images(images: Vec<Arc<RenderImage>>, cx: &mut App) {
-    if images.is_empty() { return; }
+    if images.is_empty() {
+        return;
+    }
     for image in &images {
         crate::ui::memory_diagnostics::track(image, crate::ui::memory_diagnostics::State::Retired);
     }
     // During a window callback GPUI temporarily removes that window from
     // App.windows. None would silently skip its atlas without this deferral.
     cx.defer(move |cx| {
-        for image in images { cx.drop_image(image, None); }
+        for image in images {
+            cx.drop_image(image, None);
+        }
     });
 }
 
@@ -110,7 +120,9 @@ impl Viewer {
         let old = std::mem::replace(&mut self.content, content);
         if crate::ui::memory_diagnostics::enabled() {
             use crate::ui::memory_diagnostics::{track, State};
-            for image in self.content.images() { track(&image, State::Shown); }
+            for image in self.content.images() {
+                track(&image, State::Shown);
+            }
             crate::ui::memory_diagnostics::checkpoint("viewer-content-replaced");
         }
         retire_images(old.images(), cx);
@@ -119,13 +131,20 @@ impl Viewer {
         }
     }
 
-    pub(super) fn load_content(&mut self, file: &oxyde_lib::models::FileEntry, cx: &mut Context<Self>) {
+    pub(super) fn load_content(
+        &mut self,
+        file: &oxyde_lib::models::FileEntry,
+        cx: &mut Context<Self>,
+    ) {
         use crate::ui::components::icons::get_preview_type;
         let path = file.path.clone();
         let generation = self.generation;
         if super::markdown::is_markdown(&path) {
-            if self.markdown_rendered { self.load_markdown(path, cx); }
-            else { self.load_text(path, cx); }
+            if self.markdown_rendered {
+                self.load_markdown(path, cx);
+            } else {
+                self.load_text(path, cx);
+            }
             return;
         }
         let kind = if DOCUMENT_EXTENSIONS.contains(&extension(&file.name).as_str()) {
@@ -136,14 +155,17 @@ impl Viewer {
         let Some(kind) = kind else {
             // Parsed with the reading, off the UI thread: a large workbook is long.
             let work = self.load_work(move || {
-                oxyde_lib::platform::platform().office_document(path).map(|text| parse_document(&text))
+                oxyde_lib::platform::platform()
+                    .office_document(path)
+                    .map(|text| parse_document(&text))
             });
             self.finish(
                 generation,
                 work,
                 |blocks| {
                     // Measured once per width: the rail keeps its size while scrolling.
-                    let list = ListState::new(blocks.len(), ListAlignment::Top, LIST_OVERDRAW).measure_all();
+                    let list = ListState::new(blocks.len(), ListAlignment::Top, LIST_OVERDRAW)
+                        .measure_all();
                     Content::Document(Arc::new(blocks), list)
                 },
                 cx,
@@ -164,7 +186,12 @@ impl Viewer {
                     crate::ui::image_preview::load_viewer(std::path::Path::new(&path), &renderer)
                         .map_err(|error| error.to_string())
                 });
-                self.finish(generation, work, |preview| Content::Image(preview.image, preview.natural_size), cx);
+                self.finish(
+                    generation,
+                    work,
+                    |preview| Content::Image(preview.image, preview.natural_size),
+                    cx,
+                );
             }
             PreviewType::Pdf => self.load_pdf(path, cx),
             PreviewType::Text => self.load_text(path, cx),
@@ -180,7 +207,9 @@ impl Viewer {
     pub(super) fn finish<T: Send + 'static>(
         &mut self,
         generation: u64,
-        work: impl std::future::Future<Output = Result<(T, futures::channel::oneshot::Sender<()>), String>> + Send + 'static,
+        work: impl std::future::Future<Output = Result<(T, futures::channel::oneshot::Sender<()>), String>>
+            + Send
+            + 'static,
         build: impl FnOnce(T) -> Content + 'static,
         cx: &mut Context<Self>,
     ) {

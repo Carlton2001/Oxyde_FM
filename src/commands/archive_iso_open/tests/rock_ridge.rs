@@ -30,8 +30,15 @@ fn entry(signature: &[u8; 2], data: &[u8]) -> Vec<u8> {
 /// `name` in NM entries of at most `chunk` bytes, each but the last marked as continued.
 fn names(name: &str, chunk: usize) -> Vec<u8> {
     let parts: Vec<_> = name.as_bytes().chunks(chunk).collect();
-    parts.iter().enumerate()
-        .flat_map(|(index, part)| entry(b"NM", &[&[u8::from(index + 1 < parts.len())][..], part].concat()))
+    parts
+        .iter()
+        .enumerate()
+        .flat_map(|(index, part)| {
+            entry(
+                b"NM",
+                &[&[u8::from(index + 1 < parts.len())][..], part].concat(),
+            )
+        })
         .collect()
 }
 
@@ -44,7 +51,10 @@ fn image() -> (tempfile::TempDir, PathBuf) {
     let mut bytes = std::fs::read(&archive).unwrap();
     let sp = entry(b"SP", &[0xBE, 0xEF, 0]);
     let continued = names("Lisez-moi, version longue.txt", 255);
-    let ce = entry(b"CE", &[both(26), both(0), both(continued.len() as u32)].concat());
+    let ce = entry(
+        b"CE",
+        &[both(26), both(0), both(continued.len() as u32)].concat(),
+    );
     let joliet: Vec<u8> = "Joliet".encode_utf16().flat_map(u16::to_be_bytes).collect();
     // Sector 17 becomes a Joliet descriptor whose root, in sector 24, holds one file.
     let primary = bytes[16 * 2048..17 * 2048].to_vec();
@@ -94,7 +104,11 @@ fn image() -> (tempfile::TempDir, PathBuf) {
 }
 
 fn listed(archive: &Path, internal: &str) -> Vec<String> {
-    let mut names: Vec<_> = list_iso(archive, internal).unwrap().into_iter().map(|entry| entry.name).collect();
+    let mut names: Vec<_> = list_iso(archive, internal)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
     names.sort();
     names
 }
@@ -103,13 +117,27 @@ fn listed(archive: &Path, internal: &str) -> Vec<String> {
 fn rock_ridge_names_come_before_joliet_and_keep_their_own_spelling() {
     let (_folder, archive) = image();
     assert_eq!(listed(&archive, ""), ["Mes Documents", "racine.txt;1"]);
-    assert_eq!(listed(&archive, "Mes Documents"), ["Lisez-moi, version longue.txt"]);
+    assert_eq!(
+        listed(&archive, "Mes Documents"),
+        ["Lisez-moi, version longue.txt"]
+    );
     let full = tempfile::tempdir().unwrap();
     let budget = ArchiveBudget::new(ArchiveLimits::EXTRACTION);
-    extract_iso(File::open(&archive).unwrap(), &ExtractionRoot::new(full.path()).unwrap(), None, &|| Ok(()), &budget)
-        .unwrap();
+    extract_iso(
+        File::open(&archive).unwrap(),
+        &ExtractionRoot::new(full.path()).unwrap(),
+        None,
+        &|| Ok(()),
+        &budget,
+    )
+    .unwrap();
     assert_eq!(
-        std::fs::read(full.path().join("Mes Documents").join("Lisez-moi, version longue.txt")).unwrap(),
+        std::fs::read(
+            full.path()
+                .join("Mes Documents")
+                .join("Lisez-moi, version longue.txt")
+        )
+        .unwrap(),
         b"ISO content"
     );
 }

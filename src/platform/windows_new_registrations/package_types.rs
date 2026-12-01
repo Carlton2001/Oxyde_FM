@@ -5,8 +5,8 @@ use roxmltree::Document;
 use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
-use windows::Management::Deployment::{PackageManager, PackageTypes};
 use windows::core::HSTRING;
+use windows::Management::Deployment::{PackageManager, PackageTypes};
 
 const UAP: &str = "http://schemas.microsoft.com/appx/manifest/uap/windows10";
 const UAP4: &str = "http://schemas.microsoft.com/appx/manifest/uap/windows10/4";

@@ -1,7 +1,7 @@
 use super::pinned_display_name;
 use super::toolbar::{sidebar_button, sidebar_button_with_tooltip, sidebar_toolbar};
-use crate::ui::components::tooltip::Tooltip;
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp, PlaceList};
+use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use crate::ui::workspace::SidebarItem;
@@ -48,11 +48,15 @@ pub(super) fn render_sidebar_rail(
     // Volumes and Home stand for everything beneath them: only the deepest one that
     // holds the current folder lights, so the root does not light with every mount.
     let owner = current_path.as_deref().and_then(|current| {
-        let roots = view.state.sidebar_items.iter().filter_map(|item| match item {
-            SidebarItem::Drive { drive, .. } => Some(drive.path.as_str()),
-            SidebarItem::Pinned { item } if item.name.is_empty() => Some(item.path.as_str()),
-            _ => None,
-        });
+        let roots = view
+            .state
+            .sidebar_items
+            .iter()
+            .filter_map(|item| match item {
+                SidebarItem::Drive { drive, .. } => Some(drive.path.as_str()),
+                SidebarItem::Pinned { item } if item.name.is_empty() => Some(item.path.as_str()),
+                _ => None,
+            });
         deepest_root(current, roots).map(str::to_string)
     });
     for item in super::visible_sidebar_items(
@@ -66,7 +70,8 @@ pub(super) fn render_sidebar_rail(
             if let Some(pinned) = pinned.take() {
                 entries = entries.child(pinned);
             }
-            entries = entries.child(crate::ui::elements::separator::horizontal(theme.border).px_2());
+            entries =
+                entries.child(crate::ui::elements::separator::horizontal(theme.border).px_2());
             continue;
         }
         // The favorites open their menu from a button of their own, above the home folder.
@@ -87,7 +92,11 @@ pub(super) fn render_sidebar_rail(
                 sidebar_button_with_tooltip(
                     format!("rail-volume-{}", volume.id),
                     Tooltip::text(label),
-                    Some(if volume.removable { "icons/usb.svg" } else { "icons/hard-drive.svg" }),
+                    Some(if volume.removable {
+                        "icons/usb.svg"
+                    } else {
+                        "icons/hard-drive.svg"
+                    }),
                     None,
                     theme,
                     true,
@@ -103,10 +112,17 @@ pub(super) fn render_sidebar_rail(
             SidebarItem::Drive { drive, .. } => (
                 drive.path.clone(),
                 crate::ui::format::drive_name(drive, cx.i18n()),
-                drive_letter(&drive.path).is_none().then(|| crate::ui::components::icons::drive_icon_path(drive)),
+                drive_letter(&drive.path)
+                    .is_none()
+                    .then(|| crate::ui::components::icons::drive_icon_path(drive)),
                 drive_letter(&drive.path),
             ),
-            SidebarItem::CloudRoot { item } => (item.path.clone(), item.name.clone(), Some("icons/cloudy.svg"), None),
+            SidebarItem::CloudRoot { item } => (
+                item.path.clone(),
+                item.name.clone(),
+                Some("icons/cloudy.svg"),
+                None,
+            ),
             SidebarItem::Linux { .. } => (
                 oxyde_lib::platform::WSL_ROOT.to_string(),
                 cx.i18n().text(Message::SidebarLinux).to_string(),
@@ -114,7 +130,9 @@ pub(super) fn render_sidebar_rail(
                 None,
             ),
             SidebarItem::Pinned { item }
-                if item.path == "__network_vincinity__" || item.path == "trash://" || item.name.is_empty() =>
+                if item.path == "__network_vincinity__"
+                    || item.path == "trash://"
+                    || item.name.is_empty() =>
             {
                 (
                     item.path.clone(),
@@ -146,15 +164,15 @@ pub(super) fn render_sidebar_rail(
         let menu_item = item.clone();
         let is_drive = matches!(item, SidebarItem::Drive { .. });
         let tooltip: Box<dyn Fn(&mut Window, &mut App) -> AnyView> = match item {
-            SidebarItem::Drive { drive, .. } => {
-                Box::new(Tooltip::for_drive(label, drive.clone()))
-            }
+            SidebarItem::Drive { drive, .. } => Box::new(Tooltip::for_drive(label, drive.clone())),
             _ => Box::new(Tooltip::text(label)),
         };
         let selected = if is_drive || is_home {
             owner.as_deref().is_some_and(|owner| owner == path)
         } else {
-            current_path.as_deref().is_some_and(|current| crate::ui::paths::paths_match(current, &path))
+            current_path
+                .as_deref()
+                .is_some_and(|current| crate::ui::paths::paths_match(current, &path))
         };
         entries = entries.child(
             sidebar_button_with_tooltip(
@@ -194,7 +212,9 @@ pub(super) fn render_sidebar_rail(
                         oxyde_lib::platform::platform().volumes().actions(drive),
                         drive.drive_type == "remote",
                     ),
-                    SidebarItem::Linux { .. } => super::menus::linux_context_menu(cx.i18n(), menu.clone()),
+                    SidebarItem::Linux { .. } => {
+                        super::menus::linux_context_menu(cx.i18n(), menu.clone())
+                    }
                     _ => super::menus::location_context_menu(
                         cx.i18n(),
                         menu.clone(),
@@ -204,22 +224,28 @@ pub(super) fn render_sidebar_rail(
                 let expand = cx.i18n().text(Message::ExpandAll);
                 let collapse = cx.i18n().text(Message::CollapseAll);
                 // Re-section after filtering so no empty section remains.
-                let items = super::super::context_menu_sections(items
-                    .into_iter()
-                    .filter(|item| item.label != expand.as_ref() && item.label != collapse.as_ref())
-                    .collect(), cx.i18n());
+                let items = super::super::context_menu_sections(
+                    items
+                        .into_iter()
+                        .filter(|item| {
+                            item.label != expand.as_ref() && item.label != collapse.as_ref()
+                        })
+                        .collect(),
+                    cx.i18n(),
+                );
                 menu.update(cx, |this, cx| {
                     this.pinned_rail_open = None;
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
-            native_bounds: None,
+                        native_bounds: None,
                         position: event.position,
                         content: ContextMenuContent::Items(items),
                         scroll_handle: UniformListScrollHandle::new(),
                         width: px(0.0),
                         open_left: false,
                         hovered_item: None,
-                        native_request_id: None, open_up: false,
+                        native_request_id: None,
+                        open_up: false,
                     });
                     cx.notify();
                 });
@@ -236,11 +262,17 @@ pub(super) fn render_sidebar_rail(
     let scrolled = crate::ui::components::scrollbar::scrolled_from_top(&view.sidebar_rail_scroll);
     // Leaving the rail closes the pinned menu too, unless the pointer reaches the menu.
     let leave = handle.clone();
-    let rail = rail.child(div().id("sidebar-rail-hover").absolute().inset_0().on_hover(move |hovered, window, cx| {
-        if !hovered {
-            super::pinned::close_soon(&leave, window, cx);
-        }
-    }));
+    let rail = rail.child(
+        div()
+            .id("sidebar-rail-hover")
+            .absolute()
+            .inset_0()
+            .on_hover(move |hovered, window, cx| {
+                if !hovered {
+                    super::pinned::close_soon(&leave, window, cx);
+                }
+            }),
+    );
     rail.child(
         div()
             .relative()
@@ -308,14 +340,19 @@ fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<Oxyde
                     return;
                 }
                 let open = hover.clone();
-                crate::ui::components::popup::hover::intend(format!("{key}-open"), window, cx, move |_, cx| {
-                    open.update(cx, |this, cx| {
-                        this.context_menus.clear();
-                        this.pinned_rail_open = Some(list);
-                        this.pinned_rail_by_hover = true;
-                        cx.notify();
-                    });
-                });
+                crate::ui::components::popup::hover::intend(
+                    format!("{key}-open"),
+                    window,
+                    cx,
+                    move |_, cx| {
+                        open.update(cx, |this, cx| {
+                            this.context_menus.clear();
+                            this.pinned_rail_open = Some(list);
+                            this.pinned_rail_by_hover = true;
+                            cx.notify();
+                        });
+                    },
+                );
             }
         })
         .child(
@@ -348,7 +385,9 @@ fn deepest_root<'a>(path: &str, roots: impl IntoIterator<Item = &'a str>) -> Opt
 fn drive_letter(path: &str) -> Option<String> {
     let mut chars = path.chars();
     match (chars.next(), chars.next()) {
-        (Some(letter), Some(':')) if letter.is_ascii_alphabetic() => Some(letter.to_ascii_uppercase().to_string()),
+        (Some(letter), Some(':')) if letter.is_ascii_alphabetic() => {
+            Some(letter.to_ascii_uppercase().to_string())
+        }
         _ => None,
     }
 }

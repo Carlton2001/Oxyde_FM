@@ -24,7 +24,11 @@ fn reads_the_new_label_or_association_name_only_for_registered_new_types() {
     assert_eq!(
         types,
         [
-            ("ms-resource:Resources/NewBitmap".into(), ".bmp".into(), false),
+            (
+                "ms-resource:Resources/NewBitmap".into(),
+                ".bmp".into(),
+                false
+            ),
             ("Default & document".into(), ".script".into(), true),
         ]
     );

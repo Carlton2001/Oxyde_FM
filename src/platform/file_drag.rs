@@ -56,13 +56,15 @@ impl Drop for DropStaging {
         if path.as_os_str().is_empty() {
             return;
         }
-        let _ = std::thread::Builder::new().name("drop-staging".into()).spawn(move || {
-            if let Err(error) = std::fs::remove_dir_all(&path) {
-                if error.kind() != std::io::ErrorKind::NotFound {
-                    log::warn!("Cannot remove drop staging {}: {error}", path.display());
+        let _ = std::thread::Builder::new()
+            .name("drop-staging".into())
+            .spawn(move || {
+                if let Err(error) = std::fs::remove_dir_all(&path) {
+                    if error.kind() != std::io::ErrorKind::NotFound {
+                        log::warn!("Cannot remove drop staging {}: {error}", path.display());
+                    }
                 }
-            }
-        });
+            });
     }
 }
 

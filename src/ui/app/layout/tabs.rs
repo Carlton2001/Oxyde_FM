@@ -1,9 +1,9 @@
+use super::ThemeContext;
 use crate::ui::app::FileDropTargetExt;
 use crate::ui::app::{FileDragData, OxydeApp};
-use crate::ui::elements::motion;
 use crate::ui::components::tabs::{Tab, TabBar, TabDragPreview, TabPosition};
+use crate::ui::elements::motion;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
-use super::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 
@@ -44,7 +44,11 @@ fn tab_shift(
     match target {
         Some((target_pane, target_index)) if target_pane == pane => {
             if source_pane != pane {
-                if index >= target_index { width } else { 0.0 }
+                if index >= target_index {
+                    width
+                } else {
+                    0.0
+                }
             } else if target_index > source_index && index > source_index && index < target_index {
                 -width
             } else if target_index < source_index && index >= target_index && index < source_index {
@@ -113,57 +117,80 @@ impl OxydeApp {
         // The dragged tab, the slot it targets and the room it takes.
         let dragged = self.dragging_tab.clone();
         let target = self.drop_target_pane.clone().zip(self.drop_target_idx);
-        let dragged_width = dragged.as_ref().and_then(|(pane, index)| {
-            self.state.layout.find_pane(pane)?.tab_strip.tab_widths.borrow().get(*index).copied()
-        }).unwrap_or(0.0);
-        let new_tab_shift = dragged.as_ref().map_or(0.0, |(pane, index)| tab_shift(
-            &p_id, tabs_count, (pane, *index),
-            target.as_ref().map(|(pane, index)| (pane.as_str(), *index)),
-            dragged_width,
-        ));
+        let dragged_width = dragged
+            .as_ref()
+            .and_then(|(pane, index)| {
+                self.state
+                    .layout
+                    .find_pane(pane)?
+                    .tab_strip
+                    .tab_widths
+                    .borrow()
+                    .get(*index)
+                    .copied()
+            })
+            .unwrap_or(0.0);
+        let new_tab_shift = dragged.as_ref().map_or(0.0, |(pane, index)| {
+            tab_shift(
+                &p_id,
+                tabs_count,
+                (pane, *index),
+                target.as_ref().map(|(pane, index)| (pane.as_str(), *index)),
+                dragged_width,
+            )
+        });
         let mut tab_bar = TabBar::new(SharedString::from(format!("tab-bar-{}", p_id)))
-            .scroll_state(pane.tab_strip.clone(), pane.active_tab().id.clone(), active_idx)
+            .scroll_state(
+                pane.tab_strip.clone(),
+                pane.active_tab().id.clone(),
+                active_idx,
+            )
             .new_tab_shift(new_tab_shift)
             // The viewer's bar offers neither a new tab nor a menu.
-            .when(!pane.active_tab().is_viewer(), |bar| bar.on_new_tab({
-                let h = h.clone();
-                let p_id_cap = p_id.clone();
-                move |_, cx| h.update(cx, |this, cx| this.add_home_tab(&p_id_cap, cx))
-            })
-            .on_blank_right_click({
-                let h = h.clone();
-                let p_id_cap = p_id.clone();
-                move |position, _, cx| {
-                    h.update(cx, |this, cx| {
-                        use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
-                        this.context_menus.clear();
-                        this.context_menus.push(ContextMenuInstance {
-                            native_bounds: None,
-                            position,
-                            content: ContextMenuContent::Items(crate::ui::components::tab_bar_context_menu_items(
-                                cx.i18n(),
-                                h.clone(),
-                                p_id_cap.clone(),
-                                !this.state.closed_tabs.is_empty(),
-                            )),
-                            scroll_handle: gpui::UniformListScrollHandle::new(),
-                            width: px(0.0),
-                            open_left: false,
-                            hovered_item: None,
-                            native_request_id: None, open_up: false,
+            .when(!pane.active_tab().is_viewer(), |bar| {
+                bar.on_new_tab({
+                    let h = h.clone();
+                    let p_id_cap = p_id.clone();
+                    move |_, cx| h.update(cx, |this, cx| this.add_home_tab(&p_id_cap, cx))
+                })
+                .on_blank_right_click({
+                    let h = h.clone();
+                    let p_id_cap = p_id.clone();
+                    move |position, _, cx| {
+                        h.update(cx, |this, cx| {
+                            use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
+                            this.context_menus.clear();
+                            this.context_menus.push(ContextMenuInstance {
+                                native_bounds: None,
+                                position,
+                                content: ContextMenuContent::Items(
+                                    crate::ui::components::tab_bar_context_menu_items(
+                                        cx.i18n(),
+                                        h.clone(),
+                                        p_id_cap.clone(),
+                                        !this.state.closed_tabs.is_empty(),
+                                    ),
+                                ),
+                                scroll_handle: gpui::UniformListScrollHandle::new(),
+                                width: px(0.0),
+                                open_left: false,
+                                hovered_item: None,
+                                native_request_id: None,
+                                open_up: false,
+                            });
+                            cx.notify();
                         });
-                        cx.notify();
-                    });
-                }
-            }));
+                    }
+                })
+            });
 
         for (t_ix, tab_data) in pane.tabs.iter().enumerate() {
             let is_tab_active = t_ix == active_idx;
             let h = h.clone();
 
-            let is_root =
-                tab_data.path.len() <= 3 && tab_data.path.chars().nth(1) == Some(':');
-            let is_virtual = tab_data.is_viewer() || matches!(tab_data.path.as_str(), "__network_vincinity__" | "trash://")
+            let is_root = tab_data.path.len() <= 3 && tab_data.path.chars().nth(1) == Some(':');
+            let is_virtual = tab_data.is_viewer()
+                || matches!(tab_data.path.as_str(), "__network_vincinity__" | "trash://")
                 || crate::ui::app::search::search_label(&tab_data.path, cx.i18n()).is_some();
             // Linux names a mount point as its volume in the sidebar, `/` included.
             let drive_name = (is_root || !cfg!(target_os = "windows"))
@@ -171,7 +198,9 @@ impl OxydeApp {
                 .flatten();
             let label = if tab_data.is_viewer() {
                 cx.i18n().text(Message::ViewerTitle).to_string()
-            } else if let Some(label) = crate::ui::app::search::search_label(&tab_data.path, cx.i18n()) {
+            } else if let Some(label) =
+                crate::ui::app::search::search_label(&tab_data.path, cx.i18n())
+            {
                 label
             } else if tab_data.path == "__network_vincinity__" {
                 cx.i18n().text(Message::SidebarNetwork).to_string()
@@ -182,7 +211,10 @@ impl OxydeApp {
             } else if let Some(name) = drive_name {
                 name
             } else if is_root {
-                tab_data.path.trim_end_matches(std::path::is_separator).to_string()
+                tab_data
+                    .path
+                    .trim_end_matches(std::path::is_separator)
+                    .to_string()
             } else {
                 tab_data
                     .path
@@ -206,25 +238,32 @@ impl OxydeApp {
             let context_anchor_key = format!("tab-{}-{}", p_id, t_ix);
 
             use crate::ui::components::tabs::TabIcon;
-            let tab_icon = match tab_data.path.as_str() {
-                "viewer://" => TabIcon::Svg("icons/eye.svg"),
-                "__network_vincinity__" => TabIcon::Svg("icons/globe.svg"),
-                "trash://" => TabIcon::Svg("icons/trash-sidebar.svg"),
-                oxyde_lib::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
-                _ => {
-                    if let Some(drive) = self.state.drives.iter().find(|drive| {
-                        crate::ui::paths::paths_match(&drive.path, &tab_data.path)
-                    }) {
-                        TabIcon::Svg(crate::ui::components::icons::drive_icon_path(drive))
-                    } else {
-                        TabIcon::Item {
-                            path: tab_data.path.clone(),
-                            icon: crate::ui::components::icons::get_icon_type(&label, true, Some(&tab_data.path), false, false),
-                            system: cfg!(target_os = "windows") && self.use_system_icons(),
+            let tab_icon =
+                match tab_data.path.as_str() {
+                    "viewer://" => TabIcon::Svg("icons/eye.svg"),
+                    "__network_vincinity__" => TabIcon::Svg("icons/globe.svg"),
+                    "trash://" => TabIcon::Svg("icons/trash-sidebar.svg"),
+                    oxyde_lib::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
+                    _ => {
+                        if let Some(drive) = self.state.drives.iter().find(|drive| {
+                            crate::ui::paths::paths_match(&drive.path, &tab_data.path)
+                        }) {
+                            TabIcon::Svg(crate::ui::components::icons::drive_icon_path(drive))
+                        } else {
+                            TabIcon::Item {
+                                path: tab_data.path.clone(),
+                                icon: crate::ui::components::icons::get_icon_type(
+                                    &label,
+                                    true,
+                                    Some(&tab_data.path),
+                                    false,
+                                    false,
+                                ),
+                                system: cfg!(target_os = "windows") && self.use_system_icons(),
+                            }
                         }
                     }
-                }
-            };
+                };
             let tab = Tab::new(
                 SharedString::from(format!("tab-{}-{}", p_id, t_ix)),
                 label.clone(),
@@ -232,7 +271,13 @@ impl OxydeApp {
             .selected(is_tab_active)
             .opened_at(tab_data.opened_at)
             // Internal locations show their translated name, never their technical path.
-            .when(self.context_menus.is_empty(), |tab| tab.tooltip_path(if is_virtual { label.clone() } else { tab_data.path.clone() }))
+            .when(self.context_menus.is_empty(), |tab| {
+                tab.tooltip_path(if is_virtual {
+                    label.clone()
+                } else {
+                    tab_data.path.clone()
+                })
+            })
             .position(position)
             .icon(tab_icon.clone())
             .on_click({
@@ -250,49 +295,53 @@ impl OxydeApp {
                     h.update(cx, |this, _| {
                         // Called at each frame: the key is copied only when the tab moved.
                         if this.context_anchor_points.get(&anchor_key) != Some(&anchor) {
-                            this.context_anchor_points.insert(anchor_key.clone(), anchor);
+                            this.context_anchor_points
+                                .insert(anchor_key.clone(), anchor);
                         }
                     });
                 }
             })
             // The viewer tab has no tab-level actions worth a menu.
-            .when(!tab_data.is_viewer(), |tab| tab.on_right_click({
-                let h = h.clone();
-                let p_id_cap = p_id.clone();
-                let anchor_key = context_anchor_key.clone();
-                move |_, cx, pos| {
-                    h.update(cx, |this, cx| {
-                        use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
-                        let position = this
-                            .context_anchor_points
-                            .get(&anchor_key)
-                            .copied()
-                            .unwrap_or(pos);
-                        this.context_menus.clear();
-                        this.context_menus.push(ContextMenuInstance {
-            native_bounds: None,
-                            position,
-                            content: ContextMenuContent::Items(
-                                crate::ui::components::tab_context_menu_items(
-                                    cx.i18n(),
-                                    h.clone(),
-                                    p_id_cap.clone(),
-                                    t_ix,
-                                    can_close_tab,
-                                    can_close_other_tabs,
-                                    can_reopen_closed_tab,
+            .when(!tab_data.is_viewer(), |tab| {
+                tab.on_right_click({
+                    let h = h.clone();
+                    let p_id_cap = p_id.clone();
+                    let anchor_key = context_anchor_key.clone();
+                    move |_, cx, pos| {
+                        h.update(cx, |this, cx| {
+                            use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
+                            let position = this
+                                .context_anchor_points
+                                .get(&anchor_key)
+                                .copied()
+                                .unwrap_or(pos);
+                            this.context_menus.clear();
+                            this.context_menus.push(ContextMenuInstance {
+                                native_bounds: None,
+                                position,
+                                content: ContextMenuContent::Items(
+                                    crate::ui::components::tab_context_menu_items(
+                                        cx.i18n(),
+                                        h.clone(),
+                                        p_id_cap.clone(),
+                                        t_ix,
+                                        can_close_tab,
+                                        can_close_other_tabs,
+                                        can_reopen_closed_tab,
+                                    ),
                                 ),
-                            ),
-                            scroll_handle: gpui::UniformListScrollHandle::new(),
-                            width: px(0.0),
-                            open_left: false,
-                            hovered_item: None,
-                            native_request_id: None, open_up: false,
+                                scroll_handle: gpui::UniformListScrollHandle::new(),
+                                width: px(0.0),
+                                open_left: false,
+                                hovered_item: None,
+                                native_request_id: None,
+                                open_up: false,
+                            });
+                            cx.notify();
                         });
-                        cx.notify();
-                    });
-                }
-            }))
+                    }
+                })
+            })
             .when(can_close_tab, |tab| {
                 tab.on_middle_click({
                     let h = h.clone();
@@ -319,18 +368,28 @@ impl OxydeApp {
                         // Lifted over its own slot: its room stays open.
                         this.drop_target_pane = Some(p_id_cap.clone());
                         this.drop_target_idx = Some(t_ix);
-                        this.state.layout.find_pane(&p_id_cap)
+                        this.state
+                            .layout
+                            .find_pane(&p_id_cap)
                             .and_then(|pane| pane.tab_strip.tab_widths.borrow().get(t_ix).copied())
                     });
-                    cx.new(|_| TabDragPreview { label: lbl.clone(), icon: tab_icon.clone(), width: width.map(px) })
+                    cx.new(|_| TabDragPreview {
+                        label: lbl.clone(),
+                        icon: tab_icon.clone(),
+                        width: width.map(px),
+                    })
                 }
             })
             .with_dragging(is_dragging);
-            let shift = dragged.as_ref().map_or(0.0, |(pane, index)| tab_shift(
-                &p_id, t_ix, (pane, *index),
-                target.as_ref().map(|(pane, index)| (pane.as_str(), *index)),
-                dragged_width,
-            ));
+            let shift = dragged.as_ref().map_or(0.0, |(pane, index)| {
+                tab_shift(
+                    &p_id,
+                    t_ix,
+                    (pane, *index),
+                    target.as_ref().map(|(pane, index)| (pane.as_str(), *index)),
+                    dragged_width,
+                )
+            });
             // Keyed by position too: after a drop, a tab at a new index starts settled
             // instead of gliding back from the offset its layout now includes.
             let tab = div().relative().w_full().child(tab).with_spring(
@@ -354,10 +413,17 @@ impl OxydeApp {
                             .inset_0()
                             .external_file_drop(h.clone(), tab_path.clone())
                             .on_drag_move::<ExternalPaths>({
-                                let h = h.clone(); let pane_id = p_id.clone();
+                                let h = h.clone();
+                                let pane_id = p_id.clone();
                                 move |event, _, cx| {
                                     h.update(cx, |app, cx| {
-                                        if app.state.find_pane(&pane_id).is_some_and(|pane| tab_drop_zone_contains_pointer(event.bounds, pane.tab_strip.scroll.bounds(), event.event.position)) {
+                                        if app.state.find_pane(&pane_id).is_some_and(|pane| {
+                                            tab_drop_zone_contains_pointer(
+                                                event.bounds,
+                                                pane.tab_strip.scroll.bounds(),
+                                                event.event.position,
+                                            )
+                                        }) {
                                             app.hover_tab_during_drag(&pane_id, t_ix, cx);
                                         } else {
                                             app.leave_tab_during_drag(&pane_id, t_ix);
@@ -370,7 +436,13 @@ impl OxydeApp {
                                 let pane_id = p_id.clone();
                                 move |event, _, cx| {
                                     h.update(cx, |this, cx| {
-                                        if this.state.find_pane(&pane_id).is_some_and(|pane| tab_drop_zone_contains_pointer(event.bounds, pane.tab_strip.scroll.bounds(), event.event.position)) {
+                                        if this.state.find_pane(&pane_id).is_some_and(|pane| {
+                                            tab_drop_zone_contains_pointer(
+                                                event.bounds,
+                                                pane.tab_strip.scroll.bounds(),
+                                                event.event.position,
+                                            )
+                                        }) {
                                             this.set_file_drag_new_tab(false, cx);
                                             this.hover_tab_during_drag(&pane_id, t_ix, cx);
                                         } else {
@@ -383,7 +455,9 @@ impl OxydeApp {
                                 let h_over = h.clone();
                                 let tgt = tab_path.clone();
                                 move |style, data, _, cx| {
-                                    if h_over.update(cx, |this, cx| this.note_drag_target(&data.paths, &tgt, cx)) {
+                                    if h_over.update(cx, |this, cx| {
+                                        this.note_drag_target(&data.paths, &tgt, cx)
+                                    }) {
                                         return style;
                                     }
                                     style.bg(theme.selection_hover)
@@ -393,7 +467,9 @@ impl OxydeApp {
                                 let h = h.clone();
                                 let target = tab_path.clone();
                                 move |data: &FileDragData, _, cx| {
-                                    if target == "viewer://" { return; }
+                                    if target == "viewer://" {
+                                        return;
+                                    }
                                     let paths = data.paths.clone();
                                     h.update(cx, |this, cx| {
                                         this.execute_file_drop(paths.to_vec(), target.clone(), cx);
@@ -425,7 +501,13 @@ impl OxydeApp {
                                         ) {
                                             return;
                                         }
-                                        if !v.state.can_merge_tab(&source_pane, source_index, &p_id_cap) { return; }
+                                        if !v.state.can_merge_tab(
+                                            &source_pane,
+                                            source_index,
+                                            &p_id_cap,
+                                        ) {
+                                            return;
+                                        }
                                         let changed = update_tab_drop_target(
                                             &mut v.drop_target_pane,
                                             &mut v.drop_target_idx,
@@ -434,7 +516,8 @@ impl OxydeApp {
                                             &p_id_cap,
                                             t_ix,
                                         );
-                                        let had_split_highlight = v.highlight_split_pane.take().is_some();
+                                        let had_split_highlight =
+                                            v.highlight_split_pane.take().is_some();
                                         if changed || had_split_highlight {
                                             cx.notify();
                                         }
@@ -447,13 +530,13 @@ impl OxydeApp {
                                 move |(from_p, from_t): &(String, usize), _, app| {
                                     let (f_p, f_t) = (from_p.clone(), *from_t);
                                     h.update(app, |this, cx| {
-                                        if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) { return; }
+                                        if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
+                                            return;
+                                        }
                                         if f_p == p_id_cap {
-                                            this.state
-                                                .reorder_tabs_id(&p_id_cap, f_t, t_ix);
+                                            this.state.reorder_tabs_id(&p_id_cap, f_t, t_ix);
                                         } else {
-                                            this.state
-                                                .move_tab_to_pane_id(&f_p, f_t, &p_id_cap);
+                                            this.state.move_tab_to_pane_id(&f_p, f_t, &p_id_cap);
                                             if let Some(pane) =
                                                 this.state.layout.find_pane(&p_id_cap)
                                             {
@@ -498,7 +581,13 @@ impl OxydeApp {
                                         ) {
                                             return;
                                         }
-                                        if !v.state.can_merge_tab(&source_pane, source_index, &p_id_cap) { return; }
+                                        if !v.state.can_merge_tab(
+                                            &source_pane,
+                                            source_index,
+                                            &p_id_cap,
+                                        ) {
+                                            return;
+                                        }
                                         let changed = update_tab_drop_target(
                                             &mut v.drop_target_pane,
                                             &mut v.drop_target_idx,
@@ -507,7 +596,8 @@ impl OxydeApp {
                                             &p_id_cap,
                                             t_ix + 1,
                                         );
-                                        let had_split_highlight = v.highlight_split_pane.take().is_some();
+                                        let had_split_highlight =
+                                            v.highlight_split_pane.take().is_some();
                                         if changed || had_split_highlight {
                                             cx.notify();
                                         }
@@ -520,16 +610,13 @@ impl OxydeApp {
                                 move |(from_p, from_t): &(String, usize), _, app| {
                                     let (f_p, f_t) = (from_p.clone(), *from_t);
                                     h.update(app, |this, cx| {
-                                        if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) { return; }
+                                        if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
+                                            return;
+                                        }
                                         if f_p == p_id_cap {
-                                            this.state.reorder_tabs_id(
-                                                &p_id_cap,
-                                                f_t,
-                                                t_ix + 1,
-                                            );
+                                            this.state.reorder_tabs_id(&p_id_cap, f_t, t_ix + 1);
                                         } else {
-                                            this.state
-                                                .move_tab_to_pane_id(&f_p, f_t, &p_id_cap);
+                                            this.state.move_tab_to_pane_id(&f_p, f_t, &p_id_cap);
                                             if let Some(pane) =
                                                 this.state.layout.find_pane(&p_id_cap)
                                             {
@@ -563,10 +650,19 @@ impl OxydeApp {
                 let h = h.clone();
                 let strip_pane = p_id.clone();
                 move |event, window, cx| {
-                    let strip = h.read(cx).state.layout.find_pane(&strip_pane).map(|pane| pane.tab_strip.clone());
+                    let strip = h
+                        .read(cx)
+                        .state
+                        .layout
+                        .find_pane(&strip_pane)
+                        .map(|pane| pane.tab_strip.clone());
                     if event.bounds.contains(&event.event.position) {
                         if let Some(strip) = &strip {
-                            crate::ui::components::tabs::scroll::drag_scroll(strip, event.event.position.x, window);
+                            crate::ui::components::tabs::scroll::drag_scroll(
+                                strip,
+                                event.event.position.x,
+                                window,
+                            );
                         }
                         h.update(cx, |this, cx| {
                             let value = !this.tab_drop_directories(event.drag(cx)).is_empty();
@@ -581,9 +677,19 @@ impl OxydeApp {
                 let h = h.clone();
                 let p_id_cap = p_id.clone();
                 move |event, window, app| {
-                    if let Some(strip) = h.read(app).state.layout.find_pane(&p_id_cap).map(|pane| pane.tab_strip.clone()) {
+                    if let Some(strip) = h
+                        .read(app)
+                        .state
+                        .layout
+                        .find_pane(&p_id_cap)
+                        .map(|pane| pane.tab_strip.clone())
+                    {
                         if event.bounds.contains(&event.event.position) {
-                            crate::ui::components::tabs::scroll::drag_scroll(&strip, event.event.position.x, window);
+                            crate::ui::components::tabs::scroll::drag_scroll(
+                                &strip,
+                                event.event.position.x,
+                                window,
+                            );
                         } else {
                             crate::ui::components::tabs::scroll::stop_drag_scroll(&strip);
                         }
@@ -602,7 +708,9 @@ impl OxydeApp {
                     let (source_pane, source_index) = event.drag(app).clone();
                     h.update(app, |v, cx| {
                         if let Some(pane) = v.state.layout.find_pane(&p_id_cap) {
-                            if !v.state.can_merge_tab(&source_pane, source_index, &p_id_cap) { return; }
+                            if !v.state.can_merge_tab(&source_pane, source_index, &p_id_cap) {
+                                return;
+                            }
                             // Capture dispatch visits this wrapper before the tab halves.
                             // Free space and the + button therefore fall back to the end.
                             let changed = update_tab_drop_target(
@@ -627,7 +735,9 @@ impl OxydeApp {
                 move |(from_p, f_t): &(String, usize), _, app| {
                     let (f_p, f_t) = (from_p.clone(), *f_t);
                     h.update(app, |this, cx| {
-                        if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) { return; }
+                        if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
+                            return;
+                        }
                         // If we drop on the wrapper and it wasn't caught by a specific tab/gap
                         // then target the absolute end of the pane
                         if let Some(pane) = this.state.layout.find_pane(&p_id_cap) {
@@ -651,11 +761,19 @@ impl OxydeApp {
                 let h = h.clone();
                 let pane_id = p_id.clone();
                 move |data: &FileDragData, _, cx| {
-                    if h.read(cx).state.find_pane(&pane_id).is_some_and(|pane| pane.active_tab().is_viewer()) { return; }
+                    if h.read(cx)
+                        .state
+                        .find_pane(&pane_id)
+                        .is_some_and(|pane| pane.active_tab().is_viewer())
+                    {
+                        return;
+                    }
                     let directories = h.read(cx).tab_drop_directories(data);
                     h.update(cx, |this, cx| {
                         // Each tab opens just after the active one: the last first keeps their order.
-                        for path in directories.into_iter().rev() { this.add_tab(&pane_id, path, false, cx); }
+                        for path in directories.into_iter().rev() {
+                            this.add_tab(&pane_id, path, false, cx);
+                        }
                     });
                 }
             })
@@ -668,7 +786,10 @@ impl OxydeApp {
     pub(crate) fn add_home_tab(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let path = if cfg!(target_os = "windows") {
             // The system drive, which is not always C:.
-            format!("{}/", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()))
+            format!(
+                "{}/",
+                std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())
+            )
         } else {
             crate::ui::workspace::WorkspaceState::home_location()
         };
@@ -679,13 +800,16 @@ impl OxydeApp {
 /// Records the width of tab `index`, the room it takes when dragged.
 fn width_probe(strip: &crate::ui::workspace::TabStripState, index: usize) -> impl IntoElement {
     let widths = strip.tab_widths.clone();
-    canvas(|_, _, _| (), move |bounds, _, _, _| {
-        let mut widths = widths.borrow_mut();
-        if widths.len() <= index {
-            widths.resize(index + 1, 0.0);
-        }
-        widths[index] = bounds.size.width.as_f32();
-    })
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, _, _| {
+            let mut widths = widths.borrow_mut();
+            if widths.len() <= index {
+                widths.resize(index + 1, 0.0);
+            }
+            widths[index] = bounds.size.width.as_f32();
+        },
+    )
     .absolute()
     .inset_0()
 }
@@ -699,21 +823,36 @@ mod tab_drop_tests {
         use super::tab_shift;
         let shift = |index, target| tab_shift("a", index, ("a", 1), Some(("a", target)), 10.0);
         // Dragged right to the end of four tabs: the next two close the source's place.
-        assert_eq!([0, 1, 2, 3].map(|index| shift(index, 4)), [0.0, 0.0, -10.0, -10.0]);
+        assert_eq!(
+            [0, 1, 2, 3].map(|index| shift(index, 4)),
+            [0.0, 0.0, -10.0, -10.0]
+        );
         // Dragged left before the first tab: it moves right.
-        assert_eq!([0, 1, 2, 3].map(|index| shift(index, 0)), [10.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            [0, 1, 2, 3].map(|index| shift(index, 0)),
+            [10.0, 0.0, 0.0, 0.0]
+        );
         // Over its own slot: nothing moves.
         assert_eq!([0, 1, 2, 3].map(|index| shift(index, 1)), [0.0; 4]);
         // Out of every strip: the source closes its hole.
-        assert_eq!([0, 1, 2, 3].map(|index| tab_shift("a", index, ("a", 1), None, 10.0)), [0.0, 0.0, -10.0, -10.0]);
+        assert_eq!(
+            [0, 1, 2, 3].map(|index| tab_shift("a", index, ("a", 1), None, 10.0)),
+            [0.0, 0.0, -10.0, -10.0]
+        );
     }
 
     #[test]
     fn another_strip_opens_the_target_while_the_source_closes_its_hole() {
         use super::tab_shift;
         let target = Some(("b", 1));
-        assert_eq!([0, 1, 2].map(|index| tab_shift("b", index, ("a", 0), target, 10.0)), [0.0, 10.0, 10.0]);
-        assert_eq!([0, 1, 2].map(|index| tab_shift("a", index, ("a", 0), target, 10.0)), [0.0, -10.0, -10.0]);
+        assert_eq!(
+            [0, 1, 2].map(|index| tab_shift("b", index, ("a", 0), target, 10.0)),
+            [0.0, 10.0, 10.0]
+        );
+        assert_eq!(
+            [0, 1, 2].map(|index| tab_shift("a", index, ("a", 0), target, 10.0)),
+            [0.0, -10.0, -10.0]
+        );
     }
     use crate::ui::workspace::WorkspaceState;
 

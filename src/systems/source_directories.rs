@@ -1,6 +1,6 @@
 //! Capture source directories before moving contents; never rediscover cleanup by name.
 use super::path_parents::HeldParents;
-use crate::platform::{FileIdentity, platform};
+use crate::platform::{platform, FileIdentity};
 use std::{
     collections::HashMap,
     fs::File,
@@ -107,7 +107,15 @@ impl SourceDirectories {
         before_remove: &mut BeforeRemove<'_>,
         removed: &mut dyn FnMut(&Path, &Path),
     ) -> io::Result<()> {
-        self.remove_matching_observed(matches, checkpoint, before_remove, &mut |source, destination, _| { removed(source, destination); Ok(()) })
+        self.remove_matching_observed(
+            matches,
+            checkpoint,
+            before_remove,
+            &mut |source, destination, _| {
+                removed(source, destination);
+                Ok(())
+            },
+        )
     }
     pub fn remove_matching_observed(
         &mut self,
@@ -168,7 +176,7 @@ impl SourceDirectories {
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
-    use crate::platform::windows_reparse_tests::{Retarget, junction};
+    use crate::platform::windows_reparse_tests::{junction, Retarget};
 
     #[test]
     fn source_directory_cleanup_separates_groups_and_drops_descendant_handles() {

@@ -3,10 +3,10 @@
 //! the folder shown; its subfolders become submenus. Under Plasma, KDE's own
 //! `.desktop` templates follow, as in Dolphin's Create New.
 
+use std::cmp::Ordering;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::unix::fs::OpenOptionsExt;
-use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 mod desktop_entries;
@@ -19,9 +19,16 @@ const MAX_FOLDERS: usize = 64;
 
 pub enum DocumentTemplate {
     /// `path` is copied as `name`.
-    File { label: String, path: PathBuf, name: String },
+    File {
+        label: String,
+        path: PathBuf,
+        name: String,
+    },
     /// A subfolder holding at least one template.
-    Folder { label: String, entries: Vec<DocumentTemplate> },
+    Folder {
+        label: String,
+        entries: Vec<DocumentTemplate>,
+    },
 }
 
 pub struct DocumentTemplates {
@@ -47,14 +54,22 @@ fn usable(directory: Option<PathBuf>, home: Option<&Path>) -> Option<PathBuf> {
 
 pub(super) fn templates(show_hidden: bool) -> DocumentTemplates {
     let folder = usable(dirs::template_dir(), dirs::home_dir().as_deref());
-    let entries = folder.as_deref().map(|folder| list(folder, show_hidden)).unwrap_or_default();
-    let desktop_entries = if desktop_entries::on_kde(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
-        let languages = desktop_entries::languages(|name| std::env::var(name).ok());
-        desktop_entries::templates(&desktop_entries::data_dirs(), &languages)
-    } else {
-        Vec::new()
-    };
-    DocumentTemplates { folder, entries, desktop_entries }
+    let entries = folder
+        .as_deref()
+        .map(|folder| list(folder, show_hidden))
+        .unwrap_or_default();
+    let desktop_entries =
+        if desktop_entries::on_kde(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
+            let languages = desktop_entries::languages(|name| std::env::var(name).ok());
+            desktop_entries::templates(&desktop_entries::data_dirs(), &languages)
+        } else {
+            Vec::new()
+        };
+    DocumentTemplates {
+        folder,
+        entries,
+        desktop_entries,
+    }
 }
 
 fn list(directory: &Path, show_hidden: bool) -> Vec<DocumentTemplate> {
@@ -62,7 +77,12 @@ fn list(directory: &Path, show_hidden: bool) -> Vec<DocumentTemplate> {
     list_folder(directory, show_hidden, 0, &mut budget)
 }
 
-fn list_folder(folder: &Path, show_hidden: bool, level: usize, budget: &mut usize) -> Vec<DocumentTemplate> {
+fn list_folder(
+    folder: &Path,
+    show_hidden: bool,
+    level: usize,
+    budget: &mut usize,
+) -> Vec<DocumentTemplate> {
     if *budget == 0 {
         return Vec::new();
     }
@@ -78,13 +98,16 @@ fn list_folder(folder: &Path, show_hidden: bool, level: usize, budget: &mut usiz
             // Links are followed, as GIO does for the templates.
             let is_dir = fs::metadata(&path).ok()?.is_dir();
             let label = entry.file_name().to_string_lossy().into_owned();
-            let hidden = label.starts_with('.') || label.ends_with('~') || listed_hidden.contains(&label);
+            let hidden =
+                label.starts_with('.') || label.ends_with('~') || listed_hidden.contains(&label);
             // Hidden files are offered while hidden files are shown, hidden folders never
             // (a `.git` folder of templates).
             (!hidden || (show_hidden && !is_dir)).then_some((path, label, is_dir))
         })
         .collect();
-    entries.sort_by(|left, right| compare_labels(&left.1, &right.1).then_with(|| left.0.cmp(&right.0)));
+    entries.sort_by(|left, right| {
+        compare_labels(&left.1, &right.1).then_with(|| left.0.cmp(&right.0))
+    });
     entries.truncate(MAX_ENTRIES);
     entries
         .into_iter()
@@ -98,7 +121,11 @@ fn list_folder(folder: &Path, show_hidden: bool, level: usize, budget: &mut usiz
             } else {
                 let readable = fs::metadata(&path).is_ok_and(|metadata| metadata.is_file())
                     && rustix::fs::access(&path, rustix::fs::Access::READ_OK).is_ok();
-                readable.then(|| DocumentTemplate::File { name: label.clone(), label, path })
+                readable.then(|| DocumentTemplate::File {
+                    name: label.clone(),
+                    label,
+                    path,
+                })
             }
         })
         .collect()
@@ -107,7 +134,11 @@ fn list_folder(folder: &Path, show_hidden: bool, level: usize, budget: &mut usiz
 /// Copies the template's contents into `folder` under the first free name. The copy
 /// gets the default permissions and the current time, as in Nautilus; a failed copy
 /// leaves no partial file.
-pub(super) fn create(folder: &Path, template: &Path, names: &mut dyn Iterator<Item = String>) -> io::Result<PathBuf> {
+pub(super) fn create(
+    folder: &Path,
+    template: &Path,
+    names: &mut dyn Iterator<Item = String>,
+) -> io::Result<PathBuf> {
     if !folder.is_absolute() {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     }

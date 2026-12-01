@@ -27,7 +27,11 @@ impl PreviewTask {
             .min_h_0()
             .min_w_0();
         let pixels = self.loaded_image(window, cx);
-        super::pixels::display(cx.entity_id(), pixels.as_ref().map(|(image, _)| image.clone()), cx);
+        super::pixels::display(
+            cx.entity_id(),
+            pixels.as_ref().map(|(image, _)| image.clone()),
+            cx,
+        );
         if let Some((image, _)) = pixels {
             return frame.child(
                 img(image)

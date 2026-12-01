@@ -21,14 +21,18 @@ use core::ffi::c_void;
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicU32, Ordering};
 use windows::core::{IUnknown, IUnknown_Vtbl, Interface, BOOL, GUID, HRESULT, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{ERROR_CANCELLED, E_NOINTERFACE, E_NOTIMPL, E_POINTER, HWND, S_FALSE, S_OK};
+use windows::Win32::Foundation::{
+    ERROR_CANCELLED, E_NOINTERFACE, E_NOTIMPL, E_POINTER, HWND, S_FALSE, S_OK,
+};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    IFileDialog, IFileDialog2, IFileDialog2_Vtbl, IFileDialogControlEvents, IFileDialogCustomize, IFileDialogCustomize_Vtbl, IFileDialogEvents, IFileDialog_Vtbl,
-    IFileOpenDialog, IFileOpenDialog_Vtbl, IFileSaveDialog, IFileSaveDialog_Vtbl, IModalWindow, IModalWindow_Vtbl, IShellItem,
-    CDCONTROLSTATEF, FDAP, FDAP_TOP, FILEOPENDIALOGOPTIONS, FOS_ALLNONSTORAGEITEMS, FOS_ALLOWMULTISELECT, FOS_DONTADDTORECENT, FOS_FORCESHOWHIDDEN,
-    FOS_HIDEPINNEDPLACES, FOS_NODEREFERENCELINKS, FOS_NOREADONLYRETURN, FOS_OKBUTTONNEEDSINTERACTION, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS,
-    FOS_STRICTFILETYPES, FDEOR_DEFAULT, FDEOR_REFUSE,
+    IFileDialog, IFileDialog2, IFileDialog2_Vtbl, IFileDialogControlEvents, IFileDialogCustomize,
+    IFileDialogCustomize_Vtbl, IFileDialogEvents, IFileDialog_Vtbl, IFileOpenDialog,
+    IFileOpenDialog_Vtbl, IFileSaveDialog, IFileSaveDialog_Vtbl, IModalWindow, IModalWindow_Vtbl,
+    IShellItem, CDCONTROLSTATEF, FDAP, FDAP_TOP, FDEOR_DEFAULT, FDEOR_REFUSE,
+    FILEOPENDIALOGOPTIONS, FOS_ALLNONSTORAGEITEMS, FOS_ALLOWMULTISELECT, FOS_DONTADDTORECENT,
+    FOS_FORCESHOWHIDDEN, FOS_HIDEPINNEDPLACES, FOS_NODEREFERENCELINKS, FOS_NOREADONLYRETURN,
+    FOS_OKBUTTONNEEDSINTERACTION, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FOS_STRICTFILETYPES,
 };
 
 /// How often a choice the application refuses is asked again before giving up.
@@ -78,7 +82,11 @@ fn cancelled() -> HRESULT {
 }
 
 unsafe fn text_of(text: PCWSTR) -> Option<String> {
-    if text.is_null() { None } else { text.to_string().ok() }
+    if text.is_null() {
+        None
+    } else {
+        text.to_string().ok()
+    }
 }
 
 unsafe fn item_of(item: *mut c_void) -> Option<IShellItem> {
@@ -87,10 +95,18 @@ unsafe fn item_of(item: *mut c_void) -> Option<IShellItem> {
 
 impl Dialog {
     /// Wraps the system's dialog, `inner`, into what `iid` names.
-    pub(crate) unsafe fn create(inner: IFileDialog, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+    pub(crate) unsafe fn create(
+        inner: IFileDialog,
+        iid: *const GUID,
+        out: *mut *mut c_void,
+    ) -> HRESULT {
         let inner_save = inner.cast::<IFileSaveDialog>().ok();
         let dialog = Box::into_raw(Box::new(Dialog {
-            main: if inner_save.is_some() { (&raw const SAVE).cast() } else { (&raw const OPEN).cast() },
+            main: if inner_save.is_some() {
+                (&raw const SAVE).cast()
+            } else {
+                (&raw const OPEN).cast()
+            },
             second: &SECOND,
             controls: &CONTROLS,
             references: AtomicU32::new(1),
@@ -136,26 +152,67 @@ impl Dialog {
     }
 
     fn first(&self) -> Option<String> {
-        self.answer.borrow().as_ref().and_then(|answer| answer.paths.first().cloned())
+        self.answer
+            .borrow()
+            .as_ref()
+            .and_then(|answer| answer.paths.first().cloned())
     }
 
     /// What the application asked for, as Oxyde reads it.
     unsafe fn asked(&self, options: FILEOPENDIALOGOPTIONS, owner: HWND) -> Asked {
         let save_as = self.save_as.borrow().clone();
-        let typed = self.inner.GetFileName().ok().filter(|name| !name.is_null()).and_then(|name| {
-            let read = name.to_string().ok();
-            windows::Win32::System::Com::CoTaskMemFree(Some(name.0.cast()));
-            read
-        }).filter(|name| !name.is_empty());
+        let typed = self
+            .inner
+            .GetFileName()
+            .ok()
+            .filter(|name| !name.is_null())
+            .and_then(|name| {
+                let read = name.to_string().ok();
+                windows::Win32::System::Com::CoTaskMemFree(Some(name.0.cast()));
+                read
+            })
+            .filter(|name| !name.is_empty());
         // The folder the application insists on; the one the system's dialog would open,
         // which it remembers for the application, else the default, when Oxyde remembers none.
-        let folder = self.folder.borrow().clone().as_ref().and_then(items::path)
-            .or_else(|| save_as.as_ref().and_then(|item| item.GetParent().ok()).as_ref().and_then(items::path));
-        let default_folder = self.inner.GetFolder().ok().as_ref().and_then(items::path)
-            .or_else(|| self.default_folder.borrow().clone().as_ref().and_then(items::path));
-        let controls = self.inner_controls.as_ref().map(|inner| self.custom.borrow().asked(inner)).unwrap_or_default();
+        let folder = self
+            .folder
+            .borrow()
+            .clone()
+            .as_ref()
+            .and_then(items::path)
+            .or_else(|| {
+                save_as
+                    .as_ref()
+                    .and_then(|item| item.GetParent().ok())
+                    .as_ref()
+                    .and_then(items::path)
+            });
+        let default_folder = self
+            .inner
+            .GetFolder()
+            .ok()
+            .as_ref()
+            .and_then(items::path)
+            .or_else(|| {
+                self.default_folder
+                    .borrow()
+                    .clone()
+                    .as_ref()
+                    .and_then(items::path)
+            });
+        let controls = self
+            .inner_controls
+            .as_ref()
+            .map(|inner| self.custom.borrow().asked(inner))
+            .unwrap_or_default();
         // Windows remembers a folder for each application, and for each of its keys.
-        let program = std::env::current_exe().ok().and_then(|exe| exe.file_name().map(|name| name.to_string_lossy().to_lowercase())).unwrap_or_default();
+        let program = std::env::current_exe()
+            .ok()
+            .and_then(|exe| {
+                exe.file_name()
+                    .map(|name| name.to_string_lossy().to_lowercase())
+            })
+            .unwrap_or_default();
         let client = match self.client.borrow().as_deref() {
             Some(key) => format!("{program}:{key}"),
             None => program,
@@ -195,26 +252,49 @@ impl Dialog {
     /// Sets Oxyde's answers on the application's controls, and tells its listeners of
     /// each one changed, as the system's dialog does when the user changes it.
     unsafe fn set_choices(&self, choices: &[(u32, String)]) {
-        let Some(inner) = &self.inner_controls else { return };
-        let listeners: Vec<IFileDialogControlEvents> = self.events.borrow().iter().filter_map(|(_, listener)| listener.cast().ok()).collect();
+        let Some(inner) = &self.inner_controls else {
+            return;
+        };
+        let listeners: Vec<IFileDialogControlEvents> = self
+            .events
+            .borrow()
+            .iter()
+            .filter_map(|(_, listener)| listener.cast().ok())
+            .collect();
         for (id, value) in choices {
             if self.custom.borrow().is_edit(*id) {
                 // As typed: the system's dialog tells no listener of an edit box's text.
                 let _ = inner.SetEditBoxText(*id, &windows::core::HSTRING::from(value.as_str()));
             } else if self.custom.borrow().is_check(*id) {
                 let checked = value == "true";
-                if inner.GetCheckButtonState(*id).is_ok_and(|known| known.as_bool() == checked) || inner.SetCheckButtonState(*id, checked).is_err() {
+                if inner
+                    .GetCheckButtonState(*id)
+                    .is_ok_and(|known| known.as_bool() == checked)
+                    || inner.SetCheckButtonState(*id, checked).is_err()
+                {
                     continue;
                 }
                 for listener in &listeners {
-                    let _ = (Interface::vtable(listener).OnCheckButtonToggled)(Interface::as_raw(listener), self.face(2), *id, checked.into());
+                    let _ = (Interface::vtable(listener).OnCheckButtonToggled)(
+                        Interface::as_raw(listener),
+                        self.face(2),
+                        *id,
+                        checked.into(),
+                    );
                 }
             } else if let Ok(item) = value.parse::<u32>() {
-                if inner.GetSelectedControlItem(*id).ok() == Some(item) || inner.SetSelectedControlItem(*id, item).is_err() {
+                if inner.GetSelectedControlItem(*id).ok() == Some(item)
+                    || inner.SetSelectedControlItem(*id, item).is_err()
+                {
                     continue;
                 }
                 for listener in &listeners {
-                    let _ = (Interface::vtable(listener).OnItemSelected)(Interface::as_raw(listener), self.face(2), *id, item);
+                    let _ = (Interface::vtable(listener).OnItemSelected)(
+                        Interface::as_raw(listener),
+                        self.face(2),
+                        *id,
+                        item,
+                    );
                 }
             }
         }
@@ -222,21 +302,39 @@ impl Dialog {
 
     /// Whether every listener lets the dialog close on the choice just made.
     unsafe fn accepted(&self) -> bool {
-        let listeners: Vec<IFileDialogEvents> = self.events.borrow().iter().map(|(_, listener)| listener.clone()).collect();
+        let listeners: Vec<IFileDialogEvents> = self
+            .events
+            .borrow()
+            .iter()
+            .map(|(_, listener)| listener.clone())
+            .collect();
         if self.saving() {
             // An application may refuse to overwrite a file, as it can in the system's dialog.
-            let existing = self.answer.borrow().as_ref().and_then(|answer| answer.paths.first().cloned()).filter(|path| std::path::Path::new(path).exists());
+            let existing = self
+                .answer
+                .borrow()
+                .as_ref()
+                .and_then(|answer| answer.paths.first().cloned())
+                .filter(|path| std::path::Path::new(path).exists());
             if let Some(item) = existing.and_then(|path| items::item(&path).ok()) {
                 for listener in &listeners {
                     let mut response = FDEOR_DEFAULT;
-                    let result = (Interface::vtable(listener).OnOverwrite)(Interface::as_raw(listener), self.face(0), Interface::as_raw(&item), &mut response);
+                    let result = (Interface::vtable(listener).OnOverwrite)(
+                        Interface::as_raw(listener),
+                        self.face(0),
+                        Interface::as_raw(&item),
+                        &mut response,
+                    );
                     if result.is_ok() && response == FDEOR_REFUSE {
                         return false;
                     }
                 }
             }
         }
-        listeners.iter().all(|listener| (Interface::vtable(listener).OnFileOk)(Interface::as_raw(listener), self.face(0)) != S_FALSE)
+        listeners.iter().all(|listener| {
+            (Interface::vtable(listener).OnFileOk)(Interface::as_raw(listener), self.face(0))
+                != S_FALSE
+        })
     }
 
     /// Shows Oxyde; None when the system's dialog is to be shown instead.
@@ -260,7 +358,10 @@ impl Dialog {
                 Outcome::Chosen(answer) => answer,
             };
             crate::log(|| format!("Oxyde answered {answer:?}"));
-            if !self.saving() && !options.contains(FOS_NODEREFERENCELINKS) && !options.contains(FOS_PICKFOLDERS) {
+            if !self.saving()
+                && !options.contains(FOS_NODEREFERENCELINKS)
+                && !options.contains(FOS_PICKFOLDERS)
+            {
                 for path in &mut answer.paths {
                     if let Some(target) = items::shortcut_target(path) {
                         *path = target;
@@ -271,12 +372,19 @@ impl Dialog {
                 let _ = self.inner.SetFileTypeIndex(filter);
             }
             self.set_choices(&answer.choices);
-            let recent = if options.contains(FOS_DONTADDTORECENT) { Vec::new() } else { answer.paths.clone() };
+            let recent = if options.contains(FOS_DONTADDTORECENT) {
+                Vec::new()
+            } else {
+                answer.paths.clone()
+            };
             self.answer.replace(Some(answer));
             if self.accepted() {
                 for path in recent {
                     let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
-                    windows::Win32::UI::Shell::SHAddToRecentDocs(windows::Win32::UI::Shell::SHARD_PATHW.0 as u32, Some(wide.as_ptr().cast()));
+                    windows::Win32::UI::Shell::SHAddToRecentDocs(
+                        windows::Win32::UI::Shell::SHARD_PATHW.0 as u32,
+                        Some(wide.as_ptr().cast()),
+                    );
                 }
                 return Some(S_OK);
             }
@@ -304,7 +412,11 @@ fn own_face(iid: &GUID, saving: bool, controls: bool) -> Option<usize> {
     }
 }
 
-unsafe extern "system" fn query<const N: usize>(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+unsafe extern "system" fn query<const N: usize>(
+    this: *mut c_void,
+    iid: *const GUID,
+    out: *mut *mut c_void,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
     if iid.is_null() || out.is_null() {
         return E_POINTER;
@@ -323,11 +435,18 @@ unsafe extern "system" fn query<const N: usize>(this: *mut c_void, iid: *const G
     } else {
         *out = std::ptr::null_mut();
     }
-    if found == S_OK { S_OK } else { E_NOINTERFACE }
+    if found == S_OK {
+        S_OK
+    } else {
+        E_NOINTERFACE
+    }
 }
 
 unsafe extern "system" fn add_reference<const N: usize>(this: *mut c_void) -> u32 {
-    Dialog::of::<N>(this).references.fetch_add(1, Ordering::Relaxed) + 1
+    Dialog::of::<N>(this)
+        .references
+        .fetch_add(1, Ordering::Relaxed)
+        + 1
 }
 
 unsafe extern "system" fn release<const N: usize>(this: *mut c_void) -> u32 {
@@ -366,7 +485,10 @@ macro_rules! forward {
 /// A method the system's dialog answers once `$noted` is kept from its text.
 macro_rules! noted {
     ($name:ident => $field:ident, $noted:ident) => {
-        unsafe extern "system" fn $name<const N: usize>(this: *mut c_void, text: PCWSTR) -> HRESULT {
+        unsafe extern "system" fn $name<const N: usize>(
+            this: *mut c_void,
+            text: PCWSTR,
+        ) -> HRESULT {
             let dialog = Dialog::of::<N>(this);
             dialog.$noted.replace(text_of(text));
             (Interface::vtable(&dialog.inner).$field)(Interface::as_raw(&dialog.inner), text)
@@ -377,7 +499,10 @@ macro_rules! noted {
 /// A method the system's dialog answers once `$noted` is kept from its item.
 macro_rules! placed {
     ($name:ident => $field:ident, $noted:ident) => {
-        unsafe extern "system" fn $name<const N: usize>(this: *mut c_void, item: *mut c_void) -> HRESULT {
+        unsafe extern "system" fn $name<const N: usize>(
+            this: *mut c_void,
+            item: *mut c_void,
+        ) -> HRESULT {
             let dialog = Dialog::of::<N>(this);
             dialog.$noted.replace(item_of(item));
             (Interface::vtable(&dialog.inner).$field)(Interface::as_raw(&dialog.inner), item)
@@ -389,13 +514,19 @@ macro_rules! placed {
 /// otherwise; `$chosen` makes the item from the first path chosen.
 macro_rules! chosen_item {
     ($name:ident => $field:ident, $chosen:expr) => {
-        unsafe extern "system" fn $name<const N: usize>(this: *mut c_void, out: *mut *mut c_void) -> HRESULT {
+        unsafe extern "system" fn $name<const N: usize>(
+            this: *mut c_void,
+            out: *mut *mut c_void,
+        ) -> HRESULT {
             let dialog = Dialog::of::<N>(this);
             if out.is_null() {
                 return E_POINTER;
             }
             let Some(path) = dialog.first() else {
-                return (Interface::vtable(&dialog.inner).$field)(Interface::as_raw(&dialog.inner), out);
+                return (Interface::vtable(&dialog.inner).$field)(
+                    Interface::as_raw(&dialog.inner),
+                    out,
+                );
             };
             let chosen: fn(&str) -> windows::core::Result<IShellItem> = $chosen;
             match chosen(&path) {
@@ -412,20 +543,40 @@ macro_rules! chosen_item {
     };
 }
 
-unsafe extern "system" fn set_file_types<const N: usize>(this: *mut c_void, count: u32, types: *const COMDLG_FILTERSPEC) -> HRESULT {
+unsafe extern "system" fn set_file_types<const N: usize>(
+    this: *mut c_void,
+    count: u32,
+    types: *const COMDLG_FILTERSPEC,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
     if !types.is_null() {
         let types = std::slice::from_raw_parts(types, count as usize);
-        dialog.filters.replace(types.iter().map(|filter| {
-            (text_of(filter.pszName).unwrap_or_default(), text_of(filter.pszSpec).unwrap_or_default())
-        }).collect());
+        dialog.filters.replace(
+            types
+                .iter()
+                .map(|filter| {
+                    (
+                        text_of(filter.pszName).unwrap_or_default(),
+                        text_of(filter.pszSpec).unwrap_or_default(),
+                    )
+                })
+                .collect(),
+        );
     }
     (Interface::vtable(&dialog.inner).SetFileTypes)(Interface::as_raw(&dialog.inner), count, types)
 }
 
-unsafe extern "system" fn advise<const N: usize>(this: *mut c_void, listener: *mut c_void, cookie: *mut u32) -> HRESULT {
+unsafe extern "system" fn advise<const N: usize>(
+    this: *mut c_void,
+    listener: *mut c_void,
+    cookie: *mut u32,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
-    let advised = (Interface::vtable(&dialog.inner).Advise)(Interface::as_raw(&dialog.inner), listener, cookie);
+    let advised = (Interface::vtable(&dialog.inner).Advise)(
+        Interface::as_raw(&dialog.inner),
+        listener,
+        cookie,
+    );
     if advised == S_OK && !cookie.is_null() {
         if let Some(listener) = IFileDialogEvents::from_raw_borrowed(&listener) {
             dialog.events.borrow_mut().push((*cookie, listener.clone()));
@@ -447,32 +598,54 @@ unsafe extern "system" fn unadvise<const N: usize>(this: *mut c_void, cookie: u3
     (Interface::vtable(&dialog.inner).Unadvise)(Interface::as_raw(&dialog.inner), cookie)
 }
 
-unsafe extern "system" fn get_file_name<const N: usize>(this: *mut c_void, out: *mut PWSTR) -> HRESULT {
+unsafe extern "system" fn get_file_name<const N: usize>(
+    this: *mut c_void,
+    out: *mut PWSTR,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
     if out.is_null() {
         return E_POINTER;
     }
     let Some(path) = dialog.first() else {
-        return (Interface::vtable(&dialog.inner).GetFileName)(Interface::as_raw(&dialog.inner), out);
+        return (Interface::vtable(&dialog.inner).GetFileName)(
+            Interface::as_raw(&dialog.inner),
+            out,
+        );
     };
-    let name = std::path::Path::new(&path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or(path);
+    let name = std::path::Path::new(&path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or(path);
     *out = items::task_text(&name);
     S_OK
 }
 
-unsafe extern "system" fn get_file_type_index<const N: usize>(this: *mut c_void, out: *mut u32) -> HRESULT {
+unsafe extern "system" fn get_file_type_index<const N: usize>(
+    this: *mut c_void,
+    out: *mut u32,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
-    let chosen = dialog.answer.borrow().as_ref().and_then(|answer| answer.filter);
+    let chosen = dialog
+        .answer
+        .borrow()
+        .as_ref()
+        .and_then(|answer| answer.filter);
     match chosen {
         Some(filter) if !out.is_null() => {
             *out = filter;
             S_OK
         }
-        _ => (Interface::vtable(&dialog.inner).GetFileTypeIndex)(Interface::as_raw(&dialog.inner), out),
+        _ => (Interface::vtable(&dialog.inner).GetFileTypeIndex)(
+            Interface::as_raw(&dialog.inner),
+            out,
+        ),
     }
 }
 
-unsafe extern "system" fn close_dialog<const N: usize>(this: *mut c_void, result: HRESULT) -> HRESULT {
+unsafe extern "system" fn close_dialog<const N: usize>(
+    this: *mut c_void,
+    result: HRESULT,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
     dialog.closed.set(Some(result));
     if close(&dialog.showing) {
@@ -481,7 +654,10 @@ unsafe extern "system" fn close_dialog<const N: usize>(this: *mut c_void, result
     (Interface::vtable(&dialog.inner).Close)(Interface::as_raw(&dialog.inner), result)
 }
 
-unsafe extern "system" fn set_filter<const N: usize>(this: *mut c_void, filter: *mut c_void) -> HRESULT {
+unsafe extern "system" fn set_filter<const N: usize>(
+    this: *mut c_void,
+    filter: *mut c_void,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
     // The application decides item by item what is listed: only its dialog can ask it.
     if !filter.is_null() {
@@ -495,7 +671,11 @@ unsafe fn chosen_items(dialog: &Dialog, out: *mut *mut c_void, selected: bool) -
     if out.is_null() {
         return E_POINTER;
     }
-    let chosen = dialog.answer.borrow().as_ref().map(|answer| answer.paths.clone());
+    let chosen = dialog
+        .answer
+        .borrow()
+        .as_ref()
+        .map(|answer| answer.paths.clone());
     match (chosen, &dialog.inner_open) {
         (Some(paths), _) => match items::array(&paths) {
             Ok(items) => {
@@ -507,7 +687,9 @@ unsafe fn chosen_items(dialog: &Dialog, out: *mut *mut c_void, selected: bool) -
                 error.code()
             }
         },
-        (None, Some(inner)) if selected => (Interface::vtable(inner).GetSelectedItems)(Interface::as_raw(inner), out),
+        (None, Some(inner)) if selected => {
+            (Interface::vtable(inner).GetSelectedItems)(Interface::as_raw(inner), out)
+        }
         (None, Some(inner)) => (Interface::vtable(inner).GetResults)(Interface::as_raw(inner), out),
         (None, None) => E_NOTIMPL,
     }
@@ -527,7 +709,11 @@ forward!(get_options => GetOptions(options: *mut FILEOPENDIALOGOPTIONS));
 forward!(set_file_name => SetFileName(name: PCWSTR));
 noted!(set_file_name_label => SetFileNameLabel, name_label);
 
-unsafe extern "system" fn add_place<const N: usize>(this: *mut c_void, item: *mut c_void, place: FDAP) -> HRESULT {
+unsafe extern "system" fn add_place<const N: usize>(
+    this: *mut c_void,
+    item: *mut c_void,
+    place: FDAP,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
     if let Some(path) = item_of(item).as_ref().and_then(items::path) {
         dialog.places.borrow_mut().push((place == FDAP_TOP, path));
@@ -535,7 +721,10 @@ unsafe extern "system" fn add_place<const N: usize>(this: *mut c_void, item: *mu
     (Interface::vtable(&dialog.inner).AddPlace)(Interface::as_raw(&dialog.inner), item, place)
 }
 
-unsafe extern "system" fn set_client_guid<const N: usize>(this: *mut c_void, guid: *const GUID) -> HRESULT {
+unsafe extern "system" fn set_client_guid<const N: usize>(
+    this: *mut c_void,
+    guid: *const GUID,
+) -> HRESULT {
     let dialog = Dialog::of::<N>(this);
     if !guid.is_null() {
         dialog.client.replace(Some(format!("{:?}", *guid)));
@@ -555,7 +744,11 @@ chosen_item!(get_folder => GetFolder, |path| unsafe { items::item(path)?.GetPare
 const fn file_dialog<const N: usize>() -> IFileDialog_Vtbl {
     IFileDialog_Vtbl {
         base__: IModalWindow_Vtbl {
-            base__: IUnknown_Vtbl { QueryInterface: query::<N>, AddRef: add_reference::<N>, Release: release::<N> },
+            base__: IUnknown_Vtbl {
+                QueryInterface: query::<N>,
+                AddRef: add_reference::<N>,
+                Release: release::<N>,
+            },
             Show: show::<N>,
         },
         SetFileTypes: set_file_types::<N>,
@@ -584,7 +777,11 @@ const fn file_dialog<const N: usize>() -> IFileDialog_Vtbl {
     }
 }
 
-static OPEN: IFileOpenDialog_Vtbl = IFileOpenDialog_Vtbl { base__: file_dialog::<0>(), GetResults: get_results, GetSelectedItems: get_selected_items };
+static OPEN: IFileOpenDialog_Vtbl = IFileOpenDialog_Vtbl {
+    base__: file_dialog::<0>(),
+    GetResults: get_results,
+    GetSelectedItems: get_selected_items,
+};
 
 /// A method of the system's Save dialog.
 macro_rules! save {
@@ -599,7 +796,9 @@ macro_rules! save {
 unsafe extern "system" fn set_save_as_item(this: *mut c_void, item: *mut c_void) -> HRESULT {
     let dialog = Dialog::of::<0>(this);
     dialog.save_as.replace(item_of(item));
-    let Some(inner) = &dialog.inner_save else { return E_NOTIMPL };
+    let Some(inner) = &dialog.inner_save else {
+        return E_NOTIMPL;
+    };
     (Interface::vtable(inner).SetSaveAsItem)(Interface::as_raw(inner), item)
 }
 
@@ -620,7 +819,9 @@ static SAVE: IFileSaveDialog_Vtbl = IFileSaveDialog_Vtbl {
 unsafe extern "system" fn set_cancel_button_label(this: *mut c_void, label: PCWSTR) -> HRESULT {
     let dialog = Dialog::of::<1>(this);
     dialog.cancel_label.replace(text_of(label));
-    let Some(inner) = &dialog.inner_second else { return E_NOTIMPL };
+    let Some(inner) = &dialog.inner_second else {
+        return E_NOTIMPL;
+    };
     (Interface::vtable(inner).SetCancelButtonLabel)(Interface::as_raw(inner), label)
 }
 
@@ -628,11 +829,17 @@ unsafe extern "system" fn set_navigation_root(this: *mut c_void, root: *mut c_vo
     let dialog = Dialog::of::<1>(this);
     // Browsing is confined to a part of the Shell, which Oxyde does not do.
     dialog.special.set(true);
-    let Some(inner) = &dialog.inner_second else { return E_NOTIMPL };
+    let Some(inner) = &dialog.inner_second else {
+        return E_NOTIMPL;
+    };
     (Interface::vtable(inner).SetNavigationRoot)(Interface::as_raw(inner), root)
 }
 
-static SECOND: IFileDialog2_Vtbl = IFileDialog2_Vtbl { base__: file_dialog::<1>(), SetCancelButtonLabel: set_cancel_button_label, SetNavigationRoot: set_navigation_root };
+static SECOND: IFileDialog2_Vtbl = IFileDialog2_Vtbl {
+    base__: file_dialog::<1>(),
+    SetCancelButtonLabel: set_cancel_button_label,
+    SetNavigationRoot: set_navigation_root,
+};
 
 /// A method of the controls an application adds to its dialog, answered by the
 /// system's dialog, which keeps their state; `$noted` notes what Oxyde shows of it.
@@ -692,7 +899,11 @@ control!(make_prominent => MakeProminent(control: u32));
 control!(set_control_item_text => SetControlItemText(control: u32, item: u32, label: PCWSTR), |dialog, id, item, text| dialog.custom.borrow_mut().set_item_text(id, item, &text_or_empty(text)));
 
 static CONTROLS: IFileDialogCustomize_Vtbl = IFileDialogCustomize_Vtbl {
-    base__: IUnknown_Vtbl { QueryInterface: query::<2>, AddRef: add_reference::<2>, Release: release::<2> },
+    base__: IUnknown_Vtbl {
+        QueryInterface: query::<2>,
+        AddRef: add_reference::<2>,
+        Release: release::<2>,
+    },
     EnableOpenDropDown: enable_open_drop_down,
     AddMenu: add_menu,
     AddPushButton: add_push_button,

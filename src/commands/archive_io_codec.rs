@@ -1,12 +1,12 @@
 //! Filesystem-free archive codecs. The broker owns every input and output object.
 use crate::models::error::ArchivePasswordFailure;
 use crate::models::CommandError;
-use crate::utils::archive_password::{self, ArchiveSecret};
 use crate::utils::archive_io_protocol::{
     invalid, Entry, Format, Frame, Limits, Message, Operation, Quality, Timestamp, MAX_BLOCK,
 };
 use crate::utils::archive_io_stream::{Connection, Exchange, Reader, WindowReader, Writer};
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits, BudgetReader};
+use crate::utils::archive_password::{self, ArchiveSecret};
 use crate::utils::archive_security::relative_archive_path;
 use std::io::{self, Read, Seek, Write};
 use std::time::Duration;
@@ -30,7 +30,10 @@ fn notify<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<(
     }
     Ok(())
 }
-pub(super) fn notify_frame<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<()> {
+pub(super) fn notify_frame<T: Exchange>(
+    connection: &Connection<T>,
+    frame: Frame,
+) -> io::Result<()> {
     notify(connection, frame)
 }
 fn archive_limits(limits: Limits) -> io::Result<ArchiveLimits> {
@@ -230,8 +233,16 @@ pub fn run<T: Exchange + Send + 'static>(
         } => {
             super::archive_rar::decode(
                 &connection,
-                &super::archive_rar::Sources { first: source_size, later: &volumes, manifest_only },
-                selected.as_deref().map(relative_archive_path).transpose()?.as_deref(),
+                &super::archive_rar::Sources {
+                    first: source_size,
+                    later: &volumes,
+                    manifest_only,
+                },
+                selected
+                    .as_deref()
+                    .map(relative_archive_path)
+                    .transpose()?
+                    .as_deref(),
                 password.as_ref(),
                 &budget,
                 &checkpoint,
@@ -272,8 +283,7 @@ fn decode<T: Exchange + Send + 'static>(
     match format {
         Format::Zip => {
             let mut archive =
-                zip::ZipArchive::new(source(connection, size))
-                    .map_err(io::Error::other)?;
+                zip::ZipArchive::new(source(connection, size)).map_err(io::Error::other)?;
             budget.check_entry_count(archive.len())?;
             let mut selection = None;
             for index in 0..archive.len() {
@@ -314,15 +324,21 @@ fn decode<T: Exchange + Send + 'static>(
                 if requested.is_some() && selection != Some(index) {
                     continue;
                 }
-                let encrypted = archive.by_index_raw(index).map_err(io::Error::other)?.encrypted();
+                let encrypted = archive
+                    .by_index_raw(index)
+                    .map_err(io::Error::other)?
+                    .encrypted();
                 let opened = match (encrypted, password) {
-                    (true, Some(password)) => archive.by_index_decrypt(index, password.expose().as_bytes()),
+                    (true, Some(password)) => {
+                        archive.by_index_decrypt(index, password.expose().as_bytes())
+                    }
                     _ => archive.by_index(index),
                 };
-                let mut entry = opened.map_err(|error| match archive_password::zip_failure(&error) {
-                    Some(failure) => CommandError::from(failure),
-                    None => io::Error::other(error).into(),
-                })?;
+                let mut entry =
+                    opened.map_err(|error| match archive_password::zip_failure(&error) {
+                        Some(failure) => CommandError::from(failure),
+                        None => io::Error::other(error).into(),
+                    })?;
                 let mut meta = empty_entry(
                     index as u64,
                     entry.name().map_err(io::Error::other)?.into_owned(),
@@ -334,16 +350,26 @@ fn decode<T: Exchange + Send + 'static>(
                 // ZipCrypto accepts one wrong password in 256: the checksum then refuses it.
                 // Once the password has decoded a member, it is the archive that is damaged,
                 // and asking for the password again would never end.
-                if encrypted && !password_proven && copied.as_ref().is_err_and(|error| error.to_string().contains("Invalid checksum")) {
+                if encrypted
+                    && !password_proven
+                    && copied
+                        .as_ref()
+                        .is_err_and(|error| error.to_string().contains("Invalid checksum"))
+                {
                     return Err(ArchivePasswordFailure::Wrong.into());
                 }
                 copied?;
                 password_proven |= encrypted;
             }
         }
-        Format::SevenZip => {
-            decode_seven(connection, size, requested.as_deref(), password, budget, checkpoint)?
-        }
+        Format::SevenZip => decode_seven(
+            connection,
+            size,
+            requested.as_deref(),
+            password,
+            budget,
+            checkpoint,
+        )?,
         Format::Rar => return Err(invalid().into()),
         Format::Stream(_) => return Err(invalid().into()),
         Format::Tar
@@ -413,10 +439,10 @@ fn decode_seven<T: Exchange>(
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
     let password = secret.map_or_else(sevenz_rust2::Password::empty, ArchiveSecret::seven);
-    let archive_error = |error| super::archive_seven_open::archive_error_with(error, secret.is_some());
+    let archive_error =
+        |error| super::archive_seven_open::archive_error_with(error, secret.is_some());
     let mut source = Reader::new(connection.clone(), 0, size);
-    let archive = sevenz_rust2::Archive::read(&mut source, &password)
-        .map_err(archive_error)?;
+    let archive = sevenz_rust2::Archive::read(&mut source, &password).map_err(archive_error)?;
     budget.check_entry_count(archive.files.len())?;
     let mut selected = None;
     for (index, entry) in archive.files.iter().enumerate() {
@@ -668,7 +694,12 @@ fn decode_stream<T: Exchange + 'static>(
     let meta = empty_entry(0, name.to_owned(), false, decoded);
     meta.validate()?;
     budget.entry(&meta.name, meta.size)?;
-    notify(connection, Frame::new(Message::Entry { entry: meta.clone() }))?;
+    notify(
+        connection,
+        Frame::new(Message::Entry {
+            entry: meta.clone(),
+        }),
+    )?;
     notify(connection, Frame::new(Message::ManifestEnd))?;
     let second = ArchiveBudget::new(budget.limits());
     let check = || budget.checkpoint(checkpoint);
@@ -726,7 +757,9 @@ fn decode_plain_tar_selection<T: Exchange>(
             checkpoint,
         },
     });
-    for (index, entry) in crate::utils::tar_members::members(archive.entries_with_seek()?).enumerate() {
+    for (index, entry) in
+        crate::utils::tar_members::members(archive.entries_with_seek()?).enumerate()
+    {
         let mut entry = entry?;
         let meta = tar_meta(index as u64, &mut entry)?;
         let chosen = relative_archive_path(&meta.name)? == requested;
@@ -757,7 +790,9 @@ fn decode_plain_tar_selection<T: Exchange>(
             checkpoint,
         },
     });
-    for (index, entry) in crate::utils::tar_members::members(archive.entries_with_seek()?).enumerate() {
+    for (index, entry) in
+        crate::utils::tar_members::members(archive.entries_with_seek()?).enumerate()
+    {
         let mut entry = entry?;
         if index as u64 != meta.id {
             continue;
@@ -982,7 +1017,9 @@ mod tests {
                 format,
                 source_size: size,
                 selected: selected.map(str::to_owned),
-                stream_name: None, volumes: Vec::new(), manifest_only: false,
+                stream_name: None,
+                volumes: Vec::new(),
+                manifest_only: false,
                 password: None,
                 limits: limits(allowance),
             },
@@ -1093,7 +1130,9 @@ mod tests {
                 format,
                 source_size: size,
                 selected: selected.map(str::to_owned),
-                stream_name: None, volumes: Vec::new(), manifest_only: false,
+                stream_name: None,
+                volumes: Vec::new(),
+                manifest_only: false,
                 password: None,
                 limits: limits(allowance)
             }

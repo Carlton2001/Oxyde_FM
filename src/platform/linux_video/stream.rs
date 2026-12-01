@@ -26,7 +26,13 @@ pub(in crate::platform) fn stream(
         return Ok(());
     }
     let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    stream_in(&std::env::current_exe()?, path, on_frame, cancelled, DEADLINE)
+    stream_in(
+        &std::env::current_exe()?,
+        path,
+        on_frame,
+        cancelled,
+        DEADLINE,
+    )
 }
 
 fn stream_in(
@@ -47,7 +53,10 @@ fn stream_in(
                 return Ok(());
             }
             if waiting.elapsed() >= deadline {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "PreviewWorkerTimeout: Video produced no frame for 15 seconds"));
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "PreviewWorkerTimeout: Video produced no frame for 15 seconds",
+                ));
             }
         }
         let read_by = Instant::now() + deadline;
@@ -64,10 +73,20 @@ fn stream_in(
         if nanos >= 1_000_000_000 {
             return Err(io::Error::other("Invalid video worker timestamp"));
         }
-        let limits = Limits { pixels: (SIDE * SIDE * 4) as usize, side: SIDE };
+        let limits = Limits {
+            pixels: (SIDE * SIDE * 4) as usize,
+            side: SIDE,
+        };
         match preview_protocol::decode_with(&packet[12..], limits)? {
-            Reply::Images { mut frames, limited: false, .. } if frames.len() == 1 => {
-                if !on_frame(frames.remove(0).into_buffer(), Duration::new(seconds, nanos)) {
+            Reply::Images {
+                mut frames,
+                limited: false,
+                ..
+            } if frames.len() == 1 => {
+                if !on_frame(
+                    frames.remove(0).into_buffer(),
+                    Duration::new(seconds, nanos),
+                ) {
                     return Ok(());
                 }
             }

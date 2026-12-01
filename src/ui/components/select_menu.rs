@@ -44,7 +44,10 @@ pub(crate) const LIST_GAP: Rems = rems(0.25);
 
 /// Where a list opens under the button at `trigger`, in the button's coordinates.
 pub(crate) fn list_origin(trigger: Bounds<Pixels>) -> Point<Pixels> {
-    point(trigger.left(), trigger.bottom() + crate::ui::scale::rem_pixels(LIST_GAP))
+    point(
+        trigger.left(),
+        trigger.bottom() + crate::ui::scale::rem_pixels(LIST_GAP),
+    )
 }
 
 /// Width of a list opened from a button `trigger` wide.
@@ -55,7 +58,13 @@ pub(crate) fn list_width(trigger: Pixels) -> Pixels {
 /// The button opening a list: a field's frame (2.25 rem, `surface`, the accent
 /// outline while `focused`), the value chosen truncated, then a chevron. The
 /// caller sets its width, measures its bounds and owns the list.
-pub(crate) fn trigger(id: impl Into<ElementId>, value: impl IntoElement, focused: bool, enabled: bool, cx: &App) -> Stateful<Div> {
+pub(crate) fn trigger(
+    id: impl Into<ElementId>,
+    value: impl IntoElement,
+    focused: bool,
+    enabled: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let theme = *crate::ui::theme::ThemeContext::theme(cx);
     crate::ui::components::input::control_frame(focused, cx)
         .id(id)
@@ -65,9 +74,17 @@ pub(crate) fn trigger(id: impl Into<ElementId>, value: impl IntoElement, focused
         .gap(rems(0.5))
         .justify_between()
         .when(!enabled, |trigger| trigger.opacity(0.5))
-        .when(enabled, |trigger| trigger.hover(move |style| style.bg(theme.control_hover)))
+        .when(enabled, |trigger| {
+            trigger.hover(move |style| style.bg(theme.control_hover))
+        })
         .child(div().flex_1().min_w_0().truncate().child(value))
-        .child(svg().path("icons/chevron-down.svg").size(rems(0.875)).flex_none().text_color(theme.text))
+        .child(
+            svg()
+                .path("icons/chevron-down.svg")
+                .size(rems(0.875))
+                .flex_none()
+                .text_color(theme.text),
+        )
 }
 
 pub(crate) fn surface(theme: OxydeTheme) -> Div {
@@ -105,13 +122,25 @@ pub(crate) fn row(input: Stateful<Div>, theme: OxydeTheme, highlighted: bool) ->
 
 /// An entry of a single choice: a menu's icon column holds the check of the
 /// value chosen. A disabled entry is dimmed, keeps no hover and must omit its action.
-pub(crate) fn choice(input: Stateful<Div>, theme: OxydeTheme, chosen: bool, enabled: bool) -> Stateful<Div> {
+pub(crate) fn choice(
+    input: Stateful<Div>,
+    theme: OxydeTheme,
+    chosen: bool,
+    enabled: bool,
+) -> Stateful<Div> {
     let row = if enabled {
         row(input, theme, false)
     } else {
-        row(input, theme, false).hover(|row| row.bg(gpui::transparent_black())).opacity(0.42)
+        row(input, theme, false)
+            .hover(|row| row.bg(gpui::transparent_black()))
+            .opacity(0.42)
     };
     row.child(div().size(rems(1.0)).flex_none().when(chosen, |slot| {
-        slot.child(svg().path("icons/check.svg").size(rems(1.0)).text_color(theme.text))
+        slot.child(
+            svg()
+                .path("icons/check.svg")
+                .size(rems(1.0))
+                .text_color(theme.text),
+        )
     }))
 }

@@ -3,7 +3,11 @@
 //! grey at once, as native title bars do.
 
 use gpui::{App, Window, WindowId};
-use std::{cell::RefCell, collections::HashMap, time::{Duration, Instant}};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 /// Opacity of title bar content while the window is inactive, matching libadwaita's backdrop header bar.
 const BACKDROP_OPACITY: f32 = 0.5;
@@ -18,14 +22,22 @@ struct Fade {
 
 impl Fade {
     fn target(active: bool) -> f32 {
-        if active { 1.0 } else { 0.0 }
+        if active {
+            1.0
+        } else {
+            0.0
+        }
     }
 
     /// Activity at `now`, and whether the fade is still running.
     fn activity(&self, now: Instant) -> (f32, bool) {
-        let t = (now.duration_since(self.started).as_secs_f32() / BACKDROP_FADE.as_secs_f32()).min(1.0);
+        let t =
+            (now.duration_since(self.started).as_secs_f32() / BACKDROP_FADE.as_secs_f32()).min(1.0);
         let eased = 1.0 - (1.0 - t).powi(3);
-        (self.from + (Self::target(self.active) - self.from) * eased, t < 1.0)
+        (
+            self.from + (Self::target(self.active) - self.from) * eased,
+            t < 1.0,
+        )
     }
 }
 
@@ -90,9 +102,18 @@ pub(crate) fn activity(window: &Window, cx: &App) -> f32 {
             // Forget the windows closed meanwhile, which may have closed inactive.
             let open = cx.windows();
             fades.retain(|window, _| open.iter().any(|handle| handle.window_id() == *window));
-            fades.insert(id, Fade { active, from: current, started: now });
+            fades.insert(
+                id,
+                Fade {
+                    active,
+                    from: current,
+                    started: now,
+                },
+            );
         }
-        let result = fades.get(&id).map_or((1.0, false), |fade| fade.activity(now));
+        let result = fades
+            .get(&id)
+            .map_or((1.0, false), |fade| fade.activity(now));
         if active && !result.1 {
             fades.remove(&id);
         }

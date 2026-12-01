@@ -13,33 +13,71 @@ impl Platform for WindowsPlatform {
     fn process_memory_snapshot(&self) -> Result<super::ProcessMemorySnapshot, String> {
         super::memory::read_windows()
     }
-    fn place_viewer_controls(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle, rect: [i32; 4], visible: bool) -> Result<(), String> {
+    fn place_viewer_controls(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+        rect: [i32; 4],
+        visible: bool,
+    ) -> Result<(), String> {
         super::windows_viewer_controls::place(window, owner, rect, visible, false)
     }
-    fn place_viewer_overlay(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle, rect: [i32; 4], visible: bool) -> Result<(), String> {
+    fn place_viewer_overlay(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+        rect: [i32; 4],
+        visible: bool,
+    ) -> Result<(), String> {
         super::windows_viewer_controls::place(window, owner, rect, visible, true)
     }
     fn release_viewer_overlays(&self, owner: raw_window_handle::RawWindowHandle) {
         super::windows_viewer_controls::release_overlays(owner)
     }
-    fn cursor_client_position(&self, handle: raw_window_handle::RawWindowHandle) -> Option<[i32; 2]> {
+    fn cursor_client_position(
+        &self,
+        handle: raw_window_handle::RawWindowHandle,
+    ) -> Option<[i32; 2]> {
         super::windows_viewer_controls::cursor_client_position(handle)
     }
-    fn show_window_system_menu(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn show_window_system_menu(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         super::windows_system_menu::show(window)
     }
-    fn set_taskbar_progress(&self, window: raw_window_handle::RawWindowHandle, progress: super::TaskbarProgress) {
+    fn set_taskbar_progress(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        progress: super::TaskbarProgress,
+    ) {
         super::windows_taskbar_progress::set(window, progress)
     }
-    fn viewer_image_cursor(&self, handle: raw_window_handle::RawWindowHandle, zooming: bool, dragging: bool) {
+    fn viewer_image_cursor(
+        &self,
+        handle: raw_window_handle::RawWindowHandle,
+        zooming: bool,
+        dragging: bool,
+    ) {
         if let raw_window_handle::RawWindowHandle::Win32(handle) = handle {
-            super::windows_pointer::set_image_cursor(windows::Win32::Foundation::HWND(handle.hwnd.get() as *mut _), zooming, dragging);
+            super::windows_pointer::set_image_cursor(
+                windows::Win32::Foundation::HWND(handle.hwnd.get() as *mut _),
+                zooming,
+                dragging,
+            );
         }
     }
     fn viewer_media_parent(&self, handle: raw_window_handle::RawWindowHandle) -> Option<u64> {
-        match handle { raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get() as u64), _ => None }
+        match handle {
+            raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get() as u64),
+            _ => None,
+        }
     }
-    fn play_viewer_media(&self, path: &std::path::Path, control: &super::ViewerMediaControl) -> std::io::Result<()> {
+    fn play_viewer_media(
+        &self,
+        path: &std::path::Path,
+        control: &super::ViewerMediaControl,
+    ) -> std::io::Result<()> {
         super::windows_viewer_media::supervise(path, control)
     }
     fn run_viewer_media_worker(&self, path: &std::path::Path) -> std::io::Result<()> {
@@ -51,7 +89,10 @@ impl Platform for WindowsPlatform {
     fn release_viewer_images(&self) {
         super::windows_preview_worker::release_viewer_images()
     }
-    fn open_pdf_session(&self, path: &std::path::Path) -> Result<Box<dyn super::PdfSession>, crate::models::CommandError> {
+    fn open_pdf_session(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<Box<dyn super::PdfSession>, crate::models::CommandError> {
         Ok(Box::new(super::windows_pdf_session::Session::open(path)?))
     }
     fn run_pdf_session_worker(&self, path: &std::path::Path) -> std::io::Result<()> {
@@ -60,7 +101,10 @@ impl Platform for WindowsPlatform {
     fn run_pdf_preview_session_worker(&self) -> std::io::Result<()> {
         super::windows_pdf_session::run_previews()
     }
-    fn file_kind_for_extension(&self, extension: &str) -> Option<crate::models::file_entry::NativeFileKind> {
+    fn file_kind_for_extension(
+        &self,
+        extension: &str,
+    ) -> Option<crate::models::file_entry::NativeFileKind> {
         super::windows_file_kind::for_extension(extension)
     }
 
@@ -74,22 +118,47 @@ impl Platform for WindowsPlatform {
     fn cloud_status_probe(&self, directory: &std::path::Path) -> Option<super::CloudStatusProbe> {
         Some(super::windows_cloud_status::probe(directory))
     }
-    fn cloud_folder_contents_ready(&self, path: &std::path::Path, availability: crate::models::CloudAvailability) -> Option<bool> {
+    fn cloud_folder_contents_ready(
+        &self,
+        path: &std::path::Path,
+        availability: crate::models::CloudAvailability,
+    ) -> Option<bool> {
         super::windows_cloud_status::folder_contents_ready(path, availability)
     }
-    fn cloud_availability_commands(&self, path: &str) -> Result<Vec<crate::models::CloudAvailability>, String> {
+    fn cloud_availability_commands(
+        &self,
+        path: &str,
+    ) -> Result<Vec<crate::models::CloudAvailability>, String> {
         super::windows_shell::cloud_availability::available(path).map_err(|error| error.to_string())
     }
-    fn set_cloud_availability(&self, path: &str, availability: crate::models::CloudAvailability) -> Result<(), String> {
-        super::windows_shell::cloud_availability::execute(path, availability).map_err(|error| error.to_string())
+    fn set_cloud_availability(
+        &self,
+        path: &str,
+        availability: crate::models::CloudAvailability,
+    ) -> Result<(), String> {
+        super::windows_shell::cloud_availability::execute(path, availability)
+            .map_err(|error| error.to_string())
     }
-    fn cloud_sync_roots(&self) -> Vec<crate::models::QuickAccessItem> { super::windows_cloud_roots::folders() }
-    fn wsl_distributions(&self) -> Vec<crate::models::SidebarNode> { super::windows_wsl::distributions() }
+    fn cloud_sync_roots(&self) -> Vec<crate::models::QuickAccessItem> {
+        super::windows_cloud_roots::folders()
+    }
+    fn wsl_distributions(&self) -> Vec<crate::models::SidebarNode> {
+        super::windows_wsl::distributions()
+    }
     fn installation(&self) -> super::Installation {
-        super::Installation::SelfUpdating { manifest_key: "windows-x86_64", signature: super::ReleaseSignature::Minisign }
+        super::Installation::SelfUpdating {
+            manifest_key: "windows-x86_64",
+            signature: super::ReleaseSignature::Minisign,
+        }
     }
-    fn download(&self, url: &str, limit: usize) -> std::io::Result<Vec<u8>> { super::windows_download::download(url, limit) }
-    fn office_search_text(&self, path: &std::path::Path, checkpoint: &dyn Fn() -> std::io::Result<()>) -> std::io::Result<String> {
+    fn download(&self, url: &str, limit: usize) -> std::io::Result<Vec<u8>> {
+        super::windows_download::download(url, limit)
+    }
+    fn office_search_text(
+        &self,
+        path: &std::path::Path,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> std::io::Result<String> {
         super::windows_office_search::run(path, checkpoint)
     }
     fn launch_update(&self, setup: &std::path::Path) -> std::io::Result<()> {
@@ -101,7 +170,14 @@ impl Platform for WindowsPlatform {
         use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
         let title = HSTRING::from(title);
         let message = HSTRING::from(message);
-        unsafe { MessageBoxW(None, PCWSTR(message.as_ptr()), PCWSTR(title.as_ptr()), MB_OK | MB_ICONERROR); }
+        unsafe {
+            MessageBoxW(
+                None,
+                PCWSTR(message.as_ptr()),
+                PCWSTR(title.as_ptr()),
+                MB_OK | MB_ICONERROR,
+            );
+        }
     }
     fn startup_locations(&self) -> Vec<String> {
         let current = std::env::current_dir().unwrap_or_default();
@@ -110,25 +186,38 @@ impl Platform for WindowsPlatform {
     fn claim_instance(&self, locations: &[String]) -> super::InstanceClaim {
         super::windows_instance::claim(locations)
     }
-    fn release_instance(&self) { super::windows_instance::release() }
-    fn started_for_file_chooser(&self) -> bool {
-        std::env::args_os().any(|argument| argument == super::windows_file_dialog::relay::FOR_DIALOG)
+    fn release_instance(&self) {
+        super::windows_instance::release()
     }
-    fn answering_file_chooser(&self) -> bool { super::windows_file_dialog::answering() }
+    fn started_for_file_chooser(&self) -> bool {
+        std::env::args_os()
+            .any(|argument| argument == super::windows_file_dialog::relay::FOR_DIALOG)
+    }
+    fn answering_file_chooser(&self) -> bool {
+        super::windows_file_dialog::answering()
+    }
     fn chooses_files(&self) -> Option<bool> {
         super::windows_file_dialog::registration::repair();
         super::windows_file_dialog::registration::enabled()
     }
-    fn choose_files(&self, enabled: bool) -> Result<(), String> { super::windows_file_dialog::registration::set(enabled) }
-    fn withdraw_from_file_choosers(&self) { super::windows_file_dialog::registration::withdraw() }
-    fn identify_process(&self) { super::windows_jump_list::identify() }
+    fn choose_files(&self, enabled: bool) -> Result<(), String> {
+        super::windows_file_dialog::registration::set(enabled)
+    }
+    fn withdraw_from_file_choosers(&self) {
+        super::windows_file_dialog::registration::withdraw()
+    }
+    fn identify_process(&self) {
+        super::windows_jump_list::identify()
+    }
     fn set_taskbar_menu(&self, menu: &super::TaskbarMenu) {
         // Calls come from detached tasks: one at a time, and an older menu never
         // replaces a newer one that was written first.
         static ISSUED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         static WRITTEN: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
         let ticket = ISSUED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-        let mut written = WRITTEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut written = WRITTEN
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if ticket < *written {
             return;
         }
@@ -142,40 +231,79 @@ impl Platform for WindowsPlatform {
         // At start too: Win+E, which Explorer takes back on Windows 11 26H2.
         super::windows_folder_handler::keep_win_e();
     }
-    fn withdraw_from_folder_menus(&self) { super::windows_folder_handler::withdraw_menu() }
-    fn opens_folders_by_default(&self) -> Option<bool> { super::windows_folder_handler::enabled() }
-    fn open_folders_by_default(&self, enabled: bool, previous: Option<&str>) -> Result<Option<String>, String> {
+    fn withdraw_from_folder_menus(&self) {
+        super::windows_folder_handler::withdraw_menu()
+    }
+    fn opens_folders_by_default(&self) -> Option<bool> {
+        super::windows_folder_handler::enabled()
+    }
+    fn open_folders_by_default(
+        &self,
+        enabled: bool,
+        previous: Option<&str>,
+    ) -> Result<Option<String>, String> {
         super::windows_folder_handler::set(enabled, previous)
     }
-    fn check_broker_pressure(&self) -> std::io::Result<()> { super::windows_resource_pressure::check() }
+    fn check_broker_pressure(&self) -> std::io::Result<()> {
+        super::windows_resource_pressure::check()
+    }
     fn protected_temporary_dir(&self) -> std::io::Result<std::path::PathBuf> {
         super::windows_temporary::protected_dir()
     }
     fn cache_proof_key(&self, path: &std::path::Path) -> std::io::Result<[u8; 32]> {
         super::windows_cache_proof::key::load(path)
     }
-    fn seal_cache_proof(&self, bytes: &[u8], key: &[u8; 32], protect: bool) -> std::io::Result<Vec<u8>> {
+    fn seal_cache_proof(
+        &self,
+        bytes: &[u8],
+        key: &[u8; 32],
+        protect: bool,
+    ) -> std::io::Result<Vec<u8>> {
         super::windows_cache_proof::transform(bytes, key, protect)
     }
-    fn watch_broker_io(&self, remaining: std::time::Duration, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>, pause: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::io::Result<super::IoCancellationGuard> {
+    fn watch_broker_io(
+        &self,
+        remaining: std::time::Duration,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> std::io::Result<super::IoCancellationGuard> {
         super::windows_broker_cancellation::watch(remaining, cancel, pause)
     }
-    fn run_archive_io_worker(&self, operation: crate::utils::archive_io_protocol::Operation,
+    fn run_archive_io_worker(
+        &self,
+        operation: crate::utils::archive_io_protocol::Operation,
         controls: &dyn Fn() -> std::io::Result<crate::utils::archive_io_protocol::Control>,
-        handler: &mut dyn FnMut(crate::utils::archive_io_protocol::Frame) -> std::io::Result<crate::utils::archive_io_protocol::Frame>) -> std::io::Result<std::time::Duration> {
+        handler: &mut dyn FnMut(
+            crate::utils::archive_io_protocol::Frame,
+        )
+            -> std::io::Result<crate::utils::archive_io_protocol::Frame>,
+    ) -> std::io::Result<std::time::Duration> {
         super::windows_archive_io_worker::run(operation, controls, handler)
     }
-    fn open_archive_source(&self, path: &std::path::Path, allow_changes: bool) -> std::io::Result<std::fs::File> {
+    fn open_archive_source(
+        &self,
+        path: &std::path::Path,
+        allow_changes: bool,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_archive_source::open(path, allow_changes)
     }
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<super::FileIdentity> {
         super::windows_archive_source::identity(file)
     }
-    fn retained_file_path(&self, file: &std::fs::File, fallback: &std::path::Path) -> std::io::Result<std::path::PathBuf> { super::windows_final_path::of_handle(file, fallback) }
+    fn retained_file_path(
+        &self,
+        file: &std::fs::File,
+        fallback: &std::path::Path,
+    ) -> std::io::Result<std::path::PathBuf> {
+        super::windows_final_path::of_handle(file, fallback)
+    }
     fn canonical_path(&self, path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
         super::windows_final_path::canonicalize(path)
     }
-    fn system_executable(&self, executable: super::SystemExecutable) -> std::io::Result<std::path::PathBuf> {
+    fn system_executable(
+        &self,
+        executable: super::SystemExecutable,
+    ) -> std::io::Result<std::path::PathBuf> {
         super::windows_executables::resolve(executable)
     }
     fn hold_archive_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
@@ -184,46 +312,107 @@ impl Platform for WindowsPlatform {
     fn hold_operation_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         super::windows_archive_security::hold_operation_directory(path)
     }
-    fn hold_resolved_operation_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn hold_resolved_operation_directory(
+        &self,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::hold_parent(path)
     }
-    fn ensure_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<(std::fs::File, bool)> {
+    fn ensure_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<(std::fs::File, bool)> {
         super::windows_file_moves::ensure_directory(parent, path)
     }
-    fn track_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn track_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::track_directory(parent, path)
     }
-    fn create_journal_directory(&self, parent: &std::fs::File, path: &std::path::Path, hidden: bool) -> std::io::Result<std::fs::File> {
+    fn create_journal_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        hidden: bool,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::create_journal_directory(parent, path, hidden)
     }
-    fn restore_journal_directory(&self, directory: &std::fs::File, _path: &std::path::Path, permissions: std::fs::Permissions, hidden: bool) -> std::io::Result<()> {
+    fn restore_journal_directory(
+        &self,
+        directory: &std::fs::File,
+        _path: &std::path::Path,
+        permissions: std::fs::Permissions,
+        hidden: bool,
+    ) -> std::io::Result<()> {
         super::windows_file_moves::restore_journal_directory(directory, permissions, hidden)
     }
-    fn remove_empty_operation_directory(&self, parent: &std::fs::File, path: &std::path::Path, expected: super::FileIdentity) -> std::io::Result<()> {
+    fn remove_empty_operation_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        expected: super::FileIdentity,
+    ) -> std::io::Result<()> {
         super::windows_file_moves::remove_empty_directory(parent, path, expected)
     }
-    fn open_operation_file(&self, parent: &std::fs::File, path: &std::path::Path, read_contents: bool) -> std::io::Result<std::fs::File> {
+    fn open_operation_file(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        read_contents: bool,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::open_relative(parent, path, read_contents)
     }
-    fn track_source_item(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn track_source_item(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_source_selection::track(parent, path)
     }
-    fn open_source_directory(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_source_directory(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_source_selection::open(parent, path, true)
     }
-    fn open_copy_source(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_copy_source(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_source_selection::open(parent, path, false)
     }
-    fn enumerate_source_directory(&self, directory: &std::fs::File, visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>) -> std::io::Result<()> {
+    fn enumerate_source_directory(
+        &self,
+        directory: &std::fs::File,
+        visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         super::windows_file_tree::enumerate(directory, visitor)
     }
-    fn open_copied_file(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_copied_file(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::open_copied_relative(parent, path)
     }
-    fn open_copied_output(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn open_copied_output(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::open_output_relative(parent, path)
     }
-    fn verify_created_child(&self, parent: &std::fs::File, file: &std::fs::File, path: &std::path::Path) -> std::io::Result<()> {
+    fn verify_created_child(
+        &self,
+        parent: &std::fs::File,
+        file: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
         super::windows_file_copy::verify_child(parent, file, path)
     }
     fn copy_writer_verifies(&self, writer: &std::fs::File) -> bool {
@@ -246,25 +435,55 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<()> {
         super::windows_file_moves::rename_relative(file, parent, destination, false)
     }
-    fn remove_copied_file(&self, file: &std::fs::File, _path: &std::path::Path) -> std::io::Result<()> {
+    fn remove_copied_file(
+        &self,
+        file: &std::fs::File,
+        _path: &std::path::Path,
+    ) -> std::io::Result<()> {
         super::windows_copy_staging::remove_output(file)
     }
-    fn rename_operation_file(&self, file: &std::fs::File, _source: &std::path::Path, parent: &std::fs::File, destination: &std::path::Path, replace: bool) -> std::io::Result<()> {
+    fn rename_operation_file(
+        &self,
+        file: &std::fs::File,
+        _source: &std::path::Path,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+        replace: bool,
+    ) -> std::io::Result<()> {
         super::windows_file_moves::rename_relative(file, parent, destination, replace)
     }
-    fn remove_operation_tree(&self, parent: &std::fs::File, path: &std::path::Path, workers: usize, checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync)) -> std::io::Result<()> {
+    fn remove_operation_tree(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        workers: usize,
+        checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync),
+    ) -> std::io::Result<()> {
         super::windows_file_tree::remove(parent, path, workers, checkpoint)
     }
-    fn create_copy_staging(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<(std::fs::File, std::fs::File)> {
+    fn create_copy_staging(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<(std::fs::File, std::fs::File)> {
         super::windows_copy_staging::create(parent, path)
     }
-    fn create_operation_output(&self, parent: &std::fs::File, path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    fn create_operation_output(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_copy_staging::create_output(parent, path)
     }
     fn open_copy_staging(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         super::windows_copy_staging::open(path)
     }
-    fn remove_copy_staging(&self, directory: &std::fs::File, pin: std::fs::File, _path: &std::path::Path) -> std::io::Result<()> {
+    fn remove_copy_staging(
+        &self,
+        directory: &std::fs::File,
+        pin: std::fs::File,
+        _path: &std::path::Path,
+    ) -> std::io::Result<()> {
         super::windows_copy_staging::remove(directory, pin)
     }
     fn lock_cache_file(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
@@ -281,7 +500,11 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<()> {
         super::windows_preview_cache::write(path, temporary, write)
     }
-    fn open_cache_cleanup(&self, path: &std::path::Path, directory: bool) -> std::io::Result<std::fs::File> {
+    fn open_cache_cleanup(
+        &self,
+        path: &std::path::Path,
+        directory: bool,
+    ) -> std::io::Result<std::fs::File> {
         super::windows_cache::open_cleanup(path, directory)
     }
     fn ensure_archive_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
@@ -296,10 +519,23 @@ impl Platform for WindowsPlatform {
     fn write_file_provenance(&self, path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
         super::windows_archive_security::write_provenance(path, data)
     }
-    fn write_archive_output_provenance(&self, parent: &std::fs::File, file: &std::fs::File, path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    fn write_archive_output_provenance(
+        &self,
+        parent: &std::fs::File,
+        file: &std::fs::File,
+        path: &std::path::Path,
+        data: &[u8],
+    ) -> std::io::Result<()> {
         super::windows_archive_security::write_output_provenance(parent, file, path, data)
     }
-    fn read_archive_output_provenance(&self, parent: &std::fs::File, file: &std::fs::File, path: &std::path::Path) -> std::io::Result<Option<Vec<u8>>> { super::windows_archive_security::read_output_provenance(parent, file, path) }
+    fn read_archive_output_provenance(
+        &self,
+        parent: &std::fs::File,
+        file: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<Option<Vec<u8>>> {
+        super::windows_archive_security::read_output_provenance(parent, file, path)
+    }
     fn copy_file_with_progress(
         &self,
         source: &std::path::Path,
@@ -309,7 +545,14 @@ impl Platform for WindowsPlatform {
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
-        super::windows_file_copy::copy(source, destination, held_source, destination_parent, created, progress)
+        super::windows_file_copy::copy(
+            source,
+            destination,
+            held_source,
+            destination_parent,
+            created,
+            progress,
+        )
     }
     fn open_file_for_move(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::open(path)
@@ -357,13 +600,20 @@ impl Platform for WindowsPlatform {
     fn list_trash_entries(&self) -> Result<Option<Vec<crate::models::TrashEntry>>, String> {
         super::windows_trash::listing::list().map(Some)
     }
-    fn stream_trash_entries(&self, emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool) -> Result<(), String> {
+    fn stream_trash_entries(
+        &self,
+        emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool,
+    ) -> Result<(), String> {
         super::windows_trash::listing::stream(emit)
     }
     fn restore_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String> {
         super::windows_trash_restore::restore(items)
     }
-    fn restore_trash_history(&self, items: Vec<trash::TrashItem>, journal: &[crate::models::transaction::HistoryDeletedItem]) -> Result<(), String> {
+    fn restore_trash_history(
+        &self,
+        items: Vec<trash::TrashItem>,
+        journal: &[crate::models::transaction::HistoryDeletedItem],
+    ) -> Result<(), String> {
         super::windows_trash_restore::restore_history(items, journal)
     }
     fn purge_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String> {
@@ -387,7 +637,11 @@ impl Platform for WindowsPlatform {
             )
             .or_else(|error| {
                 // Already emptied elsewhere: the Shell answers E_UNEXPECTED, and the goal is met.
-                if error.code() == windows::Win32::Foundation::E_UNEXPECTED { Ok(()) } else { Err(error) }
+                if error.code() == windows::Win32::Foundation::E_UNEXPECTED {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
             })
             .map_err(|error| format!("Failed to empty recycle bin: {error}"))
         }
@@ -402,17 +656,35 @@ impl Platform for WindowsPlatform {
         super::windows_trash::original_path(id)
     }
 
-    fn trash_transfer_entries(&self, paths: &[std::path::PathBuf]) -> Result<Vec<super::TrashTransferEntry>, String> {
+    fn trash_transfer_entries(
+        &self,
+        paths: &[std::path::PathBuf],
+    ) -> Result<Vec<super::TrashTransferEntry>, String> {
         super::windows_trash::transfer_entries(paths)
     }
-    fn detach_trash_metadata(&self, entry: &super::TrashTransferEntry) -> Result<Option<super::DetachedTrashMetadata>, String> {
+    fn detach_trash_metadata(
+        &self,
+        entry: &super::TrashTransferEntry,
+    ) -> Result<Option<super::DetachedTrashMetadata>, String> {
         super::windows_trash::detach_metadata(entry)
     }
 
-    fn peek_status(&self) -> Result<super::PeekStatus, String> { super::windows_peek::peek_status() }
-    fn open_peek(&self, path: &str) -> Result<(), String> { super::windows_peek::open_peek(path) }
-    fn shortcut_info(&self, path: &std::path::Path) -> Option<crate::models::ShortcutInfo> { super::windows_shortcuts::get_shortcut_info(path) }
-    fn set_shortcut_info(&self, path: &str, info: &crate::models::ShortcutInfo) -> Result<(), String> { super::windows_shortcuts::set_shortcut_info(path, info) }
+    fn peek_status(&self) -> Result<super::PeekStatus, String> {
+        super::windows_peek::peek_status()
+    }
+    fn open_peek(&self, path: &str) -> Result<(), String> {
+        super::windows_peek::open_peek(path)
+    }
+    fn shortcut_info(&self, path: &std::path::Path) -> Option<crate::models::ShortcutInfo> {
+        super::windows_shortcuts::get_shortcut_info(path)
+    }
+    fn set_shortcut_info(
+        &self,
+        path: &str,
+        info: &crate::models::ShortcutInfo,
+    ) -> Result<(), String> {
+        super::windows_shortcuts::set_shortcut_info(path, info)
+    }
     fn quick_access(&self) -> &dyn super::QuickAccess {
         &super::windows_quick_access::WindowsQuickAccess
     }
@@ -458,13 +730,18 @@ impl Platform for WindowsPlatform {
         }
 
         Ok((total_size, total_items))
-
     }
 
-    fn recycle_bin_config(&self, path: String) -> Result<crate::commands::ops::TrashSystemConfig, String> {
+    fn recycle_bin_config(
+        &self,
+        path: String,
+    ) -> Result<crate::commands::ops::TrashSystemConfig, String> {
         read_recycle_bin_config(path).map_err(|error| error.to_string())
     }
-    fn set_recycle_bin_config(&self, config: crate::commands::ops::TrashSystemConfig) -> Result<(), String> {
+    fn set_recycle_bin_config(
+        &self,
+        config: crate::commands::ops::TrashSystemConfig,
+    ) -> Result<(), String> {
         write_recycle_bin_config(config).map_err(|error| error.to_string())
     }
 
@@ -472,9 +749,16 @@ impl Platform for WindowsPlatform {
         shutdown_with(0)
     }
 
-    fn install_disk_image_autoplay_handler(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
-        let raw_window_handle::RawWindowHandle::Win32(handle) = window else { return Ok(()); };
-        super::windows_disk_images::install_autoplay_handler(windows::Win32::Foundation::HWND(handle.hwnd.get() as *mut std::ffi::c_void))
+    fn install_disk_image_autoplay_handler(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        let raw_window_handle::RawWindowHandle::Win32(handle) = window else {
+            return Ok(());
+        };
+        super::windows_disk_images::install_autoplay_handler(windows::Win32::Foundation::HWND(
+            handle.hwnd.get() as *mut std::ffi::c_void,
+        ))
     }
     fn volumes(&self) -> &dyn super::Volumes {
         &super::windows_volumes::WindowsVolumes
@@ -483,12 +767,24 @@ impl Platform for WindowsPlatform {
         if super::wsl_relative(server).is_some_and(|rest| rest.trim_matches('\\').is_empty()) {
             return Ok(super::windows_wsl::entries());
         }
-        super::network::list_network_entries(Some(server.to_string())).map_err(|error| error.to_string())
+        super::network::list_network_entries(Some(server.to_string()))
+            .map_err(|error| error.to_string())
     }
-    fn map_network_drive(&self, letter: String, path: String, reconnect: bool, username: Option<String>, password: Option<String>) -> Result<(), String> {
+    fn map_network_drive(
+        &self,
+        letter: String,
+        path: String,
+        reconnect: bool,
+        username: Option<String>,
+        password: Option<String>,
+    ) -> Result<(), String> {
         super::network::map_network_drive(letter, path, reconnect, username, password)
     }
-    fn disconnect_network_drive(&self, path: String, force: bool) -> Result<(), super::NetworkDisconnectError> {
+    fn disconnect_network_drive(
+        &self,
+        path: String,
+        force: bool,
+    ) -> Result<(), super::NetworkDisconnectError> {
         super::network::disconnect_network_drive(path, force)
     }
 
@@ -527,9 +823,16 @@ impl Platform for WindowsPlatform {
     }
 
     #[cfg(test)]
-    fn set_fixture_file_attributes(&self, path: &std::path::Path, attributes: u32) -> Result<(), String> {
+    fn set_fixture_file_attributes(
+        &self,
+        path: &std::path::Path,
+        attributes: u32,
+    ) -> Result<(), String> {
         use std::os::windows::ffi::OsStrExt;
-        use windows::{core::PCWSTR, Win32::Storage::FileSystem::{SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES}};
+        use windows::{
+            core::PCWSTR,
+            Win32::Storage::FileSystem::{SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES},
+        };
         let path: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
         unsafe { SetFileAttributesW(PCWSTR(path.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(attributes)) }
             .map_err(|error| error.to_string())
@@ -540,7 +843,8 @@ impl Platform for WindowsPlatform {
         path: &[String],
         is_background: bool,
     ) -> Result<Vec<crate::models::WinMenuItem>, String> {
-        let read = || super::windows_shell::get_native_context_menu_items(path.to_vec(), is_background);
+        let read =
+            || super::windows_shell::get_native_context_menu_items(path.to_vec(), is_background);
         let mut items = if is_background {
             super::windows_shell::sharing::read_beside_folder_sharing(path, read)
         } else {
@@ -557,11 +861,19 @@ impl Platform for WindowsPlatform {
         super::windows_new_registrations::templates()
     }
 
-    fn shell_new_menu(&self, folder: &str, icons: bool) -> Result<Vec<super::ShellNewEntry>, String> {
+    fn shell_new_menu(
+        &self,
+        folder: &str,
+        icons: bool,
+    ) -> Result<Vec<super::ShellNewEntry>, String> {
         super::windows_shell::new_menu::entries(folder, icons).map_err(|error| error.to_string())
     }
 
-    fn execute_shell_new_command(&self, folder: &str, command: &super::ShellNewCommand) -> Result<(), String> {
+    fn execute_shell_new_command(
+        &self,
+        folder: &str,
+        command: &super::ShellNewCommand,
+    ) -> Result<(), String> {
         super::windows_shell::new_menu::execute(folder, command).map_err(|error| error.to_string())
     }
 
@@ -617,28 +929,35 @@ impl Platform for WindowsPlatform {
     fn shell_delete(&self, paths: &[std::path::PathBuf], recycle: bool) -> Result<(), String> {
         use windows::core::PCWSTR;
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::{
-            SHFileOperationW, FO_DELETE, SHFILEOPSTRUCTW,
-        };
+        use windows::Win32::UI::Shell::{SHFileOperationW, FO_DELETE, SHFILEOPSTRUCTW};
         if paths.is_empty() {
             return Ok(());
         }
         let buffer = super::windows_shell_delete::source_buffer(paths)?;
         // Explicitly honor the per-volume setting even when the caller requests undo.
         // One registry read per volume root, however many paths of a batch share it.
-        let roots = std::cell::RefCell::new(std::collections::HashMap::<std::path::PathBuf, bool>::new());
-        let immediate = |path: &std::path::PathBuf| path.ancestors().last().is_some_and(|root| {
-            *roots.borrow_mut().entry(root.to_path_buf()).or_insert_with(|| {
-                read_recycle_bin_config(root.to_string_lossy().into_owned())
-                    .ok()
-                    .is_some_and(|config| config.nuke_on_delete)
+        let roots =
+            std::cell::RefCell::new(std::collections::HashMap::<std::path::PathBuf, bool>::new());
+        let immediate = |path: &std::path::PathBuf| {
+            path.ancestors().last().is_some_and(|root| {
+                *roots
+                    .borrow_mut()
+                    .entry(root.to_path_buf())
+                    .or_insert_with(|| {
+                        read_recycle_bin_config(root.to_string_lossy().into_owned())
+                            .ok()
+                            .is_some_and(|config| config.nuke_on_delete)
+                    })
             })
-        });
+        };
         if recycle && paths.len() > 1 {
-            let (permanent, recyclable): (Vec<_>, Vec<_>) = paths.iter().cloned().partition(immediate);
+            let (permanent, recyclable): (Vec<_>, Vec<_>) =
+                paths.iter().cloned().partition(immediate);
             if !permanent.is_empty() {
                 self.shell_delete(&permanent, false)?;
-                if !recyclable.is_empty() { self.shell_delete(&recyclable, true)?; }
+                if !recyclable.is_empty() {
+                    self.shell_delete(&recyclable, true)?;
+                }
                 return Ok(());
             }
         }
@@ -674,33 +993,67 @@ impl Platform for WindowsPlatform {
         Ok(())
     }
 
-    fn shell_delete_tracked(&self, path: &std::path::Path, proof: Option<crate::models::transaction::HistoryFileIdentity>) -> super::ShellDeleteOutcome {
-        let immediate = path.ancestors().last()
+    fn shell_delete_tracked(
+        &self,
+        path: &std::path::Path,
+        proof: Option<crate::models::transaction::HistoryFileIdentity>,
+    ) -> super::ShellDeleteOutcome {
+        let immediate = path
+            .ancestors()
+            .last()
             .and_then(|root| read_recycle_bin_config(root.to_string_lossy().into_owned()).ok())
             .is_some_and(|config| config.nuke_on_delete);
         super::windows_shell_delete_tracked::run(path, !immediate, proof)
     }
-    fn shell_delete_tracked_controlled(&self, path: &std::path::Path, proof: Option<crate::models::transaction::HistoryFileIdentity>, control: super::ShellDeleteControl) -> super::ShellDeleteOutcome {
-        let immediate = path.ancestors().last()
+    fn shell_delete_tracked_controlled(
+        &self,
+        path: &std::path::Path,
+        proof: Option<crate::models::transaction::HistoryFileIdentity>,
+        control: super::ShellDeleteControl,
+    ) -> super::ShellDeleteOutcome {
+        let immediate = path
+            .ancestors()
+            .last()
             .and_then(|root| read_recycle_bin_config(root.to_string_lossy().into_owned()).ok())
             .is_some_and(|config| config.nuke_on_delete);
         super::windows_shell_delete_tracked::run_controlled(path, !immediate, proof, Some(control))
     }
-    fn shell_delete_files_tracked(&self, files: &[(std::path::PathBuf, crate::models::transaction::HistoryFileIdentity)], control: super::ShellDeleteControl) -> Vec<super::ShellDeleteOutcome> {
+    fn shell_delete_files_tracked(
+        &self,
+        files: &[(
+            std::path::PathBuf,
+            crate::models::transaction::HistoryFileIdentity,
+        )],
+        control: super::ShellDeleteControl,
+    ) -> Vec<super::ShellDeleteOutcome> {
         let mut policies = std::collections::HashMap::new();
         let mut results = Vec::with_capacity(files.len());
         let mut pending = Vec::new();
         let mut policy = None;
         for (path, proof) in files {
-            let root = path.ancestors().last().unwrap_or(path).to_string_lossy().into_owned();
-            let recycle = *policies.entry(root.clone()).or_insert_with(|| !read_recycle_bin_config(root).is_ok_and(|config| config.nuke_on_delete));
+            let root = path
+                .ancestors()
+                .last()
+                .unwrap_or(path)
+                .to_string_lossy()
+                .into_owned();
+            let recycle = *policies.entry(root.clone()).or_insert_with(|| {
+                !read_recycle_bin_config(root).is_ok_and(|config| config.nuke_on_delete)
+            });
             if policy.is_some_and(|previous| previous != recycle) {
-                results.extend(super::windows_shell_delete_tracked::run_files(std::mem::take(&mut pending), control.clone()));
+                results.extend(super::windows_shell_delete_tracked::run_files(
+                    std::mem::take(&mut pending),
+                    control.clone(),
+                ));
             }
             policy = Some(recycle);
             pending.push((path.clone(), recycle, *proof));
         }
-        if !pending.is_empty() { results.extend(super::windows_shell_delete_tracked::run_files(pending, control)); }
+        if !pending.is_empty() {
+            results.extend(super::windows_shell_delete_tracked::run_files(
+                pending, control,
+            ));
+        }
         results
     }
 
@@ -708,13 +1061,25 @@ impl Platform for WindowsPlatform {
         super::windows_preview_worker::run(mode, path)
     }
 
-    fn list_archive_directory(&self, path: &std::path::Path, internal: &str, checkpoint: &dyn Fn() -> std::io::Result<()>) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
+    fn list_archive_directory(
+        &self,
+        path: &std::path::Path,
+        internal: &str,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
         super::windows_archive_worker::run(path, internal, checkpoint)
     }
-    fn index_archive_contents(&self, path: &std::path::Path, checkpoint: &dyn Fn() -> std::io::Result<()>) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
+    fn index_archive_contents(
+        &self,
+        path: &std::path::Path,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
         super::windows_archive_worker::index(path, checkpoint)
     }
-    fn verify_archive_password(&self, path: &std::path::Path) -> Result<(), crate::models::CommandError> {
+    fn verify_archive_password(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<(), crate::models::CommandError> {
         super::windows_archive_worker::verify(path)
     }
 
@@ -722,28 +1087,46 @@ impl Platform for WindowsPlatform {
         super::windows_preview_worker::initialize()
     }
 
-    fn stream_preview_worker(&self, path: &std::path::Path, on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool, cancelled: &dyn Fn() -> bool) -> std::io::Result<()> {
-        super::windows_preview_worker::stream(path,on_frame,cancelled)
+    fn stream_preview_worker(
+        &self,
+        path: &std::path::Path,
+        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+        cancelled: &dyn Fn() -> bool,
+    ) -> std::io::Result<()> {
+        super::windows_preview_worker::stream(path, on_frame, cancelled)
     }
 
-    fn decode_preview_worker(&self, mode: &str, path: &std::path::Path) -> crate::utils::preview_protocol::Reply {
-        super::thumbnails::worker_reply(mode,path)
+    fn decode_preview_worker(
+        &self,
+        mode: &str,
+        path: &std::path::Path,
+    ) -> crate::utils::preview_protocol::Reply {
+        super::thumbnails::worker_reply(mode, path)
     }
 
     /// Windows' own thumbnail (system cache, hardware decoding); the decoded
     /// frame at two seconds only when no shell handler provides one.
-    fn video_grid_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+    fn video_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
         match super::thumbnails::get_video_shell_thumbnail_raw(&path) {
             Ok(image) => Ok(image),
             Err(error) => {
                 log::debug!("Shell video thumbnail unavailable, decoding frames: {error}");
-                super::video_thumbnail::grid_frame(path, |path, on_frame| self.video_frames(path, on_frame, Box::new(|| false)))
+                super::video_thumbnail::grid_frame(path, |path, on_frame| {
+                    self.video_frames(path, on_frame, Box::new(|| false))
+                })
             }
         }
     }
 
-    fn decode_video_worker(&self, path: String, on_frame: &mut dyn FnMut(image::RgbaImage,std::time::Duration) -> bool) -> Result<(),crate::models::CommandError> {
-        super::thumbnails::stream_video_frames_local(path,on_frame,|| false)
+    fn decode_video_worker(
+        &self,
+        path: String,
+        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+    ) -> Result<(), crate::models::CommandError> {
+        super::thumbnails::stream_video_frames_local(path, on_frame, || false)
     }
 
     fn set_thread_priority(&self, priority: ThreadPriority) {
@@ -759,19 +1142,29 @@ impl Platform for WindowsPlatform {
         let set = |value, tolerated: windows::Win32::Foundation::WIN32_ERROR| {
             if let Err(error) = unsafe { SetThreadPriority(GetCurrentThread(), value) } {
                 if error.code() != tolerated.to_hresult() {
-                    log::warn!("Cannot set thread priority {priority:?} ({}): {error}", value.0);
+                    log::warn!(
+                        "Cannot set thread priority {priority:?} ({}): {error}",
+                        value.0
+                    );
                 }
             }
         };
         match priority {
             ThreadPriority::Background => {
                 set(THREAD_PRIORITY_NORMAL, ERROR_SUCCESS);
-                set(THREAD_MODE_BACKGROUND_BEGIN, ERROR_THREAD_MODE_ALREADY_BACKGROUND);
+                set(
+                    THREAD_MODE_BACKGROUND_BEGIN,
+                    ERROR_THREAD_MODE_ALREADY_BACKGROUND,
+                );
             }
             ThreadPriority::Normal | ThreadPriority::High => {
                 set(THREAD_MODE_BACKGROUND_END, ERROR_THREAD_MODE_NOT_BACKGROUND);
                 set(
-                    if priority == ThreadPriority::High { THREAD_PRIORITY_HIGHEST } else { THREAD_PRIORITY_NORMAL },
+                    if priority == ThreadPriority::High {
+                        THREAD_PRIORITY_HIGHEST
+                    } else {
+                        THREAD_PRIORITY_NORMAL
+                    },
                     ERROR_SUCCESS,
                 );
             }
@@ -788,7 +1181,9 @@ impl Platform for WindowsPlatform {
         )
     }
 
-    fn has_system_file_attribute(&self) -> bool { true }
+    fn has_system_file_attribute(&self) -> bool {
+        true
+    }
 
     fn file_clipboard(&self) -> &dyn super::FileClipboard {
         &super::windows_file_clipboard::WindowsFileClipboard
@@ -796,7 +1191,8 @@ impl Platform for WindowsPlatform {
 
     fn regional_locale(&self) -> Option<String> {
         let mut buffer = [0u16; 85];
-        let length = unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buffer) };
+        let length =
+            unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buffer) };
         (length > 0).then(|| String::from_utf16_lossy(&buffer[..length as usize - 1]))
     }
     fn calendar_timezone_signature(&self) -> Option<String> {
@@ -852,7 +1248,9 @@ impl Platform for WindowsPlatform {
                         "ShellExecuteW failed avec le code {}",
                         res.0 as usize
                     ))
-                } else { Ok(()) }
+                } else {
+                    Ok(())
+                }
             };
             result?;
         } else {
@@ -866,7 +1264,6 @@ impl Platform for WindowsPlatform {
         }
         Ok(())
     }
-
 
     fn shell_item_friendly_name(&self, path: &str) -> Result<Option<String>, String> {
         super::windows_shell_properties::friendly_name(path)
@@ -884,13 +1281,21 @@ impl Platform for WindowsPlatform {
             .name("oxyde-shell-properties".into())
             .spawn(move || {
                 let opened = sender.clone();
-                let result = super::windows_shell_selection::show_properties(&paths, move |result| {
-                    let _ = opened.send(result.as_ref().map(|_| ()).map_err(|error| error.to_string()));
-                });
+                let result =
+                    super::windows_shell_selection::show_properties(&paths, move |result| {
+                        let _ = opened.send(
+                            result
+                                .as_ref()
+                                .map(|_| ())
+                                .map_err(|error| error.to_string()),
+                        );
+                    });
                 let _ = sender.send(result.map_err(|error| error.to_string()));
             })
             .map_err(|error| error.to_string())?;
-        receiver.recv().map_err(|_| "Shell properties thread failed".to_string())?
+        receiver
+            .recv()
+            .map_err(|_| "Shell properties thread failed".to_string())?
     }
 
     fn show_properties_dialog(&self, path: &str) {
@@ -905,7 +1310,11 @@ impl Platform for WindowsPlatform {
         // __network_vincinity__ → open "Réseau et Internet" in Windows Settings
         if path == "__network_vincinity__" {
             std::thread::spawn(|| {
-                let Ok(explorer) = super::platform().system_executable(super::SystemExecutable::Explorer) else { return; };
+                let Ok(explorer) =
+                    super::platform().system_executable(super::SystemExecutable::Explorer)
+                else {
+                    return;
+                };
                 let mut command = std::process::Command::new(explorer);
                 command.arg("ms-settings:network");
                 let _ = super::windows_process_launch::spawn(command);
@@ -948,23 +1357,43 @@ impl Platform for WindowsPlatform {
         });
     }
 
-    fn install_pointer_capture(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
-        let raw_window_handle::RawWindowHandle::Win32(handle) = window else { return Ok(()); };
-        super::windows_pointer::install(windows::Win32::Foundation::HWND(handle.hwnd.get() as *mut std::ffi::c_void))
+    fn install_pointer_capture(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        let raw_window_handle::RawWindowHandle::Win32(handle) = window else {
+            return Ok(());
+        };
+        super::windows_pointer::install(windows::Win32::Foundation::HWND(
+            handle.hwnd.get() as *mut std::ffi::c_void
+        ))
     }
 
-    fn install_file_drop_target(&self, window: raw_window_handle::RawWindowHandle,
-        callback: Box<dyn Fn(super::NativeFileDrop) -> super::FileDropEffect>) -> Result<(), String> {
+    fn install_file_drop_target(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        callback: Box<dyn Fn(super::NativeFileDrop) -> super::FileDropEffect>,
+    ) -> Result<(), String> {
         super::windows_file_drag::install_target(window, callback)
     }
 
-    fn queue_file_drag(&self, window: raw_window_handle::RawWindowHandle, paths: Vec<String>,
-        callback: Box<dyn FnMut(super::FileDragFeedback)>) -> Result<(), String> {
+    fn queue_file_drag(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        paths: Vec<String>,
+        callback: Box<dyn FnMut(super::FileDragFeedback)>,
+    ) -> Result<(), String> {
         super::windows_file_drag::queue(window, paths, callback)
     }
 
-    fn place_drag_window(&self, window: raw_window_handle::RawWindowHandle,
-        size: [f32; 2], inset: f32, scale: f32, native: bool) -> Result<(), String> {
+    fn place_drag_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        size: [f32; 2],
+        inset: f32,
+        scale: f32,
+        native: bool,
+    ) -> Result<(), String> {
         super::windows_file_drag::place_ghost(window, size, inset, scale, native)
     }
 
@@ -972,63 +1401,116 @@ impl Platform for WindowsPlatform {
         super::windows_file_drag::pointer_outside(window)
     }
 
-    fn dismiss_drag_window(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn dismiss_drag_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         super::windows_file_drag::dismiss_ghost(window)
     }
 
-    fn set_window_owner(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
-        let (raw_window_handle::RawWindowHandle::Win32(window), raw_window_handle::RawWindowHandle::Win32(owner)) = (window, owner) else {
+    fn set_window_owner(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        let (
+            raw_window_handle::RawWindowHandle::Win32(window),
+            raw_window_handle::RawWindowHandle::Win32(owner),
+        ) = (window, owner)
+        else {
             return Err("Window ownership requires Win32 handles".into());
         };
         use windows::Win32::Foundation::HWND;
-        super::windows_window_owner::set_owner(HWND(window.hwnd.get() as *mut _), HWND(owner.hwnd.get() as *mut _))
+        super::windows_window_owner::set_owner(
+            HWND(window.hwnd.get() as *mut _),
+            HWND(owner.hwnd.get() as *mut _),
+        )
     }
 
-    fn configure_hover_window(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn configure_hover_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         self.set_window_owner(window, owner)?;
         super::windows_hover_window::configure(window)
     }
 
-    fn place_hover_window(&self, window: raw_window_handle::RawWindowHandle, size: Option<(f32, f32, f32)>, scale: f32) -> Result<(), String> {
+    fn place_hover_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        size: Option<(f32, f32, f32)>,
+        scale: f32,
+    ) -> Result<(), String> {
         super::windows_hover_window::place(window, size, scale)
     }
 
-    fn set_popup_anchor(&self, window: raw_window_handle::RawWindowHandle, bounds: Option<(f32, f32, f32, f32)>, open_left: bool, beside: bool, above: bool) -> Result<(), String> {
+    fn set_popup_anchor(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        bounds: Option<(f32, f32, f32, f32)>,
+        open_left: bool,
+        beside: bool,
+        above: bool,
+    ) -> Result<(), String> {
         super::windows_hover_window::set_anchor_with(window, bounds, open_left, beside, above)
     }
 
-    fn configure_fixed_dialog(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn configure_fixed_dialog(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         super::windows_fixed_dialog::configure(window, owner)
     }
 
-    fn follow_fixed_dialog_owner(&self, owner: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+    fn follow_fixed_dialog_owner(
+        &self,
+        owner: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
         super::windows_fixed_dialog::follow_owner(owner)
     }
 
-    fn configure_menu_window(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle, coordinate_owner: raw_window_handle::RawWindowHandle, interactive: bool) -> Result<(), String> {
+    fn configure_menu_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+        coordinate_owner: raw_window_handle::RawWindowHandle,
+        interactive: bool,
+    ) -> Result<(), String> {
         self.set_window_owner(window, owner)?;
         super::windows_hover_window::configure_menu(window, owner, coordinate_owner, interactive)?;
         self.install_pointer_capture(window)
     }
-    fn popup_point_to_owner(&self, window: raw_window_handle::RawWindowHandle, owner: raw_window_handle::RawWindowHandle, point: (f32, f32)) -> Result<(f32, f32), String> {
+    fn popup_point_to_owner(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+        owner: raw_window_handle::RawWindowHandle,
+        point: (f32, f32),
+    ) -> Result<(f32, f32), String> {
         super::windows_hover_window::point_to_owner(window, owner, point)
     }
     fn popup_family_active(&self, owner: raw_window_handle::RawWindowHandle) -> bool {
         super::windows_hover_window::family_active(owner)
     }
-    fn popup_work_area_size(&self, window: raw_window_handle::RawWindowHandle) -> Result<(f32, f32), String> {
+    fn popup_work_area_size(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(f32, f32), String> {
         super::windows_hover_window::work_area_size(window)
     }
 
     fn set_application_icon(&self, window: raw_window_handle::RawWindowHandle, icon_bytes: &[u8]) {
         use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{
-            CreateIconFromResourceEx, SendMessageW, ICON_BIG, ICON_SMALL,
-            LR_DEFAULTSIZE, WM_SETICON,
+            CreateIconFromResourceEx, SendMessageW, ICON_BIG, ICON_SMALL, LR_DEFAULTSIZE,
+            WM_SETICON,
         };
 
         unsafe {
-            let raw_window_handle::RawWindowHandle::Win32(handle) = window else { return; };
+            let raw_window_handle::RawWindowHandle::Win32(handle) = window else {
+                return;
+            };
             let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
             let hicon = CreateIconFromResourceEx(
                 icon_bytes,
@@ -1044,12 +1526,22 @@ impl Platform for WindowsPlatform {
                     static MADE: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
                     let mut made = MADE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                     for size in [ICON_BIG, ICON_SMALL] {
-                        let previous = SendMessageW(hwnd, WM_SETICON, Some(WPARAM(size as usize)), Some(LPARAM(icon.0 as isize))).0;
+                        let previous = SendMessageW(
+                            hwnd,
+                            WM_SETICON,
+                            Some(WPARAM(size as usize)),
+                            Some(LPARAM(icon.0 as isize)),
+                        )
+                        .0;
                         if previous != 0 && previous != icon.0 as isize {
-                            if let Some(position) = made.iter().position(|known| *known == previous) {
+                            if let Some(position) = made.iter().position(|known| *known == previous)
+                            {
                                 made.swap_remove(position);
                                 let _ = windows::Win32::UI::WindowsAndMessaging::DestroyIcon(
-                                    windows::Win32::UI::WindowsAndMessaging::HICON(previous as *mut std::ffi::c_void));
+                                    windows::Win32::UI::WindowsAndMessaging::HICON(
+                                        previous as *mut std::ffi::c_void,
+                                    ),
+                                );
                             }
                         }
                     }
@@ -1067,146 +1559,197 @@ mod recycle_settings {
     use crate::models::CommandError;
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::GetVolumeNameForVolumeMountPointW;
-    use windows::Win32::System::Registry::{RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_DWORD};
+    use windows::Win32::System::Registry::{
+        RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE,
+        REG_DWORD,
+    };
     use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_FLUSH};
-pub(super) fn read_recycle_bin_config(drive_path: String) -> Result<TrashSystemConfig, CommandError> {
-    let wide_drive: Vec<u16> = drive_path
-        .replace('/', "\\")
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
-    let mut max_size_mb = 0u64;
-    let mut nuke_on_delete = false;
+    pub(super) fn read_recycle_bin_config(
+        drive_path: String,
+    ) -> Result<TrashSystemConfig, CommandError> {
+        let wide_drive: Vec<u16> = drive_path
+            .replace('/', "\\")
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut max_size_mb = 0u64;
+        let mut nuke_on_delete = false;
 
-    unsafe {
-        let mut volume_name = [0u16; 50];
-        if GetVolumeNameForVolumeMountPointW(PCWSTR(wide_drive.as_ptr()), &mut volume_name).is_ok()
-        {
-            let vol_string = String::from_utf16_lossy(&volume_name);
-            let vol_trimmed = vol_string.trim_matches(char::from(0));
-            if let Some(start) = vol_trimmed.find("Volume{") {
-                let guid_part = &vol_trimmed[start + 6..];
-                if let Some(end) = guid_part.find('}') {
-                    let guid_str = &guid_part[..=end];
-                    let key_path = format!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\{}", guid_str);
-                    let wide_key: Vec<u16> =
-                        key_path.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let mut volume_name = [0u16; 50];
+            if GetVolumeNameForVolumeMountPointW(PCWSTR(wide_drive.as_ptr()), &mut volume_name)
+                .is_ok()
+            {
+                let vol_string = String::from_utf16_lossy(&volume_name);
+                let vol_trimmed = vol_string.trim_matches(char::from(0));
+                if let Some(start) = vol_trimmed.find("Volume{") {
+                    let guid_part = &vol_trimmed[start + 6..];
+                    if let Some(end) = guid_part.find('}') {
+                        let guid_str = &guid_part[..=end];
+                        let key_path = format!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\{}", guid_str);
+                        let wide_key: Vec<u16> =
+                            key_path.encode_utf16().chain(std::iter::once(0)).collect();
 
-                    let mut hkey = windows::Win32::System::Registry::HKEY::default();
-                    if RegOpenKeyExW(
-                        HKEY_CURRENT_USER,
-                        PCWSTR(wide_key.as_ptr()),
-                        Some(0),
-                        KEY_READ,
-                        &mut hkey,
-                    )
-                    .0 == 0
-                    {
-                        // A value is taken only as a DWORD that fits the buffer: it may be written as
-                        // a QWORD or a string, and a size left by one read must not bound the next.
-                        let read_dword = |name: &str| -> Option<u32> {
-                            let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
-                            let mut data = 0u32;
-                            let mut data_size = std::mem::size_of::<u32>() as u32;
-                            let mut key_type = windows::Win32::System::Registry::REG_VALUE_TYPE::default();
-                            let status = RegQueryValueExW(
-                                hkey,
-                                PCWSTR(wide.as_ptr()),
-                                None,
-                                Some(&mut key_type as *mut _),
-                                Some(&mut data as *mut _ as *mut u8),
-                                Some(&mut data_size as *mut _),
-                            );
-                            (status.0 == 0
-                                && key_type == windows::Win32::System::Registry::REG_DWORD
-                                && data_size == std::mem::size_of::<u32>() as u32)
-                                .then_some(data)
-                        };
-                        if let Some(capacity) = read_dword("MaxCapacity") {
-                            max_size_mb = capacity as u64;
+                        let mut hkey = windows::Win32::System::Registry::HKEY::default();
+                        if RegOpenKeyExW(
+                            HKEY_CURRENT_USER,
+                            PCWSTR(wide_key.as_ptr()),
+                            Some(0),
+                            KEY_READ,
+                            &mut hkey,
+                        )
+                        .0 == 0
+                        {
+                            // A value is taken only as a DWORD that fits the buffer: it may be written as
+                            // a QWORD or a string, and a size left by one read must not bound the next.
+                            let read_dword = |name: &str| -> Option<u32> {
+                                let wide: Vec<u16> =
+                                    name.encode_utf16().chain(std::iter::once(0)).collect();
+                                let mut data = 0u32;
+                                let mut data_size = std::mem::size_of::<u32>() as u32;
+                                let mut key_type =
+                                    windows::Win32::System::Registry::REG_VALUE_TYPE::default();
+                                let status = RegQueryValueExW(
+                                    hkey,
+                                    PCWSTR(wide.as_ptr()),
+                                    None,
+                                    Some(&mut key_type as *mut _),
+                                    Some(&mut data as *mut _ as *mut u8),
+                                    Some(&mut data_size as *mut _),
+                                );
+                                (status.0 == 0
+                                    && key_type == windows::Win32::System::Registry::REG_DWORD
+                                    && data_size == std::mem::size_of::<u32>() as u32)
+                                    .then_some(data)
+                            };
+                            if let Some(capacity) = read_dword("MaxCapacity") {
+                                max_size_mb = capacity as u64;
+                            }
+                            if let Some(nuke) = read_dword("NukeOnDelete") {
+                                nuke_on_delete = nuke == 1;
+                            }
+                            let _ = windows::Win32::System::Registry::RegCloseKey(hkey);
                         }
-                        if let Some(nuke) = read_dword("NukeOnDelete") {
-                            nuke_on_delete = nuke == 1;
-                        }
-                        let _ = windows::Win32::System::Registry::RegCloseKey(hkey);
                     }
                 }
             }
         }
+
+        // The « Do not move deleted files to the Recycle Bin » policy wins over every volume
+        // setting, from HKLM or HKCU: Windows then deletes instead of recycling.
+        let forced_by_policy = recycling_forbidden_by_policy();
+
+        Ok(TrashSystemConfig {
+            drive_path,
+            max_size_mb,
+            nuke_on_delete: nuke_on_delete || forced_by_policy,
+            forced_by_policy,
+        })
     }
 
-    // The « Do not move deleted files to the Recycle Bin » policy wins over every volume
-    // setting, from HKLM or HKCU: Windows then deletes instead of recycling.
-    let forced_by_policy = recycling_forbidden_by_policy();
-
-    Ok(TrashSystemConfig {
-        drive_path,
-        max_size_mb,
-        nuke_on_delete: nuke_on_delete || forced_by_policy,
-        forced_by_policy,
-    })
-}
-
-/// Read at each call: `SHRestricted` keeps the first answer for the life of the process,
-/// so a policy removed while Oxyde runs went on deleting permanently everywhere.
-fn recycling_forbidden_by_policy() -> bool {
-    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
-    let key: Vec<u16> = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
-        .encode_utf16().chain(Some(0)).collect();
-    let name: Vec<u16> = "NoRecycleFiles".encode_utf16().chain(Some(0)).collect();
-    [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER].into_iter().any(|root| {
-        let mut value = 0u32;
-        let mut size = std::mem::size_of::<u32>() as u32;
-        let status = unsafe {
-            RegGetValueW(
-                root,
-                PCWSTR(key.as_ptr()),
-                PCWSTR(name.as_ptr()),
-                RRF_RT_REG_DWORD,
-                None,
-                Some(&mut value as *mut u32 as *mut _),
-                Some(&mut size),
-            )
+    /// Read at each call: `SHRestricted` keeps the first answer for the life of the process,
+    /// so a policy removed while Oxyde runs went on deleting permanently everywhere.
+    fn recycling_forbidden_by_policy() -> bool {
+        use windows::Win32::System::Registry::{
+            RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD,
         };
-        status.0 == 0 && value != 0
-    })
-}
-
-pub(super) fn write_recycle_bin_config(config: TrashSystemConfig) -> Result<(), CommandError> {
-    use windows::Win32::System::Registry::{RegCreateKeyExW, RegCloseKey, REG_OPTION_NON_VOLATILE};
-    let fail = |error: windows::core::Error| CommandError::SystemError(error.to_string());
-    let capacity = u32::try_from(config.max_size_mb).map_err(|_| CommandError::SystemError("Capacity exceeds Windows limit".into()))?;
-    let drive: Vec<u16> = config.drive_path.replace('/', "\\").encode_utf16().chain(Some(0)).collect();
-    unsafe {
-        let mut volume = [0u16; 50];
-        GetVolumeNameForVolumeMountPointW(PCWSTR(drive.as_ptr()), &mut volume).map_err(fail)?;
-        let volume = String::from_utf16_lossy(&volume);
-        let start = volume.find("Volume{").ok_or_else(|| CommandError::SystemError("Invalid volume identifier".into()))? + 6;
-        let end = volume[start..].find('}').ok_or_else(|| CommandError::SystemError("Invalid volume identifier".into()))? + start;
-        let key = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{}", &volume[start..=end]);
-        let key: Vec<u16> = key.encode_utf16().chain(Some(0)).collect();
-        let mut handle = windows::Win32::System::Registry::HKEY::default();
-        RegCreateKeyExW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), Some(0), None, REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut handle, None).ok().map_err(fail)?;
-        let result: Result<(), CommandError> = (|| {
-            // Under the policy, the volume's own choice is kept for when it is lifted.
-            let nuke = (!config.forced_by_policy).then_some(("NukeOnDelete", u32::from(config.nuke_on_delete)));
-            for (name, value) in std::iter::once(("MaxCapacity", capacity)).chain(nuke) {
-                let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
-                RegSetValueExW(handle, PCWSTR(name.as_ptr()), Some(0), REG_DWORD, Some(&value.to_le_bytes())).ok().map_err(fail)?;
-            }
-            Ok(())
-        })();
-        let _ = RegCloseKey(handle);
-        result?;
-        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, None, None);
+        let key: Vec<u16> = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let name: Vec<u16> = "NoRecycleFiles".encode_utf16().chain(Some(0)).collect();
+        [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER]
+            .into_iter()
+            .any(|root| {
+                let mut value = 0u32;
+                let mut size = std::mem::size_of::<u32>() as u32;
+                let status = unsafe {
+                    RegGetValueW(
+                        root,
+                        PCWSTR(key.as_ptr()),
+                        PCWSTR(name.as_ptr()),
+                        RRF_RT_REG_DWORD,
+                        None,
+                        Some(&mut value as *mut u32 as *mut _),
+                        Some(&mut size),
+                    )
+                };
+                status.0 == 0 && value != 0
+            })
     }
-    Ok(())
-}
 
-#[cfg(test)]
-#[path = "tests/paths.rs"]
-mod tests;
+    pub(super) fn write_recycle_bin_config(config: TrashSystemConfig) -> Result<(), CommandError> {
+        use windows::Win32::System::Registry::{
+            RegCloseKey, RegCreateKeyExW, REG_OPTION_NON_VOLATILE,
+        };
+        let fail = |error: windows::core::Error| CommandError::SystemError(error.to_string());
+        let capacity = u32::try_from(config.max_size_mb)
+            .map_err(|_| CommandError::SystemError("Capacity exceeds Windows limit".into()))?;
+        let drive: Vec<u16> = config
+            .drive_path
+            .replace('/', "\\")
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        unsafe {
+            let mut volume = [0u16; 50];
+            GetVolumeNameForVolumeMountPointW(PCWSTR(drive.as_ptr()), &mut volume).map_err(fail)?;
+            let volume = String::from_utf16_lossy(&volume);
+            let start = volume
+                .find("Volume{")
+                .ok_or_else(|| CommandError::SystemError("Invalid volume identifier".into()))?
+                + 6;
+            let end = volume[start..]
+                .find('}')
+                .ok_or_else(|| CommandError::SystemError("Invalid volume identifier".into()))?
+                + start;
+            let key = format!(
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{}",
+                &volume[start..=end]
+            );
+            let key: Vec<u16> = key.encode_utf16().chain(Some(0)).collect();
+            let mut handle = windows::Win32::System::Registry::HKEY::default();
+            RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                PCWSTR(key.as_ptr()),
+                Some(0),
+                None,
+                REG_OPTION_NON_VOLATILE,
+                KEY_WRITE,
+                None,
+                &mut handle,
+                None,
+            )
+            .ok()
+            .map_err(fail)?;
+            let result: Result<(), CommandError> = (|| {
+                // Under the policy, the volume's own choice is kept for when it is lifted.
+                let nuke = (!config.forced_by_policy)
+                    .then_some(("NukeOnDelete", u32::from(config.nuke_on_delete)));
+                for (name, value) in std::iter::once(("MaxCapacity", capacity)).chain(nuke) {
+                    let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+                    RegSetValueExW(
+                        handle,
+                        PCWSTR(name.as_ptr()),
+                        Some(0),
+                        REG_DWORD,
+                        Some(&value.to_le_bytes()),
+                    )
+                    .ok()
+                    .map_err(fail)?;
+                }
+                Ok(())
+            })();
+            let _ = RegCloseKey(handle);
+            result?;
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, None, None);
+        }
+        Ok(())
+    }
 
+    #[cfg(test)]
+    #[path = "tests/paths.rs"]
+    mod tests;
 }
 use recycle_settings::{read_recycle_bin_config, write_recycle_bin_config};
 
@@ -1453,9 +1996,21 @@ mod bulk_expand_tests {
 
     #[test]
     fn bulk_expansion_stays_out_of_wsl_pseudo_file_systems() {
-        assert!(bulk_expand_excluded(r"\\wsl.localhost\Ubuntu\proc", "proc", None));
-        assert!(bulk_expand_excluded(r"\\WSL.localhost\Ubuntu\mnt", "mnt", None));
-        assert!(!bulk_expand_excluded(r"\\wsl.localhost\Ubuntu\home\mnt", "mnt", None));
+        assert!(bulk_expand_excluded(
+            r"\\wsl.localhost\Ubuntu\proc",
+            "proc",
+            None
+        ));
+        assert!(bulk_expand_excluded(
+            r"\\WSL.localhost\Ubuntu\mnt",
+            "mnt",
+            None
+        ));
+        assert!(!bulk_expand_excluded(
+            r"\\wsl.localhost\Ubuntu\home\mnt",
+            "mnt",
+            None
+        ));
         assert!(!bulk_expand_excluded(r"\\server\share\proc", "proc", None));
     }
     use std::path::Path;
@@ -1509,7 +2064,9 @@ pub(super) fn shutdown_with(code: u32) -> Result<(), String> {
     // All application cleanup must have completed before reaching this API.
     unsafe {
         windows::Win32::System::Threading::TerminateProcess(
-            windows::Win32::System::Threading::GetCurrentProcess(), code,
-        ).map_err(|error| error.to_string())
+            windows::Win32::System::Threading::GetCurrentProcess(),
+            code,
+        )
+        .map_err(|error| error.to_string())
     }
 }

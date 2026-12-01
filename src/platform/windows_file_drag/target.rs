@@ -181,7 +181,8 @@ impl IDropTarget_Impl for Target_Impl {
         if self.read_from(object).is_none() {
             let (paths, listing) = Target::read(object);
             // A streamed object read again would name another staging folder.
-            if listing.is_some() || self.listing.borrow().is_some() || paths != *self.paths.borrow() {
+            if listing.is_some() || self.listing.borrow().is_some() || paths != *self.paths.borrow()
+            {
                 self.paths.borrow_mut().clear();
             }
         }

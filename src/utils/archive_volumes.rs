@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 /// is a single archive, or a later volume whose first one is missing.
 pub fn rar_volumes(path: &Path) -> Vec<PathBuf> {
     let found = names(path).map(|name| {
-        (0..MAX_VOLUMES).map_while(|index| name(index).filter(|path| path.is_file())).collect::<Vec<_>>()
+        (0..MAX_VOLUMES)
+            .map_while(|index| name(index).filter(|path| path.is_file()))
+            .collect::<Vec<_>>()
     });
     match found {
         Some(set) if set.len() > 1 && set.iter().any(|volume| volume == path) => set,
@@ -32,7 +34,13 @@ pub fn rar_set_name(path: &Path) -> Option<(PathBuf, String)> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let first = format!("{}{:0width$}{}", &name[..dot + 5], 1, &name[stem.len()..], width = digits.len());
+    let first = format!(
+        "{}{:0width$}{}",
+        &name[..dot + 5],
+        1,
+        &name[stem.len()..],
+        width = digits.len()
+    );
     Some((path.with_file_name(first), stem[..dot].to_owned()))
 }
 
@@ -49,7 +57,11 @@ pub fn old_naming_first_volume(path: &Path) -> Option<PathBuf> {
     {
         return None;
     }
-    let rar = if letters[0].is_ascii_uppercase() { "RAR" } else { "rar" };
+    let rar = if letters[0].is_ascii_uppercase() {
+        "RAR"
+    } else {
+        "rar"
+    };
     Some(path.with_file_name(format!("{stem}.{rar}")))
 }
 
@@ -57,7 +69,10 @@ pub fn old_naming_first_volume(path: &Path) -> Option<PathBuf> {
 /// first volume exists and the consecutive volumes reach `path`.
 pub fn first_volume_of_old_naming(path: &Path) -> Option<PathBuf> {
     let first = old_naming_first_volume(path)?;
-    rar_volumes(&first).iter().any(|volume| volume == path).then_some(first)
+    rar_volumes(&first)
+        .iter()
+        .any(|volume| volume == path)
+        .then_some(first)
 }
 
 /// The name of the set's volume at an index, from 0, following the naming of `path`.
@@ -86,7 +101,11 @@ fn names(path: &Path) -> Option<Box<dyn Fn(usize) -> Option<PathBuf>>> {
         1..=900 => {
             let number = index - 1;
             let letter = char::from(b'r' + (number / 100) as u8);
-            let letter = if upper { letter.to_ascii_uppercase() } else { letter };
+            let letter = if upper {
+                letter.to_ascii_uppercase()
+            } else {
+                letter
+            };
             Some(folder.join(format!("{stem}.{letter}{:02}", number % 100)))
         }
         _ => None,

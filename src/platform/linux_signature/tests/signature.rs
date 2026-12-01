@@ -12,26 +12,65 @@ impl Signer {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
         std::fs::create_dir(&home).unwrap();
-        std::fs::set_permissions(&home, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
-        let signer = Self { folder, key: String::new(), fingerprint: String::new() };
-        signer.gpg(&["--passphrase", "", "--quick-gen-key", &format!("{name} <{name}@example.com>"), "ed25519", "sign", "never"]);
+        std::fs::set_permissions(&home, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .unwrap();
+        let signer = Self {
+            folder,
+            key: String::new(),
+            fingerprint: String::new(),
+        };
+        signer.gpg(&[
+            "--passphrase",
+            "",
+            "--quick-gen-key",
+            &format!("{name} <{name}@example.com>"),
+            "ed25519",
+            "sign",
+            "never",
+        ]);
         let listing = signer.gpg(&["--with-colons", "--list-keys"]);
-        let fingerprint = listing.lines().find_map(|line| line.strip_prefix("fpr:")).unwrap()
-            .split(':').find(|field| field.len() == 40).unwrap().to_owned();
+        let fingerprint = listing
+            .lines()
+            .find_map(|line| line.strip_prefix("fpr:"))
+            .unwrap()
+            .split(':')
+            .find(|field| field.len() == 40)
+            .unwrap()
+            .to_owned();
         let key = signer.gpg(&["--armor", "--export", &fingerprint]);
-        Self { key, fingerprint, ..signer }
+        Self {
+            key,
+            fingerprint,
+            ..signer
+        }
     }
 
     fn gpg(&self, arguments: &[&str]) -> String {
-        let output = Command::new("gpg").arg("--homedir").arg(self.folder.path().join("home"))
-            .args(["--batch", "--pinentry-mode", "loopback"]).args(arguments).output().unwrap();
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let output = Command::new("gpg")
+            .arg("--homedir")
+            .arg(self.folder.path().join("home"))
+            .args(["--batch", "--pinentry-mode", "loopback"])
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
         String::from_utf8(output.stdout).unwrap()
     }
 
     /// An armored detached signature of `path`.
     fn sign(&self, path: &Path) -> Vec<u8> {
-        self.gpg(&["--armor", "--detach-sign", "--output", "-", path.to_str().unwrap()]).into_bytes()
+        self.gpg(&[
+            "--armor",
+            "--detach-sign",
+            "--output",
+            "-",
+            path.to_str().unwrap(),
+        ])
+        .into_bytes()
     }
 }
 
@@ -58,7 +97,12 @@ fn altered_file_is_refused() {
     let (_folder, path) = file(b"archive");
     let signature = signer.sign(&path);
     std::fs::write(&path, b"archive, altered").unwrap();
-    assert_eq!(verify_with(&signer.key, &signer.fingerprint, &path, &signature).unwrap_err().kind(), io::ErrorKind::InvalidData);
+    assert_eq!(
+        verify_with(&signer.key, &signer.fingerprint, &path, &signature)
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::InvalidData
+    );
 }
 
 #[test]
@@ -77,28 +121,55 @@ fn garbage_signature_is_refused() {
     let signer = Signer::new("release");
     let (_folder, path) = file(b"archive");
     assert!(verify_with(&signer.key, &signer.fingerprint, &path, b"not base64 !").is_err());
-    assert!(verify_with(&signer.key, &signer.fingerprint, &path, b"bm90IGEgc2lnbmF0dXJl").is_err());
+    assert!(verify_with(
+        &signer.key,
+        &signer.fingerprint,
+        &path,
+        b"bm90IGEgc2lnbmF0dXJl"
+    )
+    .is_err());
 }
 
 #[test]
 fn committed_key_dearmors_as_gpg_does_and_has_the_pinned_fingerprint() {
-    let output = Command::new("gpg").args(["--batch", "--dearmor"]).stdin(Stdio::piped()).stdout(Stdio::piped())
-        .spawn().and_then(|mut child| {
+    let output = Command::new("gpg")
+        .args(["--batch", "--dearmor"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
             use std::io::Write;
-            child.stdin.take().unwrap().write_all(PACKAGE_KEY.as_bytes())?;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(PACKAGE_KEY.as_bytes())?;
             child.wait_with_output()
-        }).unwrap();
+        })
+        .unwrap();
     assert_eq!(dearmor(PACKAGE_KEY).unwrap(), output.stdout);
-    let listing = Command::new("gpg").args(["--batch", "--with-colons", "--show-keys"])
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/linux/signing/oxyde-packages.asc")).output().unwrap();
+    let listing = Command::new("gpg")
+        .args(["--batch", "--with-colons", "--show-keys"])
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/packaging/linux/signing/oxyde-packages.asc"
+        ))
+        .output()
+        .unwrap();
     let listing = String::from_utf8(listing.stdout).unwrap();
-    let primary = listing.lines().find_map(|line| line.strip_prefix("fpr:")).unwrap();
+    let primary = listing
+        .lines()
+        .find_map(|line| line.strip_prefix("fpr:"))
+        .unwrap();
     assert!(primary.contains(PACKAGE_KEY_FINGERPRINT), "{listing}");
 }
 
 #[test]
 fn armor_without_body_is_rejected() {
-    assert_eq!(dearmor("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n-----END PGP PUBLIC KEY BLOCK-----\n"), None);
+    assert_eq!(
+        dearmor("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n-----END PGP PUBLIC KEY BLOCK-----\n"),
+        None
+    );
     assert_eq!(dearmor("no armor"), None);
 }
 
@@ -128,11 +199,19 @@ fn install_script_trusts_only_checksums_signed_by_the_key() {
     let name = "oxyde-9.9.9-x86_64-linux.tar.gz";
     let (folder, path) = file(b"archive");
     let sums = folder.path().join("SHA256SUMS");
-    let listing = Command::new("sha256sum").arg(name).current_dir(folder.path()).output().unwrap().stdout;
+    let listing = Command::new("sha256sum")
+        .arg(name)
+        .current_dir(folder.path())
+        .output()
+        .unwrap()
+        .stdout;
     std::fs::write(&sums, &listing).unwrap();
     std::fs::write(folder.path().join("SHA256SUMS.asc"), signer.sign(&sums)).unwrap();
     assert!(install_script_checks(&signer, folder.path(), name));
-    assert!(!install_script_checks(&signer, folder.path(), "install.sh"), "a file missing from SHA256SUMS");
+    assert!(
+        !install_script_checks(&signer, folder.path(), "install.sh"),
+        "a file missing from SHA256SUMS"
+    );
 
     std::fs::write(&path, b"archive, altered").unwrap();
     assert!(!install_script_checks(&signer, folder.path(), name));

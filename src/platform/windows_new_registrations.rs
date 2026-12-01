@@ -4,16 +4,16 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::os::windows::ffi::OsStringExt;
 use std::path::{Component, Path, PathBuf};
+use windows::core::{w, GUID, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CLASSES_ROOT, KEY_READ, REG_ROUTINE_FLAGS, RRF_RT_ANY, RRF_RT_REG_BINARY,
-    RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
+    RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CLASSES_ROOT, KEY_READ,
+    REG_ROUTINE_FLAGS, RRF_RT_ANY, RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
 };
 use windows::Win32::UI::Shell::{
-    ASSOCF_NONE, ASSOCSTR_FRIENDLYDOCNAME, AssocQueryStringW, FOLDERID_CommonTemplates,
-    FOLDERID_Templates, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath, SHLoadIndirectString,
+    AssocQueryStringW, FOLDERID_CommonTemplates, FOLDERID_Templates, SHGetKnownFolderPath,
+    SHLoadIndirectString, ASSOCF_NONE, ASSOCSTR_FRIENDLYDOCNAME, KF_FLAG_DONT_VERIFY,
 };
-use windows::core::{GUID, PCWSTR, PWSTR, w};
 
 mod package_types;
 mod types;

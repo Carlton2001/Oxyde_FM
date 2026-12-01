@@ -13,7 +13,10 @@ fn only_oxyde_worker_monikers_are_ours() {
 fn only_profiles_older_than_any_launch_are_stale() {
     let filetime = |seconds: u64| {
         let ticks = seconds * 10_000_000 + 116_444_736_000_000_000;
-        FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 }
+        FILETIME {
+            dwLowDateTime: ticks as u32,
+            dwHighDateTime: (ticks >> 32) as u32,
+        }
     };
     let now = 1_800_000_000;
     assert!(!stale(filetime(now - 2), now));

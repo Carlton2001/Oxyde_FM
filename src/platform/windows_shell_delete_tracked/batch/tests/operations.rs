@@ -84,8 +84,16 @@ fn a_file_that_vanished_before_the_batch_does_not_stop_the_others() {
     assert_eq!(outcomes.len(), files.len());
     assert!(!outcomes[2].completed && outcomes[2].error.is_some());
     for index in [0, 1, 3] {
-        assert!(outcomes[index].completed, "{index}: {:?}", outcomes[index].error);
-        assert!(outcomes[index].error.is_none(), "{index}: {:?}", outcomes[index].error);
+        assert!(
+            outcomes[index].completed,
+            "{index}: {:?}",
+            outcomes[index].error
+        );
+        assert!(
+            outcomes[index].error.is_none(),
+            "{index}: {:?}",
+            outcomes[index].error
+        );
         assert!(!files[index].0.exists());
     }
 }
@@ -133,15 +141,27 @@ fn a_locked_file_does_not_stop_the_rest_of_the_batch() {
     let root = tempfile::tempdir().unwrap();
     let files = files_with_count(root.path(), 5);
     // No sharing: Windows refuses to delete this fixture while it stays open.
-    let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&files[1].0).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&files[1].0)
+        .unwrap();
     let outcomes = run_files(files.clone(), control());
     drop(lock);
     assert_eq!(outcomes.len(), files.len());
     assert!(!outcomes[1].completed && outcomes[1].error.is_some());
     assert!(files[1].0.exists());
     for index in [0, 2, 3, 4] {
-        assert!(outcomes[index].completed, "{index}: {:?}", outcomes[index].error);
-        assert!(outcomes[index].error.is_none(), "{index}: {:?}", outcomes[index].error);
+        assert!(
+            outcomes[index].completed,
+            "{index}: {:?}",
+            outcomes[index].error
+        );
+        assert!(
+            outcomes[index].error.is_none(),
+            "{index}: {:?}",
+            outcomes[index].error
+        );
         assert!(!files[index].0.exists());
     }
 }

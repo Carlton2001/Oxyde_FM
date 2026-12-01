@@ -1,7 +1,7 @@
 use super::{presentation::Row, DuplicateWindow};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
-use crate::ui::theme::OxydeTheme;
 use crate::ui::style::TabularFigures;
+use crate::ui::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use oxyde_lib::commands::duplicates::DuplicateStage;
@@ -37,14 +37,16 @@ impl DuplicateWindow {
                 crate::ui::format::format_number(progress.total as u64, cx.i18n().language()),
             );
             // Messages keep the space the cards leave above them.
-            results = results.child(div().pt(CARD_GAP).tabular_figures().child(cx.i18n().text_with_args(
-                if progress.stage == DuplicateStage::Scanning {
-                    Message::DuplicateScanning
-                } else {
-                    Message::DuplicateHashing
-                },
-                &a,
-            )));
+            results = results.child(div().pt(CARD_GAP).tabular_figures().child(
+                cx.i18n().text_with_args(
+                    if progress.stage == DuplicateStage::Scanning {
+                        Message::DuplicateScanning
+                    } else {
+                        Message::DuplicateHashing
+                    },
+                    &a,
+                ),
+            ));
         }
         if let Some(error) = &self.error {
             let mut a = FluentArgs::new();
@@ -56,11 +58,18 @@ impl DuplicateWindow {
                     .child(cx.i18n().text_with_args(Message::DuplicateFailed, &a)),
             );
         }
-        let unreadable = self.cancellation.1.lock().map_or(0, |progress| progress.unreadable);
+        let unreadable = self
+            .cancellation
+            .1
+            .lock()
+            .map_or(0, |progress| progress.unreadable);
         if !self.running && unreadable > 0 {
             let mut a = FluentArgs::new();
             a.set("count", unreadable);
-            a.set("number", crate::ui::format::format_number(unreadable as u64, cx.i18n().language()));
+            a.set(
+                "number",
+                crate::ui::format::format_number(unreadable as u64, cx.i18n().language()),
+            );
             results = results.child(
                 div()
                     .pt(CARD_GAP)

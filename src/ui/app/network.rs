@@ -1,5 +1,5 @@
-use crate::ui::components::input::{InputAppearance, TextInputOptions};
 use super::*;
+use crate::ui::components::input::{InputAppearance, TextInputOptions};
 use oxyde_lib::models::DriveInfo;
 use std::collections::HashSet;
 
@@ -206,9 +206,15 @@ impl OxydeApp {
                         },
                         // The password sits in `password_field`'s frame, by its eye.
                         if index == 2 {
-                            TextInputOptions { appearance: InputAppearance::Embedded, ..Default::default() }
+                            TextInputOptions {
+                                appearance: InputAppearance::Embedded,
+                                ..Default::default()
+                            }
                         } else {
-                            TextInputOptions { clearable: true, ..Default::default() }
+                            TextInputOptions {
+                                clearable: true,
+                                ..Default::default()
+                            }
                         },
                         window,
                     );
@@ -277,9 +283,10 @@ impl OxydeApp {
         }
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result =
-                tokio::task::spawn_blocking(|| oxyde_lib::platform::platform().volumes().list(false))
-                    .await;
+            let result = tokio::task::spawn_blocking(|| {
+                oxyde_lib::platform::platform().volumes().list(false)
+            })
+            .await;
             let _ = this.update(cx, |this, cx| {
                 let Some(dialog) = this
                     .network_dialog
@@ -307,19 +314,13 @@ impl OxydeApp {
                         dialog.selected.retain(|path| {
                             dialog.drives.iter().any(|drive| {
                                 network_drive(drive)
-                                    && crate::ui::paths::paths_match(
-                                        path,
-                                        &drive.path,
-                                    )
+                                    && crate::ui::paths::paths_match(path, &drive.path)
                             })
                         });
                         if let Some(path) = &dialog.preferred_drive {
                             if let Some(drive) = dialog.drives.iter().find(|drive| {
                                 network_drive(drive)
-                                    && crate::ui::paths::paths_match(
-                                        path,
-                                        &drive.path,
-                                    )
+                                    && crate::ui::paths::paths_match(path, &drive.path)
                             }) {
                                 dialog.selected.insert(drive.path.clone());
                             }
@@ -336,7 +337,9 @@ impl OxydeApp {
     }
 
     pub(crate) fn toggle_network_password_reveal(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = &mut self.network_dialog else { return };
+        let Some(dialog) = &mut self.network_dialog else {
+            return;
+        };
         dialog.revealed = !dialog.revealed;
         let masked = !dialog.revealed;
         dialog.inputs[2].update(cx, |input, cx| input.set_masked(masked, cx));
@@ -418,7 +421,10 @@ impl OxydeApp {
         }
         let Some(drive) = self.state.drives.iter().find(|drive| {
             network_drive(drive)
-                && crate::ui::paths::path_within(std::path::Path::new(path), std::path::Path::new(&drive.path))
+                && crate::ui::paths::path_within(
+                    std::path::Path::new(path),
+                    std::path::Path::new(&drive.path),
+                )
         }) else {
             cx.notify();
             return;
@@ -501,10 +507,7 @@ impl OxydeApp {
                                     .drives
                                     .iter()
                                     .find(|drive| {
-                                        crate::ui::paths::paths_match(
-                                            &drive.path,
-                                            &root.path,
-                                        )
+                                        crate::ui::paths::paths_match(&drive.path, &root.path)
                                     })
                                     .cloned()
                                     .unwrap_or_else(|| root.clone())
@@ -548,7 +551,13 @@ impl OxydeApp {
                             }
                             NetworkOperationError::Other(error) => {
                                 if direct {
-                                    this.toast(super::ToastKind::Error, Message::NetworkDriveFailed, error, 0, cx);
+                                    this.toast(
+                                        super::ToastKind::Error,
+                                        Message::NetworkDriveFailed,
+                                        error,
+                                        0,
+                                        cx,
+                                    );
                                 } else if let Some(dialog) = this.network_dialog.as_mut() {
                                     dialog.error = Some((Message::NetworkDriveFailed, error));
                                 }
@@ -557,7 +566,17 @@ impl OxydeApp {
                     } else {
                         this.network_dialog = None;
                         this.network_focus_restore = true;
-                        this.toast(super::ToastKind::Success, if disconnect { Message::NetworkDisconnected } else { Message::NetworkConnected }, String::new(), 0, cx);
+                        this.toast(
+                            super::ToastKind::Success,
+                            if disconnect {
+                                Message::NetworkDisconnected
+                            } else {
+                                Message::NetworkConnected
+                            },
+                            String::new(),
+                            0,
+                            cx,
+                        );
                     }
                 }
                 this.request_drive_details(cx);

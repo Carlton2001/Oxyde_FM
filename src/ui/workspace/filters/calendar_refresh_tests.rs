@@ -1,5 +1,5 @@
-use oxyde_lib::models::FileEntry;
 use crate::ui::date_groups::{CalendarReference, DateGroup};
+use oxyde_lib::models::FileEntry;
 
 use crate::ui::workspace::{LayoutAxis, LayoutNode, PaneState, TabState};
 use chrono::{Duration, Local, NaiveDate, TimeZone};
@@ -51,10 +51,9 @@ fn midnight_refresh_updates_active_and_inactive_tabs_without_reloading_files() {
     let requests = layout.calendar_filter_requests(&next);
     assert_eq!(requests.len(), 3);
     // Exercise the worker boundary: no GPUI entities or scroll handles travel to it.
-    let results =
-        std::thread::spawn(move || requests.into_iter().map(|r| r.calculate()).collect())
-            .join()
-            .unwrap();
+    let results = std::thread::spawn(move || requests.into_iter().map(|r| r.calculate()).collect())
+        .join()
+        .unwrap();
     assert!(layout.apply_calendar_filters(results));
     layout.visit_panes(&mut |pane| {
         for tab in &pane.tabs {

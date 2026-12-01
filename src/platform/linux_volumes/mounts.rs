@@ -35,7 +35,12 @@ fn entries(table: &str) -> Vec<MountEntry> {
             let read_only = [options, filesystem.next().unwrap_or("")]
                 .iter()
                 .any(|options| options.split(',').any(|option| option == "ro"));
-            Some(MountEntry { point, fs_type, source, read_only })
+            Some(MountEntry {
+                point,
+                fs_type,
+                source,
+                read_only,
+            })
         })
         .filter(|entry| entry.point.starts_with('/'))
         .collect()
@@ -55,7 +60,9 @@ fn unescape(field: &str) -> String {
     let mut index = 0;
     while index < bytes.len() {
         let octal = bytes.get(index + 1..index + 4).and_then(|digits| {
-            std::str::from_utf8(digits).ok().and_then(|digits| u8::from_str_radix(digits, 8).ok())
+            std::str::from_utf8(digits)
+                .ok()
+                .and_then(|digits| u8::from_str_radix(digits, 8).ok())
         });
         match (bytes[index], octal) {
             (b'\\', Some(byte)) => {

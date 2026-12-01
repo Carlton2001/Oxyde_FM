@@ -93,7 +93,10 @@ fn pax(bytes: &[u8]) -> io::Result<(Option<String>, Option<u64>)> {
             return Err(failure());
         }
         let field = &rest[space + 1..length - 1];
-        let equal = field.iter().position(|byte| *byte == b'=').ok_or_else(failure)?;
+        let equal = field
+            .iter()
+            .position(|byte| *byte == b'=')
+            .ok_or_else(failure)?;
         let key = std::str::from_utf8(&field[..equal]).map_err(|_| failure())?;
         // Values may be binary (extended attributes): only decode the used ones.
         let value = || std::str::from_utf8(&field[equal + 1..]).map_err(|_| failure());
@@ -294,7 +297,11 @@ fn scan_impl(
                 return Err(failure());
             }
             // Extended attributes can make PAX records longer than a name.
-            let limit = if kind == b'x' { 64 * 1024 } else { MAX_NAME * 2 + 1024 };
+            let limit = if kind == b'x' {
+                64 * 1024
+            } else {
+                MAX_NAME * 2 + 1024
+            };
             let pending = match kind {
                 b'L' => long_name.is_some() || extended.is_some(),
                 b'K' => long_link.is_some(),
@@ -349,7 +356,11 @@ fn scan_impl(
                 } else {
                     String::new()
                 };
-                if prefix.is_empty() { name } else { format!("{prefix}/{name}") }
+                if prefix.is_empty() {
+                    name
+                } else {
+                    format!("{prefix}/{name}")
+                }
             }
         };
         if let Some(value) = override_size {
@@ -397,21 +408,28 @@ fn scan_impl(
                 }
                 Ok(())
             };
-            sparse_map(file, &header, headers, length, stored, &mut |file, start, count| {
-                fill(&mut hash, start - expanded)?;
-                file.seek(SeekFrom::Start(data + read))?;
-                let mut remaining = count;
-                while remaining != 0 {
-                    budget.checkpoint(checkpoint)?;
-                    let step = remaining.min(buffer.len() as u64) as usize;
-                    file.read_exact(&mut buffer[..step])?;
-                    hash.update(&buffer[..step]);
-                    remaining -= step as u64;
-                }
-                read += count;
-                expanded = start + count;
-                Ok(())
-            })?;
+            sparse_map(
+                file,
+                &header,
+                headers,
+                length,
+                stored,
+                &mut |file, start, count| {
+                    fill(&mut hash, start - expanded)?;
+                    file.seek(SeekFrom::Start(data + read))?;
+                    let mut remaining = count;
+                    while remaining != 0 {
+                        budget.checkpoint(checkpoint)?;
+                        let step = remaining.min(buffer.len() as u64) as usize;
+                        file.read_exact(&mut buffer[..step])?;
+                        hash.update(&buffer[..step]);
+                        remaining -= step as u64;
+                    }
+                    read += count;
+                    expanded = start + count;
+                    Ok(())
+                },
+            )?;
             fill(&mut hash, size - expanded)?;
         } else if contents && chosen && !directory {
             let mut remaining = size;

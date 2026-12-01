@@ -2,13 +2,16 @@ use super::*;
 
 impl OxydeApp {
     pub(super) fn file_keyboard_enabled(&self, window: &Window) -> bool {
-        self.state.find_pane(&self.state.active_pane_id).is_some_and(|pane| !pane.active_tab().is_viewer())
+        self.state
+            .find_pane(&self.state.active_pane_id)
+            .is_some_and(|pane| !pane.active_tab().is_viewer())
             && self.focus_handle.is_focused(window)
             && !self.settings_open
             && self.network_dialog.is_none()
             && self.remote_login.is_none()
             && self.editing_path.is_none()
-            && self.settings_confirmation.is_none() && self.network_force_confirmation.is_none()
+            && self.settings_confirmation.is_none()
+            && self.network_force_confirmation.is_none()
             && self.pending_trash_delete.is_none()
             && self.file_operation_notice.is_none()
             && self.quit_confirmation.is_none()
@@ -16,7 +19,9 @@ impl OxydeApp {
     }
 
     pub(super) fn refresh_active_view(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if !self.file_keyboard_enabled(window) { return; }
+        if !self.file_keyboard_enabled(window) {
+            return;
+        }
         let id = self.state.active_pane_id.clone();
         if let Some(pane) = self.state.find_pane(&id) {
             let index = pane.active_tab_index;
@@ -25,27 +30,56 @@ impl OxydeApp {
         }
     }
 
-    pub(super) fn handle_file_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.file_keyboard_enabled(window) { return false; }
+    pub(super) fn handle_file_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.file_keyboard_enabled(window) {
+            return false;
+        }
         let key = &event.keystroke;
         let m = key.modifiers;
-        if m.platform || m.function { return false; }
+        if m.platform || m.function {
+            return false;
+        }
         // Menus retain the selected files and active pane. Dismiss them when a
         // file shortcut is used, while leaving unrelated keys to the menu.
-        let recognized = matches!((key.key.as_str(), m.control, m.alt, m.shift),
-            ("up" | "down" | "left" | "right" | "delete" | "tab", false, false, _)
-            | ("enter" | "f2" | "backspace" | "f5", false, false, false)
-            | ("enter" | "up" | "v", false, true, false)
-            | ("c" | "z" | "n" | "tab" | "pageup" | "pagedown" | "+" | "=" | "add" | ".", true, false, _)
-            | ("a" | "x" | "v" | "y" | "r" | "f" | "l" | "-" | "subtract" | "0", true, false, false)
-            | ("a" | "t", true, false, true)
-            | ("c", true, true, false)
-            | ("s", false, true, true)
-            | ("menu", false, false, _)
-            | ("f10", false, false, true));
+        let recognized = matches!(
+            (key.key.as_str(), m.control, m.alt, m.shift),
+            (
+                "up" | "down" | "left" | "right" | "delete" | "tab",
+                false,
+                false,
+                _
+            ) | ("enter" | "f2" | "backspace" | "f5", false, false, false)
+                | ("enter" | "up" | "v", false, true, false)
+                | (
+                    "c" | "z" | "n" | "tab" | "pageup" | "pagedown" | "+" | "=" | "add" | ".",
+                    true,
+                    false,
+                    _
+                )
+                | (
+                    "a" | "x" | "v" | "y" | "r" | "f" | "l" | "-" | "subtract" | "0",
+                    true,
+                    false,
+                    false
+                )
+                | ("a" | "t", true, false, true)
+                | ("c", true, true, false)
+                | ("s", false, true, true)
+                | ("menu", false, false, _)
+                | ("f10", false, false, true)
+        );
         if !recognized {
-            if m.control || m.alt { return false; }
-            let Some(text) = key.key_char.as_deref() else { return false; };
+            if m.control || m.alt {
+                return false;
+            }
+            let Some(text) = key.key_char.as_deref() else {
+                return false;
+            };
             return self.type_select(text, cx);
         }
         if !self.context_menus.is_empty() {
@@ -53,11 +87,15 @@ impl OxydeApp {
             cx.notify();
         }
         let pane_id = self.state.active_pane_id.clone();
-        let Some(pane) = self.state.find_pane(&pane_id) else { return false; };
+        let Some(pane) = self.state.find_pane(&pane_id) else {
+            return false;
+        };
         let path = pane.active_tab().path.clone();
         let parent = crate::ui::paths::parent_location(&path, &self.state.drives);
         match (key.key.as_str(), m.control, m.alt, m.shift) {
-            ("up" | "down" | "left" | "right", false, false, shift) => self.move_file_selection(key.key.as_str(), shift, cx),
+            ("up" | "down" | "left" | "right", false, false, shift) => {
+                self.move_file_selection(key.key.as_str(), shift, cx)
+            }
             ("menu" | "f10", false, false, _) => self.open_keyboard_context_menu(cx),
             ("a", true, false, false) => self.execute_tout_selectionner(cx),
             ("a", true, false, true) => self.deselect_all(&pane_id, cx),
@@ -72,7 +110,9 @@ impl OxydeApp {
                 self.shift_delete = shift;
                 self.on_action_supprimer(&Supprimer, window, cx);
             }
-            ("f5", false, false, false) | ("r", true, false, false) => self.refresh_active_view(window, cx),
+            ("f5", false, false, false) | ("r", true, false, false) => {
+                self.refresh_active_view(window, cx)
+            }
             ("s", false, true, true) => self.calculate_sizes(cx),
             ("v", false, true, false) => self.toggle_viewer(cx),
             ("enter", false, false, false) => self.execute_ouvrir(cx),
@@ -83,11 +123,16 @@ impl OxydeApp {
                 }
             }
             ("backspace", false, false, false) => {
-                if !pane.active_tab().back_stack.is_empty() { self.go_back(&pane_id, cx); }
-                else if let Some(parent) = parent { self.navigate_to(&pane_id, parent, cx); }
+                if !pane.active_tab().back_stack.is_empty() {
+                    self.go_back(&pane_id, cx);
+                } else if let Some(parent) = parent {
+                    self.navigate_to(&pane_id, parent, cx);
+                }
             }
             ("up", false, true, false) => {
-                if let Some(parent) = parent { self.navigate_to(&pane_id, parent, cx); }
+                if let Some(parent) = parent {
+                    self.navigate_to(&pane_id, parent, cx);
+                }
             }
             // AZERTY layouts type the full stop with Shift.
             (".", true, false, _) => self.open_terminal_for_selection(cx),
@@ -96,7 +141,9 @@ impl OxydeApp {
             ("n", true, false, false) => self.add_panel_right(cx),
             ("n", true, false, true) => self.create_new_folder(&pane_id, cx),
             ("t", true, false, true) => self.reopen_closed_tab(cx),
-            ("tab", true, false, previous) | ("pageup", true, false, previous) | ("pagedown", true, false, previous) => {
+            ("tab", true, false, previous)
+            | ("pageup", true, false, previous)
+            | ("pagedown", true, false, previous) => {
                 let previous = previous || key.key == "pageup";
                 let count = pane.tabs.len();
                 let index = (pane.active_tab_index + if previous { count - 1 } else { 1 }) % count;
@@ -105,7 +152,9 @@ impl OxydeApp {
             ("tab", false, false, previous) => {
                 let mut ids = Vec::new();
                 self.state.layout.visit_panes(&mut |pane| {
-                    if !pane.active_tab().is_viewer() { ids.push(pane.id.clone()); }
+                    if !pane.active_tab().is_viewer() {
+                        ids.push(pane.id.clone());
+                    }
                 });
                 if let Some(index) = ids.iter().position(|id| id == &pane_id) {
                     let next = (index + if previous { ids.len() - 1 } else { 1 }) % ids.len();
@@ -113,8 +162,12 @@ impl OxydeApp {
                     cx.notify();
                 }
             }
-            ("+" | "=" | "add", true, false, _) => self.set_ui_rem_size(self.ui_rem_size() + 1, window, cx),
-            ("-" | "subtract", true, false, false) => self.set_ui_rem_size(self.ui_rem_size().saturating_sub(1), window, cx),
+            ("+" | "=" | "add", true, false, _) => {
+                self.set_ui_rem_size(self.ui_rem_size() + 1, window, cx)
+            }
+            ("-" | "subtract", true, false, false) => {
+                self.set_ui_rem_size(self.ui_rem_size().saturating_sub(1), window, cx)
+            }
             ("0", true, false, false) => self.set_ui_rem_size(16, window, cx),
             _ => return false,
         }

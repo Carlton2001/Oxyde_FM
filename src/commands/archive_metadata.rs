@@ -198,7 +198,12 @@ pub(super) fn indexed_file(
             budget: &budget,
             checkpoint,
         }));
-        tar_files(&archive_origin, archive.entries_with_seek()?, &budget, checkpoint)?
+        tar_files(
+            &archive_origin,
+            archive.entries_with_seek()?,
+            &budget,
+            checkpoint,
+        )?
     } else {
         let decoder = format
             .tar_codec()
@@ -269,7 +274,10 @@ mod tests {
             let options = zip::write::SimpleFileOptions::default().last_modified_time(
                 // 2009-02-13 23:31:30 UTC, as a local DOS date.
                 crate::commands::archive_io_codec::zip_time::to_zip(Some(
-                    crate::utils::archive_io_protocol::Timestamp { seconds: 1_234_567_890, nanos: 0 },
+                    crate::utils::archive_io_protocol::Timestamp {
+                        seconds: 1_234_567_890,
+                        nanos: 0,
+                    },
                 ))
                 .unwrap(),
             );

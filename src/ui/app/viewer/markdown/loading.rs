@@ -123,9 +123,15 @@ impl Markdown {
         let start = blocks.len();
         let count = batch.len();
         let anchor = self.list.logical_scroll_top();
-        let end = |blocks: &[super::Block]| blocks.last().map_or((0, 0), |block| (blocks.len() - 1, block.text.len()));
+        let end = |blocks: &[super::Block]| {
+            blocks
+                .last()
+                .map_or((0, 0), |block| (blocks.len() - 1, block.text.len()))
+        };
         // A selection of the whole document (Ctrl+A while it loads) takes in what follows.
-        let whole = self.selection.is_some_and(|selection| selection.anchor == (0, 0) && selection.head == end(&blocks));
+        let whole = self
+            .selection
+            .is_some_and(|selection| selection.anchor == (0, 0) && selection.head == end(&blocks));
         blocks.extend(batch);
         if whole {
             if let Some(selection) = &mut self.selection {

@@ -40,7 +40,10 @@ fn sparse(output: &mut Vec<u8>, name: &str, real: u64, blocks: &[(u64, &[u8])]) 
         gnu.isextended[0] = 1;
         for (index, (offset, bytes)) in blocks[4..].iter().enumerate() {
             octal(&mut extension[index * 24..index * 24 + 12], *offset);
-            octal(&mut extension[index * 24 + 12..index * 24 + 24], bytes.len() as u64);
+            octal(
+                &mut extension[index * 24 + 12..index * 24 + 24],
+                bytes.len() as u64,
+            );
         }
     }
     header.set_cksum();
@@ -48,7 +51,10 @@ fn sparse(output: &mut Vec<u8>, name: &str, real: u64, blocks: &[(u64, &[u8])]) 
     if blocks.len() > 4 {
         output.extend_from_slice(&extension);
     }
-    let data: Vec<u8> = blocks.iter().flat_map(|(_, bytes)| bytes.iter().copied()).collect();
+    let data: Vec<u8> = blocks
+        .iter()
+        .flat_map(|(_, bytes)| bytes.iter().copied())
+        .collect();
     padded(output, &data);
 }
 
@@ -107,30 +113,58 @@ fn decoded(file: &mut std::fs::File) -> io::Result<Vec<(String, bool, u64, blake
 #[cfg(target_os = "windows")]
 fn verified(file: &mut std::fs::File) -> io::Result<Vec<(String, bool, u64, blake3::Hash)>> {
     file.rewind()?;
-    Ok(tar_fidelity::scan(file, ArchiveLimits::WORKSPACE, None, true, &|| Ok(()))?
-        .into_iter()
-        .map(|record| {
-            let name = record.name.to_string_lossy().into_owned();
-            (name, record.directory, record.size, record.hash.unwrap())
-        })
-        .collect())
+    Ok(
+        tar_fidelity::scan(file, ArchiveLimits::WORKSPACE, None, true, &|| Ok(()))?
+            .into_iter()
+            .map(|record| {
+                let name = record.name.to_string_lossy().into_owned();
+                (name, record.directory, record.size, record.hash.unwrap())
+            })
+            .collect(),
+    )
 }
 
 #[test]
 fn git_archive_global_headers_contiguous_and_sparse_files_are_members() {
     let mut bytes = Vec::new();
     // `git archive` starts with the commit in a PAX global header.
-    pax(&mut bytes, tar::EntryType::XGlobalHeader, &[("comment", b"0123abcd")]);
+    pax(
+        &mut bytes,
+        tar::EntryType::XGlobalHeader,
+        &[("comment", b"0123abcd")],
+    );
     member(&mut bytes, "project/", tar::EntryType::Directory, b"");
-    member(&mut bytes, "project/readme", tar::EntryType::Regular, b"read me");
-    member(&mut bytes, "project/contiguous", tar::EntryType::Continuous, b"contiguous");
+    member(
+        &mut bytes,
+        "project/readme",
+        tar::EntryType::Regular,
+        b"read me",
+    );
+    member(
+        &mut bytes,
+        "project/contiguous",
+        tar::EntryType::Continuous,
+        b"contiguous",
+    );
     let (a, b, c, d) = ([b'a'; 512], [b'b'; 512], [b'c'; 512], [b'd'; 512]);
-    sparse(&mut bytes, "project/short", 3000, &[(0, &a), (2048, &b[..100]), (3000, &[])]);
+    sparse(
+        &mut bytes,
+        "project/short",
+        3000,
+        &[(0, &a), (2048, &b[..100]), (3000, &[])],
+    );
     sparse(
         &mut bytes,
         "project/extended",
         5000,
-        &[(0, &a), (1024, &b), (2048, &c), (3072, &d), (4096, b"tail"), (5000, &[])],
+        &[
+            (0, &a),
+            (1024, &b),
+            (2048, &c),
+            (3072, &d),
+            (4096, b"tail"),
+            (5000, &[]),
+        ],
     );
     let mut archive = file(bytes);
     let decoded = decoded(archive.as_file_mut()).unwrap();
@@ -139,17 +173,43 @@ fn git_archive_global_headers_contiguous_and_sparse_files_are_members() {
     short.extend_from_slice(&b[..100]);
     short.resize(3000, 0);
     let mut extended = Vec::new();
-    for (offset, bytes) in [(0, &a[..]), (1024, &b), (2048, &c), (3072, &d), (4096, b"tail")] {
+    for (offset, bytes) in [
+        (0, &a[..]),
+        (1024, &b),
+        (2048, &c),
+        (3072, &d),
+        (4096, b"tail"),
+    ] {
         extended.resize(offset, 0);
         extended.extend_from_slice(bytes);
     }
     extended.resize(5000, 0);
     let expected = vec![
         ("project/".to_owned(), true, 0, blake3::hash(b"")),
-        ("project/readme".to_owned(), false, 7, blake3::hash(b"read me")),
-        ("project/contiguous".to_owned(), false, 10, blake3::hash(b"contiguous")),
-        ("project/short".to_owned(), false, 3000, blake3::hash(&short)),
-        ("project/extended".to_owned(), false, 5000, blake3::hash(&extended)),
+        (
+            "project/readme".to_owned(),
+            false,
+            7,
+            blake3::hash(b"read me"),
+        ),
+        (
+            "project/contiguous".to_owned(),
+            false,
+            10,
+            blake3::hash(b"contiguous"),
+        ),
+        (
+            "project/short".to_owned(),
+            false,
+            3000,
+            blake3::hash(&short),
+        ),
+        (
+            "project/extended".to_owned(),
+            false,
+            5000,
+            blake3::hash(&extended),
+        ),
     ];
     assert_eq!(decoded, expected);
     // The independent verifier sees the same members with the same contents.
@@ -159,7 +219,12 @@ fn git_archive_global_headers_contiguous_and_sparse_files_are_members() {
         let names = |list: &[(String, bool, u64, blake3::Hash)]| -> Vec<_> {
             list.iter()
                 .map(|(name, directory, size, hash)| {
-                    (name.replace('\\', "/").trim_end_matches('/').to_owned(), *directory, *size, *hash)
+                    (
+                        name.replace('\\', "/").trim_end_matches('/').to_owned(),
+                        *directory,
+                        *size,
+                        *hash,
+                    )
                 })
                 .collect()
         };
@@ -170,14 +235,26 @@ fn git_archive_global_headers_contiguous_and_sparse_files_are_members() {
 #[test]
 fn pax_sparse_members_and_links_are_refused() {
     let mut bytes = Vec::new();
-    pax(&mut bytes, tar::EntryType::XHeader, &[("GNU.sparse.size", b"4096")]);
-    member(&mut bytes, "GNUSparseFile.0/file", tar::EntryType::Regular, b"map");
+    pax(
+        &mut bytes,
+        tar::EntryType::XHeader,
+        &[("GNU.sparse.size", b"4096")],
+    );
+    member(
+        &mut bytes,
+        "GNUSparseFile.0/file",
+        tar::EntryType::Regular,
+        b"map",
+    );
     assert!(decoded(file(bytes).as_file_mut()).is_err());
     let mut bytes = Vec::new();
     member(&mut bytes, "link", tar::EntryType::Symlink, b"");
     let mut archive = tar::Archive::new(file(bytes).reopen().unwrap());
     let mut entries = members(archive.entries().unwrap());
-    assert_eq!(directory(&mut entries.next().unwrap().unwrap()).unwrap(), None);
+    assert_eq!(
+        directory(&mut entries.next().unwrap().unwrap()).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -210,8 +287,14 @@ fn informational_pax_records_and_long_link_names_do_not_refuse_the_archive() {
     {
         let verified = verified(archive.as_file_mut()).unwrap();
         assert_eq!(
-            verified.iter().map(|record| (record.2, record.3)).collect::<Vec<_>>(),
-            decoded.iter().map(|record| (record.2, record.3)).collect::<Vec<_>>()
+            verified
+                .iter()
+                .map(|record| (record.2, record.3))
+                .collect::<Vec<_>>(),
+            decoded
+                .iter()
+                .map(|record| (record.2, record.3))
+                .collect::<Vec<_>>()
         );
         assert_eq!(verified[0].0.replace('\\', "/"), "docs/chosen");
     }
@@ -221,8 +304,17 @@ fn informational_pax_records_and_long_link_names_do_not_refuse_the_archive() {
 #[test]
 fn pax_sparse_records_are_refused_by_the_verifier_too() {
     let mut bytes = Vec::new();
-    pax(&mut bytes, tar::EntryType::XHeader, &[("GNU.sparse.major", b"1")]);
-    member(&mut bytes, "GNUSparseFile.0/file", tar::EntryType::Regular, b"map");
+    pax(
+        &mut bytes,
+        tar::EntryType::XHeader,
+        &[("GNU.sparse.major", b"1")],
+    );
+    member(
+        &mut bytes,
+        "GNUSparseFile.0/file",
+        tar::EntryType::Regular,
+        b"map",
+    );
     assert!(verified(file(bytes).as_file_mut()).is_err());
 }
 
@@ -230,7 +322,11 @@ fn pax_sparse_records_are_refused_by_the_verifier_too() {
 fn a_long_name_replaces_a_header_name_cut_inside_a_character() {
     let name = format!("{}é.txt", "a".repeat(99));
     let mut bytes = Vec::new();
-    let mut long = header("././@LongLink", tar::EntryType::GNULongName, name.len() as u64 + 1);
+    let mut long = header(
+        "././@LongLink",
+        tar::EntryType::GNULongName,
+        name.len() as u64 + 1,
+    );
     long.set_cksum();
     bytes.extend_from_slice(long.as_bytes());
     padded(&mut bytes, &[name.as_bytes(), b"\0"].concat());

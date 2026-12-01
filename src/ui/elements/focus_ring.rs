@@ -15,17 +15,38 @@ pub(crate) fn keyboard_focused(handle: &FocusHandle, window: &Window) -> bool {
 /// Surrounds `control` with an accent ring when `visible`, without moving it:
 /// the ring overflows the control's box. `round` follows a circular or pill control,
 /// otherwise the ring follows the checkbox's corners.
-pub(crate) fn focus_ring(control: impl IntoElement, visible: bool, round: bool, theme: OxydeTheme) -> Div {
-    div().relative().flex_none().flex().child(control).when(visible, |wrapper| {
-        wrapper.child(ring(theme).when(round, |ring| ring.rounded_full()).when(!round, |ring| ring.rounded(around(rems(0.25)))))
-    })
+pub(crate) fn focus_ring(
+    control: impl IntoElement,
+    visible: bool,
+    round: bool,
+    theme: OxydeTheme,
+) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .flex()
+        .child(control)
+        .when(visible, |wrapper| {
+            wrapper.child(
+                ring(theme)
+                    .when(round, |ring| ring.rounded_full())
+                    .when(!round, |ring| ring.rounded(around(rems(0.25)))),
+            )
+        })
 }
 
 /// The ring alone, for a `relative` control that draws it as its last child;
 /// the caller rounds it, with [`around`] for a control with square corners.
 pub(crate) fn ring(theme: OxydeTheme) -> Div {
     let reach = rems(-(OFFSET + WIDTH));
-    div().absolute().top(reach).left(reach).right(reach).bottom(reach).border(rems(WIDTH)).border_color(theme.accent)
+    div()
+        .absolute()
+        .top(reach)
+        .left(reach)
+        .right(reach)
+        .bottom(reach)
+        .border(rems(WIDTH))
+        .border_color(theme.accent)
 }
 
 /// Radius of the ring around a control rounded by `radius`, so both curves stay parallel.

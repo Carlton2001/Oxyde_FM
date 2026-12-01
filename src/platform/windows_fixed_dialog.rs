@@ -31,7 +31,11 @@ pub(super) fn configure(window: RawWindowHandle, owner: RawWindowHandle) -> Resu
     let window = hwnd(window)?;
     let owner = hwnd(owner)?;
     super::windows_window_owner::set_owner(window, owner)?;
-    DIALOGS.with(|dialogs| dialogs.borrow_mut().insert(window.0 as isize, owner.0 as isize));
+    DIALOGS.with(|dialogs| {
+        dialogs
+            .borrow_mut()
+            .insert(window.0 as isize, owner.0 as isize)
+    });
     unsafe {
         let style = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
         SetWindowLongPtrW(window, GWL_EXSTYLE, (style & !WS_EX_APPWINDOW.0) as isize);
@@ -48,7 +52,12 @@ pub(super) fn configure(window: RawWindowHandle, owner: RawWindowHandle) -> Resu
 pub(super) fn follow_owner(owner: RawWindowHandle) -> Result<(), String> {
     let owner = hwnd(owner)?.0 as isize;
     let dialogs: Vec<_> = DIALOGS.with(|dialogs| {
-        dialogs.borrow().iter().filter(|(_, o)| **o == owner).map(|(d, _)| *d).collect()
+        dialogs
+            .borrow()
+            .iter()
+            .filter(|(_, o)| **o == owner)
+            .map(|(d, _)| *d)
+            .collect()
     });
     for dialog in dialogs {
         unsafe { PostMessageW(Some(HWND(dialog as *mut _)), RECENTER, WPARAM(0), LPARAM(0)) }
@@ -58,7 +67,12 @@ pub(super) fn follow_owner(owner: RawWindowHandle) -> Result<(), String> {
 }
 
 fn owner_of(window: HWND) -> Option<HWND> {
-    DIALOGS.with(|dialogs| dialogs.borrow().get(&(window.0 as isize)).map(|o| HWND(*o as *mut _)))
+    DIALOGS.with(|dialogs| {
+        dialogs
+            .borrow()
+            .get(&(window.0 as isize))
+            .map(|o| HWND(*o as *mut _))
+    })
 }
 
 /// Centered over the owner frame, kept inside the owner's work area.
@@ -74,16 +88,28 @@ pub(super) fn centered_origin(owner: RECT, work: RECT, width: i32, height: i32) 
 unsafe fn origin_for(owner: HWND, width: i32, height: i32) -> Option<(i32, i32)> {
     let mut frame = RECT::default();
     unsafe { GetWindowRect(owner, &mut frame) }.ok()?;
-    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
     let monitor = unsafe { MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST) };
-    let work = if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() { info.rcWork } else { frame };
+    let work = if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        info.rcWork
+    } else {
+        frame
+    };
     Some(centered_origin(frame, work, width, height))
 }
 
 /// Re-enable the owner before the dialog hides, so Windows returns activation
 /// to Oxyde rather than to another application.
 unsafe fn release(window: HWND) {
-    let Some(owner) = DIALOGS.with(|dialogs| dialogs.borrow_mut().remove(&(window.0 as isize)).map(|o| HWND(o as *mut _))) else {
+    let Some(owner) = DIALOGS.with(|dialogs| {
+        dialogs
+            .borrow_mut()
+            .remove(&(window.0 as isize))
+            .map(|o| HWND(o as *mut _))
+    }) else {
         return;
     };
     let shared = DIALOGS.with(|dialogs| dialogs.borrow().values().any(|o| *o == owner.0 as isize));
@@ -105,11 +131,31 @@ unsafe extern "system" fn subclass(
             if let Some(owner) = owner_of(window) {
                 let _ = unsafe { EnableWindow(owner, false) };
             }
-            let _ = unsafe { SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+            let _ = unsafe {
+                SetWindowPos(
+                    window,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
             return LRESULT(0);
         }
         RECENTER => {
-            let _ = unsafe { SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+            let _ = unsafe {
+                SetWindowPos(
+                    window,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            };
             return LRESULT(0);
         }
         WM_WINDOWPOSCHANGING => {
@@ -131,7 +177,12 @@ unsafe extern "system" fn subclass(
                 }
             }
         }
-        WM_SYSCOMMAND if matches!(wparam.0 as u32 & 0xfff0, SC_MOVE | SC_SIZE | SC_MAXIMIZE | SC_MINIMIZE) => {
+        WM_SYSCOMMAND
+            if matches!(
+                wparam.0 as u32 & 0xfff0,
+                SC_MOVE | SC_SIZE | SC_MAXIMIZE | SC_MINIMIZE
+            ) =>
+        {
             return LRESULT(0);
         }
         WM_DESTROY => unsafe { release(window) },

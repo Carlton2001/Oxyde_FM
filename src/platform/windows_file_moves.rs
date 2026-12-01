@@ -4,10 +4,11 @@ use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use windows::Win32::Foundation::{GENERIC_READ, HANDLE};
 use windows::Win32::Storage::FileSystem::{
-    DELETE, FILE_BASIC_INFO, FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
-    FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo,
-    FileDispositionInfo, FileDispositionInfoEx, SetFileInformationByHandle,
+    FileBasicInfo, FileDispositionInfo, FileDispositionInfoEx, SetFileInformationByHandle, DELETE,
+    FILE_BASIC_INFO, FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+    FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS,
+    FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FILE_WRITE_ATTRIBUTES,
 };
 
 #[repr(C)]
@@ -132,7 +133,8 @@ pub(super) fn restore_journal_directory(
 /// `Permissions::set_readonly(false)` then silently leaves a read-only-only file as it is.
 pub(super) fn clear_readonly(file: &File) -> Result<()> {
     use std::os::windows::fs::MetadataExt;
-    let mut attributes = file.metadata()?.file_attributes() & (0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000);
+    let mut attributes =
+        file.metadata()?.file_attributes() & (0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000);
     if attributes == 0 {
         attributes = 0x80;
     }

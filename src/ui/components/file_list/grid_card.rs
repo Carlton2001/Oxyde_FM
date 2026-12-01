@@ -1,11 +1,14 @@
 use super::card_body::{self, CardBody};
 use super::presentation::selection_checkbox;
-use crate::ui::app::{ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
-use crate::ui::components::{with_grid_sort, oxyde_context_menu_items};
-use crate::ui::paths::paths_match;
-use crate::ui::components::tooltip::Tooltip;
+use crate::ui::app::{
+    ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, FileDropTargetExt,
+    OxydeApp,
+};
 use crate::ui::components::tooltip::hover::SharedTooltipExt;
+use crate::ui::components::tooltip::Tooltip;
+use crate::ui::components::{oxyde_context_menu_items, with_grid_sort};
 use crate::ui::i18n::I18nContext;
+use crate::ui::paths::paths_match;
 use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::style::{CardLayout, CARD_BORDER, CARD_MARGIN};
 use crate::ui::theme::OxydeTheme;
@@ -76,7 +79,11 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         expanded,
     } = params;
     let grid = matches!(layout, CardLayout::Grid(_));
-    let pane_fill = if active { theme.active_background } else { theme.background };
+    let pane_fill = if active {
+        theme.active_background
+    } else {
+        theme.background
+    };
     let border = if has_rename_error {
         theme.error
     } else if is_selected {
@@ -86,25 +93,56 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
     };
     let can_browse = is_dir || file.is_navigable_archive() || file.needs_mount_for_browsing();
     let can_drop = is_dir || file.is_writable_archive();
-    let loading_size = calculating_sizes && crate::ui::workspace::measurable_folder(file) && !file.is_calculated;
+    let loading_size =
+        calculating_sizes && crate::ui::workspace::measurable_folder(file) && !file.is_calculated;
     let mut card = div()
-        .id(SharedString::from(format!("file-card-{path}"))).relative().when(histogram_total > 0, |d| d.child(
-            crate::ui::elements::rounded_fill::rounded_fill(
-                (file.size as f64 / histogram_total as f64) as f32,
-                rems(0.3125),
-                theme.size_bar,
-            ).absolute().left(rems(0.0625)).right(rems(0.0625)).top(rems(0.0625)).bottom(rems(0.0625))
-        ))
+        .id(SharedString::from(format!("file-card-{path}")))
+        .relative()
+        .when(histogram_total > 0, |d| {
+            d.child(
+                crate::ui::elements::rounded_fill::rounded_fill(
+                    (file.size as f64 / histogram_total as f64) as f32,
+                    rems(0.3125),
+                    theme.size_bar,
+                )
+                .absolute()
+                .left(rems(0.0625))
+                .right(rems(0.0625))
+                .top(rems(0.0625))
+                .bottom(rems(0.0625)),
+            )
+        })
         .w(px(card_width - logical(4.0)))
-        .h(px(layout.row_height() - 2.0 * rem_pixels(CARD_MARGIN).as_f32()))
+        .h(px(
+            layout.row_height() - 2.0 * rem_pixels(CARD_MARGIN).as_f32()
+        ))
         .m(CARD_MARGIN)
         .rounded_md()
         .border(CARD_BORDER)
         .border_color(border)
-        .bg(if is_selected { theme.selected } else { pane_fill })
+        .bg(if is_selected {
+            theme.selected
+        } else {
+            pane_fill
+        })
         .group("file-grid-card")
-        .relative().when(!is_selected, |d| d.hover(|d| d.bg(theme.hover)))
-        .when(show_tooltips, |d| d.file_tooltip(h.clone(), pid.clone(), path.clone(), Tooltip::item_revision(file, provisional_size), cx, Tooltip::for_item(file.clone(), search_results, show_media_previews, provisional_size)))
+        .relative()
+        .when(!is_selected, |d| d.hover(|d| d.bg(theme.hover)))
+        .when(show_tooltips, |d| {
+            d.file_tooltip(
+                h.clone(),
+                pid.clone(),
+                path.clone(),
+                Tooltip::item_revision(file, provisional_size),
+                cx,
+                Tooltip::for_item(
+                    file.clone(),
+                    search_results,
+                    show_media_previews,
+                    provisional_size,
+                ),
+            )
+        })
         .on_mouse_down(MouseButton::Left, {
             let path = path.clone();
             let h = h.clone();
@@ -173,44 +211,38 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                         .state
                         .pinned_items
                         .iter()
-                        .any(|item| {
-                            paths_match(&item.path, &path)
-                        });
-                    if !this.state.find_pane(&pid).is_some_and(
-                        |p| {
-                            p.active_tab()
-                                .selected_paths
-                                .contains(&path)
-                        },
-                    ) {
-                        this.toggle_selection(
-                            &pid,
-                            path.clone(),
-                            false,
-                            false,
-                            cx,
-                        );
+                        .any(|item| paths_match(&item.path, &path));
+                    if !this
+                        .state
+                        .find_pane(&pid)
+                        .is_some_and(|p| p.active_tab().selected_paths.contains(&path))
+                    {
+                        this.toggle_selection(&pid, path.clone(), false, false, cx);
                     }
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
-            native_bounds: None,
+                        native_bounds: None,
                         position: pos,
-                        content: ContextMenuContent::Items(
-                            with_grid_sort(oxyde_context_menu_items(
+                        content: ContextMenuContent::Items(with_grid_sort(
+                            oxyde_context_menu_items(
                                 cx.i18n(),
                                 h.clone(),
                                 is_dir,
                                 pinned,
                                 path.clone(),
                                 this,
-                            ), this, h.clone(), &pid, cx.i18n()),
-                        ),
-                        scroll_handle: UniformListScrollHandle::new(
-                        ),
+                            ),
+                            this,
+                            h.clone(),
+                            &pid,
+                            cx.i18n(),
+                        )),
+                        scroll_handle: UniformListScrollHandle::new(),
                         width: px(0.0),
                         open_left: false,
                         hovered_item: None,
-                        native_request_id: None, open_up: false,
+                        native_request_id: None,
+                        open_up: false,
                     });
                     this.resolve_cloud_availability_menu(&path, cx);
                     cx.notify();
@@ -265,10 +297,20 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         expanded,
         border,
         // A hovered card's fill replaces its own; the overlay lays it over the pane's.
-        fill: if is_selected { theme.selected } else if expanded { theme.hover } else { pane_fill },
+        fill: if is_selected {
+            theme.selected
+        } else if expanded {
+            theme.hover
+        } else {
+            pane_fill
+        },
         pane_fill,
     };
-    card = if grid { card_body::grid(card, body, layout, cx) } else { card_body::tile(card, body, layout, cx) };
+    card = if grid {
+        card_body::grid(card, body, layout, cx)
+    } else {
+        card_body::tile(card, body, layout, cx)
+    };
     if can_drop {
         card = card
             .external_file_drop(h.clone(), path.clone())
@@ -276,7 +318,9 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                 let h = h.clone();
                 let target = path.clone();
                 move |style, data, _, cx| {
-                    if h.update(cx, |this, cx| this.note_drag_target(&data.paths, &target, cx)) {
+                    if h.update(cx, |this, cx| {
+                        this.note_drag_target(&data.paths, &target, cx)
+                    }) {
                         return style;
                     }
                     style.bg(theme.drag_hover)
@@ -294,11 +338,25 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                 }
             });
     }
-    card.when(grid && show_checkboxes, |d| d.child(
-        div().absolute().top(card_body::GRID_CARD_CONTROL_INSET).left(card_body::GRID_CARD_CONTROL_INSET)
-            .when(!is_selected, |d| d.opacity(0.0).group_hover("file-grid-card", |s| s.opacity(1.0)))
-            .child(selection_checkbox(is_selected, path.clone(), pid.clone(), h.clone(), theme))
-    ))
+    card.when(grid && show_checkboxes, |d| {
+        d.child(
+            div()
+                .absolute()
+                .top(card_body::GRID_CARD_CONTROL_INSET)
+                .left(card_body::GRID_CARD_CONTROL_INSET)
+                .when(!is_selected, |d| {
+                    d.opacity(0.0)
+                        .group_hover("file-grid-card", |s| s.opacity(1.0))
+                })
+                .child(selection_checkbox(
+                    is_selected,
+                    path.clone(),
+                    pid.clone(),
+                    h.clone(),
+                    theme,
+                )),
+        )
+    })
 }
 
 /// Notes the card under the pointer, whose whole name then shows. GPUI keeps one hover
@@ -310,6 +368,8 @@ fn hover_tracker(h: &Entity<OxydeApp>, pane_id: &str, path: &str) -> Stateful<Di
         .absolute()
         .inset_0()
         .on_hover(move |hovered, _, cx| {
-            h.update(cx, |this, cx| this.set_hovered_card(&pane_id, &path, *hovered, cx));
+            h.update(cx, |this, cx| {
+                this.set_hovered_card(&pane_id, &path, *hovered, cx)
+            });
         })
 }

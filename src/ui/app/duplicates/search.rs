@@ -143,7 +143,10 @@ impl DuplicateWindow {
 /// empty. An ASCII path, the common case, is not copied at each keystroke.
 fn contains_folded(haystack: &str, needle: &str) -> bool {
     if haystack.is_ascii() && needle.is_ascii() {
-        return haystack.as_bytes().windows(needle.len()).any(|window| window.eq_ignore_ascii_case(needle.as_bytes()));
+        return haystack
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()));
     }
     haystack.to_lowercase().contains(needle)
 }

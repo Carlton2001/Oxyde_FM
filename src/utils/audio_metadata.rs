@@ -160,7 +160,9 @@ impl CoverReader {
             &mut self.last,
         );
         if cover.is_none() && tagged.tags().iter().any(|tag| !tag.pictures().is_empty()) {
-            return Err(io::Error::other("Embedded audio cover could not be decoded within its limits"));
+            return Err(io::Error::other(
+                "Embedded audio cover could not be decoded within its limits",
+            ));
         }
         Ok(cover)
     }

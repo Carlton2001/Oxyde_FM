@@ -2,8 +2,8 @@
 //! while they stay unmounted, and the mount points it records after the kernel's; GVfs
 //! announces the network shares it mounts.
 use super::udisks::SERVICE;
-use std::collections::HashMap;
 use crate::utils::change_signal::ChangeSignal;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use zbus::blocking::{Connection, MessageIterator};
@@ -47,7 +47,10 @@ pub(super) fn gvfs(revision: Arc<ChangeSignal>) -> zbus::Result<Signals> {
 }
 
 fn listen(
-    connection: Connection, rule: MatchRule<'static>, revision: Arc<ChangeSignal>, name: &str,
+    connection: Connection,
+    rule: MatchRule<'static>,
+    revision: Arc<ChangeSignal>,
+    name: &str,
     relevant: fn(&zbus::Message) -> bool,
 ) -> zbus::Result<Signals> {
     let signals = MessageIterator::for_match_rule(rule, &connection, None)?;
@@ -80,7 +83,10 @@ fn relevant(message: &zbus::Message) -> bool {
             .body()
             .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
             .is_ok_and(|(interface, _, _)| {
-                matches!(interface.as_str(), "org.freedesktop.UDisks2.Filesystem" | "org.freedesktop.UDisks2.Block")
+                matches!(
+                    interface.as_str(),
+                    "org.freedesktop.UDisks2.Filesystem" | "org.freedesktop.UDisks2.Block"
+                )
             }),
         _ => false,
     }

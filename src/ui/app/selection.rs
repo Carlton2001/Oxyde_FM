@@ -22,7 +22,10 @@ pub(crate) fn autoscroll_depth(y: f32, top: f32, bottom: f32) -> f32 {
     } else {
         0.0
     };
-    depth.clamp(-logical(AUTOSCROLL_MAX_DEPTH), logical(AUTOSCROLL_MAX_DEPTH))
+    depth.clamp(
+        -logical(AUTOSCROLL_MAX_DEPTH),
+        logical(AUTOSCROLL_MAX_DEPTH),
+    )
 }
 
 impl OxydeApp {
@@ -43,36 +46,86 @@ impl OxydeApp {
     pub(super) fn move_file_selection(&mut self, key: &str, shift: bool, cx: &mut Context<Self>) {
         use crate::ui::date_groups::{display_rows, DisplayRow};
         let pane_id = self.state.active_pane_id.clone();
-        let width = self.list_bounds.get(&pane_id).map_or(self.list_width, |bounds| bounds.size.width);
-        let Some(pane) = self.state.find_pane(&pane_id) else { return; };
+        let width = self
+            .list_bounds
+            .get(&pane_id)
+            .map_or(self.list_width, |bounds| bounds.size.width);
+        let Some(pane) = self.state.find_pane(&pane_id) else {
+            return;
+        };
         let tab = pane.active_tab();
-        if tab.view_mode.cards().is_none() && matches!(key, "left" | "right") { return; }
+        if tab.view_mode.cards().is_none() && matches!(key, "left" | "right") {
+            return;
+        }
         let columns = tab.card_columns(width);
-        let rows = display_rows(tab.filtered_files(), tab.grouping(), &tab.collapsed_groups, columns);
-        let file_rows: Vec<_> = rows.iter().filter_map(|row| match row {
-            DisplayRow::Files(indices) => Some(indices.as_slice()), _ => None,
-        }).collect();
-        let current = tab.keyboard_cursor.as_ref().filter(|path| tab.selected_paths.contains(*path))
-            .or(tab.selection_anchor.as_ref().filter(|path| tab.selected_paths.contains(*path)))
-            .and_then(|path| tab.filtered_files().iter().position(|file| &file.path == path))
-            .or_else(|| file_rows.iter().flat_map(|row| row.iter()).copied()
-                .find(|index| tab.selected_paths.contains(&tab.filtered_files()[*index].path)));
+        let rows = display_rows(
+            tab.filtered_files(),
+            tab.grouping(),
+            &tab.collapsed_groups,
+            columns,
+        );
+        let file_rows: Vec<_> = rows
+            .iter()
+            .filter_map(|row| match row {
+                DisplayRow::Files(indices) => Some(indices.as_slice()),
+                _ => None,
+            })
+            .collect();
+        let current = tab
+            .keyboard_cursor
+            .as_ref()
+            .filter(|path| tab.selected_paths.contains(*path))
+            .or(tab
+                .selection_anchor
+                .as_ref()
+                .filter(|path| tab.selected_paths.contains(*path)))
+            .and_then(|path| {
+                tab.filtered_files()
+                    .iter()
+                    .position(|file| &file.path == path)
+            })
+            .or_else(|| {
+                file_rows
+                    .iter()
+                    .flat_map(|row| row.iter())
+                    .copied()
+                    .find(|index| {
+                        tab.selected_paths
+                            .contains(&tab.filtered_files()[*index].path)
+                    })
+            });
         // The cursor in a folded group: the arrow goes to the nearest file shown in the
         // way it points, not back to the first file.
         let hidden = current.filter(|index| !file_rows.iter().any(|row| row.contains(index)));
         let target = match hidden {
             Some(hidden) => {
-                let unfolded = display_rows(tab.filtered_files(), tab.grouping(), &Default::default(), columns);
-                let order: Vec<usize> = unfolded.iter().filter_map(|row| match row {
-                    DisplayRow::Files(indices) => Some(indices.iter().copied()), _ => None,
-                }).flatten().collect();
-                let shown: std::collections::HashSet<usize> = file_rows.iter().flat_map(|row| row.iter()).copied().collect();
+                let unfolded = display_rows(
+                    tab.filtered_files(),
+                    tab.grouping(),
+                    &Default::default(),
+                    columns,
+                );
+                let order: Vec<usize> = unfolded
+                    .iter()
+                    .filter_map(|row| match row {
+                        DisplayRow::Files(indices) => Some(indices.iter().copied()),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
+                let shown: std::collections::HashSet<usize> = file_rows
+                    .iter()
+                    .flat_map(|row| row.iter())
+                    .copied()
+                    .collect();
                 nearest_shown(&order, &shown, hidden, matches!(key, "down" | "right"))
                     .or_else(|| arrow_target(&file_rows, None, key))
             }
             None => arrow_target(&file_rows, current, key),
         };
-        let Some(index) = target else { return; };
+        let Some(index) = target else {
+            return;
+        };
         let path = tab.filtered_files()[index].path.clone();
         self.toggle_selection(&pane_id, path.clone(), false, shift, cx);
         if let Some(pane) = self.state.find_pane(&pane_id) {
@@ -81,7 +134,12 @@ impl OxydeApp {
     }
 
     /// The Viewer skips media by selecting it alone in its source pane.
-    pub(crate) fn select_viewer_file(&mut self, tab_id: &str, path: String, cx: &mut Context<Self>) {
+    pub(crate) fn select_viewer_file(
+        &mut self,
+        tab_id: &str,
+        path: String,
+        cx: &mut Context<Self>,
+    ) {
         use crate::ui::date_groups::display_rows;
         let mut pane_id = None;
         self.state.layout.visit_panes(&mut |pane| {
@@ -89,14 +147,30 @@ impl OxydeApp {
                 pane_id = Some(pane.id.clone());
             }
         });
-        let Some(pane_id) = pane_id else { return; };
+        let Some(pane_id) = pane_id else {
+            return;
+        };
         self.toggle_selection(&pane_id, path.clone(), false, false, cx);
-        let width = self.list_bounds.get(&pane_id).map_or(self.list_width, |bounds| bounds.size.width);
+        let width = self
+            .list_bounds
+            .get(&pane_id)
+            .map_or(self.list_width, |bounds| bounds.size.width);
         if let Some(pane) = self.state.find_pane(&pane_id) {
             let tab = pane.active_tab();
-            let Some(index) = tab.filtered_files().iter().position(|file| file.path == path) else { return; };
+            let Some(index) = tab
+                .filtered_files()
+                .iter()
+                .position(|file| file.path == path)
+            else {
+                return;
+            };
             let columns = tab.card_columns(width);
-            let rows = display_rows(tab.filtered_files(), tab.grouping(), &tab.collapsed_groups, columns);
+            let rows = display_rows(
+                tab.filtered_files(),
+                tab.grouping(),
+                &tab.collapsed_groups,
+                columns,
+            );
             scroll_row_into_view(tab, &rows, index);
         }
     }
@@ -131,7 +205,12 @@ impl OxydeApp {
             let presentation;
             let built;
             let rows: &[crate::ui::date_groups::DisplayRow] = if grid_mode {
-                built = crate::ui::date_groups::display_rows(tab.filtered_files(), tab.grouping(), &tab.collapsed_groups, grid_columns);
+                built = crate::ui::date_groups::display_rows(
+                    tab.filtered_files(),
+                    tab.grouping(),
+                    &tab.collapsed_groups,
+                    grid_columns,
+                );
                 &built
             } else {
                 presentation = tab.presentation(None, 1);
@@ -142,7 +221,11 @@ impl OxydeApp {
             // Starts inside an edge band and grows linearly with the pointer's depth
             // into it, integrated over elapsed time so the speed ignores the frame
             // rate and extra mouse-move updates.
-            let header = if grid_mode { 0.0 } else { crate::ui::style::column_header_height() };
+            let header = if grid_mode {
+                0.0
+            } else {
+                crate::ui::style::column_header_height()
+            };
             let list_top = bounds.origin.y + header;
             let list_bottom = bounds.origin.y + bounds.size.height;
             let mut new_scroll_y = scroll_y;
@@ -153,30 +236,50 @@ impl OxydeApp {
             if depth == 0.0 {
                 self.selection_autoscroll_at = None;
             } else {
-                let elapsed = self.selection_autoscroll_at.replace(now)
-                    .map_or(1.0 / 60.0, |last| now.duration_since(last).as_secs_f32().min(0.1));
+                let elapsed = self
+                    .selection_autoscroll_at
+                    .replace(now)
+                    .map_or(1.0 / 60.0, |last| {
+                        now.duration_since(last).as_secs_f32().min(0.1)
+                    });
                 new_scroll_y -= depth * AUTOSCROLL_RATE * elapsed;
                 // A still pointer sends no events: a ticker keeps redrawing, and each
                 // redraw runs this step again, until the pointer leaves the band.
                 if self.selection_autoscroll_task.is_none() {
                     self.selection_autoscroll_task = Some(cx.spawn(async move |this, cx| loop {
-                        cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(16))
+                            .await;
                         let keep = this.update(cx, |this, cx| {
                             let active = this.selection_autoscroll_at.is_some()
-                                && matches!(this.drag_target, Some(DragTarget::SelectionRectangle { .. }));
-                            if active { cx.notify(); } else { this.selection_autoscroll_task = None; }
+                                && matches!(
+                                    this.drag_target,
+                                    Some(DragTarget::SelectionRectangle { .. })
+                                );
+                            if active {
+                                cx.notify();
+                            } else {
+                                this.selection_autoscroll_task = None;
+                            }
                             active
                         });
-                        if !matches!(keep, Ok(true)) { break; }
+                        if !matches!(keep, Ok(true)) {
+                            break;
+                        }
                     }));
                 }
             }
 
             if new_scroll_y != scroll_y {
-                let visible_list_h = if grid_mode { bounds.size.height.max(1.0) }
-                    else { (bounds.size.height - crate::ui::style::column_header_height()).max(1.0) };
+                let visible_list_h = if grid_mode {
+                    bounds.size.height.max(1.0)
+                } else {
+                    (bounds.size.height - crate::ui::style::column_header_height()).max(1.0)
+                };
                 let trailing_height = crate::ui::style::row_height();
-                let content_h = (crate::ui::date_groups::content_height(rows, cards) + trailing_height).max(1.0);
+                let content_h = (crate::ui::date_groups::content_height(rows, cards)
+                    + trailing_height)
+                    .max(1.0);
                 let max_scroll = (content_h - visible_list_h).max(0.0);
 
                 new_scroll_y = new_scroll_y.clamp(-max_scroll, 0.0);
@@ -191,7 +294,11 @@ impl OxydeApp {
             }
             let scroll_y = new_scroll_y;
             // Covers autoscroll and wheel scrolling alike.
-            let scroll_delta = scroll_y - self.selection_scroll_y.replace(scroll_y).unwrap_or(scroll_y);
+            let scroll_delta = scroll_y
+                - self
+                    .selection_scroll_y
+                    .replace(scroll_y)
+                    .unwrap_or(scroll_y);
 
             // --- Selection Logic ---
             if let Some(DragTarget::SelectionRectangle {
@@ -214,7 +321,13 @@ impl OxydeApp {
                 let rect_top = start_pos.y.as_f32().min(current_pos.y.as_f32());
                 let rect_bottom = start_pos.y.as_f32().max(current_pos.y.as_f32());
                 let card_width = grid_width / grid_columns as f32;
-                let mut top = bounds.origin.y + scroll_y + if grid_mode { 0.0 } else { crate::ui::style::column_header_height() };
+                let mut top = bounds.origin.y
+                    + scroll_y
+                    + if grid_mode {
+                        0.0
+                    } else {
+                        crate::ui::style::column_header_height()
+                    };
                 let mut current_rect = Vec::new();
                 for row in rows {
                     let height = crate::ui::date_groups::row_height(row, cards);
@@ -223,7 +336,10 @@ impl OxydeApp {
                             let left = bounds.origin.x + logical(8.0) + column as f32 * card_width;
                             let right = left + card_width - logical(8.0);
                             let bottom = top + height - if grid_mode { logical(8.0) } else { 0.0 };
-                            if top < rect_bottom && bottom > rect_top && (!grid_mode || (left < rect_right && right > rect_left)) {
+                            if top < rect_bottom
+                                && bottom > rect_top
+                                && (!grid_mode || (left < rect_right && right > rect_left))
+                            {
                                 current_rect.push(*index);
                             }
                         }
@@ -232,8 +348,13 @@ impl OxydeApp {
                 }
                 // Most movements stay within the same rows: the selection is the same.
                 if covered.as_deref() != Some(current_rect.as_slice()) {
-                    let current_rect_paths = current_rect.iter().map(|index| files[*index].path.clone()).collect();
-                    tab.selected_paths = rectangle_selection(&initial_selection_cap, current_rect_paths, modifiers).into();
+                    let current_rect_paths = current_rect
+                        .iter()
+                        .map(|index| files[*index].path.clone())
+                        .collect();
+                    tab.selected_paths =
+                        rectangle_selection(&initial_selection_cap, current_rect_paths, modifiers)
+                            .into();
                     *covered = Some(current_rect.into());
                 }
                 if !modifiers.control && !modifiers.shift {
@@ -259,8 +380,16 @@ impl OxydeApp {
             let tab = pane.active_tab_mut();
             tab.keyboard_cursor = Some(path.clone());
             if shift {
-                let rows = crate::ui::date_groups::display_rows(tab.filtered_files(), tab.grouping(), &tab.collapsed_groups, 1);
-                let filtered: Vec<_> = crate::ui::date_groups::visible_indices(&rows).into_iter().map(|index| &tab.filtered_files()[index]).collect();
+                let rows = crate::ui::date_groups::display_rows(
+                    tab.filtered_files(),
+                    tab.grouping(),
+                    &tab.collapsed_groups,
+                    1,
+                );
+                let filtered: Vec<_> = crate::ui::date_groups::visible_indices(&rows)
+                    .into_iter()
+                    .map(|index| &tab.filtered_files()[index])
+                    .collect();
                 let anchor_idx = tab
                     .selection_anchor
                     .as_ref()
@@ -346,11 +475,20 @@ impl OxydeApp {
 impl OxydeApp {
     /// What a rectangle starting now adds to: the selection when Ctrl or Shift is
     /// held, nothing otherwise, so a plain click copies no selection.
-    pub(crate) fn rectangle_initial_selection(&self, pane_id: &str, modifiers: Modifiers) -> std::sync::Arc<std::collections::HashSet<String>> {
+    pub(crate) fn rectangle_initial_selection(
+        &self,
+        pane_id: &str,
+        modifiers: Modifiers,
+    ) -> std::sync::Arc<std::collections::HashSet<String>> {
         if !modifiers.control && !modifiers.shift {
             return Default::default();
         }
-        std::sync::Arc::new(self.state.find_pane(pane_id).map(|pane| (*pane.active_tab().selected_paths).clone()).unwrap_or_default())
+        std::sync::Arc::new(
+            self.state
+                .find_pane(pane_id)
+                .map(|pane| (*pane.active_tab().selected_paths).clone())
+                .unwrap_or_default(),
+        )
     }
 }
 
@@ -369,7 +507,11 @@ pub(crate) fn rectangle_selection<T: Clone + Eq + std::hash::Hash>(
 }
 
 /// Scrolls the least distance that shows the row holding `index`.
-pub(super) fn scroll_row_into_view(tab: &crate::ui::workspace::TabState, rows: &[crate::ui::date_groups::DisplayRow], index: usize) {
+pub(super) fn scroll_row_into_view(
+    tab: &crate::ui::workspace::TabState,
+    rows: &[crate::ui::date_groups::DisplayRow],
+    index: usize,
+) {
     use crate::ui::date_groups::DisplayRow;
     let cards = tab.view_mode.cards();
     let mut top = 0.0;
@@ -380,9 +522,13 @@ pub(super) fn scroll_row_into_view(tab: &crate::ui::workspace::TabState, rows: &
             let offset = handle.offset();
             let viewport = handle.bounds().size.height.as_f32().max(1.0);
             let visible_top = -offset.y.as_f32();
-            let target = if top < visible_top { top }
-                else if top + height > visible_top + viewport { (top + height - viewport).max(0.0) }
-                else { visible_top };
+            let target = if top < visible_top {
+                top
+            } else if top + height > visible_top + viewport {
+                (top + height - viewport).max(0.0)
+            } else {
+                visible_top
+            };
             handle.set_offset(point(offset.x, px(-target)));
             break;
         }
@@ -395,12 +541,22 @@ pub(super) fn scroll_row_into_view(tab: &crate::ui::workspace::TabState, rows: &
 mod rectangle_tests;
 
 /// The file shown nearest to `hidden` in display `order`, after it when `forward`.
-fn nearest_shown(order: &[usize], shown: &std::collections::HashSet<usize>, hidden: usize, forward: bool) -> Option<usize> {
+fn nearest_shown(
+    order: &[usize],
+    shown: &std::collections::HashSet<usize>,
+    hidden: usize,
+    forward: bool,
+) -> Option<usize> {
     let position = order.iter().position(|index| *index == hidden)?;
     let found = if forward {
-        order[position + 1..].iter().find(|index| shown.contains(index))
+        order[position + 1..]
+            .iter()
+            .find(|index| shown.contains(index))
     } else {
-        order[..position].iter().rev().find(|index| shown.contains(index))
+        order[..position]
+            .iter()
+            .rev()
+            .find(|index| shown.contains(index))
     };
     found.copied()
 }
@@ -410,8 +566,14 @@ fn nearest_shown(order: &[usize], shown: &std::collections::HashSet<usize>, hidd
 mod arrow_tests;
 
 pub(super) fn arrow_target(rows: &[&[usize]], current: Option<usize>, key: &str) -> Option<usize> {
-    let Some((row, column)) = current.and_then(|index| rows.iter().enumerate()
-        .find_map(|(row, indices)| indices.iter().position(|i| *i == index).map(|column| (row, column)))) else {
+    let Some((row, column)) = current.and_then(|index| {
+        rows.iter().enumerate().find_map(|(row, indices)| {
+            indices
+                .iter()
+                .position(|i| *i == index)
+                .map(|column| (row, column))
+        })
+    }) else {
         return rows.first().and_then(|row| row.first()).copied();
     };
     let target_row = match key {
@@ -423,7 +585,8 @@ pub(super) fn arrow_target(rows: &[&[usize]], current: Option<usize>, key: &str)
         "left" => column.saturating_sub(1),
         "right" => column + 1,
         _ => column,
-    }.min(rows[target_row].len() - 1);
+    }
+    .min(rows[target_row].len() - 1);
     Some(rows[target_row][target_column])
 }
 

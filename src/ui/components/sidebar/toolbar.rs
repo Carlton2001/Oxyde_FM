@@ -14,7 +14,16 @@ pub(super) fn sidebar_button(
     enabled: bool,
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    sidebar_button_with_tooltip(id, Tooltip::text(label), icon, text, theme, enabled, false, action)
+    sidebar_button_with_tooltip(
+        id,
+        Tooltip::text(label),
+        icon,
+        text,
+        theme,
+        enabled,
+        false,
+        action,
+    )
 }
 
 pub(super) fn sidebar_button_with_tooltip(
@@ -27,18 +36,26 @@ pub(super) fn sidebar_button_with_tooltip(
     active: bool,
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    use crate::ui::elements::bar_button;
     use crate::ui::components::tooltip::NativeTooltipExt;
+    use crate::ui::elements::bar_button;
     // A full-height cell of the toolbar, as the navigation bar's buttons; the rail
     // stretches it across its width.
-    bar_button::fill(bar_button::cell(id, crate::ui::style::TAB_BAR_HEIGHT), enabled, active, theme)
-        .text_color(bar_button::icon_color(enabled, active, theme))
-        .fixed_tooltip(tooltip)
-        .when(enabled, |d| d.on_mouse_down(MouseButton::Left, action))
-        .when_some(icon, |d, path| {
-            d.child(bar_button::icon(path, bar_button::icon_color(enabled, active, theme)))
-        })
-        .when_some(text, |d, text| d.child(text))
+    bar_button::fill(
+        bar_button::cell(id, crate::ui::style::TAB_BAR_HEIGHT),
+        enabled,
+        active,
+        theme,
+    )
+    .text_color(bar_button::icon_color(enabled, active, theme))
+    .fixed_tooltip(tooltip)
+    .when(enabled, |d| d.on_mouse_down(MouseButton::Left, action))
+    .when_some(icon, |d, path| {
+        d.child(bar_button::icon(
+            path,
+            bar_button::icon_color(enabled, active, theme),
+        ))
+    })
+    .when_some(text, |d, text| d.child(text))
 }
 
 pub(super) fn sidebar_toolbar(
@@ -99,20 +116,22 @@ pub(super) fn sidebar_toolbar(
             ))
             .child(div().flex_1());
     }
-    toolbar.child(sidebar_button(
-        "sidebar-toggle".into(),
-        cx.i18n().text(if view.sidebar_collapsed {
-            Message::SidebarExpand
-        } else {
-            Message::SidebarCollapse
-        }),
-        Some("icons/panel-left.svg"),
-        None,
-        theme,
-        true,
-        move |_, _, cx| {
-            handle.update(cx, |this, cx| this.toggle_sidebar_panel(cx));
-        },
+    toolbar.child(
+        sidebar_button(
+            "sidebar-toggle".into(),
+            cx.i18n().text(if view.sidebar_collapsed {
+                Message::SidebarExpand
+            } else {
+                Message::SidebarCollapse
+            }),
+            Some("icons/panel-left.svg"),
+            None,
+            theme,
+            true,
+            move |_, _, cx| {
+                handle.update(cx, |this, cx| this.toggle_sidebar_panel(cx));
+            },
+        )
+        .when(view.sidebar_collapsed, |button| button.w_full()),
     )
-    .when(view.sidebar_collapsed, |button| button.w_full()))
 }

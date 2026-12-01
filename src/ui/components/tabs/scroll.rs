@@ -33,7 +33,11 @@ fn drag_depth(x: f32, left: f32, right: f32) -> f32 {
 pub(crate) fn drag_scroll(state: &TabStripState, x: Pixels, window: &mut Window) {
     let viewport = state.scroll.bounds();
     let depth = if state.scroll.max_offset().x > px(0.0) {
-        drag_depth(x.as_f32(), viewport.left().as_f32(), viewport.right().as_f32())
+        drag_depth(
+            x.as_f32(),
+            viewport.left().as_f32(),
+            viewport.right().as_f32(),
+        )
     } else {
         0.0
     };
@@ -42,13 +46,21 @@ pub(crate) fn drag_scroll(state: &TabStripState, x: Pixels, window: &mut Window)
         return;
     }
     let running = state.drag_scroll.get();
-    state.drag_scroll.set(Some((depth, running.map_or_else(Instant::now, |(_, at)| at))));
+    state.drag_scroll.set(Some((
+        depth,
+        running.map_or_else(Instant::now, |(_, at)| at),
+    )));
     // A chain whose frame never came (the window stopped drawing) no longer counts.
-    let chained = state.drag_scroll_frame.get().is_some_and(|frame| frame.elapsed() < CHAIN_TIMEOUT);
+    let chained = state
+        .drag_scroll_frame
+        .get()
+        .is_some_and(|frame| frame.elapsed() < CHAIN_TIMEOUT);
     if !chained {
         state.drag_scroll_frame.set(Some(Instant::now()));
         // Cancel a gliding wheel or arrow scroll: the drag takes over.
-        state.animation_generation.set(state.animation_generation.get().wrapping_add(1));
+        state
+            .animation_generation
+            .set(state.animation_generation.get().wrapping_add(1));
         state.animation_target.set(None);
         let state = state.clone();
         window.on_next_frame(move |window, cx| drag_step(state, window, cx));
@@ -75,11 +87,14 @@ fn drag_step(state: TabStripState, window: &mut Window, cx: &mut App) {
     // so the targeted slot, and the room opened for it, follow the scroll.
     let position = window.mouse_position();
     let modifiers = window.modifiers();
-    window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent {
-        position,
-        pressed_button: Some(MouseButton::Left),
-        modifiers,
-    }), cx);
+    window.dispatch_event(
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            pressed_button: Some(MouseButton::Left),
+            modifiers,
+        }),
+        cx,
+    );
     let Some((depth, at)) = state.drag_scroll.get() else {
         state.drag_scroll_frame.set(None);
         return;
@@ -106,7 +121,14 @@ pub(super) fn smooth_scroll(state: TabStripState, delta: Pixels, window: &mut Wi
     step(state, generation, start, target, Instant::now(), window);
 }
 
-fn step(state: TabStripState, generation: u64, start: f32, target: f32, started: Instant, window: &mut Window) {
+fn step(
+    state: TabStripState,
+    generation: u64,
+    start: f32,
+    target: f32,
+    started: Instant,
+    window: &mut Window,
+) {
     if state.animation_generation.get() != generation {
         return;
     }
@@ -121,7 +143,9 @@ fn step(state: TabStripState, generation: u64, start: f32, target: f32, started:
     if progress >= 1.0 {
         state.animation_target.set(None);
     } else {
-        window.on_next_frame(move |window, _| step(state, generation, start, target, started, window));
+        window.on_next_frame(move |window, _| {
+            step(state, generation, start, target, started, window)
+        });
     }
 }
 

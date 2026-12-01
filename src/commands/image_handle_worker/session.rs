@@ -1,9 +1,7 @@
 //! Sequential requests carry read-only handles, never paths or parent authority.
 use super::*;
 
-pub(super) fn run(
-    svg: &image_preview_decode::SvgDecoder<'_>,
-) -> io::Result<()> {
+pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> {
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     let mut gate = [0];
@@ -36,10 +34,17 @@ pub(super) fn run(
                 Ok(Some(cover)) => {
                     let image = image::RgbaImage::from_raw(cover.width, cover.height, cover.pixels)
                         .ok_or_else(|| io::Error::other("Invalid cover pixels"))?;
-                    Reply::Images { frames: vec![image::Frame::new(image)], limited: false, natural_size: None }
+                    Reply::Images {
+                        frames: vec![image::Frame::new(image)],
+                        limited: false,
+                        natural_size: None,
+                    }
                 }
                 Ok(None) => Reply::Text(String::new()),
-                Err(error) => Reply::Error { limit: false, detail: error.to_string() },
+                Err(error) => Reply::Error {
+                    limit: false,
+                    detail: error.to_string(),
+                },
             };
             send_reply(&mut output, id, reply)?;
             continue;

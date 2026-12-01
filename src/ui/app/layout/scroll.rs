@@ -37,7 +37,8 @@ impl OxydeApp {
                 active_tab.date_col_width,
                 active_tab.quick_search.is_some() || active_tab.path == "trash://",
             );
-            let total_w = columns.content_width() + logical(active_tab.fixed_columns_width(permissions));
+            let total_w =
+                columns.content_width() + logical(active_tab.fixed_columns_width(permissions));
 
             let max_h_offset = (total_w - pane_size.width).max(0.0);
             let current_h_offset = active_tab.list_scroll_h.offset().x.as_f32().abs();
@@ -83,17 +84,40 @@ impl OxydeApp {
         // Clamp ContextMenu scrolls
         for instance in &self.context_menus {
             // A filter panel's list measures itself; GPUI clamps its offset.
-            if matches!(instance.content, crate::ui::app::ContextMenuContent::ColumnFilter(_)) {
+            if matches!(
+                instance.content,
+                crate::ui::app::ContextMenuContent::ColumnFilter(_)
+            ) {
                 continue;
             }
             let item_count = match &instance.content {
                 crate::ui::app::ContextMenuContent::NativeItems { items, .. } => items.len(),
-                content => content.items().map_or(0, |items| items.iter().filter(|item| !matches!(item.icon, Some(crate::ui::components::dropdown::IconName::Separator))).count()),
+                content => content.items().map_or(0, |items| {
+                    items
+                        .iter()
+                        .filter(|item| {
+                            !matches!(
+                                item.icon,
+                                Some(crate::ui::components::dropdown::IconName::Separator)
+                            )
+                        })
+                        .count()
+                }),
             };
-            let separators = instance.content.items()
-                .map_or(0, |items| items.iter().filter(|item| matches!(item.icon, Some(crate::ui::components::dropdown::IconName::Separator))).count());
+            let separators = instance.content.items().map_or(0, |items| {
+                items
+                    .iter()
+                    .filter(|item| {
+                        matches!(
+                            item.icon,
+                            Some(crate::ui::components::dropdown::IconName::Separator)
+                        )
+                    })
+                    .count()
+            });
             if item_count > 0 {
-                let content_h = item_count as f32 * crate::ui::style::menu_item_height() + separators as f32 * crate::ui::style::menu_separator_height();
+                let content_h = item_count as f32 * crate::ui::style::menu_item_height()
+                    + separators as f32 * crate::ui::style::menu_separator_height();
                 let viewport_h = content_h.min(logical(480.0));
                 let max_v_offset = (content_h - viewport_h).max(0.0);
                 let current_v_offset = instance
@@ -123,5 +147,4 @@ impl OxydeApp {
             }
         }
     }
-
 }

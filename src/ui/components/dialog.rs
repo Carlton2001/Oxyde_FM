@@ -23,8 +23,19 @@ pub(crate) struct DialogButton {
 
 /// A footer action: `Secondary` for Cancel and neutral choices, `Primary` for the
 /// action asked for, `Danger` when it destroys.
-pub(crate) fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, variant: ButtonVariant) -> DialogButton {
-    DialogButton { id: id.into(), label: label.into(), variant, focus: None, enabled: true, on_press: None }
+pub(crate) fn button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    variant: ButtonVariant,
+) -> DialogButton {
+    DialogButton {
+        id: id.into(),
+        label: label.into(),
+        variant,
+        focus: None,
+        enabled: true,
+        on_press: None,
+    }
 }
 
 impl DialogButton {
@@ -49,7 +60,10 @@ impl DialogButton {
 impl RenderOnce for DialogButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let ring = self.focus.as_ref().is_some_and(|focus| keyboard_focused(focus, window));
+        let ring = self
+            .focus
+            .as_ref()
+            .is_some_and(|focus| keyboard_focused(focus, window));
         let press = self.on_press.filter(|_| self.enabled);
         let key_press = press.clone();
         // The ring says where the keyboard is: the border keeps its resting color.
@@ -57,10 +71,17 @@ impl RenderOnce for DialogButton {
             ButtonVariant::Secondary => theme.border,
             ButtonVariant::Primary | ButtonVariant::Danger => transparent_black(),
         };
-        let button = action(button_style(div().id(self.id), theme, self.variant, self.enabled))
-            .focus_visible(move |style| style.border_color(border))
-            .when_some(self.focus, |button, focus| {
-                button.track_focus(&focus).on_key_down(move |event, window, cx| {
+        let button = action(button_style(
+            div().id(self.id),
+            theme,
+            self.variant,
+            self.enabled,
+        ))
+        .focus_visible(move |style| style.border_color(border))
+        .when_some(self.focus, |button, focus| {
+            button
+                .track_focus(&focus)
+                .on_key_down(move |event, window, cx| {
                     let key = event.keystroke.key.as_str();
                     if matches!(key, "enter" | "space") && !event.keystroke.modifiers.modified() {
                         if let Some(press) = &key_press {
@@ -69,23 +90,25 @@ impl RenderOnce for DialogButton {
                         cx.stop_propagation();
                     }
                 })
+        })
+        // Keys are handled above, on press, as the dialogs' other controls.
+        .when_some(press, |button, press| {
+            button.on_click(move |event, window, cx| {
+                if !event.is_keyboard() {
+                    press(window, cx);
+                }
             })
-            // Keys are handled above, on press, as the dialogs' other controls.
-            .when_some(press, |button, press| {
-                button.on_click(move |event, window, cx| {
-                    if !event.is_keyboard() {
-                        press(window, cx);
-                    }
-                })
-            })
-            .child(self.label);
+        })
+        .child(self.label);
         focus_ring(button, ring, false, theme)
     }
 }
 
 /// Moves the keyboard to the next stop of `order`, or the previous one with Shift.
 pub(crate) fn cycle(order: &[FocusHandle], backwards: bool, window: &mut Window, cx: &mut App) {
-    let current = order.iter().position(|focus| focus.contains_focused(window, cx));
+    let current = order
+        .iter()
+        .position(|focus| focus.contains_focused(window, cx));
     if let Some(next) = next_stop(current, order.len(), backwards) {
         window.focus(&order[next], cx);
     }

@@ -32,7 +32,10 @@ fn record_batch_receipts(
     let mut outcomes = outcomes.into_iter();
     for item in selected {
         let failure = match outcomes.next() {
-            Some(outcome) => item.record_outcome(outcome, completed).err().map(|error| error.to_string()),
+            Some(outcome) => item
+                .record_outcome(outcome, completed)
+                .err()
+                .map(|error| error.to_string()),
             None => Some("Missing batch deletion receipts".into()),
         };
         if let Some(failure) = failure {
@@ -68,7 +71,10 @@ impl FileOperationManager {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
-            follow_turbo_priority(control.turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
+            follow_turbo_priority(
+                control.turbo.load(Ordering::Relaxed),
+                ThreadPriority::Normal,
+            );
             let mut files = Vec::new();
             for item in selected[index..].iter().take(batch_size) {
                 let Some(file) = item.batch_file() else {
@@ -102,7 +108,9 @@ impl FileOperationManager {
             let batch_failures = if files.is_empty() {
                 match selected[index].recycle_controlled(control.clone(), &mut completed) {
                     Ok(_) => Vec::new(),
-                    Err(failure) => vec![(selected[index].path().to_path_buf(), failure.to_string())],
+                    Err(failure) => {
+                        vec![(selected[index].path().to_path_buf(), failure.to_string())]
+                    }
                 }
             } else {
                 let outcomes = platform().shell_delete_files_tracked(&files, control.clone());

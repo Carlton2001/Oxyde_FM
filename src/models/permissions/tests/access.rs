@@ -47,7 +47,10 @@ fn every_level_offered_reads_back_as_itself() {
         for class in [Owner, Group, Others] {
             for &level in Access::choices(is_dir, class) {
                 for mode in [0o000, 0o777, 0o4751, 0o640] {
-                    assert_eq!(Access::of(level.apply(mode, is_dir, class), is_dir, class), Some(level));
+                    assert_eq!(
+                        Access::of(level.apply(mode, is_dir, class), is_dir, class),
+                        Some(level)
+                    );
                 }
             }
         }
@@ -89,11 +92,23 @@ fn a_selection_shares_a_level_only_when_every_item_has_its_bits() {
 fn enclosed_levels_start_from_the_umask_as_nautilus() {
     use Access::{AccessFiles, CreateDelete, ReadOnly, ReadWrite};
     let usual = Levels::from_umask(0o022);
-    assert_eq!(usual.files, [Some(ReadWrite), Some(ReadOnly), Some(ReadOnly)]);
-    assert_eq!(usual.folders, [Some(CreateDelete), Some(AccessFiles), Some(AccessFiles)]);
+    assert_eq!(
+        usual.files,
+        [Some(ReadWrite), Some(ReadOnly), Some(ReadOnly)]
+    );
+    assert_eq!(
+        usual.folders,
+        [Some(CreateDelete), Some(AccessFiles), Some(AccessFiles)]
+    );
     let private = Levels::from_umask(0o077);
-    assert_eq!(private.files, [Some(ReadWrite), Some(Access::None), Some(Access::None)]);
-    assert_eq!(private.folders, [Some(CreateDelete), Some(Access::None), Some(Access::None)]);
+    assert_eq!(
+        private.files,
+        [Some(ReadWrite), Some(Access::None), Some(Access::None)]
+    );
+    assert_eq!(
+        private.folders,
+        [Some(CreateDelete), Some(Access::None), Some(Access::None)]
+    );
     // Write without read is no level: that class stays as each item has it.
     assert_eq!(Levels::from_umask(0o042).folders[1], None);
 }

@@ -24,7 +24,11 @@ fn stage(
             if step == 0 {
                 check(
                     &failures,
-                    viewer.read(cx).file.as_ref().is_some_and(|file| file.path == "first.unknown"),
+                    viewer
+                        .read(cx)
+                        .file
+                        .as_ref()
+                        .is_some_and(|file| file.path == "first.unknown"),
                     "multi-selection did not show its first file",
                 );
                 let mut refreshed = viewer.read(cx).source.clone();
@@ -76,7 +80,11 @@ fn stage(
             } else if step == 1 {
                 check(
                     &failures,
-                    viewer.read(cx).file.as_ref().is_some_and(|file| file.path == "second.unknown"),
+                    viewer
+                        .read(cx)
+                        .file
+                        .as_ref()
+                        .is_some_and(|file| file.path == "second.unknown"),
                     "live selection did not replace the file",
                 );
                 viewer.update(cx, |viewer, cx| viewer.detach(window, cx));
@@ -258,7 +266,9 @@ fn native_viewer_renders_tracks_selection_and_detaches() {
                 let viewer = app_state.viewers.values().next().unwrap().clone();
                 check(
                     &result,
-                    !viewer.read(cx).markdown_rendered && !viewer.read(cx).syntax_highlighting && !viewer.read(cx).media_autoplay,
+                    !viewer.read(cx).markdown_rendered
+                        && !viewer.read(cx).syntax_highlighting
+                        && !viewer.read(cx).media_autoplay,
                     "Viewer did not inherit the owner's saved display choices",
                 );
                 check(

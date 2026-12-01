@@ -1,8 +1,8 @@
 #[cfg(test)]
+use super::archive_iso_open::extract_iso;
+#[cfg(test)]
 pub(crate) use super::archive_iso_open::extract_iso_file_for_open;
 use super::archive_iso_open::list_iso;
-#[cfg(test)]
-use super::archive_iso_open::extract_iso;
 #[cfg(test)]
 pub(crate) use super::archive_seven_open::extract_seven_file_for_open;
 #[cfg(test)]
@@ -11,9 +11,9 @@ use crate::models::{CommandError, FileEntry};
 use crate::platform::platform;
 pub use crate::utils::archive::{is_archive, split_virtual_path, ArchiveFormat};
 #[cfg(test)]
-use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
-#[cfg(test)]
 use crate::utils::archive_limits::BudgetReader;
+#[cfg(test)]
+use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::archive_security::ExtractionRoot;
@@ -40,7 +40,9 @@ pub fn create_archive_directory_with_quality(
 /// Checks the password remembered for `path` before the action it unlocks.
 pub fn verify_archive_password(path: &Path) -> Result<(), CommandError> {
     #[cfg(test)]
-    { super::archive_verify::verify_file(path, std::fs::File::open(path)?) }
+    {
+        super::archive_verify::verify_file(path, std::fs::File::open(path)?)
+    }
     #[cfg(not(test))]
     {
         // A split RAR is checked by listing it: RAR 5 refuses a wrong password there.
@@ -157,7 +159,10 @@ pub fn list_archive_contents_checked(
     // is Rust's test harness, not the headless app. Integration tests launch the
     // actual binary with the production Windows supervisor and protocol.
     #[cfg(test)]
-    { checkpoint()?; list_archive_contents_local(archive_path, internal_path) }
+    {
+        checkpoint()?;
+        list_archive_contents_local(archive_path, internal_path)
+    }
     #[cfg(not(test))]
     {
         let path = validate_path(&archive_path)?;
@@ -184,11 +189,18 @@ pub(crate) fn list_archive_contents_local(
 
     match format {
         ArchiveFormat::SevenZip => list_seven_zip(path, &internal_path),
-        format if matches!(format, ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)) || format.is_tar() => {
+        format
+            if matches!(
+                format,
+                ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)
+            ) || format.is_tar() =>
+        {
             list_indexed_metadata(path, &internal_path)
         }
         ArchiveFormat::Iso => list_iso(path, &internal_path),
-        _ => Err(CommandError::ArchiveError("Unsupported archive format".to_string())),
+        _ => Err(CommandError::ArchiveError(
+            "Unsupported archive format".to_string(),
+        )),
     }
 }
 
@@ -201,9 +213,14 @@ fn virtual_entry_path(archive: &Path, internal: &str, name: &str) -> Result<Stri
 
 /// Complete index for search; production Windows parsing is delegated through
 /// Platform. Unit fixtures use the local parser instead of the Rust test runner.
-pub(crate) fn index_archive_contents(path: &Path, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<FileEntry>, CommandError> {
+pub(crate) fn index_archive_contents(
+    path: &Path,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
     #[cfg(test)]
-    { index_archive_contents_local(path, checkpoint) }
+    {
+        index_archive_contents_local(path, checkpoint)
+    }
     #[cfg(not(test))]
     {
         if crate::utils::archive_volumes::is_rar_volume_set(path) {
@@ -221,19 +238,34 @@ pub fn index_archive_for_preview(
 ) -> Result<Vec<FileEntry>, CommandError> {
     index_archive_contents(path, &|| {
         if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
-            Err(io::Error::new(io::ErrorKind::Interrupted, "Archive preview cancelled"))
+            Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Archive preview cancelled",
+            ))
         } else {
             Ok(())
         }
     })
 }
 
-pub(crate) fn index_archive_contents_local(path: &Path, checkpoint: &dyn Fn() -> io::Result<()>) -> Result<Vec<FileEntry>, CommandError> {
+pub(crate) fn index_archive_contents_local(
+    path: &Path,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
     match ArchiveFormat::from_path(path) {
-        Some(format) if matches!(format, ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)) || format.is_tar() => super::archive_metadata::indexed_files(path, checkpoint),
+        Some(format)
+            if matches!(
+                format,
+                ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)
+            ) || format.is_tar() =>
+        {
+            super::archive_metadata::indexed_files(path, checkpoint)
+        }
         Some(ArchiveFormat::SevenZip) => super::archive_seven_open::indexed_files(path, checkpoint),
         Some(ArchiveFormat::Iso) => super::archive_iso_open::indexed_files(path, checkpoint),
-        _ => Err(CommandError::ArchiveError("Unsupported archive search format".into())),
+        _ => Err(CommandError::ArchiveError(
+            "Unsupported archive search format".into(),
+        )),
     }
 }
 
@@ -241,7 +273,11 @@ fn list_indexed_metadata(
     path: &Path,
     internal_prefix: &str,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    directory_entries(path, internal_prefix, super::archive_metadata::indexed_files(path, &|| Ok(()))?)
+    directory_entries(
+        path,
+        internal_prefix,
+        super::archive_metadata::indexed_files(path, &|| Ok(()))?,
+    )
 }
 
 /// The direct children of `internal_prefix` in a whole index; deeper members show as folders.
@@ -446,7 +482,11 @@ pub(crate) fn extract_open_archive_with_budget(
                     let mut output = platform().create_archive_file(&destination.path)?;
                     let size = entry.size();
                     if budget.copy(&mut entry, &mut output, checkpoint)? != size {
-                        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "Truncated ZIP member").into());
+                        return Err(io::Error::new(
+                            io::ErrorKind::UnexpectedEof,
+                            "Truncated ZIP member",
+                        )
+                        .into());
                     }
                     if let Some(data) = provenance.as_deref() {
                         platform().write_file_provenance(&destination.path, data)?;
@@ -507,13 +547,7 @@ pub(crate) fn extract_open_archive_with_budget(
             }
         }
         ArchiveFormat::Iso => {
-            extract_iso(
-                file,
-                &root,
-                provenance.as_deref(),
-                checkpoint,
-                budget,
-            )?;
+            extract_iso(file, &root, provenance.as_deref(), checkpoint, budget)?;
         }
         ArchiveFormat::Stream(_) => {
             return Err(CommandError::ArchiveError(

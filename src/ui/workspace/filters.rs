@@ -1,18 +1,20 @@
-use super::{CalendarFilterRequest, CalendarFilterResult, FileFilters, LayoutNode, SizeCategory, TabState};
+use super::{
+    CalendarFilterRequest, CalendarFilterResult, FileFilters, LayoutNode, SizeCategory, TabState,
+};
 mod criteria;
-pub use criteria::{DateRange, FilterColumn, FilterValue, SizeRange};
-pub(crate) use criteria::NameMatcher;
 use crate::ui::date_groups::{CalendarReference, DateGroup};
 use crate::ui::i18n::Message;
+pub(crate) use criteria::NameMatcher;
+pub use criteria::{DateRange, FilterColumn, FilterValue, SizeRange};
 use oxyde_lib::models::FileEntry;
 
-#[cfg(test)]
-mod tests;
 #[cfg(test)]
 mod calendar_refresh_tests;
 #[cfg(test)]
 #[path = "filters/tests/metadata_indicators.rs"]
 mod metadata_indicator_tests;
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 #[path = "filters/tests/trash_search.rs"]
@@ -39,7 +41,13 @@ pub(crate) struct ColumnFilterFlags {
 }
 
 impl SizeCategory {
-    pub const ALL: [Self; 5] = [Self::Minuscule, Self::Petit, Self::Moyen, Self::Grand, Self::Huge];
+    pub const ALL: [Self; 5] = [
+        Self::Minuscule,
+        Self::Petit,
+        Self::Moyen,
+        Self::Grand,
+        Self::Huge,
+    ];
 
     pub fn message(&self) -> Message {
         match self {
@@ -71,7 +79,11 @@ impl FileFilters {
             filter_types: tab.filter_types.clone(),
             filter_name: tab.filter_name.clone(),
             filter_name_regex: tab.filter_name_regex,
-            trash_search: if tab.path == "trash://" { tab.search_text.trim().to_lowercase() } else { String::new() },
+            trash_search: if tab.path == "trash://" {
+                tab.search_text.trim().to_lowercase()
+            } else {
+                String::new()
+            },
             filter_original_location: tab.filter_original_location.clone(),
             filter_sizes: tab.filter_sizes.clone(),
             filter_size_range: tab.filter_size_range,
@@ -118,21 +130,40 @@ impl FileFilters {
             && self.filter_deleted.is_empty()
             && self.filter_deleted_range.is_none()
     }
-    pub(super) fn snapshot(&self, files: &std::sync::Arc<Vec<FileEntry>>, today: chrono::NaiveDate) -> std::sync::Arc<Vec<FileEntry>> {
-        if self.is_empty() { files.clone() } else { self.filtered_files_on(files, today).into() }
+    pub(super) fn snapshot(
+        &self,
+        files: &std::sync::Arc<Vec<FileEntry>>,
+        today: chrono::NaiveDate,
+    ) -> std::sync::Arc<Vec<FileEntry>> {
+        if self.is_empty() {
+            files.clone()
+        } else {
+            self.filtered_files_on(files, today).into()
+        }
     }
-    pub(super) fn filtered_files_on(&self, files: &[FileEntry], today: chrono::NaiveDate) -> Vec<FileEntry> {
+    pub(super) fn filtered_files_on(
+        &self,
+        files: &[FileEntry],
+        today: chrono::NaiveDate,
+    ) -> Vec<FileEntry> {
         if self.is_empty() {
             return files.to_vec();
         }
         let compiled = self.compile(today);
-        files.iter().filter(|file| compiled.matches(file, None)).cloned().collect()
+        files
+            .iter()
+            .filter(|file| compiled.matches(file, None))
+            .cloned()
+            .collect()
     }
     fn compile(&self, today: chrono::NaiveDate) -> CompiledFilters<'_> {
         CompiledFilters {
             filters: self,
             name: NameMatcher::new(&self.filter_name, self.filter_name_regex),
-            search: self.trash_search.contains(['*', '?']).then(|| glob::Pattern::new(&self.trash_search)),
+            search: self
+                .trash_search
+                .contains(['*', '?'])
+                .then(|| glob::Pattern::new(&self.trash_search)),
             location: self.filter_original_location.to_lowercase(),
             today,
         }
@@ -153,35 +184,68 @@ impl CompiledFilters<'_> {
     fn matches(&self, f: &FileEntry, except: Option<FilterColumn>) -> bool {
         let filters = self.filters;
         let kept = |column| except != Some(column);
-        let matches_type = !kept(FilterColumn::Type) || filters.filter_types.is_empty()
-            || filters.filter_types.contains(&crate::ui::components::file_list::file_type_label(f));
+        let matches_type = !kept(FilterColumn::Type)
+            || filters.filter_types.is_empty()
+            || filters
+                .filter_types
+                .contains(&crate::ui::components::file_list::file_type_label(f));
         let matches_name = !kept(FilterColumn::Name) || self.name.matches(&f.name);
         let matches_size = !kept(FilterColumn::Size)
-            || ((filters.filter_sizes.is_empty() || filters.filter_sizes.iter().any(|cat| cat.matches(f.size)))
-                && filters.filter_size_range.is_none_or(|range| range.contains(f.size)));
-        let matches_permissions = !kept(FilterColumn::Permissions) || filters.filter_permissions.is_empty()
-            || f.mode.is_some_and(|mode| filters.filter_permissions.contains(&mode));
+            || ((filters.filter_sizes.is_empty()
+                || filters.filter_sizes.iter().any(|cat| cat.matches(f.size)))
+                && filters
+                    .filter_size_range
+                    .is_none_or(|range| range.contains(f.size)));
+        let matches_permissions = !kept(FilterColumn::Permissions)
+            || filters.filter_permissions.is_empty()
+            || f.mode
+                .is_some_and(|mode| filters.filter_permissions.contains(&mode));
         let matches_date = !kept(FilterColumn::Date)
-            || ((filters.filter_dates.is_empty() || filters.filter_dates.contains(&DateGroup::for_timestamp(f.modified, self.today)))
-                && filters.filter_date_range.is_none_or(|range| range.contains(f.modified)));
+            || ((filters.filter_dates.is_empty()
+                || filters
+                    .filter_dates
+                    .contains(&DateGroup::for_timestamp(f.modified, self.today)))
+                && filters
+                    .filter_date_range
+                    .is_none_or(|range| range.contains(f.modified)));
         let matches_deleted = !kept(FilterColumn::Deleted)
             || (filters.filter_deleted.is_empty() && filters.filter_deleted_range.is_none())
             || deleted_ms(f).is_some_and(|ms| {
-                (filters.filter_deleted.is_empty() || filters.filter_deleted.contains(&DateGroup::for_timestamp(ms, self.today)))
-                    && filters.filter_deleted_range.is_none_or(|range| range.contains(ms))
+                (filters.filter_deleted.is_empty()
+                    || filters
+                        .filter_deleted
+                        .contains(&DateGroup::for_timestamp(ms, self.today)))
+                    && filters
+                        .filter_deleted_range
+                        .is_none_or(|range| range.contains(ms))
             });
         // In the trash, where an entry was deleted from; in search results, its folder.
-        let matches_location = !kept(FilterColumn::Location) || self.location.is_empty()
+        let matches_location = !kept(FilterColumn::Location)
+            || self.location.is_empty()
             || std::path::Path::new(f.original_path.as_deref().unwrap_or(&f.path))
                 .parent()
-                .is_some_and(|path| path.to_string_lossy().to_lowercase().contains(&self.location));
+                .is_some_and(|path| {
+                    path.to_string_lossy()
+                        .to_lowercase()
+                        .contains(&self.location)
+                });
         let matches_search = match &self.search {
             Some(Ok(pattern)) => pattern.matches(&f.name.to_lowercase()),
             // A pattern still being typed (`[a`) searches its text rather than emptying the list.
             Some(Err(_)) => f.name.to_lowercase().contains(&filters.trash_search),
-            None => filters.trash_search.is_empty() || f.name.to_lowercase().contains(&filters.trash_search),
+            None => {
+                filters.trash_search.is_empty()
+                    || f.name.to_lowercase().contains(&filters.trash_search)
+            }
         };
-        matches_type && matches_name && matches_search && matches_size && matches_permissions && matches_date && matches_deleted && matches_location
+        matches_type
+            && matches_name
+            && matches_search
+            && matches_size
+            && matches_permissions
+            && matches_date
+            && matches_deleted
+            && matches_location
     }
 }
 
@@ -211,7 +275,9 @@ pub(crate) struct FacetKey {
 
 impl PartialEq for FacetKey {
     fn eq(&self, other: &Self) -> bool {
-        self.files.ptr_eq(&other.files) && self.filters == other.filters && self.today == other.today
+        self.files.ptr_eq(&other.files)
+            && self.filters == other.filters
+            && self.today == other.today
     }
 }
 
@@ -257,7 +323,8 @@ impl TabState {
                 found: self.scan_filter_values(today),
             });
         }
-        let [types, sizes, permissions, dates, deleted] = cache.as_ref().expect("just filled").found;
+        let [types, sizes, permissions, dates, deleted] =
+            cache.as_ref().expect("just filled").found;
         ColumnFilterFlags {
             name: !self.filter_name.is_empty(),
             location: !self.filter_original_location.is_empty(),
@@ -271,20 +338,34 @@ impl TabState {
 
     /// Whether some present value is left out by each value filter.
     fn scan_filter_values(&self, today: chrono::NaiveDate) -> [bool; 5] {
-        let permissions = !self.filter_permissions.is_empty() && self.files.iter()
-            .any(|file| file.mode.is_some_and(|mode| !self.filter_permissions.contains(&mode)));
-        let types = !self.filter_types.is_empty() && self.files.iter().any(|file| {
-            !self.filter_types.contains(&crate::ui::components::file_list::file_type_label(file))
-        });
-        let sizes = !self.filter_sizes.is_empty() && self.files.iter().any(|file| {
-            SizeCategory::ALL.iter().find(|category| category.matches(file.size))
-                .is_some_and(|category| !self.filter_sizes.contains(category))
-        });
-        let dates = !self.filter_dates.is_empty() &&
-            crate::ui::date_groups::counts_by_date(&self.files, today)
-                .keys().any(|group| !self.filter_dates.contains(group));
-        let deleted = !self.filter_deleted.is_empty() &&
-            self.files.iter().filter_map(deleted_ms).any(|ms| !self.filter_deleted.contains(&DateGroup::for_timestamp(ms, today)));
+        let permissions = !self.filter_permissions.is_empty()
+            && self.files.iter().any(|file| {
+                file.mode
+                    .is_some_and(|mode| !self.filter_permissions.contains(&mode))
+            });
+        let types = !self.filter_types.is_empty()
+            && self.files.iter().any(|file| {
+                !self
+                    .filter_types
+                    .contains(&crate::ui::components::file_list::file_type_label(file))
+            });
+        let sizes = !self.filter_sizes.is_empty()
+            && self.files.iter().any(|file| {
+                SizeCategory::ALL
+                    .iter()
+                    .find(|category| category.matches(file.size))
+                    .is_some_and(|category| !self.filter_sizes.contains(category))
+            });
+        let dates = !self.filter_dates.is_empty()
+            && crate::ui::date_groups::counts_by_date(&self.files, today)
+                .keys()
+                .any(|group| !self.filter_dates.contains(group));
+        let deleted = !self.filter_deleted.is_empty()
+            && self.files.iter().filter_map(deleted_ms).any(|ms| {
+                !self
+                    .filter_deleted
+                    .contains(&DateGroup::for_timestamp(ms, today))
+            });
         [types, sizes, permissions, dates, deleted]
     }
 
@@ -335,8 +416,16 @@ impl TabState {
 
     /// Checks or unchecks `value`. Checked values replace a custom range of their column.
     pub(crate) fn set_value_checked(&mut self, value: FilterValue, checked: bool) {
-        fn set<T: std::hash::Hash + Eq>(values: &mut std::collections::HashSet<T>, value: T, checked: bool) {
-            if checked { values.insert(value); } else { values.remove(&value); }
+        fn set<T: std::hash::Hash + Eq>(
+            values: &mut std::collections::HashSet<T>,
+            value: T,
+            checked: bool,
+        ) {
+            if checked {
+                values.insert(value);
+            } else {
+                values.remove(&value);
+            }
         }
         match value {
             FilterValue::Type(label) => set(&mut self.filter_types, label, checked),
@@ -376,14 +465,27 @@ impl TabState {
     }
 
     pub(crate) fn clear_column_filters(&mut self) {
-        for column in [FilterColumn::Name, FilterColumn::Location, FilterColumn::Type, FilterColumn::Size, FilterColumn::Permissions, FilterColumn::Date, FilterColumn::Deleted] {
+        for column in [
+            FilterColumn::Name,
+            FilterColumn::Location,
+            FilterColumn::Type,
+            FilterColumn::Size,
+            FilterColumn::Permissions,
+            FilterColumn::Date,
+            FilterColumn::Deleted,
+        ] {
             self.clear_column_filter(column);
         }
     }
 
     /// Visits every file once, telling whether the other filters keep it, to count the values
     /// of `column` as a spreadsheet does: a value hidden by another column counts zero.
-    pub(crate) fn visit_all_faceted(&self, column: FilterColumn, today: chrono::NaiveDate, mut visit: impl FnMut(&FileEntry, bool)) {
+    pub(crate) fn visit_all_faceted(
+        &self,
+        column: FilterColumn,
+        today: chrono::NaiveDate,
+        mut visit: impl FnMut(&FileEntry, bool),
+    ) {
         let filters = FileFilters::from_tab(self);
         let compiled = filters.compile(today);
         for file in self.files.iter() {
@@ -396,12 +498,19 @@ impl TabState {
     pub(crate) fn facet_key(&self, column: FilterColumn, today: chrono::NaiveDate) -> FacetKey {
         let mut filters = FileFilters::from_tab(self);
         filters.clear_column(column);
-        FacetKey { files: std::sync::Arc::downgrade(&self.files), filters, today }
+        FacetKey {
+            files: std::sync::Arc::downgrade(&self.files),
+            filters,
+            today,
+        }
     }
 
     /// Changes whenever the files or their filters do; keys caches of faceted counts.
     pub(crate) fn filter_revision(&self) -> (usize, u64) {
-        (std::sync::Arc::as_ptr(&self.files) as usize, self.filter_cache_revision)
+        (
+            std::sync::Arc::as_ptr(&self.files) as usize,
+            self.filter_cache_revision,
+        )
     }
 
     pub fn update_cache(&mut self) {
@@ -412,8 +521,7 @@ impl TabState {
         self.presentation_cache.get_mut().take();
         let mut reference = CalendarReference::current();
         reference.today = today;
-        self.cached_filtered_files =
-            FileFilters::from_tab(self).snapshot(&self.files, today);
+        self.cached_filtered_files = FileFilters::from_tab(self).snapshot(&self.files, today);
         self.calendar_reference = Some(reference);
         self.filter_cache_revision = self.filter_cache_revision.wrapping_add(1);
         self.recalculate_column_widths();
@@ -424,8 +532,10 @@ impl TabState {
         reference: &CalendarReference,
     ) -> Option<CalendarFilterRequest> {
         // A custom range reads days in the local time zone too: a new offset moves its bounds.
-        let calendar = !self.filter_dates.is_empty() || !self.filter_deleted.is_empty()
-            || self.filter_date_range.is_some() || self.filter_deleted_range.is_some();
+        let calendar = !self.filter_dates.is_empty()
+            || !self.filter_deleted.is_empty()
+            || self.filter_date_range.is_some()
+            || self.filter_deleted_range.is_some();
         if !calendar || self.calendar_reference.as_ref() == Some(reference) {
             return None;
         }
@@ -448,7 +558,6 @@ impl TabState {
         self.filter_cache_revision = self.filter_cache_revision.wrapping_add(1);
         true
     }
-
 }
 
 impl LayoutNode {
@@ -485,8 +594,9 @@ impl LayoutNode {
 
     pub(crate) fn has_date_groups(&self) -> bool {
         let mut grouped = false;
-        self.visit_panes(&mut |pane| grouped |= pane.tabs.iter().any(|tab| tab.grouping().is_calendar()));
+        self.visit_panes(&mut |pane| {
+            grouped |= pane.tabs.iter().any(|tab| tab.grouping().is_calendar())
+        });
         grouped
     }
-
 }
