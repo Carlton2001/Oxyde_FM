@@ -1,8 +1,8 @@
 # Audit — Remédiations et validations restantes
 
-État au 1er décembre 2026 (tests Linux natifs jusqu’à cdf1ef3c, non poussé). Les validations citées proviennent des comptes rendus du dépôt.
+État au 1er décembre 2026 (tests Linux natifs et VM NixOS, non poussé). Les validations citées proviennent des comptes rendus du dépôt.
 
-**Remédiation terminée.** Restent seulement : deux tests manuels Windows que l’utilisateur peut faire, M76 (modifier un raccourci Office « publié ») et M81 (coller depuis VMware ou Outlook pendant leur fenêtre de progression) ; M26, testable quand une version publiée contenant la correction sera suivie d’une autre ; et ce qui demande un autre environnement : IME chinois et coréen (E10), ancienne build de Windows (WF2), Outlook (F25), Linux : NixOS (LF1), paquets .deb et AUR (LF2), vrai partage d’écran (F55), montage noyau CIFS pour Haut. Le reste des tests Linux a été fait le 1er décembre sur Fedora 45 natif.
+**Remédiation terminée.** Restent seulement : deux tests manuels Windows que l’utilisateur peut faire, M76 (modifier un raccourci Office « publié ») et M81 (coller depuis VMware ou Outlook pendant leur fenêtre de progression) ; M26, testable quand une version publiée contenant la correction sera suivie d’une autre ; et ce qui demande un autre environnement : IME chinois et coréen (E10), ancienne build de Windows (WF2), Outlook (F25), Linux : montage noyau CIFS pour Haut. Le reste des tests Linux a été fait le 1er décembre sur Fedora 45 natif, dans une VM NixOS (LF1, F55) et dans des conteneurs Ubuntu et Arch (LF2).
 
 ## Corrections et mesures
 
@@ -69,11 +69,11 @@ Ces lignes demandaient un vrai bureau Linux, un matériel ou un paquet que WSL n
 
 | ID | État de la remédiation | Scénario restant | Référence |
 |---|---|---|---|
-| **LM2 / LF1** | Toolbox validée le 1er décembre (bubblewrap accepté, aperçu vidéo, archive) ; NixOS à faire | Ouvrir des aperçus d’archives et de vidéos sous NixOS. | [Checklist](tests-linux.md#L112) |
-| **LF2** | Détection partiellement vérifiée | Contrôler le message de mise à jour dans Oxyde avec un paquet .deb et avec le paquet AUR. | [Checklist](tests-linux.md#L114) |
+| **LM2 / LF1** | Toolbox et NixOS validés le 1er décembre ; trois défauts NixOS du bac à sable corrigés (sonde, lien du store, chemins GStreamer) | Aucun. | [Checklist](tests-linux.md#L112) |
+| **LF2** | Validé le 1er décembre : .deb (Ubuntu 24.04) et paquet pacman (Arch, PKGBUILD local faute de paquet AUR) ; le .deb recommande `curl \| wget` | Aucun ; le vrai paquet AUR quand il existera. | [Checklist](tests-linux.md#L114) |
 | **LF4** | Corrigé, validé le 1er décembre (cache sur ramfs sans bail) | Aucun ; un vrai dossier personnel NFS reste possible. | [Checklist](tests-linux.md#L117) |
 | **F45** | Validé le 1er décembre avec Nautilus et Dolphin réels (nid mutter) | Aucun ; une session Plasma complète reste possible. | [Résultat](tests-linux.md#L170) |
-| **F55** | Report du redémarrage observé, cycle complet à tester | Modifier le réglage pendant un vrai partage d’écran. Vérifier que le partage continue et que le portail redémarre ensuite. | [Résultat](tests-linux.md#L174) |
+| **F55** | Validé le 1er décembre (VM NixOS GNOME, vrai partage) : portail intact pendant le partage, redémarré 2 s après. Réglage masqué quand le portail ne lit pas le `.portal` de l’utilisateur (NixOS) | Aucun. | [Résultat](tests-linux.md#L174) |
 | **M22** | Validé depuis Firefox le 1er décembre | Aucun. | [Résultat](tests-linux.md#L119) |
 | **F56** | Validé depuis Firefox le 1er décembre | Aucun. | [Résultat](tests-linux.md#L175) |
 | **E10** | IBus et Fcitx 5 (X11, Pinyin) validés le 1er décembre | Aucun sous Linux. | [Checklist](tests-linux.md#L263) |
