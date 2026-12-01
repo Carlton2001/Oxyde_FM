@@ -461,6 +461,10 @@ fn preview_jobs_stuck_hover_read_gives_its_slot_back_within_the_spare_limit() {
     let spares = Arc::new(Semaphore::new(1));
     let blocker = Blocker::default();
     let _release = ReleaseOnDrop(blocker.clone());
+    // The second read has its own blocker: releasing it first keeps the
+    // first read's spare taken until the second read has returned.
+    let second_blocker = Blocker::default();
+    let _release_second = ReleaseOnDrop(second_blocker.clone());
     let deadline = Duration::from_millis(50);
     let stuck = |blocker: Blocker| {
         move || {
@@ -492,17 +496,18 @@ fn preview_jobs_stuck_hover_read_gives_its_slot_back_within_the_spare_limit() {
         runtime.handle().clone(),
         deadline,
         &spares,
-        stuck(blocker.clone()),
+        stuck(second_blocker.clone()),
     ));
     let waiting = runtime.block_on(async {
         tokio::time::timeout(Duration::from_millis(300), second.as_mut()).await
     });
     assert!(waiting.is_err());
     assert_eq!(queue.slots.available_permits(), 0);
-    blocker.release();
+    second_blocker.release();
     let second = runtime.block_on(async { tokio::time::timeout(PATIENCE, second).await });
     assert_eq!(second.unwrap().unwrap(), 5);
     // The first read returns its spare once its thread ends.
+    blocker.release();
     let started = std::time::Instant::now();
     while spares.available_permits() == 0 {
         assert!(started.elapsed() < PATIENCE);
