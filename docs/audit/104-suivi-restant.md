@@ -1,51 +1,62 @@
 # Audit — Remédiations et validations restantes
 
-État au 28 novembre 2026. Les validations citées proviennent des comptes rendus du dépôt. Les lignes « à confirmer » correspondent à un scénario pour lequel le suivi ne consigne pas clairement le résultat.
+État au 1er décembre 2026. Les validations citées proviennent des comptes rendus du dépôt. Les lignes « à confirmer » correspondent à un scénario pour lequel le suivi ne consigne pas clairement le résultat.
 
 ## Corrections et mesures
 
 | ID | État de la remédiation | Travail restant | Référence |
 |---|---|---|---|
 | **M17** | Corrigé (de83ab1d, 3c3193ea), validé à la main le 28 novembre | Copier depuis un ZIP aux fichiers chiffrés (mot de passe pas encore saisi) vers un dossier : le mot de passe doit être demandé (la recherche de conflits l’exigeait sans le demander), puis la copie se fait ; en cas de conflit, la boîte habituelle s’affiche et ses choix s’appliquent sans doublon « (2) ». Le cas partiel (suppression dans deux archives) a un test automatique. | [Constat](101-restes.md#L46) · [Code](../../src/systems/file_ops/retry.rs) |
-| **M43** | Partiellement corrigé | Ajouter progression et annulation à la création d’un dossier dans une grosse archive. Vérifier que l’archive d’origine reste exploitable après annulation. | [Suivi](100-plan-remediation.md#L144) · [Code](../../src/systems/archive_workspace.rs#L457) |
-| **M67** | Corrigé (e36fb857, ae156245, 5b1d17ad, 67aac9fa), testé à l’écran le 28 novembre ; essai de l’utilisateur à refaire | Copier 50 000 fichiers de 4 Kio (`C:\Users\Biluf\OxydeM67`), fenêtre des opérations ouverte : elle reste fluide, états, compteurs, tri par État et filtre suivent. Le premier essai de l’utilisateur a révélé que la copie elle-même ne pouvait pas se faire : chaque source tenait toute la chaîne de ses dossiers (12 handles par fichier, 600 000 pour 50 000 fichiers), et la recherche de conflits tenait les dossiers de chaque nom libre. Avant : 25 s avant l’apparition de l’opération, 272 s de sélection, 159 s de parcours, 1 061 s au total ; après : 2 s, 1,8 s, 2,2 s, 56 s au total (build de développement), 1 200 handles. Suppression définitive des 50 000 : 14 s. Double-clic sur une copie renommée dans son propre dossier (« rapport - Copie (2).txt ») : c’est elle qui est sélectionnée. Mesure du rendu (50 000 éléments, release) : 24 ms par rendu sur le thread UI avant, 1 µs après. | [Suivi](100-plan-remediation.md#L172) · [Code](../../src/systems/source_selection.rs) |
+| **M43** | Corrigé (265eb474, 0b8fea62), validé le 1er décembre | Créer un dossier dans une archive est une opération : carte de progression, fenêtre des opérations, Annuler. Linux (Xvfb) : la carte s’affiche, le dossier passe en renommage ; annulé, l’archive garde le même sha256 et rien ne reste. Windows (moteur, chemin natif, ZIP de 1,2 Go) : annulé pendant l’extraction ou la reconstruction, archive identique ; terminé en 33 s. Reste facultatif : le voir à l’écran sous Windows. Changement de comportement : la création occupe un des deux créneaux du planificateur et peut attendre derrière deux grosses copies, visible et annulable. | [Suivi](100-plan-remediation.md#L144) · [Code](../../src/systems/file_ops/new_folder.rs) |
+| **M67** | Corrigé (e36fb857, ae156245, 5b1d17ad, 67aac9fa), testé à l’écran sous Windows le 28 novembre et sous Linux le 1er décembre ; essai de l’utilisateur à refaire | Copier 50 000 fichiers de 4 Kio (`C:\Users\Biluf\OxydeM67`), fenêtre des opérations ouverte : elle reste fluide, états, compteurs, tri par État et filtre suivent. Le premier essai de l’utilisateur a révélé que la copie elle-même ne pouvait pas se faire : chaque source tenait toute la chaîne de ses dossiers (12 handles par fichier, 600 000 pour 50 000 fichiers), et la recherche de conflits tenait les dossiers de chaque nom libre. Avant : 25 s avant l’apparition de l’opération, 272 s de sélection, 159 s de parcours, 1 061 s au total ; après : 2 s, 1,8 s, 2,2 s, 56 s au total (build de développement), 1 200 handles. Suppression définitive des 50 000 : 14 s. Double-clic sur une copie renommée dans son propre dossier (« rapport - Copie (2).txt ») : c’est elle qui est sélectionnée. Mesure du rendu (50 000 éléments, release) : 24 ms par rendu sur le thread UI avant, 1 µs après. Linux : sélection 0,37 s, parcours 0,18 s, 67 s au total, 200 descripteurs au plus. | [Suivi](100-plan-remediation.md#L172) · [Code](../../src/systems/source_selection.rs) |
 | **M31 / O85** | Corrigé (2ca699e9), mesuré le 28 novembre | 100 000 fichiers, Ctrl+A, défilement : 11,3 ms par image avant, 3,2 ms après, comme sans sélection. Chaque image comparait encore deux fois la sélection entière ; elle compare maintenant un tampon que prend toute modification. Seule l’image du Ctrl+A coûte 25 ms. | [O85](103-optimisations.md#L92) · [Code](../../src/ui/workspace/tab.rs#L192) |
 | **M32 / O101** | Corrigé (e9373e4d), mesuré le 28 novembre | 300 000 fichiers. Clic sur une case : deux images de 50 ms avant (les comptes étaient refaits à chaque révision du filtre), 7 ms au plus après (comptes gardés tant que les fichiers et les filtres des autres colonnes ne changent pas). Restent sur le thread UI, une image chacun : ouverture du menu Type (70 ms), case « Tout » (50 ms, l’indicateur de l’en-tête relit tous les types). | [O101](103-optimisations.md#L106) · [Code](../../src/ui/components/file_list/filters.rs#L38) |
-| **M57 / E6** | Atténué, test de charge ouvert | Déplacer un gros lot vers ou depuis une archive sous Linux et relever le pic de descripteurs. E6 a été validé sur une copie ordinaire. | [Suivi](100-plan-remediation.md#L195) · [Test E6](tests-linux.md#L104) |
-| **M58 / E6** | Atténué, test de charge ouvert | Annuler via l’historique une copie de plusieurs dizaines de milliers de fichiers. Vérifier le résultat et le pic de descripteurs. | [Constat](99-synthese.md#L131) · [Suivi](100-plan-remediation.md#L195) |
+| **M57 / E6** | Corrigé (dc2262a1), mesuré sous Linux le 1er décembre | Déplacer 5 000 fichiers dans un ZIP tenait 105 116 descripteurs : chaque fichier dupliquait les poignées de tous ses dossiers parents, côté source et côté sortie. Les poignées sont maintenant partagées : 15 123 vers le ZIP, 10 020 depuis le ZIP. Restent la source et la sortie de chaque fichier, tenues jusqu’à la publication par conception. | [Suivi](100-plan-remediation.md#L195) · [Test](tests-linux.md#L104) |
+| **M58 / E6** | Corrigé (4b732850), mesuré sous Linux le 1er décembre | Annuler par Ctrl+Z la copie de 50 000 fichiers tenait 100 094 descripteurs : un dossier `.oxyde-undo-` et deux descripteurs par fichier. Les sorties d’un même dossier attendent maintenant dans un seul dossier caché : 104 descripteurs au plus, 7 s au lieu de 31, résultat complet. | [Constat](99-synthese.md#L131) · [Suivi](100-plan-remediation.md#L195) |
+
+## Corrections trouvées pendant les validations du 30 novembre et du 1er décembre
+
+| Défaut | Correction | Vérification |
+|---|---|---|
+| La colonne Taille affichait « Vide » pour les partages réseau (`so39i Agde` sous `\\PCS`) et les distributions WSL. | ec914e5e : taille inconnue, comme un dossier non calculé. | Tests et affichage. |
+| Taper dans la barre d’adresse le chemin d’une archive, ou d’un dossier dans une archive, était refusé comme introuvable. | f5d3b6cb : une archive ou un dossier qu’elle contient est un emplacement valide. | Test `a_typed_archive_or_folder_in_an_archive_is_a_location`. |
+| Sous Linux, après un démontage et remontage en moins de deux secondes (délai de M11), la surveillance restait sur l’ancien montage : l’onglet ne se mettait plus à jour. | 12b2a394 : un lecteur revenu pendant le délai voit ses surveillances refaites et ses dossiers relus. | Xvfb, image FAT : fichier créé après le remontage affiché. |
+| Sous Linux sans `gvfs-fuse`, un partage n’est listé que par URI ; Coller y était proposé et échouait (« Path must be absolute »). | 74346aa9 : aucune action d’écriture n’y est proposée. | Xvfb, Samba local. |
+| F202 : le message « modifié depuis l’ouverture » disait de rouvrir les propriétés, alors que les droits sont relus et que le second OK s’applique. | 18db4185 : le message le dit, dans les cinq langues. | Xvfb : second OK, 705 appliqué. |
+| « Tout développer » sur `/` parcourait un second montage de `/` (`/mnt/wslg/distro` sous WSL) ; ses milliers de dossiers épuisaient les instances inotify (« Too many open files »). | 81091548 : un montage qui montre de nouveau un système de fichiers rencontré plus haut reste fermé ; il s’ouvre seul. | Xvfb : aucune erreur, 3 instances inotify. |
 
 ## Windows — Validations ouvertes
 
-Les trois premières lignes sont explicitement ouvertes dans le [compte rendu du 27 novembre](100-plan-remediation.md#L286).
+Les trois premières lignes sont explicitement ouvertes dans le [compte rendu du 27 novembre](100-plan-remediation.md#L286). Toutes demandent l’écran de l’utilisateur ou un droit d’administrateur.
 
 | ID | État de la remédiation | Scénario restant | Référence |
 |---|---|---|---|
 | **M13** | Corrigé, test manuel ouvert | Désépingler un favori pendant sa réorganisation. Vérifier que le glisser se termine et que les interactions reprennent. | [Suivi](100-plan-remediation.md#L149) |
 | **M26** | Corrigé, test manuel ouvert | Refuser la fermeture après le lancement de l’installeur. Oxyde doit reproposer la mise à jour. | [Suivi](100-plan-remediation.md#L154) |
 | **M77** | Corrigé, test manuel ouvert | Inverser les boutons de la souris et glisser d’Oxyde vers l’Explorateur avec le bouton principal configuré. | [Constat](99-synthese.md#L154) |
-| **F25 / dépôt en flux** | ZIP de l’Explorateur validé, variante Outlook ouverte | Déposer une pièce jointe Outlook dans Oxyde et vérifier le contenu de la copie. | [Suivi](100-plan-remediation.md#L282) |
-| **F53** | Corrigé, test matériel ouvert | Monter un volume dans un dossier et vérifier que les informations de stockage correspondent au volume monté. | [Suivi](102-faibles.md#L21) |
-| **F163** | Corrigé, test manuel ouvert | Glisser entre deux volumes dont l’un est monté dans un dossier sous la même lettre. L’action par défaut doit être Copier. | [Suivi](102-faibles.md#L113) |
-| **E2 / WM7** | Partiellement validé | Vérifier la suppression sur partage réseau et avec la stratégie NoRecycleFiles. Le 28 novembre, ni la clé de stratégie HKCU ni le partage `so39i Agde` n’étaient accessibles en écriture sans élévation : à faire par l’utilisateur (`reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer /v NoRecycleFiles /t REG_DWORD /d 1` en administrateur, puis relancer Oxyde). | [Suivi](100-plan-remediation.md#L107) |
+| **F25 / dépôt en flux** | ZIP de l’Explorateur validé, variante Outlook ouverte | Déposer une pièce jointe Outlook dans Oxyde et vérifier le contenu de la copie. Outlook n’est pas installé ici. | [Suivi](100-plan-remediation.md#L282) |
+| **F53** | Corrigé, validé par sonde le 30 novembre | ISO montée et jonction de dossier vers son volume (sans administrateur) : le dossier rend l’identité du volume monté (0x200000001, celle de `I:\`), pas celle de C: (0x700000001). Reste, pour un vrai point de montage enregistré : le VHD du script administrateur. | [Suivi](102-faibles.md#L21) |
+| **F163** | Corrigé, test manuel ouvert | Glisser entre deux volumes dont l’un est monté dans un dossier sous la même lettre. L’action par défaut doit être Copier. Le gestionnaire de montage exige un administrateur : VHD du script administrateur. | [Suivi](102-faibles.md#L113) |
+| **E2 / WM7** | Partiellement validé | Suppression sur partage réseau : un partage accessible en écriture est prêt (`\\172.26.199.81\OxydeRW`, Samba dans WSL). NoRecycleFiles : la clé de stratégie demande un administrateur (script). | [Suivi](100-plan-remediation.md#L107) |
 | **F109** | Corrigé, test passé sous Windows le 28 novembre ; test manuel ouvert | Annuler une mise à la corbeille mêlant des éléments avec et sans identité. Vérifier la restauration des premiers et le signalement des autres. | [Suivi](102-faibles.md#L69) |
 | **E10** | IME japonais validé, variantes ouvertes | Tester la composition avec les IME chinois et coréen sous Windows. | [Suivi](100-plan-remediation.md#L147) |
-| **WF2** | Corrigé, repli spécifique sans résultat consigné | Vérifier le parcours par composants sur une ancienne build sans OBJ_DONT_REPARSE. | [Suivi](100-plan-remediation.md#L117) |
+| **WF2** | Corrigé, repli spécifique sans résultat consigné | Vérifier le parcours par composants sur une ancienne build sans OBJ_DONT_REPARSE. Aucune build de ce genre ici. | [Suivi](100-plan-remediation.md#L117) |
 
 ## Linux — Neuf tests de copie directe
 
-Ces tests ont pour référence leur ligne dans la checklist.
+Tous faits le 1er décembre dans Xvfb sous WSL (images FAT32, exFAT et NTFS par udisks, Samba local par GVfs). Détails dans la checklist.
 
-| Scénario | État de la remédiation | Résultat à vérifier | Référence |
-|---|---|---|---|
-| Copie vers ext4 et FAT/exFAT | Implémenté, test ouvert | Nom final visible dès le début, contenu identique et métadonnées prises en charge conservées. | [Checklist](tests-linux.md#L225) |
-| Annulation d’une nouvelle copie | Implémenté, test ouvert | Le fichier partiel disparaît. | [Checklist](tests-linux.md#L226) |
-| Annulation d’un remplacement | Implémenté, test ouvert | L’ancien contenu est intact et le fichier temporaire est nettoyé. | [Checklist](tests-linux.md#L227) |
-| Copie sur NTFS via ntfs-3g | Implémenté, test ouvert | Copie, remplacement et annulation sans résidu .fuse_hidden. | [Checklist](tests-linux.md#L228) |
-| Copie sur SMB via GVfs | Implémenté, test ouvert | Création d’un fichier et nettoyage du partiel à l’annulation. | [Checklist](tests-linux.md#L229) |
-| Dossiers 0333 et 1733 | Test de comportement ouvert | Vérifier la création dans un dossier tiers sans droit de lecture. Si l’annulation ne peut pas supprimer le partiel, vérifier qu’il est vidé et signalé. | [Checklist](tests-linux.md#L230) |
-| Arrêt forcé et relance | Implémenté, test ouvert | Sur ext4, suppression du partiel et notification. Sur ntfs-3g sans date de création exploitable, conservation du partiel et trace dans le journal. | [Checklist](tests-linux.md#L231) |
-| Compression ZIP et TAR.ZST | Implémenté, test ouvert | Nom final visible dès le début, suffixe en cas de conflit et nettoyage à l’annulation. | [Checklist](tests-linux.md#L232) |
-| Déplacement USB puis Annuler | Implémenté, test ouvert | Retour du fichier à son emplacement d’origine sans dossier .oxyde-history- résiduel. | [Checklist](tests-linux.md#L233) |
+| Scénario | Résultat | Référence |
+|---|---|---|
+| Copie vers ext4 et FAT/exFAT | Seul le nom final apparaît, sha256 identique, date gardée, mode gardé là où le système de fichiers en a. | [Checklist](tests-linux.md#L225) |
+| Annulation d’une nouvelle copie | Partiel supprimé, même pendant « Finalizing… ». | [Checklist](tests-linux.md#L226) |
+| Annulation d’un remplacement | Ancien contenu et date intacts, `.big.bin.oxyde-…` passager supprimé. | [Checklist](tests-linux.md#L227) |
+| Copie sur NTFS via ntfs-3g | Copie, remplacement annulé et terminé ; aucun `.fuse_hidden`. | [Checklist](tests-linux.md#L228) |
+| Copie sur SMB via GVfs | Annulée : partiel supprimé ; terminée : sha256 identique. | [Checklist](tests-linux.md#L229) |
+| Dossiers 0333 et 1733 | Copie possible dans les deux ; annulée, le partiel est supprimé (le cas « impossible à supprimer » n’arrive pas ainsi). | [Checklist](tests-linux.md#L230) |
+| Arrêt forcé et relance | ext4 et exFAT : avis et partiel supprimé ; ntfs-3g : partiel gardé, journalisé. | [Checklist](tests-linux.md#L231) |
+| Compression ZIP et TAR.ZST | Nom final dès le début, `(1)` si pris, supprimée à l’annulation. | [Checklist](tests-linux.md#L232) |
+| Déplacement USB puis Annuler | Annulé en cours ou défait par Ctrl+Z : fichier revenu, aucun `.oxyde-history-`. | [Checklist](tests-linux.md#L233) |
 
 ## Linux — Intégrations et variantes de test
 
@@ -59,19 +70,18 @@ Ces tests ont pour référence leur ligne dans la checklist.
 | **M22** | Filtre testé via le portail, Firefox à tester | Depuis Firefox, ouvrir le sélecteur avec le filtre Images dans un gros dossier. Vérifier le premier affichage et Retour/Avant. | [Résultat](tests-linux.md#L119) |
 | **F56** | Appels directs validés, Firefox à tester | Ouvrir puis fermer plusieurs fois de suite le sélecteur depuis Firefox. | [Résultat](tests-linux.md#L175) |
 | **E10** | IBus validé, Fcitx ouvert sans échéance | Vérifier la composition Pinyin avec Fcitx 5 sous X11. | [Checklist](tests-linux.md#L240) |
-| **M100** | Copie validée, déplacement à tester | Déplacer un dossier contenant un FIFO et vérifier l’absence de blocage et de sortie partielle. | [Résultat](tests-linux.md#L53) |
 | **M40** | ISO ordinaire et UDF vérifiées | Essayer une ISO d’installation de Windows 11 et vérifier qu’elle passe par le montage système. | [Résultat](tests-linux.md#L71) |
-| **M64** | Arbre local validé, montages réseau à tester | Vérifier que « Tout développer » laisse les montages GVfs/NFS fermés et que leur ouverture individuelle fonctionne. | [Résultat](tests-linux.md#L118) |
-| **M99 / M54 / M61** | Corbeille USB et Annuler validés en partie | Vérifier la visibilité de l’entrée dans Nautilus et son retour en corbeille via Rétablir. | [Résultat](tests-linux.md#L111) |
 
-## Interface et opérations — Validations à confirmer
+Validés le 1er décembre (Xvfb sous WSL) : **M100** (déplacement d’un dossier contenant un tube : arrêt immédiat, rien de laissé), **M64** (GVfs laissé fermé par « Tout développer », ouvert seul ensuite), **M99 / M54 / M61** (entrée visible dans `gio trash --list`, la corbeille de Nautilus ; Annuler et Rétablir), **M11** et **M85** sous Linux. [Checklist](tests-linux.md)
 
-| ID | État de la remédiation | Scénario à confirmer | Référence |
-|---|---|---|---|
-| **M9** | Corrigé, validation à confirmer | Éjecter un support après la disparition d’un dossier surveillé. Sous Windows, une ISO est en lecture seule : il faut une clé USB ou un VHD (élévation), ou le faire sous Linux comme dans le scénario d’origine. | [Constat](99-synthese.md#L76) |
-| **M23** | Corrigé, validation Linux à confirmer | Changer d’adresse pendant une invite SMB et vérifier que l’invite disparaît. | [Suivi](100-plan-remediation.md#L112) |
-| **M24** | Corrigé, validation Linux à confirmer | Fermer la fenêtre des propriétés pendant l’application récursive des droits et vérifier qu’aucune interruption partielle ne passe sous silence. | [Constat](99-synthese.md#L91) |
-| **F202** | Corrigé, validation Linux à confirmer | Modifier les droits après ouverture des propriétés. Vérifier la relecture des droits et le comportement au deuxième OK. | [Suivi](102-faibles.md#L143) |
+## Interface et opérations — Validées le 1er décembre
+
+| ID | Résultat | Référence |
+|---|---|---|
+| **M9** | Linux : dossier surveillé supprimé, puis Démonter : le démontage passe, l’échec de désinscription est seulement journalisé. | [Checklist](tests-linux.md) |
+| **M23** | Linux : nouvelle adresse pendant l’invite SMB : l’invite se ferme. | [Checklist](tests-linux.md) |
+| **M24** | Linux : fermeture demandée deux fois pendant l’application récursive des droits : refusée, puis l’échec partiel est affiché. | [Checklist](tests-linux.md) |
+| **F202** | Linux : droits relus après un changement externe, second OK appliqué ; message corrigé. | [Checklist](tests-linux.md) |
 
 ## Validations déjà consignées et limites actées
 

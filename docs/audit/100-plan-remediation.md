@@ -141,7 +141,7 @@ Statuts : à faire, en cours, corrigé (hash), obsolète, reporté. Mettre à jo
 | 4 | M40 | corrigé | dc312d8a | descripteur UDF (NSR02/NSR03) après le jeu ISO 9660 : image refusée en lecture virtuelle, donc montée |
 | 4 | M41 | corrigé | 0eb561f8 | une préparation de plus d'une heure n'occupe plus de place « en préparation » |
 | 4 | M42 | corrigé | 3de24609 | « existe déjà » garde son genre : « Nouveau dossier (1) » est créé |
-| 4 | M43 | corrigé en partie | 2b6aa0ae | une seule extraction et une seule reconstruction quel que soit le nombre de noms pris ; **reporté** : progression et annulation, qui demandent un nouveau genre d'opération dans le panneau |
+| 4 | M43 | corrigé | 2b6aa0ae, 265eb474, 0b8fea62 | une seule extraction et une seule reconstruction quel que soit le nombre de noms pris ; la création est une opération du panneau, avec progression et annulation (archive intacte après annulation, validé sous Linux et Windows le 1er décembre) |
 | 4 | M45 | corrigé | d1a83246 | cellules au-delà de 64 colonnes ignorées au lieu d'écraser la 64e (xlsx, docx, odt, ods, pptx) |
 | 4 | test Linux intermittent | corrigé | 097edead | cause : un processus en cours de lancement partage les descripteurs ; reprises du bail portées à 5, 10, 20, 40 ms ; 0 échec sur 120 lancements (1 sur 40 avant) |
 | 5 | E10 | corrigé | 4e639422 | plage marquée suivie (`input/composition.rs`), préédition soulignée et remplacée à chaque mise à jour puis par le résultat ; annulation (message vide du IME japonais) sans effacer la sélection ; coller, couper, effacer décalent la composition ; complétions de chemin suspendues pendant la composition ; quitter le champ garde la préédition comme texte saisi ; IME japonais validé sous Windows le 2026-11-19 (chinois, coréen non testés) ; Linux (IBus, Fcitx) au lot 7 |
@@ -192,7 +192,7 @@ Statuts : à faire, en cours, corrigé (hash), obsolète, reporté. Mettre à jo
 | 9 | M88 | obsolète en partie | | Viewer : les requêtes périmées sont déjà sautées avant leur tour (`wanted`, ed41a5a3) ; icônes : assets GPUI sans notion de visibilité, requêtes courtes, laissé tel quel |
 | 9 | WF6 | corrigé | 5eb3a624, 9bb31de9, f7a68393, ffe8b181 | lecteur mappé hors ligne nommé par son partage sans attente réseau, WebDAV nommé par dossier/hôte, occupation de la corbeille sur fixes et amovibles, WebDAV exclu des serveurs, images reconnues via SUBST/lecteur mappé/point de montage, lettres réseau sautées ; à tester à la main |
 | 7 | E6 | corrigé | 374c5078 | limite douce portée à la limite dure au démarrage, limite reçue rendue aux programmes lancés (Command et GIO) ; EMFILE reproduit à 256 puis corrigé (WSL) |
-| 7 | M57, M58 | atténué | 374c5078 | couverts par le relèvement de E6 (plus de descripteurs disponibles), structure inchangée |
+| 7 | M57, M58 | corrigé | 374c5078, 4b732850, dc2262a1 | E6 relève la limite ; M58 : un seul dossier `.oxyde-undo-` par dossier parent (100 094 → 104 descripteurs pour 50 000 fichiers) ; M57 : poignées des dossiers parents partagées (105 116 → 15 123 pour 5 000 fichiers déplacés dans un ZIP) |
 | 7 | E7 | corrigé | de492644 | `WAYLAND_DISPLAY` vide ou absent : ni `wl-copy` ni `wl-paste` ; `wl-copy` ensuite remplacé par LM4 |
 | 7 | M93 | corrigé | 2f14fc1a | frontière par statx `STATX_MNT_ID` (montages liés), point de montage sélectionné refusé ; reproduit (3 tests) puis corrigé sous `unshare` |
 | 7 | M94 | corrigé | 758ddbed | fichier des serveurs illisible et non vide : jamais réécrit |
