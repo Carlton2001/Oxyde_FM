@@ -63,7 +63,7 @@ impl OxydeApp {
         let denied = tab.is_some_and(|tab| {
             in_denied_folder(tab.denied_folder.as_deref(), path) || tab.undeletable_entries.contains(path)
         });
-        in_fixed_archive || denied || on_read_only_volume(path, &self.write_protection)
+        in_fixed_archive || denied || browsed_by_uri(path) || on_read_only_volume(path, &self.write_protection)
     }
 
     /// Whether nothing can be written into the folder `path`, wherever it is
@@ -81,8 +81,14 @@ impl OxydeApp {
                     || tab.denied_subfolders.contains(path)
             });
         });
-        refused || on_read_only_volume(path, &self.write_protection)
+        refused || browsed_by_uri(path) || on_read_only_volume(path, &self.write_protection)
     }
+}
+
+/// A share without a local path, GVfs's FUSE missing: only its listing can be read,
+/// file operations work on paths.
+fn browsed_by_uri(path: &str) -> bool {
+    oxyde_lib::platform::platform().is_remote_uri(path)
 }
 
 /// The innermost drive holding `path`: under Linux, `/` holds every other mount.
