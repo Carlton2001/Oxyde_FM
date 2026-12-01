@@ -155,7 +155,7 @@ pub(crate) fn merge_sorted(
             match direction {
                 SortDirection::Ascending => existing <= wanted,
                 // Folders stay first; the key alone is reversed.
-                SortDirection::Descending => existing.0 < wanted.0 || (existing.0 == wanted.0 && existing.1 >= wanted.1),
+                SortDirection::Descending => (!existing.0 && wanted.0) || (existing.0 == wanted.0 && existing.1 >= wanted.1),
             }
         });
         merged.extend_from_slice(&sorted[copied..end]);

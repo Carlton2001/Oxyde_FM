@@ -238,7 +238,7 @@ fn remove_parallel(
         let Directory { object, reader, mut names } = root;
         let result = traverse_children(&object, &reader, &mut names, &guarded, &mut |child| {
             if started < workers {
-                scope.spawn(&worker);
+                scope.spawn(worker);
                 started += 1;
             }
             sender.send(child).map_err(|_| io::Error::other("Deletion workers stopped"))

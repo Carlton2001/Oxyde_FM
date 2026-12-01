@@ -130,7 +130,7 @@ mod wide {
 
     #[test]
     fn a_malformed_escape_keeps_its_nul() {
-        for text in ["a\0", "a\0D80", "a\0+D80", "a\0ZZZZ", "a\00041", "a\0D8é0"] {
+        for text in ["a\0", "a\0D80", "a\0+D80", "a\0ZZZZ", "a\x000041","a\0D8é0"] {
             assert!(decode_wide(text).contains(&0), "{text:?}");
         }
     }

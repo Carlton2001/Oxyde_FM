@@ -276,7 +276,7 @@ impl FileOperationManager {
             for path in &covered {
                 locked.item_covered(path);
             }
-            return result;
+            result
         }
         #[cfg(not(target_os = "windows"))]
         {

@@ -80,16 +80,22 @@ pub(super) fn folder_contents_ready(path: &Path, availability: CloudAvailability
     api.with_placeholder_tags(|| folder::contents_ready(path, availability, |data| api.state(data)))
 }
 
+/// What `GetProcAddress` returns, before casting to the real signature.
+type Export = unsafe extern "system" fn() -> isize;
+type PlaceholderState = unsafe extern "system" fn(u32, u32) -> CF_PLACEHOLDER_STATE;
+type SyncRootInfo = unsafe extern "system" fn(
+    PCWSTR,
+    CF_SYNC_ROOT_INFO_CLASS,
+    *mut c_void,
+    u32,
+    *mut u32,
+) -> HRESULT;
+type SetCompatibilityMode = unsafe extern "system" fn(i8) -> i8;
+
 struct CloudFilesApi {
-    placeholder_state: unsafe extern "system" fn(u32, u32) -> CF_PLACEHOLDER_STATE,
-    sync_root_info: unsafe extern "system" fn(
-        PCWSTR,
-        CF_SYNC_ROOT_INFO_CLASS,
-        *mut c_void,
-        u32,
-        *mut u32,
-    ) -> HRESULT,
-    set_compatibility_mode: unsafe extern "system" fn(i8) -> i8,
+    placeholder_state: PlaceholderState,
+    sync_root_info: SyncRootInfo,
+    set_compatibility_mode: SetCompatibilityMode,
 }
 
 impl CloudFilesApi {
@@ -106,9 +112,9 @@ impl CloudFilesApi {
             let root_info = GetProcAddress(library, s!("CfGetSyncRootInfoByPath"));
             if let (Some(state), Some(root_info)) = (state, root_info) {
                 Some(Self {
-                    placeholder_state: std::mem::transmute(state),
-                    sync_root_info: std::mem::transmute(root_info),
-                    set_compatibility_mode: std::mem::transmute(set_mode),
+                    placeholder_state: std::mem::transmute::<Export, PlaceholderState>(state),
+                    sync_root_info: std::mem::transmute::<Export, SyncRootInfo>(root_info),
+                    set_compatibility_mode: std::mem::transmute::<Export, SetCompatibilityMode>(set_mode),
                 })
             } else {
                 let _ = FreeLibrary(library);

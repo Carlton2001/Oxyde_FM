@@ -333,11 +333,11 @@ impl Render for Tooltip {
             tooltip_width = (natural + px(1.0) + chrome).max(rem_pixels(ITEM_MINIMUM_WIDTH)).min(maximum_width);
             let content = (tooltip_width - chrome - px(1.0)).as_f32().max(1.0);
             body_lines = shaped.iter().flat_map(|(text, line)| {
-                location_line_ranges(text, content, glyph_positions(&line))
+                location_line_ranges(text, content, glyph_positions(line))
                     .into_iter().map(|range| SharedString::from(text[range].to_string()))
             }).collect();
             notice_lines = notice.iter().flat_map(|(text, line)| {
-                location_line_ranges(text, (content - notice_chrome.as_f32()).max(1.0), glyph_positions(&line))
+                location_line_ranges(text, (content - notice_chrome.as_f32()).max(1.0), glyph_positions(line))
                     .into_iter().map(|range| SharedString::from(text[range].to_string()))
             }).collect();
             filename_line_ranges(&self.title, content, glyph_positions(&title))
@@ -354,7 +354,7 @@ impl Render for Tooltip {
             tooltip_width = (natural + chrome + px(1.0)).min(maximum_width);
             let content = (tooltip_width - chrome - px(1.0)).as_f32().max(1.0);
             paragraphs.iter().flat_map(|(paragraph, line)| {
-                let lines: Vec<SharedString> = location_line_ranges(paragraph, content, glyph_positions(&line))
+                let lines: Vec<SharedString> = location_line_ranges(paragraph, content, glyph_positions(line))
                     .into_iter().map(|range| SharedString::from(paragraph[range].to_string())).collect();
                 // An empty paragraph keeps its blank line.
                 if lines.is_empty() { vec![SharedString::default()] } else { lines }
@@ -380,7 +380,7 @@ impl Render for Tooltip {
             tooltip_width = ((title_width + shortcut_width).max(meta_width) + chrome + px(1.0)).min(maximum_width);
             let content_width = (tooltip_width - chrome - px(1.0)).as_f32().max(1.0);
             meta_lines = Some(shaped_meta.iter().flat_map(|(text, line)| {
-                location_line_ranges(text, content_width, glyph_positions(&line))
+                location_line_ranges(text, content_width, glyph_positions(line))
                     .into_iter().map(|range| SharedString::from(text[range].to_string()))
             }).collect());
             vec![self.title.clone()]

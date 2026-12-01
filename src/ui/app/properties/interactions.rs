@@ -164,7 +164,7 @@ impl PropertiesWindow {
             // Written: the main window shows it, even when this window closed meanwhile.
             if result.is_ok() {
                 if let Some(owner) = owner.upgrade() {
-                    let _ = owner.update(cx, |owner, cx| owner.refresh_all(cx));
+                    owner.update(cx, |owner, cx| owner.refresh_all(cx));
                 }
             }
             let _ = window_handle.update(cx, |_, window, cx| {

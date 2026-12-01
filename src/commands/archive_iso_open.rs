@@ -271,10 +271,10 @@ fn identifier(raw: &[u8], joliet: bool) -> io::Result<String> {
     if !joliet {
         return std::str::from_utf8(raw).map(str::to_owned).map_err(|_| encoding());
     }
-    if raw.len() % 2 != 0 {
+    if !raw.len().is_multiple_of(2) {
         return Err(encoding());
     }
-    char::decode_utf16(raw.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])))
+    char::decode_utf16(raw.as_chunks::<2>().0.iter().map(|pair| u16::from_be_bytes(*pair)))
         .collect::<Result<String, _>>()
         .map_err(|_| encoding())
 }

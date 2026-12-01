@@ -81,7 +81,7 @@ fn a_redone_copy_runs_in_the_panel_and_records_no_entry_of_its_own() {
     let operation = fixture.manager.get_operation(&id).unwrap();
     assert_eq!(operation.status, OpStatus::Completed);
     assert_eq!(operation.op_type, FileOpType::Copy);
-    assert_eq!(operation.sources, [fixture.source.clone()]);
+    assert_eq!(operation.sources, std::slice::from_ref(&fixture.source));
     assert_eq!((operation.processed_files, operation.total_files), (2, 2));
     assert_eq!(operation.processed_bytes, operation.total_bytes);
     assert_eq!(operation.total_bytes, 256 * 1024 + 4);

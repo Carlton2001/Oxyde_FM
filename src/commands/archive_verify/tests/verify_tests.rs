@@ -62,7 +62,7 @@ fn zipcrypto_checks_the_key_of_other_members_when_the_sample_has_no_checksum() {
         .map(|attempt| format!("wrong {attempt}"))
         .find(|password| opens(password, "a.bin") && !opens(password, "b.bin"))
         .unwrap();
-    archive_password::remember(&path, ArchiveSecret::new(wrong.into()).unwrap());
+    archive_password::remember(&path, ArchiveSecret::new(wrong).unwrap());
     assert_eq!(refusal(&path), Some(ArchivePasswordFailure::Wrong));
     archive_password::remember(&path, ArchiveSecret::new("correct horse".into()).unwrap());
     assert_eq!(refusal(&path), None);

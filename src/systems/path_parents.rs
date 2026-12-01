@@ -26,7 +26,10 @@ impl HeldParents {
         // traverse: such an ancestor cannot be held, and stays renamable. A
         // local volume keeps refusing.
         let mut hold = |ancestor: &Path| match platform().hold_operation_directory(ancestor) {
-            Ok(handle) => Ok(handles.push(Arc::new(handle))),
+            Ok(handle) => {
+                handles.push(Arc::new(handle));
+                Ok(())
+            }
             Err(error)
                 if error.kind() == io::ErrorKind::PermissionDenied
                     && platform().is_network_path(ancestor) =>

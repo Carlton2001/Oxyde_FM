@@ -5,7 +5,7 @@ fn entry(index: usize) -> FileEntry {
     FileEntry {
         path: format!("C:/{}/{name}", ["x", "y"][index % 2]),
         name,
-        is_dir: index % 7 == 0,
+        is_dir: index.is_multiple_of(7),
         size: (index % 6) as u64,
         modified: (index % 4) as u64,
         ..Default::default()

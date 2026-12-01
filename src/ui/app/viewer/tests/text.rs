@@ -141,7 +141,7 @@ fn a_row_reads_its_highlights_across_analysis_chunks() {
     let first: Vec<_> = rows.row_highlights(0, &theme).into_iter().map(|(range, _)| range).collect();
     assert_eq!(first, [0..3, 4..7, 8..13]);
     let second: Vec<_> = rows.row_highlights(1, &theme).into_iter().map(|(range, _)| range).collect();
-    assert_eq!(second, [0..4]);
+    assert_eq!(second, vec![0..4]);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use super::*;
 use std::fs;
-use std::sync::atomic::AtomicBool;
+use std::sync::{atomic::AtomicBool, Arc};
 
 fn control() -> ShellDeleteControl {
     ShellDeleteControl {
@@ -100,7 +100,7 @@ fn callback_cancellation_keeps_an_earlier_success_receipt() {
             crate::platform::windows_shell_delete::source_buffer(&[files[0].0.clone()]).unwrap();
         let item: IShellItem =
             unsafe { SHCreateItemFromParsingName(PCWSTR(buffer.as_ptr()), None).unwrap() };
-        let receipt = Arc::new(Mutex::new(Receipt::default()));
+        let receipt = Rc::new(RefCell::new(Receipt::default()));
         let control = control();
         let sink: IFileOperationProgressSink = DeleteSink {
             root: item.clone(),
@@ -118,8 +118,7 @@ fn callback_cancellation_keeps_an_earlier_success_receipt() {
             assert!(sink.UpdateProgress(3, 1).is_err());
         }
         let outcome = receipt
-            .lock()
-            .unwrap()
+            .borrow_mut()
             .outcome(Err(Error::from_hresult(E_ABORT)), true);
         assert!(outcome.completed);
         assert!(outcome.error.is_some());

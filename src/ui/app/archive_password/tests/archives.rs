@@ -14,8 +14,8 @@ fn the_archive_entered_wins_over_an_archive_only_copied() {
     let folder = PathBuf::from(directory.path());
     // Out of an archive, into one (its root or a folder inside), then an extraction.
     assert_eq!(transfer_archive(&[copied.clone(), opened.join("member.txt")], Some(&folder)), Some(opened.clone()));
-    assert_eq!(transfer_archive(&[copied.clone()], Some(&opened)), Some(opened.clone()));
-    assert_eq!(transfer_archive(&[copied.clone()], Some(&opened.join("inner"))), Some(opened));
-    assert_eq!(transfer_archive(&[copied.clone()], Some(&folder)), Some(copied));
+    assert_eq!(transfer_archive(std::slice::from_ref(&copied), Some(&opened)), Some(opened.clone()));
+    assert_eq!(transfer_archive(std::slice::from_ref(&copied), Some(&opened.join("inner"))), Some(opened));
+    assert_eq!(transfer_archive(std::slice::from_ref(&copied), Some(&folder)), Some(copied));
     assert_eq!(transfer_archive(&[folder.join("plain.txt")], Some(&folder)), None);
 }

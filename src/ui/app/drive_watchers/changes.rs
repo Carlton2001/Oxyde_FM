@@ -244,6 +244,8 @@ impl DirectoryWatcher {
     }
 
     pub(in crate::ui::app) fn release(mut self, path: &str) -> Result<(), String> {
+        // Linux also has a shared backend; Windows only owns its watcher.
+        #[cfg_attr(not(target_os = "linux"), allow(clippy::infallible_destructuring_match))]
         let watcher = match &mut self.backend {
             Backend::Own(watcher) => watcher,
             #[cfg(target_os = "linux")]

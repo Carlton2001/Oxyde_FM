@@ -265,7 +265,7 @@ fn decode_io(
         if count > MAX_ERROR || bytes.len() != count {
             return Err(invalid());
         }
-        let text = displayable(&text(&mut bytes, count)?);
+        let text = displayable(text(&mut bytes, count)?);
         return Ok(Err(CommandError::ArchiveError(ArchivePasswordFailure::neutralize(&text))));
     }
     if let Some(failure) = match status[0] {

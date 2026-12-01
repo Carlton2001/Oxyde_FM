@@ -23,7 +23,7 @@ fn failed_root_keeps_confirmed_descendant_and_excludes_skipped_and_foreign_items
         let child_item = item(&child);
         let skip_item = item(&skipped);
         let foreign = item(&other);
-        let receipt = Arc::new(Mutex::new(Receipt::default()));
+        let receipt = Rc::new(RefCell::new(Receipt::default()));
         let sink: IFileOperationProgressSink = DeleteSink {
             root: root.clone(),
             path: path.clone(),
@@ -46,8 +46,7 @@ fn failed_root_keeps_confirmed_descendant_and_excludes_skipped_and_foreign_items
             sink.PostDeleteItem(0, &root, E_FAIL, None).unwrap();
             sink.FinishOperations(E_FAIL).unwrap();
             let result = receipt
-                .lock()
-                .unwrap()
+                .borrow_mut()
                 .outcome(Err(Error::from_hresult(E_FAIL)), false);
             assert!(!result.completed && result.error.is_some());
             assert_eq!(result.effects.len(), 1);
@@ -105,7 +104,7 @@ fn root_success_preserves_a_child_recycled_into_a_separate_payload() {
         fs::write(&child, b"child").unwrap();
         let root = item(&path);
         let child_item = item(&child);
-        let receipt = Arc::new(Mutex::new(Receipt::default()));
+        let receipt = Rc::new(RefCell::new(Receipt::default()));
         let sink: IFileOperationProgressSink = DeleteSink {
             root: root.clone(),
             path: path.clone(),
@@ -126,7 +125,7 @@ fn root_success_preserves_a_child_recycled_into_a_separate_payload() {
             sink.PostDeleteItem(0, &root, S_OK, &item(&root_payload))
                 .unwrap();
         }
-        let result = receipt.lock().unwrap().outcome(Ok(()), false);
+        let result = receipt.borrow_mut().outcome(Ok(()), false);
         assert!(result.completed && result.error.is_none());
         assert_eq!(result.effects.len(), 1);
         assert_eq!(result.effects[0].path, child.to_string_lossy());

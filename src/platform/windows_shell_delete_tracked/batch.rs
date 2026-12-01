@@ -38,7 +38,7 @@ fn execute(
     let mut timing = Timing::default();
     let receipts: Vec<_> = files
         .iter()
-        .map(|(_, recycle, _)| Arc::new(Mutex::new(Receipt { recycle: *recycle, ..Default::default() })))
+        .map(|(_, recycle, _)| Rc::new(RefCell::new(Receipt { recycle: *recycle, ..Default::default() })))
         .collect();
     let mut results: Vec<windows::core::Result<bool>> = files.iter().map(|_| Ok(false)).collect();
     match Apartment::new() {
@@ -53,29 +53,29 @@ fn execute(
                 }
                 // A refusal of the Shell sink cancels every later item of the
                 // operation: retry those Windows never reached, in a new one.
-                let lock = |index: usize| receipts[index].lock().unwrap_or_else(|p| p.into_inner());
-                if control.cancel.load(Ordering::Relaxed) || !pending.iter().any(|&index| lock(index).refused) {
+                let receipt = |index: usize| receipts[index].borrow_mut();
+                if control.cancel.load(Ordering::Relaxed) || !pending.iter().any(|&index| receipt(index).refused) {
                     break;
                 }
                 pending.retain(|&index| {
-                    let receipt = lock(index);
+                    let receipt = receipt(index);
                     !receipt.refused && !receipt.preflight && !receipt.completed
                 });
                 for &index in &pending {
-                    *lock(index) = Receipt { recycle: files[index].1, ..Default::default() };
+                    *receipt(index) = Receipt { recycle: files[index].1, ..Default::default() };
                 }
             }
         }
     }
     let proof: std::time::Duration = receipts
         .iter()
-        .map(|receipt| receipt.lock().unwrap_or_else(|p| p.into_inner()).proof_time)
+        .map(|receipt| receipt.borrow().proof_time)
         .sum();
     let outcomes: Vec<_> = receipts
         .iter()
         .zip(&results)
         .map(|(receipt, result)| {
-            let mut receipt = receipt.lock().unwrap_or_else(|p| p.into_inner());
+            let mut receipt = receipt.borrow_mut();
             // A file confirmed without its own error is not tainted by a sibling's refusal.
             if receipt.completed && receipt.error.is_none() {
                 return receipt.outcome(Ok(()), false);
@@ -111,7 +111,7 @@ struct Timing {
 /// (vanished, refused name) fails alone and the others still run.
 fn perform(
     files: &[(PathBuf, bool, HistoryFileIdentity)],
-    receipts: &[Arc<Mutex<Receipt>>],
+    receipts: &[Rc<RefCell<Receipt>>],
     pending: &[usize],
     control: &ShellDeleteControl,
     timing: &mut Timing,
@@ -156,7 +156,7 @@ fn perform(
         match queued {
             Ok(sink) => sinks.push(sink),
             Err(error) => {
-                let mut receipt = receipt.lock().unwrap_or_else(|p| p.into_inner());
+                let mut receipt = receipt.borrow_mut();
                 receipt.refused = true;
                 receipt.fail(error);
             }

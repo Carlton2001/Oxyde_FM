@@ -3,8 +3,9 @@ use super::ShellDeleteOutcome;
 use crate::models::transaction::HistoryFileIdentity;
 use crate::systems::path_parents::HeldParents;
 use std::{
+    cell::RefCell,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    rc::Rc,
 };
 use windows::core::{implement, Error, Ref, HRESULT, PCWSTR};
 use windows::Win32::Foundation::{E_ABORT, S_OK};
@@ -152,7 +153,7 @@ struct DeleteSink {
     root: IShellItem,
     path: PathBuf,
     proof: Option<HistoryFileIdentity>,
-    receipt: Arc<Mutex<Receipt>>,
+    receipt: Rc<RefCell<Receipt>>,
     control: Option<super::ShellDeleteControl>,
 }
 impl DeleteSink_Impl {
@@ -176,7 +177,7 @@ impl DeleteSink_Impl {
         if unsafe { item.Compare(&self.root, SICHINT_CANONICAL.0 as u32)? } == 0 {
             return Ok(true);
         }
-        let receipt = self.receipt.lock().unwrap_or_else(|p| p.into_inner());
+        let receipt = self.receipt.borrow();
         Ok(match &receipt.root_alias {
             Some(alias) => (unsafe { item.Compare(alias, SICHINT_CANONICAL.0 as u32)? }) == 0,
             None => false,
@@ -193,13 +194,12 @@ impl DeleteSink_Impl {
         if !same_object(&path, &self.path) {
             return Ok(false);
         }
-        self.receipt.lock().unwrap_or_else(|p| p.into_inner()).root_alias = Some(shell_item.clone());
+        self.receipt.borrow_mut().root_alias = Some(shell_item.clone());
         Ok(true)
     }
     fn record_failure(&self, error: String) -> Error {
         self.receipt
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .borrow_mut()
             .fail(error);
         Error::from_hresult(E_ABORT)
     }
@@ -212,21 +212,20 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
     fn FinishOperations(&self, result: HRESULT) -> windows::core::Result<()> {
         if result.is_err() {
             self.receipt
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
+                .borrow_mut()
                 .fail(Error::from_hresult(result).to_string());
         }
         Ok(())
     }
     fn PreDeleteItem(&self, flags: u32, item: Ref<IShellItem>) -> windows::core::Result<()> {
         self.checkpoint()?;
-        let preflight = self.receipt.lock().unwrap_or_else(|p| p.into_inner()).preflight;
+        let preflight = self.receipt.borrow().preflight;
         let root = self
             .root_item(&item)
             .and_then(|root| Ok(root || (!preflight && self.root_alias(&item)?)))
             .map_err(|e| self.record_failure(e.to_string()))?;
         if root {
-            let recycle = self.receipt.lock().unwrap_or_else(|p| p.into_inner()).recycle;
+            let recycle = self.receipt.borrow().recycle;
             if refuses_recycling(recycle, flags) {
                 // Keep the item: Windows would destroy it instead.
                 return Err(self.record_failure(format!(
@@ -236,20 +235,18 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
             }
             let started = std::time::Instant::now();
             let checked = check_source(&self.path, self.proof);
-            self.receipt.lock().unwrap_or_else(|p| p.into_inner()).proof_time += started.elapsed();
+            self.receipt.borrow_mut().proof_time += started.elapsed();
             checked.map_err(|e| {
-                self.receipt.lock().unwrap_or_else(|p| p.into_inner()).refused = true;
+                self.receipt.borrow_mut().refused = true;
                 self.record_failure(e)
             })?;
             self.receipt
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
+                .borrow_mut()
                 .preflight = true;
         } else {
             let result = self
                 .receipt
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
+                .borrow_mut()
                 .effects
                 .pre(&self.path, item);
             result.map_err(|e| self.record_failure(e))?;
@@ -269,21 +266,19 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
         {
             // Preserve the native completion before querying optional metadata.
             self.receipt
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
+                .borrow_mut()
                 .post(result);
             let destination = if payload.ok().is_ok() {
                 Some(effects::path(payload).map_err(|e| self.record_failure(e))?)
             } else {
                 None
             };
-            let mut receipt = self.receipt.lock().unwrap_or_else(|p| p.into_inner());
+            let mut receipt = self.receipt.borrow_mut();
             receipt.payload = destination;
         } else {
             let recorded = self
                 .receipt
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
+                .borrow_mut()
                 .effects
                 .post(item, result, payload);
             recorded.map_err(|e| self.record_failure(e))?;
@@ -401,7 +396,7 @@ fn delete(
             }
         }
     };
-    let receipt = Arc::new(Mutex::new(Receipt { recycle, ..Default::default() }));
+    let receipt = Rc::new(RefCell::new(Receipt { recycle, ..Default::default() }));
     if let Some(control) = &control {
         control.follow_turbo();
     }
@@ -434,8 +429,7 @@ fn delete(
     })();
     let aborted = result.as_ref().copied().unwrap_or(false);
     let outcome = receipt
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
+        .borrow_mut()
         .outcome(result.map(|_| ()), aborted);
     outcome
 }
@@ -567,7 +561,7 @@ mod tests {
                     sibling
                 };
                 let unrelated = item(&child_or_sibling);
-                let receipt = Arc::new(Mutex::new(Receipt::default()));
+                let receipt = Rc::new(RefCell::new(Receipt::default()));
                 let sink: IFileOperationProgressSink = DeleteSink {
                     root: root.clone(),
                     path: path.clone(),
@@ -580,7 +574,7 @@ mod tests {
                     sink.PreDeleteItem(0, &unrelated).unwrap();
                     sink.PostDeleteItem(0, &unrelated, COPYENGINE_S_DONT_PROCESS_CHILDREN, None)
                         .unwrap();
-                    assert!(!receipt.lock().unwrap().completed);
+                    assert!(!receipt.borrow().completed);
                     sink.PreDeleteItem(0, &root).unwrap();
                     // Only a private rename: this test never touches the Recycle Bin.
                     fs::rename(&path, temp.path().join("saved")).unwrap();
@@ -588,7 +582,7 @@ mod tests {
                         .unwrap();
                     sink.FinishOperations(S_OK).unwrap();
                 }
-                let outcome = receipt.lock().unwrap().outcome(Ok(()), false);
+                let outcome = receipt.borrow_mut().outcome(Ok(()), false);
                 assert!(outcome.completed);
                 assert!(outcome.error.is_none());
                 let saved = temp.path().join("saved");
@@ -617,7 +611,7 @@ mod tests {
             let root = item(&path);
             let sibling = item(&other);
             let callback_root = item(&path);
-            let receipt = Arc::new(Mutex::new(Receipt::default()));
+            let receipt = Rc::new(RefCell::new(Receipt::default()));
             let sink: IFileOperationProgressSink = DeleteSink {
                 root: root.clone(),
                 path: path.clone(),
@@ -629,13 +623,13 @@ mod tests {
             unsafe {
                 sink.PreDeleteItem(0, &sibling).unwrap();
                 sink.PostDeleteItem(0, &sibling, S_OK, None).unwrap();
-                assert!(!receipt.lock().unwrap().completed);
+                assert!(!receipt.borrow().completed);
                 sink.PreDeleteItem(0, &callback_root).unwrap();
                 fs::rename(&path, path.with_extension("saved")).unwrap();
                 sink.PostDeleteItem(0, &callback_root, S_OK, None).unwrap();
                 sink.FinishOperations(E_FAIL).unwrap();
             }
-            let outcome = receipt.lock().unwrap().outcome(Ok(()), false);
+            let outcome = receipt.borrow_mut().outcome(Ok(()), false);
             assert!(outcome.completed);
             assert!(outcome.error.is_some());
             assert_eq!(fs::read(other).unwrap(), b"witness");
@@ -654,7 +648,7 @@ mod tests {
             fs::write(&path, "same").unwrap();
             let proof = HistoryFileIdentity::from_file(&fs::File::open(&path).unwrap()).unwrap();
             let root = item(&path);
-            let receipt = Arc::new(Mutex::new(Receipt::default()));
+            let receipt = Rc::new(RefCell::new(Receipt::default()));
             let sink: IFileOperationProgressSink = DeleteSink {
                 root: root.clone(),
                 path: path.clone(),
@@ -667,11 +661,11 @@ mod tests {
             fs::rename(&path, &saved).unwrap();
             fs::write(&path, "same").unwrap();
             assert!(unsafe { sink.PreDeleteItem(0, &root) }.is_err());
-            assert!(!receipt.lock().unwrap().preflight);
-            assert!(!receipt.lock().unwrap().completed);
+            assert!(!receipt.borrow().preflight);
+            assert!(!receipt.borrow().completed);
             assert_eq!(
                 crate::models::error::SourceSelectionFailure::from_message(
-                    receipt.lock().unwrap().error.as_deref().unwrap()
+                    receipt.borrow().error.as_deref().unwrap()
                 ),
                 Some(true)
             );

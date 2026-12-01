@@ -23,7 +23,7 @@ fn fixture(temp: &Path) -> (PathBuf, PathBuf) {
     (link.join("selected.txt"), target.join("selected.txt"))
 }
 
-fn sink(path: &Path, proof: HistoryFileIdentity, receipt: &Arc<Mutex<Receipt>>) -> IFileOperationProgressSink {
+fn sink(path: &Path, proof: HistoryFileIdentity, receipt: &Rc<RefCell<Receipt>>) -> IFileOperationProgressSink {
     DeleteSink {
         root: item(path),
         path: path.to_path_buf(),
@@ -41,18 +41,18 @@ fn a_root_reported_under_another_path_is_still_proven() {
         let temp = tempfile::tempdir().unwrap();
         let (selected, reported) = fixture(temp.path());
         let proof = HistoryFileIdentity::from_file(&fs::File::open(&selected).unwrap()).unwrap();
-        let receipt = Arc::new(Mutex::new(Receipt::default()));
+        let receipt = Rc::new(RefCell::new(Receipt::default()));
         let sink = sink(&selected, proof, &receipt);
         let callback_root = item(&reported);
         unsafe {
             sink.PreDeleteItem(0, &callback_root).unwrap();
-            assert!(receipt.lock().unwrap().preflight);
+            assert!(receipt.borrow().preflight);
             // Only a private rename: nothing is deleted.
             fs::rename(&reported, reported.with_extension("saved")).unwrap();
             sink.PostDeleteItem(0, &callback_root, S_OK, None).unwrap();
             sink.FinishOperations(S_OK).unwrap();
         }
-        let outcome = receipt.lock().unwrap().outcome(Ok(()), false);
+        let outcome = receipt.borrow_mut().outcome(Ok(()), false);
         assert!(outcome.completed);
         assert!(outcome.error.is_none());
     })
@@ -69,12 +69,12 @@ fn a_replaced_root_reported_under_another_path_is_refused() {
         let proof = HistoryFileIdentity::from_file(&fs::File::open(&selected).unwrap()).unwrap();
         fs::remove_file(&reported).unwrap();
         fs::write(&reported, b"replacement").unwrap();
-        let receipt = Arc::new(Mutex::new(Receipt::default()));
+        let receipt = Rc::new(RefCell::new(Receipt::default()));
         let sink = sink(&selected, proof, &receipt);
         unsafe {
             assert!(sink.PreDeleteItem(0, &item(&reported)).is_err());
         }
-        assert!(!receipt.lock().unwrap().preflight);
+        assert!(!receipt.borrow().preflight);
         assert_eq!(fs::read(&reported).unwrap(), b"replacement");
     })
     .join()

@@ -215,8 +215,8 @@ impl OxydeApp {
                         Confirmation::Unknown => {}
                     }
                 }
-                if !finished.is_empty() {
-                    if this
+                if !finished.is_empty()
+                    && this
                         .update(cx, |this, cx| {
                             this.publish_cloud_badges(finished, request, cx)
                         })
@@ -224,7 +224,6 @@ impl OxydeApp {
                     {
                         return;
                     }
-                }
                 if !remaining.is_empty() {
                     if !refreshed_while_waiting {
                         let paths = remaining.keys().cloned().collect::<Vec<_>>();
