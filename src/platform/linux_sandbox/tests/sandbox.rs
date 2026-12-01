@@ -155,3 +155,19 @@ print(\"refused\")'";
     let output = run_without_bubblewrap(Profile::Codec, None, script);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "refused\n", "{output:?}");
 }
+
+#[test]
+fn the_probe_runs_true_under_its_own_name() {
+    // A multicall coreutils, as NixOS and uutils install it, fails as `coreutils`.
+    let program = true_program().unwrap();
+    assert_eq!(program.file_name(), Some(std::ffi::OsStr::new("true")));
+    assert!(program.is_absolute(), "{program:?}");
+}
+
+#[test]
+fn only_store_entries_of_a_search_path_reach_the_workers() {
+    let path = std::ffi::OsStr::new("/nix/store/a-gst/lib:/home/user/lib::/gnu/store/b-poppler/lib:/usr/lib");
+    assert_eq!(store_entries(path).as_deref(), Some(std::ffi::OsStr::new("/nix/store/a-gst/lib:/gnu/store/b-poppler/lib")));
+    assert_eq!(store_entries(std::ffi::OsStr::new("/usr/lib64:/opt/lib")), None);
+    assert_eq!(store_entries(std::ffi::OsStr::new("")), None);
+}

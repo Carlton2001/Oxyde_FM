@@ -18,6 +18,9 @@ mod seccomp;
 const BWRAP: &str = "bwrap";
 /// Where NixOS and Guix keep programs and libraries, outside `/usr`.
 const STORES: [&str; 2] = ["/nix/store", "/gnu/store"];
+/// Search paths a Nix or Guix wrapper gives Oxyde instead of a system-wide one; the
+/// libraries it opens at run time (GStreamer, Poppler) and GStreamer's plugins.
+const STORE_SEARCH_PATHS: [&str; 3] = ["LD_LIBRARY_PATH", "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_PATH_1_0"];
 /// Where a confined worker finds its document.
 const SOURCE: &str = "/oxyde/source";
 
@@ -79,8 +82,12 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path, File)>
         // Libraries look for their files there; only what is bound below exists.
         arguments.setenv("HOME", home);
     }
+    for (name, value) in store_search_paths() {
+        arguments.setenv(name, value);
+    }
     arguments.add(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--chdir", "/"]);
-    if !executable.starts_with("/usr") {
+    // `/usr` and the stores are already there, where the program may be a link.
+    if !executable.starts_with("/usr") && !STORES.iter().any(|store| executable.starts_with(store)) {
         arguments.bind("--ro-bind", executable);
     }
     match profile {
@@ -132,6 +139,7 @@ fn without_bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path
     if let Some(home) = dirs::home_dir() {
         command.env("HOME", home);
     }
+    command.envs(store_search_paths());
     let mut descriptors = Vec::new();
     let ruleset = landlock::Ruleset::new();
     let allow = |path: &Path, rights| match &ruleset {
@@ -181,6 +189,20 @@ fn without_bubblewrap(executable: &Path, profile: Profile, source: Option<(&Path
     });
     landlock::confine(&mut command, raw_ruleset, filter);
     Ok(Launch { command, source: path, _descriptors: descriptors })
+}
+
+/// The store entries of Oxyde's own search paths: the sandbox shows the stores read-only
+/// and nothing else of them, so a worker reaches no file it could not before.
+fn store_search_paths() -> Vec<(&'static str, OsString)> {
+    STORE_SEARCH_PATHS.into_iter()
+        .filter_map(|name| Some((name, store_entries(&std::env::var_os(name)?)?)))
+        .collect()
+}
+
+/// The entries of a search path that lie in a store, or None if none does.
+fn store_entries(value: &std::ffi::OsStr) -> Option<OsString> {
+    let kept = std::env::split_paths(value).filter(|path| STORES.iter().any(|store| path.starts_with(store)));
+    std::env::join_paths(kept).ok().filter(|joined| !joined.is_empty())
 }
 
 /// Formats without a signature are recognized by their extension; the rest of the
@@ -303,11 +325,13 @@ impl Reach {
     }
 }
 
-/// `true`, as the sandbox runs it, to try the sandbox.
+/// `true`, as the sandbox runs it, to try the sandbox. Only its folder is resolved: a
+/// multicall coreutils (NixOS, uutils) acts on the name it runs under, and run as
+/// `coreutils` it fails.
 fn true_program() -> Option<PathBuf> {
     let found = ["/usr/bin/true", "/bin/true"].map(PathBuf::from).into_iter().find(|path| path.is_file())
         .or_else(|| std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join("true")).find(|path| path.is_file()))?;
-    std::fs::canonicalize(found).ok()
+    Some(std::fs::canonicalize(found.parent()?).ok()?.join(found.file_name()?))
 }
 
 /// Whether bubblewrap can build the sandbox here, as workers receive it: user namespaces
