@@ -505,7 +505,10 @@ impl OxydeApp {
             let active_tab = pane.active_tab_mut();
             active_tab.reset_folder_sizes();
             let previous = std::mem::replace(&mut active_tab.path, path.clone());
-            active_tab.archive_root = None;
+            // Within the same archive the root is known before the listing: until it
+            // arrives, the tab still watches the archive's folder, not a path inside it.
+            active_tab.archive_root = active_tab.archive_root.take()
+                .filter(|root| crate::ui::paths::path_within(std::path::Path::new(&path), root));
             active_tab.search_revision = active_tab.search_revision.wrapping_add(1);
             active_tab.search_input = None;
             active_tab.search_text.clear();

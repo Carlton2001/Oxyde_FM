@@ -101,6 +101,9 @@ pub struct SavedTab {
     pub back_stack: Vec<String>,
     #[serde(default)]
     pub forward_stack: Vec<String>,
+    /// The archive the tab browsed, so that a restored tab watches its folder at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_root: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]

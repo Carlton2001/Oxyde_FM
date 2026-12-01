@@ -40,6 +40,7 @@ impl SavedLayoutNode {
                         sort_direction: tab.sort_direction,
                         back_stack: recent(&tab.back_stack),
                         forward_stack: recent(&tab.forward_stack),
+                        archive_root: tab.archive_root.clone(),
                     })
                     .collect(),
                 active_tab_index: pane.active_tab_index,
@@ -92,6 +93,10 @@ impl SavedLayoutNode {
                         state.sort_direction = tab.sort_direction;
                         state.back_stack = tab.back_stack;
                         state.forward_stack = tab.forward_stack;
+                        // Only a root that still contains the path; the listing confirms it.
+                        state.archive_root = tab.archive_root.filter(|root| {
+                            crate::ui::paths::path_within(std::path::Path::new(&state.path), root)
+                        });
                         state
                     })
                     .collect();

@@ -53,3 +53,15 @@ fn a_layout_without_an_explorer_is_not_restored_and_history_is_bounded() {
     assert_eq!(tabs[0].back_stack.len(), 50);
     assert_eq!(tabs[0].back_stack.last().map(String::as_str), Some("C:/199"));
 }
+
+#[test]
+fn a_tab_restored_in_an_archive_watches_the_archive_folder_at_once() {
+    let mut inside = tab("tab-1", "/data/photos.zip/2024");
+    inside.archive_root = Some("/data/photos.zip".into());
+    let mut stale = tab("tab-2", "/data/other");
+    stale.archive_root = Some("/data/photos.zip".into());
+    let (state, _) = WorkspaceState::from_saved_snapshot(saved(pane("p1", vec![inside, stale]))).unwrap();
+    let mut watched = Vec::new();
+    state.layout.visit_panes(&mut |pane| watched.extend(pane.tabs.iter().map(|tab| tab.watched_path())));
+    assert_eq!(watched, ["/data", "/data/other"]);
+}
