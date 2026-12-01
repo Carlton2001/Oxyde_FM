@@ -182,15 +182,8 @@ impl OxydeApp {
                             .eq(items.iter().map(|i| (&i.path, &i.name)))
                         {
                             this.state.pinned_items = items;
-                            // A folder unpinned during a press or a reorder ends it, or the layer would stay.
-                            if let Some((path, _)) = &this.pinned_press {
-                                if !this.state.pinned_items.iter().any(|item| item.path == *path) {
-                                    this.pinned_press = None;
-                                }
-                            }
-                            if this.pinned_reorder.as_ref().is_some_and(|reorder| !this.state.pinned_items.iter().any(|item| item.path == reorder.path)) {
-                                this.pinned_reorder = None;
-                            }
+                            // A folder unpinned during a press or a reorder ends it.
+                            this.drop_vanished_press(super::pinned_order::PlaceList::Pinned);
                             this.state.refresh_sidebar();
                             this.refresh_system_menus(cx);
                             cx.notify();
@@ -244,7 +237,10 @@ impl OxydeApp {
                     pending = None;
                     refresh = now;
                     if this
-                        .update(cx, |this, cx| this.refresh_quick_access(cx))
+                        .update(cx, |this, cx| {
+                            this.refresh_quick_access(cx);
+                            this.check_favorites(cx);
+                        })
                         .is_err()
                     {
                         break;

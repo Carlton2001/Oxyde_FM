@@ -1,5 +1,6 @@
 //! The places beside the entries, copies of the main sidebar's rows and list
-//! (`sidebar/rows.rs`, `volume_row.rs`, `tree.rs`): quick access folders, the section
+//! (`sidebar/rows.rs`, `volume_row.rs`, `tree.rs`): the favorites (`favorites.rs`),
+//! quick access folders, the section
 //! line, the mounted drives with their folder tree (`tree.rs`), then the volumes a
 //! click mounts (`mount_volume`). Choosing needs no menus, drops or reordering.
 use super::{FileChooserWindow, Place};
@@ -193,9 +194,9 @@ impl FileChooserWindow {
     pub(super) fn render_sidebar(&self, theme: OxydeTheme, cx: &mut Context<Self>) -> impl IntoElement {
         let owner = self.tooltip_owner();
         let places = &self.places;
-        let mut rows: Vec<AnyElement> = places.folders.iter().enumerate()
-            .map(|(index, place)| self.render_place(index, place, owner.as_ref(), theme, cx))
-            .collect();
+        let mut rows = self.render_favorites(owner.as_ref(), ENTRY_HEIGHT, theme, cx);
+        rows.extend(places.folders.iter().enumerate()
+            .map(|(index, place)| self.render_place(index, place, owner.as_ref(), theme, cx)));
         let volumes = !places.drives.is_empty() || !places.volumes.is_empty();
         if volumes {
             // The section line between quick access and the volumes.
@@ -253,7 +254,7 @@ impl FileChooserWindow {
         let section = !places.drives.is_empty() || !places.volumes.is_empty();
         let folders: usize = places.drives.iter().map(|drive| self.tree_folder_count(&drive.path)).sum();
         rem_pixels(LIST_PADDING).as_f32() * 2.0
-            + rem_pixels(ENTRY_HEIGHT).as_f32() * (places.folders.len() + places.drives.len() + places.volumes.len()) as f32
+            + rem_pixels(ENTRY_HEIGHT).as_f32() * (self.favorite_rows() + places.folders.len() + places.drives.len() + places.volumes.len()) as f32
             + crate::ui::components::sidebar::folder_row::height() * folders as f32
             + if section { rem_pixels(crate::ui::style::MENU_SEPARATOR_HEIGHT).as_f32() } else { 0.0 }
     }
@@ -263,7 +264,7 @@ impl FileChooserWindow {
     pub(super) fn reveal_in_sidebar(&self, path: &str) {
         let places = &self.places;
         let (entry, folder_h) = (rem_pixels(ENTRY_HEIGHT).as_f32(), crate::ui::components::sidebar::folder_row::height());
-        let mut top = rem_pixels(LIST_PADDING).as_f32() + entry * places.folders.len() as f32
+        let mut top = rem_pixels(LIST_PADDING).as_f32() + entry * (self.favorite_rows() + places.folders.len()) as f32
             + if places.drives.is_empty() && places.volumes.is_empty() { 0.0 } else { rem_pixels(crate::ui::style::MENU_SEPARATOR_HEIGHT).as_f32() };
         let mut found = None;
         'drives: for drive in &places.drives {
@@ -299,6 +300,15 @@ impl FileChooserWindow {
         let i18n = cx.i18n();
         let (place_chrome, device_chrome) = (rem_pixels(PLACE_CHROME).as_f32(), rem_pixels(DEVICE_CHROME).as_f32());
         let mut widest = 0.0_f32;
+        if !self.places.favorites.is_empty() {
+            widest = labels.width(&i18n.text(Message::SidebarFavorites), true) + device_chrome;
+        }
+        if self.favorites_expanded {
+            let indent = rem_pixels(crate::ui::components::sidebar::favorite_row::INDENT).as_f32();
+            for place in &self.places.favorites {
+                widest = widest.max(labels.width(&place.label, false) + place_chrome + indent);
+            }
+        }
         for place in &self.places.folders {
             widest = widest.max(labels.width(&place_name(place, i18n), false) + place_chrome);
         }

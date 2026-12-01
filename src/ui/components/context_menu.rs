@@ -20,7 +20,7 @@ const GROUPS: &[&[Message]] = &[
     &[Message::MapNetworkDrive, Message::DisconnectNetworkDrive, Message::DisconnectThisNetworkDrive],
     &[Message::MountDiskImage, Message::UnmountDiskImage, Message::PinQuickAccess,
         Message::CloudKeepOffline, Message::CloudMakeOnlineOnly,
-        Message::UnpinQuickAccess, Message::UnmountDrive, Message::EjectDrive, Message::TrashRestore, Message::TrashRestoreAll],
+        Message::UnpinQuickAccess, Message::AddFavorite, Message::RemoveFavorite, Message::UnmountDrive, Message::EjectDrive, Message::TrashRestore, Message::TrashRestoreAll],
     &[Message::Cut, Message::Copy, Message::Paste],
     &[Message::NewItem, Message::NewFolder, Message::NewFile],
     &[Message::SelectAll],

@@ -6,6 +6,17 @@ impl WorkspaceState {
     pub fn refresh_sidebar(&mut self) {
         let mut new_items = Vec::new();
 
+        // Oxyde's favorites head the places, above the home folder.
+        if !self.favorites.items.is_empty() {
+            new_items.push(SidebarItem::Favorites { is_expanded: self.favorites.expanded });
+            if self.favorites.expanded {
+                for item in &self.favorites.items {
+                    let missing = self.favorites.missing.contains(&item.path);
+                    new_items.push(SidebarItem::Favorite { item: item.clone(), missing });
+                }
+            }
+        }
+
         // As in Nautilus, the home folder heads the bookmarks without being one of them.
         let home = dirs::home_dir().map(|home| QuickAccessItem { name: String::new(), path: home.to_string_lossy().into_owned() });
         if home.is_some() || !self.pinned_items.is_empty() {
@@ -109,3 +120,7 @@ mod cloud_root_tests;
 #[cfg(test)]
 #[path = "tests/linux.rs"]
 mod linux_tests;
+
+#[cfg(test)]
+#[path = "tests/favorites.rs"]
+mod favorite_tests;

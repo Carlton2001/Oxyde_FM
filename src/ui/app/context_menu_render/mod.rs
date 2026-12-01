@@ -30,8 +30,8 @@ impl OxydeApp {
                 }).unwrap_or_else(|| crate::ui::components::popup::PopupAnchor::point(instance.position, instance.open_left).above(instance.open_up))
                     .parent(if let Some(parent_index) = index.checked_sub(1) {
                         crate::ui::components::popup::surface(window_handle, format!("context-menu-{parent_index}"), cx)
-                    } else if self.sidebar_collapsed && self.pinned_rail_open {
-                        crate::ui::components::popup::surface(window_handle, "pinned-rail", cx)
+                    } else if let Some(list) = self.pinned_rail_open.filter(|_| self.sidebar_collapsed) {
+                        crate::ui::components::popup::surface(window_handle, crate::ui::components::sidebar::rail_menu_id(list), cx)
                     } else {
                         None
                     });

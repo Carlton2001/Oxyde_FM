@@ -49,7 +49,7 @@ impl OxydeApp {
         true
     }
 
-    pub(crate) fn change_favorite(&mut self, path: String, remove: bool, cx: &mut Context<Self>) {
+    pub(crate) fn change_pinned(&mut self, path: String, remove: bool, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
                 if remove {

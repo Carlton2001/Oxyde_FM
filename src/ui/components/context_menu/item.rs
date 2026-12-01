@@ -186,7 +186,7 @@ pub(super) fn oxyde_context_menu_items_raw(
                             .filter(|file| file.is_dir && paths.contains(file.path.as_str()))
                             .map(|file| file.path.clone()).collect();
                         for path in directories {
-                            this.change_favorite(path, is_pinned, cx);
+                            this.change_pinned(path, is_pinned, cx);
                         }
                         cx.notify();
                     });
@@ -194,6 +194,32 @@ pub(super) fn oxyde_context_menu_items_raw(
             }),
             on_hover: None,
         });
+    }
+    // Oxyde's own favorites, apart from the pinned folders the system shares.
+    if is_dir && crate::ui::app::favorites_eligible(&path, entry.archive_path.is_some()) {
+        let is_favorite = view.is_favorite(&path);
+        let h = h_app.clone();
+        let p = path.clone();
+        items.push(
+            dropdown::DropdownItem::new(
+                i18n.text(if is_favorite { Message::RemoveFavorite } else { Message::AddFavorite }).to_string(),
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        let paths = this.context_action_paths(&p);
+                        let paths: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
+                        let directories: Vec<_> = this.state.find_pane(&this.state.active_pane_id)
+                            .into_iter().flat_map(|pane| pane.active_tab().files.iter())
+                            .filter(|file| file.is_dir && file.archive_path.is_none() && paths.contains(file.path.as_str()))
+                            .map(|file| file.path.clone())
+                            .filter(|path| crate::ui::app::favorites_eligible(path, false))
+                            .collect();
+                        this.change_favorites(directories, is_favorite, cx);
+                    });
+                },
+            )
+            .icon(if is_favorite { IconName::StarOff } else { IconName::Star }),
+        );
     }
 
     if entry.cloud_status.is_some() {

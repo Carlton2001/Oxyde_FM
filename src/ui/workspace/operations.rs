@@ -17,6 +17,7 @@ impl WorkspaceState {
 
         let mut state = Self {
             pinned_items: Vec::new(),
+            favorites: Default::default(),
             cloud_root_items: Vec::new(),
             drives: Vec::new(),
             unmounted_volumes: Vec::new(),

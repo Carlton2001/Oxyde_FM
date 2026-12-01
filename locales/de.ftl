@@ -172,6 +172,8 @@ menu-open-terminal = In Konsole öffnen
 menu-pin-quick-access = An Schnellzugriff anheften
 
 menu-unpin-quick-access = Von Schnellzugriff lösen
+menu-add-favorite = Zu Favoriten hinzufügen
+menu-remove-favorite = Aus Favoriten entfernen
 
 menu-cut = Ausschneiden
 
@@ -359,6 +361,8 @@ redo-operation = Wiederholen: { $operation }
 
 
 sidebar-quick-access = Schnellzugriff
+sidebar-favorites = Favoriten
+sidebar-favorite-missing = Ordner nicht gefunden: Er wurde verschoben oder gelöscht, oder sein Laufwerk ist nicht verbunden.
 
 sidebar-drives = Laufwerke
 

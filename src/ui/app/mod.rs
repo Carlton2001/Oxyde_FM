@@ -30,7 +30,9 @@ mod updates;
 pub(crate) use updates::{receives_updates, updates_by_hand, UpdateStatus};
 mod shell_features;
 mod pinned_order;
-pub(crate) use pinned_order::PinnedReorder;
+pub(crate) use pinned_order::{PinnedReorder, PlaceList};
+mod favorites;
+pub(crate) use favorites::eligible as favorites_eligible;
 mod calendar;
 mod clipboard;
 mod cloud_availability;
@@ -413,14 +415,17 @@ pub struct OxydeApp {
     pub(crate) trash_busy: bool,
     pub(crate) clipboard_has_files: bool,
     pub breadcrumb_editing: bool,
-    pub(crate) pinned_rail_open: bool,
-    /// The pinned menu was opened by resting the pointer on its button: the click
+    /// The rail's menu of pinned or favorite folders that is open.
+    pub(crate) pinned_rail_open: Option<PlaceList>,
+    /// That menu was opened by resting the pointer on its button: the click
     /// that usually follows keeps it open instead of closing it.
     pub(crate) pinned_rail_by_hover: bool,
     /// That click kept the menu: the dismissal the compositor sends for it must not close it.
     pub(crate) pinned_rail_kept: bool,
-    /// Pressed pinned folder and press position, until it moves or is released.
-    pub(crate) pinned_press: Option<(String, Point<Pixels>)>,
+    /// Pressed pinned or favorite folder and press position, until it moves or is released.
+    pub(crate) pinned_press: Option<(PlaceList, String, Point<Pixels>)>,
+    /// A check of the favorites' presence runs off the UI thread.
+    pub(crate) favorites_checking: bool,
     pub(crate) pinned_reorder: Option<PinnedReorder>,
     pub breadcrumb_text: String,
     pub breadcrumb_pane_id: Option<String>,
@@ -504,6 +509,8 @@ impl OxydeApp {
         let (mut state, sidebar_width) =
             restored_workspace.unwrap_or_else(|| (WorkspaceState::new(), 260.0));
         state.pinned_items = pinned_order::apply_order(std::mem::take(&mut state.pinned_items), &config.pinned_order);
+        state.favorites.items = config.favorites.iter().map(|path| favorites::item(path)).collect();
+        state.favorites.expanded = !config.favorites_collapsed;
         state.refresh_sidebar();
         Self {
             state,
@@ -670,10 +677,11 @@ impl OxydeApp {
             trash_busy: false,
             clipboard_has_files: false,
             breadcrumb_editing: false,
-            pinned_rail_open: false,
+            pinned_rail_open: None,
             pinned_rail_by_hover: false,
             pinned_rail_kept: false,
             pinned_press: None,
+            favorites_checking: false,
             pinned_reorder: None,
             breadcrumb_text: String::new(),
             breadcrumb_pane_id: None,

@@ -1,4 +1,4 @@
-//! Pinned folder reorder layer: it captures the pointer above the list, so the
+//! Pinned and favorite folders' reorder layer: it captures the pointer above the list, so the
 //! other rows lose their hover, and lifts the moved row like a dragged tab while
 //! the others slide aside to open the slot it targets and close the place it left.
 use super::sidebar_entry_h;
@@ -67,7 +67,11 @@ pub(super) fn overlay(
     theme: OxydeTheme,
 ) -> Option<AnyElement> {
     let reorder = view.pinned_reorder.as_ref()?;
-    let name = view.state.pinned_items.iter().find(|item| item.path == reorder.path)?.name.clone();
+    let name = view.place_list(reorder.list).iter().find(|item| item.path == reorder.path)?.name.clone();
+    let icon = match reorder.list {
+        crate::ui::app::PlaceList::Pinned => "icons/pin.svg",
+        crate::ui::app::PlaceList::Favorites => "icons/star.svg",
+    };
     let row_h = sidebar_entry_h();
     // The lifted row keeps the list's column and only follows the pointer vertically.
     let list = scroll.bounds();
@@ -85,7 +89,7 @@ pub(super) fn overlay(
         .text_color(theme.text)
         .opacity(0.95)
         .shadow(crate::ui::style::rem_shadow(true))
-        .child(svg().path("icons/pin.svg").size_4().flex_none().text_color(theme.accent))
+        .child(svg().path(icon).size_4().flex_none().text_color(theme.accent))
         .child(name);
     let (move_handle, up_handle, out_handle) = (handle.clone(), handle.clone(), handle);
     Some(

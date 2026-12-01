@@ -130,6 +130,8 @@ menu-open-new-tab = Ouvrir dans un nouvel onglet
 menu-open-terminal = Ouvrir dans la console
 menu-pin-quick-access = Épingler à l’accès rapide
 menu-unpin-quick-access = Désépingler de l’accès rapide
+menu-add-favorite = Ajouter aux favoris
+menu-remove-favorite = Retirer des favoris
 menu-cut = Couper
 menu-copy = Copier
 menu-paste = Coller
@@ -246,6 +248,8 @@ redo-operation = Rétablir : { $operation }
 
 ## Sidebar, filters and navigation errors
 sidebar-quick-access = Accès rapide
+sidebar-favorites = Favoris
+sidebar-favorite-missing = Dossier introuvable : il a été déplacé ou supprimé, ou son disque n’est pas connecté.
 sidebar-drives = LECTEURS
 sidebar-locations = EMPLACEMENTS
 sidebar-network = Réseau

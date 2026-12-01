@@ -7,7 +7,7 @@ fn show_only_replaces_the_layout_and_keeps_the_given_order() {
     let mut state = WorkspaceState {
         active_pane_id: saved.clone(),
         layout: LayoutNode::Pane(Box::new(pane)),
-        pinned_items: Vec::new(),
+        pinned_items: Vec::new(), favorites: Default::default(),
         cloud_root_items: Vec::new(),
         drives: Vec::new(), unmounted_volumes: Vec::new(),
         expanded_paths: Default::default(),

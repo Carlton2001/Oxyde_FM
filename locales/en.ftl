@@ -124,6 +124,8 @@ menu-open-new-tab = Open in new tab
 menu-open-terminal = Open in Console
 menu-pin-quick-access = Pin to Quick Access
 menu-unpin-quick-access = Unpin from Quick Access
+menu-add-favorite = Add to Favorites
+menu-remove-favorite = Remove from Favorites
 menu-cut = Cut
 menu-copy = Copy
 menu-paste = Paste
@@ -240,6 +242,8 @@ redo-operation = Redo: { $operation }
 
 ## Sidebar, filters and navigation errors
 sidebar-quick-access = Quick access
+sidebar-favorites = Favorites
+sidebar-favorite-missing = Folder not found: it was moved or deleted, or its drive is not connected.
 sidebar-drives = DRIVES
 sidebar-locations = LOCATIONS
 sidebar-network = Network

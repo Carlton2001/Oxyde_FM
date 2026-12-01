@@ -2,7 +2,7 @@ use super::rows::{render_sidebar_rows, SidebarRowPresentation};
 use super::reorder;
 use super::toolbar::sidebar_toolbar;
 use super::{pinned_display_name, sidebar_item_height, sidebar_row_h, visible_sidebar_items};
-use crate::ui::app::{DragTarget, OxydeApp};
+use crate::ui::app::{DragTarget, OxydeApp, PlaceList};
 use crate::ui::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::ui::i18n::I18nContext;
 use crate::ui::scale::logical;
@@ -54,6 +54,12 @@ pub(super) fn render_sidebar_tree(
             }
             SidebarItem::Linux { .. } => {
                 labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarLinux), true) + rem(DEVICE_CHROME)
+            }
+            SidebarItem::Favorites { .. } => {
+                labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarFavorites), true) + rem(DEVICE_CHROME)
+            }
+            SidebarItem::Favorite { item, .. } => {
+                labels.width(&item.name, false) + rem(PLACE_CHROME + super::favorite_row::INDENT)
             }
             SidebarItem::Drive { drive, .. } => {
                 labels.width(&crate::ui::format::drive_name(drive, _cx.i18n()), true) + rem(DEVICE_CHROME)
@@ -115,13 +121,17 @@ pub(super) fn render_sidebar_tree(
     }
     let scrolled = offset >= 0.5;
     let mut reorder_slots = Vec::new();
-    if view.pinned_reorder.is_some() {
+    if let Some(reorder) = &view.pinned_reorder {
         let mut top = padding;
         for item in sidebar_items.iter() {
-            if let SidebarItem::Pinned { item: pinned } = item {
-                if !pinned.name.is_empty() && pinned_paths.contains(&pinned.path) {
-                    reorder_slots.push(reorder::Slot { top, height: sidebar_item_height(item), path: pinned.path.clone() });
-                }
+            let path = match (reorder.list, item) {
+                (PlaceList::Pinned, SidebarItem::Pinned { item: pinned })
+                    if !pinned.name.is_empty() && pinned_paths.contains(&pinned.path) => Some(&pinned.path),
+                (PlaceList::Favorites, SidebarItem::Favorite { item: favorite, .. }) => Some(&favorite.path),
+                _ => None,
+            };
+            if let Some(path) = path {
+                reorder_slots.push(reorder::Slot { top, height: sidebar_item_height(item), path: path.clone() });
             }
             top += sidebar_item_height(item);
         }
@@ -132,7 +142,7 @@ pub(super) fn render_sidebar_tree(
         .h_full()
         .bg(theme.sidebar)
         .rounded_bl(view.window_corners.bottom_left)
-        // Moving a pressed pinned folder starts the reorder; releasing first keeps the order.
+        // Moving a pressed pinned or favorite folder starts the reorder; releasing first keeps the order.
         .when(view.pinned_reorder.is_none(), |d| d
             .on_mouse_move(_cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 if event.pressed_button == Some(MouseButton::Left) { this.drag_pinned(event.position, cx); }

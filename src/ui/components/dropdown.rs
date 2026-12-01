@@ -71,6 +71,8 @@ pub enum IconName {
     Cast,
     Pin,
     PinOff,
+    Star,
+    StarOff,
     ArchiveRestore,
     Refresh,
     BrushCleaning,
@@ -581,6 +583,8 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
                                                                     IconName::PinOff => {
                                                                         "icons/pin-off.svg"
                                                                     }
+                                                                    IconName::Star => "icons/star.svg",
+                                                                    IconName::StarOff => "icons/star-off.svg",
                                                                     IconName::ArchiveRestore => {
                                                                         "icons/archive-restore.svg"
                                                                     }

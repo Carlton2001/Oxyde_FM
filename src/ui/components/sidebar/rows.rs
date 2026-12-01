@@ -1,8 +1,8 @@
 use crate::ui::app::FileDropTargetExt;
-use super::menus::{directory_context_menu, location_context_menu, pinned_context_menu};
+use super::menus::{directory_context_menu, location_context_menu, pinned_context_menu, FolderMarks};
 use super::{pinned_display_name, sidebar_item_height};
 use crate::ui::paths::paths_match;
-use crate::ui::app::{ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, OxydeApp};
+use crate::ui::app::{ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, OxydeApp, PlaceList};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::i18n::I18nContext;
@@ -28,7 +28,7 @@ pub(super) struct SidebarRowPresentation {
     /// Rows render while the app is being updated: they cannot read it.
     pub(super) mounting_volume: Option<String>,
     pub(super) pinned_reorder: Option<crate::ui::app::PinnedReorder>,
-    /// How far each pinned row slides aside while another is moved.
+    /// How far each row of the reordered list slides aside while another is moved.
     pub(super) pinned_shifts: std::collections::HashMap<String, f32>,
 }
 
@@ -68,8 +68,9 @@ pub(super) fn render_sidebar_rows(
                 let path      = item.path.clone();
                 let is_home   = item.name.is_empty();
                 let reorderable = !is_cloud_root && !is_home && pinned_paths_for_list.contains(&path);
-                let moving    = pinned_reorder.as_ref().is_some_and(|reorder| reorder.path == path);
-                let shift     = pinned_shifts.get(&path).copied().unwrap_or(0.0);
+                let pinned_list = pinned_reorder.as_ref().is_some_and(|reorder| reorder.list == PlaceList::Pinned);
+                let moving    = pinned_list && pinned_reorder.as_ref().is_some_and(|reorder| reorder.path == path);
+                let shift     = if pinned_list { pinned_shifts.get(&path).copied().unwrap_or(0.0) } else { 0.0 };
                 let is_sel    = sel.as_deref().is_some_and(|selected| paths_match(selected, &path));
                 let sel_bg:   Hsla = theme.selected;
                 let hov_bg:   Hsla = if is_sel { theme.selection_hover } else { theme.hover };
@@ -104,7 +105,7 @@ pub(super) fn render_sidebar_rows(
                                 this.sidebar_selected_path = Some(p.clone());
                                 let id = this.state.active_pane_id.clone();
                                 this.navigate_to(&id, p.clone(), cx);
-                                if reorderable { this.press_pinned(p.clone(), pointer); }
+                                if reorderable { this.press_pinned(PlaceList::Pinned, p.clone(), pointer); }
                             });
                         }
                     })
@@ -305,6 +306,21 @@ pub(super) fn render_sidebar_rows(
                 super::volume_row::render(item, volume, row_w, show_tooltips, mounting, h, theme, cx)
             }
 
+            SidebarItem::Favorites { is_expanded } => {
+                super::favorite_row::render_header(*is_expanded, row_w, show_tooltips, h, theme, cx)
+            }
+
+            SidebarItem::Favorite { item, missing } => {
+                let favorites = pinned_reorder.as_ref().filter(|reorder| reorder.list == PlaceList::Favorites);
+                let row = super::favorite_row::FavoriteRow {
+                    item, missing: *missing, index: i, row_w, show_tooltips,
+                    selected: sel.as_deref().is_some_and(|selected| paths_match(selected, &item.path)),
+                    moving: favorites.is_some_and(|reorder| reorder.path == item.path),
+                    shift: if favorites.is_some() { pinned_shifts.get(&item.path).copied().unwrap_or(0.0) } else { 0.0 },
+                };
+                row.render(&h, theme, cx)
+            }
+
             SidebarItem::Linux { is_expanded } => {
                 super::linux_row::render(*is_expanded, row_w, show_tooltips, sel.as_deref(), h, theme, cx)
             }
@@ -354,7 +370,12 @@ pub(super) fn render_sidebar_rows(
                         let h = h.clone(); let p = path.clone();
                         move |e, _, cx| {
                             let pos   = e.position;
-                            let items = directory_context_menu(cx.i18n(), h.clone(), p.clone());
+                            let app = h.read(cx);
+                            let marks = FolderMarks {
+                                pinned: app.state.pinned_items.iter().any(|item| paths_match(&item.path, &p)),
+                                favorite: app.is_favorite(&p),
+                            };
+                            let items = directory_context_menu(cx.i18n(), h.clone(), p.clone(), marks);
                             h.update(cx, |this, cx| {
                                 this.sidebar_selected_path = Some(p.clone());
                                 this.context_menus.clear();

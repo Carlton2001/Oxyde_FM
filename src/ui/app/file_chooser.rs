@@ -13,6 +13,7 @@ mod content_types;
 mod create;
 mod crumbs;
 mod details;
+mod favorites;
 mod additions;
 mod filter;
 mod footer;
@@ -55,6 +56,8 @@ struct Place {
     home: bool,
     /// Added by the application, named by the folder's own name.
     added: bool,
+    /// A favorite found missing at the main window's last check.
+    missing: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,6 +133,8 @@ pub struct FileChooserWindow {
     listing: Listing,
     /// The main sidebar's places, followed while the window is open.
     places: Places,
+    /// The favorites unfolded, at first as in the main sidebar.
+    favorites_expanded: bool,
     /// The volume being mounted from the sidebar.
     mounting_volume: Option<String>,
     options: arrange::Options,
@@ -210,33 +215,44 @@ pub(crate) fn is_open(cx: &App) -> bool {
 /// then the mounted drives and the volumes still to mount.
 #[derive(Clone, Default, PartialEq)]
 struct Places {
+    /// The main window's favorites, under their own foldable entry.
+    favorites: Vec<Place>,
     folders: Vec<Place>,
     drives: Vec<DriveInfo>,
     volumes: Vec<UnmountedVolume>,
 }
 
 impl Places {
-    /// The main window's places, without its pinned folders when the application asks
-    /// so, and with the application's own before or after them.
+    /// The main window's places, without its favorites and pinned folders when the
+    /// application asks so, and with the application's own before or after them.
     fn of(app: &OxydeApp, extras: &FileChooserExtras) -> Self {
         // As in Nautilus, the home folder heads the bookmarks without being one of them.
         // Asked of the system once: this runs at each notification of the main window.
         static HOME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         let home = HOME.get_or_init(|| dirs::home_dir().map(|home| home.to_string_lossy().into_owned()))
             .clone()
-            .map(|path| Place { label: String::new(), path, home: true, added: false });
+            .map(|path| Place { label: String::new(), path, home: true, added: false, missing: false });
+        let favorites = &app.state.favorites;
+        let favorites = favorites.items.iter()
+            .filter(|_| !extras.hide_pinned)
+            .map(|item| Place {
+                label: item.name.clone(), path: item.path.clone(), home: false, added: false,
+                missing: favorites.missing.contains(&item.path),
+            });
         let pinned = app.state.pinned_items.iter()
             .filter(|_| !extras.hide_pinned)
             .filter(|item| std::path::Path::new(&item.path).is_absolute())
             .filter(|item| app.show_hidden || !item.name.starts_with('.'))
-            .map(|item| Place { label: item.name.clone(), path: item.path.clone(), home: item.name.is_empty(), added: false });
+            .map(|item| Place { label: item.name.clone(), path: item.path.clone(), home: item.name.is_empty(), added: false, missing: false });
         let added = |first: bool| extras.places.iter().filter(move |place| place.first == first).map(|place| Place {
             label: place.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| place.path.to_string_lossy().into_owned()),
             path: place.path.to_string_lossy().into_owned(),
             home: false,
             added: true,
+            missing: false,
         });
         Self {
+            favorites: favorites.collect(),
             folders: added(true).chain(home).chain(pinned).chain(added(false)).collect(),
             drives: app.state.drives.iter().filter(|drive| std::path::Path::new(&drive.path).is_absolute()).cloned().collect(),
             volumes: app.state.unmounted_volumes.clone(),
@@ -247,6 +263,7 @@ impl Places {
 /// What the window takes from the main one when it opens.
 struct Lent {
     places: Places,
+    favorites_expanded: bool,
     options: arrange::Options,
     sidebar_width: f32,
     show_hidden: bool,
@@ -266,6 +283,7 @@ impl OxydeApp {
         let owner = cx.entity().downgrade();
         let lent = Lent {
             places: Places::of(self, &request.extras),
+            favorites_expanded: self.state.favorites.expanded,
             options: arrange::Options::from_value(self.config.file_chooser_options.as_ref()),
             sidebar_width: self.sidebar_width,
             show_hidden: self.show_hidden,
@@ -461,6 +479,7 @@ impl FileChooserWindow {
             selection: Default::default(),
             listing: Listing::Loading,
             places: lent.places,
+            favorites_expanded: lent.favorites_expanded,
             mounting_volume: None,
             options: lent.options,
             sidebar_width,

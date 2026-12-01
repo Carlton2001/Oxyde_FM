@@ -89,6 +89,12 @@ pub struct AppConfig {
     /// manager keeps its own order; folders missing here follow at the end.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pinned_order: Vec<String>,
+    /// Oxyde's own favorite folders, in their order: no system file manager shares them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub favorites: Vec<String>,
+    /// The sidebar's Favorites entry is folded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub favorites_collapsed: bool,
     /// Width of the operations window's list, in rems, as last dragged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operations_list_width: Option<f32>,
@@ -163,6 +169,8 @@ impl Default for AppConfig {
             show_network: true,
             show_cloud_roots: true,
             pinned_order: Vec::new(),
+            favorites: Vec::new(),
+            favorites_collapsed: false,
             operations_list_width: None,
             confirm_delete: true,
             workspace_state: None,
@@ -196,10 +204,14 @@ impl AppConfig {
         let custom_themes = std::mem::take(&mut self.custom_themes);
         let color_vision = std::mem::take(&mut self.color_vision);
         let pinned_order = std::mem::take(&mut self.pinned_order);
+        let favorites = std::mem::take(&mut self.favorites);
+        let favorites_collapsed = self.favorites_collapsed;
         // The system's setting outlives a reset: keep what turning it off gives back.
         let folder_handler_before = self.folder_handler_before.take();
         *self = Self {
             pinned_order,
+            favorites,
+            favorites_collapsed,
             folder_handler_before,
             custom_themes,
             color_vision,

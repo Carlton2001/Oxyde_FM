@@ -113,7 +113,7 @@ impl OxydeApp {
 
     pub(crate) fn toggle_sidebar_panel(&mut self, cx: &mut Context<Self>) {
         self.sidebar_collapsed = !self.sidebar_collapsed;
-        self.pinned_rail_open = false;
+        self.pinned_rail_open = None;
         self.context_menus.clear();
         self.save_workspace(cx);
         cx.notify();

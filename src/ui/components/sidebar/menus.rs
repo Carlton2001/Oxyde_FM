@@ -1,4 +1,4 @@
-use crate::ui::app::OxydeApp;
+use crate::ui::app::{OxydeApp, PlaceList};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, Message};
 use gpui::*;
@@ -6,7 +6,8 @@ use oxyde_lib::platform::DriveActions;
 
 // ── Per-item right-click menus ───────────────────────────────────────────────
 
-fn pinned_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
+/// The menu of a pinned or favorite folder, whose removal takes it out of `list`.
+fn pinned_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, list: PlaceList) -> Vec<DropdownItem> {
     vec![
         DropdownItem {
             label: i18n.text(Message::Open).to_string(),
@@ -50,27 +51,7 @@ fn pinned_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Ve
             }),
             on_hover: None,
         },
-        DropdownItem {
-            label: i18n.text(Message::UnpinQuickAccess).to_string(),
-            icon: Some(IconName::PinOff),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: false,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h.clone();
-                let p = path.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.change_favorite(p.clone(), true, cx);
-                        cx.notify();
-                    });
-                }
-            }),
-            on_hover: None,
-        },
+        removal(i18n, h.clone(), path.clone(), list),
         DropdownItem {
             label: i18n.text(Message::Properties).to_string(),
             icon: Some(IconName::Settings),
@@ -93,6 +74,37 @@ fn pinned_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Ve
             on_hover: None,
         },
     ]
+}
+
+/// Takes the folder out of the pinned folders or the favorites.
+fn removal(i18n: &I18n, h: Entity<OxydeApp>, path: String, list: PlaceList) -> DropdownItem {
+    let (message, icon) = match list {
+        PlaceList::Pinned => (Message::UnpinQuickAccess, IconName::PinOff),
+        PlaceList::Favorites => (Message::RemoveFavorite, IconName::StarOff),
+    };
+    DropdownItem::new(i18n.text(message).to_string(), move |_, app| {
+        h.update(app, |this, cx| {
+            this.context_menus.clear();
+            match list {
+                PlaceList::Pinned => this.change_pinned(path.clone(), true, cx),
+                PlaceList::Favorites => this.change_favorites(vec![path.clone()], true, cx),
+            }
+            cx.notify();
+        });
+    })
+    .icon(icon)
+}
+
+/// Adds the folder to the favorites, or removes it.
+fn favorite_toggle(i18n: &I18n, h: Entity<OxydeApp>, path: String, favorite: bool) -> DropdownItem {
+    let (message, icon) = if favorite { (Message::RemoveFavorite, IconName::StarOff) } else { (Message::AddFavorite, IconName::Star) };
+    DropdownItem::new(i18n.text(message).to_string(), move |_, app| {
+        h.update(app, |this, cx| {
+            this.context_menus.clear();
+            this.change_favorites(vec![path.clone()], favorite, cx);
+        });
+    })
+    .icon(icon)
 }
 
 fn location_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
@@ -209,16 +221,24 @@ fn drive_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, action
         actions.unmount.then(|| release(Message::UnmountDrive, IconName::Eject, false)),
         actions.eject.then(|| release(Message::EjectDrive, IconName::Unplug, true)),
     ].into_iter().flatten().collect();
-    items.extend(sidebar_tree_actions(i18n, h, path, false));
+    items.extend(sidebar_tree_actions(i18n, h, path, None));
     let index = items.iter().position(|item| item.label == i18n.text(Message::Properties).as_ref())
         .unwrap_or(items.len());
     items.splice(index..index, releases);
     items
 }
 
-fn directory_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
+/// Whether a folder of the tree is pinned and whether it is a favorite, for the
+/// entries that add it or take it out.
+#[derive(Clone, Copy)]
+pub(super) struct FolderMarks {
+    pub(super) pinned: bool,
+    pub(super) favorite: bool,
+}
+
+fn directory_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String, marks: FolderMarks) -> Vec<DropdownItem> {
     let mut items = open_items(i18n, h.clone(), path.clone());
-    items.extend(sidebar_tree_actions(i18n, h, path, true));
+    items.extend(sidebar_tree_actions(i18n, h, path, Some(marks)));
     items
 }
 
@@ -269,11 +289,12 @@ fn open_items(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownIte
     ]
 }
 
+/// `folder` tells a folder, with its marks, from a drive.
 fn sidebar_tree_actions(
     i18n: &I18n,
     h: Entity<OxydeApp>,
     path: String,
-    pin: bool,
+    folder: Option<FolderMarks>,
 ) -> Vec<DropdownItem> {
     let mut items = Vec::new();
     for (message, icon, expand) in [
@@ -306,12 +327,13 @@ fn sidebar_tree_actions(
             on_hover: None,
         });
     }
-    if pin {
+    if let Some(FolderMarks { pinned, favorite }) = folder {
         let path_pin = path.clone();
         let h_pin = h.clone();
+        // As in the file list: a pinned folder offers to unpin it.
         items.push(DropdownItem {
-            label: i18n.text(Message::PinQuickAccess).to_string(),
-            icon: Some(IconName::Pin),
+            label: i18n.text(if pinned { Message::UnpinQuickAccess } else { Message::PinQuickAccess }).to_string(),
+            icon: Some(if pinned { IconName::PinOff } else { IconName::Pin }),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -320,12 +342,15 @@ fn sidebar_tree_actions(
             on_click: std::rc::Rc::new(move |_, app| {
                 h_pin.update(app, |this, cx| {
                     this.context_menus.clear();
-                    this.change_favorite(path_pin.clone(), false, cx);
+                    this.change_pinned(path_pin.clone(), pinned, cx);
                     cx.notify();
                 })
             }),
             on_hover: None,
         });
+        if crate::ui::app::favorites_eligible(&path, false) {
+            items.push(favorite_toggle(i18n, h.clone(), path.clone(), favorite));
+        }
     }
     let p = path.clone();
     let h_prop = h.clone();
@@ -366,8 +391,21 @@ fn sidebar_tree_actions(
 }
 
 pub(super) fn pinned_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
+    place_context_menu(i18n, h, path, PlaceList::Pinned)
+}
+
+/// The pinned folders' menu, which removes from the favorites; a missing folder's
+/// offers only that.
+pub(super) fn favorite_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String, missing: bool) -> Vec<DropdownItem> {
+    if missing {
+        return vec![removal(i18n, h, path, PlaceList::Favorites)];
+    }
+    place_context_menu(i18n, h, path, PlaceList::Favorites)
+}
+
+fn place_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String, list: PlaceList) -> Vec<DropdownItem> {
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, false);
-    let items = super::super::network::insert_after_open(pinned_context_menu_raw(i18n, h.clone(), path.clone()), actions, i18n);
+    let items = super::super::network::insert_after_open(pinned_context_menu_raw(i18n, h.clone(), path.clone(), list), actions, i18n);
     let items = super::super::with_terminal_action(items, h, &path, i18n);
     super::super::context_menu_sections(items, i18n)
 }
@@ -404,9 +442,9 @@ pub(super) fn linux_context_menu(i18n: &I18n, h: Entity<OxydeApp>) -> Vec<Dropdo
     super::super::context_menu_sections(open_items(i18n, h, oxyde_lib::platform::WSL_ROOT.to_string()), i18n)
 }
 
-pub(super) fn directory_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
+pub(super) fn directory_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String, marks: FolderMarks) -> Vec<DropdownItem> {
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, false);
-    let items = super::super::network::insert_after_open(directory_context_menu_raw(i18n, h.clone(), path.clone()), actions, i18n);
+    let items = super::super::network::insert_after_open(directory_context_menu_raw(i18n, h.clone(), path.clone(), marks), actions, i18n);
     let items = super::super::with_terminal_action(items, h, &path, i18n);
     super::super::context_menu_sections(items, i18n)
 }

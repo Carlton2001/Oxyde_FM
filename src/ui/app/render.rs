@@ -67,8 +67,8 @@ impl Render for OxydeApp {
                 if peek { cx.stop_propagation(); return; }
                 if event.keystroke.key == "escape" {
                     settings_keyboard.update(cx, |this, cx| {
-                        if this.pinned_rail_open {
-                            this.pinned_rail_open = false;
+                        if this.pinned_rail_open.is_some() {
+                            this.pinned_rail_open = None;
                             cx.stop_propagation();
                             cx.notify();
                             return;
@@ -279,7 +279,7 @@ impl Render for OxydeApp {
 
         // SETTINGS OVERLAY
 
-        if self.sidebar_collapsed && self.pinned_rail_open { root = root.child(crate::ui::components::sidebar::render_pinned_menu(self, handle.clone(), _window, cx)); }
+        if self.sidebar_collapsed && self.pinned_rail_open.is_some() { root = root.child(crate::ui::components::sidebar::render_pinned_menu(self, handle.clone(), _window, cx)); }
         if self.settings_open {
             use crate::ui::components::settings::render_settings_panel;
             root = root.child(deferred(render_settings_panel(self, handle.clone(), _window, cx)));

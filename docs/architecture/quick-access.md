@@ -1,6 +1,6 @@
 # Quick access and opening
 
-Pinned folders in the Quick Access section, pinning and unpinning, their refresh, the home folder heading them; on Linux, opening an item through the desktop's application, and the Properties system button. Cloud drives, network and trash are separate.
+Pinned folders in the Quick Access section, pinning and unpinning, their refresh, the home folder heading them, Oxyde's own favorites above it; on Linux, opening an item through the desktop's application, and the Properties system button. Cloud drives, network and trash are separate.
 
 ## Interface
 
@@ -21,6 +21,15 @@ pub trait QuickAccess: Send + Sync {
 ## Order
 
 Dragging a pinned folder in the sidebar reorders it (`components/sidebar/reorder.rs`, `app/pinned_order.rs`). As a dragged tab, the folder is lifted at its row's width and the other folders slide aside (`reorder::shifts`, a `motion::glide` spring per row) to open the slot it targets and close the place it left, with no insertion marker. The order is Oxyde's own, kept in `AppConfig::pinned_order`; the system file manager keeps its order, and folders missing from Oxyde's list follow at the end in the system's order. The Windows taskbar menu lists the pinned folders.
+
+## Favorites
+
+Favorites are Oxyde's own list of folders, apart from the pinned folders: no system file manager shares them (Nautilus's starred files belong to its indexer). `AppConfig::favorites` keeps them in their order, `favorites_collapsed` whether their entry is folded; a reset of the preferences keeps both. A folder can be pinned and a favorite at once.
+
+- **Adding and removing** (`app/favorites.rs`): « Add to Favorites » or « Remove from Favorites » follows the pinning entry in a folder's menu, in the file list (every folder selected) and in the sidebar's tree. A folder qualifies when reached by its path: not one inside an archive, nor the trash or the network. A favorite's menu is a pinned folder's, its removal taking it out of the favorites.
+- **Sidebar**: the Favorites entry (Lucide `star`) heads the places, above the home folder, only while there are favorites. A click on it folds or unfolds them; unfolded, they follow one chevron's width in (`components/sidebar/favorite_row.rs`) and reorder by dragging as the pinned folders do (`PinnedReorder::list`), each list on its own. In the rail, its button opens a menu of them as the pinned folders' button does; one of these menus is open at a time (`pinned_rail_open`).
+- **Missing folders**: `check_favorites` looks for them off the UI thread with the quick access refresh, one check at a time since a dead share can hold it. A folder deleted, or on an unplugged drive, stays listed but unavailable: dimmed, its tooltip says why, it opens nothing and takes no drop; its menu offers only the removal, and it still reorders. A folder that refuses access counts as present.
+- **File chooser**: its places show the favorites under their own entry, folded or not as in the main sidebar when it opens and then on its own (`file_chooser/favorites.rs`). An application that hides the pinned folders hides the favorites too.
 
 ## Home folder
 

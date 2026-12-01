@@ -137,6 +137,10 @@ pub enum SidebarItem {
     Pinned {
         item: QuickAccessItem,
     },
+    /// Heads Oxyde's own favorite folders, which it folds and unfolds.
+    Favorites { is_expanded: bool },
+    /// A favorite folder; `missing` when it could not be found at the last check.
+    Favorite { item: QuickAccessItem, missing: bool },
     Drive {
         drive: DriveInfo,
         is_expanded: bool,
@@ -328,8 +332,19 @@ pub enum LayoutNode {
     },
 }
 
+/// Oxyde's own favorite folders, apart from the pinned ones the system shares.
+#[derive(Clone, Debug, Default)]
+pub struct Favorites {
+    /// In the user's order, named after their folder.
+    pub items: Vec<QuickAccessItem>,
+    /// Those found missing at the last check (deleted, or on an unplugged drive).
+    pub missing: std::collections::HashSet<String>,
+    pub expanded: bool,
+}
+
 pub struct WorkspaceState {
     pub pinned_items: Vec<QuickAccessItem>,
+    pub favorites: Favorites,
     pub cloud_root_items: Vec<QuickAccessItem>,
     pub drives: Vec<DriveInfo>,
     pub unmounted_volumes: Vec<oxyde_lib::platform::UnmountedVolume>,

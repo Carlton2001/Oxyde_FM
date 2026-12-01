@@ -2,6 +2,7 @@ pub(crate) mod folder_row;
 mod linux_row;
 pub(crate) mod measure;
 mod menus;
+pub(crate) mod favorite_row;
 mod pinned;
 mod rail;
 mod reorder;
@@ -16,7 +17,7 @@ use crate::ui::scale::rem_pixels;
 use crate::ui::workspace::SidebarItem;
 use gpui::*;
 
-pub(crate) use pinned::render_pinned_menu;
+pub(crate) use pinned::{rail_menu_id, render_pinned_menu};
 
 /// Width of the collapsed sidebar, the rail: its entries are square cells.
 pub(crate) const RAIL_WIDTH: Rems = rems(2.25);
@@ -35,6 +36,7 @@ pub(crate) fn sidebar_item_height(item: &SidebarItem) -> f32 {
         // A section is a separator between groups, as in menus.
         SidebarItem::Header(_) => crate::ui::style::menu_separator_height(),
         SidebarItem::Pinned { .. } | SidebarItem::CloudRoot { .. } | SidebarItem::Linux { .. }
+        | SidebarItem::Favorites { .. } | SidebarItem::Favorite { .. }
         | SidebarItem::Drive { .. } | SidebarItem::Volume { .. } => sidebar_entry_h(),
     }
 }

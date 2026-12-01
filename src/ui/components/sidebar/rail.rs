@@ -1,7 +1,7 @@
 use super::pinned_display_name;
 use super::toolbar::{sidebar_button, sidebar_button_with_tooltip, sidebar_toolbar};
 use crate::ui::components::tooltip::Tooltip;
-use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp};
+use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp, PlaceList};
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use crate::ui::workspace::SidebarItem;
@@ -29,70 +29,7 @@ pub(super) fn render_sidebar_rail(
         // Resting on another entry closes the pinned menu; its button stops the move.
         .on_mouse_move(move |_, window, cx| super::pinned::close_soon(&rail_hover, window, cx))
         .child(sidebar_toolbar(view, handle.clone(), false, cx));
-    let h = handle.clone();
-    let mut pinned = Some(
-        div().w_full().child(
-            sidebar_button(
-                "sidebar-pinned".into(),
-                cx.i18n().text(Message::SidebarQuickAccess),
-                Some("icons/pin.svg"),
-                None,
-                theme,
-                true,
-                move |_, _, cx| {
-                    crate::ui::components::popup::hover::cancel(cx);
-                    h.update(cx, |this, cx| {
-                        this.context_menus.clear();
-                        // The click that follows a hover keeps the menu it opened.
-                        let by_hover = std::mem::take(&mut this.pinned_rail_by_hover);
-                        if by_hover && this.pinned_rail_open {
-                            this.pinned_rail_kept = true;
-                        } else {
-                            this.pinned_rail_open = !this.pinned_rail_open;
-                        }
-                        cx.notify();
-                    })
-                },
-            )
-            .w_full()
-            .h(RAIL_ROW)
-            .relative()
-            .on_mouse_move({
-                let hover = handle.clone();
-                move |_, window, cx| {
-                    cx.stop_propagation();
-                    if hover.read(cx).pinned_rail_open {
-                        crate::ui::components::popup::hover::cancel(cx);
-                        return;
-                    }
-                    let open = hover.clone();
-                    crate::ui::components::popup::hover::intend("pinned-rail-open", window, cx, move |_, cx| {
-                        open.update(cx, |this, cx| {
-                            this.context_menus.clear();
-                            this.pinned_rail_open = true;
-                            this.pinned_rail_by_hover = true;
-                            cx.notify();
-                        });
-                    });
-                }
-            })
-            .child(
-                canvas(|bounds, _, _| bounds, {
-                    let measure = handle.clone();
-                    move |_, bounds: Bounds<Pixels>, _, cx| {
-                        measure.update(cx, |this, _| {
-                            this.context_anchor_points
-                                .insert("sidebar-pinned".into(), bounds.origin);
-                        })
-                    }
-                })
-                .absolute()
-                .left_0()
-                .top_0()
-                .size_full(),
-            ),
-        ),
-    );
+    let mut pinned = Some(list_button(handle.clone(), PlaceList::Pinned, cx));
     let mut entries = div()
         .id("sidebar-rail-scroll")
         .track_scroll(&view.sidebar_rail_scroll)
@@ -131,6 +68,15 @@ pub(super) fn render_sidebar_rail(
             }
             entries = entries.child(crate::ui::elements::separator::horizontal(theme.border).px_2());
             continue;
+        }
+        // The favorites open their menu from a button of their own, above the home folder.
+        match item {
+            SidebarItem::Favorites { .. } => {
+                entries = entries.child(list_button(handle.clone(), PlaceList::Favorites, cx));
+                continue;
+            }
+            SidebarItem::Favorite { .. } => continue,
+            _ => {}
         }
         // An unmounted volume mounts on a click, as its row in the tree.
         if let SidebarItem::Volume { volume } = item {
@@ -232,7 +178,7 @@ pub(super) fn render_sidebar_rail(
             .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
                 cx.stop_propagation();
                 middle.update(cx, |this, cx| {
-                    this.pinned_rail_open = false;
+                    this.pinned_rail_open = None;
                     this.context_menus.clear();
                     let pane = this.state.active_pane_id.clone();
                     this.add_tab(&pane, middle_path.clone(), false, cx);
@@ -263,7 +209,7 @@ pub(super) fn render_sidebar_rail(
                     .filter(|item| item.label != expand.as_ref() && item.label != collapse.as_ref())
                     .collect(), cx.i18n());
                 menu.update(cx, |this, cx| {
-                    this.pinned_rail_open = false;
+                    this.pinned_rail_open = None;
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
             native_bounds: None,
@@ -312,6 +258,80 @@ pub(super) fn render_sidebar_rail(
                         .bg(theme.border),
                 )
             }),
+    )
+}
+
+/// The button that opens the menu of the pinned folders or of the favorites, on a
+/// click or once the pointer rests on it.
+fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<OxydeApp>) -> Div {
+    let theme = *cx.theme();
+    let (label, icon) = match list {
+        PlaceList::Pinned => (Message::SidebarQuickAccess, "icons/pin.svg"),
+        PlaceList::Favorites => (Message::SidebarFavorites, "icons/star.svg"),
+    };
+    let key = super::pinned::anchor_key(list);
+    let h = handle.clone();
+    div().w_full().child(
+        sidebar_button(
+            key.into(),
+            cx.i18n().text(label),
+            Some(icon),
+            None,
+            theme,
+            true,
+            move |_, _, cx| {
+                crate::ui::components::popup::hover::cancel(cx);
+                h.update(cx, |this, cx| {
+                    this.context_menus.clear();
+                    // The click that follows a hover keeps the menu it opened.
+                    let by_hover = std::mem::take(&mut this.pinned_rail_by_hover);
+                    if by_hover && this.pinned_rail_open == Some(list) {
+                        this.pinned_rail_kept = true;
+                    } else if this.pinned_rail_open == Some(list) {
+                        this.pinned_rail_open = None;
+                    } else {
+                        this.pinned_rail_open = Some(list);
+                    }
+                    cx.notify();
+                })
+            },
+        )
+        .w_full()
+        .h(RAIL_ROW)
+        .relative()
+        .on_mouse_move({
+            let hover = handle.clone();
+            move |_, window, cx| {
+                cx.stop_propagation();
+                if hover.read(cx).pinned_rail_open == Some(list) {
+                    crate::ui::components::popup::hover::cancel(cx);
+                    return;
+                }
+                let open = hover.clone();
+                crate::ui::components::popup::hover::intend(format!("{key}-open"), window, cx, move |_, cx| {
+                    open.update(cx, |this, cx| {
+                        this.context_menus.clear();
+                        this.pinned_rail_open = Some(list);
+                        this.pinned_rail_by_hover = true;
+                        cx.notify();
+                    });
+                });
+            }
+        })
+        .child(
+            canvas(|bounds, _, _| bounds, {
+                let measure = handle.clone();
+                move |_, bounds: Bounds<Pixels>, _, cx| {
+                    measure.update(cx, |this, _| {
+                        this.context_anchor_points.insert(key.into(), bounds.origin);
+                    })
+                }
+            })
+            .absolute()
+            .left_0()
+            .top_0()
+            .size_full(),
+        ),
     )
 }
 

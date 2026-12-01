@@ -172,6 +172,8 @@ menu-open-terminal = Apri nella console
 menu-pin-quick-access = Aggiungi ad Accesso rapido
 
 menu-unpin-quick-access = Rimuovi da Accesso rapido
+menu-add-favorite = Aggiungi ai preferiti
+menu-remove-favorite = Rimuovi dai preferiti
 
 menu-cut = Taglia
 
@@ -359,6 +361,8 @@ redo-operation = Ripeti: { $operation }
 
 
 sidebar-quick-access = Accesso rapido
+sidebar-favorites = Preferiti
+sidebar-favorite-missing = Cartella non trovata: è stata spostata o eliminata, oppure la sua unità non è collegata.
 
 sidebar-drives = Unità
 

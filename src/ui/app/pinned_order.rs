@@ -1,5 +1,5 @@
 //! Oxyde's own order for pinned folders, kept apart from the system file
-//! manager's order, and the sidebar gesture that reorders them.
+//! manager's order, and the sidebar gesture that reorders them and the favorites.
 use super::OxydeApp;
 use gpui::*;
 use oxyde_lib::models::QuickAccessItem;
@@ -7,8 +7,17 @@ use oxyde_lib::models::QuickAccessItem;
 /// Pointer travel, in pixels, that turns a press into a move, as for tabs.
 const DRAG_THRESHOLD: f32 = 4.0;
 
+/// The sidebar's lists of folders the user orders: a folder can be in both, and
+/// each reorders on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlaceList {
+    Pinned,
+    Favorites,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PinnedReorder {
+    pub(crate) list: PlaceList,
     pub(crate) path: String,
     /// Row the folder would land next to, and whether it goes after it; `None` until
     /// the pointer moves.
@@ -67,20 +76,39 @@ pub(crate) fn merged_order(saved: &[String], shown: &[String]) -> Vec<String> {
 }
 
 impl OxydeApp {
-    pub(crate) fn press_pinned(&mut self, path: String, pointer: Point<Pixels>) {
-        self.pinned_press = Some((path, pointer));
+    pub(crate) fn press_pinned(&mut self, list: PlaceList, path: String, pointer: Point<Pixels>) {
+        self.pinned_press = Some((list, path, pointer));
+    }
+
+    /// The folders of `list`, in their order.
+    pub(crate) fn place_list(&self, list: PlaceList) -> &[QuickAccessItem] {
+        match list {
+            PlaceList::Pinned => &self.state.pinned_items,
+            PlaceList::Favorites => &self.state.favorites.items,
+        }
     }
 
     /// Starts the reorder once the pressed folder has moved far enough.
     pub(crate) fn drag_pinned(&mut self, pointer: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some((_, origin)) = &self.pinned_press else { return };
+        let Some((_, _, origin)) = &self.pinned_press else { return };
         let travel = pointer - *origin;
         if travel.x.as_f32().hypot(travel.y.as_f32()) < DRAG_THRESHOLD {
             return;
         }
-        let Some((path, _)) = self.pinned_press.take() else { return };
-        self.pinned_reorder = Some(PinnedReorder { path, target: None, pointer });
+        let Some((list, path, _)) = self.pinned_press.take() else { return };
+        self.pinned_reorder = Some(PinnedReorder { list, path, target: None, pointer });
         cx.notify();
+    }
+
+    /// Ends a press or a reorder in `list` whose folder left it, or the layer would stay.
+    pub(crate) fn drop_vanished_press(&mut self, list: PlaceList) {
+        let present = |this: &Self, path: &str| this.place_list(list).iter().any(|item| item.path == path);
+        if self.pinned_press.as_ref().is_some_and(|(pressed, path, _)| *pressed == list && !present(self, path)) {
+            self.pinned_press = None;
+        }
+        if self.pinned_reorder.as_ref().is_some_and(|reorder| reorder.list == list && !present(self, &reorder.path)) {
+            self.pinned_reorder = None;
+        }
     }
 
     pub(crate) fn move_pinned_reorder(&mut self, pointer: Point<Pixels>, target: Option<(String, bool)>, cx: &mut Context<Self>) {
@@ -98,12 +126,21 @@ impl OxydeApp {
         let Some(reorder) = self.pinned_reorder.take() else { return };
         cx.notify();
         let Some((target, after)) = reorder.target.filter(|_| commit) else { return };
-        let Some(items) = moved(&self.state.pinned_items, &reorder.path, &target, after) else { return };
+        let Some(items) = moved(self.place_list(reorder.list), &reorder.path, &target, after) else { return };
         let shown: Vec<String> = items.iter().map(|item| item.path.clone()).collect();
-        self.config.pinned_order = merged_order(&self.config.pinned_order, &shown);
-        self.state.pinned_items = items;
+        match reorder.list {
+            PlaceList::Pinned => {
+                self.config.pinned_order = merged_order(&self.config.pinned_order, &shown);
+                self.state.pinned_items = items;
+                self.refresh_system_menus(cx);
+            }
+            // Oxyde keeps the favorites themselves: their order is the list.
+            PlaceList::Favorites => {
+                self.config.favorites = shown;
+                self.state.favorites.items = items;
+            }
+        }
         self.state.refresh_sidebar();
-        self.refresh_system_menus(cx);
         self.save_preferences(cx);
     }
 }
