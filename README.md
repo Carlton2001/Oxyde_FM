@@ -18,11 +18,12 @@ Oxyde runs on **Windows 10 and 11** and, since version 2.1, on **Linux** (x86-64
 
 - **Multipane workspace**: browse several locations in resizable panes, rearrange tabs and panes, and drag files between them. Double-click a separator to share two panes equally, or the sidebar's edge to fit it to its content. Tabs, layout and window geometry are restored between sessions.
 - **Tabs**: duplicate tabs, open folders with a middle click, switch locations independently in each pane, and hover a tab while dragging files to switch to it. Closed tabs reopen where they were, even after a restart, and a right click on the back and forward buttons lists the history.
-- **List and grid views**: virtualized lists and thumbnail grids in three card sizes, column filters in both views, natural filename sorting, date grouping, an optional checkbox column, type-ahead selection, and rectangle selection that scrolls the list when it reaches an edge.
+- **Details, tiles and grid views**: virtualized lists, tiles and thumbnail grids in three card sizes, column filters in both views, natural filename sorting, date grouping, an optional checkbox column, type-ahead selection, and rectangle selection that scrolls the list when it reaches an edge.
 - **Video thumbnails**: grid views and tooltips show video thumbnails, MKV, WMV, FLV and MPEG included, from the Windows shell or from a decoded frame.
 - **Hidden files**: show hidden and system files on demand. On Linux, backup files and names listed in `.hidden` are hidden as in Nautilus.
 - **Unix permissions**: an optional octal column on Linux, with its filter, and permissions in file tooltips.
-- **Sidebar**: the home folder, quick access shared with the system (Windows quick access, GTK bookmarks) and reordered by dragging, drives and volumes, OneDrive, network locations, the trash, and WSL distributions on Windows.
+- **Sidebar**: the home folder, Oxyde's own favorite folders, quick access shared with the system (Windows quick access, GTK bookmarks) and reordered by dragging, drives and volumes, OneDrive, network locations, the trash, and WSL distributions on Windows.
+- **Cloud files**: on Windows, sync status icons for OneDrive and other registered cloud drives, with actions to keep files on the device or free up space.
 - **Folder sizes**: calculated in the background with Alt + Shift + S, faster with Turbo mode, and kept up to date while folders change.
 
 ### Viewer and previews
@@ -36,12 +37,13 @@ Oxyde runs on **Windows 10 and 11** and, since version 2.1, on **Linux** (x86-64
 
 ### Search
 
-- **Advanced search**: recursive search by name with wildcards or regular expressions, content search (Office documents included), and date and size filters. Results appear while the search runs, and stopping keeps what was found.
+- **Advanced search**: recursive search by name with wildcards or regular expressions, content search (Office documents included, with Word headers, footers, notes and comments, and Excel notes and charts), and date and size filters. Results appear while the search runs, and stopping keeps what was found.
 - **Duplicate search**: compares files by name, size, content or combined criteria across several locations, with virtualized results for large sets.
 
 ### File operations
 
-- **Operations manager**: a dedicated window with progress, throughput graphs, pause and cancel, and per-item results.
+- **Operations manager**: a dedicated window with progress, throughput graphs, pause and cancel, and per-item results. On Windows, progress also shows on the taskbar entry.
+- **New submenu**: create files from the system's templates: Windows' own New menu, and on Linux the user's templates and KDE's.
 - **Conflicts and Undo**: destination conflicts are resolved before transfers start, and Undo and Redo work for the session's supported operations.
 - **Partial failures**: a deletion keeps going past items it cannot remove, marks them as failed, names the cause (file in use, access denied) and offers to retry them.
 - **Turbo mode**: higher priority and extra parallelism, with storage-aware transfers, deletions and folder sizes, and parallel ZIP, 7z and Zstandard compression.
@@ -52,10 +54,10 @@ Oxyde runs on **Windows 10 and 11** and, since version 2.1, on **Linux** (x86-64
 
 ### Archives and disk images
 
-- **Archive browsing**: browse, open and extract ZIP, 7z, RAR (multivolume included), TAR in all its compressions, and single compressed files.
+- **Archive browsing**: browse (also from a path typed in the address bar), open and extract ZIP, 7z, RAR (multivolume included), TAR in all its compressions, and single compressed files.
 - **Archive editing**: create and modify ZIP, 7z, TAR and TAR.ZST archives from the workspace.
 - **Encrypted archives**: open and create password-protected ZIP and 7z archives, open protected RAR archives, and remember passwords for the session.
-- **Disk images**: ISO9660 ISO/IMG images can be browsed directly. ISO and IMG images can be mounted and unmounted on both systems, and VHD and VHDX images on Windows.
+- **Disk images**: ISO9660 ISO/IMG images can be browsed directly, with their Joliet and Rock Ridge long names. ISO and IMG images can be mounted and unmounted on both systems, and VHD and VHDX images on Windows.
 
 ### Volumes and network
 
@@ -201,6 +203,9 @@ When a codec is missing, the Viewer names it.
 | Open and Save dialogs | Experimental, installer only | Through the desktop portal |
 | Open in Oxyde menu, taskbar menu | Yes | No |
 | PowerToys Peek, Shell "More options" menu | Yes | No |
+| New submenu | Windows' New menu | User and KDE templates |
+| Cloud sync status | OneDrive and registered cloud drives | No |
+| Taskbar progress | Yes | No |
 | Dragging files to other applications | Yes | Wayland only |
 | Confinement | AppContainer | bubblewrap + seccomp, or Landlock |
 
