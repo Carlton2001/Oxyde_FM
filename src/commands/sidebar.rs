@@ -127,9 +127,11 @@ fn get_subtree_nodes_blocking(
 ) -> Result<std::collections::HashMap<String, Vec<SidebarNode>>, CommandError> {
     let cancelled = || CommandError::Other("Expand all cancelled".into());
     let mut result = std::collections::HashMap::new();
-    let mut stack = vec![pb];
+    // The file systems on the way down, by device: a bind mount can show one again.
+    let devices = vec![device(&fs::metadata(&pb).ok())];
+    let mut stack = vec![(pb, devices)];
 
-    while let Some(current_pb) = stack.pop() {
+    while let Some((current_pb, devices)) = stack.pop() {
         if cancel.load(Ordering::Relaxed) {
             return Err(cancelled());
         }
@@ -164,6 +166,7 @@ fn get_subtree_nodes_blocking(
                 continue;
             };
             let node_has_subdirs = holds_folder(&node_path);
+            let node_device = device(&Some(metadata));
 
             nodes.push((SidebarNode {
                 name,
@@ -171,28 +174,53 @@ fn get_subtree_nodes_blocking(
                 is_hidden,
                 is_system,
                 has_subdirs: node_has_subdirs,
-            }, link));
+            }, link, node_device));
         }
 
-        nodes.sort_by_cached_key(|(node, _)| node.name.to_lowercase());
+        nodes.sort_by_cached_key(|(node, _, _)| node.name.to_lowercase());
 
         // Push subdirs to stack before moving nodes into result. A link keeps its
         // arrow but is not walked into, which could loop; it opens on its own.
-        for (node, link) in &nodes {
+        for (node, link, node_device) in &nodes {
             if node.has_subdirs
                 && !link
                 && (show_hidden || !node.is_hidden)
                 && (show_system || !node.is_system)
+                && !shows_again(&devices, *node_device)
                 && !is_bulk_expand_excluded(&node.path, &node.name)
             {
-                stack.push(path_text::decode(&node.path));
+                let mut devices = devices.clone();
+                if devices.last() != Some(node_device) {
+                    devices.push(*node_device);
+                }
+                stack.push((path_text::decode(&node.path), devices));
             }
         }
 
-        result.insert(current_path_str, nodes.into_iter().map(|(node, _)| node).collect());
+        result.insert(current_path_str, nodes.into_iter().map(|(node, _, _)| node).collect());
     }
 
     Ok(result)
+}
+
+/// The device of a folder, where the system names one.
+fn device(metadata: &Option<fs::Metadata>) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        metadata.as_ref().map(MetadataExt::dev)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+        None
+    }
+}
+
+/// A mount that shows again a file system met higher up, as WSL's `/mnt/wslg/distro`
+/// shows `/`: walking it would list the same tree a second time. It opens on its own.
+fn shows_again(devices: &[Option<u64>], device: Option<u64>) -> bool {
+    device.is_some() && devices.last() != Some(&device) && devices.contains(&device)
 }
 
 fn is_bulk_expand_excluded(path: &str, name: &str) -> bool {
