@@ -309,6 +309,10 @@ impl OxydeApp {
                                 if this.ejecting_drive || this.drive_refresh_epoch != epoch
                                     || revision.value() != observed { return; }
                                 let mut roots = roots;
+                                let back: Vec<String> = absences.missing()
+                                    .filter(|path| roots.iter().any(|root| paths_match(&root.path, path)))
+                                    .map(str::to_owned)
+                                    .collect();
                                 let missing: Vec<_> = this.state.drives.iter()
                                     .filter(|old| !roots.iter().any(|root| paths_match(&root.path, &old.path)))
                                     .cloned()
@@ -342,6 +346,7 @@ impl OxydeApp {
                                 for root in roots {
                                     this.request_sidebar_nodes(root, false, cx);
                                 }
+                                this.renew_returned_drives(&back, cx);
                                 this.reconcile_watchers(cx);
                             });
                         }
