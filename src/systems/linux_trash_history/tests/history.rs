@@ -36,7 +36,7 @@ fn discard(entry: &HistoryDeletedItem) {
 #[test]
 fn undo_and_redo_follow_the_entry_of_each_round() {
     let root = folder();
-    let path = root.path().join("doc.txt");
+    let path = root.path().join("rounds.txt");
     std::fs::write(&path, b"mine").unwrap();
     let entry = trashed(&path);
     let first = entry.content().unwrap();
@@ -55,10 +55,10 @@ fn undo_and_redo_follow_the_entry_of_each_round() {
 #[test]
 fn undo_leaves_another_item_trashed_from_the_same_place() {
     let root = folder();
-    let path = root.path().join("doc.txt");
+    let path = root.path().join("emptied.txt");
     std::fs::write(&path, b"mine").unwrap();
     let entries = vec![trashed(&path)];
-    // The trash is emptied elsewhere, then another program trashes a new doc.txt.
+    // The trash is emptied elsewhere, then another program trashes a new emptied.txt.
     let content = entries[0].content().unwrap();
     let mut record = content.file_name().unwrap().to_os_string();
     record.push(".trashinfo");
@@ -76,7 +76,7 @@ fn undo_leaves_another_item_trashed_from_the_same_place() {
     std::fs::write(&path, b"foreign").unwrap();
     let foreign = trashed(&path);
     let error = run(undo(&entries)).unwrap_err();
-    assert!(error.to_string().contains("doc.txt"), "{error}");
+    assert!(error.to_string().contains("emptied.txt"), "{error}");
     assert!(!path.exists());
     assert!(foreign.content().is_some_and(|content| content.exists()));
     discard(&foreign);
@@ -85,7 +85,7 @@ fn undo_leaves_another_item_trashed_from_the_same_place() {
 #[test]
 fn redo_keeps_a_replacement_of_the_restored_item() {
     let root = folder();
-    let path = root.path().join("doc.txt");
+    let path = root.path().join("replaced.txt");
     std::fs::write(&path, b"mine").unwrap();
     let entries = vec![trashed(&path)];
     run(undo(&entries)).unwrap();
