@@ -2762,7 +2762,7 @@ express Statement of Purpose.
 
 ## GNU General Public License v3.0 only
 
-- oxyde 2.2.2
+- oxyde 2.2.3
 
 ```text
 GNU GENERAL PUBLIC LICENSE
@@ -3974,7 +3974,7 @@ SOFTWARE.
 
 ## MIT License
 
-- form_urlencoded 1.2.2
+- form_urlencoded 1.2.3
 
 ```text
 Copyright (c) 2013-2016 The rust-url developers
@@ -4010,7 +4010,7 @@ DEALINGS IN THE SOFTWARE.
 - data-url 0.3.2
 - idna 1.1.0
 - percent-encoding 2.3.2
-- url 2.5.8
+- url 2.5.9
 
 ```text
 Copyright (c) 2013-2025 The rust-url developers
@@ -5641,7 +5641,7 @@ SOFTWARE.
 
 ## MIT License
 
-- heapless 0.9.3
+- heapless 0.9.4
 
 ```text
 Copyright (c) 2017 Jorge Aparicio
