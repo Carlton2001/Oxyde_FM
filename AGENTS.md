@@ -5,6 +5,7 @@ Native file explorer in Rust, GPUI and Tokio. Documentation: [index](docs/README
 ## Standing rules
 
 - Keep `cargo check` free of project warnings.
+- Write code in rustfmt style and run `cargo fmt` (and `cargo fmt --manifest-path shell/oxyde-file-dialog/Cargo.toml` when it changes) before each commit; `cargo fmt --check` must pass.
 - Keep expensive work and file operations off the UI thread.
 - System APIs go through the `Platform` trait (`src/platform/mod.rs`), with implementations and dependencies gated by target.
 - Prefer native interactions and left click for primary actions.
