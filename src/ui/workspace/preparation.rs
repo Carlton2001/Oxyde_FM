@@ -167,7 +167,11 @@ impl TabState {
         {
             return false;
         }
-        self.files = result.files;
+        let replaced = matches!(result.request.update, FileUpdate::Listing(_) | FileUpdate::Replace(_));
+        let previous = std::mem::replace(&mut self.files, result.files);
+        if replaced {
+            self.forget_vanished_selection(&previous);
+        }
         self.files_sorted = Some((result.request.column, result.request.direction, Arc::downgrade(&self.files)));
         for path in result.changed_sizes {
             self.folder_sizes.flash_updated_size(path);
@@ -188,6 +192,30 @@ impl TabState {
         self.invalidate_preparation();
         true
     }
+
+    /// Selected entries the new listing no longer has, deleted or moved away by another
+    /// program, leave the selection, as in Nautilus. Only entries the previous listing
+    /// had: a selection made ahead of its listing (the folder just left, items about to
+    /// appear) waits for them.
+    fn forget_vanished_selection(&mut self, previous: &[FileEntry]) {
+        if self.selected_paths.is_empty() {
+            return;
+        }
+        let listed: HashSet<&str> = previous.iter().map(|file| file.path.as_str())
+            .filter(|path| self.selected_paths.contains(*path)).collect();
+        if listed.is_empty() {
+            return;
+        }
+        let kept: HashSet<&str> = self.files.iter().map(|file| file.path.as_str())
+            .filter(|path| listed.contains(path)).collect();
+        if kept.len() == listed.len() {
+            return;
+        }
+        let vanished: Vec<String> = listed.difference(&kept).map(|path| (*path).to_owned()).collect();
+        for path in vanished {
+            self.selected_paths.remove(&path);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -197,6 +225,10 @@ mod tests;
 #[cfg(test)]
 #[path = "preparation/tests/unchanged.rs"]
 mod unchanged_tests;
+
+#[cfg(test)]
+#[path = "preparation/tests/vanished_selection.rs"]
+mod vanished_selection_tests;
 
 #[cfg(all(test, target_os = "windows"))]
 #[path = "preparation/tests/native_kinds.rs"]

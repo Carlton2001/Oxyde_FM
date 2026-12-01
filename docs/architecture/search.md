@@ -10,7 +10,7 @@ Folders stay first in ascending and descending order. The UI sorts names in natu
 
 Name and location use a case-insensitive, accent-sensitive substring. Prepare the query once per traversal. Hidden/system visibility must stay consistent between listing and search.
 
-Going back up to an ancestor selects and reveals the folder just left. Date grouping belongs to the tab and is persisted; collapsing stays temporary. The six calendar periods are shared by filters and groups. A day/timezone change invalidates caches in the background, inactive tabs included, without rereading files. Groups use the same geometry for rendering and selection.
+Going back up to an ancestor selects and reveals the folder just left; Up from the root of a share GVfs mounted selects that share, listed by URI, in its server. A listing that replaces the previous one drops from the selection the entries it no longer has (deleted or moved by another program), as Nautilus does; a selection made ahead of its listing waits for it. Date grouping belongs to the tab and is persisted; collapsing stays temporary. The six calendar periods are shared by filters and groups. A day/timezone change invalidates caches in the background, inactive tabs included, without rereading files. Groups use the same geometry for rendering and selection.
 
 ## Folder sizes
 
