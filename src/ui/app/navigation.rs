@@ -497,6 +497,9 @@ impl OxydeApp {
         if self.breadcrumb_pane_id.as_deref() == Some(pane_id) {
             self.cancel_breadcrumb_edit(cx);
         }
+        let share_left = self.state.find_pane(pane_id).and_then(|pane| {
+            crate::ui::paths::share_left_for_server(&path, &pane.active_tab().path, &self.state.drives)
+        });
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let tab_idx = pane.active_tab_index;
             let active_tab = pane.active_tab_mut();
@@ -516,8 +519,8 @@ impl OxydeApp {
             }
             active_tab.selected_paths.clear();
             active_tab.selection_anchor = None;
-            // Back in an ancestor, the folder just left is selected and shown.
-            if let Some(child) = child_toward(&path, &previous) {
+            // Back in an ancestor, or a share's server, the folder just left is selected and shown.
+            if let Some(child) = child_toward(&path, &previous).or(share_left) {
                 active_tab.selected_paths.insert(child.clone());
                 active_tab.selection_anchor = Some(child.clone());
                 active_tab.keyboard_cursor = Some(child.clone());

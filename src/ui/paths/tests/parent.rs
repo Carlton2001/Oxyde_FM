@@ -60,3 +60,15 @@ fn up_leads_from_a_share_to_its_server_then_to_the_neighborhood() {
     // A WSL distribution has no listable server above it.
     assert_eq!(parent_location(r"\\wsl.localhost\Ubuntu", &[]), None);
 }
+
+#[test]
+fn up_from_a_gvfs_share_selects_it_in_its_server() {
+    let root = if cfg!(target_os = "windows") { r"C:\gvfs" } else { "/run/user/1000/gvfs" };
+    let share = format!("{root}{}smb-share:port=4445,server=nas,share=data", std::path::MAIN_SEPARATOR);
+    let drives = [gvfs_mount(&share, "smb://nas:4445/data/")];
+    // The server lists the share by the URI its mount gives.
+    assert_eq!(super::share_left_for_server("smb://nas:4445/", &share, &drives).as_deref(), Some("smb://nas:4445/data"));
+    assert_eq!(super::share_left_for_server("smb://other/", &share, &drives), None);
+    let inner = format!("{share}{}folder", std::path::MAIN_SEPARATOR);
+    assert_eq!(super::share_left_for_server("smb://nas:4445/", &inner, &drives), None);
+}

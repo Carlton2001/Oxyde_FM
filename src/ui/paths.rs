@@ -54,12 +54,24 @@ pub(crate) fn parent_location(path: &str, drives: &[DriveInfo]) -> Option<String
     if let Some(server) = share_server(path) {
         return Some(server);
     }
-    let mount = drives.iter().find(|drive| drive.drive_type == "remote" && paths_match(&drive.path, path));
-    if let Some(uri) = mount.and_then(|drive| drive.remote_path.as_deref()).filter(|uri| uri.contains("://")) {
+    if let Some(uri) = gvfs_mount_uri(path, drives) {
         return Some(mount_parent(uri));
     }
     Path::new(path).parent().filter(|parent| !parent.as_os_str().is_empty())
         .map(|parent| parent.to_string_lossy().into_owned())
+}
+
+/// The entry that stands for `previous` in `parent` when Up led there from the root of
+/// a share GVfs mounted: its server lists the share by URI, not by its local folder.
+pub(crate) fn share_left_for_server(parent: &str, previous: &str, drives: &[DriveInfo]) -> Option<String> {
+    let uri = gvfs_mount_uri(previous, drives)?;
+    (mount_parent(uri) == parent).then(|| uri.trim_end_matches('/').to_owned())
+}
+
+/// The URI of the GVfs mount whose root is `path`.
+fn gvfs_mount_uri<'a>(path: &str, drives: &'a [DriveInfo]) -> Option<&'a str> {
+    drives.iter().find(|drive| drive.drive_type == "remote" && paths_match(&drive.path, path))
+        .and_then(|drive| drive.remote_path.as_deref()).filter(|uri| uri.contains("://"))
 }
 
 const NETWORK_NEIGHBORHOOD: &str = "__network_vincinity__";
