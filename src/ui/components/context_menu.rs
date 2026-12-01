@@ -443,11 +443,7 @@ pub fn pane_context_menu_items(i18n: &I18n, h: Entity<crate::ui::app::OxydeApp>,
     // Resolved by the listing off the UI thread: no disk access on a slow share here.
     let in_archive = view.state.find_pane(&pane_id).is_some_and(|pane| pane.active_tab().archive_root.is_some());
     if !read_only && !path.starts_with("search://") {
-        #[cfg(target_os = "windows")]
-        let new_menu = view.windows_new_menu_item(h.clone(), &pane_id, i18n);
-        #[cfg(not(target_os = "windows"))]
-        let new_menu: Option<dropdown::DropdownItem> = None;
-        if let Some(menu) = new_menu {
+        if let Some(menu) = view.new_menu_item(h.clone(), &pane_id, i18n) {
             items.push(menu);
         } else {
             items.extend(pane_creation_items(i18n, h.clone(), pane_id.clone()));

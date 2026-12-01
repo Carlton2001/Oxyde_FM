@@ -135,6 +135,7 @@ menu-properties = Properties
 menu-more-options = More options
 menu-new-item = New
 menu-new-empty-file = Empty file
+menu-open-templates-folder = Open templates folder
 menu-new-folder = New folder
 menu-new-file = New file
 menu-duplicate-tab = Duplicate tab

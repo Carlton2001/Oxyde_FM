@@ -141,6 +141,7 @@ menu-properties = Propriétés
 menu-more-options = Plus d’options
 menu-new-item = Nouveau
 menu-new-empty-file = Fichier vide
+menu-open-templates-folder = Ouvrir le dossier des modèles
 menu-new-folder = Nouveau dossier
 menu-new-file = Nouveau fichier
 menu-duplicate-tab = Dupliquer l’onglet

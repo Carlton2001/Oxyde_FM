@@ -8,6 +8,9 @@ enum NewItem {
     EmptyFile,
     #[cfg(target_os = "windows")]
     Template(std::sync::Arc<oxyde_lib::platform::ShellNewTemplate>),
+    /// A template copied as `name` (Linux).
+    #[cfg(not(target_os = "windows"))]
+    Document { template: std::sync::Arc<std::path::Path>, name: std::sync::Arc<str> },
 }
 
 impl OxydeApp {
@@ -439,6 +442,17 @@ impl OxydeApp {
         self.create_new_item(pane_id, NewItem::Template(template), cx);
     }
 
+    #[cfg(not(target_os = "windows"))]
+    pub(super) fn create_new_document(
+        &mut self,
+        pane_id: &str,
+        template: std::sync::Arc<std::path::Path>,
+        name: std::sync::Arc<str>,
+        cx: &mut Context<Self>,
+    ) {
+        self.create_new_item(pane_id, NewItem::Document { template, name }, cx);
+    }
+
     fn create_new_item(&mut self, pane_id: &str, item: NewItem, cx: &mut Context<Self>) {
         let is_dir = matches!(item, NewItem::Folder);
         if let Some(pane) = self.state.layout.find_pane(pane_id) {
@@ -502,6 +516,37 @@ impl OxydeApp {
                                     Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
                                         platform.create_shell_new_file(folder, &template, &mut (0..).map(name))
                                     }
+                                    result => result,
+                                }
+                                .map(|path| Some((path, None, false)));
+                            }
+                            #[cfg(not(target_os = "windows"))]
+                            if let NewItem::Document { template, name: document } = item {
+                                if in_archive {
+                                    return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
+                                }
+                                // The template's name, numbered before its extension.
+                                let document = std::path::Path::new(&*document);
+                                let stem = document.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                                let extension = document.extension()
+                                    .map(|extension| format!(".{}", extension.to_string_lossy()))
+                                    .unwrap_or_default();
+                                let document_name = |counter: usize| {
+                                    if counter == 0 {
+                                        return format!("{stem}{extension}");
+                                    }
+                                    let mut args = FluentArgs::new();
+                                    args.set("name", stem.as_str());
+                                    args.set("number", counter);
+                                    let numbered = i18n.text_with_args(Message::NewItemNumbered, &args)
+                                        .replace(['\u{2068}', '\u{2069}'], "");
+                                    format!("{numbered}{extension}")
+                                };
+                                let platform = oxyde_lib::platform::platform();
+                                return match platform.create_from_document_template(folder, &template, &mut (0..).map(document_name)) {
+                                    // A name the file system refuses falls back to Oxyde's.
+                                    Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => platform
+                                        .create_from_document_template(folder, &template, &mut (0..).map(|counter| format!("{}{extension}", name(counter)))),
                                     result => result,
                                 }
                                 .map(|path| Some((path, None, false)));

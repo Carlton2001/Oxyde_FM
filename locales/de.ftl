@@ -191,6 +191,7 @@ menu-more-options = Weitere Optionen
 
 menu-new-item = Neu
 menu-new-empty-file = Leere Datei
+menu-open-templates-folder = Vorlagenordner öffnen
 menu-new-folder = Neuer Ordner
 menu-new-file = Neue Datei
 

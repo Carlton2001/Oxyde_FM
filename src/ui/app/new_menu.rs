@@ -1,16 +1,28 @@
+//! The New submenu of a folder's background: New folder and Empty file, created by
+//! Oxyde, then the Windows Shell's own New submenu, or the user's templates folder
+//! on Linux, as Nautilus lists it under New Document.
+
 use super::context_menus::{NATIVE_MENU_TIMEOUT, NativeMenuLoad};
 use super::{ContextMenuContent, ContextMenuInstance, OxydeApp};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
-use crate::ui::components::icons::{IconType, get_icon_type};
+use crate::ui::components::icons::IconType;
+#[cfg(target_os = "windows")]
+use crate::ui::components::icons::get_icon_type;
 use crate::ui::i18n::{I18n, I18nContext, Message};
 use gpui::*;
+#[cfg(target_os = "windows")]
 use oxyde_lib::platform::{ShellNewCommand, ShellNewTemplate, platform};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// The Shell is asked again after a minute. The templates folder is read again at
+/// each opening, as Nautilus follows its changes.
+#[cfg(target_os = "windows")]
 const CATALOG_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+#[cfg(not(target_os = "windows"))]
+const CATALOG_REFRESH_INTERVAL: Duration = Duration::ZERO;
 
 #[derive(Default)]
 pub(super) struct Catalog {
@@ -30,16 +42,31 @@ pub(super) struct Catalog {
 struct Source {
     folder: String,
     icons: bool,
+    /// Hidden templates are listed while hidden files are shown (Linux).
+    hidden: bool,
 }
 
 #[derive(Clone)]
 enum Action {
+    #[cfg(target_os = "windows")]
     Shell {
         command: ShellNewCommand,
         /// Rename the created item, unless Windows hands it to a program.
         rename: bool,
     },
+    #[cfg(target_os = "windows")]
     Template(Arc<ShellNewTemplate>),
+    /// A template, copied into the folder as `name`.
+    #[cfg(not(target_os = "windows"))]
+    Document { path: Arc<Path>, name: Arc<str> },
+    /// A subfolder of the templates folder, shown as a submenu.
+    #[cfg(not(target_os = "windows"))]
+    Folder(Arc<[Row]>),
+    #[cfg(not(target_os = "windows"))]
+    Separator,
+    /// Opens the templates folder, created if missing.
+    #[cfg(not(target_os = "windows"))]
+    OpenFolder(Arc<Path>),
 }
 
 struct Row {
@@ -48,6 +75,7 @@ struct Row {
     action: Action,
 }
 
+#[cfg(target_os = "windows")]
 fn file_icon(extension: Option<&str>, system: bool) -> IconName {
     let Some(extension) = extension else {
         return IconName::FileType {
@@ -65,6 +93,7 @@ fn file_icon(extension: Option<&str>, system: bool) -> IconName {
     }
 }
 
+#[cfg(target_os = "windows")]
 fn load_rows(source: &Source) -> Vec<Row> {
     let entries = platform().shell_new_menu(&source.folder, source.icons);
     match entries {
@@ -97,6 +126,7 @@ fn load_rows(source: &Source) -> Vec<Row> {
 }
 
 /// The registrations Oxyde can create itself, when the Shell's submenu is unavailable.
+#[cfg(target_os = "windows")]
 fn template_rows(icons: bool) -> Vec<Row> {
     platform()
         .shell_new_templates()
@@ -110,9 +140,44 @@ fn template_rows(icons: bool) -> Vec<Row> {
         .collect()
 }
 
-fn same_labels(left: &[Row], right: &[Row]) -> bool {
+#[cfg(not(target_os = "windows"))]
+mod templates;
+#[cfg(not(target_os = "windows"))]
+use templates::load_rows;
+
+/// What stands in for a list that failed or hangs.
+fn fallback_rows(icons: bool) -> Vec<Row> {
+    #[cfg(target_os = "windows")]
+    return template_rows(icons);
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = icons;
+        Vec::new()
+    }
+}
+
+fn same_rows(left: &[Row], right: &[Row]) -> bool {
     left.len() == right.len()
-        && left.iter().zip(right).all(|(left, right)| left.label == right.label)
+        && left.iter().zip(right).all(|(left, right)| {
+            left.label == right.label
+                && match (&left.action, &right.action) {
+                    #[cfg(not(target_os = "windows"))]
+                    (
+                        Action::Document { path, name },
+                        Action::Document { path: other_path, name: other_name },
+                    ) => path == other_path && name == other_name,
+                    #[cfg(not(target_os = "windows"))]
+                    (Action::Folder(left), Action::Folder(right)) => same_rows(left, right),
+                    #[cfg(not(target_os = "windows"))]
+                    (Action::Separator, Action::Separator) => true,
+                    #[cfg(not(target_os = "windows"))]
+                    (Action::OpenFolder(left), Action::OpenFolder(right)) => left == right,
+                    #[cfg(not(target_os = "windows"))]
+                    _ => false,
+                    #[cfg(target_os = "windows")]
+                    _ => true,
+                }
+        })
 }
 
 #[derive(Clone)]
@@ -135,7 +200,7 @@ impl Target {
 }
 
 impl OxydeApp {
-    pub(crate) fn windows_new_menu_item(
+    pub(crate) fn new_menu_item(
         &self,
         handle: Entity<Self>,
         pane_id: &str,
@@ -184,7 +249,8 @@ impl OxydeApp {
     fn request_new_menu_catalog(&mut self, folder: String, cx: &mut Context<Self>) {
         let source = Source {
             folder,
-            icons: self.use_system_icons(),
+            icons: cfg!(target_os = "windows") && self.use_system_icons(),
+            hidden: self.show_hidden,
         };
         let catalog = &mut self.new_menu_catalog;
         let same_source = catalog
@@ -222,11 +288,11 @@ impl OxydeApp {
             let loaded = match futures::future::select(worker, timer).await {
                 futures::future::Either::Left((Ok(rows), _)) => Some(rows),
                 futures::future::Either::Left((Err(error), _)) => {
-                    log::warn!("Windows New menu task failed: {error}");
+                    log::warn!("New menu task failed: {error}");
                     None
                 }
                 futures::future::Either::Right(_) => {
-                    log::warn!("Windows New menu load timed out");
+                    log::warn!("New menu load timed out");
                     None
                 }
             };
@@ -234,7 +300,7 @@ impl OxydeApp {
             // The registry's list stands in for a Shell that failed or hangs.
             let rows = match loaded {
                 Some(rows) => rows,
-                None => tokio::task::spawn_blocking(move || template_rows(icons))
+                None => tokio::task::spawn_blocking(move || fallback_rows(icons))
                     .await
                     .unwrap_or_default(),
             };
@@ -252,7 +318,7 @@ impl OxydeApp {
                 } else {
                     let previous = std::mem::replace(&mut catalog.rows, rows);
                     catalog.rows_icons = icons;
-                    !kept || !same_labels(&previous, &catalog.rows)
+                    !kept || !same_rows(&previous, &catalog.rows)
                 };
                 if let Some((scroll, target)) = catalog.pending_menu.take() {
                     if changed
@@ -262,6 +328,8 @@ impl OxydeApp {
                             .get(1)
                             .is_some_and(|menu| Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0))
                     {
+                        // A folder's submenu may list templates that are gone.
+                        this.context_menus.truncate(2);
                         this.context_menus[1].content =
                             ContextMenuContent::Items(this.new_menu_items(&target, cx));
                         cx.notify();
@@ -288,7 +356,19 @@ impl OxydeApp {
             catalog.pending_menu = Some((scroll_handle.clone(), target.clone()));
         }
         let items = self.new_menu_items(&target, cx);
-        self.context_menus.truncate(1);
+        self.push_new_submenu(1, items, scroll_handle, position, open_left, cx);
+    }
+
+    fn push_new_submenu(
+        &mut self,
+        depth: usize,
+        items: Vec<DropdownItem>,
+        scroll_handle: UniformListScrollHandle,
+        position: Point<Pixels>,
+        open_left: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_menus.truncate(depth);
         self.context_menus.push(ContextMenuInstance {
             native_bounds: None,
             position,
@@ -303,10 +383,50 @@ impl OxydeApp {
         cx.notify();
     }
 
+    /// Shows the templates folder in the pane, after creating it if `user-dirs.dirs`
+    /// names a folder that does not exist yet.
+    #[cfg(not(target_os = "windows"))]
+    fn open_templates_folder(&mut self, pane_id: String, folder: Arc<Path>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let path = folder.clone();
+            let created = tokio::task::spawn_blocking(move || std::fs::create_dir_all(&path)).await;
+            let _ = this.update(cx, |this, cx| {
+                let error = match created {
+                    Ok(Ok(())) => {
+                        this.navigate_to(&pane_id, folder.to_string_lossy().into_owned(), cx);
+                        return;
+                    }
+                    Ok(Err(error)) => error.to_string(),
+                    Err(error) => error.to_string(),
+                };
+                this.toast(super::ToastKind::Error, Message::ToastFailed, error, 0, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// A subfolder of the templates folder, opened as menu `depth`.
+    #[cfg(not(target_os = "windows"))]
+    fn open_template_folder(
+        &mut self,
+        rows: &[Row],
+        target: &Target,
+        depth: usize,
+        position: Point<Pixels>,
+        open_left: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.context_menus.len() < depth || !target.still_writable(self) {
+            return;
+        }
+        let items = self.row_items(rows, target, depth, cx);
+        self.push_new_submenu(depth, items, UniformListScrollHandle::new(), position, open_left, cx);
+    }
+
     fn new_menu_items(&self, target: &Target, cx: &Context<Self>) -> Vec<DropdownItem> {
         let app = cx.entity();
         let i18n = cx.i18n();
-        let system = self.use_system_icons();
+        let system = cfg!(target_os = "windows") && self.use_system_icons();
         let mut items = Vec::with_capacity(3 + self.new_menu_catalog.rows.len());
         for (label, folder, icon) in [
             (
@@ -351,13 +471,66 @@ impl OxydeApp {
         if !self.new_menu_catalog.rows.is_empty() {
             items.push(DropdownItem::separator());
         }
-        for row in &self.new_menu_catalog.rows {
+        items.extend(self.row_items(&self.new_menu_catalog.rows, target, 1, cx));
+        items
+    }
+
+    /// The items of `rows`, shown in menu `depth`.
+    fn row_items(&self, rows: &[Row], target: &Target, depth: usize, cx: &Context<Self>) -> Vec<DropdownItem> {
+        // Only the templates folder has submenus of its own.
+        let _ = depth;
+        let app = cx.entity();
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            #[cfg(not(target_os = "windows"))]
+            if let Action::Separator = &row.action {
+                items.push(DropdownItem::separator());
+                continue;
+            }
+            #[cfg(not(target_os = "windows"))]
+            if let Action::OpenFolder(folder) = &row.action {
+                let (app, pane_id, folder) = (app.clone(), target.pane_id.clone(), folder.clone());
+                items.push(
+                    DropdownItem::new(cx.i18n().text(Message::OpenTemplatesFolder).to_string(), move |_, cx| {
+                        app.update(cx, |this, cx| this.open_templates_folder(pane_id.clone(), folder.clone(), cx));
+                    })
+                    .icon(row.icon.clone()),
+                );
+                continue;
+            }
+            #[cfg(not(target_os = "windows"))]
+            if let Action::Folder(children) = &row.action {
+                let (click_app, click_target, click_rows) = (app.clone(), target.clone(), children.clone());
+                let (app, target, children) = (app.clone(), target.clone(), children.clone());
+                items.push(
+                    // A click opens the submenu again once the keyboard has closed it.
+                    DropdownItem::new(row.label.clone(), move |_, cx| {
+                        click_app.update(cx, |this, cx| {
+                            if this.context_menus.len() == depth + 1 {
+                                let (position, open_left) =
+                                    (this.context_menus[depth].position, this.context_menus[depth].open_left);
+                                this.open_template_folder(&click_rows, &click_target, depth + 1, position, open_left, cx);
+                            }
+                        });
+                    })
+                    .icon(row.icon.clone())
+                    .stay_open(true)
+                    .has_submenu(true)
+                    .on_hover(move |position, open_left, cx| {
+                        app.update(cx, |this, cx| {
+                            this.open_template_folder(&children, &target, depth + 1, position, open_left, cx)
+                        });
+                    }),
+                );
+                continue;
+            }
             let (app, target, action) = (app.clone(), target.clone(), row.action.clone());
             items.push(
                 DropdownItem::new(row.label.clone(), move |_, cx| {
                     app.update(cx, |this, cx| {
                         if target.still_writable(this) {
                             match action.clone() {
+                                #[cfg(target_os = "windows")]
                                 Action::Shell { command, rename } => this.run_native_menu_action(
                                     vec![target.path.clone()],
                                     rename.then(|| target.tab_id.clone()),
@@ -367,9 +540,16 @@ impl OxydeApp {
                                     },
                                     cx,
                                 ),
+                                #[cfg(target_os = "windows")]
                                 Action::Template(template) => {
                                     this.create_new_template(&target.pane_id, template, cx)
                                 }
+                                #[cfg(not(target_os = "windows"))]
+                                Action::Document { path, name } => {
+                                    this.create_new_document(&target.pane_id, path, name, cx)
+                                }
+                                #[cfg(not(target_os = "windows"))]
+                                Action::Folder(_) | Action::Separator | Action::OpenFolder(_) => {}
                             }
                         }
                     });

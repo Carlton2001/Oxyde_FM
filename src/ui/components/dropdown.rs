@@ -43,8 +43,9 @@ pub enum IconName {
     /// (the system's when `system`).
     CheckboxFile { checked: bool, path: String, icon: crate::ui::components::icons::IconType, system: bool },
     Folder,
+    #[cfg(not(target_os = "windows"))]
+    FolderOpen,
     NativeFolder(String),
-    #[cfg(target_os = "windows")]
     FileType { path: String, icon: crate::ui::components::icons::IconType, system: bool },
     #[cfg(target_os = "windows")]
     ShellIcon(std::sync::Arc<RenderImage>),
@@ -487,7 +488,6 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
                                                                 rems(1.0), &theme, true, false,
                                                             )).when(item.is_dimmed, |d| d.opacity(0.5));
                                                         }
-                                                        #[cfg(target_os = "windows")]
                                                         if let IconName::FileType { path, icon, system } = icon {
                                                             return d.child(crate::ui::components::icons::render_file_icon(
                                                                 path.clone(), *icon, rems(1.0), &theme, *system, false,
@@ -529,12 +529,13 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce f
                                                                         "icons/square.svg"
                                                                     }
                                                                     IconName::NativeFolder(_) => "icons/folder.svg",
-                                                                    #[cfg(target_os = "windows")]
                                                                     IconName::FileType { icon, .. } => icon.path(),
                                                                     #[cfg(target_os = "windows")]
                                                                     IconName::ShellIcon(_) => unreachable!("Shell bitmap rendered above"),
                                                                     IconName::Image(_) => "icons/app-window.svg",
                                                                     IconName::Folder => "icons/folder.svg",
+                                                                    #[cfg(not(target_os = "windows"))]
+                                                                    IconName::FolderOpen => "icons/folder-open.svg",
                                                                     IconName::HardDrive => {
                                                                         "icons/hard-drive.svg"
                                                                     }

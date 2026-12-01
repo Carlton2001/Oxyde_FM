@@ -345,8 +345,9 @@ pub enum Message {
 
     MoreOptions,
     NewItem,
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     NewEmptyFile,
+    #[cfg(not(target_os = "windows"))]
+    OpenTemplatesFolder,
     NewFolder,
     NewFile,
     DuplicateTab,
@@ -1171,6 +1172,8 @@ impl Message {
             Self::MoreOptions => "menu-more-options",
             Self::NewItem => "menu-new-item",
             Self::NewEmptyFile => "menu-new-empty-file",
+            #[cfg(not(target_os = "windows"))]
+            Self::OpenTemplatesFolder => "menu-open-templates-folder",
             Self::NewFolder => "menu-new-folder",
             Self::NewFile => "menu-new-file",
             Self::DuplicateTab => "menu-duplicate-tab",

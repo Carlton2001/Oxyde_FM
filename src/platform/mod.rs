@@ -1219,6 +1219,19 @@ pub trait Platform: Send + Sync {
     #[cfg(target_os = "windows")]
     fn execute_shell_new_command(&self, folder: &str, command: &ShellNewCommand) -> Result<(), String>;
 
+    /// The user's templates folder, as Nautilus lists it under New Document.
+    #[cfg(not(target_os = "windows"))]
+    fn document_templates(&self, show_hidden: bool) -> DocumentTemplates;
+
+    /// Copies a template into `folder` under the first free name of `names`.
+    #[cfg(not(target_os = "windows"))]
+    fn create_from_document_template(
+        &self,
+        folder: &std::path::Path,
+        template: &std::path::Path,
+        names: &mut dyn Iterator<Item = String>,
+    ) -> std::io::Result<std::path::PathBuf>;
+
     #[cfg(target_os = "windows")]
     fn create_shell_new_file(
         &self,
@@ -1255,6 +1268,10 @@ mod linux_file_clipboard;
 mod windows_quick_access;
 #[cfg(not(target_os = "windows"))]
 mod linux_quick_access;
+#[cfg(not(target_os = "windows"))]
+mod linux_templates;
+#[cfg(not(target_os = "windows"))]
+pub use linux_templates::{DocumentTemplate, DocumentTemplates};
 mod hardware;
 #[cfg(target_os = "windows")]
 pub mod icons;

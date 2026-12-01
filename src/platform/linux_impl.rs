@@ -549,6 +549,19 @@ impl Platform for LinuxPlatform {
         &super::linux_quick_access::LinuxQuickAccess
     }
 
+    fn document_templates(&self, show_hidden: bool) -> super::DocumentTemplates {
+        super::linux_templates::templates(show_hidden)
+    }
+
+    fn create_from_document_template(
+        &self,
+        folder: &std::path::Path,
+        template: &std::path::Path,
+        names: &mut dyn Iterator<Item = String>,
+    ) -> std::io::Result<std::path::PathBuf> {
+        super::linux_templates::create(folder, template, names)
+    }
+
     fn recycle_bin_usage(&self) -> Result<(u64, u64), String> {
         super::linux_trash::usage()
     }

@@ -191,6 +191,7 @@ menu-more-options = Altre opzioni
 
 menu-new-item = Nuovo
 menu-new-empty-file = File vuoto
+menu-open-templates-folder = Apri la cartella dei modelli
 menu-new-folder = Nuova cartella
 menu-new-file = Nuovo file
 

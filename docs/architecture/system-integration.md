@@ -112,15 +112,32 @@ Tests: `shell/oxyde-file-dialog/tests/dialog.rs` loads the library as an applica
 
 **Application identity.** The list belongs to an `AppUserModelID`. The process takes `Oxyde.GPUI.Windows`, the one of the Setup's shortcuts, before its first window (`Platform::identify_process`), so the button, a pinned shortcut and the menu are the same however Oxyde was started; a debug build takes `Oxyde.GPUI.Windows.Devel`. A taskbar pin made from a window of an earlier version, which had no identity of its own, no longer matches and has to be pinned again.
 
-## The New submenu (Windows)
+## The New submenu
 
-The background menu of a folder shows **New** in place of New folder and New file (`ui/app/new_menu.rs`). It lists New folder and Empty file, created by Oxyde, then the commands of the Shell's own New submenu (`platform/windows_shell/new_menu.rs`), which Windows executes in the folder. That submenu is then removed from More options. A command is found again by its label, its verb and its rank among identical ones, since command IDs change at each query. The verb of a file type's command is its extension, which gives the icon when Windows supplies no bitmap; otherwise the labels of the registry and of package manifests are matched (`platform/windows_new_registrations/types.rs`).
+The background menu of a folder shows **New** in place of New folder and New file (`ui/app/new_menu.rs`). It lists New folder and Empty file, created by Oxyde, then what the system offers to create: the Shell's own New submenu on Windows, the user's templates folder on Linux. Inside an archive, only New folder is offered, as a plain item.
+
+### Windows
+
+The commands of the Shell's own New submenu (`platform/windows_shell/new_menu.rs`), which Windows executes in the folder. That submenu is then removed from More options. A command is found again by its label, its verb and its rank among identical ones, since command IDs change at each query. The verb of a file type's command is its extension, which gives the icon when Windows supplies no bitmap; otherwise the labels of the registry and of package manifests are matched (`platform/windows_new_registrations/types.rs`).
 
 The list loads off the UI thread, within the timeout of native menus, and is kept for a minute. Changing folders keeps the previous list until the new one arrives, so the open submenu does not grow under the pointer. If the Shell fails or hangs, Oxyde lists the registrations it can create itself (`NullFile`, `FileName`, `Data`), named after `ItemName` or New and the type; it creates them without overwriting and never leaves a partial file. The next opening asks the Shell again.
 
 Oxyde starts renaming the created item, except when the registration hands it to a program or a wizard (`Command`, `Handler`, `uap10:ShellNewCommandParameters`, the shortcut's `NewLink`), which may rename or delete it itself.
 
 Tests: `windows_shell/tests/new_menu.rs` compares the list with More options and creates a folder and a text document in a temporary folder; it is ignored by default, as it needs a desktop session. `windows_new_registrations/tests` cover registrations in a volatile registry key, manifests and file creation.
+
+### Linux
+
+There is no system list of new documents shared by the desktops. Oxyde lists the templates folder, as Nautilus does under New Document (`platform/linux_templates.rs`): `XDG_TEMPLATES_DIR` of `~/.config/user-dirs.dirs` (`~/Templates`, `~/Modèles`…). The folder is ignored when it is not set or is the home folder or the root. Under Plasma, KDE's templates follow, after a separator, as in Dolphin's Create New. The list ends with **Open templates folder** after a separator; with no template, it comes right after the separator below Empty file.
+
+- Each readable regular file is an item labelled with its full name. Links are followed. Subfolders become submenus, up to five levels, empty ones left out; each menu shows the first thirty entries in the file list's name order. At most 64 folders are read for one list.
+- Hidden files (dot files, `~` backups, names in `.hidden`) are listed only while hidden files are shown; hidden folders never are.
+- The folder is read again, off the UI thread, each time New opens, so that a template added or removed shows at once; the open submenu is updated if the list changed.
+- KDE's templates (`linux_templates/desktop_entries.rs`) are read only when `XDG_CURRENT_DESKTOP` names KDE: the `.desktop` files of `templates` in `XDG_DATA_HOME` then each of `XDG_DATA_DIRS`. The user's file of a name hides the system's, even with `Hidden=true`; `Hidden` and `NoDisplay` entries are left out. Only `Type=Link` entries whose `URL` names a readable regular file are kept, relative to the `.desktop` file. Links (`__CREATE_SYMLINK__`, `.desktop` sources), folders, other URLs and the entries Oxyde has itself (`Directory.desktop`, `EmptyFile.desktop`) are left out. The label is `Name`, localized from `LANGUAGE` then `LC_ALL`, `LC_MESSAGES` or `LANG` as in the Desktop Entry specification, without its trailing ellipsis, since Oxyde renames in place instead of asking for a name; the file is named after it with everything after the source's first dot (`Fichier texte.txt`). They are sorted by label, thirty at most.
+- Open templates folder shows the folder in the pane, after creating it if it does not exist yet.
+- Choosing a template copies its contents into the folder under the template's name, numbered before the extension when taken (`Lettre (1).odt`), then starts renaming it. As in Nautilus, the copy gets the default permissions and the current time: a template's execute bit is not copied. The name is reserved with an exclusive creation, and a failed copy removes the partial file. A name the file system refuses falls back to New file with the template's extension. Like the other new files, the creation is not in the Undo history.
+
+Tests: `linux_templates/tests` cover the folder's validity, order, hidden entries, limits, links and special files, the copy (names, permissions, refusals), and KDE's entries (desktop detection, locales, parsing, names, precedence, exclusions).
 
 ## Sharing on a folder background (Windows)
 
