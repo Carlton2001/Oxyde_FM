@@ -3,10 +3,13 @@ use crate::platform::platform;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+/// The handles are shared, not duplicated: the files of one folder bind the same
+/// handles, where each file held its own copies (M57).
 pub(crate) struct HeldParents {
-    _handles: Vec<File>,
-    directory: File,
+    _handles: Vec<Arc<File>>,
+    directory: Arc<File>,
     resolved: PathBuf,
 }
 impl HeldParents {
@@ -23,7 +26,7 @@ impl HeldParents {
         // traverse: such an ancestor cannot be held, and stays renamable. A
         // local volume keeps refusing.
         let mut hold = |ancestor: &Path| match platform().hold_operation_directory(ancestor) {
-            Ok(handle) => Ok(handles.push(handle)),
+            Ok(handle) => Ok(handles.push(Arc::new(handle))),
             Err(error)
                 if error.kind() == io::ErrorKind::PermissionDenied
                     && platform().is_network_path(ancestor) =>
@@ -39,7 +42,7 @@ impl HeldParents {
         for ancestor in resolved.ancestors().collect::<Vec<_>>().into_iter().rev() {
             hold(ancestor)?;
         }
-        let directory = platform().hold_resolved_operation_directory(&resolved)?;
+        let directory = Arc::new(platform().hold_resolved_operation_directory(&resolved)?);
         if platform().canonical_path(parent)? != resolved {
             return Err(io::Error::other("File parent changed during the operation"));
         }
@@ -54,21 +57,22 @@ impl HeldParents {
         &self.directory
     }
 
+    /// The bound folder, for children bound beneath it.
+    pub(crate) fn shared_directory(&self) -> Arc<File> {
+        self.directory.clone()
+    }
+
     pub(crate) fn resolved_directory(&self) -> &Path {
         &self.resolved
     }
 
     pub(super) fn with_bound_directory(
         &self,
-        directory: File,
-        mut ancestors: Vec<File>,
+        directory: Arc<File>,
+        mut ancestors: Vec<Arc<File>>,
         resolved: PathBuf,
     ) -> io::Result<Self> {
-        let mut handles = self
-            ._handles
-            .iter()
-            .map(File::try_clone)
-            .collect::<io::Result<Vec<_>>>()?;
+        let mut handles = self._handles.clone();
         handles.append(&mut ancestors);
         Ok(Self {
             _handles: handles,
