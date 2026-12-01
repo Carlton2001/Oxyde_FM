@@ -37,6 +37,7 @@ mod cloud_availability;
 mod file_operations;
 mod file_preparation;
 mod archives;
+mod archive_folder;
 pub(crate) use archives::archive_extension;
 mod rename;
 #[cfg(target_os = "windows")]
@@ -434,6 +435,8 @@ pub struct OxydeApp {
     pub(crate) pending_file_operations: std::collections::VecDeque<PendingFileOperation>,
     /// Staging folders of dropped streamed files, kept until their copy ends.
     drop_stagings: std::collections::HashMap<String, std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+    /// Folders being created in archives, by operation: the tab that renames each and its parent.
+    archive_folders: std::collections::HashMap<String, (String, String)>,
     file_operation_notice: Option<(Message, String)>,
     /// Items a failed deletion left behind, offered for retry with the matching notice.
     delete_retry: Option<file_operations::DeleteRetry>,
@@ -684,6 +687,7 @@ impl OxydeApp {
             rename_generation: 0,
             pending_file_operations: std::collections::VecDeque::new(),
             drop_stagings: Default::default(),
+            archive_folders: Default::default(),
             file_operation_notice: None,
             delete_retry: None,
             queued_notices: std::collections::VecDeque::new(),

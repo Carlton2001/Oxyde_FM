@@ -79,3 +79,19 @@ fn typed_paths_start_from_the_folder_shown() {
     assert_eq!(resolved_path("sftp://host/dir", "/home/me").as_deref(), Some("sftp://host/dir"));
     assert_eq!(resolved_path("docs", "trash://"), None);
 }
+
+#[test]
+fn a_typed_archive_or_folder_in_an_archive_is_a_location() {
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("files.zip");
+    let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    writer.add_directory("inner/", zip::write::SimpleFileOptions::default()).unwrap();
+    writer.finish().unwrap();
+    let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
+    assert!(typed_location_exists(&text(directory.path())));
+    assert!(typed_location_exists(&text(&archive)));
+    assert!(typed_location_exists(&text(&archive.join("inner"))));
+    assert!(!typed_location_exists(&text(&directory.path().join("missing.zip"))));
+    std::fs::write(directory.path().join("notes.txt"), b"text").unwrap();
+    assert!(!typed_location_exists(&text(&directory.path().join("notes.txt"))));
+}

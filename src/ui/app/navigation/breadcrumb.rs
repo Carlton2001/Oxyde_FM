@@ -157,7 +157,7 @@ impl OxydeApp {
                     return;
                 };
                 let check = path.clone();
-                let validation = validate_path_in_background(check, |path| std::path::Path::new(path).is_dir());
+                let validation = validate_path_in_background(check, typed_location_exists);
                 // A share that does not answer: the field says no rather than waiting.
                 let valid = match futures::future::select(Box::pin(validation), timer).await {
                     futures::future::Either::Left((valid, _)) => valid,
@@ -274,6 +274,12 @@ fn resolved_path(typed: &str, location: &str) -> Option<String> {
         }
     }
     Some(resolved.to_string_lossy().into_owned())
+}
+
+/// A folder, or an archive or a folder in one, opened as a folder like a double click does.
+fn typed_location_exists(path: &str) -> bool {
+    let path = std::path::Path::new(path);
+    path.is_dir() || oxyde_lib::utils::archive::resolve_virtual_path(path).is_some()
 }
 
 async fn validate_path_in_background(

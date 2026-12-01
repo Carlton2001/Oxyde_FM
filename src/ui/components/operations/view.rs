@@ -5,7 +5,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::{OperationDetail, OperationSummary};
+use oxyde_lib::systems::file_ops::{FileOpType, OperationDetail, OperationSummary};
 
 /// Scrollbar tracks, told apart by their name's end.
 pub(super) const LIST_TRACK: &str = "operations-list";
@@ -164,6 +164,7 @@ impl Render for OperationsPanelView {
         }
         self.measure_items(window, cx);
         let detail = match &operation {
+            // A new folder in an archive has no items to list.
             Some(operation) => div()
                 .flex_1()
                 .min_w_0()
@@ -172,7 +173,7 @@ impl Render for OperationsPanelView {
                 .flex_col()
                 .child(self.render_heading(operation, cx))
                 .child(self.render_overview(operation, cx))
-                .child(self.render_items(operation, system, window, cx)),
+                .children((operation.op_type != FileOpType::NewFolder).then(|| self.render_items(operation, system, window, cx))),
             None => self.render_empty(cx),
         };
         let viewport = window.viewport_size().width.as_f32();

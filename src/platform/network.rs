@@ -75,7 +75,8 @@ pub fn list_network_entries(path: Option<String>) -> Result<Vec<FileEntry>, crat
                 cloud_status: None,
                 size: 0,
                 modified: 0,
-                is_calculated: true,
+                // A share's size is unknown, not zero: « Empty » would be wrong.
+                is_calculated: false,
                 folders_count: None,
                 files_count: None,
                 original_path: None,

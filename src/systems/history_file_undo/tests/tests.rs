@@ -37,6 +37,25 @@
     }
 
     #[test]
+    fn outputs_of_one_folder_wait_in_a_single_staging_folder() {
+        let fixture = Fixture::new();
+        let selected = fixture.destination.parent().unwrap().to_path_buf();
+        let staged = std::cell::Cell::new(None);
+        let ops = FaultIo {
+            remove: |path: &Path| {
+                if path == selected {
+                    staged.set(Some((fixture.staging().len(), fixture.staged_outputs().len())));
+                }
+                Ok(())
+            },
+        };
+        apply_plan(&ops, Plan::copy(&fixture.details).unwrap()).unwrap();
+        assert_eq!(staged.get(), Some((1, 2)));
+        assert!(!fixture.destination.exists() && !fixture.partial.exists());
+        assert!(fixture.staging().is_empty());
+    }
+
+    #[test]
     fn copy_without_identity_is_refused_without_guessing_from_contents() {
         let mut fixture = Fixture::new();
         fixture.details.copied_file_identities = None;
@@ -493,6 +512,16 @@
                 })
                 .collect()
         }
+        /// The contents of every output waiting in a staging folder.
+        fn staged_outputs(&self) -> Vec<Vec<u8>> {
+            self.staging()
+                .iter()
+                .flat_map(|path| fs::read_dir(path).unwrap())
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.file_name().unwrap().to_string_lossy().starts_with("output"))
+                .map(|path| fs::read(path).unwrap())
+                .collect()
+        }
         fn unchanged(&self) {
             assert!(!self.original.exists());
             assert!(!self.original.parent().unwrap().exists());
@@ -688,11 +717,7 @@
             !fixture.partial.exists(),
             "Undo rollback recovered partial output into a replacement directory"
         );
-        let mut recovery: Vec<_> = fixture
-            .staging()
-            .iter()
-            .map(|path| fs::read(path.join("output")).unwrap())
-            .collect();
+        let mut recovery = fixture.staged_outputs();
         if copy {
             assert!(!fixture.original.exists());
             recovery.sort();
@@ -753,11 +778,7 @@
             "Rollback created descendants inside an independent replacement parent"
         );
         assert!(trigger.is_dir());
-        let mut contents: Vec<_> = fixture
-            .staging()
-            .iter()
-            .map(|path| fs::read(path.join("output")).unwrap())
-            .collect();
+        let mut contents = fixture.staged_outputs();
         contents.sort();
         assert_eq!(
             contents,
@@ -792,11 +813,7 @@
         );
         assert!(!fixture.destination.exists());
         assert!(!fixture.partial.exists());
-        let mut contents: Vec<_> = fixture
-            .staging()
-            .iter()
-            .map(|path| fs::read(path.join("output")).unwrap())
-            .collect();
+        let mut contents = fixture.staged_outputs();
         contents.sort();
         assert_eq!(
             contents,
@@ -854,11 +871,7 @@
         );
         assert!(!fixture.destination.exists());
         assert!(!fixture.partial.exists());
-        let mut contents: Vec<_> = fixture
-            .staging()
-            .iter()
-            .map(|path| fs::read(path.join("output")).unwrap())
-            .collect();
+        let mut contents = fixture.staged_outputs();
         contents.sort();
         assert_eq!(
             contents,
@@ -891,12 +904,10 @@
         assert!(error.contains("rollback incomplete"), "{error}");
         assert!(error.contains("staging retained"), "{error}");
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        // The outputs of one folder share its staging folder.
         let staging = fixture.staging();
-        assert_eq!(staging.len(), 2);
-        let mut contents: Vec<_> = staging
-            .iter()
-            .map(|path| fs::read(path.join("output")).unwrap())
-            .collect();
+        assert_eq!(staging.len(), 1);
+        let mut contents = fixture.staged_outputs();
         contents.sort();
         assert_eq!(
             contents,

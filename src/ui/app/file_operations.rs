@@ -372,6 +372,10 @@ impl OxydeApp {
                             handle.update(&mut cx, |this, cx| {
                                 this.resume_viewers_after_deletion(&op_id, true, cx);
                                 log::warn!("File operation failed: {error}");
+                                if this.archive_folder_failed(&op_id, &error, cx) {
+                                    cx.notify();
+                                    return;
+                                }
                                 if this.retry_operation_with_password(&op_id, &error, cx) {
                                     return;
                                 }
@@ -395,6 +399,12 @@ impl OxydeApp {
                                     FileOpType::Delete => Message::ToastDeleteCompleted,
                                     FileOpType::Compress => Message::ToastCompressCompleted,
                                     FileOpType::Extract => Message::ToastExtractCompleted,
+                                    // A new folder is renamed at once, without a notification.
+                                    FileOpType::NewFolder => {
+                                        this.archive_folder_created(&op_id, cx);
+                                        cx.notify();
+                                        return;
+                                    }
                                 };
                                 this.toast(ToastKind::Success, message, String::new(), 0, cx);
                                 cx.notify();
@@ -403,6 +413,7 @@ impl OxydeApp {
                         }
                         OpStatus::Cancelled => {
                             handle.update(&mut cx, |app, cx| {
+                                app.archive_folder_cancelled(&op_id);
                                 app.resume_viewers_after_deletion(&op_id, true, cx);
                                 cx.notify();
                             });

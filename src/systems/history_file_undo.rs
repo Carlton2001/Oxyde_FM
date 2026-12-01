@@ -430,6 +430,8 @@ struct Journal {
     directory_identities: HashMap<PathBuf, HistoryDirectoryIdentity>,
     effects: Vec<Effect>,
     staging: Vec<(PathBuf, fs::File)>,
+    /// The staging folder of each parent and the outputs it holds.
+    staged_in: HashMap<PathBuf, (PathBuf, usize)>,
     directories: super::history_directories::Directories,
     discarded: Vec<(PathBuf, String, Option<HistoryFileIdentity>)>,
     finished: bool,
@@ -489,13 +491,25 @@ impl Journal {
         remove_dirs: &[PathBuf],
         identity: Option<HistoryFileIdentity>,
     ) -> io::Result<()> {
-        let parent = staging_parent(&path, remove_dirs)?;
-        // Once it can contain user data, this directory must not be recursively
-        // deleted by RAII: a failed rollback retains it for recovery.
-        let directory = parent.join(format!(".oxyde-undo-{}", uuid::Uuid::new_v4()));
-        let pin = self.directories.stage(&directory)?;
-        let saved = directory.join("output");
-        self.staging.push((directory, pin));
+        let parent = staging_parent(&path, remove_dirs)?.to_path_buf();
+        // The outputs of one folder share its staging folder: one each held two
+        // descriptors per output, 100 000 for the undo of a 50 000-file copy (M58).
+        let saved = match self.staged_in.get_mut(&parent) {
+            Some((directory, count)) => {
+                *count += 1;
+                directory.join(format!("output-{count}"))
+            }
+            None => {
+                // Once it can contain user data, this directory must not be recursively
+                // deleted by RAII: a failed rollback retains it for recovery.
+                let directory = parent.join(format!(".oxyde-undo-{}", uuid::Uuid::new_v4()));
+                let pin = self.directories.stage(&directory)?;
+                self.staging.push((directory.clone(), pin));
+                let saved = directory.join("output");
+                self.staged_in.insert(parent, (directory, 0));
+                saved
+            }
+        };
         self.transfer(
             ops,
             FileMove {

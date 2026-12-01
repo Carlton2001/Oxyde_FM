@@ -63,7 +63,7 @@ impl OxydeApp {
         let denied = tab.is_some_and(|tab| {
             in_denied_folder(tab.denied_folder.as_deref(), path) || tab.undeletable_entries.contains(path)
         });
-        in_fixed_archive || denied || on_read_only_volume(path, &self.write_protection)
+        in_fixed_archive || denied || browsed_by_uri(path) || on_read_only_volume(path, &self.write_protection)
     }
 
     /// Whether nothing can be written into the folder `path`, wherever it is
@@ -81,8 +81,14 @@ impl OxydeApp {
                     || tab.denied_subfolders.contains(path)
             });
         });
-        refused || on_read_only_volume(path, &self.write_protection)
+        refused || browsed_by_uri(path) || on_read_only_volume(path, &self.write_protection)
     }
+}
+
+/// A share without a local path, GVfs's FUSE missing: only its listing can be read,
+/// file operations work on paths.
+fn browsed_by_uri(path: &str) -> bool {
+    oxyde_lib::platform::platform().is_remote_uri(path)
 }
 
 /// The innermost drive holding `path`: under Linux, `/` holds every other mount.
@@ -309,6 +315,10 @@ impl OxydeApp {
                                 if this.ejecting_drive || this.drive_refresh_epoch != epoch
                                     || revision.value() != observed { return; }
                                 let mut roots = roots;
+                                let back: Vec<String> = absences.missing()
+                                    .filter(|path| roots.iter().any(|root| paths_match(&root.path, path)))
+                                    .map(str::to_owned)
+                                    .collect();
                                 let missing: Vec<_> = this.state.drives.iter()
                                     .filter(|old| !roots.iter().any(|root| paths_match(&root.path, &old.path)))
                                     .cloned()
@@ -342,6 +352,7 @@ impl OxydeApp {
                                 for root in roots {
                                     this.request_sidebar_nodes(root, false, cx);
                                 }
+                                this.renew_returned_drives(&back, cx);
                                 this.reconcile_watchers(cx);
                             });
                         }

@@ -16,6 +16,7 @@ mod copy;
 mod delete;
 mod execution;
 mod extract;
+mod new_folder;
 mod scheduler;
 mod summaries;
 pub use summaries::{OperationDetail, OperationProgress, OperationSummary};
@@ -51,6 +52,8 @@ pub enum FileOpType {
     Trash, // Move to recycle bin
     Compress,
     Extract,
+    /// A folder created inside an archive, which rewrites the archive.
+    NewFolder,
 }
 
 #[derive(Debug, Clone)]
@@ -93,6 +96,8 @@ pub struct FileOperation {
     pub copy_name_suffix: String,
     archive_path_mappings: Vec<(PathBuf, PathBuf)>,
     archive_publication_finished: bool,
+    /// The names a new folder tries, in order.
+    folder_names: Option<new_folder::FolderNames>,
     #[cfg(all(target_os = "windows", not(test)))]
     archive_owned_roots: Vec<(PathBuf, std::sync::Weak<Mutex<super::archive_owned_tree::OwnedTree>>)>,
     #[cfg(all(target_os = "windows", not(test)))]
@@ -172,6 +177,7 @@ impl FileOperation {
             copy_name_suffix: self.copy_name_suffix.clone(),
             archive_path_mappings: self.archive_path_mappings.clone(),
             archive_publication_finished: self.archive_publication_finished,
+            folder_names: None,
             #[cfg(all(target_os = "windows", not(test)))]
             archive_owned_roots: Vec::new(),
             #[cfg(all(target_os = "windows", not(test)))]
@@ -243,6 +249,7 @@ impl FileOperation {
             copy_name_suffix: "Copie".into(),
             archive_path_mappings: Vec::new(),
             archive_publication_finished: false,
+            folder_names: None,
             #[cfg(all(target_os = "windows", not(test)))]
             archive_owned_roots: Vec::new(),
             #[cfg(all(target_os = "windows", not(test)))]

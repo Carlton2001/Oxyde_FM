@@ -11,3 +11,12 @@ fn expand_all_walk_stops_once_cancelled() {
     assert_eq!(tree.len(), 2);
     assert!(walk(true).is_err());
 }
+
+#[test]
+fn a_mount_showing_a_file_system_met_higher_up_is_not_walked_again() {
+    // `/` on 1, `/mnt/wslg` on 2, `/mnt/wslg/distro` binds `/` again.
+    assert!(shows_again(&[Some(1), Some(2)], Some(1)));
+    assert!(!shows_again(&[Some(1)], Some(1)));
+    assert!(!shows_again(&[Some(1)], Some(3)));
+    assert!(!shows_again(&[None], None));
+}

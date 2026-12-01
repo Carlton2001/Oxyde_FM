@@ -170,7 +170,7 @@ impl Directories {
             .filter(|(root, _)| parent.starts_with(root))
             .max_by_key(|(root, _)| root.components().count())
             .ok_or_else(|| io::Error::other("Unbound file parent"))?;
-        root.with_bound_directory(directory, vec![], resolved)
+        root.with_bound_directory(std::sync::Arc::new(directory), vec![], resolved)
     }
 
     pub fn stage(&mut self, path: &Path) -> io::Result<File> {

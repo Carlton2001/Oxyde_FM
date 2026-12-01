@@ -1137,14 +1137,38 @@ pub(super) fn read_recycle_bin_config(drive_path: String) -> Result<TrashSystemC
 
     // The « Do not move deleted files to the Recycle Bin » policy wins over every volume
     // setting, from HKLM or HKCU: Windows then deletes instead of recycling.
-    if unsafe { windows::Win32::UI::Shell::SHRestricted(windows::Win32::UI::Shell::REST_BITBUCKNUKEONDELETE) } != 0 {
-        nuke_on_delete = true;
-    }
+    let forced_by_policy = recycling_forbidden_by_policy();
 
     Ok(TrashSystemConfig {
         drive_path,
         max_size_mb,
-        nuke_on_delete,
+        nuke_on_delete: nuke_on_delete || forced_by_policy,
+        forced_by_policy,
+    })
+}
+
+/// Read at each call: `SHRestricted` keeps the first answer for the life of the process,
+/// so a policy removed while Oxyde runs went on deleting permanently everywhere.
+fn recycling_forbidden_by_policy() -> bool {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
+    let key: Vec<u16> = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+        .encode_utf16().chain(Some(0)).collect();
+    let name: Vec<u16> = "NoRecycleFiles".encode_utf16().chain(Some(0)).collect();
+    [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER].into_iter().any(|root| {
+        let mut value = 0u32;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        let status = unsafe {
+            RegGetValueW(
+                root,
+                PCWSTR(key.as_ptr()),
+                PCWSTR(name.as_ptr()),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut value as *mut u32 as *mut _),
+                Some(&mut size),
+            )
+        };
+        status.0 == 0 && value != 0
     })
 }
 
@@ -1164,7 +1188,9 @@ pub(super) fn write_recycle_bin_config(config: TrashSystemConfig) -> Result<(), 
         let mut handle = windows::Win32::System::Registry::HKEY::default();
         RegCreateKeyExW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), Some(0), None, REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut handle, None).ok().map_err(fail)?;
         let result: Result<(), CommandError> = (|| {
-            for (name, value) in [("MaxCapacity", capacity), ("NukeOnDelete", u32::from(config.nuke_on_delete))] {
+            // Under the policy, the volume's own choice is kept for when it is lifted.
+            let nuke = (!config.forced_by_policy).then_some(("NukeOnDelete", u32::from(config.nuke_on_delete)));
+            for (name, value) in std::iter::once(("MaxCapacity", capacity)).chain(nuke) {
                 let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
                 RegSetValueExW(handle, PCWSTR(name.as_ptr()), Some(0), REG_DWORD, Some(&value.to_le_bytes())).ok().map_err(fail)?;
             }

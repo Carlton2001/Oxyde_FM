@@ -5,7 +5,7 @@ use crate::ui::style::TabularFigures;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::{FileOpType, OpStatus};
+use oxyde_lib::systems::file_ops::OpStatus;
 
 /// The share of an operation done: by bytes, else by files; past 1 while it finalizes.
 pub(super) fn completed_share(op: &oxyde_lib::systems::file_ops::OperationProgress) -> f64 {
@@ -27,14 +27,7 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
         .map(|op| {
             let owner = cx.entity();
             let operation = op.id.clone();
-            let (label, icon) = match op.op_type {
-                FileOpType::Copy => (Message::OpCopy, "icons/copy.svg"),
-                FileOpType::Move => (Message::OpMove, "icons/arrow-right.svg"),
-                FileOpType::Delete => (Message::OpDelete, "icons/delete.svg"),
-                FileOpType::Trash => (Message::OpDelete, "icons/trash.svg"),
-                FileOpType::Compress => (Message::OpCompress, "icons/archive.svg"),
-                FileOpType::Extract => (Message::OpExtract, "icons/archive-restore.svg"),
-            };
+            let (label, icon) = super::detail::kind(&op.op_type);
             let ratio = completed_share(&op);
             let finalizing = matches!(op.status, OpStatus::Running) && ratio >= 1.0;
             let paused = matches!(op.status, OpStatus::Paused);

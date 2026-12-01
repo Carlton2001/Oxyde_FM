@@ -6,12 +6,12 @@ use std::{
     fs::File,
     io,
     path::{Component, Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 pub(super) struct DestinationTree {
     root: HeldParents,
-    directories: Mutex<HashMap<PathBuf, File>>,
+    directories: Mutex<HashMap<PathBuf, Arc<File>>>,
 }
 
 impl DestinationTree {
@@ -131,7 +131,7 @@ impl DestinationTree {
                 )),
             })
             .collect::<io::Result<Vec<_>>>()?;
-        let mut directory = self.root.directory().try_clone()?;
+        let mut directory = self.root.shared_directory();
         let mut resolved = self.path().to_path_buf();
         let mut ancestors = Vec::with_capacity(names.len());
         for name in names {
@@ -142,11 +142,12 @@ impl DestinationTree {
                 // Serialise first opens only. All copy data stays outside this lock.
                 let mut directories = self.directories.lock().unwrap();
                 if let Some(held) = directories.get(&resolved) {
-                    (held.try_clone(), false)
+                    (io::Result::Ok(held.clone()), false)
                 } else {
                     let (held, is_new) =
                         platform().ensure_operation_directory(&directory, &resolved)?;
-                    let child = held.try_clone();
+                    let held = Arc::new(held);
+                    let child = io::Result::Ok(held.clone());
                     directories.insert(resolved.clone(), held);
                     (child, is_new)
                 }
@@ -176,7 +177,7 @@ impl DestinationTree {
         if !is_new {
             return Err(io::Error::new(io::ErrorKind::AlreadyExists, "New copy directory already exists"));
         }
-        self.directories.lock().unwrap().insert(path.to_path_buf(), file);
+        self.directories.lock().unwrap().insert(path.to_path_buf(), Arc::new(file));
         created(path);
         Ok(())
     }

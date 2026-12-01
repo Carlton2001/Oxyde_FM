@@ -12,7 +12,7 @@ use std::{
 };
 
 struct BoundDirectory {
-    file: File,
+    file: Arc<File>,
     resolved: PathBuf,
     root: Arc<HeldParents>,
     ancestor: Option<Arc<BoundDirectory>>,
@@ -34,11 +34,11 @@ impl BoundDirectory {
         let mut ancestors = Vec::new();
         let mut ancestor = self.ancestor.as_deref();
         while let Some(parent) = ancestor {
-            ancestors.push(parent.file.try_clone()?);
+            ancestors.push(parent.file.clone());
             ancestor = parent.ancestor.as_deref();
         }
         self.root
-            .with_bound_directory(self.file.try_clone()?, ancestors, self.resolved.clone())
+            .with_bound_directory(self.file.clone(), ancestors, self.resolved.clone())
     }
 }
 
@@ -168,7 +168,7 @@ impl SelectionParents {
         }
         let root = Arc::new(HeldParents::new(path)?);
         let parent = Arc::new(BoundDirectory {
-            file: root.directory().try_clone()?,
+            file: root.shared_directory(),
             resolved: root.resolved_directory().to_path_buf(),
             root,
             ancestor: None,
@@ -229,7 +229,7 @@ impl SelectedEntry {
             }
             (
                 Some(Arc::new(BoundDirectory {
-                    file: reader,
+                    file: Arc::new(reader),
                     resolved: parent.resolved.join(path.file_name().unwrap()),
                     root: Arc::clone(&parent.root),
                     ancestor: Some(Arc::clone(&parent)),

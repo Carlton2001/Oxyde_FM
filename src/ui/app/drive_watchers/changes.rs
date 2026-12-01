@@ -51,7 +51,7 @@ pub struct DirectoryChanges {
 }
 
 impl DirectoryChanges {
-    fn rescan(&mut self) {
+    pub(super) fn rescan(&mut self) {
         self.listing = true;
         self.all_sizes = true;
         self.children.clear();

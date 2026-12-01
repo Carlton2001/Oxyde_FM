@@ -26,3 +26,13 @@ fn a_drive_back_in_a_survey_starts_again_from_zero() {
     assert_eq!(shown(&mut absences, &["K:\\"], later), ["K:\\"]);
     assert!(shown(&mut absences, &["K:\\"], later + GRACE).is_empty());
 }
+
+#[test]
+fn a_drive_missing_from_the_last_survey_is_known_until_seen_again() {
+    let start = Instant::now();
+    let mut absences = DriveAbsences::default();
+    shown(&mut absences, &["/run/media/key"], start);
+    assert_eq!(absences.missing().collect::<Vec<_>>(), ["/run/media/key"]);
+    shown(&mut absences, &[], start + Duration::from_millis(500));
+    assert_eq!(absences.missing().count(), 0);
+}
