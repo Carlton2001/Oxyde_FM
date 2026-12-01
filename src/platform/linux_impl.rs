@@ -656,8 +656,8 @@ impl Platform for LinuxPlatform {
         Ok(children.into_iter().map(|child| crate::models::FileEntry {
             name: child.name,
             path: child.uri,
+            // A share's size stays unknown (not calculated), not zero: « Empty » would be wrong.
             is_dir: child.directory,
-            is_calculated: true,
             ..Default::default()
         }).collect())
     }
@@ -732,7 +732,6 @@ impl Platform for LinuxPlatform {
                 name: server.title.unwrap_or_else(|| server.uri.clone()),
                 path: server.uri,
                 is_dir: true,
-                is_calculated: true,
                 network_details: Some(crate::models::file_entry::NetworkDetails { recent: true, ..Default::default() }),
                 ..Default::default()
             })
