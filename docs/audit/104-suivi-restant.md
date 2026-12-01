@@ -1,8 +1,8 @@
 # Audit — Remédiations et validations restantes
 
-État au 1er décembre 2026, après la fusion dans `main` (71b83848, non poussée). Les validations citées proviennent des comptes rendus du dépôt.
+État au 1er décembre 2026 (tests Linux natifs jusqu’à cdf1ef3c, non poussé). Les validations citées proviennent des comptes rendus du dépôt.
 
-**Remédiation terminée.** Restent seulement : deux tests manuels Windows que l’utilisateur peut faire, M76 (modifier un raccourci Office « publié ») et M81 (coller depuis VMware ou Outlook pendant leur fenêtre de progression) ; M26, testable quand une version publiée contenant la correction sera suivie d’une autre ; et ce qui demande un autre environnement : IME chinois et coréen (E10), ancienne build de Windows (WF2), Outlook (F25), vrais bureaux Linux (LM2/LF1, LF2, LF4, F45, F55, M22, F56, Fcitx, M40).
+**Remédiation terminée.** Restent seulement : deux tests manuels Windows que l’utilisateur peut faire, M76 (modifier un raccourci Office « publié ») et M81 (coller depuis VMware ou Outlook pendant leur fenêtre de progression) ; M26, testable quand une version publiée contenant la correction sera suivie d’une autre ; et ce qui demande un autre environnement : IME chinois et coréen (E10), ancienne build de Windows (WF2), Outlook (F25), Linux : NixOS (LF1), paquets .deb et AUR (LF2), vrai partage d’écran (F55), montage noyau CIFS pour Haut. Le reste des tests Linux a été fait le 1er décembre sur Fedora 45 natif.
 
 ## Corrections et mesures
 
@@ -24,6 +24,7 @@
 | Taper dans la barre d’adresse le chemin d’une archive, ou d’un dossier dans une archive, était refusé comme introuvable. | f5d3b6cb : une archive ou un dossier qu’elle contient est un emplacement valide. | Test `a_typed_archive_or_folder_in_an_archive_is_a_location`. |
 | Sous Linux, après un démontage et remontage en moins de deux secondes (délai de M11), la surveillance restait sur l’ancien montage : l’onglet ne se mettait plus à jour. | 12b2a394 : un lecteur revenu pendant le délai voit ses surveillances refaites et ses dossiers relus. | Xvfb, image FAT : fichier créé après le remontage affiché. |
 | Sous Linux sans `gvfs-fuse`, un partage n’est listé que par URI ; Coller y était proposé et échouait (« Path must be absolute »). | 74346aa9 : aucune action d’écriture n’y est proposée. | Xvfb, Samba local. |
+| Sous Linux, un fichier sélectionné, déplacé ou supprimé par un autre programme (Dolphin qui colle une coupe d’Oxyde), restait sélectionné : barre d’état et actions de la sélection actives. | cdf1ef3c : il quitte la sélection, comme dans Nautilus ; une sélection posée avant son listage l’attend. | Tests `vanished_selection` ; nid mutter, Dolphin réel. |
 | F202 : le message « modifié depuis l’ouverture » disait de rouvrir les propriétés, alors que les droits sont relus et que le second OK s’applique. | 18db4185 : le message le dit, dans les cinq langues. | Xvfb : second OK, 705 appliqué. |
 | « Tout développer » sur `/` parcourait un second montage de `/` (`/mnt/wslg/distro` sous WSL) ; ses milliers de dossiers épuisaient les instances inotify (« Too many open files »). | 81091548 : un montage qui montre de nouveau un système de fichiers rencontré plus haut reste fermé ; il s’ouvre seul. | Xvfb : aucune erreur, 3 instances inotify. |
 
@@ -64,19 +65,20 @@ Tous faits le 1er décembre dans Xvfb sous WSL (images FAT32, exFAT et NTFS par 
 
 ## Linux — Intégrations et variantes de test
 
-Ces lignes demandent un vrai bureau Linux, un matériel ou un paquet que WSL n’offre pas ; elles restent ouvertes sans échéance.
+Ces lignes demandaient un vrai bureau Linux, un matériel ou un paquet que WSL n’offre pas. Faites le 1er décembre sur Fedora 45 natif (nid mutter, toolbox, Firefox Flatpak) sauf ce qui reste indiqué.
 
 | ID | État de la remédiation | Scénario restant | Référence |
 |---|---|---|---|
-| **LM2 / LF1** | Tests du bac à sable passés en conteneur | Ouvrir des aperçus d’archives et de vidéos dans une vraie Toolbox ou Distrobox, puis sous NixOS. | [Checklist](tests-linux.md#L112) |
+| **LM2 / LF1** | Toolbox validée le 1er décembre (bubblewrap accepté, aperçu vidéo, archive) ; NixOS à faire | Ouvrir des aperçus d’archives et de vidéos sous NixOS. | [Checklist](tests-linux.md#L112) |
 | **LF2** | Détection partiellement vérifiée | Contrôler le message de mise à jour dans Oxyde avec un paquet .deb et avec le paquet AUR. | [Checklist](tests-linux.md#L114) |
-| **LF4** | Corrigé, environnement nécessaire | Avec un dossier personnel NFS ou équivalent sans bail, ouvrir un fichier d’archive et vérifier le repli vers le répertoire temporaire privé. | [Checklist](tests-linux.md#L117) |
-| **F45** | Validé en session imbriquée, bureaux réels à tester | Copier depuis Nautilus sous GNOME Wayland, puis copier et couper depuis Dolphin sous KDE Wayland. | [Résultat](tests-linux.md#L170) |
+| **LF4** | Corrigé, validé le 1er décembre (cache sur ramfs sans bail) | Aucun ; un vrai dossier personnel NFS reste possible. | [Checklist](tests-linux.md#L117) |
+| **F45** | Validé le 1er décembre avec Nautilus et Dolphin réels (nid mutter) | Aucun ; une session Plasma complète reste possible. | [Résultat](tests-linux.md#L170) |
 | **F55** | Report du redémarrage observé, cycle complet à tester | Modifier le réglage pendant un vrai partage d’écran. Vérifier que le partage continue et que le portail redémarre ensuite. | [Résultat](tests-linux.md#L174) |
-| **M22** | Filtre testé via le portail, Firefox à tester | Depuis Firefox, ouvrir le sélecteur avec le filtre Images dans un gros dossier. Vérifier le premier affichage et Retour/Avant. | [Résultat](tests-linux.md#L119) |
-| **F56** | Appels directs validés, Firefox à tester | Ouvrir puis fermer plusieurs fois de suite le sélecteur depuis Firefox. | [Résultat](tests-linux.md#L175) |
-| **E10** | IBus validé, Fcitx ouvert sans échéance | Vérifier la composition Pinyin avec Fcitx 5 sous X11. | [Checklist](tests-linux.md#L240) |
-| **M40** | ISO ordinaire et UDF vérifiées | Essayer une ISO d’installation de Windows 11 et vérifier qu’elle passe par le montage système. | [Résultat](tests-linux.md#L71) |
+| **M22** | Validé depuis Firefox le 1er décembre | Aucun. | [Résultat](tests-linux.md#L119) |
+| **F56** | Validé depuis Firefox le 1er décembre | Aucun. | [Résultat](tests-linux.md#L175) |
+| **E10** | IBus et Fcitx 5 (X11, Pinyin) validés le 1er décembre | Aucun sous Linux. | [Checklist](tests-linux.md#L263) |
+| **M40** | Validé le 1er décembre avec une vraie ISO de Windows 11 | Aucun. | [Résultat](tests-linux.md#L71) |
+| **Haut sur le réseau** | Validé le 1er décembre (GVfs, port non standard, fenêtre Ouvrir) ; le partage quitté est sélectionné (8c46e643) | Montage noyau CIFS : Haut remonte au dossier parent. | [Checklist](tests-linux.md#L256) |
 
 Validés le 1er décembre (Xvfb sous WSL) : **M100** (déplacement d’un dossier contenant un tube : arrêt immédiat, rien de laissé), **M64** (GVfs laissé fermé par « Tout développer », ouvert seul ensuite), **M99 / M54 / M61** (entrée visible dans `gio trash --list`, la corbeille de Nautilus ; Annuler et Rétablir), **M11** et **M85** sous Linux. [Checklist](tests-linux.md)
 
