@@ -2,14 +2,16 @@
 
 État au 2026-11-19, après la reprise des reportés (M62, F111, M29, M63/M64 corrigés). Source : tableau de suivi de `100-plan-remediation.md` et synthèse `99-synthese.md`. Chaque point donne d'abord ce que voit l'utilisateur, puis le détail technique du constat.
 
+Mise à jour du 2026-12-01 : les gros chantiers (catégorie 2) et M57/M58 (catégorie 4) sont corrigés ; le suivi final est dans `104-suivi-restant.md`.
+
 ## Vue d'ensemble
 
 | Catégorie | Points | Verdict |
 | --- | --- | --- |
 | 1. Corrigeables dès à présent | M96, M97, faibles Windows F32 à F44 | corrigés le 2026-11-19 (lignes « catégorie 1 » du suivi) |
-| 2. Gros chantiers | M17, M67, reste de M43, M31, M32 | faisables, mais refonte |
+| 2. Gros chantiers | M17, M67, reste de M43, M31, M32 | corrigés (2026-11-27 au 2026-12-01) |
 | 3. Impossibles ou choix volontaires | F26, F72, F119, WM1 (reste), M14, M88 (icônes), F77, ordre de deux lancements | à laisser, sauf décision contraire |
-| 4. Besoin d'une autre machine | M57/M58, E9/E10 sous Linux, faibles Linux F45 à F69 | session Linux (WM6 hors périmètre, 2026-11-19) |
+| 4. Besoin d'une autre machine | M57/M58, E9/E10 sous Linux, faibles Linux F45 à F69 | M57/M58 corrigés le 2026-12-01 ; le reste traité en sessions Linux (WM6 hors périmètre, 2026-11-19) |
 | 5. Faibles non examinés | archives, noyau et interface (voir annexe) | suivi dans `102-faibles.md` (avec les faibles Linux) |
 | 6. Optimisations (série O) | 86 constats (voir annexe) | suivi dans `103-optimisations.md` |
 
@@ -42,6 +44,8 @@ Douze constats faibles sur la corbeille, les workers et le bac à sable, jamais 
 - F44 : si Oxyde est tué au mauvais moment, des profils AppContainer `Oxyde.Archive.<uuid>` restent dans Windows.
 
 ## 2. Gros chantiers
+
+**Tous corrigés** : M17 (de83ab1d, 3c3193ea), M67 (e36fb857, ae156245, 5b1d17ad, 67aac9fa), M43 (265eb474, 0b8fea62), M31 (2ca699e9), M32 (e9373e4d). Les obstacles ci-dessous décrivent l'état du 2026-11-19.
 
 ### M17 : copie recommencée après un mot de passe d'archive (moyen)
 
@@ -111,7 +115,7 @@ Détails techniques :
 | Point | Pour l'utilisateur | Ce qu'il faut |
 | --- | --- | --- |
 | WM6 | sous Windows 10 LTSC, les entrées « Linux » de la barre latérale mènent à des chemins introuvables | corrigé au lot 9 (1c16de6a) ; test hors périmètre (décision du 2026-11-19) |
-| M57, M58 | sous Linux, déplacer beaucoup de fichiers vers une archive, ou annuler une très grosse copie, peut échouer faute de descripteurs | atténués par E6 (374c5078) ; la structure ne change pas sans session Linux |
+| M57, M58 | sous Linux, déplacer beaucoup de fichiers vers une archive, ou annuler une très grosse copie, peut échouer faute de descripteurs | corrigés le 2026-12-01 : M58 (4b732850) un dossier caché par dossier parent, M57 (dc2262a1) poignées des dossiers parents partagées ; mesurés sous Linux |
 | E9, E10 | sous X11, répétition de touche ; saisie IBus/Fcitx | tests sur une vraie machine Linux (`tests-linux.md`) |
 | F45 à F69 | 25 faibles Linux (presse-papiers, corbeille, GIO, montages) | session Linux ou WSL ; détail dans l'annexe |
 
