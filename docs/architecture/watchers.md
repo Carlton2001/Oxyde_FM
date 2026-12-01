@@ -22,6 +22,8 @@ If inotify fails (`max_user_watches` reached on a very large tree), the error `D
 
 **Overflow at installation.** `notify` installs a recursive watch by reading each subfolder, and each read produces an open event. Past about 16,000 folders the kernel queue (`max_queued_events`) overflows before installation finishes, and an overflow asks to remeasure everything. An overflow reported less than a second after installation is therefore ignored: the lost changes date from installation, which the gap check in `reconcile_folder_size_watcher` already covers.
 
+**Drive gone for a moment.** A drive missing from the surveys is forgotten only after two seconds (`drive_watchers/absences.rs`), so a tab survives a quick unmount and mount. On Linux the inotify watches stay on the old mount, which no longer reports anything (`notify` ignores `IN_UNMOUNT`): a drive seen again within the grace has its watchers released and recreated, and its watched folders listed again (`renew_returned_drives`).
+
 Code: `drive_watchers.rs`, `drive_watchers/changes.rs`, `volumes.rs`.
 
 ## Pitfall

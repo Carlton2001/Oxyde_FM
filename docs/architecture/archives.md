@@ -44,7 +44,7 @@ Since sevenz-rust2 0.24 (lzma-rust2 0.22), the multithreaded LZMA2 encoder keeps
 
 A control conversation stays active during I/O-free computation and finalization. Codecs and their threads stay in the isolated worker; the protocol and parent publication are unchanged.
 
-A mutation rebuilds in the original's folder. The parent checks identity, size, date, BLAKE3 and provenance before replacing; an external change aborts publication. Links inside the archive are not followed. Pause and cancel stay active during reading and rebuilding.
+A mutation rebuilds in the original's folder. The parent checks identity, size, date, BLAKE3 and provenance before replacing; an external change aborts publication. Links inside the archive are not followed. Pause and cancel stay active during reading and rebuilding. Creating a folder in an archive is such a mutation and runs as an operation of the panel (`systems/file_ops/new_folder.rs`): its card shows progress, Cancel leaves the original untouched, and it takes one of the scheduler's two slots, so it may wait behind two large copies. The new folder then opens for renaming.
 
 For a group, prepare all archives then publish while keeping originals until complete success; restore the group on failure. **This is neither atomic visibility nor a durable transaction after a crash.** Keep and report unrestorable backups.
 
