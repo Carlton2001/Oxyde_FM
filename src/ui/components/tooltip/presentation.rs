@@ -387,6 +387,16 @@ impl Render for Tooltip {
         } else {
             vec![self.title.clone()]
         };
+        // A line sets its baseline at (height + ascent - descent) / 2: from the label's top, this
+        // line height puts the smaller shortcut on the label's baseline, layout snapping aside.
+        let label_height = rem_pixels(TITLE_SIZE) * 1.25;
+        let shortcut_height = |label: &SharedString, weight: FontWeight, shortcut: &SharedString| {
+            let (label, shortcut) = (shape(window, label, TITLE_SIZE, weight), shape(window, shortcut, DETAIL_SIZE, crate::ui::style::DEFAULT_FONT_WEIGHT));
+            label_height + (label.ascent - label.descent) - (shortcut.ascent - shortcut.descent)
+        };
+        let shortcut_height = self.shortcut.as_ref().map(|shortcut| shortcut_height(&self.title, title_weight, shortcut))
+            .or(self.secondary_action.as_ref().map(|(label, shortcut)| shortcut_height(label, crate::ui::style::DEFAULT_FONT_WEIGHT, shortcut)))
+            .unwrap_or(label_height);
 
         let box_div = div()
             .max_w(tooltip_width)
@@ -419,7 +429,7 @@ impl Render for Tooltip {
                     .text_size(TITLE_SIZE)
                     .font_weight(title_weight)
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap(shortcut_gap)
                     .child(div().flex_1().min_w_0().flex().flex_col()
                         .children(title_lines.into_iter().map(|line| div()
@@ -427,16 +437,16 @@ impl Render for Tooltip {
                             .when(self.meta.is_some() && self.shortcut.is_some(), |title| title.truncate())
                             .child(line))))
                     .when_some(self.shortcut.clone(), |row, shortcut| {
-                        row.child(div().whitespace_nowrap().text_color(theme.text_muted)
+                        row.child(div().h(label_height).line_height(shortcut_height).whitespace_nowrap().text_color(theme.text_muted)
                             .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
                             .text_size(DETAIL_SIZE).child(shortcut))
                     }),
             )
             .when_some(self.secondary_action.clone(), |tooltip, (label, shortcut)| {
-                tooltip.child(div().flex_none().w_full().flex().items_center().gap(rems(0.75))
+                tooltip.child(div().flex_none().w_full().flex().items_start().gap(rems(0.75))
                     .text_size(TITLE_SIZE).text_color(theme.text)
                     .child(div().flex_1().whitespace_nowrap().child(label))
-                    .child(div().whitespace_nowrap().text_size(DETAIL_SIZE).text_color(theme.text_muted).child(shortcut)))
+                    .child(div().h(label_height).line_height(shortcut_height).whitespace_nowrap().text_size(DETAIL_SIZE).text_color(theme.text_muted).child(shortcut)))
             })
             .when_some(self.meta.clone(), |this, meta| {
                 this.child(
