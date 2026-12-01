@@ -1,5 +1,6 @@
-//! Paths compared as the platform treats them.
+//! Paths compared as the platform treats them, and the location above each.
 
+use oxyde_lib::models::DriveInfo;
 use std::path::{Path, PathBuf};
 
 /// The form two spellings of one path share. Windows ignores separators, the
@@ -42,6 +43,55 @@ pub(crate) fn path_within(path: &Path, root: &Path) -> bool {
     comparable(path).starts_with(comparable(root))
 }
 
+/// Where Up leads from `path`: a bare server to the network neighborhood, a share's
+/// root to its server, anything else to its parent folder. None at a root. `drives`
+/// gives the shares GVfs mounted, whose root is a local folder named after no server.
+pub(crate) fn parent_location(path: &str, drives: &[DriveInfo]) -> Option<String> {
+    if oxyde_lib::commands::io::is_network_server(path) {
+        return Some(NETWORK_NEIGHBORHOOD.into());
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(server) = share_server(path) {
+        return Some(server);
+    }
+    let mount = drives.iter().find(|drive| drive.drive_type == "remote" && paths_match(&drive.path, path));
+    if let Some(uri) = mount.and_then(|drive| drive.remote_path.as_deref()).filter(|uri| uri.contains("://")) {
+        return Some(mount_parent(uri));
+    }
+    Path::new(path).parent().filter(|parent| !parent.as_os_str().is_empty())
+        .map(|parent| parent.to_string_lossy().into_owned())
+}
+
+const NETWORK_NEIGHBORHOOD: &str = "__network_vincinity__";
+
+/// Above a GVfs mount of `uri`: an SMB share's server, which lists its shares, else
+/// the network neighborhood, as the mount is the server itself or a folder in it.
+fn mount_parent(uri: &str) -> String {
+    let server = uri.split_once("://")
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("smb"))
+        .and_then(|(_, rest)| rest.trim_end_matches('/').split_once('/'))
+        .filter(|(server, share)| !server.is_empty() && !share.is_empty() && !share.contains('/'));
+    match server {
+        Some((server, _)) => format!("smb://{server}/"),
+        None => NETWORK_NEIGHBORHOOD.into(),
+    }
+}
+
+/// The server of `\\server\share`, plain or verbatim, which the path API sees as a
+/// root. A WSL distribution is no share of a listable server.
+#[cfg(target_os = "windows")]
+fn share_server(path: &str) -> Option<String> {
+    let tail = path.strip_prefix(r"\\?\UNC\").or_else(|| path.strip_prefix(r"\\"))?;
+    let (server, share) = tail.split_once('\\')?;
+    let share = share.trim_end_matches('\\');
+    let valid = !server.is_empty() && !matches!(server, "?" | ".") && !share.is_empty() && !share.contains('\\');
+    (valid && !oxyde_lib::platform::is_wsl_path(path)).then(|| format!(r"\\{server}"))
+}
+
 #[cfg(test)]
 #[path = "paths/tests/matching.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "paths/tests/parent.rs"]
+mod parent_tests;

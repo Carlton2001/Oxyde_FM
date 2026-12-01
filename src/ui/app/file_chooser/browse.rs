@@ -7,7 +7,7 @@ use crate::ui::workspace::{SortColumn, SortDirection};
 use gpui::*;
 use oxyde_lib::models::FileEntry;
 use oxyde_lib::platform::FileChooserPurpose;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// How a navigation moves through the history.
@@ -36,10 +36,11 @@ impl FileChooserWindow {
         }
     }
 
-    /// The parent folder, as the main window's Up button finds it.
+    /// The parent folder, as the main window's Up button finds it, short of the
+    /// network neighborhood and the servers GVfs lists, which the chooser does not open.
     pub(super) fn parent(&self) -> Option<String> {
-        Path::new(&self.folder).parent().filter(|parent| !parent.as_os_str().is_empty())
-            .map(|parent| parent.to_string_lossy().into_owned())
+        crate::ui::paths::parent_location(&self.folder, &self.places.drives)
+            .filter(|parent| parent != "__network_vincinity__" && !parent.contains("://"))
     }
 
     pub(super) fn go_up(&mut self, cx: &mut Context<Self>) {

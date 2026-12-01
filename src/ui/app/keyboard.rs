@@ -55,8 +55,7 @@ impl OxydeApp {
         let pane_id = self.state.active_pane_id.clone();
         let Some(pane) = self.state.find_pane(&pane_id) else { return false; };
         let path = pane.active_tab().path.clone();
-        let parent = std::path::Path::new(&path).parent()
-            .filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_string_lossy().into_owned());
+        let parent = crate::ui::paths::parent_location(&path, &self.state.drives);
         match (key.key.as_str(), m.control, m.alt, m.shift) {
             ("up" | "down" | "left" | "right", false, false, shift) => self.move_file_selection(key.key.as_str(), shift, cx),
             ("menu" | "f10", false, false, _) => self.open_keyboard_context_menu(cx),

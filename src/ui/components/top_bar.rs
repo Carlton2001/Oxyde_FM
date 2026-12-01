@@ -127,10 +127,7 @@ pub fn render_top_bar(
     let undo_blocked = history_state.undo_blocked;
     let can_undo = has_undo_entry && undo_blocked.is_none();
     let can_redo = history_state.redo.is_some();
-    let parent_path = if special_path_label.is_none() {
-        std::path::Path::new(&current_path).parent().filter(|p| !p.as_os_str().is_empty())
-            .map(|p| p.to_string_lossy().into_owned())
-    } else { None };
+    let parent_path = if special_path_label.is_none() { crate::ui::paths::parent_location(&current_path, &view.state.drives) } else { None };
     let selected = !active_tab.selected_paths.is_empty();
     let ordinary = special_path_label.is_none()
         && active_tab.archive_root.is_none();

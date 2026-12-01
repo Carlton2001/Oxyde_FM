@@ -251,6 +251,10 @@ Session X sans écran (Xvfb, xdotool, captures), images loop montées par udisks
 - [x] F202 : propriétés ouvertes, `chmod 700` hors d'Oxyde, choix modifié, OK : « The item changed after this window opened; nothing was changed », droits relus (Groupe passe à Aucun) ; second OK : 705 appliqué. Le message disait de rouvrir les propriétés : il dit maintenant que les droits actuels sont affichés et que OK applique les choix (18db4185, cinq langues).
 - [x] Partage listé par URI sans `gvfs-fuse` : Coller y était proposé et échouait (« Path must be absolute: smb://… ») ; les actions d'écriture n'y sont plus proposées (74346aa9), vérifié (menu réduit à Tout sélectionner, Trier, Filtrer, Propriétés ; Nouveau dossier grisé).
 
+## Bouton Haut sur le réseau
+
+- [ ] Réseau, ouvrir `smb://localhost/` puis le partage `oxyderw` (monté par GVfs) : Haut (et Alt+↑) mène à `smb://localhost/`, qui liste les partages, puis au voisinage réseau ; plus jamais à `/run/user/<uid>/gvfs`. Un montage noyau CIFS (`/mnt/…`) remonte à son dossier parent. Dans la fenêtre Ouvrir, Haut est grisé à la racine du partage GVfs. `Fait en partie (Xvfb dans WSL Fedora 45, 2026-12-01) : à la racine de « oxyderw on localhost », Haut est actif et ouvre smb://localhost/ (fil « smb: / localhost ») ; la liste ne vient pas, car GVfs ne parcourt pas le serveur « localhost » ici (`gio mount smb://localhost/` bloque aussi hors d'Oxyde ; smb://127.0.0.1/ répond). Depuis smb://127.0.0.1/, Alt+↑ ouvre le voisinage réseau, où Haut est grisé. Restent : la liste des partages après Haut, sur un serveur que GVfs parcourt, la fenêtre Ouvrir et le montage CIFS.`
+
 ## Tests X11 (non prévus)
 
 Sortis de leurs lots : l'utilisateur ne compte pas les faire. Ils restent ouverts, sans échéance.
