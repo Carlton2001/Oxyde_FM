@@ -451,7 +451,6 @@ impl OxydeApp {
                 (Message::NewFileName, Message::NewFileNumbered)
             };
             let language = cx.i18n().language();
-            let quality = self.archive_quality_for_path(std::path::Path::new(&current_path));
             let tab_id = pane.active_tab().id.clone();
             let Some(handle) = self.handle.clone() else {
                 return;
@@ -505,16 +504,11 @@ impl OxydeApp {
                                     }
                                     result => result,
                                 }
-                                .map(|path| (path, None, false));
+                                .map(|path| Some((path, None, false)));
                             }
                             if is_dir && in_archive {
-                                // One extraction and one rebuild, whichever name is free.
-                                return oxyde_lib::commands::archive::create_numbered_archive_directory(
-                                    folder,
-                                    &mut (0..).map(name),
-                                    &quality,
-                                )
-                                .map(|path| (path, None, true));
+                                // The archive is rebuilt: an operation of its own, which can be cancelled.
+                                return Ok(None);
                             }
                             for counter in 0.. {
                                 let path = folder.join(name(counter));
@@ -525,7 +519,7 @@ impl OxydeApp {
                                     oxyde_lib::commands::io::create_local_folder(&path)
                                 };
                                 match created {
-                                    Ok(identity) => return Ok((path, identity, in_archive)),
+                                    Ok(identity) => return Ok(Some((path, identity, in_archive))),
                                     Err(error)
                                         if error.kind() == std::io::ErrorKind::AlreadyExists =>
                                     {
@@ -539,7 +533,8 @@ impl OxydeApp {
                     })
                     .await;
                     handle.update(&mut cx, |this, cx| match created {
-                        Ok(Ok((folder_path, identity, in_archive))) => {
+                        Ok(Ok(None)) => this.queue_archive_folder(tab_id, current_path, cx),
+                        Ok(Ok(Some((folder_path, identity, in_archive)))) => {
                             this.queue_created_item_rename(
                                 tab_id,
                                 folder_path.to_string_lossy().into_owned(),

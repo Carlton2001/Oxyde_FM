@@ -51,7 +51,7 @@ impl FileOperationManager {
                 return Self::perform_redo_copy(&op_clone, job);
             }
 
-            op_clone.lock().unwrap().item_tracking_atomic = matches!(op_type, FileOpType::Compress | FileOpType::Extract)
+            op_clone.lock().unwrap().item_tracking_atomic = matches!(op_type, FileOpType::Compress | FileOpType::Extract | FileOpType::NewFolder)
                 || sources.iter().any(|path| crate::systems::archive_workspace::virtual_source(path).is_some())
                 || destination.as_ref().is_some_and(|path| crate::systems::archive_workspace::virtual_destination(path).is_some());
             match op_type {
@@ -65,6 +65,7 @@ impl FileOperationManager {
                 FileOpType::Trash => Self::perform_trash(&op_clone, sources),
                 FileOpType::Compress => Self::perform_compress(&op_clone, sources, destination),
                 FileOpType::Extract => Self::perform_extract(&op_clone, sources, destination),
+                FileOpType::NewFolder => Self::perform_new_folder(&op_clone, destination),
             }
         })
         .await;
@@ -125,7 +126,8 @@ impl FileOperationManager {
                     FileOpType::Move => Some(TransactionType::Move),
                     FileOpType::Trash => Some(TransactionType::Delete),
                     FileOpType::Delete => None,
-                    FileOpType::Compress | FileOpType::Extract => None,
+                    // A folder created in an archive was never undone.
+                    FileOpType::Compress | FileOpType::Extract | FileOpType::NewFolder => None,
                 }
             };
 

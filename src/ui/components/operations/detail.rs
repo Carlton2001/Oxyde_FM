@@ -54,6 +54,7 @@ pub(super) fn kind(op_type: &FileOpType) -> (Message, &'static str) {
         FileOpType::Trash => (Message::OpDelete, "icons/trash.svg"),
         FileOpType::Compress => (Message::OpCompress, "icons/archive.svg"),
         FileOpType::Extract => (Message::OpExtract, "icons/archive-restore.svg"),
+        FileOpType::NewFolder => (Message::OpNewFolder, "icons/folder-plus.svg"),
     }
 }
 
@@ -136,13 +137,15 @@ impl OperationsPanelView {
     /// Progress, places and failure of the selected operation.
     pub(super) fn render_overview(&self, operation: &OperationDetail, cx: &mut Context<Self>) -> Div {
         let theme = *cx.theme();
-        let compress = matches!(operation.op_type, FileOpType::Compress);
+        let compress = matches!(operation.op_type, FileOpType::Compress)
+            || (operation.op_type == FileOpType::NewFolder && operation.status == OpStatus::Completed);
         let mut places = div().flex().flex_col().gap(rems(0.375));
         if let Some(parent) = &operation.source_parent {
             places = places.child(place("operation-from", Message::OpsFrom, parent.clone(), None, cx));
         }
         if let Some(destination) = &operation.destination {
-            // A compression goes to an archive: its folder opens with the archive selected.
+            // A compression goes to an archive: its folder opens with the archive selected,
+            // as a new folder's, once created.
             let (folder, item) = match (compress, destination.parent()) {
                 (true, Some(parent)) => (parent.to_path_buf(), Some(destination.clone())),
                 _ => (destination.clone(), None),
