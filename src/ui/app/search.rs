@@ -326,14 +326,20 @@ pub fn parse_search_path(path: &str) -> Option<(String, String)> {
         })
 }
 
-pub fn search_label(path: &str, i18n: &crate::ui::i18n::I18n) -> Option<String> {
-    let (root, mut query) = parse_search_path(path)?;
+/// The text a search shows: its name pattern, or for an advanced search on the content
+/// alone, the content searched.
+fn shown_query(path: &str, query: &str) -> String {
     if query.is_empty() {
-        // An advanced search on the content alone has no name pattern to display.
         if let Some((_, options)) = super::advanced_search::parse_advanced_path(path) {
-            query = options.content;
+            return options.content;
         }
     }
+    query.to_owned()
+}
+
+pub fn search_label(path: &str, i18n: &crate::ui::i18n::I18n) -> Option<String> {
+    let (root, query) = parse_search_path(path)?;
+    let query = shown_query(path, &query);
     let mut args = FluentArgs::new();
     args.set("query", query);
     args.set(
@@ -461,7 +467,7 @@ impl OxydeApp {
     ) -> AnyElement {
         let tab = self.state.find_pane(pane_id).expect("pane").active_tab();
         let search = tab.quick_search.as_ref();
-        let query = tab.quick_search_query().expect("search query");
+        let query = shown_query(&tab.path, tab.quick_search_query().expect("search query"));
         let root = search.map_or(tab.path.as_str(), |search| search.root.as_str());
         let running = search.is_some_and(|search| search.running);
         let limited = search.is_some_and(|search| search.limited);
@@ -505,7 +511,7 @@ impl OxydeApp {
                     .text_color(theme.text_muted)
                     .child(cx.i18n().text(Message::QuickSearchResults).to_uppercase()),
             )
-            .child(
+            .when(!query.is_empty(), |bar| bar.child(
                 div()
                     .id(SharedString::from(format!("search-query-{id}")))
                     .min_w_0()
@@ -515,7 +521,7 @@ impl OxydeApp {
                         root.to_owned(),
                     ))
                     .child(format!("'{query}'")),
-            )
+            ))
             .child(div().flex_1())
             .when(warnings.count > 0, |bar| {
                 bar.child(
