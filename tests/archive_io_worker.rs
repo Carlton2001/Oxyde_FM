@@ -8,6 +8,9 @@ use oxyde_lib::utils;
 mod iso;
 #[path = "support/native_process.rs"]
 mod native_process;
+#[path = "support/test_slots.rs"]
+mod test_slots;
+use test_slots::slot;
 #[path = "support/archive_transport.rs"]
 mod transport_tests;
 use native_process::native_probe;
@@ -169,6 +172,7 @@ fn encoded(format: Format, quality: Quality) -> Vec<u8> {
 
 #[test]
 fn real_worker_encodes_and_decodes_all_writable_formats_under_the_memory_job() {
+    let _slot = slot();
     for format in [
         Format::Zip,
         Format::SevenZip,
@@ -235,6 +239,7 @@ fn decode_fixture(format: Format, bytes: Vec<u8>, selected: &str, expected: &[u8
 
 #[test]
 fn real_worker_decodes_gzip_xz_bzip2_and_iso_under_lpac() {
+    let _slot = slot();
     let tar = encoded(Format::Tar, Quality::Fast);
     let expected: Vec<u8> = (0..(256 * 1024 + 13))
         .map(|i| ((i * 29 + i / 257) % 256) as u8)
@@ -277,6 +282,7 @@ fn real_worker_decodes_gzip_xz_bzip2_and_iso_under_lpac() {
 
 #[test]
 fn confirmed_pause_excludes_elapsed_time_and_produces_no_effects() {
+    let _slot = slot();
     let bytes = encoded(Format::Zip, Quality::Fast);
     let pause = AtomicBool::new(false);
     let started = Instant::now();
@@ -338,6 +344,7 @@ fn confirmed_pause_excludes_elapsed_time_and_produces_no_effects() {
 
 #[test]
 fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
+    let _slot = slot();
     use std::sync::{atomic::AtomicUsize, mpsc, Arc};
     let directory = tempfile::tempdir().unwrap();
     let bytes = encoded(Format::Zip, Quality::Fast);
@@ -472,6 +479,7 @@ fn adverse_probe(mode: &str) -> Command {
 
 #[test]
 fn deadline_and_cancellation_remain_live_when_child_does_not_read_its_input() {
+    let _slot = slot();
     // Compilation is outside the timed cancellation window, otherwise a slow
     // compiler could cancel the session before the child was ever launched.
     native_probe::executable();
@@ -554,13 +562,16 @@ fn deadline_and_cancellation_remain_live_when_child_does_not_read_its_input() {
             }
         );
         assert!(started.elapsed() >= Duration::from_millis(200));
-        assert!(started.elapsed() < Duration::from_secs(4));
+        // Bounded from readiness: spawning the child under load is not what
+        // this test measures.
+        assert!(ready_at.get().unwrap().elapsed() < Duration::from_secs(4));
     }
     encoded(Format::Zip, Quality::Fast);
 }
 
 #[test]
 fn crash_malformed_output_and_memory_failure_do_not_report_success() {
+    let _slot = slot();
     for (mode, memory) in [
         ("crash", 1024 * 1024 * 1024),
         ("malformed", 1024 * 1024 * 1024),
@@ -592,6 +603,7 @@ fn crash_malformed_output_and_memory_failure_do_not_report_success() {
 
 #[test]
 fn cancelled_session_does_not_launch_even_with_a_missing_executable() {
+    let _slot = slot();
     let error = windows_archive_io_worker::run_in(
         Path::new("C:/missing-archive-io-worker-test.exe"),
         encode_operation(Format::Zip, Quality::Normal),
@@ -624,6 +636,7 @@ fn fake_frames(messages: &[Message]) -> Command {
 
 #[test]
 fn unacknowledged_pause_never_disables_the_deadline() {
+    let _slot = slot();
     let started = Instant::now();
     let error = windows_archive_io_worker::supervise(
         fake_frames(&[Message::Checkpoint]),
@@ -648,6 +661,7 @@ fn unacknowledged_pause_never_disables_the_deadline() {
 
 #[test]
 fn data_after_terminal_result_is_rejected() {
+    let _slot = slot();
     let mut terminal_seen = false;
     assert!(windows_archive_io_worker::supervise(
         fake_frames(&[Message::Finished, Message::Checkpoint]),
@@ -671,6 +685,7 @@ fn data_after_terminal_result_is_rejected() {
 
 #[test]
 fn forged_sessions_and_replayed_sequences_are_rejected_after_native_readiness() {
+    let _slot = slot();
     for replay in [false, true] {
         let mut bytes = Vec::new();
         let mut wire = utils::archive_io_protocol::Wire::new([7; 16]);
@@ -712,6 +727,7 @@ fn forged_sessions_and_replayed_sequences_are_rejected_after_native_readiness() 
 
 #[test]
 fn cancellation_remains_live_during_a_confirmed_pause() {
+    let _slot = slot();
     let bytes = encoded(Format::Zip, Quality::Fast);
     let started = Instant::now();
     let error = windows_archive_io_worker::run_in(

@@ -17,6 +17,7 @@ fn forged_worker(root: &Path) -> PathBuf {
 
 #[test]
 fn protocol_valid_forged_tar_encode_and_decode_are_refused_before_publication() {
+    let _slot = slot();
     let root = tempfile::tempdir().unwrap();
     let worker = forged_worker(root.path());
     let input = root.path().join("input");
@@ -71,6 +72,7 @@ fn protocol_valid_forged_tar_encode_and_decode_are_refused_before_publication() 
 #[test]
 fn real_tar_worker_preserves_posix_pax_paths_and_long_encoder_names_under_independent_verification()
 {
+    let _slot = slot();
     native(|| {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("pax.tar");
@@ -120,6 +122,7 @@ fn real_tar_worker_preserves_posix_pax_paths_and_long_encoder_names_under_indepe
 
 #[test]
 fn git_archive_global_header_extracts_through_the_worker_and_the_verifier() {
+    let _slot = slot();
     native(|| {
         let root = tempfile::tempdir().unwrap();
         let mut builder = tar::Builder::new(Vec::new());

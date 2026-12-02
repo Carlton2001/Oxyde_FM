@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn native_workspace_rejects_changed_provenance_on_the_same_original_object() {
+    let _slot = slot();
     use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let root = tempfile::tempdir().unwrap();

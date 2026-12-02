@@ -10,6 +10,9 @@ use std::{
     sync::{atomic::Ordering, Arc, Mutex},
     time::{Duration, Instant},
 };
+#[path = "support/test_slots.rs"]
+mod test_slots;
+use test_slots::slot;
 #[path = "support/archive_turbo.rs"]
 mod archive_turbo;
 #[path = "support/broker_cancellation.rs"]
@@ -106,6 +109,7 @@ fn fixtures(root: &Path) -> Vec<(PathBuf, &'static str, &'static [u8])> {
 
 #[test]
 fn production_truncated_archives_fail_without_publishing_in_all_eight_families() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         for (index, (archive, _, _)) in fixtures(temp.path()).into_iter().enumerate() {
@@ -133,6 +137,7 @@ fn production_truncated_archives_fail_without_publishing_in_all_eight_families()
 
 #[test]
 fn native_rebuild_rejects_an_original_replaced_with_identical_content_and_date() {
+    let _slot = slot();
     use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -175,6 +180,7 @@ fn native_rebuild_rejects_an_original_replaced_with_identical_content_and_date()
 
 #[test]
 fn production_full_extraction_uses_the_worker_for_all_eight_families() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         for (index, (source, name, expected)) in fixtures(temp.path()).into_iter().enumerate() {
@@ -207,6 +213,7 @@ fn production_full_extraction_uses_the_worker_for_all_eight_families() {
 
 #[test]
 fn rejected_index_and_cancelled_admission_remove_only_the_owned_empty_root() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("bad.zip");
@@ -235,6 +242,7 @@ fn rejected_index_and_cancelled_admission_remove_only_the_owned_empty_root() {
 
 #[test]
 fn production_pause_cancel_preserves_foreign_children_and_source_snapshot() {
+    let _slot = slot();
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("large.zip");
     zip(&source, "docs/owned", &vec![42; 16 * 1024 * 1024], false);
@@ -275,6 +283,7 @@ fn production_pause_cancel_preserves_foreign_children_and_source_snapshot() {
 
 #[test]
 fn workspace_decode_uses_native_worker_before_parent_owned_reconstruction() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("source.zip");
@@ -292,6 +301,7 @@ fn workspace_decode_uses_native_worker_before_parent_owned_reconstruction() {
 
 #[test]
 fn native_mutations_and_transfers_preserve_all_four_reconstruction_formats() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("école");
@@ -406,6 +416,7 @@ fn native_mutations_and_transfers_preserve_all_four_reconstruction_formats() {
 
 #[test]
 fn rebuild_refuses_foreign_workspace_objects_and_changed_original_bytes() {
+    let _slot = slot();
     use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -490,6 +501,7 @@ fn rebuild_refuses_foreign_workspace_objects_and_changed_original_bytes() {
 
 #[test]
 fn native_rebuild_rolls_back_or_keeps_original_backup_on_publication_failure() {
+    let _slot = slot();
     use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -547,6 +559,7 @@ fn native_rebuild_rolls_back_or_keeps_original_backup_on_publication_failure() {
 
 #[test]
 fn native_commit_finishes_publication_after_backup_even_if_cancel_arrives() {
+    let _slot = slot();
     use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -591,6 +604,7 @@ fn native_commit_finishes_publication_after_backup_even_if_cancel_arrives() {
 
 #[test]
 fn replacing_a_workspace_file_uses_owned_deletion_and_exclusive_publication() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let archive = temp.path().join("replace.zip");
@@ -616,6 +630,7 @@ fn replacing_a_workspace_file_uses_owned_deletion_and_exclusive_publication() {
 
 #[test]
 fn a_completed_update_reports_a_retained_backup_instead_of_silent_success() {
+    let _slot = slot();
     use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -657,6 +672,7 @@ fn a_completed_update_reports_a_retained_backup_instead_of_silent_success() {
 
 #[test]
 fn interrupted_preparation_leaves_every_original_archive_unchanged() {
+    let _slot = slot();
     use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -709,6 +725,7 @@ fn interrupted_preparation_leaves_every_original_archive_unchanged() {
 
 #[test]
 fn production_selected_cache_and_permanent_export_cover_all_eight_families() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
@@ -764,6 +781,7 @@ fn production_selected_cache_and_permanent_export_cover_all_eight_families() {
 
 #[test]
 fn selected_failure_keeps_cache_and_export_clean_and_refuses_missing_or_directory_members() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
@@ -793,6 +811,7 @@ fn selected_failure_keeps_cache_and_export_clean_and_refuses_missing_or_director
 
 #[test]
 fn selected_seven_wrapper_verifies_unselected_block_crc_tail_before_publication() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
@@ -824,6 +843,7 @@ fn selected_seven_wrapper_verifies_unselected_block_crc_tail_before_publication(
 
 #[test]
 fn production_encoder_roundtrips_all_formats_qualities_dates_and_incompressible_sources() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let folder = temp.path().join("école_日本語");
@@ -908,6 +928,7 @@ fn production_encoder_roundtrips_all_formats_qualities_dates_and_incompressible_
 
 #[test]
 fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_collision() {
+    let _slot = slot();
     use oxyde_lib::{
         models::error::{ArchiveLimitFailure, ArchiveLimitKind},
         utils::ArchiveLimits,
@@ -1002,6 +1023,7 @@ fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_
 
 #[test]
 fn production_turbo_preserves_zip_quality_and_empty_encoders_finish() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("source");
@@ -1047,6 +1069,7 @@ fn production_turbo_preserves_zip_quality_and_empty_encoders_finish() {
 
 #[test]
 fn production_encoding_pause_cancel_and_launch_failure_never_publish() {
+    let _slot = slot();
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("source");
     fs::write(&source, vec![42; 16 * 1024 * 1024]).unwrap();
@@ -1110,6 +1133,7 @@ fn production_encoding_pause_cancel_and_launch_failure_never_publish() {
 
 #[test]
 fn zip_members_keep_their_dates_through_compression_and_extraction() {
+    let _slot = slot();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("dated.txt");

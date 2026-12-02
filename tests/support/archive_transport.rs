@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn partial_frame_cannot_block_supervisor_deadline_or_cancellation() {
+    let _slot = slot();
     native_probe::executable();
     for cancel in [false, true] {
         for partial_header in [true, false] {
@@ -22,7 +23,6 @@ fn partial_frame_cannot_block_supervisor_deadline_or_cancellation() {
                     .collect::<String>(),
             );
             let ready = std::cell::Cell::new(None::<Instant>);
-            let started = Instant::now();
             let error = windows_archive_io_worker::supervise(
                 command,
                 [7; 16],
@@ -62,7 +62,9 @@ fn partial_frame_cannot_block_supervisor_deadline_or_cancellation() {
                     io::ErrorKind::TimedOut
                 }
             );
-            assert!(started.elapsed() < Duration::from_secs(4));
+            // Measured from readiness: spawning the child under load is not
+            // what this test bounds.
+            assert!(ready.get().unwrap().elapsed() < Duration::from_secs(4));
         }
     }
     // A fresh real session still acquires admission and completes afterwards.

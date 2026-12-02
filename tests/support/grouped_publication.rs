@@ -21,6 +21,7 @@ fn transfer(paths: &[PathBuf], op: &Arc<Mutex<FileOperation>>) -> Result<(), Str
 #[test]
 fn grouped_publication_restores_every_original_on_late_failure_and_between_publications_cancellation(
 ) {
+    let _slot = slot();
     native(|| {
         for cancellation in [false, true] {
             let root = tempfile::tempdir().unwrap();
@@ -71,6 +72,7 @@ fn grouped_publication_restores_every_original_on_late_failure_and_between_publi
 
 #[test]
 fn failed_group_rollback_preserves_foreign_replacements_and_reports_original_backup() {
+    let _slot = slot();
     native(|| {
         let root = tempfile::tempdir().unwrap();
         let paths = fixture(root.path());
@@ -114,6 +116,7 @@ fn failed_group_rollback_preserves_foreign_replacements_and_reports_original_bac
 
 #[test]
 fn two_archive_names_for_the_same_original_object_are_refused_before_publication() {
+    let _slot = slot();
     native(|| {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source.zip");

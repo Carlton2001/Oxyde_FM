@@ -3,6 +3,7 @@ use std::io::Read;
 
 #[test]
 fn turbo_seven_can_pause_and_cancel_after_source_is_buffered_and_removes_its_archive() {
+    let _slot = slot();
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("input");
     let mut state = 97u32;
@@ -51,6 +52,7 @@ fn turbo_seven_can_pause_and_cancel_after_source_is_buffered_and_removes_its_arc
 
 #[test]
 fn production_turbo_roundtrips_multiple_files_and_uses_solid_seven_blocks() {
+    let _slot = slot();
     native(|| {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");

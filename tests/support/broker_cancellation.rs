@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn real_archive_broker_cancels_blocked_native_io_before_private_output_publication() {
+    let _slot = slot();
     use std::{
         io::Read,
         os::windows::io::{FromRawHandle, OwnedHandle},

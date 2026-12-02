@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn crashing_cache_child() {
+    let _slot = slot();
     let Some(base) = std::env::var_os("OXYDE_CACHE_CRASH_FIXTURE") else {
         return;
     };
@@ -34,6 +35,7 @@ fn crashing_cache_child() {
 
 #[test]
 fn native_cache_recovers_a_durable_entry_after_the_preparing_process_exits_without_cleanup() {
+    let _slot = slot();
     use std::os::windows::process::CommandExt;
     let base = tempfile::tempdir().unwrap();
     zip(
