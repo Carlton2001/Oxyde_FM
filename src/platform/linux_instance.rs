@@ -204,7 +204,7 @@ pub(super) fn connection() -> Option<&'static Connection> {
     CONNECTION.get()
 }
 
-fn service_path(file_name: &str) -> Option<PathBuf> {
+pub(super) fn service_path(file_name: &str) -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("dbus-1/services").join(file_name))
 }
 

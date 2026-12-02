@@ -505,6 +505,13 @@ impl FileChooser {
         connection: &zbus::Connection,
     ) -> (u32, Results) {
         let mut pending = Pending::start();
+        // Turned off, while the portal started before still calls Oxyde.
+        if !blocking::unblock(super::chosen).await {
+            log::info!("Oxyde no longer chooses files: {method} goes to the portal after Oxyde's");
+            pending.forward();
+            let (response, values) = forward(method, &call, server, connection).await;
+            return reply(response, values, pending);
+        }
         let (answer, answered) = oneshot::channel();
         let (withdraw, withdrawn) = oneshot::channel();
         let (shown, showing) = oneshot::channel();

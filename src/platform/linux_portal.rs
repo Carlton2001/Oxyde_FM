@@ -5,7 +5,10 @@
 //! and the FileChooser line of the user's `portals.conf`, which puts Oxyde before the
 //! portals it named. Those stay the fallback, and get the line back when the choice is
 //! turned off. The portal reads these files when it starts only: each change restarts it,
-//! once no application has a session (screen cast, remote desktop) or a dialog open.
+//! once no application has a session (screen cast, remote desktop) open, here or at
+//! Oxyde's next start. Until then a portal
+//! started with Oxyde keeps calling it: turned off, Oxyde stays reachable and hands
+//! those calls to the portal after it.
 mod chooser;
 mod conf;
 mod forward;
@@ -351,21 +354,34 @@ pub(super) fn serve(enabled: bool) {
     super::linux_instance::own_name(NAME, enabled);
 }
 
-/// Where the portal exports what applications are using: sessions (screen casts, remote
-/// desktops) and requests whose dialog has not answered. A restart would end them.
-const IN_USE: [&str; 2] = [
-    "/org/freedesktop/portal/desktop/session",
-    "/org/freedesktop/portal/desktop/request",
-];
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
+/// The bus names of the portals that implement interfaces, Oxyde's among them.
+const BACKENDS: &str = "org.freedesktop.impl.portal.desktop.";
+/// Where a portal exports applications' sessions (screen casts, remote desktops), each
+/// under its sender. A restart would end them.
+const SESSIONS: &str = "/org/freedesktop/portal/desktop/session";
+const SYSTEMD: &str = "org.freedesktop.systemd1";
 
-/// Whether introspection data lists child objects.
-fn has_children(xml: &str) -> bool {
-    xml.contains("<node name=")
+/// The child objects introspection data lists.
+fn children(xml: &str) -> Vec<String> {
+    xml.split("<node name=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
-/// A portal that is not running has nothing to lose; asking it would start it.
-fn portal_in_use(connection: &zbus::blocking::Connection) -> bool {
+/// A session GTK 4 applications hold for their whole life, to learn of the session's
+/// end (Inhibit's `CreateMonitor`, token `gtk` and digits). Waiting for those would
+/// never restart the portal; a restart only leaves them unwarned of a logout.
+fn lifelong_session(token: &str) -> bool {
+    token
+        .strip_prefix("gtk")
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn portal_running(connection: &zbus::blocking::Connection) -> bool {
     let running = connection
         .call_method(
             Some("org.freedesktop.DBus"),
@@ -375,25 +391,90 @@ fn portal_in_use(connection: &zbus::blocking::Connection) -> bool {
             &(PORTAL,),
         )
         .and_then(|reply| reply.body().deserialize::<bool>());
-    if !matches!(running, Ok(true)) {
+    matches!(running, Ok(true))
+}
+
+/// Whether a session would end with the portal, or a call Oxyde answers. Asked of the
+/// portals that implement sessions, which hold only those in progress.
+///
+/// Requests do not count: nothing tells a dialog from an inhibition, which Firefox
+/// holds as long as it plays sound, nor from one a backend kept after a restart, and
+/// waiting for those would keep Oxyde's change out of the portal for hours. A dialog
+/// another application has open as the option changes goes unanswered. A portal that
+/// is not running has nothing to lose; asking it would start it.
+fn portal_in_use(connection: &zbus::blocking::Connection) -> bool {
+    if !portal_running(connection) {
         return false;
     }
-    IN_USE.iter().any(|path| {
+    if pending::answering() {
+        return true;
+    }
+    let mut backends = connection
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "ListNames",
+            &(),
+        )
+        .and_then(|reply| reply.body().deserialize::<Vec<String>>())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| name.starts_with(BACKENDS) && name != NAME);
+    let below = |backend: &str, path: &str| {
         connection
             .call_method(
-                Some(PORTAL),
-                *path,
+                Some(backend),
+                path,
                 Some("org.freedesktop.DBus.Introspectable"),
                 "Introspect",
                 &(),
             )
             .and_then(|reply| reply.body().deserialize::<String>())
-            .is_ok_and(|xml| has_children(&xml))
+            .map(|xml| children(&xml))
+            .unwrap_or_default()
+    };
+    backends.any(|backend| {
+        below(&backend, SESSIONS).iter().any(|sender| {
+            below(&backend, &format!("{SESSIONS}/{sender}"))
+                .iter()
+                .any(|token| !lifelong_session(token))
+        })
     })
 }
 
+/// When the running portal started, in microseconds since the epoch: systemd's
+/// `ActiveEnterTimestamp` of its unit.
+fn portal_started(connection: &zbus::blocking::Connection) -> Option<u64> {
+    let unit = connection
+        .call_method(
+            Some(SYSTEMD),
+            "/org/freedesktop/systemd1",
+            Some("org.freedesktop.systemd1.Manager"),
+            "GetUnit",
+            &(SERVICE,),
+        )
+        .ok()?
+        .body()
+        .deserialize::<zbus::zvariant::OwnedObjectPath>()
+        .ok()?;
+    let started = connection
+        .call_method(
+            Some(SYSTEMD),
+            unit.as_str(),
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &("org.freedesktop.systemd1.Unit", "ActiveEnterTimestamp"),
+        )
+        .ok()?
+        .body()
+        .deserialize::<zbus::zvariant::OwnedValue>()
+        .ok()?;
+    u64::try_from(started).ok().filter(|&started| started > 0)
+}
+
 /// Restarts the portal once nothing is using it, from a thread of its own. Past an hour
-/// in use, the change waits for the next session.
+/// in use, or once Oxyde ends, the next start of Oxyde tries again.
 fn restart_portal_when_idle() {
     static WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if WAITING.swap(true, std::sync::atomic::Ordering::AcqRel) {
@@ -407,13 +488,13 @@ fn restart_portal_when_idle() {
             loop {
                 let in_use = super::linux_instance::connection().is_some_and(portal_in_use);
                 if !in_use {
-                    restart_portal();
+                    if restart_portal() {
+                        settle(true);
+                    }
                     break;
                 }
                 if std::time::Instant::now() >= deadline {
-                    log::warn!(
-                        "{SERVICE} stayed in use; the file chooser changes at the next session"
-                    );
+                    log::warn!("{SERVICE} stayed in use; Oxyde restarts it at its next start");
                     break;
                 }
                 if !waited {
@@ -430,24 +511,102 @@ fn restart_portal_when_idle() {
     }
 }
 
-/// The portal reads its configuration and portals only when it starts.
-fn restart_portal() {
+/// The portal reads its configuration and portals only when it starts. Whether it
+/// restarted.
+fn restart_portal() -> bool {
     let Some(connection) = super::linux_instance::connection() else {
-        return;
+        return false;
     };
     let restarted = connection.call_method(
-        Some("org.freedesktop.systemd1"),
+        Some(SYSTEMD),
         "/org/freedesktop/systemd1",
         Some("org.freedesktop.systemd1.Manager"),
         "RestartUnit",
         &(SERVICE, "replace"),
     );
     match restarted {
-        Ok(_) => log::info!("{SERVICE} restarted for the file chooser"),
-        Err(error) => log::warn!(
-            "Cannot restart {SERVICE}; the file chooser changes at the next session: {error}"
-        ),
+        Ok(_) => {
+            log::info!("{SERVICE} restarted for the file chooser");
+            true
+        }
+        Err(error) => {
+            log::warn!(
+                "Cannot restart {SERVICE}; the file chooser changes at the next session: {error}"
+            );
+            false
+        }
     }
+}
+
+/// Records when Oxyde last changed what the portal reads, in its cache folder: a portal
+/// started before has the configuration as it was.
+fn changed_path() -> Option<PathBuf> {
+    Some(crate::app_paths::cache_dir()?.join(format!("{ID}-portal-changed")))
+}
+
+fn mark_changed() {
+    let Some(path) = changed_path() else { return };
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, ""));
+    if let Err(error) = written {
+        log::warn!("Cannot record the file chooser's change: {error}");
+    }
+}
+
+/// When Oxyde last changed what the portal reads, in microseconds since the epoch.
+fn changed_at() -> Option<u64> {
+    let modified = std::fs::metadata(changed_path()?).ok()?.modified().ok()?;
+    let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_micros()).ok()
+}
+
+/// Whether the running portal started before Oxyde's last change. Without systemd's
+/// clock, nothing can restart it either.
+fn portal_outdated(connection: &zbus::blocking::Connection) -> bool {
+    portal_running(connection)
+        && matches!(
+            (portal_started(connection), changed_at()),
+            (Some(started), Some(changed)) if started < changed
+        )
+}
+
+/// Brings the portal and the service in line with the configuration: a portal started
+/// before Oxyde's last change restarts once free (not from a start for one of its calls,
+/// which a restart would take from its application), and `restarted` tells it just did.
+/// Turned off, Oxyde stays reachable while the portal still has it, and hands its calls
+/// on; then the service that starts Oxyde for the portal goes, and the name with it.
+fn settle(restarted: bool) {
+    let Some(connection) = super::linux_instance::connection() else {
+        return;
+    };
+    let outdated = !restarted && portal_outdated(connection);
+    if outdated && !launched() {
+        restart_portal_when_idle();
+    }
+    let Some(service) = super::linux_instance::service_path(&service_name()) else {
+        return;
+    };
+    if chosen() || !service.is_file() {
+        return;
+    }
+    if outdated {
+        serve(true);
+        return;
+    }
+    if let Err(error) = super::linux_instance::remove_service(&service_name()) {
+        log::warn!("Cannot remove the file chooser service: {error}");
+        return;
+    }
+    super::linux_instance::reload_services();
+    serve(false);
+    log::info!("The portal no longer calls Oxyde for files");
+}
+
+/// Whether the portal asks Oxyde first for files, as the configuration now says.
+pub(super) fn chosen() -> bool {
+    Places::session().is_some_and(|places| places.named())
 }
 
 pub(super) fn set(enabled: bool) -> Result<(), String> {
@@ -459,14 +618,14 @@ pub(super) fn set(enabled: bool) -> Result<(), String> {
         let service = super::linux_instance::service_file(NAME, &executable, Some(LAUNCH));
         super::linux_instance::write_service(&service_name(), &service).map_err(failed)?;
         edit_config(&places, true).map_err(failed)?;
+        super::linux_instance::reload_services();
+        serve(true);
     } else {
         edit_config(&places, false).map_err(failed)?;
         remove(&places.portal_file()).map_err(failed)?;
-        super::linux_instance::remove_service(&service_name()).map_err(failed)?;
     }
-    super::linux_instance::reload_services();
-    serve(enabled);
-    restart_portal_when_idle();
+    mark_changed();
+    settle(false);
     Ok(())
 }
 
@@ -477,6 +636,7 @@ pub(super) fn follow() {
         return;
     };
     if !places.named() {
+        settle(false);
         return;
     }
     let Some(executable) = executable() else {
@@ -493,10 +653,10 @@ pub(super) fn follow() {
         Err(error) => log::warn!("Cannot write the file chooser service: {error}"),
     }
     serve(true);
-    // Started for a call, which a restart would take from its application.
-    if portal_changed && !launched() {
-        restart_portal_when_idle();
+    if portal_changed {
+        mark_changed();
     }
+    settle(false);
 }
 
 #[cfg(test)]

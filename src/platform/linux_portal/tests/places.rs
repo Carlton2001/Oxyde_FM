@@ -205,8 +205,25 @@ fn without_a_system_configuration_the_file_oxyde_wrote_goes_with_it() {
 #[test]
 fn portal_objects_in_use_are_the_children_introspection_lists() {
     let empty = r#"<node><interface name="org.freedesktop.DBus.Introspectable"/></node>"#;
-    assert!(!has_children(empty));
-    assert!(has_children(r#"<node><node name="1_42"/></node>"#));
+    assert!(children(empty).is_empty());
+    assert_eq!(
+        children(r#"<node><node name="1_42"/> <node name="1_7"/></node>"#),
+        ["1_42", "1_7"]
+    );
+}
+
+#[test]
+fn only_gtks_session_monitors_leave_the_portal_free_to_restart() {
+    assert!(lifelong_session("gtk1792011311"));
+    for token in [
+        "gtk",
+        "gtk12a",
+        "obs_portal_1",
+        "webrtc_session1",
+        "portal42",
+    ] {
+        assert!(!lifelong_session(token), "{token}");
+    }
 }
 
 #[test]
