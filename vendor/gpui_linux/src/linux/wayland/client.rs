@@ -382,6 +382,9 @@ pub(crate) struct WaylandClientState {
     // Oxyde: read by `WaylandWindow::mouse_position`.
     pub(crate) mouse_focused_window: Option<WaylandWindowStatePtr>,
     keyboard_focused_window: Option<WaylandWindowStatePtr>,
+    // Oxyde: the window a popup holding the keyboard belonged to, from the popup's leave or
+    // closing until the next keyboard Enter. A window opened in between takes it as parent.
+    keyboard_return_window: Option<WaylandWindowStatePtr>,
     loop_handle: LoopHandle<'static, WaylandClientStatePtr>,
     cursor_style: Option<CursorStyle>,
     cursor_hidden_window: Option<WaylandWindowStatePtr>,
@@ -748,10 +751,20 @@ impl WaylandClientStatePtr {
         {
             state.mouse_focused_window = Some(window);
         }
-        if let Some(window) = state.keyboard_focused_window.take()
-            && !window.ptr_eq(&closed_window)
+        if let Some(window) = state.keyboard_focused_window.take() {
+            if !window.ptr_eq(&closed_window) {
+                state.keyboard_focused_window = Some(window);
+            } else {
+                // Oxyde: the keyboard returns to the popup's window, at its Enter.
+                state.keyboard_return_window = popup_owner(&closed_window);
+            }
+        }
+        if state
+            .keyboard_return_window
+            .as_ref()
+            .is_some_and(|window| window.ptr_eq(&closed_window))
         {
-            state.keyboard_focused_window = Some(window);
+            state.keyboard_return_window = None;
         }
         if let Some(window) = state.cursor_hidden_window.take()
             && !window.ptr_eq(&closed_window)
@@ -759,6 +772,12 @@ impl WaylandClientStatePtr {
             state.cursor_hidden_window = Some(window);
         }
     }
+}
+
+/// Oxyde: the toplevel a popup belongs to; nothing for a toplevel.
+fn popup_owner(window: &WaylandWindowStatePtr) -> Option<WaylandWindowStatePtr> {
+    let root = window.popup_root();
+    (!root.ptr_eq(window)).then_some(root)
 }
 
 impl WaylandClientState {
@@ -1088,6 +1107,7 @@ impl WaylandClient {
             button_across_leave: None,
             mouse_focused_window: None,
             keyboard_focused_window: None,
+            keyboard_return_window: None,
             loop_handle: handle.clone(),
             enter_token: None,
             cursor_style: None,
@@ -1204,11 +1224,14 @@ impl LinuxClient for WaylandClient {
                 (Some(parent), popup_grab.flatten())
             }
             // Oxyde: a menu keeps the keyboard until it closes, and a popup cannot parent a
-            // toplevel: the window it opens would otherwise lose its parent.
+            // toplevel: the window it opens would otherwise lose its parent. Between a popup's
+            // closing and the Enter of its window, no window holds the keyboard: the window
+            // it returns to is the parent.
             _ => (
                 state
                     .keyboard_focused_window
                     .as_ref()
+                    .or(state.keyboard_return_window.as_ref())
                     .map(|window| window.popup_root()),
                 None,
             ),
@@ -1973,6 +1996,11 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             }
             wl_keyboard::Event::Enter { surface, .. } => {
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
+                // Oxyde: the Enter of a popup being closed names no window: the keyboard has
+                // yet to come back to one.
+                if state.keyboard_focused_window.is_some() {
+                    state.keyboard_return_window = None;
+                }
                 state.enter_token = Some(());
 
                 if let Some(window) = state.keyboard_focused_window.clone() {
@@ -1982,7 +2010,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             }
             wl_keyboard::Event::Leave { surface, .. } => {
                 let keyboard_focused_window = get_window(&mut state, &surface.id());
-                state.keyboard_focused_window = None;
+                // Oxyde: a popup's leave hands the keyboard back to its window. The window that
+                // held the keyboard is the one left: the leave of a popup being closed names a
+                // surface already destroyed.
+                if let Some(window) = state.keyboard_focused_window.take() {
+                    state.keyboard_return_window = popup_owner(&window);
+                }
                 state.enter_token.take();
                 // Prevent keyboard events from repeating after opening e.g. a file chooser and closing it quickly
                 state.repeat.current_id += 1;

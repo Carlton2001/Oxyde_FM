@@ -28,7 +28,7 @@ Win32 calls go through `Platform`. Placement and activation that may call back i
 
 ### Owned windows
 
-On Windows, Properties and dialogs (`set_window_owner`) stay above the main window, with no taskbar entry; Advanced Search, Duplicates, Operations, their file list and the detached Viewer are independent. Linux follows the same split: `WindowKind::Floating` sets the parent via `xdg_toplevel.set_parent`. Wayland cannot remove a window from the taskbar: that stays the desktop's choice. A window opened from a menu takes the menu's window as parent, the popup keeping the keyboard until it closes.
+On Windows, Properties and dialogs (`set_window_owner`) stay above the main window, with no taskbar entry; Advanced Search, Duplicates, Operations, their file list and the detached Viewer are independent. Linux follows the same split: `WindowKind::Floating` sets the parent via `xdg_toplevel.set_parent`. Wayland cannot remove a window from the taskbar: that stays the desktop's choice. A window opened from a menu takes the menu's window as parent, the popup keeping the keyboard until it closes; one opened after the menu has closed and before the keyboard is back in its window, once an action's work ends, takes that window too.
 
 ### Menus on Wayland
 

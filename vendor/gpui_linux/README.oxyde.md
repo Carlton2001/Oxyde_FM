@@ -31,7 +31,11 @@ Local source changes, all marked `Oxyde:`:
   clickable without dismissing the popup.
 - `gpui_linux/src/linux/wayland/{client,window}.rs`: a window opened while a popup holds the
   keyboard takes the popup's toplevel as parent. Upstream parents it to nothing, so Properties
-  opened from a menu could fall behind the main window.
+  opened from a menu could fall behind the main window. From a popup's leave or closing until
+  the next Enter of a known window (`keyboard_return_window`), no window holds the keyboard:
+  a window opened then, as after an action's work off the UI thread, takes the toplevel the
+  keyboard returns to. Mutter sends the leave and the Enter of a closing submenu's parent on
+  surfaces already destroyed, so the leave is read from the window that held the keyboard.
 - `gpui_linux/src/linux/wayland/client.rs`: displays report their logical bounds from
   xdg-output. Upstream divides the mode by `wl_output.scale`, the next integer at a fractional
   scale: 2560x1600 at 125 % reported 1280x800 instead of 2048x1280. A roundtrip at startup
