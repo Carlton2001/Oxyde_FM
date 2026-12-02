@@ -1,14 +1,12 @@
 use crate::ui::scale::{logical, rem_pixels};
 use gpui::*;
-use lazy_static::lazy_static;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 mod cards;
 pub use cards::*;
 
-lazy_static! {
-    pub static ref TNUM: FontFeatures = FontFeatures(Arc::new(vec![("tnum".to_string(), 1)]));
-}
+pub static TNUM: LazyLock<FontFeatures> =
+    LazyLock::new(|| FontFeatures(Arc::new(vec![("tnum".to_string(), 1)])));
 
 /// Tabular figures, for numbers that line up in a column or change in place:
 /// metadata columns, counters, progress, clocks. Names and prose keep Inter's

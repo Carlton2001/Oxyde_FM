@@ -1,18 +1,18 @@
 use crate::models::{CommandError, FolderSizeResult};
 use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
-use once_cell::sync::Lazy;
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
-    Arc,
+    Arc, LazyLock,
 };
 use std::time::Duration;
 mod pools;
 
-static SCAN_SLOTS: Lazy<Arc<tokio::sync::Semaphore>> =
-    Lazy::new(|| Arc::new(tokio::sync::Semaphore::new(2)));
-static SCAN_POOLS: Lazy<Arc<pools::ScanPools>> = Lazy::new(|| Arc::new(pools::ScanPools::new()));
-static SCAN_TURBO: Lazy<Arc<AtomicBool>> = Lazy::new(|| Arc::new(AtomicBool::new(false)));
+static SCAN_SLOTS: LazyLock<Arc<tokio::sync::Semaphore>> =
+    LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(2)));
+static SCAN_POOLS: LazyLock<Arc<pools::ScanPools>> =
+    LazyLock::new(|| Arc::new(pools::ScanPools::new()));
+static SCAN_TURBO: LazyLock<Arc<AtomicBool>> = LazyLock::new(|| Arc::new(AtomicBool::new(false)));
 
 pub(crate) fn set_turbo(enabled: bool) {
     SCAN_TURBO.store(enabled, Ordering::Relaxed);

@@ -2,8 +2,8 @@ mod colors;
 mod system_cache;
 pub use colors::FileIconPalette;
 
-use once_cell::sync::Lazy;
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 /// Shared by every surface displaying a mounted drive.
 pub fn drive_icon_path(drive: &oxyde_lib::models::DriveInfo) -> &'static str {
@@ -143,7 +143,7 @@ pub(crate) fn link_icon(is_dir: bool, broken: bool) -> IconType {
 // Extension sets — O(1) lookup, mirrors fileIcons.tsx from V1
 // ---------------------------------------------------------------------------
 
-pub static IMAGE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static IMAGE_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "tiff", "tif", "odg",
     ]
@@ -151,10 +151,10 @@ pub static IMAGE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
 });
 
 /// Subset of images that can be previewed inline (tooltip / inspector).
-pub static PREVIEWABLE_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico"].into());
+pub static PREVIEWABLE_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico"].into());
 
-pub static PREVIEWABLE_VIDEO_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static PREVIEWABLE_VIDEO_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "mp4", "webm", "ogv", "mov", "m4v", "3gp", "mp4v", "avi", "mkv", "wmv", "flv", "mpg",
         "mpeg",
@@ -162,10 +162,10 @@ pub static PREVIEWABLE_VIDEO_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new
     .into()
 });
 
-pub static PREVIEWABLE_OFFICE_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["docx", "xlsx", "pptx", "odt", "ods", "odp"].into());
+pub static PREVIEWABLE_OFFICE_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["docx", "xlsx", "pptx", "odt", "ods", "odp"].into());
 
-pub static AUDIO_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static AUDIO_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "mp3", "wav", "ogg", "flac", "aac", "m4a", "wma", "mid", "midi", "aiff", "aif", "aifc",
         "opus", "oga", "m4b", "mp2", "ac3", "ape", "wv", "tta", "mka", "spx", "au",
@@ -173,7 +173,7 @@ pub static AUDIO_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     .into()
 });
 
-pub static VIDEO_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static VIDEO_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "mp4", "webm", "ogv", "mov", "m4v", "3gp", "mp4v", "mkv", "avi", "wmv", "flv", "mpg",
         "mpeg",
@@ -181,14 +181,14 @@ pub static VIDEO_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     .into()
 });
 
-pub static EXECUTABLE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static EXECUTABLE_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "exe", "msi", "msix", "appx", "bat", "cmd", "ps1", "sh", "jar", "com",
     ]
     .into()
 });
 
-pub static ARCHIVE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static ARCHIVE_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "cab", "tgz", "zst", "tbz2", "tzst", "txz",
         "lz4", "tlz4", "lzma", "tlz", "tbz",
@@ -196,22 +196,22 @@ pub static ARCHIVE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     .into()
 });
 
-pub static PDF_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| ["pdf"].into());
+pub static PDF_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| ["pdf"].into());
 
-pub static DISK_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["iso", "img", "vmdk", "vhd", "vhdx"].into());
+pub static DISK_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["iso", "img", "vmdk", "vhd", "vhdx"].into());
 
-pub static TEXT_BASE_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static TEXT_BASE_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "txt", "log", "nfo", "inf", "ini", "cfg", "conf", "config", "bak", "tmp", "csv", "tsv",
     ]
     .into()
 });
 
-pub static WORD_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["doc", "docx", "odt", "rtf", "pages", "dot", "dotx", "gdoc"].into());
+pub static WORD_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["doc", "docx", "odt", "rtf", "pages", "dot", "dotx", "gdoc"].into());
 
-pub static EXCEL_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub static EXCEL_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "xls", "xlsx", "ods", "csv", "tsv", "numbers", "xlsm", "gsheet",
     ]
@@ -220,17 +220,17 @@ pub static EXCEL_EXTENSIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
 
 // `.key` is left to certificates: off macOS, it is a private key far more often
 // than a Keynote presentation.
-pub static POWERPOINT_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["ppt", "pptx", "odp", "pps", "ppsx", "gslides"].into());
+pub static POWERPOINT_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["ppt", "pptx", "odp", "pps", "ppsx", "gslides"].into());
 
-pub static DATABASE_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["accdb", "mdb", "db", "sqlite", "sqlite3"].into());
+pub static DATABASE_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["accdb", "mdb", "db", "sqlite", "sqlite3"].into());
 
-pub static CERT_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["pem", "crt", "cer", "key", "p12", "pfx", "pub"].into());
+pub static CERT_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["pem", "crt", "cer", "key", "p12", "pfx", "pub"].into());
 
-pub static SYSTEM_EXTENSIONS: Lazy<HashSet<&'static str>> =
-    Lazy::new(|| ["dll", "sys", "ocx", "drv", "cpl", "scr"].into());
+pub static SYSTEM_EXTENSIONS: LazyLock<HashSet<&'static str>> =
+    LazyLock::new(|| ["dll", "sys", "ocx", "drv", "cpl", "scr"].into());
 
 // ---------------------------------------------------------------------------
 // Icon resolution — mirrors getFileIcon() logic from V1

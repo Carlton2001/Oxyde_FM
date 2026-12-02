@@ -932,9 +932,9 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
 
 /// The quoted paths of a raw message, in order, shown without their `\\?\` prefix.
 fn quoted_paths(text: &str) -> Vec<String> {
-    use once_cell::sync::Lazy;
-    static QUOTED: Lazy<regex::Regex> =
-        Lazy::new(|| regex::Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap());
+    use std::sync::LazyLock;
+    static QUOTED: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap());
     QUOTED
         .find_iter(text)
         .filter_map(|quoted| {
@@ -953,11 +953,12 @@ fn quoted_paths(text: &str) -> Vec<String> {
 
 /// Presentation only: retain extended/native paths in all filesystem operations.
 pub fn display_paths(text: &str) -> String {
-    use once_cell::sync::Lazy;
     use regex::{Captures, Regex};
-    static QUOTED: Lazy<Regex> = Lazy::new(|| Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap());
-    static DRIVE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\\\\\?\\([A-Za-z]:[\\/])").unwrap());
-    static UNC: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\\\\\?\\UNC\\").unwrap());
+    use std::sync::LazyLock;
+    static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap());
+    static DRIVE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\\\\\?\\([A-Za-z]:[\\/])").unwrap());
+    static UNC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\\\\\?\\UNC\\").unwrap());
     let quoted = QUOTED.replace_all(text, |captures: &Captures| {
         let raw = &captures[0];
         match serde_json::from_str::<String>(raw) {

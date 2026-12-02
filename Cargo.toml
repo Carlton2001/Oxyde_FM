@@ -75,7 +75,6 @@ lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "e
 zstd = { version = "0.14.0", features = ["zstdmt"] }
 bzip2 = "0.6.1"
 lz4_flex = "0.14.0"
-lazy_static = "1.5.0"
 log = "0.4"
 env_logger = "0.11.11"
 uuid = { version = "1.20.0", features = ["serde", "v4"] }
@@ -87,7 +86,6 @@ unicode-normalization = "0.1.23"
 blake3 = "1.8.3"
 rayon = "1.11.0"
 dashmap = "6.1.0"
-once_cell = "1.19.0"
 jwalk = "0.9.0"
 dirs = "7.0.0"
 unicode-segmentation = "1.11.0"
@@ -107,6 +105,11 @@ base64 = "0.23"
 [dev-dependencies]
 # Builds RAR fixtures; the application itself never writes RAR.
 rars = { version = "0.12.3", default-features = false, features = ["encryption", "write"] }
+
+# Only the frozen Windows icon baselines, kept byte for byte: src/platform/icons/tests/.
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+lazy_static = "1.5.0"
+once_cell = "1.19.0"
 
 # Already locked through GPUI's Linux backend: UDisks2 over D-Bus, free space by statvfs,
 # mount notifications by poll, GIO loaded at run time for GVfs network locations.

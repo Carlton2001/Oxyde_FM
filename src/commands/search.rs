@@ -4,13 +4,12 @@ use crate::utils::archive::{is_archive, ArchiveFormat};
 use crate::utils::hardware::get_physical_disk_id;
 use dashmap::DashMap;
 use glob::Pattern;
-use once_cell::sync::Lazy;
 use regex::RegexBuilder;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::SystemTime;
 
@@ -21,7 +20,7 @@ use content::{text_reader_contains_content, ContentPattern};
 pub use criteria::ArchiveSearchLimitation;
 use criteria::{SearchParams, SearchPattern};
 
-static DISK_IO_LOCKS: Lazy<DashMap<u64, Arc<Mutex<()>>>> = Lazy::new(DashMap::new);
+static DISK_IO_LOCKS: LazyLock<DashMap<u64, Arc<Mutex<()>>>> = LazyLock::new(DashMap::new);
 
 /// Native quick search, independent of the legacy two-panel session.
 pub enum QuickSearchEvent {

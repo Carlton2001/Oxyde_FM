@@ -2,9 +2,8 @@
 
 use crate::models::CommandError;
 use image::RgbaImage;
-use lazy_static::lazy_static;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use windows::core::PCWSTR;
 use windows::Win32::UI::Controls::IImageList;
 use windows::Win32::UI::Shell::{
@@ -13,10 +12,8 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::HICON;
 
-lazy_static! {
-    static ref ICON_CACHE: Mutex<super::windows_icon_cache::IconCache> =
-        Mutex::new(Default::default());
-}
+static ICON_CACHE: LazyLock<Mutex<super::windows_icon_cache::IconCache>> =
+    LazyLock::new(|| Mutex::new(Default::default()));
 
 pub fn purge_icon_cache() {
     super::windows_icon_pixels::clear();
