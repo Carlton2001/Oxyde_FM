@@ -128,14 +128,17 @@ impl OxydeApp {
             return;
         };
         let target_dir = pane.active_tab().path.clone();
+        if self.is_read_only_location(&self.state.active_pane_id, &target_dir) {
+            return;
+        }
         self.execute_coller_into(target_dir, cx);
     }
 
     /// Pastes into `target_dir`: the folder shown, or a folder its menu was opened on.
+    /// Only the target counts: a writable folder may lie in one the user cannot write.
     pub(crate) fn execute_coller_into(&mut self, target_dir: String, cx: &mut Context<Self>) {
         if target_dir.starts_with("search://")
             || target_dir == "trash://"
-            || self.is_read_only_location(&self.state.active_pane_id, &target_dir)
             || self.is_read_only_path(&target_dir)
         {
             return;

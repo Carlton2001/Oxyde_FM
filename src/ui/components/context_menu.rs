@@ -122,10 +122,11 @@ pub(super) fn without_unavailable_shell_menu(
 }
 
 /// Actions that write where the menu applies: hidden where nothing can be written.
+/// Paste Into Folder writes into the folder clicked, not beside it: its item checks
+/// that folder itself, which a folder the user cannot write may hold.
 const WRITING_ACTIONS: &[Message] = &[
     Message::Cut,
     Message::Paste,
-    Message::PasteIntoFolder,
     Message::NewItem,
     Message::NewFolder,
     Message::NewFile,

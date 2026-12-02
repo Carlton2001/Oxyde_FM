@@ -1,4 +1,4 @@
-use super::{context_menu_sections, dropdown, GROUPS, HISTORY};
+use super::{context_menu_sections, dropdown, without_writing_actions, GROUPS, HISTORY};
 use crate::ui::i18n::{I18n, Message};
 
 #[test]
@@ -197,4 +197,27 @@ fn every_section_label_names_one_section_in_every_language() {
             }
         }
     }
+}
+
+#[test]
+fn a_folder_the_shown_one_refuses_still_offers_paste_into_it() {
+    // In /run/media/user, owned by root, a mounted drive is writable: only its own
+    // rights decide Paste Into Folder, not those of the folder that lists it.
+    let i18n = I18n::for_language(crate::ui::i18n::Language::English);
+    let action = |message| dropdown::DropdownItem::new(i18n.text(message).to_string(), |_, _| {});
+    let mut items = vec![
+        action(Message::Cut),
+        action(Message::Copy),
+        action(Message::PasteIntoFolder),
+        action(Message::Rename),
+    ];
+    without_writing_actions(&mut items, &i18n);
+    let labels: Vec<_> = items.iter().map(|item| item.label.clone()).collect();
+    assert_eq!(
+        labels,
+        vec![
+            i18n.text(Message::Copy).to_string(),
+            i18n.text(Message::PasteIntoFolder).to_string(),
+        ]
+    );
 }
