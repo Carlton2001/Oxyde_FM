@@ -5,9 +5,10 @@ Source: `crates/gpui` and `crates/gpui_linux` from Zed commit
 Upstream source and Apache license are preserved, as for `vendor/gpui_windows`. This is
 the same dependency, not an upgrade; `Cargo.lock` only loses the two crates' source lines.
 
-The manifests resolve workspace inheritance to the same versions and pinned Git packages,
-leave out examples, tests and dev-dependencies, and allow `unexpected_cfgs`, which Zed's
-workspace does. The `LICENSE-APACHE` symlinks are expanded to the repository's text.
+The manifests resolve workspace inheritance to the same versions (resvg and usvg aside,
+below) and pinned Git packages, leave out examples, tests and dev-dependencies, and allow
+`unexpected_cfgs`, which Zed's workspace does. The `LICENSE-APACHE` symlinks are expanded
+to the repository's text.
 
 Local source changes, all marked `Oxyde:`:
 
@@ -107,6 +108,9 @@ compare both copies to the new upstream.
   `is_held`, as Wayland does. X11's key repeat sends KeyPress again (GPUI already drops the
   KeyRelease that comes with it); upstream marked every press as new, so holding Enter on a
   button of the conflict dialog answered every remaining conflict.
+- `gpui/Cargo.toml`: resvg and usvg 0.49, usvg with its `svgz` feature, as Zed v1.30.2 has
+  them (Zed #67423). 0.46 panicked on some `feDisplacementMap` filters when GPUI rasterized
+  them at a scale factor, as `img` does for an SVG path; Oxyde's own usvg follows.
 - `gpui/src/svg_renderer.rs`: an image an SVG links to by name (`<image href="photo.png">`,
   an absolute path) is not loaded; embedded `data:` images still are, as browsers show an SVG
   image. Upstream read the named file, so previewing an SVG made Oxyde open another file.

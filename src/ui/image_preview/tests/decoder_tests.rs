@@ -308,7 +308,11 @@ fn image_preview_svgz_expansion_and_plain_svg_are_bounded() {
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(data).unwrap();
     let compressed = encoder.finish().unwrap();
-    assert!(decode(&compressed, &renderer, POLICY).is_ok());
+    // usvg's `svgz` feature: the intrinsic size is read from the compressed document.
+    assert_eq!(
+        decode(&compressed, &renderer, POLICY).unwrap().natural_size,
+        Some((2, 1))
+    );
     let policy = Policy {
         svg_bytes: data.len() - 1,
         ..POLICY
@@ -365,4 +369,18 @@ fn worker_timeout_has_a_translated_terminal_message_without_reclassifying_other_
         assert!(text.contains("15"));
         assert!(!text.starts_with('[') && !text.contains("PreviewWorkerTimeout"));
     }
+}
+
+#[test]
+fn image_preview_svg_displacement_map_wider_than_filter_region_renders() {
+    // resvg before 0.49 panicked on this filter (Zed #67401) when GPUI rasterized it at a
+    // scale factor, as `img` does for an SVG path such as an application icon.
+    let data = br##"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="533.333"><filter id="f" x="-5" y="-5" width="100%" height="100%" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-color="#808080" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter><rect width="8" height="8" transform="translate(557.05 436.333)" filter="url(#f)"/></svg>"##;
+    let image = decode(data, &renderer(), POLICY).unwrap();
+    assert_eq!(image.natural_size, Some((800, 534)));
+    let image = renderer().render_single_frame(data, 1.0).unwrap();
+    assert_eq!(
+        image.size(0),
+        gpui::size(gpui::DevicePixels(1600), gpui::DevicePixels(1066))
+    );
 }
