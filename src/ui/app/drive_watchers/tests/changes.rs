@@ -1,5 +1,6 @@
 use super::*;
-use notify::event::{CreateKind, ModifyKind, RenameMode};
+use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
+use notify::EventKind;
 
 fn root() -> std::path::PathBuf {
     std::env::temp_dir().join("oxyde-watcher-events")
@@ -234,4 +235,14 @@ fn installing_a_recursive_watch_on_a_large_tree_does_not_invalidate_every_size()
         change.children,
         HashSet::from([root.path().join("7").to_string_lossy().into_owned()])
     );
+}
+
+#[test]
+fn an_unmount_is_left_to_the_drive_surveys() {
+    let unmount = Event::new(EventKind::Remove(RemoveKind::Other))
+        .add_path(root())
+        .set_info("unmount");
+    assert!(unmounted(&Ok(unmount)));
+    let removal = Event::new(EventKind::Remove(RemoveKind::Folder)).add_path(root());
+    assert!(!unmounted(&Ok(removal)));
 }

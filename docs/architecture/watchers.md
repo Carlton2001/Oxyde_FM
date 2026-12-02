@@ -20,12 +20,12 @@ fn polls(&self, path: &str, drives: &[DriveInfo]) -> bool;
 
 If inotify fails (`max_user_watches` reached on a very large tree), the error `DirectoryWatcher` already handles triggers a reread.
 
-**Overflow at installation.** `notify` installs a recursive watch by reading each subfolder, and each read produces an open event. Past about 16,000 folders the kernel queue (`max_queued_events`) overflows before installation finishes, and an overflow asks to remeasure everything. An overflow reported less than a second after installation is therefore ignored: the lost changes date from installation, which the gap check in `reconcile_folder_size_watcher` already covers.
+**Changes only.** Watchers ask `notify` for its core events (`EventKindMask::CORE`): creations, modifications, removals, renames. Inotify then filters in the kernel the opens and closes that reading a folder produces, Oxyde's own listings and size scans included. Installing a recursive watch reads each subfolder: with those events, about 48,000 for 24,000 folders, the kernel queue (`max_queued_events`, 16,384) overflowed and asked to remeasure everything. Now it reports nothing, and an overflow is always a real loss.
 
-**Drive gone for a moment.** A drive missing from the surveys is forgotten only after two seconds (`drive_watchers/absences.rs`), so a tab survives a quick unmount and mount. On Linux the inotify watches stay on the old mount, which no longer reports anything (`notify` ignores `IN_UNMOUNT`): a drive seen again within the grace has its watchers released and recreated, and its watched folders listed again (`renew_returned_drives`).
+**Drive gone for a moment.** A drive missing from the surveys is forgotten only after two seconds (`drive_watchers/absences.rs`), so a tab survives a quick unmount and mount. On Linux `notify` reports an unmount as the removal of each watched folder on it and drops their watches: Oxyde ignores these events, as the surveys decide whether a tab leaves the drive. A drive seen again within the grace has its watchers released and recreated, and its watched folders listed again (`renew_returned_drives`).
 
 Code: `drive_watchers.rs`, `drive_watchers/changes.rs`, `volumes.rs`.
 
 ## Pitfall
 
-Moving from polling to events also changes event volume: large trees overflow the kernel queue right at installation.
+Moving from polling to events also changes event volume. Without the core mask, large trees overflow the kernel queue right at installation.

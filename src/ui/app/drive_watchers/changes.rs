@@ -1,5 +1,7 @@
 use crate::ui::paths::paths_match;
-use notify::{Config, Event, EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{
+    Config, Event, EventKindMask, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher,
+};
 use oxyde_lib::utils::path_text::{decode, encode};
 use std::{
     collections::{HashMap, HashSet},
@@ -9,8 +11,21 @@ use std::{
     },
 };
 
-/// Overflow reported this soon after installation stems from the installation itself.
-const INSTALLATION_SETTLE: std::time::Duration = std::time::Duration::from_secs(1);
+/// Changes only, without following links. Reading a folder is not reported: neither
+/// Oxyde's own listings and size scans, nor the reads that install a recursive inotify
+/// watch, which used to overflow the kernel queue on a large tree.
+fn config() -> Config {
+    Config::default()
+        .with_follow_symlinks(false)
+        .with_event_kinds(EventKindMask::CORE)
+}
+
+/// notify reports an unmount as the removal of the watched folder. The drive surveys
+/// decide whether its tabs leave it, after a grace that survives a quick remount
+/// (`absences.rs`).
+fn unmounted(result: &notify::Result<Event>) -> bool {
+    matches!(result, Ok(event) if event.info() == Some("unmount"))
+}
 
 pub type WatcherChanges = Arc<Mutex<HashMap<String, DirectoryChanges>>>;
 
@@ -185,26 +200,11 @@ impl DirectoryWatcher {
         let watched_path = path.to_owned();
         let failed = Arc::new(AtomicBool::new(false));
         let callback_failed = failed.clone();
-        let installed = Arc::new(std::sync::OnceLock::new());
-        let callback_installed = installed.clone();
         let callback = move |result: notify::Result<Event>| {
             if result.is_err() {
                 callback_failed.store(true, Ordering::Relaxed);
             }
-            // Reading directories for a size scan must not trigger another scan.
-            if matches!(&result, Ok(event) if matches!(event.kind, EventKind::Access(_))) {
-                return;
-            }
-            // Installing a recursive inotify watch reads every subfolder; on a large
-            // tree those reads overflow the kernel queue before the installation
-            // returns. The installation's own gap check already covers that time.
-            if matches!(&result, Ok(event) if event.need_rescan())
-                && callback_installed
-                    .get()
-                    .is_none_or(|installed: &std::time::Instant| {
-                        installed.elapsed() < INSTALLATION_SETTLE
-                    })
-            {
+            if unmounted(&result) {
                 return;
             }
             let observed = match result {
@@ -224,7 +224,7 @@ impl DirectoryWatcher {
         };
         // USB polling retains snapshots, not open directory handles. Recursive
         // snapshots are enabled only for locations with live folder sizes.
-        let config = Config::default().with_follow_symlinks(false);
+        let config = config();
         let mut watcher: Box<dyn Watcher + Send> = if polling {
             Box::new(PollWatcher::new(
                 callback,
@@ -241,7 +241,6 @@ impl DirectoryWatcher {
                 RecursiveMode::NonRecursive
             },
         )?;
-        let _ = installed.set(std::time::Instant::now());
         Ok(Self {
             polling,
             recursive,

@@ -9,8 +9,8 @@
 //! notify's lock with it: its folders are released on a thread of their own, so neither
 //! the interface nor its closing waits for the server, and other volumes keep polling.
 
-use super::{DirectoryChanges, Observed, WatcherChanges};
-use notify::{Config, Event, EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+use super::{config, unmounted, DirectoryChanges, Observed, WatcherChanges};
+use notify::{Event, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
 use oxyde_lib::utils::path_text::decode;
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt;
@@ -226,7 +226,7 @@ fn unwatch(shared: &Shared, path: &PathBuf) -> Result<(), String> {
 
 fn create(kind: &Kind, registry: Arc<Mutex<Registry>>) -> notify::Result<Box<dyn Watcher + Send>> {
     let callback = move |result: notify::Result<Event>| {
-        if matches!(&result, Ok(event) if matches!(event.kind, EventKind::Access(_))) {
+        if unmounted(&result) {
             return;
         }
         // Routed under the lock, worked out after it: watching another folder waits on it.
@@ -273,7 +273,7 @@ fn create(kind: &Kind, registry: Arc<Mutex<Registry>>) -> notify::Result<Box<dyn
             }
         }
     };
-    let config = Config::default().with_follow_symlinks(false);
+    let config = config();
     Ok(match kind {
         Kind::Inotify => Box::new(RecommendedWatcher::new(callback, config)?),
         // Snapshots, not open handles: a polled volume can still be unmounted.

@@ -1,5 +1,5 @@
 use crate::utils::change_signal::ChangeSignal;
-use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -7,16 +7,13 @@ use std::sync::Arc;
 pub fn watch(path: &Path, revision: Arc<ChangeSignal>) -> Result<RecommendedWatcher, String> {
     let mut watcher = RecommendedWatcher::new(
         move |result: Result<Event, notify::Error>| match result {
-            Ok(event) if !matches!(event.kind, EventKind::Access(_)) => {
-                revision.notify();
-            }
+            Ok(_) => revision.notify(),
             Err(error) => {
                 log::warn!("Quick access watcher: {error}");
                 revision.notify();
             }
-            _ => {}
         },
-        Config::default(),
+        Config::default().with_event_kinds(EventKindMask::CORE),
     )
     .map_err(|error| error.to_string())?;
     watcher
