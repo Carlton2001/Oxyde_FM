@@ -109,8 +109,8 @@ pub(super) fn indexed_file(
         };
         let modified = meta
             .modification_time()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |time| time.as_millis() as u64);
+            .and_then(|time| u64::try_from(time.unix_nanoseconds() / 1_000_000).ok())
+            .unwrap_or(0);
         files.push(FileEntry {
             archive_path: Some(origin.clone()),
             name: file_name.to_string_lossy().into_owned(),
@@ -246,10 +246,10 @@ fn entry(id: u64, name: String, meta: &rars::ArchiveMemberMeta) -> io::Result<En
         name,
         directory,
         size: if directory { 0 } else { meta.unpacked_size },
-        modified: meta
-            .modification_time()
-            .map(Timestamp::from_system)
-            .transpose()?,
+        modified: meta.modification_time().map(|time| Timestamp {
+            seconds: time.unix_seconds(),
+            nanos: time.nanoseconds(),
+        }),
         created: None,
         accessed: None,
         mode: if directory { 0o755 } else { 0o644 },
