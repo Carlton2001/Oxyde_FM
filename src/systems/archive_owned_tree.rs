@@ -567,6 +567,9 @@ impl Drop for OwnedTree {
         if !self.cleanup {
             return;
         }
+        // A cancelled operation drops its tree while its broker scope is still
+        // stopping; that scope must not abort the removals.
+        let _cleanup_io = platform().suspend_broker_io_cancellation();
         let mut preserved = false;
         for (_, entry) in self.files.drain() {
             let result = (|| {

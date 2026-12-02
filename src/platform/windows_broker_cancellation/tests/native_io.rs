@@ -93,3 +93,47 @@ fn nested_deadline_shares_one_monitor_honors_pause_and_leaves_outer_io_usable() 
         assert_eq!(thread.join().unwrap(), [42]);
     }
 }
+
+#[test]
+fn suspended_cleanup_io_survives_a_stopping_scope_until_the_suspension_ends() {
+    let mut read = HANDLE::default();
+    let mut write = HANDLE::default();
+    unsafe { CreatePipe(&mut read, &mut write, None, 0) }.unwrap();
+    let mut input = std::fs::File::from(unsafe { OwnedHandle::from_raw_handle(read.0) });
+    let mut output = std::fs::File::from(unsafe { OwnedHandle::from_raw_handle(write.0) });
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        // The scope is already stopping when the cleanup section begins.
+        let guard = watch(
+            Duration::from_secs(10),
+            Arc::new(AtomicBool::new(true)),
+            Default::default(),
+        )
+        .unwrap();
+        let suspension = suspend();
+        sender.send(None).unwrap();
+        let mut byte = [0];
+        input.read_exact(&mut byte).unwrap();
+        drop(suspension);
+        sender.send(Some(None)).unwrap();
+        let error = input.read_exact(&mut [0]).unwrap_err();
+        drop(guard);
+        sender.send(Some(error.raw_os_error())).unwrap();
+        input.read_exact(&mut byte).unwrap();
+        byte
+    });
+    assert_eq!(receiver.recv_timeout(Duration::from_secs(3)).unwrap(), None);
+    // Many monitor rounds pass while the suspended read is blocked.
+    std::thread::sleep(Duration::from_millis(200));
+    output.write_all(&[7]).unwrap();
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_secs(3)).unwrap(),
+        Some(None)
+    );
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_secs(3)).unwrap(),
+        Some(Some(995))
+    );
+    output.write_all(&[42]).unwrap();
+    assert_eq!(thread.join().unwrap(), [42]);
+}

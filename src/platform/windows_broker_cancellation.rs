@@ -38,6 +38,8 @@ struct State {
     done: AtomicBool,
     scopes: Mutex<Vec<Spec>>,
     next: AtomicUsize,
+    /// Cleanup sections during which a stop must not abort the thread's I/O.
+    suspended: AtomicUsize,
 }
 struct Monitor {
     state: Arc<State>,
@@ -108,6 +110,7 @@ fn create(remaining: Duration, cancel: &AtomicBool) -> io::Result<Arc<Monitor>> 
         done: AtomicBool::new(false),
         scopes: Mutex::new(Vec::new()),
         next: AtomicUsize::new(0),
+        suspended: AtomicUsize::new(0),
     });
     let monitored = state.clone();
     let thread = std::thread::Builder::new()
@@ -130,7 +133,7 @@ fn create(remaining: Duration, cancel: &AtomicBool) -> io::Result<Arc<Monitor>> 
                     spec.previous = now;
                     stop |= spec.cancel.load(Ordering::Acquire) || spec.elapsed >= spec.limit;
                 }
-                if stop {
+                if stop && monitored.suspended.load(Ordering::Acquire) == 0 {
                     // Order requests with scope removal. Drivers can still refuse
                     // cancellation; guards remain alive until native I/O returns.
                     let _ = unsafe { CancelSynchronousIo(HANDLE(target.as_raw_handle())) };
@@ -186,6 +189,32 @@ pub(super) fn watch(
     Ok(super::IoCancellationGuard {
         _state: Box::new(Scope { monitor, id }),
     })
+}
+/// Lets cleanup run its own I/O while an enclosing scope is already stopping.
+/// The flag is raised under the scopes lock, so once this returns no request
+/// can be issued until the section ends; earlier requests only affected I/O
+/// that was pending at the time.
+pub(super) fn suspend() -> super::IoCancellationGuard {
+    struct Suspension(Option<Arc<Monitor>>);
+    impl Drop for Suspension {
+        fn drop(&mut self) {
+            if let Some(monitor) = &self.0 {
+                monitor.state.suspended.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+    }
+    let monitor = CURRENT.with(|current| current.borrow().upgrade());
+    if let Some(monitor) = &monitor {
+        let _scopes = monitor
+            .state
+            .scopes
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        monitor.state.suspended.fetch_add(1, Ordering::AcqRel);
+    }
+    super::IoCancellationGuard {
+        _state: Box::new(Suspension(monitor)),
+    }
 }
 #[cfg(test)]
 #[path = "windows_broker_cancellation/tests/native_io.rs"]

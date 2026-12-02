@@ -269,6 +269,9 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<super::IoCancellationGuard> {
         super::windows_broker_cancellation::watch(remaining, cancel, pause)
     }
+    fn suspend_broker_io_cancellation(&self) -> super::IoCancellationGuard {
+        super::windows_broker_cancellation::suspend()
+    }
     fn run_archive_io_worker(
         &self,
         operation: crate::utils::archive_io_protocol::Operation,

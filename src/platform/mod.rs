@@ -133,7 +133,8 @@ impl MountPlace {
     }
 }
 
-/// Keeps a platform cancellation monitor alive only for its owning I/O scope.
+/// Keeps a platform cancellation monitor alive only for its owning I/O scope,
+/// or holds back its requests for the duration of a cleanup section.
 #[doc(hidden)]
 pub struct IoCancellationGuard {
     _state: Box<dyn std::any::Any>,
@@ -725,6 +726,14 @@ pub trait Platform: Send + Sync {
         Ok(IoCancellationGuard {
             _state: Box::new(()),
         })
+    }
+    /// Keep cleanup I/O on this thread from being interrupted by an enclosing
+    /// broker scope that is already stopping.
+    #[doc(hidden)]
+    fn suspend_broker_io_cancellation(&self) -> IoCancellationGuard {
+        IoCancellationGuard {
+            _state: Box::new(()),
+        }
     }
     #[doc(hidden)]
     fn retain_archive_source(

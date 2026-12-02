@@ -237,6 +237,9 @@ impl Drop for Output {
             return;
         }
         let _timer = Timer::start(Phase::Cleanup);
+        // A cancelled archive rebuild drops its output while its broker scope
+        // is still stopping; that scope must not abort the removal.
+        let _cleanup_io = platform().suspend_broker_io_cancellation();
         let retained = self.retained_path();
         if let Err(error) = self.clean() {
             log::warn!("Copy output kept at {}: {error}", retained.display());
