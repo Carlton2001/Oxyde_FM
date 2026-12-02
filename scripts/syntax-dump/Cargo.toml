@@ -1,0 +1,17 @@
+[package]
+name = "syntax-dump"
+version = "1.0.0"
+description = "Compiles Oxyde's vendored Sublime grammars into the dump the application embeds"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+# A package of its own, outside Oxyde's: it reads YAML grammars, which Oxyde no longer
+# does at run time. Run with
+# `cargo run --manifest-path scripts/syntax-dump/Cargo.toml --target-dir target`.
+[workspace]
+
+[dependencies]
+# Same Syntect release and regex backend as Oxyde: the dump format follows the release.
+syntect = { version = "=5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy", "yaml-load"] }
+blake3 = "1.8"

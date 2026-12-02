@@ -1,8 +1,18 @@
 # Additional Syntect grammars
 
-These are syntax definitions, not executable plugins. Syntect loads them once
-on the background text job. SCSS/Sass are unmodified. PowerShell has the
-compatibility adaptation documented below.
+These are syntax definitions, not executable plugins. SCSS/Sass are
+unmodified. PowerShell has the compatibility adaptation documented below.
+
+Oxyde does not parse them at run time: `extra-syntaxes.packdump` holds them
+compiled by Syntect, with the BLAKE3 of each source, and the background text
+job adds it to Syntect's defaults. After changing a grammar, regenerate it:
+
+```sh
+cargo run --offline --manifest-path scripts/syntax-dump/Cargo.toml --target-dir target
+```
+
+`-- --check` only verifies the dump. The tool pins Oxyde's Syntect release,
+whose version decides the dump format: update both together.
 
 ## PowerShell
 
@@ -26,6 +36,7 @@ compatibility adaptation documented below.
 - YAML frontmatter resolves to Syntect's existing YAML grammar.
 
 Updating these definitions requires the linking and semantic tests in
-`src/ui/app/viewer/tests/syntax.rs`. Distribution copies this README and the
+`src/ui/app/viewer/tests/syntax.rs`, which also refuse a dump older than its
+grammars. Distribution copies this README and the
 license/notice files under `licenses/syntaxes/`. These notices cover these
 additional grammars only, not every third-party component in Oxyde.

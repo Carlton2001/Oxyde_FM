@@ -76,6 +76,34 @@ fn bundled_grammars_load_and_resolve_their_dependencies() {
     }
 }
 
+#[test]
+fn embedded_syntaxes_were_compiled_from_the_vendored_grammars() {
+    let extra: ExtraSyntaxes = syntect::dumps::from_reader(EXTRA_SYNTAXES).unwrap();
+    let sources = [
+        (
+            "Sass",
+            &include_bytes!("../../../../../vendor/syntaxes/Sass.sublime-syntax")[..],
+        ),
+        (
+            "SCSS",
+            &include_bytes!("../../../../../vendor/syntaxes/SCSS.sublime-syntax")[..],
+        ),
+        (
+            "PowerShell",
+            &include_bytes!("../../../../../vendor/syntaxes/PowerShell.sublime-syntax")[..],
+        ),
+    ];
+    assert_eq!(extra.len(), sources.len());
+    for ((name, hash, syntax), (expected, source)) in extra.iter().zip(sources) {
+        assert_eq!((name.as_str(), syntax.name.as_str()), (expected, expected));
+        assert_eq!(
+            *hash,
+            blake3::hash(source).to_hex().to_string(),
+            "{name} changed: run scripts/syntax-dump"
+        );
+    }
+}
+
 fn assert_kind_at(path: &str, source: &str, token: &str, kind: u8) {
     let at = source.find(token).unwrap();
     let spans = highlight(path, source);

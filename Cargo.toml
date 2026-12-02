@@ -96,7 +96,7 @@ raw-window-handle = "0.6.2"
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 tempfile = "3.10"
-syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy", "yaml-load"] }
+syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 lofty = "0.25.4"
 minisign-verify = "0.2"

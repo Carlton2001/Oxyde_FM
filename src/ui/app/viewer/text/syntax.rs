@@ -14,29 +14,24 @@ const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 16 * 1024;
 const MAX_SPANS: usize = 1_000_000;
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(load_syntaxes);
+/// Sass, SCSS and PowerShell from `vendor/syntaxes`, compiled ahead of time by
+/// `scripts/syntax-dump` so that no YAML parser ships.
+const EXTRA_SYNTAXES: &[u8] =
+    include_bytes!("../../../../../vendor/syntaxes/extra-syntaxes.packdump");
+/// Name, BLAKE3 of the source grammar and its compiled definition.
+type ExtraSyntaxes = Vec<(String, String, SyntaxDefinition)>;
 
 fn load_syntaxes() -> SyntaxSet {
     crate::ui::memory_diagnostics::checkpoint("syntax-initialization-start");
     let mut builder = SyntaxSet::load_defaults_newlines().into_builder();
-    // Keep upstream names: SCSS links to named contexts in Sass.
-    for (name, source) in [
-        (
-            "Sass",
-            include_str!("../../../../../vendor/syntaxes/Sass.sublime-syntax"),
-        ),
-        (
-            "SCSS",
-            include_str!("../../../../../vendor/syntaxes/SCSS.sublime-syntax"),
-        ),
-        (
-            "PowerShell",
-            include_str!("../../../../../vendor/syntaxes/PowerShell.sublime-syntax"),
-        ),
-    ] {
-        match SyntaxDefinition::load_from_str(source, true, Some(name)) {
-            Ok(syntax) => builder.add(syntax),
-            Err(error) => log::error!("Cannot load embedded syntax {name}: {error}"),
+    // Upstream names are kept: SCSS links to named contexts in Sass.
+    match syntect::dumps::from_reader::<ExtraSyntaxes, _>(EXTRA_SYNTAXES) {
+        Ok(extra) => {
+            for (_, _, syntax) in extra {
+                builder.add(syntax);
+            }
         }
+        Err(error) => log::error!("Cannot load the embedded syntaxes: {error}"),
     }
     let syntaxes = builder.build();
     crate::ui::memory_diagnostics::checkpoint("syntax-initialization-complete");
