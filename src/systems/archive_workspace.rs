@@ -960,24 +960,31 @@ mod tests {
             "tar", "tar.zst", "tar.gz", "tar.xz", "tar.bz2", "tgz", "txz", "tbz2",
         ] {
             let archive = fixture.path().join(format!("selection.{extension}"));
-            let mut reader: Box<dyn std::io::Read + '_> = match ArchiveFormat::from_path(&archive)
-                .unwrap()
-            {
-                ArchiveFormat::Tar => Box::new(&plain_bytes[..]),
-                ArchiveFormat::TarGz => Box::new(flate2::read::GzEncoder::new(
-                    &plain_bytes[..],
-                    flate2::Compression::fast(),
-                )),
-                ArchiveFormat::TarXz => Box::new(xz2::read::XzEncoder::new(&plain_bytes[..], 1)),
-                ArchiveFormat::TarBz2 => Box::new(bzip2::read::BzEncoder::new(
-                    &plain_bytes[..],
-                    bzip2::Compression::fast(),
-                )),
-                ArchiveFormat::TarZst => Box::new(std::io::Cursor::new(
-                    zstd::stream::encode_all(&plain_bytes[..], 1).unwrap(),
-                )),
-                _ => unreachable!(),
-            };
+            let mut reader: Box<dyn std::io::Read + '_> =
+                match ArchiveFormat::from_path(&archive).unwrap() {
+                    ArchiveFormat::Tar => Box::new(&plain_bytes[..]),
+                    ArchiveFormat::TarGz => Box::new(flate2::read::GzEncoder::new(
+                        &plain_bytes[..],
+                        flate2::Compression::fast(),
+                    )),
+                    ArchiveFormat::TarXz => Box::new(std::io::Cursor::new({
+                        let mut xz = lzma_rust2::XzWriter::new(
+                            Vec::new(),
+                            lzma_rust2::XzOptions::with_preset(1),
+                        )
+                        .unwrap();
+                        std::io::Write::write_all(&mut xz, &plain_bytes).unwrap();
+                        xz.finish().unwrap()
+                    })),
+                    ArchiveFormat::TarBz2 => Box::new(bzip2::read::BzEncoder::new(
+                        &plain_bytes[..],
+                        bzip2::Compression::fast(),
+                    )),
+                    ArchiveFormat::TarZst => Box::new(std::io::Cursor::new(
+                        zstd::stream::encode_all(&plain_bytes[..], 1).unwrap(),
+                    )),
+                    _ => unreachable!(),
+                };
             let mut contents = Vec::new();
             reader.read_to_end(&mut contents).unwrap();
             std::fs::write(&archive, contents).unwrap();

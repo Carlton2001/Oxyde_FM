@@ -45,11 +45,12 @@ fn lz4(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn lzma(bytes: &[u8]) -> Vec<u8> {
-    let options = xz2::stream::LzmaOptions::new_preset(1).unwrap();
-    let mut encoder = xz2::write::XzEncoder::new_stream(
+    let mut encoder = lzma_rust2::LzmaWriter::new_use_header(
         Vec::new(),
-        xz2::stream::Stream::new_lzma_encoder(&options).unwrap(),
-    );
+        &lzma_rust2::LzmaOptions::with_preset(1),
+        None,
+    )
+    .unwrap();
     encoder.write_all(bytes).unwrap();
     encoder.finish().unwrap()
 }
@@ -58,7 +59,8 @@ fn lzma(bytes: &[u8]) -> Vec<u8> {
 fn streams(content: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(content).unwrap();
-    let mut xz = xz2::write::XzEncoder::new(Vec::new(), 1);
+    let mut xz =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
     xz.write_all(content).unwrap();
     let mut bz = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
     bz.write_all(content).unwrap();
@@ -87,7 +89,8 @@ fn fixtures(root: &Path) -> Vec<(PathBuf, &'static str, &'static [u8])> {
     let tar = tar.into_inner().unwrap();
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(&tar).unwrap();
-    let mut xz = xz2::write::XzEncoder::new(Vec::new(), 1);
+    let mut xz =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
     xz.write_all(&tar).unwrap();
     let mut bz = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
     bz.write_all(&tar).unwrap();

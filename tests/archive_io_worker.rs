@@ -247,7 +247,8 @@ fn real_worker_decodes_gzip_xz_bzip2_and_iso_under_lpac() {
         "école_日本語.txt",
         &expected,
     );
-    let mut xz = xz2::write::XzEncoder::new(Vec::new(), 1);
+    let mut xz =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
     xz.write_all(&tar).unwrap();
     decode_fixture(
         Format::TarXz,

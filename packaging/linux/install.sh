@@ -354,7 +354,6 @@ required|lib libxkbcommon.so.0|keyboard|libxkbcommon|libxkbcommon|libxkbcommon0|
 required|lib libxkbcommon-x11.so.0|keyboard|libxkbcommon-x11|libxkbcommon-x11|libxkbcommon-x11-0|libxkbcommon-x11-0
 required|lib libxcb.so.1|windows|libxcb|libxcb|libxcb1|libxcb1
 required|lib libfontconfig.so.1|fonts|fontconfig|fontconfig|libfontconfig1|libfontconfig1
-required|lib liblzma.so.5|archives|xz-libs|xz|liblzma5|liblzma5
 required|cmd xdg-open|opening files in another application|xdg-utils|xdg-utils|xdg-utils|xdg-utils
 recommended|lib libpoppler-glib.so.8|PDF previews|poppler-glib|poppler-glib|libpoppler-glib8|libpoppler-glib8t64
 recommended|lib libgstapp-1.0.so.0|audio and video previews|gstreamer1-plugins-base gstreamer1-plugins-good|gst-plugins-base gst-plugins-good|gstreamer-plugins-base gstreamer-plugins-good|gstreamer1.0-plugins-base gstreamer1.0-plugins-good

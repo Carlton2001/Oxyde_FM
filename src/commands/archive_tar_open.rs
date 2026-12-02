@@ -307,7 +307,15 @@ mod tests {
                         bytes,
                         flate2::Compression::fast(),
                     )),
-                    ArchiveFormat::TarXz => Box::new(xz2::read::XzEncoder::new(bytes, 1)),
+                    ArchiveFormat::TarXz => Box::new(std::io::Cursor::new({
+                        let mut xz = lzma_rust2::XzWriter::new(
+                            Vec::new(),
+                            lzma_rust2::XzOptions::with_preset(1),
+                        )
+                        .unwrap();
+                        std::io::Write::write_all(&mut xz, bytes).unwrap();
+                        xz.finish().unwrap()
+                    })),
                     ArchiveFormat::TarBz2 => Box::new(bzip2::read::BzEncoder::new(
                         bytes,
                         bzip2::Compression::fast(),

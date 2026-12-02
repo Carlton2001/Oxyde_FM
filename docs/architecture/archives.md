@@ -36,7 +36,7 @@ Turbo keeps the chosen quality level and raises parallelism, on top of process p
 | ZIP | Up to 16 files compressed at once depending on CPU, assembled in order without recompression. Admission estimated at 768 MiB for sources, results and encoders; a file over 256 MiB streams on one thread. A single file is not split into parallel DEFLATE. |
 | 7z | Multithreaded LZMA2, large files included; thread count reduced by dictionary and a 1.5 GiB encoder estimate. Small files grouped in solid blocks of 128 MiB at most, separated by large files. Fast/normal/best dictionaries: 1/16/32 MiB. |
 | TAR.ZST | Up to 8 Zstandard threads, 2 at best level, 8 MiB window. Thread count fixed at stream start; toggling Turbo later only changes priority. |
-| TAR.XZ | Multithreaded xz (presets 1/6/8), threads reduced until the encoder estimate fits 512 MiB. Fixed at stream start like TAR.ZST. |
+| TAR.XZ | xz presets 1/6/8 through lzma-rust2, in pure Rust. With several threads, independent blocks of three dictionaries, as `xz -T` writes them; threads reduced until the estimate (encoders, blocks in flight and their worst-case output) fits 512 MiB, so best runs on one thread as a single block. Fixed at stream start like TAR.ZST. |
 | TAR.GZ, TAR.BZ2, TAR.LZ4 | Single-threaded streams (gzip/bzip2 levels 1/6/9; LZ4 has no level, 4 MiB blocks with a content checksum). Turbo keeps priority only. |
 | TAR | No compression: sequential traversal and writing, Turbo priority kept. |
 

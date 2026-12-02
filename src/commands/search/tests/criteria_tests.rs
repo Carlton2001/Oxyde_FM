@@ -64,7 +64,9 @@ fn fixture(root: &Path, extension: &str) {
                 w.finish().unwrap()
             }
             "tar.xz" => {
-                let mut w = xz2::write::XzEncoder::new(Vec::new(), 1);
+                let mut w =
+                    lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1))
+                        .unwrap();
                 w.write_all(&bytes).unwrap();
                 w.finish().unwrap()
             }

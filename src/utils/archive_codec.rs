@@ -21,7 +21,8 @@ pub enum Level {
 }
 
 // LZMA-alone streams can declare dictionaries up to 4 GiB; refuse them before allocation.
-const LZMA_MEMORY: u64 = 1024 * 1024 * 1024;
+// In KiB, as lzma-rust2 counts it.
+const LZMA_MEMORY_KB: u32 = 1024 * 1024;
 /// 2^30 bytes, the same 1 GiB.
 const ZSTD_WINDOW_LOG: u32 = 30;
 // Bound multithreaded xz under the worker's 1 GiB job, with room for I/O buffers.
@@ -84,12 +85,12 @@ impl Codec {
         let source = io::Cursor::new(prefix[..length].to_vec()).chain(source);
         Ok(match self {
             Self::Gzip => Box::new(flate2::read::MultiGzDecoder::new(source)),
-            // The same 1 GiB as LZMA-alone: past it, a clear memory limit error
-            // rather than the worker's job limit cutting it short.
-            Self::Xz => Box::new(xz2::read::XzDecoder::new_stream(
+            // The same 1 GiB per block as LZMA-alone: past it, a clear memory limit
+            // error rather than the worker's job limit cutting it short.
+            Self::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(
                 source,
-                xz2::stream::Stream::new_stream_decoder(LZMA_MEMORY, xz2::stream::CONCATENATED)
-                    .map_err(io::Error::other)?,
+                true,
+                LZMA_MEMORY_KB,
             )),
             Self::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(source)),
             Self::Zstd => {
@@ -102,10 +103,11 @@ impl Codec {
                 inner: source,
                 ended: false,
             }))),
-            Self::Lzma => Box::new(xz2::read::XzDecoder::new_stream(
+            Self::Lzma => Box::new(lzma_rust2::LzmaReader::new_mem_limit(
                 source,
-                xz2::stream::Stream::new_lzma_decoder(LZMA_MEMORY).map_err(io::Error::other)?,
-            )),
+                LZMA_MEMORY_KB,
+                None,
+            )?),
         })
     }
 
@@ -134,11 +136,8 @@ impl Codec {
                 output,
                 bzip2::Compression::new(pick(1, 6, 9)),
             )),
-            Self::Xz => Encoder::Xz(xz2::write::XzEncoder::new_stream(
-                output,
-                // Preset 8 has the 32 MiB dictionary of 7z best; preset 9 needs 674 MiB per thread.
-                xz_stream(pick(1, 6, 8), threads)?,
-            )),
+            // Preset 8 has the 32 MiB dictionary of 7z best; preset 9 needs 674 MiB per thread.
+            Self::Xz => xz_encoder(output, pick(1, 6, 8), threads)?,
             Self::Zstd => {
                 let level = pick(1, 3, 19) as i32;
                 let mut encoder = zstd::stream::write::Encoder::new(output, level)?;
@@ -188,24 +187,35 @@ impl<R: Read> Read for Lz4Frames<R> {
     }
 }
 
-fn xz_stream(preset: u32, threads: usize) -> io::Result<xz2::stream::Stream> {
-    let mut count = threads.max(1) as u32;
-    loop {
-        let mut builder = xz2::stream::MtStreamBuilder::new();
-        builder
-            .preset(preset)
-            .threads(count)
-            .check(xz2::stream::Check::Crc64);
-        if count == 1 || builder.memusage() <= XZ_ENCODER_MEMORY {
-            return builder.encoder().map_err(io::Error::other);
-        }
+/// One thread streams a single block; several cut the input into independent blocks of
+/// three dictionaries, as `xz -T` does, with as many threads as the memory bound allows.
+fn xz_encoder<W: Write>(output: W, preset: u32, threads: usize) -> io::Result<Encoder<W>> {
+    let mut options = lzma_rust2::XzOptions::with_preset(preset);
+    let encoder = u64::from(options.lzma_options.get_memory_usage()) * 1024;
+    let block = (3 * u64::from(options.lzma_options.dict_size)).max(1024 * 1024);
+    // Each thread holds its encoder, its input block and up to as much output for
+    // incompressible data; one more block waits in the queue, one fills and one waits
+    // to be written in order.
+    let usage = |count: u64| count * (encoder + 2 * block) + 3 * block;
+    let mut count = threads.max(1) as u64;
+    while count > 1 && usage(count) > XZ_ENCODER_MEMORY {
         count -= 1;
     }
+    if count == 1 {
+        return Ok(Encoder::Xz(lzma_rust2::XzWriter::new(output, options)?));
+    }
+    options.set_block_size(std::num::NonZeroU64::new(block));
+    Ok(Encoder::XzMt(lzma_rust2::XzWriterMt::new(
+        output,
+        options,
+        count as u32,
+    )?))
 }
 
 pub enum Encoder<W: Write> {
     Gzip(flate2::write::GzEncoder<W>),
-    Xz(xz2::write::XzEncoder<W>),
+    Xz(lzma_rust2::XzWriter<W>),
+    XzMt(lzma_rust2::XzWriterMt<W>),
     Bzip2(bzip2::write::BzEncoder<W>),
     Zstd(zstd::stream::write::Encoder<'static, W>),
     Lz4(lz4_flex::frame::FrameEncoder<W>),
@@ -216,6 +226,7 @@ impl<W: Write> Encoder<W> {
         match self {
             Self::Gzip(encoder) => encoder.finish(),
             Self::Xz(encoder) => encoder.finish(),
+            Self::XzMt(encoder) => encoder.finish(),
             Self::Bzip2(encoder) => encoder.finish(),
             Self::Zstd(encoder) => encoder.finish(),
             Self::Lz4(encoder) => encoder.finish().map_err(io::Error::other),
@@ -228,6 +239,7 @@ impl<W: Write> Write for Encoder<W> {
         match self {
             Self::Gzip(encoder) => encoder.write(bytes),
             Self::Xz(encoder) => encoder.write(bytes),
+            Self::XzMt(encoder) => encoder.write(bytes),
             Self::Bzip2(encoder) => encoder.write(bytes),
             Self::Zstd(encoder) => encoder.write(bytes),
             Self::Lz4(encoder) => encoder.write(bytes),

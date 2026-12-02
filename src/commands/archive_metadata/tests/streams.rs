@@ -64,11 +64,12 @@ fn lz4_and_lzma_tars_list_their_members() {
         .append_data(&mut header, "docs/note.txt", &b"safe"[..])
         .unwrap();
     let tar = builder.into_inner().unwrap();
-    let options = xz2::stream::LzmaOptions::new_preset(1).unwrap();
-    let mut lzma = xz2::write::XzEncoder::new_stream(
+    let mut lzma = lzma_rust2::LzmaWriter::new_use_header(
         Vec::new(),
-        xz2::stream::Stream::new_lzma_encoder(&options).unwrap(),
-    );
+        &lzma_rust2::LzmaOptions::with_preset(1),
+        None,
+    )
+    .unwrap();
     lzma.write_all(&tar).unwrap();
     let temp = tempfile::tempdir().unwrap();
     for (name, bytes) in [
