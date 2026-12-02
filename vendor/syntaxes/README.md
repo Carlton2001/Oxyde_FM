@@ -1,18 +1,23 @@
 # Additional Syntect grammars
 
-These are syntax definitions, not executable plugins. SCSS/Sass are
-unmodified. PowerShell has the compatibility adaptation documented below.
+The Viewer searches three grammar packs in order: Syntect's own, PowerShell from
+this folder, then bat's through the `two-face` crate for the languages the first
+two lack. This folder holds what Oxyde keeps itself: PowerShell, which two-face
+leaves out with the Rust regex backend, and the notices of the two-face grammars.
+
+These are syntax definitions, not executable plugins. PowerShell has the
+compatibility adaptation documented below.
 
 Oxyde does not parse them at run time: `extra-syntaxes.packdump` holds them
-compiled by Syntect, with the BLAKE3 of each source, and the background text
-job adds it to Syntect's defaults. After changing a grammar, regenerate it:
+compiled by Syntect, with the BLAKE3 of each source. After changing a grammar,
+or updating Syntect or two-face, regenerate the dump and the notices:
 
 ```sh
 cargo run --offline --manifest-path scripts/syntax-dump/Cargo.toml --target-dir target
 ```
 
-`-- --check` only verifies the dump. The tool pins Oxyde's Syntect release,
-whose version decides the dump format: update both together.
+`-- --check` only verifies them. The tool pins Oxyde's Syntect release, whose
+version decides the dump format, and its two-face release: update them together.
 
 ## PowerShell
 
@@ -27,16 +32,18 @@ whose version decides the dump format: update both together.
   `\g<1>` by `[0-9a-fA-F]`, the exact character class in group 1. This preserves
   matching while avoiding a feature unsupported by the `fancy-regex` backend.
 
-## SCSS and Sass
+## two-face
 
-- `SCSS.sublime-syntax` depends on contexts in `Sass.sublime-syntax`.
-- Source: https://github.com/SublimeText/Sass/tree/d3d94046409db6fbbc9d51dea52b589ecc9d3d48/Syntaxes
-- Revision `d3d94046409db6fbbc9d51dea52b589ecc9d3d48` is also referenced by bat.
-- `SCSS-LICENSE.txt` (MIT) covers both files.
-- YAML frontmatter resolves to Syntect's existing YAML grammar.
+- `two-face-NOTICES.md`: the licenses two-face embeds for its grammars, those
+  that require a notice (MIT, Apache-2.0, BSD). Its full listing, including the
+  Sublime Text package license and the Unlicense, is published for each release;
+  for 0.5.3: https://codeberg.org/CosmicHarper/two-face/src/tag/v0.5.3+bat-0.27.0/generated/acknowledgements_full.md
+- bat's TypeScript and TSX grammars compile to about 70 MiB with the Rust regex
+  backend: the Viewer reads `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` with
+  Syntect's JavaScript instead.
 
 Updating these definitions requires the linking and semantic tests in
 `src/ui/app/viewer/tests/syntax.rs`, which also refuse a dump older than its
-grammars. Distribution copies this README and the
-license/notice files under `licenses/syntaxes/`. These notices cover these
-additional grammars only, not every third-party component in Oxyde.
+grammars and notices that miss a two-face license. Distribution copies this README
+and the license/notice files under `licenses/syntaxes/`. These notices cover the
+grammars only, not every third-party component in Oxyde.

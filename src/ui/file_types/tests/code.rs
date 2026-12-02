@@ -33,6 +33,16 @@ fn languages_and_variants_share_code_group_icon_and_text_preview() {
         "GNUmakefile",
         "Cargo.lock",
         "page.html.erb",
+        "Cargo.toml",
+        "settings.ini",
+        "Dockerfile",
+        ".env.local",
+        "build.kts",
+        "main.zig",
+        "flake.nix",
+        "App.svelte",
+        "main.tf",
+        "query.graphql",
     ] {
         let file = FileEntry {
             name: name.into(),
@@ -52,16 +62,22 @@ fn languages_and_variants_share_code_group_icon_and_text_preview() {
 }
 
 #[test]
-fn syntect_inventory_is_covered_without_changing_plain_or_unknown_files() {
-    for syntax in syntect::parsing::SyntaxSet::load_defaults_newlines().syntaxes() {
+fn grammar_inventory_is_covered_without_changing_plain_or_unknown_files() {
+    // Other families keep these: shortcuts, keys, logs, MapInfo tables, Director
+    // movies, and manual sections, which would also catch `libfoo.so.1`.
+    const ELSEWHERE: &[&str] = &[
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "dir", "log", "pub", "tab", "url",
+    ];
+    let syntect = syntect::parsing::SyntaxSet::load_defaults_newlines();
+    let bat = two_face::syntax::extra_newlines();
+    for syntax in syntect.syntaxes().iter().chain(bat.syntaxes()) {
         if syntax.name == "Plain Text" {
             continue;
         }
-        for extension in syntax
-            .file_extensions
-            .iter()
-            .filter(|extension| !BINARY_CODE.contains(&extension.as_str()))
-        {
+        for extension in syntax.file_extensions.iter().filter(|extension| {
+            let extension = extension.to_ascii_lowercase();
+            !BINARY_CODE.contains(&extension.as_str()) && !ELSEWHERE.contains(&extension.as_str())
+        }) {
             assert!(
                 is_code_file(&format!("probe.{extension}")),
                 "{}: {extension}",
@@ -79,6 +95,17 @@ fn syntect_inventory_is_covered_without_changing_plain_or_unknown_files() {
         "build",
         "module.wasm",
         "image.fasl",
+        "disk.vhd",
+        "mail.msg",
+        "release.sig",
+        "texture.dds",
+        "clip.mts",
+        "libfoo.so.1",
+        "shortcut.url",
+        "id_ed25519.pub",
+        "app.log",
+        "task",
+        "help",
     ] {
         assert!(!is_code_file(name), "{name}");
     }

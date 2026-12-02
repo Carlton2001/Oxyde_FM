@@ -28,7 +28,7 @@ If Viewer pixels fall to zero and caches stay small, the remainder is not due to
 
 ## Grammar initialization
 
-Syntect and the embedded grammars add about 24 MiB of Private Bytes when initialized, allocator retention included. The Viewer no longer preloads them when browsing images: they initialize off the UI thread when syntax analysis is requested. To replay alone, in a fresh process:
+The grammar packs load in a few milliseconds, off the UI thread, when syntax analysis is requested; each grammar then compiles its regexes on first use. Measured on Linux (RSS): Rust about 15 MiB, C++ 8 MiB, HTML 10 MiB, a bat grammar 0.3 to 7 MiB, more when it embeds bat's HTML, CSS and JavaScript (Svelte, Vue, Twig about 20 MiB). The packs are freed 30 s after the last analysis that used them; on Linux `malloc_trim` then returns glibc's free pages, measured from 49 to 18 MiB in the test process. Windows release has not been measured. Before 2026-12-02 the merged pack cost about 24 MiB of Private Bytes on Windows, kept until exit. To replay the load alone, in a fresh process:
 
 ```powershell
 cargo test --offline --locked --bin oxyde syntax_initialization_memory -- --ignored --test-threads=1 --nocapture

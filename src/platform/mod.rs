@@ -485,6 +485,9 @@ pub trait Platform: Send + Sync {
     ) -> Result<(), String> {
         Ok(())
     }
+    /// Hands pages freed by a large release back to the system, where the allocator
+    /// keeps them mapped. Call from a background thread.
+    fn return_freed_memory(&self) {}
     /// Diagnostic scan of this process only. Call from a background thread.
     fn process_memory_snapshot(&self) -> Result<ProcessMemorySnapshot, String> {
         Err("Process memory diagnostics are unavailable on this platform".into())

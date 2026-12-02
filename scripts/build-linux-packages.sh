@@ -89,7 +89,7 @@ appstreamcli validate --no-net "$prefix/share/metainfo/$app_id.metainfo.xml"
 licenses() {
     install -Dm 644 "$notices" "$1/THIRD-PARTY-NOTICES.md"
     install -m 644 licenses/dependencies/*.txt "$1"
-    for notice in README.md PowerShell-LICENSE.txt PowerShell-NOTICES.txt SCSS-LICENSE.txt bat-LICENSE-MIT.txt; do
+    for notice in README.md PowerShell-LICENSE.txt PowerShell-NOTICES.txt bat-LICENSE-MIT.txt two-face-NOTICES.md; do
         install -Dm 644 "vendor/syntaxes/$notice" "$1/syntaxes/$notice"
     done
 }

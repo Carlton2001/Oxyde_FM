@@ -29,7 +29,9 @@ fn families_cover_case_compound_extensions_and_unknown_files() {
         ("main.rs", FileFamily::Code),
         ("main.ts", FileFamily::Code),
         ("README", FileFamily::Other),
-        (".gitignore", FileFamily::Other),
+        // bat's grammars include Git's files; other dotfiles stay unknown.
+        (".gitignore", FileFamily::Code),
+        (".hidden", FileFamily::Other),
         ("file.unknown", FileFamily::Other),
         ("file.", FileFamily::Other),
         // A document remains a document although its container format is ZIP.

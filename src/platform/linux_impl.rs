@@ -9,6 +9,14 @@ impl LinuxPlatform {
 }
 
 impl Platform for LinuxPlatform {
+    fn return_freed_memory(&self) {
+        // glibc keeps freed heap pages mapped until asked; other C libraries need no call.
+        #[cfg(target_env = "gnu")]
+        // SAFETY: malloc_trim only releases free pages and reads no caller memory.
+        unsafe {
+            libc::malloc_trim(0);
+        }
+    }
     fn window_control_style(&self) -> super::WindowControlStyle {
         super::linux_window_controls::style()
     }

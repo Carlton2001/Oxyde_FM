@@ -12,7 +12,7 @@
 | `bump-version.ps1`, `detect-release-commit.ps1`, `write-update-manifest.ps1` | Version commit and tag, CI detection, updater manifest |
 | `sign-linux-release.sh`, `check-updater-signature.sh` | Release job: GPG signatures of Linux files and `SHA256SUMS`, check of the Setup's minisign signature |
 | `distribution-icon.ps1`, `generate-viewer-cursors.cjs` | Regenerate icons and cursors kept in Git |
-| `syntax-dump/` | Compile the vendored Sass, SCSS and PowerShell grammars into the dump Oxyde embeds, a package of its own; see `vendor/syntaxes/README.md` |
+| `syntax-dump/` | Compile the vendored PowerShell grammar into the dump Oxyde embeds and write the two-face grammar notices, a package of its own; see `vendor/syntaxes/README.md` |
 | `install-cargo-about.ps1`, `update-third-party-licenses.ps1`, `third-party-notices.hbs` | License notices |
 | `audit-security.ps1`, `install-cargo-audit.ps1` | RustSec audit |
 

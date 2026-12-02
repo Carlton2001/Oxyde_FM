@@ -53,46 +53,125 @@ fn xaml_uses_xml_syntax_for_tags_attributes_and_quoted_values() {
     );
 }
 
+fn grammar(path: &str, text: &str) -> Option<String> {
+    syntaxes()
+        .for_file(path, text)
+        .map(|(_, syntax)| syntax.name.clone())
+}
+
 #[test]
-fn bundled_grammars_load_and_resolve_their_dependencies() {
-    let base = SyntaxSet::load_defaults_newlines().find_unlinked_contexts();
-    let added = SYNTAXES.find_unlinked_contexts();
-    assert!(
-        added.difference(&base).next().is_none(),
-        "new unlinked contexts: {:?}",
-        added.difference(&base).collect::<Vec<_>>()
-    );
-    for (extension, name) in [
-        ("scss", "SCSS"),
-        ("sass", "Sass"),
-        ("ps1", "PowerShell"),
-        ("psm1", "PowerShell"),
-        ("psd1", "PowerShell"),
+fn each_pack_resolves_its_links_and_the_lightest_grammar_wins() {
+    let syntaxes = syntaxes();
+    for set in [&syntaxes.syntect, &syntaxes.extra, &syntaxes.bat] {
+        assert!(set.find_unlinked_contexts().is_empty());
+    }
+    for (path, name) in [
+        ("profile.ps1", "PowerShell"),
+        ("module.PSM1", "PowerShell"),
+        ("manifest.psd1", "PowerShell"),
+        ("style.scss", "SCSS"),
+        ("style.sass", "Sass"),
+        ("config.fish", "Fish"),
+        ("macros.inc", "HTML"),
+        ("Cargo.toml", "TOML"),
+        ("Cargo.lock", "TOML"),
+        ("settings.ini", "INI"),
+        ("Dockerfile", "Dockerfile"),
+        ("main.kt", "Kotlin"),
+        // Syntect's grammars stay first where both packs have one.
+        ("main.rs", "Rust"),
+        ("page.html", "HTML"),
+        ("script.py", "Python"),
+        ("app.js", "JavaScript"),
+        // TypeScript is read as JavaScript, Visual Studio projects as XML.
+        ("app.ts", "JavaScript"),
+        ("View.tsx", "JavaScript"),
+        ("View.jsx", "JavaScript"),
+        ("lib.MTS", "JavaScript"),
+        ("block.typescript", "JavaScript"),
+        ("App.csproj", "XML"),
+        ("App.vcxproj", "XML"),
     ] {
-        assert_eq!(
-            SYNTAXES.find_syntax_by_extension(extension).unwrap().name,
-            name
-        );
+        assert_eq!(grammar(path, "").as_deref(), Some(name), "{path}");
+    }
+    assert!(std::ptr::eq(
+        syntaxes.for_file("main.rs", "").unwrap().0,
+        &syntaxes.syntect
+    ));
+}
+
+#[test]
+fn typescript_grammars_are_never_chosen() {
+    for name in EXCLUDED {
+        let typescript = syntaxes();
+        let syntax = typescript.bat.find_syntax_by_name(name).unwrap();
+        let first_line = syntax.first_line_match.clone().unwrap_or_default();
+        for path in syntax
+            .file_extensions
+            .iter()
+            .map(|ext| format!("file.{ext}"))
+        {
+            assert_ne!(
+                grammar(&path, &first_line).as_deref(),
+                Some(*name),
+                "{path}"
+            );
+        }
+    }
+}
+
+#[test]
+fn typescript_keeps_comments_strings_and_shared_keywords() {
+    let source = "// comment\nconst name: string = \"World\";\nif (name) { return 1; }\n";
+    for (token, kind) in [("comment", 1), ("World", 2), ("if", 4), ("1", 3)] {
+        assert_kind_at("app.ts", source, token, kind);
+    }
+}
+
+#[test]
+fn bat_grammars_color_the_languages_syntect_lacks() {
+    assert_kind_at(
+        "Cargo.toml",
+        "[package]\nname = \"oxyde\" # comment\n",
+        "oxyde",
+        2,
+    );
+    assert_kind_at(
+        "Cargo.toml",
+        "[package]\nname = \"oxyde\" # comment\n",
+        "comment",
+        1,
+    );
+    assert_kind_at("Dockerfile", "FROM rust:1\nRUN cargo build\n", "FROM", 4);
+}
+
+#[test]
+fn two_face_notices_ship_for_its_release() {
+    let notices = include_str!("../../../../../vendor/syntaxes/two-face-NOTICES.md");
+    assert!(
+        notices.contains(
+            two_face::acknowledgement::url()
+                .rsplit_once("/tag/")
+                .and_then(|(_, rest)| rest.split_once('/'))
+                .unwrap()
+                .0
+        ),
+        "two-face changed: run scripts/syntax-dump"
+    );
+    for license in two_face::acknowledgement::listing().for_syntaxes() {
+        let mut section = String::new();
+        license.write_md(&mut section);
+        assert!(notices.contains(&section), "{}", license.rel_path.display());
     }
 }
 
 #[test]
 fn embedded_syntaxes_were_compiled_from_the_vendored_grammars() {
     let extra: ExtraSyntaxes = syntect::dumps::from_reader(EXTRA_SYNTAXES).unwrap();
-    let sources = [
-        (
-            "Sass",
-            &include_bytes!("../../../../../vendor/syntaxes/Sass.sublime-syntax")[..],
-        ),
-        (
-            "SCSS",
-            &include_bytes!("../../../../../vendor/syntaxes/SCSS.sublime-syntax")[..],
-        ),
-        (
-            "PowerShell",
-            &include_bytes!("../../../../../vendor/syntaxes/PowerShell.sublime-syntax")[..],
-        ),
-    ];
+    let sources = [(
+        "PowerShell",
+        &include_bytes!("../../../../../vendor/syntaxes/PowerShell.sublime-syntax")[..],
+    )];
     assert_eq!(extra.len(), sources.len());
     for ((name, hash, syntax), (expected, source)) in extra.iter().zip(sources) {
         assert_eq!((name.as_str(), syntax.name.as_str()), (expected, expected));
@@ -142,7 +221,7 @@ fn powershell_unicode_escapes_keep_their_semantics_with_the_rust_regex_backend()
     }
 }
 
-/// Run alone in a fresh test process: SYNTAXES is a process-lifetime LazyLock.
+/// Run alone in a fresh test process: the packs stay loaded between analyses.
 #[cfg(target_os = "windows")]
 #[test]
 #[ignore = "Measures one-time syntax initialization; run alone with --nocapture"]

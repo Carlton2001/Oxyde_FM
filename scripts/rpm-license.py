@@ -6,8 +6,9 @@ import json
 import subprocess
 import sys
 
-# Embedded Inter and JetBrains Mono, Lucide, Syntect grammars; see licenses/dependencies.
-ASSETS = ["OFL-1.1", "ISC", "MIT"]
+# Embedded Inter and JetBrains Mono, Lucide, Syntect and two-face grammars; see
+# licenses/dependencies and licenses/syntaxes.
+ASSETS = ["OFL-1.1", "ISC", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Unlicense"]
 
 metadata = json.loads(subprocess.check_output([
     "cargo", "metadata", "--locked", "--format-version", "1",
