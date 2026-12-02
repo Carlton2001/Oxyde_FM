@@ -1,9 +1,9 @@
 # Oxyde GPUI Windows patch
 
-Source: `crates/gpui_windows` from Zed commit
-`33c95853ed2b6956f339733c63a8220964ecbeb6` (the application's existing pin).
-Upstream source and Apache license are preserved. This is the same dependency,
-not a second renderer or an upgrade. Upstream files larger than the project's
+Source: `crates/gpui_windows` from Zed v1.31.0, commit
+`d62d34e7670e83f6972ce583a54530bab66e8d9e`, the pin of Oxyde's `gpui` and
+`gpui_platform`. Upstream source and Apache license are preserved. This is the
+same dependency, not a second renderer. Upstream files larger than the project's
 module guideline are kept intact to make the native patch reviewable.
 
 The crate's upstream LICENSE-APACHE symlink is expanded to the license text
@@ -19,6 +19,8 @@ Local source changes are confined to `src/directx_atlas.rs`, its pure
 - New full-size atlases (1024..16384 pixels on both axes) receive their first
   pixels via `CreateTexture2D` initial data instead of `UpdateSubresource`.
 - Existing atlas slots, subregions and smaller images keep the original upload.
+- Since Zed v1.31 the upload happens in `AtlasBackend::insert`, behind gpui's
+  shared `AtlasState`: that is where an atlas created with its pixels skips it.
 - Input length is checked before passing initial data to D3D11. Unexpected
   nonzero tile origins fall back to the existing upload for correct placement.
 - Debug logs expose texture creation/removal/destruction; no graphics purge,

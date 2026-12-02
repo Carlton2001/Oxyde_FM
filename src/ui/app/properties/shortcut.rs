@@ -181,7 +181,7 @@ fn run_choices(
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
         .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_mouse_move(|_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .w(crate::ui::components::select_menu::list_width(width));
     for mode in [1, 3, 7] {
         let choice = handle.clone();

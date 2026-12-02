@@ -96,7 +96,7 @@ pub(crate) fn scroll_area(
                 .when(horizontal, |viewport| viewport.overflow_x_scroll())
                 .when(overflow_v, |viewport| viewport.mr(TRACK_WIDTH))
                 .when(overflow_h, |viewport| viewport.mb(TRACK_WIDTH))
-                .on_scroll_wheel(|_, window, _| window.refresh()),
+                .on_scroll(|_, window, _| window.refresh()),
         );
     for axis in [ScrollbarAxis::Vertical, ScrollbarAxis::Horizontal] {
         if axis == ScrollbarAxis::Horizontal && !horizontal {

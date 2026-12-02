@@ -412,7 +412,7 @@ impl FileChooserWindow {
             .h_full()
             .flex_none()
             .bg(theme.sidebar)
-            .on_scroll_wheel(cx.listener(|_, _, window, cx| {
+            .on_scroll(cx.listener(|_, _, window, cx| {
                 crate::ui::components::tooltip::hover::dismiss(window, cx);
                 cx.notify();
             }))
@@ -444,7 +444,7 @@ impl FileChooserWindow {
                             .flex_col()
                             .overflow_y_scroll()
                             .track_scroll(&scroll)
-                            .on_scroll_wheel(move |_, _, cx| cx.notify(entity_id))
+                            .on_scroll(move |_, _, cx| cx.notify(entity_id))
                             .child(div().flex_none().h(LIST_PADDING))
                             .children(rows.into_iter().map(|row| div().flex_none().child(row)))
                             .child(div().flex_none().h(LIST_PADDING)),

@@ -187,7 +187,7 @@ impl Viewer {
             .size_full()
             .relative()
             // The rails are drawn by this view; repaint them as the list scrolls.
-            .on_scroll_wheel(move |_, _, cx| wheel.update(cx, |_, cx| cx.notify()))
+            .on_scroll(move |_, _, cx| wheel.update(cx, |_, cx| cx.notify()))
             .child(div().size_full().pr(TRACK_WIDTH).child(content))
             .child(scroll_zone)
             .child(

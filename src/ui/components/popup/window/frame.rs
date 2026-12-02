@@ -7,12 +7,6 @@ pub(super) struct FramedContent {
     pub(super) root: Entity<MenuWindow>,
     pub(super) inset: Pixels,
 }
-impl IntoElement for FramedContent {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for FramedContent {
     type RequestLayoutState = Size<Pixels>;
     type PrepaintState = ();

@@ -26,7 +26,7 @@ pub(super) fn render(
                 .map_or(px(0.0), |bounds| bounds.size.width),
         ))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .h(viewport + crate::ui::components::select_menu::chrome());
     let refresh = handle.clone();
     let mut rows = div()
@@ -35,7 +35,7 @@ pub(super) fn render(
         .overflow_y_scroll()
         .track_scroll(&dialog.letter_scroll)
         .pr(crate::ui::components::select_menu::scrollbar_content_inset())
-        .on_scroll_wheel(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()));
+        .on_scroll(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()));
     for (index, character) in ('A'..='Z').rev().enumerate() {
         let value = format!("{character}:");
         let used = drive_letter_used(&value, &dialog.drives);

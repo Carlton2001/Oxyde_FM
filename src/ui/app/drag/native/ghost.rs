@@ -196,12 +196,6 @@ struct MeasuredGhost {
     content: AnyElement,
     owner: Entity<Ghost>,
 }
-impl IntoElement for MeasuredGhost {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for MeasuredGhost {
     type RequestLayoutState = Size<Pixels>;
     type PrepaintState = ();

@@ -185,7 +185,7 @@ pub(super) fn render_details_file_list(
     let cloud_badges = view.cloud_badge_snapshot();
 
     let mut container = div()
-        .on_scroll_wheel(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
+        .on_scroll(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
         .child(crate::ui::components::tooltip::hover::container(
             handle.clone(),
             pane_id.clone(),
@@ -738,7 +738,7 @@ pub(super) fn render_details_file_list(
         div()
             .occlude()
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .absolute()
             .left_0()
             .right_0()

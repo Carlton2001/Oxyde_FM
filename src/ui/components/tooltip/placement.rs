@@ -25,13 +25,6 @@ impl PreviewTooltip {
     }
 }
 
-impl IntoElement for PreviewTooltip {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 fn preview_frame_origin(metadata_origin: Point<Pixels>, extra: Pixels) -> Point<Pixels> {
     metadata_origin - point(px(0.0), extra)
 }

@@ -166,7 +166,7 @@ impl AdvancedSearchWindow {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .on_scroll_wheel(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()))
+            .on_scroll(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()))
             .child(help_heading(
                 cx.i18n().text(Message::AdvancedWildcardsTitle),
                 cx,

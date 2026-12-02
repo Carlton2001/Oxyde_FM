@@ -1,13 +1,12 @@
 # Oxyde GPUI Linux patch
 
-Source: `crates/gpui` and `crates/gpui_linux` from Zed commit
-`33c95853ed2b6956f339733c63a8220964ecbeb6` (the application's existing pin).
-Upstream source and Apache license are preserved, as for `vendor/gpui_windows`. This is
-the same dependency, not an upgrade; `Cargo.lock` only loses the two crates' source lines.
+Source: `crates/gpui` and `crates/gpui_linux` from Zed v1.31.0, commit
+`d62d34e7670e83f6972ce583a54530bab66e8d9e`, the pin of Oxyde's `gpui` and `gpui_platform`.
+Upstream source and Apache license are preserved, as for `vendor/gpui_windows`.
 
-The manifests resolve workspace inheritance to the same versions (resvg and usvg aside,
-below) and pinned Git packages, leave out examples, tests and dev-dependencies, and allow
-`unexpected_cfgs`, which Zed's workspace does. The `LICENSE-APACHE` symlinks are expanded
+The manifests resolve workspace inheritance to the same versions (x11rb's `shape` feature
+aside, below) and pinned Git packages, leave out examples, tests, benches and
+dev-dependencies, and allow `unexpected_cfgs`, which Zed's workspace does. The `LICENSE-APACHE` symlinks are expanded
 to the repository's text.
 
 Local source changes, all marked `Oxyde:`:
@@ -39,8 +38,8 @@ Local source changes, all marked `Oxyde:`:
   surfaces already destroyed, so the leave is read from the window that held the keyboard.
 - `gpui_linux/src/linux/wayland/client.rs`: displays report their logical bounds from
   xdg-output. Upstream divides the mode by `wl_output.scale`, the next integer at a fractional
-  scale: 2560x1600 at 125 % reported 1280x800 instead of 2048x1280. A roundtrip at startup
-  makes them known before the first window opens.
+  scale: 2560x1600 at 125 % reported 1280x800 instead of 2048x1280. The outputs are asked
+  for theirs as they are bound, so upstream's roundtrip at startup also receives them.
 
 - `PlatformWindow::activate_with_token` (`gpui/src/platform.rs`, `activate` by default),
   `Window::activate_window_with_token` (`gpui/src/window.rs`) and its Wayland version
@@ -96,8 +95,8 @@ compare both copies to the new upstream.
   is `cut` marks them as cut. Upstream offered text only, so Oxyde ran `wl-copy` for GNOME's
   format alone, which Dolphin and GTK 4 do not read.
 - `Platform::clipboard_offers` (`gpui/src/platform.rs`, false by default), `App::clipboard_offers`
-  (`gpui/src/app.rs`), `LinuxClient::clipboard_offers` (`gpui_linux/src/linux/platform.rs`) and
-  its Wayland version (`gpui_linux/src/linux/wayland/{client,clipboard}.rs`): whether another
+  (`gpui/src/app.rs`), `DisplayConnection::clipboard_offers`
+  (`gpui_linux/src/linux/{platform,display_connection}.rs`, false under X11) and its Wayland version (`gpui_linux/src/linux/wayland/{client,clipboard}.rs`): whether another
   client's selection announced a type, from the offer GPUI already tracks, without reading it.
   Oxyde enables Paste for files another file manager copied; upstream only exposes a read.
 - `gpui_linux/src/linux/x11/window.rs` and `Cargo.toml` (x11rb's `shape` feature): X11 windows
@@ -108,9 +107,6 @@ compare both copies to the new upstream.
   `is_held`, as Wayland does. X11's key repeat sends KeyPress again (GPUI already drops the
   KeyRelease that comes with it); upstream marked every press as new, so holding Enter on a
   button of the conflict dialog answered every remaining conflict.
-- `gpui/Cargo.toml`: resvg and usvg 0.49, usvg with its `svgz` feature, as Zed v1.30.2 has
-  them (Zed #67423). 0.46 panicked on some `feDisplacementMap` filters when GPUI rasterized
-  them at a scale factor, as `img` does for an SVG path; Oxyde's own usvg follows.
 - `gpui/src/svg_renderer.rs`: an image an SVG links to by name (`<image href="photo.png">`,
   an absolute path) is not loaded; embedded `data:` images still are, as browsers show an SVG
   image. Upstream read the named file, so previewing an SVG made Oxyde open another file.
@@ -118,3 +114,6 @@ compare both copies to the new upstream.
   window with pointer or keyboard focus. An action run from a menu popup wrote after the popup
   closed and before the main window's Enter, so the write was silently dropped; the compositor
   still refuses a client without keyboard focus.
+- `gpui_linux/src/linux/wayland/window.rs`: dropping a window ends its state's borrow before
+  `drop_window`, which reads a closing popup's parents to know where the keyboard returns.
+  Upstream calls it with the borrow held, where those parents cannot be read.

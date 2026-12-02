@@ -331,7 +331,7 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
                 window.refresh();
             }
         })
-        .on_scroll_wheel(move |event, window, cx| {
+        .on_scroll(move |event, window, cx| {
             // The content's own scrolling never sees this pointer position.
             cx.stop_propagation();
             let delta = event.delta.pixel_delta(window.line_height());

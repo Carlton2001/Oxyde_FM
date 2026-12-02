@@ -207,7 +207,7 @@ impl RenderOnce for TabBar {
                             .h_full()
                             .overflow_x_scroll()
                             .track_scroll(&scroll)
-                            .on_scroll_wheel(move |event, window, cx| {
+                            .on_scroll(move |event, window, cx| {
                                 let delta = event.delta.pixel_delta(window.line_height());
                                 let amount = if delta.y.abs() > delta.x.abs() {
                                     delta.y

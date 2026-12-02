@@ -96,7 +96,7 @@ pub(super) fn render(
         .w(crate::ui::scale::rem_pixels(rems(width)).min(available.width - margin))
         .max_h(height)
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         // Reaching the submenu keeps it, whatever rows the pointer crossed on the way.
         .on_mouse_move(|_, _, cx| crate::ui::components::popup::hover::cancel(cx))
         .child(crate::ui::components::scroll_area::scroll_area(

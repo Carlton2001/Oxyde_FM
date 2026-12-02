@@ -166,7 +166,7 @@ impl Render for Viewer {
                     cx.stop_propagation();
                     return;
                 }
-                if event.keystroke.modifiers.secondary()
+                if event.keystroke.modifiers.secondary(cx)
                     && !event.keystroke.modifiers.alt
                     && (this.text_shortcut(event.keystroke.key.as_str(), cx)
                         || this.markdown_shortcut(event.keystroke.key.as_str(), cx))

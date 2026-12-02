@@ -120,18 +120,15 @@ impl Render for OxydeApp {
                         // Low-level capture listeners must be installed during paint.
                         let zoom_handle = zoom_handle.clone();
                         // Ctrl and the wheel size the grid's cards; Ctrl + and Ctrl - zoom the interface.
-                        window.on_mouse_event(
-                            move |event: &ScrollWheelEvent, phase, window, cx| {
-                                if phase == DispatchPhase::Capture
-                                    && event.modifiers.control
-                                    && zoom_handle.update(cx, |this, cx| {
-                                        this.grid_size_wheel(event, window, cx)
-                                    })
-                                {
-                                    cx.stop_propagation();
-                                }
-                            },
-                        );
+                        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                            if phase == DispatchPhase::Capture
+                                && event.modifiers.control
+                                && zoom_handle
+                                    .update(cx, |this, cx| this.grid_size_wheel(event, window, cx))
+                            {
+                                cx.stop_propagation();
+                            }
+                        });
                     },
                 )
                 .absolute()

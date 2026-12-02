@@ -420,9 +420,7 @@ impl FileChooserWindow {
         let content_h = (count as f32 * crate::ui::style::row_height()).max(1.0);
         let source = cx.entity();
         let mut container = div()
-            .on_scroll_wheel(|_, window, cx| {
-                crate::ui::components::tooltip::hover::dismiss(window, cx)
-            })
+            .on_scroll(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
             .when_some(self.tooltip_owner(), |container, owner| {
                 container.child(crate::ui::components::tooltip::hover::region_container(
                     owner,

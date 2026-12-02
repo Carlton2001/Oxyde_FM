@@ -261,7 +261,7 @@ fn ring_sector(
     inner: f32,
     start: f32,
     end: f32,
-) -> Option<Path<Pixels>> {
+) -> Option<Path> {
     if end <= start {
         return None;
     }

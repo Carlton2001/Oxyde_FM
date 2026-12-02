@@ -133,64 +133,62 @@ impl Viewer {
             .when(self.image_view.drag.is_some(), |surface| {
                 surface.cursor(CursorStyle::ClosedHand)
             })
-            .on_scroll_wheel(
-                cx.listener(move |this, event: &ScrollWheelEvent, window, cx| {
-                    let view = &mut this.image_view;
-                    if event.modifiers.control {
-                        return;
-                    }
-                    let delta = event.delta.pixel_delta(window.line_height()).y.as_f32();
-                    if !delta.is_finite() || delta == 0.0 {
-                        return;
-                    }
-                    let next = (view.scale * (delta * 0.002).exp()).clamp(1.0, 32.0);
-                    let ratio = next / view.scale;
-                    let percent = (view.target.size.width.as_f32() * ratio / natural_width * 100.0)
-                        .round()
-                        .max(1.0) as u32;
-                    view.zoom_label = Some((percent, std::time::Instant::now() + ZOOM_LABEL_TIME));
-                    let center = view.target.center();
-                    view.offset = anchored_offset(view.offset, event.position, center, ratio);
-                    view.scale = next;
-                    view.zooming_until =
-                        Some(std::time::Instant::now() + std::time::Duration::from_millis(180));
-                    if next == 1.0 {
-                        view.offset = Point::default();
-                    }
-                    cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(ZOOM_LABEL_TIME).await;
-                        let _ = this.update(cx, |this, cx| {
-                            if this
-                                .image_view
-                                .zoom_label
-                                .is_some_and(|(_, until)| until <= std::time::Instant::now())
-                            {
-                                this.image_view.zoom_label = None;
-                                cx.notify();
-                            }
-                        });
-                    })
-                    .detach();
-                    cx.spawn(async move |this, cx| {
-                        cx.background_executor()
-                            .timer(std::time::Duration::from_millis(180))
-                            .await;
-                        let _ = this.update(cx, |this, cx| {
-                            if this
-                                .image_view
-                                .zooming_until
-                                .is_some_and(|until| until <= std::time::Instant::now())
-                            {
-                                this.image_view.zooming_until = None;
-                                cx.notify();
-                            }
-                        });
-                    })
-                    .detach();
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
+            .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
+                let view = &mut this.image_view;
+                if event.modifiers.control {
+                    return;
+                }
+                let delta = event.delta.pixel_delta(window.line_height()).y.as_f32();
+                if !delta.is_finite() || delta == 0.0 {
+                    return;
+                }
+                let next = (view.scale * (delta * 0.002).exp()).clamp(1.0, 32.0);
+                let ratio = next / view.scale;
+                let percent = (view.target.size.width.as_f32() * ratio / natural_width * 100.0)
+                    .round()
+                    .max(1.0) as u32;
+                view.zoom_label = Some((percent, std::time::Instant::now() + ZOOM_LABEL_TIME));
+                let center = view.target.center();
+                view.offset = anchored_offset(view.offset, event.position, center, ratio);
+                view.scale = next;
+                view.zooming_until =
+                    Some(std::time::Instant::now() + std::time::Duration::from_millis(180));
+                if next == 1.0 {
+                    view.offset = Point::default();
+                }
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(ZOOM_LABEL_TIME).await;
+                    let _ = this.update(cx, |this, cx| {
+                        if this
+                            .image_view
+                            .zoom_label
+                            .is_some_and(|(_, until)| until <= std::time::Instant::now())
+                        {
+                            this.image_view.zoom_label = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(180))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if this
+                            .image_view
+                            .zooming_until
+                            .is_some_and(|until| until <= std::time::Instant::now())
+                        {
+                            this.image_view.zooming_until = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+                cx.stop_propagation();
+                cx.notify();
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {

@@ -369,7 +369,7 @@ impl FileChooserWindow {
                 .pt_1()
                 .overflow_y_scroll()
                 .track_scroll(&scroll)
-                .on_scroll_wheel(move |_, _, cx| cx.notify(entity_id))
+                .on_scroll(move |_, _, cx| cx.notify(entity_id))
                 .child(div().h(px(start as f32 * row_height)).flex_none())
                 .children(lines)
                 .child(
@@ -438,9 +438,7 @@ impl FileChooserWindow {
             .flex_col()
             .relative()
             .pb(px(status_bar_height))
-            .on_scroll_wheel(|_, window, cx| {
-                crate::ui::components::tooltip::hover::dismiss(window, cx)
-            })
+            .on_scroll(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
             .when_some(self.tooltip_owner(), |grid, owner| {
                 grid.child(crate::ui::components::tooltip::hover::region_container(
                     owner,

@@ -83,7 +83,7 @@ pub(super) fn render(
                         .when(overflowing, |list| {
                             list.pr(crate::ui::components::select_menu::scrollbar_content_inset())
                         })
-                        .on_scroll_wheel(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()))
+                        .on_scroll(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()))
                         .child(rows),
                 )
                 .when(overflowing, |body| {

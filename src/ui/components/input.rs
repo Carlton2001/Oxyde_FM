@@ -1003,13 +1003,6 @@ struct TextInputElement {
     input: Entity<TextInput>,
 }
 
-impl IntoElement for TextInputElement {
-    type Element = Self;
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for TextInputElement {
     type RequestLayoutState = ();
     type PrepaintState = (Option<ShapedLine>, Option<Bounds<Pixels>>);

@@ -356,7 +356,7 @@ pub(super) fn render_grid_file_list(
                 .pt_1()
                 .overflow_y_scroll()
                 .track_scroll(&scroll)
-                .on_scroll_wheel(move |_, _, cx| {
+                .on_scroll(move |_, _, cx| {
                     scroll_handle.update(cx, |this, cx| {
                         // The content moves under a still pointer: the hovered card is no longer known.
                         this.hovered_card = None;
@@ -581,7 +581,7 @@ pub(super) fn render_grid_file_list(
                 });
             }
         })
-        .on_scroll_wheel(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
+        .on_scroll(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
         .child(crate::ui::components::tooltip::hover::container(
             handle.clone(),
             pane_id.clone(),
@@ -639,7 +639,7 @@ pub(super) fn render_grid_file_list(
                 .h(px(status_bar_height()))
                 .occlude()
                 .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 .min_w_0()
                 .flex_none()
                 .overflow_hidden()

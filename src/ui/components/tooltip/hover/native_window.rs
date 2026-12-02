@@ -715,12 +715,6 @@ struct MeasuredContent {
     owner: Entity<NativeTooltip>,
     inset: Pixels,
 }
-impl IntoElement for MeasuredContent {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for MeasuredContent {
     type RequestLayoutState = Size<Pixels>;
     type PrepaintState = ();

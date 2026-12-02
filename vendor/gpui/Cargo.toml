@@ -1,6 +1,6 @@
-# Vendored from Zed 33c95853ed2b6956f339733c63a8220964ecbeb6.
+# Vendored from Zed v1.31.0 (d62d34e7670e83f6972ce583a54530bab66e8d9e).
 # Workspace dependency inheritance is resolved to the same pinned sources;
-# examples, tests and dev-dependencies are left out.
+# examples, tests, benches and dev-dependencies are left out.
 
 [package]
 "name" = "gpui"
@@ -8,11 +8,11 @@
 "edition" = "2024"
 "publish" = false
 "license" = "Apache-2.0"
+"description" = "Zed's GPU-accelerated UI framework"
+"readme" = "README.md"
 "autotests" = false
 "autoexamples" = false
 "autobenches" = false
-"description" = "Zed's GPU-accelerated UI framework"
-"readme" = "README.md"
 
 [lints.rust]
 "unexpected_cfgs" = "allow"
@@ -23,102 +23,117 @@
 
 [features]
 "default" = ["font-kit", "wayland", "x11", "windows-manifest"]
-"test-support" = ["leak-detection", "collections/test-support", "http_client/test-support", "wayland", "x11", "proptest"]
-"bench-support" = ["profiler", "dep:criterion"]
+"test-support" = ["bench_metrics?/test-support", "collections/test-support", "http_client/test-support", "wayland", "x11", "proptest", "dep:futures-concurrency", "dep:postage", "dep:web-time"]
+"bench-support" = ["profiler", "dep:criterion", "dep:bench_metrics"]
 "bench" = ["bench-support"]
 "inspector" = ["gpui_macros/inspector"]
-"leak-detection" = ["backtrace"]
+"leak-detection" = []
+"font-kit" = []
 "wayland" = []
 "x11" = ["scap?/x11"]
 "screen-capture" = ["scap"]
 "windows-manifest" = ["dep:embed-resource"]
 "profiler" = ["dep:hdrhistogram"]
 "stacker" = ["dep:stacksafe"]
+"hot-reload" = ["dep:async-tungstenite", "dep:dioxus-cli-config", "dep:dioxus-devtools-types", "dep:smol", "dep:subsecond"]
 
 [dependencies]
 "accesskit" = { "version" = "0.24.0", "features" = ["enumn"] }
 "anyhow" = { "version" = "1.0.86" }
 "async-task" = { "version" = "4.7" }
-"backtrace" = { "version" = "0.3", "optional" = true }
+"backtrace" = { "version" = "0.3" }
+"bench_metrics" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e", "optional" = true }
 "bitflags" = { "version" = "2.6.0" }
-"chrono" = { "version" = "0.4", "features" = ["serde"] }
-"collections" = { "version" = "0.1.0", "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
-"criterion" = { "version" = "0.5", "features" = ["html_reports"], "optional" = true }
-"ctor" = { "version" = "1.0.12" }
-"derive_more" = { "version" = "2.1.1", "features" = ["add", "add_assign", "deref", "deref_mut", "display", "from", "from_str", "mul", "mul_assign", "not"] }
+"chrono" = { "version" = "0.4", "default-features" = true, "features" = ["std", "serde"] }
+"collections" = { "version" = "0.1.0", "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+"criterion" = { "version" = "0.8.2", "features" = ["html_reports"], "optional" = true }
+"derive_more" = { "version" = "2.1", "features" = ["deref", "deref_mut", "from_str", "add", "add_assign", "mul", "mul_assign", "not"] }
 "etagere" = { "version" = "0.2" }
 "futures" = { "version" = "0.3.34" }
-"futures-concurrency" = { "version" = "7.7.1" }
-"gpui_macros" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
-"gpui_shared_string" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
-"gpui_util" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
+"futures-concurrency" = { "version" = "7.7.1", "optional" = true }
+"gpui_macros" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+"gpui_shared_string" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+"gpui_util" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
 "hdrhistogram" = { "version" = "7", "default-features" = false, "optional" = true }
 "heapless" = { "version" = "0.9.2" }
-"http_client" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
+"http_client" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+"icu_segmenter" = { "version" = "2.3.0", "default-features" = false, "features" = ["compiled_data"] }
 "image" = { "version" = "0.25.1", "default-features" = false, "features" = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "rayon", "tga", "tiff", "webp"] }
 "inventory" = { "version" = "0.3.19" }
 "itertools" = { "version" = "0.14.0" }
-"log" = { "version" = "0.4.16", "features" = ["kv_unstable_serde", "serde"] }
-"lyon" = { "version" = "1.0" }
+"log" = { "version" = "0.4", "default-features" = false, "features" = ["std"] }
+"lyon_path" = { "version" = "1.0.19" }
 "num_cpus" = { "version" = "1.13" }
 "parking" = { "version" = "2.0.0" }
 "parking_lot" = { "version" = "0.12.1" }
 "pin-project" = { "version" = "1.1.10" }
-"pollster" = { "version" = "0.4.0" }
-"postage" = { "version" = "0.5", "features" = ["futures-traits"] }
+"postage" = { "version" = "0.5", "default-features" = false, "features" = ["blocking"], "optional" = true }
 "profiling" = { "version" = "1" }
-"proptest" = { "git" = "https://github.com/proptest-rs/proptest", "rev" = "3dca198a8fef1b32e3a66f1e1897c955b4dc5b5b", "features" = ["attr-macro"], "optional" = true }
-"rand" = { "version" = "0.9" }
+"proptest" = { "version" = "1.12.0", "features" = ["attr-macro"], "optional" = true }
+"rand" = { "version" = "0.9", "default-features" = false, "features" = ["std", "std_rng", "os_rng", "small_rng", "thread_rng"] }
 "raw-window-handle" = { "version" = "0.6" }
-"refineable" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
-"regex" = { "version" = "1.5" }
+"refineable" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+"regex" = { "version" = "1.5", "default-features" = true, "features" = ["std", "perf"] }
 "resvg" = { "version" = "0.49", "default-features" = false, "features" = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
-"scheduler" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
-"schemars" = { "version" = "1.0", "features" = ["indexmap2"] }
+"scheduler" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+"schemars" = { "version" = "1.0", "default-features" = false, "features" = ["std", "indexmap2", "derive"] }
 "seahash" = { "version" = "4.1" }
-"serde" = { "version" = "1.0.221", "features" = ["derive", "rc"] }
+"serde" = { "version" = "1.0", "features" = ["rc", "derive"] }
 "serde_json" = { "version" = "1.0.144", "features" = ["preserve_order", "raw_value"] }
 "slotmap" = { "version" = "1.0.6" }
 "smallvec" = { "version" = "1.6", "features" = ["union", "const_new"] }
-"spin" = { "version" = "0.10.0" }
+"spin" = { "version" = "0.10", "default-features" = false, "features" = ["mutex", "spin_mutex", "lock_api"] }
 "stacksafe" = { "version" = "1.0", "optional" = true }
 "strum" = { "version" = "0.28", "features" = ["derive"] }
-"sum_tree" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
-"taffy" = { "version" = "=0.13.0" }
+"sum_tree" = { "git" = "https://github.com/zed-industries/zed", "rev" = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+"taffy" = { "version" = "=0.15.0", "default-features" = false, "features" = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "float_layout", "content_size"] }
 "thiserror" = { "version" = "2.0.12" }
+"tiny-skia-path" = { "version" = "0.12" }
 "ttf-parser" = { "version" = "0.25" }
+"unicode-segmentation" = { "version" = "1.10" }
 "url" = { "version" = "2.2" }
 "usvg" = { "version" = "0.49", "default-features" = false, "features" = ["svgz"] }
-"util_macros" = { "git" = "https://github.com/zed-industries/zed", "rev" = "33c95853ed2b6956f339733c63a8220964ecbeb6" }
-"uuid" = { "version" = "1.1.2", "features" = ["v4", "v5", "v7", "serde"] }
+"uuid" = { "version" = "1.1", "features" = ["serde", "v4"] }
 "waker-fn" = { "version" = "1.2.0" }
-"web-time" = { "version" = "1.1.0" }
+"web-time" = { "version" = "1.1.0", "optional" = true }
 
 [build-dependencies]
 "embed-resource" = { "version" = "3.0", "optional" = true }
 
 [target."cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))".dependencies]
-"async-channel" = { "version" = "2.5.0", "default-features" = false }
+"async-channel" = { "version" = "2.5", "default-features" = false }
 
 [target."cfg(not(all(target_arch = \"wasm32\", target_os = \"unknown\")))".dependencies]
-"async-channel" = { "version" = "2.5.0" }
+"async-channel" = { "version" = "2.5", "default-features" = false, "features" = ["std"] }
+
+[target."cfg(not(target_family = \"wasm\"))".dependencies]
+"pollster" = { "version" = "0.4.0" }
+
+[target."cfg(any(target_os = \"macos\", target_os = \"linux\", target_os = \"windows\", target_os = \"ios\"))".dependencies]
+"async-tungstenite" = { "version" = "0.33", "optional" = true }
+"dioxus-cli-config" = { "version" = "=0.7.10", "optional" = true }
+"dioxus-devtools-types" = { "version" = "=0.7.10", "optional" = true }
+"smol" = { "version" = "2.0", "optional" = true }
+"subsecond" = { "version" = "=0.7.10", "optional" = true }
 
 [target."cfg(target_family = \"wasm\")".dependencies]
 "getrandom" = { "version" = "0.3.4", "features" = ["wasm_js"] }
-"uuid" = { "version" = "1.1.2", "features" = ["v4", "v5", "v7", "serde", "js"] }
+"uuid" = { "version" = "1.1", "features" = ["serde", "js"] }
+
+[target."cfg(any(target_os = \"macos\", target_os = \"ios\"))".dependencies]
+"objc2-core-foundation" = { "version" = "=0.3.2", "default-features" = false }
+"objc2-core-video" = { "version" = "=0.3.2", "default-features" = false, "features" = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer"] }
 
 [target."cfg(target_os = \"macos\")".dependencies]
-"core-video" = { "version" = "0.5.2", "features" = ["metal"] }
-"font-kit" = { "git" = "https://github.com/zed-industries/font-kit", "rev" = "94b0f28166665e8fd2f53ff6d268a14955c82269", "package" = "zed-font-kit", "version" = "0.14.1-zed", "optional" = true }
-"log" = { "version" = "0.4.16", "features" = ["kv_unstable_serde", "serde"] }
+"log" = { "version" = "0.4", "default-features" = false, "features" = ["std"] }
 "objc2" = { "version" = "0.6", "optional" = true }
 "objc2-metal" = { "version" = "0.3", "optional" = true }
 
-[target."cfg(target_os = \"macos\")".build-dependencies]
-"bindgen" = { "version" = "0.72" }
-
 [target."cfg(any(target_os = \"linux\", target_os = \"freebsd\", target_os = \"windows\"))".dependencies]
-"scap" = { "git" = "https://github.com/zed-industries/scap", "rev" = "4afea48c3b002197176fb19cd0f9b180dd36eaac", "default-features" = false, "package" = "zed-scap", "version" = "0.0.8-zed", "optional" = true }
+"scap" = { "version" = "0.0.8-zed", "git" = "https://github.com/zed-industries/scap", "rev" = "b5c86ec58dd4b6b7732bf6ac8be03d6b1f190a82", "default-features" = false, "package" = "zed-scap", "optional" = true }
+
+[target."cfg(any(target_os = \"linux\", target_os = \"android\"))".dependencies]
+"libc" = { "version" = "0.2" }
 
 [target."cfg(target_os = \"windows\")".dependencies]
-"windows" = { "version" = "0.62", "features" = ["Data_Xml_Dom", "Foundation_Numerics", "Globalization_DateTimeFormatting", "Storage_Search", "Storage_Streams", "System_Threading", "UI_Notifications", "UI_ViewManagement", "Wdk_System_SystemServices", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_DirectComposition", "Win32_Graphics_DirectWrite", "Win32_Graphics_DirectManipulation", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Graphics_Hlsl", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Performance", "Win32_System_Pipes", "Win32_System_Power", "Win32_System_RestartManager", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging", "Win32_Media"] }
+"windows" = { "version" = "0.62", "features" = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_WindowsProgramming"] }

@@ -55,7 +55,7 @@ impl OxydeApp {
     /// each; a touchpad steps once its scrolling adds up to a few lines.
     pub(crate) fn grid_size_wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> bool {

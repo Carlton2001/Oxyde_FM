@@ -106,13 +106,6 @@ impl Viewer {
     }
 }
 
-impl IntoElement for VideoLayout {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for VideoLayout {
     type RequestLayoutState = ();
     type PrepaintState = Bounds<Pixels>;

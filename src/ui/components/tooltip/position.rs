@@ -91,12 +91,6 @@ impl CursorTooltip {
         }
     }
 }
-impl IntoElement for CursorTooltip {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for CursorTooltip {
     type RequestLayoutState = Size<Pixels>;
     type PrepaintState = ();

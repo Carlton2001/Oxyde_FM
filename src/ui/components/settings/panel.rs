@@ -101,7 +101,7 @@ pub(super) fn render(
         .max_w(available.width - margin * 2.0)
         .max_h(height)
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .child(crate::ui::components::scroll_area::scroll_area(
             "settings-panel-scroll-state",
             div().max_h((height - window.rem_size()).max(px(1.0))),

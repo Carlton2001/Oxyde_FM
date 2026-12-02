@@ -212,7 +212,7 @@ pub(super) fn render_sidebar_tree(
                 _cx.listener(|this, _, _, cx| this.release_pinned(false, cx)),
             )
         })
-        .on_scroll_wheel(_cx.listener(|_, _, window, cx| {
+        .on_scroll(_cx.listener(|_, _, window, cx| {
             crate::ui::components::tooltip::hover::dismiss(window, cx);
             cx.notify();
         }))
@@ -299,7 +299,7 @@ pub(super) fn render_sidebar_tree(
                                         .flex_col()
                                         .overflow_y_scroll()
                                         .track_scroll(&scroll)
-                                        .on_scroll_wheel(move |_, _, cx| {
+                                        .on_scroll(move |_, _, cx| {
                                             scroll_handle.update(cx, |_, cx| cx.notify())
                                         })
                                         .child(div().flex_none().h(px(top)))

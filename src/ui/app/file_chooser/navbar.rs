@@ -575,7 +575,7 @@ impl FileChooserWindow {
                             .h_full()
                             .overflow_x_scroll()
                             .track_scroll(&self.crumbs.scroll)
-                            .on_scroll_wheel(move |event, window, cx| {
+                            .on_scroll(move |event, window, cx| {
                                 let delta = event.delta.pixel_delta(window.line_height());
                                 let amount = if delta.y.as_f32().abs() > delta.x.as_f32().abs() {
                                     delta.y
