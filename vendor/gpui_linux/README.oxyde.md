@@ -106,3 +106,7 @@ compare both copies to the new upstream.
 - `gpui/src/svg_renderer.rs`: an image an SVG links to by name (`<image href="photo.png">`,
   an absolute path) is not loaded; embedded `data:` images still are, as browsers show an SVG
   image. Upstream read the named file, so previewing an SVG made Oxyde open another file.
+- `gpui_linux/src/linux/wayland/client.rs`: writing to the clipboard no longer requires a
+  window with pointer or keyboard focus. An action run from a menu popup wrote after the popup
+  closed and before the main window's Enter, so the write was silently dropped; the compositor
+  still refuses a client without keyboard focus.

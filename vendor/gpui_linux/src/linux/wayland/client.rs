@@ -1385,24 +1385,25 @@ impl LinuxClient for WaylandClient {
         ) else {
             return;
         };
-        if state.mouse_focused_window.is_some() || state.keyboard_focused_window.is_some() {
-            // Oxyde: files are offered in file managers' formats too.
-            let offered = clipboard::offered(&item);
-            state.clipboard.set(item);
-            let Some(serial) = state.serial_tracker.selection_serial() else {
-                log::warn!(
-                    "Skipping Wayland clipboard ownership request because no keyboard or pointer press serial has been received"
-                );
-                return;
-            };
-            let data_source = data_device_manager
-                .create_data_source(&state.globals.qh, DataSourceKind::Clipboard);
-            for mime_type in offered {
-                data_source.offer(mime_type.to_string());
-            }
-            data_source.offer(state.clipboard.self_mime());
-            data_device.set_selection(Some(&data_source), serial.as_raw());
+        // Oxyde: no check of the focused window here. An action run from a menu popup writes
+        // once the popup is gone and before the window's Enter arrives, when no window holds
+        // the focus; the compositor alone decides whether the client may set the selection.
+        // Oxyde: files are offered in file managers' formats too.
+        let offered = clipboard::offered(&item);
+        state.clipboard.set(item);
+        let Some(serial) = state.serial_tracker.selection_serial() else {
+            log::warn!(
+                "Skipping Wayland clipboard ownership request because no keyboard or pointer press serial has been received"
+            );
+            return;
+        };
+        let data_source = data_device_manager
+            .create_data_source(&state.globals.qh, DataSourceKind::Clipboard);
+        for mime_type in offered {
+            data_source.offer(mime_type.to_string());
         }
+        data_source.offer(state.clipboard.self_mime());
+        data_device.set_selection(Some(&data_source), serial.as_raw());
     }
 
     fn read_from_primary(&self) -> Option<gpui::ClipboardItem> {
