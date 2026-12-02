@@ -6,3 +6,6 @@
 /packaging/linux/**/*.png binary
 # Fluent catalogs keep LF everywhere: a stray CR would end up in a message.
 /locales/*.ftl text eol=lf
+# Vendored grammars and notices are checked by hash and exact text.
+/vendor/syntaxes/** text eol=lf
+/vendor/syntaxes/*.packdump binary
