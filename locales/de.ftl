@@ -180,6 +180,7 @@ menu-cut = Ausschneiden
 menu-copy = Kopieren
 
 menu-paste = Einfügen
+menu-paste-into-folder = In Ordner einfügen
 
 menu-rename = Umbenennen
 

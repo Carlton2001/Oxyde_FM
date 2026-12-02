@@ -42,7 +42,12 @@ const GROUPS: &[&[Message]] = &[
         Message::TrashRestore,
         Message::TrashRestoreAll,
     ],
-    &[Message::Cut, Message::Copy, Message::Paste],
+    &[
+        Message::Cut,
+        Message::Copy,
+        Message::Paste,
+        Message::PasteIntoFolder,
+    ],
     &[Message::NewItem, Message::NewFolder, Message::NewFile],
     &[Message::SelectAll],
     &[Message::Compress, Message::OpExtractHere],
@@ -120,6 +125,7 @@ pub(super) fn without_unavailable_shell_menu(
 const WRITING_ACTIONS: &[Message] = &[
     Message::Cut,
     Message::Paste,
+    Message::PasteIntoFolder,
     Message::NewItem,
     Message::NewFolder,
     Message::NewFile,

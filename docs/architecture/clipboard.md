@@ -2,6 +2,8 @@
 
 Copying, cutting and pasting a file selection (Ctrl+C/X/V, Paste button) and the button's state. Copied text ("Copy path", names) stays with GPUI.
 
+Paste in the background menu and the bar targets the folder shown. A single folder's menu offers Paste Into Folder on every system, as Nautilus names it: it pastes into that folder, as Explorer's Paste does there, and only when it can be written; a file's menu offers no Paste.
+
 ## Linux constraint
 
 On Wayland only the active application reads or fills the clipboard, through its own connection: for Oxyde, GPUI's. GPUI Linux exchanges only text and images there (`gpui_linux/src/linux/wayland/clipboard.rs`); file lists only travel by drag and drop. GNOME 50 offers no background clipboard protocol (`ext-data-control`). Nautilus exchanges files as `x-special/gnome-copied-files`.

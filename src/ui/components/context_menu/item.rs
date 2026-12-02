@@ -362,25 +362,27 @@ pub(super) fn oxyde_context_menu_items_raw(
         })),
     });
 
-    items.push(crate::ui::components::dropdown::DropdownItem {
-        label: i18n.text(Message::Paste).to_string(),
-        icon: Some(IconName::ClipboardPaste),
-        badge: None,
-        stay_open: false,
-        has_submenu: false,
-        is_dimmed: false,
-        is_faded: false,
-        on_click: std::rc::Rc::new({
-            let h = h_app.clone();
-            move |_, app| {
-                h.update(app, |this, cx| {
-                    this.context_menus.clear();
-                    this.execute_coller(cx);
-                });
-            }
-        }),
-        on_hover: None,
-    });
+    // Paste goes into the one folder clicked, as Explorer and Nautilus do; a file offers none.
+    if is_dir
+        && !entry.is_navigable_archive()
+        && view.context_action_paths(&path).len() == 1
+        && !view.is_read_only_path(&path)
+    {
+        let h = h_app.clone();
+        let target = path.clone();
+        items.push(
+            crate::ui::components::dropdown::DropdownItem::new(
+                i18n.text(Message::PasteIntoFolder).to_string(),
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.execute_coller_into(target.clone(), cx);
+                    });
+                },
+            )
+            .icon(IconName::ClipboardPaste),
+        );
+    }
 
     let h = h_app.clone();
     items.push(

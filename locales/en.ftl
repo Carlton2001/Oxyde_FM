@@ -129,6 +129,7 @@ menu-remove-favorite = Remove from Favorites
 menu-cut = Cut
 menu-copy = Copy
 menu-paste = Paste
+menu-paste-into-folder = Paste Into Folder
 menu-rename = Rename
 menu-delete = Delete
 menu-properties = Properties

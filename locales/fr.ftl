@@ -135,6 +135,7 @@ menu-remove-favorite = Retirer des favoris
 menu-cut = Couper
 menu-copy = Copier
 menu-paste = Coller
+menu-paste-into-folder = Coller dans le dossier
 menu-rename = Renommer
 menu-delete = Supprimer
 menu-properties = Propriétés

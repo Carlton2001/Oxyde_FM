@@ -62,7 +62,7 @@ fn file_menu_splits_actions_by_family() {
             action(Message::PinQuickAccess),
             action(Message::Cut),
             action(Message::Copy),
-            action(Message::Paste),
+            action(Message::PasteIntoFolder),
             action(Message::Compress),
             action(Message::OpExtractHere),
             dropdown::DropdownItem::new("Undo".to_string(), |_, _| {})
@@ -84,7 +84,7 @@ fn file_menu_splits_actions_by_family() {
             vec![
                 text(Message::Cut),
                 text(Message::Copy),
-                text(Message::Paste)
+                text(Message::PasteIntoFolder)
             ],
             vec![text(Message::Compress), text(Message::OpExtractHere)],
             vec!["Undo".to_string(), "Redo".to_string()],
