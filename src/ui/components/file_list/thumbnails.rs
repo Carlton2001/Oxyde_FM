@@ -82,15 +82,22 @@ pub(crate) fn render_grid_thumbnail(
     .w(spec.thumbnail_width)
     .h(spec.thumbnail_height)
     .object_fit(ObjectFit::Contain)
+    // The fallback is laid out inside the thumbnail's box, which is wider than the icon.
     .with_fallback(move || {
-        render_file_icon(
-            fallback_path.clone(),
-            fallback_icon,
-            spec.icon,
-            &theme,
-            system,
-            true,
-        )
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(render_file_icon(
+                fallback_path.clone(),
+                fallback_icon,
+                spec.icon,
+                &theme,
+                system,
+                true,
+            ))
+            .into_any_element()
     })
 }
 
