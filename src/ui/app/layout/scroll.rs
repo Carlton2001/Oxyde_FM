@@ -8,12 +8,9 @@ impl OxydeApp {
         let sidebar_viewport_w = self.sidebar_display_width();
         let sidebar_content_w = self.sidebar_content_width;
         let sidebar_max_offset_x = (sidebar_content_w - sidebar_viewport_w).max(0.0);
-        let current_sidebar_h_offset = self.sidebar_scroll_h.offset().x.as_f32().abs();
-
-        if current_sidebar_h_offset > sidebar_max_offset_x {
-            let new_x = (-sidebar_max_offset_x).min(0.0);
-            self.sidebar_scroll_h
-                .set_offset(Point::new(px(new_x), self.sidebar_scroll_h.offset().y));
+        let offset = self.sidebar_scroll_h.offset();
+        if let Some(x) = clamped(offset.x, sidebar_max_offset_x) {
+            self.sidebar_scroll_h.set_offset(Point::new(x, offset.y));
         }
 
         // Clamp FileList horizontal scrolls for all panes
@@ -41,13 +38,9 @@ impl OxydeApp {
                 columns.content_width() + logical(active_tab.fixed_columns_width(permissions));
 
             let max_h_offset = (total_w - pane_size.width).max(0.0);
-            let current_h_offset = active_tab.list_scroll_h.offset().x.as_f32().abs();
-
-            if current_h_offset > max_h_offset {
-                let new_x = (-max_h_offset).min(0.0);
-                active_tab
-                    .list_scroll_h
-                    .set_offset(Point::new(px(new_x), active_tab.list_scroll_h.offset().y));
+            let offset = active_tab.list_scroll_h.offset();
+            if let Some(x) = clamped(offset.x, max_h_offset) {
+                active_tab.list_scroll_h.set_offset(Point::new(x, offset.y));
             }
         });
 
@@ -57,21 +50,9 @@ impl OxydeApp {
             let content_h = item_count as f32 * crate::ui::style::menu_item_height();
             let viewport_h = content_h.min(logical(360.0));
             let max_v_offset = (content_h - viewport_h).max(0.0);
-            let current_v_offset = self
-                .breadcrumb_scroll
-                .0
-                .borrow()
-                .base_handle
-                .offset()
-                .y
-                .as_f32()
-                .abs();
-            if current_v_offset > max_v_offset {
-                self.breadcrumb_scroll
-                    .0
-                    .borrow()
-                    .base_handle
-                    .set_offset(Point::new(px(0.0), px(-max_v_offset)));
+            let handle = &self.breadcrumb_scroll.0.borrow().base_handle;
+            if let Some(y) = clamped(handle.offset().y, max_v_offset) {
+                handle.set_offset(Point::new(px(0.0), y));
             }
         } else {
             self.breadcrumb_scroll
@@ -120,22 +101,9 @@ impl OxydeApp {
                     + separators as f32 * crate::ui::style::menu_separator_height();
                 let viewport_h = content_h.min(logical(480.0));
                 let max_v_offset = (content_h - viewport_h).max(0.0);
-                let current_v_offset = instance
-                    .scroll_handle
-                    .0
-                    .borrow()
-                    .base_handle
-                    .offset()
-                    .y
-                    .as_f32()
-                    .abs();
-                if current_v_offset > max_v_offset {
-                    instance
-                        .scroll_handle
-                        .0
-                        .borrow()
-                        .base_handle
-                        .set_offset(Point::new(px(0.0), px(-max_v_offset)));
+                let handle = &instance.scroll_handle.0.borrow().base_handle;
+                if let Some(y) = clamped(handle.offset().y, max_v_offset) {
+                    handle.set_offset(Point::new(px(0.0), y));
                 }
             } else {
                 instance
@@ -148,3 +116,16 @@ impl OxydeApp {
         }
     }
 }
+
+/// The offset brought back within `-max..=0`, or `None` when it already is. A wheel at
+/// the start leaves a positive offset until GPUI's prepaint clamps it: it goes back to
+/// the start, not to the far end its absolute value would suggest.
+fn clamped(offset: Pixels, max: f32) -> Option<Pixels> {
+    let value = offset.as_f32();
+    let within = value.clamp(-max.max(0.0), 0.0);
+    (within != value).then(|| px(within))
+}
+
+#[cfg(test)]
+#[path = "tests/scroll.rs"]
+mod tests;
