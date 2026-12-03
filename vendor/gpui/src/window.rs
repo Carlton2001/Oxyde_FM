@@ -2346,8 +2346,15 @@ impl Window {
             Box::new(move || {
                 handle
                     .update(&mut cx, |_, window, _cx| {
+                        // Oxyde: test where the pointer is now. The last event's hit test is a
+                        // move behind, or cleared by a leave: Windows took the pointer on a
+                        // caption button for the client area every other move, and the reverse
+                        // just after leaving it.
+                        let hit_test = window
+                            .rendered_frame
+                            .hit_test(window.platform_window.mouse_position());
                         for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
-                            if window.mouse_hit_test.ids.contains(&hitbox.id) {
+                            if hit_test.ids.contains(&hitbox.id) {
                                 return Some(*area);
                             }
                         }
