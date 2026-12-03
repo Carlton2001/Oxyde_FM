@@ -266,6 +266,16 @@ impl Viewer {
         }
     }
 
+    /// GPUI saw the pointer leave the Viewer. Over a Windows video surface, each forwarded
+    /// move is followed by such a leave, since the pointer is on another window: the poll,
+    /// which reads the real pointer, decides there.
+    pub(super) fn overlay_pointer_left(&mut self, cx: &mut Context<Self>) {
+        if cfg!(target_os = "windows") && self.overlay.video && self.overlay.timer.is_some() {
+            return;
+        }
+        self.overlay_pointer_moved(None, cx);
+    }
+
     pub(super) fn overlay_pointer_moved(
         &mut self,
         position: Option<Point<Pixels>>,

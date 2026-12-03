@@ -153,7 +153,7 @@ impl Render for Viewer {
             }))
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if !*hovered {
-                    this.overlay_pointer_moved(None, cx);
+                    this.overlay_pointer_left(cx);
                 }
             }))
             .on_mouse_down(
