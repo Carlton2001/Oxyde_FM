@@ -13,8 +13,11 @@ The manifest resolves workspace inheritance to the same versions, features and
 pinned Git packages already in Oxyde's lockfile. No upstream dependencies are
 added to Oxyde. `Cargo.toml` selects this copy through a source patch.
 
-Local source changes are confined to `src/directx_atlas.rs`, its pure
-`atlas_upload.rs` validation helper, and one module declaration:
+Local source changes are the atlas upload below (`src/directx_atlas.rs`, its pure
+`atlas_upload.rs` validation helper, and one module declaration) and the pointer
+tracking described after it.
+
+Atlas upload:
 
 - New full-size atlases (1024..16384 pixels on both axes) receive their first
   pixels via `CreateTexture2D` initial data instead of `UpdateSubresource`.
@@ -39,3 +42,18 @@ the executable). This tests the actual helper without enabling GPUI's upstream
 opt-in D3D11 and real-GPUI lifecycle probes. See `docs/diagnostics/memory.md` in
 the application repository. When updating GPUI, compare this copy to the new
 upstream and remove the source patch once the upload fix exists upstream.
+
+Pointer tracking (`src/events.rs`, one field in `src/window.rs`, marked `Oxyde:`):
+
+- A `WM_MOUSELEAVE` or `WM_NCMOUSELEAVE` received while the pointer is still over
+  the window (going between the client area and a caption button drawn by GPUI)
+  tracks the area entered instead of reporting a leave, at most once per move.
+  Reported, it cleared the button's hover: the close button flickered and could
+  stay unlit under the pointer.
+- A reported leave forgets the last pointer position, as Oxyde's `gpui` patch
+  does. Since Zed v1.31 a `WM_MOUSEMOVE` at that position is dropped as a
+  repaint's, so the move Windows sends when a menu closes under a still pointer
+  left nothing hovered.
+
+`gpui`'s window-control hit test (`vendor/gpui/src/window.rs`) goes with them: it
+tests the current pointer position rather than the last event's hit test.

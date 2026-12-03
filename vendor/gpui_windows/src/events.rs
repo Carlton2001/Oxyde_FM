@@ -110,7 +110,7 @@ impl WindowsWindowInner {
             WM_CLOSE => self.handle_close_msg(),
             WM_DESTROY => self.handle_destroy_msg(handle),
             WM_MOUSEMOVE => self.handle_mouse_move_msg(handle, lparam, wparam),
-            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(),
+            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(handle),
             WM_NCMOUSEMOVE => self.handle_nc_mouse_move_msg(handle, lparam),
             // Treat double click as a second single click, since we track the double clicks ourselves.
             // If you don't interact with any elements, this will fall through to the windows default
@@ -350,6 +350,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_mouse_move_msg(&self, handle: HWND, lparam: LPARAM, wparam: WPARAM) -> Option<isize> {
+        self.state.leave_handed_over.set(false);
         self.start_tracking_mouse(handle, TME_LEAVE);
         self.restore_cursor_after_hide();
 
@@ -394,8 +395,33 @@ impl WindowsWindowInner {
         if handled { Some(0) } else { Some(1) }
     }
 
-    fn handle_mouse_leave_msg(&self) -> Option<isize> {
+    fn handle_mouse_leave_msg(&self, handle: HWND) -> Option<isize> {
+        // Oxyde: going between the client area and a caption button drawn by GPUI (HTCLOSE,
+        // HTMAXBUTTON...) ends the tracking of the area left, though the pointer is still over
+        // this window. Track the area entered instead of reporting a leave, which cleared the
+        // button's hover until the next move. Once per move, so a hit test that disagrees with
+        // Windows cannot loop.
+        if !self.state.leave_handed_over.replace(true)
+            && let Some(flags) = tracking_flags_within(handle)
+        {
+            unsafe {
+                TrackMouseEvent(&mut TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: flags,
+                    hwndTrack: handle,
+                    dwHoverTime: HOVER_DEFAULT,
+                })
+                .log_err()
+            };
+            return Some(0);
+        }
         self.state.hovered.set(false);
+        // Oxyde: GPUI forgets the pointer position on leave. Forget it here too, or the move
+        // Windows sends at the same place when a window under the pointer closes (a menu, a
+        // hover preview) is taken for a repaint's and dropped, leaving nothing hovered.
+        self.state
+            .mouse_position
+            .set(point(px(f32::MIN), px(f32::MIN)));
         // The next window's `WM_SETCURSOR` picks its own cursor, so we just clear
         // the flag for tight `is_cursor_visible()` semantics.
         self.state.cursor_visible.store(true, Ordering::Relaxed);
@@ -1042,6 +1068,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_nc_mouse_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+        self.state.leave_handed_over.set(false);
         self.start_tracking_mouse(handle, TME_LEAVE | TME_NONCLIENT);
         self.restore_cursor_after_hide();
 
@@ -1854,4 +1881,21 @@ fn notify_frame_changed(handle: HWND) {
         )
         .log_err();
     }
+}
+
+/// Oxyde: the tracking flags for the area of `handle` under the pointer, or `None` when the
+/// pointer is over another window.
+fn tracking_flags_within(handle: HWND) -> Option<TRACKMOUSEEVENT_FLAGS> {
+    let mut cursor = POINT::default();
+    unsafe { GetCursorPos(&mut cursor) }.ok()?;
+    if unsafe { WindowFromPoint(cursor) } != handle {
+        return None;
+    }
+    let position = LPARAM((((cursor.y as u16 as u32) << 16) | cursor.x as u16 as u32) as isize);
+    let area = unsafe { SendMessageW(handle, WM_NCHITTEST, None, Some(position)) };
+    Some(if area.0 == HTCLIENT as isize {
+        TME_LEAVE
+    } else {
+        TME_LEAVE | TME_NONCLIENT
+    })
 }
