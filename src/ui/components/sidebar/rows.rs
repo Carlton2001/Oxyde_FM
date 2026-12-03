@@ -458,14 +458,9 @@ pub(super) fn render_sidebar_rows(
                     )
                 }
 
-                SidebarItem::Favorites { is_expanded } => super::favorite_row::render_header(
-                    *is_expanded,
-                    row_w,
-                    show_tooltips,
-                    h,
-                    theme,
-                    cx,
-                ),
+                SidebarItem::Favorites { is_expanded } => {
+                    super::favorite_row::render_header(*is_expanded, row_w, h, theme, cx)
+                }
 
                 SidebarItem::Favorite { item, missing } => {
                     let favorites = pinned_reorder

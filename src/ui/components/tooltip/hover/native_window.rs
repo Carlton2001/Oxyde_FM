@@ -357,30 +357,31 @@ pub(super) fn follow_pointer(
     }
 }
 
-/// The live pointer no longer matches the last position GPUI received.
-/// An anchored tooltip also ends as soon as the pointer leaves its source.
-fn pointer_left(view: &AnyView, parent: &Window, cx: &App) -> bool {
-    let Ok(raw) = HasWindowHandle::window_handle(parent) else {
-        return false;
-    };
-    let Some([x, y]) = oxyde_lib::platform::platform().cursor_client_position(raw.as_raw()) else {
-        return false;
-    };
+/// Where the system puts the pointer in `parent`'s client area.
+fn live_pointer(parent: &Window) -> Option<Point<Pixels>> {
+    let raw = HasWindowHandle::window_handle(parent).ok()?;
+    let [x, y] = oxyde_lib::platform::platform().cursor_client_position(raw.as_raw())?;
     let scale = parent.scale_factor().max(0.1);
-    let live = point(px(x as f32 / scale), px(y as f32 / scale));
-    let anchor = view
-        .clone()
-        .downcast::<Tooltip>()
-        .ok()
-        .and_then(|view| view.read(cx).fixed_bounds.clone());
-    if anchor.is_some_and(|bounds| !bounds.get().contains(&live)) {
-        return true;
-    }
+    Some(point(px(x as f32 / scale), px(y as f32 / scale)))
+}
+
+/// The live pointer no longer matches the last position GPUI received.
+fn strayed(live: Point<Pixels>, parent: &Window) -> bool {
     let known = parent.mouse_position();
     let tolerance = parent.rem_size();
     !parent.is_window_hovered()
         || (live.x - known.x).abs() > tolerance
         || (live.y - known.y).abs() > tolerance
+}
+
+/// The pointer strayed, or left the source of an anchored tooltip.
+fn pointer_left(view: &AnyView, live: Point<Pixels>, parent: &Window, cx: &App) -> bool {
+    let anchor = view
+        .clone()
+        .downcast::<Tooltip>()
+        .ok()
+        .and_then(|view| view.read(cx).fixed_bounds.clone());
+    anchor.is_some_and(|bounds| !bounds.get().contains(&live)) || strayed(live, parent)
 }
 
 /// Between two items of a session. Wayland has no hidden popup, and opening one costs
@@ -476,20 +477,20 @@ fn clear_hidden_frames(handle: WindowHandle<NativeTooltip>, cx: &mut App) {
     });
 }
 
-/// Whether the tooltip's window is active. A menu never takes activation: its form's
-/// stands for it, else its tooltips would be cleared at every check.
+/// Whether the tooltip's window looks active (see `scope::active`). A menu never takes
+/// activation: its form's stands for it, else its tooltips would be cleared at every check.
 fn family_active(parent: &Window, cx: &mut App) -> bool {
-    parent.is_window_active()
+    super::scope::active(parent, cx)
         || crate::ui::components::popup::owner(parent, cx).is_some_and(|owner| {
             owner
-                .update(cx, |_, window, _| window.is_window_active())
+                .update(cx, |_, window, _| window.is_window_activated())
                 .unwrap_or(false)
         })
 }
 
 fn dismiss_invalid_session(parent: &mut Window, cx: &mut App) {
     let id = Window::window_handle(parent).window_id();
-    let (scope, shared) = cx
+    let (scope, shared, pending) = cx
         .default_global::<Sessions>()
         .windows
         .get(&id)
@@ -497,6 +498,7 @@ fn dismiss_invalid_session(parent: &mut Window, cx: &mut App) {
             (
                 session.scope.clone(),
                 session.scope.is_some() || session.tooltip.is_some() || session.task.is_some(),
+                session.tooltip.is_none() && session.task.is_some(),
             )
         })
         .unwrap_or_default();
@@ -511,18 +513,46 @@ fn dismiss_invalid_session(parent: &mut Window, cx: &mut App) {
         return;
     }
     // Leaving through a window edge or a non-client area may deliver no move.
-    if view.is_some_and(|view| pointer_left(&view, parent, cx)) {
-        cx.default_global::<NativeWindows>().ordinary.remove(&id);
-        super::clear(parent, cx);
-        return;
+    if let Some(live) = live_pointer(parent) {
+        if view.is_some_and(|view| pointer_left(&view, live, parent, cx)) {
+            cx.default_global::<NativeWindows>().ordinary.remove(&id);
+            // A shared session started on the item entered (a rail entry after a menu
+            // button) keeps its delay while the pointer is still where GPUI saw it last:
+            // the surface shows that session's tooltip, or stays blank until it does.
+            if !strayed(live, parent) && scope.as_ref().is_some_and(|scope| scope.holds(parent, cx))
+            {
+                sync(parent, cx);
+            } else {
+                super::clear(parent, cx);
+            }
+            return;
+        }
+        // The rail lies against the window edge, which the pointer may cross unreported.
+        let rail = scope
+            .as_ref()
+            .is_some_and(|scope| scope.region == super::HoverRegion::Rail);
+        if !ordinary && rail && strayed(live, parent) {
+            super::clear(parent, cx);
+            return;
+        }
     }
-    if !family_active(parent, cx)
-        || !parent.is_window_hovered()
-        || (!ordinary && !scope.is_some_and(|scope| scope.valid(parent, cx)))
+    if !parent.is_window_hovered()
+        || (!ordinary && !scope.is_some_and(|scope| scope.holds(parent, cx)))
     {
         // Hiding alone leaves Sessions.tooltip and its decoder alive.
         cx.default_global::<NativeWindows>().ordinary.remove(&id);
         super::clear(parent, cx);
+        return;
+    }
+    if !family_active(parent, cx) {
+        cx.default_global::<NativeWindows>().ordinary.remove(&id);
+        // A tooltip still in its delay waits for the window to be active again.
+        if pending {
+            hide(id, cx);
+            parent.refresh();
+        } else {
+            super::clear(parent, cx);
+        }
     }
 }
 

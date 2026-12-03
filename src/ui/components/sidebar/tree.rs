@@ -79,7 +79,7 @@ pub(super) fn render_sidebar_tree(
             SidebarItem::Favorites { .. } => {
                 labels.width(
                     &_cx.i18n().text(crate::ui::i18n::Message::SidebarFavorites),
-                    true,
+                    false,
                 ) + rem(DEVICE_CHROME)
             }
             SidebarItem::Favorite { item, .. } => {

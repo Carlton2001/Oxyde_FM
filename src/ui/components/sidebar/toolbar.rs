@@ -5,7 +5,7 @@ use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
 
-pub(super) fn sidebar_button(
+fn sidebar_button(
     id: String,
     label: SharedString,
     icon: Option<&'static str>,
@@ -26,7 +26,7 @@ pub(super) fn sidebar_button(
     )
 }
 
-pub(super) fn sidebar_button_with_tooltip(
+fn sidebar_button_with_tooltip(
     id: String,
     tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
     icon: Option<&'static str>,
@@ -37,6 +37,62 @@ pub(super) fn sidebar_button_with_tooltip(
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     use crate::ui::components::tooltip::NativeTooltipExt;
+    button_cell(id, icon, text, theme, enabled, active, action).fixed_tooltip(tooltip)
+}
+
+/// A rail entry: its tooltip, centered below it, shares one session with the
+/// other entries, so moving between them keeps it open as in the expanded tree.
+pub(super) fn rail_button(
+    owner: Entity<OxydeApp>,
+    id: String,
+    tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
+    icon: Option<&'static str>,
+    text: Option<String>,
+    theme: OxydeTheme,
+    active: bool,
+    action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+    cx: &mut App,
+) -> Stateful<Div> {
+    use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
+    let bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()));
+    let measured = bounds.clone();
+    button_cell(id.clone(), icon, text, theme, true, active, action)
+        .shared_tooltip(
+            owner,
+            HoverRegion::Rail,
+            id,
+            cx,
+            Tooltip::anchored(tooltip, bounds),
+        )
+        .child(
+            canvas(move |rect, _, _| measured.set(rect), |_, _, _, _| {})
+                .absolute()
+                .left_0()
+                .top_0()
+                .size_full(),
+        )
+}
+
+/// The rail's button of the pinned folders or of the favorites: no tooltip, its menu
+/// names the list.
+pub(super) fn list_cell(
+    id: String,
+    icon: &'static str,
+    theme: OxydeTheme,
+    action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    button_cell(id, Some(icon), None, theme, true, false, action)
+}
+
+fn button_cell(
+    id: String,
+    icon: Option<&'static str>,
+    text: Option<String>,
+    theme: OxydeTheme,
+    enabled: bool,
+    active: bool,
+    action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     use crate::ui::elements::bar_button;
     // A full-height cell of the toolbar, as the navigation bar's buttons; the rail
     // stretches it across its width.
@@ -47,7 +103,6 @@ pub(super) fn sidebar_button_with_tooltip(
         theme,
     )
     .text_color(bar_button::icon_color(enabled, active, theme))
-    .fixed_tooltip(tooltip)
     .when(enabled, |d| d.on_mouse_down(MouseButton::Left, action))
     .when_some(icon, |d, path| {
         d.child(bar_button::icon(

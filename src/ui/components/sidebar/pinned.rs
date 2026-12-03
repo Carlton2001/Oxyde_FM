@@ -94,20 +94,44 @@ pub(super) fn rest_to_open(
         format!("{}-open", anchor_key(list)),
         window,
         cx,
-        move |window, cx| {
-            open.update(cx, |this, cx| {
-                // Not once the pointer has left, nor once the favorites have unfolded.
-                let anchor = anchor_bounds(this, list, window.rem_size());
-                if !this.place_menu_available(list) || !anchor.contains(&window.mouse_position()) {
-                    return;
-                }
-                this.context_menus.clear();
-                this.pinned_rail_open = Some(list);
-                this.pinned_rail_by_hover = true;
-                cx.notify();
-            });
-        },
+        move |window, cx| open_under_pointer(&open, list, window, cx),
     );
+}
+
+/// Entering what opens the menu of `list` while tooltips are warm opens it at once, as
+/// the tooltips themselves follow the pointer from one item to the next.
+pub(super) fn enter_to_open(
+    handle: &Entity<OxydeApp>,
+    list: PlaceList,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if handle.read(cx).pinned_rail_open == Some(list)
+        || !crate::ui::components::tooltip::hover::warm(window, cx)
+    {
+        return;
+    }
+    crate::ui::components::popup::hover::cancel(cx);
+    open_under_pointer(handle, list, window, cx);
+}
+
+fn open_under_pointer(
+    handle: &Entity<OxydeApp>,
+    list: PlaceList,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    handle.update(cx, |this, cx| {
+        // Not once the pointer has left, nor once the favorites have unfolded.
+        let anchor = anchor_bounds(this, list, window.rem_size());
+        if !this.place_menu_available(list) || !anchor.contains(&window.mouse_position()) {
+            return;
+        }
+        this.context_menus.clear();
+        this.pinned_rail_open = Some(list);
+        this.pinned_rail_by_hover = true;
+        cx.notify();
+    });
 }
 
 /// Records where what opens the menu of `list` lies, filling its parent.
@@ -187,9 +211,27 @@ fn render_pinned_contents(
         PlaceList::Pinned => "icons/pin.svg",
         PlaceList::Favorites => "icons/star.svg",
     };
+    // From the rail, whose button has no label, the menu is headed with the list's name,
+    // as the settings head their sections. Beside the folded entry, that entry names it.
+    let header = view.sidebar_collapsed.then(|| {
+        let label = cx.i18n().text(match list {
+            PlaceList::Pinned => Message::SidebarQuickAccess,
+            PlaceList::Favorites => Message::SidebarFavorites,
+        });
+        div()
+            .flex_none()
+            .px(rems(0.5))
+            .py(rems(0.375))
+            .text_size(rems(0.6875))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme.text_muted)
+            .truncate()
+            .child(label.to_uppercase())
+    });
     let mut contents = div()
         .id(SharedString::from(format!("{}-scroll", rail_menu_id(list))))
-        .max_h(rems(29.0))
+        // The header takes its height from the list's, within the menu's 30 rem.
+        .max_h(rems(if header.is_some() { 27.25 } else { 29.0 }))
         .overflow_y_scroll();
     // Favorites stay listed whatever their name; pinned folders follow the hidden files.
     let shown = view.place_list(list).iter().filter(|item| {
@@ -300,6 +342,7 @@ fn render_pinned_contents(
         ));
     }
     let menu = menu
+        .children(header)
         .child(contents)
         .on_mouse_down_out(move |event, window, cx| {
             let position = crate::ui::components::popup::owner_point(window, cx, event.position);

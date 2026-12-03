@@ -21,11 +21,10 @@ pub(crate) const INDENT: Rems = rems(1.0 + 0.25);
 pub(crate) const UNAVAILABLE_OPACITY: f32 = 0.5;
 
 /// The Favorites entry: a click anywhere on it folds or unfolds the favorites; folded,
-/// resting on it opens their menu.
+/// resting on it opens their menu. Its label says all a tooltip would.
 pub(super) fn render_header(
     is_expanded: bool,
     row_w: f32,
-    show_tooltips: bool,
     h: Entity<OxydeApp>,
     theme: OxydeTheme,
     cx: &mut App,
@@ -40,15 +39,6 @@ pub(super) fn render_header(
         .flex()
         .items_center()
         .hover(move |s| s.bg(theme.hover))
-        .when(show_tooltips, |d| {
-            d.shared_tooltip(
-                h.clone(),
-                HoverRegion::DirectoryTree,
-                "favorites".to_string(),
-                cx,
-                Tooltip::text(name.clone()),
-            )
-        })
         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
             crate::ui::components::popup::hover::cancel(cx);
             h.update(cx, |this, cx| this.toggle_favorites_expanded(cx))
@@ -90,13 +80,12 @@ pub(super) fn render_header(
                 .min_w_0()
                 .truncate()
                 .text_color(theme.text)
-                .font_weight(FontWeight::SEMIBOLD)
                 .child(name),
         );
     if is_expanded {
         return row.into_any_element();
     }
-    // Folded, a wrapper watches the pointer for the menu: the row's own hover is the tooltip's.
+    // Folded, a wrapper watches the pointer for the menu.
     let rest = menu.clone();
     let leave = menu.clone();
     div()
@@ -106,7 +95,9 @@ pub(super) fn render_header(
             super::pinned::rest_to_open(&rest, PlaceList::Favorites, window, cx)
         })
         .on_hover(move |hovered, window, cx| {
-            if !hovered {
+            if *hovered {
+                super::pinned::enter_to_open(&leave, PlaceList::Favorites, window, cx);
+            } else {
                 super::pinned::close_soon(&leave, window, cx);
             }
         })

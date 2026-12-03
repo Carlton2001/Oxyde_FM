@@ -1,5 +1,5 @@
 use super::pinned_display_name;
-use super::toolbar::{sidebar_button, sidebar_button_with_tooltip, sidebar_toolbar};
+use super::toolbar::{list_cell, rail_button, sidebar_toolbar};
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp, PlaceList};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
@@ -37,6 +37,8 @@ pub(super) fn render_sidebar_rail(
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
+        // The entries move from under a still pointer: their tooltip would name another.
+        .on_scroll(|_, window, cx| crate::ui::components::tooltip::hover::dismiss(window, cx))
         .flex()
         .flex_col()
         .pb_2();
@@ -89,7 +91,8 @@ pub(super) fn render_sidebar_rail(
             let id = volume.id.clone();
             let mount = handle.clone();
             entries = entries.child(
-                sidebar_button_with_tooltip(
+                rail_button(
+                    handle.clone(),
                     format!("rail-volume-{}", volume.id),
                     Tooltip::text(label),
                     Some(if volume.removable {
@@ -99,9 +102,9 @@ pub(super) fn render_sidebar_rail(
                     }),
                     None,
                     theme,
-                    true,
                     false,
                     move |_, _, cx| mount.update(cx, |this, cx| this.mount_volume(id.clone(), cx)),
+                    cx,
                 )
                 .w_full()
                 .h(RAIL_ROW),
@@ -175,13 +178,13 @@ pub(super) fn render_sidebar_rail(
                 .is_some_and(|current| crate::ui::paths::paths_match(current, &path))
         };
         entries = entries.child(
-            sidebar_button_with_tooltip(
+            rail_button(
+                handle.clone(),
                 format!("rail-{path}"),
                 tooltip,
                 icon,
                 text,
                 theme,
-                true,
                 selected,
                 move |_, _, cx| {
                     h.update(cx, |this, cx| {
@@ -190,11 +193,13 @@ pub(super) fn render_sidebar_rail(
                         this.navigate_to(&id, path.clone(), cx);
                     });
                 },
+                cx,
             )
             .w_full()
             .h(RAIL_ROW)
-            .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
+            .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
                 cx.stop_propagation();
+                crate::ui::components::tooltip::hover::dismiss(window, cx);
                 middle.update(cx, |this, cx| {
                     this.pinned_rail_open = None;
                     this.context_menus.clear();
@@ -262,6 +267,14 @@ pub(super) fn render_sidebar_rail(
     let scrolled = crate::ui::components::scrollbar::scrolled_from_top(&view.sidebar_rail_scroll);
     // Leaving the rail closes the pinned menu too, unless the pointer reaches the menu.
     let leave = handle.clone();
+    // One tooltip session for the entries: leaving the rail ends it.
+    let rail = rail.child(crate::ui::components::tooltip::hover::region_container(
+        handle.clone(),
+        crate::ui::components::tooltip::hover::HoverRegion::Rail,
+        px(0.0),
+        px(0.0),
+        cx,
+    ));
     let rail = rail.child(
         div()
             .id("sidebar-rail-hover")
@@ -297,37 +310,30 @@ pub(super) fn render_sidebar_rail(
 /// click or once the pointer rests on it.
 fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<OxydeApp>) -> Div {
     let theme = *cx.theme();
-    let (label, icon) = match list {
-        PlaceList::Pinned => (Message::SidebarQuickAccess, "icons/pin.svg"),
-        PlaceList::Favorites => (Message::SidebarFavorites, "icons/star.svg"),
+    let icon = match list {
+        PlaceList::Pinned => "icons/pin.svg",
+        PlaceList::Favorites => "icons/star.svg",
     };
     let key = super::pinned::anchor_key(list);
     let h = handle.clone();
+    // No tooltip: the menu is headed with the list's name.
     div().w_full().child(
-        sidebar_button(
-            key.into(),
-            cx.i18n().text(label),
-            Some(icon),
-            None,
-            theme,
-            true,
-            move |_, _, cx| {
-                crate::ui::components::popup::hover::cancel(cx);
-                h.update(cx, |this, cx| {
-                    this.context_menus.clear();
-                    // The click that follows a hover keeps the menu it opened.
-                    let by_hover = std::mem::take(&mut this.pinned_rail_by_hover);
-                    if by_hover && this.pinned_rail_open == Some(list) {
-                        this.pinned_rail_kept = true;
-                    } else if this.pinned_rail_open == Some(list) {
-                        this.pinned_rail_open = None;
-                    } else {
-                        this.pinned_rail_open = Some(list);
-                    }
-                    cx.notify();
-                })
-            },
-        )
+        list_cell(key.into(), icon, theme, move |_, _, cx| {
+            crate::ui::components::popup::hover::cancel(cx);
+            h.update(cx, |this, cx| {
+                this.context_menus.clear();
+                // The click that follows a hover keeps the menu it opened.
+                let by_hover = std::mem::take(&mut this.pinned_rail_by_hover);
+                if by_hover && this.pinned_rail_open == Some(list) {
+                    this.pinned_rail_kept = true;
+                } else if this.pinned_rail_open == Some(list) {
+                    this.pinned_rail_open = None;
+                } else {
+                    this.pinned_rail_open = Some(list);
+                }
+                cx.notify();
+            })
+        })
         .w_full()
         .h(RAIL_ROW)
         .relative()
@@ -336,6 +342,14 @@ fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<Oxyde
             move |_, window, cx| {
                 cx.stop_propagation();
                 super::pinned::rest_to_open(&rest, list, window, cx);
+            }
+        })
+        .on_hover({
+            let enter = handle.clone();
+            move |hovered, window, cx| {
+                if *hovered {
+                    super::pinned::enter_to_open(&enter, list, window, cx);
+                }
             }
         })
         .child(super::pinned::record_anchor(handle.clone(), list)),

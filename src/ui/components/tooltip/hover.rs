@@ -16,6 +16,9 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 
 const SHOW_DELAY: Duration = Duration::from_millis(750);
 const BRIDGE_DELAY: Duration = Duration::from_millis(300);
+/// How long a due tooltip waits for its window to be active again, as when a menu that held
+/// the keyboard closes and the compositor gives it back.
+const ACTIVATION_GRACE: Duration = Duration::from_millis(1000);
 /// A compositor shows every frame of a window, so hiding at once would blink each time the
 /// pointer crosses the gap between two items. A Windows surface hides without a frame.
 #[cfg(not(target_os = "windows"))]
@@ -97,6 +100,17 @@ struct Sessions {
 }
 impl Global for Sessions {}
 
+/// Whether tooltips of `window` are warm: one shows, or one just did and the pointer is
+/// crossing to another item. What opens on a rest may then open at once, as they do.
+pub(crate) fn warm(window: &Window, cx: &App) -> bool {
+    cx.try_global::<Sessions>().is_some_and(|sessions| {
+        sessions
+            .windows
+            .get(&window.window_handle().window_id())
+            .is_some_and(|session| session.timing.warm)
+    })
+}
+
 fn initialize(cx: &mut App) {
     if cx.default_global::<Sessions>().cleanup.is_none() {
         let subscription = cx.on_window_closed(|cx, id| {
@@ -174,10 +188,12 @@ fn hover(
     cx: &mut App,
 ) {
     let id = window.window_handle().window_id();
-    if hovered && !scope.valid(window, cx) {
+    // An inactive window only defers the delay: see `ACTIVATION_GRACE`.
+    if hovered && !scope.holds(window, cx) {
         clear(window, cx);
         return;
     }
+    let menu_open = hovered && scope.menu_open(cx);
     let session = cx
         .default_global::<Sessions>()
         .windows
@@ -191,9 +207,14 @@ fn hover(
         session.task = None;
         session.revision = item_revision.map(|revision| (key.clone(), revision));
         session.refresh = None;
-        let immediate = session.timing.enter(key.clone());
+        let mut immediate = session.timing.enter(key.clone());
+        if menu_open {
+            // Shown at once, the tooltip then bridges to the next entry as any other.
+            session.timing.warm = true;
+            immediate = true;
+        }
         let revision = session.timing.revision;
-        if immediate {
+        if immediate && scope::active(window, cx) {
             let tooltip = builder(window, cx);
             handover::replace(scope, key, revision, tooltip, window, cx);
         } else {
@@ -207,6 +228,7 @@ fn hover(
                     tooltip.ready_for_initial_display(cx);
                 });
             }
+            let deadline = std::time::Instant::now() + SHOW_DELAY + ACTIVATION_GRACE;
             let task = window.spawn(cx, async move |cx| {
                 cx.background_executor().timer(SHOW_DELAY).await;
                 loop {
@@ -223,7 +245,14 @@ fn hover(
                             if !current {
                                 return true;
                             }
-                            if !scope.valid(window, cx) {
+                            if !scope.holds(window, cx) {
+                                clear(window, cx);
+                                return true;
+                            }
+                            if !scope::active(window, cx) {
+                                if std::time::Instant::now() < deadline {
+                                    return false;
+                                }
                                 clear(window, cx);
                                 return true;
                             }
@@ -452,7 +481,7 @@ pub(crate) fn region_container(
             };
             // Another region's container also releases a session whose own
             // container disappeared, for example when the tree is collapsed.
-            if !active.valid(window, cx) {
+            if !active.holds(window, cx) {
                 clear(window, cx);
                 return;
             }
