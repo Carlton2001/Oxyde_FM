@@ -299,23 +299,42 @@ impl Viewer {
             // The buttons' cells close the bar at its right edge.
             .child(self.render_file_title(title, cx).mr(rems(0.5)))
             .child(self.render_display_options(cx))
-            // A folder or archive overview has nothing to gain from its own window.
-            .when(
-                !self.detached && !matches!(self.content, super::content::Content::Tree(_)),
-                |bar| {
-                    bar.child(
-                        bar_button(
-                            "viewer-detach",
-                            "icons/external-link.svg",
-                            None,
-                            cx.i18n().text(Message::ViewerDetach),
-                            false,
-                            cx,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| this.detach(window, cx))),
+            .when(!self.detached && self.detachable(cx), |bar| {
+                bar.child(
+                    bar_button(
+                        "viewer-detach",
+                        "icons/external-link.svg",
+                        None,
+                        cx.i18n().text(Message::ViewerDetach),
+                        false,
+                        cx,
                     )
-                },
-            )
+                    .on_click(cx.listener(|this, _, window, cx| this.detach(window, cx))),
+                )
+            })
+    }
+
+    /// Whether a window of its own would show anything: not with no file, nor for a
+    /// file without preview or whose video cannot play. A folder or archive overview
+    /// has nothing to gain from it either. Loading keeps the button, so that it does
+    /// not flicker while browsing.
+    fn detachable(&self, cx: &App) -> bool {
+        use super::content::Content;
+        if self.file.is_none() {
+            return false;
+        }
+        if self.native_media {
+            // A failed audio player keeps its card; a failed video shows only a notice.
+            return self.audio
+                || !self.media.as_ref().is_some_and(|media| {
+                    media.control.status() == oxyde_lib::platform::MEDIA_FAILED
+                });
+        }
+        match &self.content {
+            Content::None | Content::Unavailable | Content::Tree(_) => false,
+            Content::Preview(preview) => !preview.read(cx).file_unavailable(),
+            _ => true,
+        }
     }
 
     fn render_detached(&self, window: &Window, cx: &mut Context<Self>) -> Div {
