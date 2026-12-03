@@ -212,8 +212,10 @@ pub(super) fn render_sidebar_tree(
                 _cx.listener(|this, _, _, cx| this.release_pinned(false, cx)),
             )
         })
-        .on_scroll(_cx.listener(|_, _, window, cx| {
+        .on_scroll(_cx.listener(|this, _, window, cx| {
             crate::ui::components::tooltip::hover::dismiss(window, cx);
+            // The favorites' menu would stay behind its entry.
+            this.pinned_rail_open = None;
             cx.notify();
         }))
         // Inset the virtual list itself so selection backgrounds keep both margins.

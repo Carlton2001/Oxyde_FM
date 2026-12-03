@@ -1,4 +1,5 @@
-//! The collapsed rail's menus of pinned and favorite folders, one open at a time.
+//! The menus of pinned and favorite folders, one open at a time: the collapsed rail's,
+//! and the favorites' beside their folded entry in the expanded sidebar.
 use super::{menus, pinned_display_name};
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp, PlaceList};
 use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
@@ -29,31 +30,18 @@ pub(crate) fn render_pinned_menu(
     window: &mut Window,
     cx: &mut Context<OxydeApp>,
 ) -> AnyElement {
-    let Some(list) = view.pinned_rail_open else {
+    let Some(list) = view.shown_place_menu() else {
         return div().into_any_element();
     };
     if crate::ui::components::popup::supported(window, cx) {
-        let origin = view
-            .context_anchor_points
-            .get(anchor_key(list))
-            .copied()
-            .unwrap_or_default();
-        // Include the rail's trailing padding so the menu starts outside
-        // the sidebar, while clicks on the button still reach its toggle.
-        let bounds = Bounds::new(
-            origin,
-            size(
-                window.rem_size() * 2.5,
-                super::RAIL_WIDTH.to_pixels(window.rem_size()),
-            ),
-        );
+        let bounds = anchor_bounds(view, list, window.rem_size());
         crate::ui::components::popup::show(
             rail_menu_id(list),
             crate::ui::components::popup::PopupAnchor::beside(bounds, false),
             handle.clone(),
             window,
             cx,
-            move |view| view.sidebar_collapsed && view.pinned_rail_open == Some(list),
+            move |view| view.shown_place_menu() == Some(list),
             move |view, window, cx| render_pinned_contents(view, list, cx.entity(), window, cx),
             move |view, _, cx| {
                 // The compositor closes a menu on any click outside it, the click on its own
@@ -88,9 +76,86 @@ pub(super) fn close_soon(handle: &Entity<OxydeApp>, window: &mut Window, cx: &mu
     });
 }
 
-// Align with the rail's outer edge, including its half-rem trailing padding.
-fn menu_position(origin: Point<Pixels>, rem: Pixels) -> Point<Pixels> {
-    point(origin.x + rem * 2.5, origin.y)
+/// Opens the menu of `list` once the pointer rests on what opens it; moving over that
+/// while the menu is open keeps it.
+pub(super) fn rest_to_open(
+    handle: &Entity<OxydeApp>,
+    list: PlaceList,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    use crate::ui::components::popup::hover;
+    if handle.read(cx).pinned_rail_open == Some(list) {
+        hover::cancel(cx);
+        return;
+    }
+    let open = handle.clone();
+    hover::intend(
+        format!("{}-open", anchor_key(list)),
+        window,
+        cx,
+        move |window, cx| {
+            open.update(cx, |this, cx| {
+                // Not once the pointer has left, nor once the favorites have unfolded.
+                let anchor = anchor_bounds(this, list, window.rem_size());
+                if !this.place_menu_available(list) || !anchor.contains(&window.mouse_position()) {
+                    return;
+                }
+                this.context_menus.clear();
+                this.pinned_rail_open = Some(list);
+                this.pinned_rail_by_hover = true;
+                cx.notify();
+            });
+        },
+    );
+}
+
+/// Records where what opens the menu of `list` lies, filling its parent.
+pub(super) fn record_anchor(handle: Entity<OxydeApp>, list: PlaceList) -> impl IntoElement {
+    canvas(
+        |bounds, _, _| bounds,
+        move |_, bounds: Bounds<Pixels>, _, cx| {
+            handle.update(cx, |this, _| {
+                this.context_anchor_points
+                    .insert(anchor_key(list).into(), bounds.origin);
+            })
+        },
+    )
+    .absolute()
+    .left_0()
+    .top_0()
+    .size_full()
+}
+
+/// What the menu of `list` opens beside: its button's cell in the rail, or the folded
+/// Favorites entry in the expanded sidebar.
+fn anchor_bounds(view: &OxydeApp, list: PlaceList, rem: Pixels) -> Bounds<Pixels> {
+    let origin = view
+        .context_anchor_points
+        .get(anchor_key(list))
+        .copied()
+        .unwrap_or_default();
+    if view.sidebar_collapsed {
+        rail_anchor(origin, rem)
+    } else {
+        entry_anchor(origin, px(view.sidebar_display_width()), rem)
+    }
+}
+
+// Include the rail's trailing padding so the menu starts outside the sidebar, while
+// clicks on the button still reach its toggle.
+fn rail_anchor(origin: Point<Pixels>, rem: Pixels) -> Bounds<Pixels> {
+    Bounds::new(origin, size(rem * 2.5, super::RAIL_WIDTH.to_pixels(rem)))
+}
+
+// The entry's row up to the sidebar's edge and the same trailing padding, whatever the
+// sidebar's horizontal scroll.
+fn entry_anchor(origin: Point<Pixels>, sidebar_width: Pixels, rem: Pixels) -> Bounds<Pixels> {
+    let edge = sidebar_width + rem * 0.25;
+    Bounds::new(
+        origin,
+        size((edge - origin.x).max(px(0.0)), px(super::sidebar_entry_h())),
+    )
 }
 
 fn render_pinned_contents(
@@ -101,14 +166,8 @@ fn render_pinned_contents(
     cx: &mut Context<OxydeApp>,
 ) -> AnyElement {
     let theme = *cx.theme();
-    let origin = view
-        .context_anchor_points
-        .get(anchor_key(list))
-        .copied()
-        .unwrap_or_default();
-    // The button's whole cell, square in the rail: a press on its edge is the button's.
-    let cell = super::RAIL_WIDTH.to_pixels(window.rem_size());
-    let button_bounds = Bounds::new(origin, size(cell, cell));
+    // A press on what opened the menu is its own: its toggle or its unfolding.
+    let button_bounds = anchor_bounds(view, list, window.rem_size());
     let menu = crate::ui::components::select_menu::surface(theme)
         .id(SharedString::from(format!("{}-menu", rail_menu_id(list))))
         .w(rems(17.0))
@@ -259,7 +318,7 @@ fn render_pinned_contents(
     }
     deferred(
         anchored()
-            .position(menu_position(origin, window.rem_size()))
+            .position(button_bounds.top_right())
             .snap_to_window()
             .child(menu),
     )

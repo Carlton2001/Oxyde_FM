@@ -332,43 +332,13 @@ fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<Oxyde
         .h(RAIL_ROW)
         .relative()
         .on_mouse_move({
-            let hover = handle.clone();
+            let rest = handle.clone();
             move |_, window, cx| {
                 cx.stop_propagation();
-                if hover.read(cx).pinned_rail_open == Some(list) {
-                    crate::ui::components::popup::hover::cancel(cx);
-                    return;
-                }
-                let open = hover.clone();
-                crate::ui::components::popup::hover::intend(
-                    format!("{key}-open"),
-                    window,
-                    cx,
-                    move |_, cx| {
-                        open.update(cx, |this, cx| {
-                            this.context_menus.clear();
-                            this.pinned_rail_open = Some(list);
-                            this.pinned_rail_by_hover = true;
-                            cx.notify();
-                        });
-                    },
-                );
+                super::pinned::rest_to_open(&rest, list, window, cx);
             }
         })
-        .child(
-            canvas(|bounds, _, _| bounds, {
-                let measure = handle.clone();
-                move |_, bounds: Bounds<Pixels>, _, cx| {
-                    measure.update(cx, |this, _| {
-                        this.context_anchor_points.insert(key.into(), bounds.origin);
-                    })
-                }
-            })
-            .absolute()
-            .left_0()
-            .top_0()
-            .size_full(),
-        ),
+        .child(super::pinned::record_anchor(handle.clone(), list)),
     )
 }
 

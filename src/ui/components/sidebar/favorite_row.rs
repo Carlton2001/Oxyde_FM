@@ -1,4 +1,5 @@
-//! Oxyde's favorites in the expanded sidebar: the Favorites entry that folds them,
+//! Oxyde's favorites in the expanded sidebar: the Favorites entry that folds them and,
+//! folded, opens their menu as the rail's button does once the pointer rests on it;
 //! then each favorite drawn as a pinned folder's row, one chevron's width in. A
 //! favorite found missing is unavailable: dimmed, its tooltip says why and it opens
 //! nothing, while its menu still removes it and it still reorders.
@@ -19,7 +20,8 @@ pub(crate) const INDENT: Rems = rems(1.0 + 0.25);
 /// The disabled look, as the settings' unavailable rows.
 pub(crate) const UNAVAILABLE_OPACITY: f32 = 0.5;
 
-/// The Favorites entry: a click anywhere on it folds or unfolds the favorites.
+/// The Favorites entry: a click anywhere on it folds or unfolds the favorites; folded,
+/// resting on it opens their menu.
 pub(super) fn render_header(
     is_expanded: bool,
     row_w: f32,
@@ -29,7 +31,8 @@ pub(super) fn render_header(
     cx: &mut App,
 ) -> AnyElement {
     let name = cx.i18n().text(Message::SidebarFavorites).to_string();
-    div()
+    let menu = h.clone();
+    let row = div()
         .id("sb-favorites")
         .w(px(row_w))
         .h(px(super::sidebar_entry_h()))
@@ -47,6 +50,7 @@ pub(super) fn render_header(
             )
         })
         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            crate::ui::components::popup::hover::cancel(cx);
             h.update(cx, |this, cx| this.toggle_favorites_expanded(cx))
         })
         .child(
@@ -88,7 +92,26 @@ pub(super) fn render_header(
                 .text_color(theme.text)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(name),
-        )
+        );
+    if is_expanded {
+        return row.into_any_element();
+    }
+    // Folded, a wrapper watches the pointer for the menu: the row's own hover is the tooltip's.
+    let rest = menu.clone();
+    let leave = menu.clone();
+    div()
+        .id("sb-favorites-menu")
+        .relative()
+        .on_mouse_move(move |_, window, cx| {
+            super::pinned::rest_to_open(&rest, PlaceList::Favorites, window, cx)
+        })
+        .on_hover(move |hovered, window, cx| {
+            if !hovered {
+                super::pinned::close_soon(&leave, window, cx);
+            }
+        })
+        .child(row)
+        .child(super::pinned::record_anchor(menu, PlaceList::Favorites))
         .into_any_element()
 }
 

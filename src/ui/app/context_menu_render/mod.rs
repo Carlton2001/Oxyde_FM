@@ -54,9 +54,7 @@ impl OxydeApp {
                             format!("context-menu-{parent_index}"),
                             cx,
                         )
-                    } else if let Some(list) =
-                        self.pinned_rail_open.filter(|_| self.sidebar_collapsed)
-                    {
+                    } else if let Some(list) = self.shown_place_menu() {
                         crate::ui::components::popup::surface(
                             window_handle,
                             crate::ui::components::sidebar::rail_menu_id(list),

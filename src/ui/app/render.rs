@@ -344,7 +344,7 @@ impl Render for OxydeApp {
 
         // SETTINGS OVERLAY
 
-        if self.sidebar_collapsed && self.pinned_rail_open.is_some() {
+        if self.shown_place_menu().is_some() {
             root = root.child(crate::ui::components::sidebar::render_pinned_menu(
                 self,
                 handle.clone(),

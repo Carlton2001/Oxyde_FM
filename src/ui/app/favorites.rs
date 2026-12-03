@@ -94,7 +94,25 @@ impl OxydeApp {
         cx.notify();
     }
 
+    /// Whether the menu of `list` can show: from the rail, or for the favorites
+    /// beside their folded entry in the expanded sidebar.
+    pub(crate) fn place_menu_available(&self, list: super::PlaceList) -> bool {
+        self.sidebar_collapsed
+            || (list == super::PlaceList::Favorites && !self.state.favorites.expanded)
+    }
+
+    /// The menu of pinned or favorite folders on screen.
+    pub(crate) fn shown_place_menu(&self) -> Option<super::PlaceList> {
+        self.pinned_rail_open
+            .filter(|list| self.place_menu_available(*list))
+    }
+
     pub(crate) fn toggle_favorites_expanded(&mut self, cx: &mut Context<Self>) {
+        // Unfolded, the favorites list themselves: their menu has no place left.
+        if self.pinned_rail_open == Some(super::PlaceList::Favorites) {
+            self.pinned_rail_open = None;
+            self.pinned_rail_by_hover = false;
+        }
         self.state.favorites.expanded = !self.state.favorites.expanded;
         self.config.favorites_collapsed = !self.state.favorites.expanded;
         self.state.refresh_sidebar();
