@@ -431,6 +431,7 @@ fn read_command(reader: &mut impl BufRead) -> io::Result<Option<ViewerMediaComma
             .any(|value| value.unsigned_abs() > 131_072)
         || command.rect[2] < 0
         || command.rect[3] < 0
+        || command.volume > super::viewer_media::MAX_VOLUME
     {
         return Err(io::Error::other("Invalid media placement"));
     }
@@ -486,6 +487,7 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
         let mut has_video = false;
         let mut checked_video = false;
         let mut applied_seek = 0;
+        let mut applied_volume = None;
         // Read once the engine has opened the file, so a failed open reports first.
         // The headers are read on another thread: a slow share must not freeze the surface's input.
         let mut info_request: Option<std::sync::mpsc::Receiver<_>> = None;
@@ -501,6 +503,13 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
                 .map_err(|_| io::Error::other("Media controls poisoned"))?;
             if command.parent != first.parent {
                 return Err(io::Error::other("Media owner changed"));
+            }
+            if applied_volume != Some(command.volume) {
+                // Linear, like the engine's own scale: 100 % is the file's level.
+                let _ = player.engine.SetVolume(
+                    f64::from(command.volume) / f64::from(super::viewer_media::MAX_VOLUME),
+                );
+                applied_volume = Some(command.volume);
             }
             let repaint = REPAINT.swap(false, Ordering::AcqRel);
             if !checked_video && metadata.load(Ordering::Acquire) {

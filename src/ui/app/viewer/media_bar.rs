@@ -138,6 +138,7 @@ impl Viewer {
             } else {
                 "--:--".into()
             }))
+            .child(self.render_volume(cx))
     }
 }
 

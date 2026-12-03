@@ -1,11 +1,11 @@
 //! Worker side: plays the file, applies commands, reports and sends frames.
 use super::super::linux_gstreamer::{Player, PAUSED, PLAYING};
 use super::super::viewer_media::{
-    encode_media_info, encode_media_report, MediaInfo, MEDIA_ENDED, MEDIA_FAILED, MEDIA_LOADING,
-    MEDIA_PAUSED, MEDIA_PLAYING,
+    encode_media_info, encode_media_report, MediaInfo, MAX_VOLUME, MEDIA_ENDED, MEDIA_FAILED,
+    MEDIA_LOADING, MEDIA_PAUSED, MEDIA_PLAYING,
 };
 use super::{Command, FRAME, MAX_SIDE, REPORT};
-use std::ffi::{CStr, CString};
+use std::ffi::CString;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::mpsc::{self, TryRecvError};
@@ -13,8 +13,20 @@ use std::time::{Duration, Instant};
 
 /// Sound and picture, without subtitles; the sound goes to the desktop's default output.
 /// Native video leaves the picture unscaled up to the output, which then knows the
-/// source size and converts and scales in one pass.
-const PLAYER: &CStr = c"playbin3 flags=video+audio+soft-volume+deinterlace+native-video";
+/// source size and converts and scales in one pass. The volume is set before the first
+/// sample, so a lowered level never starts loud.
+fn player(volume: u8) -> CString {
+    CString::new(format!(
+        "playbin3 flags=video+audio+soft-volume+deinterlace+native-video volume={}",
+        gain(volume)
+    ))
+    .expect("no NUL in the player")
+}
+
+/// Linear, as playbin3 and Windows' media engine take it: 100 % is the file's level.
+fn gain(volume: u8) -> f64 {
+    f64::from(volume.min(MAX_VOLUME)) / f64::from(MAX_VOLUME)
+}
 const PULL_TIMEOUT: Duration = Duration::from_millis(20);
 const REPORT_INTERVAL: Duration = Duration::from_millis(100);
 /// Resizing renegotiates the scaler: wait until the Viewer's size settles.
@@ -89,7 +101,7 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
     };
     let player = match Player::open(
         path,
-        PLAYER,
+        &player(command.volume),
         &video_output(command.width, command.height),
         if command.paused { PAUSED } else { PLAYING },
     ) {
@@ -123,6 +135,9 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
                     }
                     if next.paused != command.paused && !ended {
                         player.set_state(if next.paused { PAUSED } else { PLAYING });
+                    }
+                    if next.volume != command.volume {
+                        player.set_volume(gain(next.volume));
                     }
                     command = next;
                 }

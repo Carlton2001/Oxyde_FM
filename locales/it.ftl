@@ -1326,6 +1326,9 @@ viewer-detached = Il Visualizzatore è aperto in una finestra secondaria.
 viewer-show-window = Mostra la finestra del Visualizzatore
 viewer-play = Riproduci
 viewer-pause = Pausa
+viewer-mute = Disattiva audio
+viewer-unmute = Riattiva audio
+viewer-volume-value = { $percentage }%
 
 viewer-rendered = Resa
 viewer-code = Codice

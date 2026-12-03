@@ -40,6 +40,7 @@ const SEEK_KEY_BEFORE: i32 = 1 | 4 | 32;
 const MAP_READ: u32 = 1;
 const INT: usize = 6 << 2;
 const UINT: usize = 7 << 2;
+const DOUBLE: usize = 15 << 2;
 const STRING: usize = 16 << 2;
 /// Software decoders and converters otherwise start a thread per core, each decoder
 /// thread holding frames: 760 MiB for a 4K HEVC video on 32 cores, beyond the worker's
@@ -601,6 +602,22 @@ impl Player {
             let width = (i64::from(width) * i64::from(numerator) / i64::from(denominator))
                 .clamp(1, i64::from(u32::MAX));
             Some((width as u32, height as u32))
+        }
+    }
+
+    /// playbin3's linear gain, 1.0 being the file's own level.
+    pub(super) fn set_volume(&self, volume: f64) {
+        let gst = self.gst;
+        // SAFETY: a live pipeline and a double property of playbin3.
+        unsafe {
+            let mut value = Value {
+                kind: 0,
+                data: [0; 2],
+            };
+            (gst.g_value_init)(&mut value, DOUBLE);
+            (gst.g_value_set_double)(&mut value, volume);
+            (gst.g_object_set_property)(self.pipeline.1, c"volume".as_ptr(), &value);
+            (gst.g_value_unset)(&mut value);
         }
     }
 

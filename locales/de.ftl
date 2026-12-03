@@ -1326,6 +1326,9 @@ viewer-detached = Der Dateibetrachter ist in einem separaten Fenster geöffnet.
 viewer-show-window = Dateibetrachter-Fenster anzeigen
 viewer-play = Wiedergabe
 viewer-pause = Pause
+viewer-mute = Ton aus
+viewer-unmute = Ton ein
+viewer-volume-value = { $percentage } %
 
 viewer-rendered = Gerendert
 viewer-code = Code

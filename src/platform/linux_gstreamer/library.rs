@@ -70,6 +70,7 @@ library! { Gst from "libgstapp-1.0.so.0" {
     g_value_set_boxed: fn(*mut Value, Object);
     g_value_set_int: fn(*mut Value, c_int);
     g_value_set_uint: fn(*mut Value, c_uint);
+    g_value_set_double: fn(*mut Value, f64);
     g_object_class_find_property: fn(*mut c_void, *const c_char) -> *const ParamSpec;
     g_signal_connect_data: fn(Object, *const c_char, *const c_void, *mut c_void, *const c_void, c_uint) -> std::ffi::c_ulong;
     g_value_unset: fn(*mut Value);

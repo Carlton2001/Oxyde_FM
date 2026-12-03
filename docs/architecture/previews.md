@@ -77,6 +77,10 @@ The Viewer shows text tags recognized by Lofty and the embedded cover, front cov
 
 On Windows, extraction and decoding go through `oxyde-image-worker` in LPAC with only the source handle inherited, 512 MiB and 15 s. The JSON response is bounded to 8 MiB; the parent validates BGRA dimensions and pixel length (512 × 512 at most) without redecoding. Embedded images over 16 MiB and those over 64 MiB of source pixels are skipped. Stale responses are discarded by generation and textures freed on content change. No external cover file or URL is loaded.
 
+### Volume
+
+One volume serves every sound Oxyde plays: the Viewer's audio and video (hover videos are muted). It is persisted in `AppConfig::media_volume` (percent, 100 by default) and closes the player bar, in the panel, the secondary window and fullscreen: a `volume-x`/`volume-1`/`volume-2` button mutes and restores the previous level (50 % when none is known in the session), and a slider in the progress bar's style moves in 5 % steps, by click, drag or wheel (one step per notch; touchpad distance adds up). While the slider is hovered or dragged, a bubble in the tooltips' style gives the level above its fill; it stays inside the bar, whose top may border the native video surface or the edge of the fullscreen popup. A drag plays each level at once and saves on release. The level travels in the player command (`ViewerMediaCommand::volume`) and is applied linearly by both workers, as Soliton does: `IMFMediaEngine::SetVolume` on Windows, `playbin3`'s `volume` on Linux.
+
 ### Windows media player
 
 Audio and video use system codecs via IMFMediaEngine (HWND mode) in the self-worker's `viewer-media` mode. One native player syncs image and sound and receives play/pause (or Space). The toolbar offers "Autoplay", on by default and persisted in `AppConfig`. Off, new media open paused; running playback and resume after detaching keep their state.

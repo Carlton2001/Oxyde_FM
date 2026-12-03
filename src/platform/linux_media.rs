@@ -24,7 +24,8 @@ const COMMAND_POLL: Duration = Duration::from_millis(20);
 const REPORT: u8 = b'R';
 const FRAME: u8 = b'F';
 
-/// Parent to worker: pause, seek and the displayed size in physical pixels.
+/// Parent to worker: pause, seek, the displayed size in physical pixels and the
+/// volume in percent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Command {
     paused: bool,
@@ -32,10 +33,11 @@ struct Command {
     seek_ms: u64,
     width: u32,
     height: u32,
+    volume: u8,
 }
 
 impl Command {
-    const BYTES: usize = 21;
+    const BYTES: usize = 22;
 
     fn encode(self) -> [u8; Self::BYTES] {
         let mut bytes = [0; Self::BYTES];
@@ -44,6 +46,7 @@ impl Command {
         bytes[5..13].copy_from_slice(&self.seek_ms.to_le_bytes());
         bytes[13..17].copy_from_slice(&self.width.to_le_bytes());
         bytes[17..21].copy_from_slice(&self.height.to_le_bytes());
+        bytes[21] = self.volume;
         bytes
     }
 
@@ -56,6 +59,7 @@ impl Command {
             seek_ms: u64::from_le_bytes(bytes[5..13].try_into().unwrap()),
             width: number(13..17).min(MAX_SIDE),
             height: number(17..21).min(MAX_SIDE),
+            volume: bytes[21].min(super::viewer_media::MAX_VOLUME),
         }
     }
 }
@@ -79,6 +83,7 @@ fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) ->
                 seek_ms: command.seek_ms,
                 width: command.rect[2].max(0) as u32,
                 height: command.rect[3].max(0) as u32,
+                volume: command.volume,
             })
             .map_err(|_| io::Error::other("Media command lock poisoned"))?;
         if sent != Some(command) {

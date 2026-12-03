@@ -80,7 +80,7 @@ impl Viewer {
                             .map(|at| at.elapsed())
                             .unwrap_or_default(),
                         controls.hovered,
-                        this.seeking,
+                        this.seeking || this.volume.dragging,
                     ) {
                         controls.visible = false;
                         controls.timer = None;

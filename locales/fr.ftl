@@ -1035,6 +1035,9 @@ viewer-detached = La visionneuse est ouverte dans une fenêtre secondaire.
 viewer-show-window = Afficher la fenêtre de la visionneuse
 viewer-play = Lire
 viewer-pause = Pause
+viewer-mute = Couper le son
+viewer-unmute = Rétablir le son
+viewer-volume-value = { $percentage } %
 
 viewer-rendered = Rendu
 viewer-code = Code

@@ -17,6 +17,7 @@ mod scrollbar;
 mod text;
 mod tree;
 mod video_layout;
+mod volume;
 mod window;
 pub(crate) use window::close_viewer_windows;
 
@@ -75,6 +76,7 @@ pub(crate) struct Viewer {
     /// Progress bar track while seeking with the pointer.
     seeking: bool,
     seek_track: Bounds<Pixels>,
+    volume: volume::Volume,
     native_media: bool,
     audio: bool,
     detached: bool,
@@ -211,6 +213,8 @@ impl OxydeApp {
             let viewer = cx.new(|cx| {
                 Viewer::with_deletions(owner, id.clone(), initial, options, deletions, cx)
             });
+            let volume = self.config.media_volume;
+            viewer.update(cx, |viewer, cx| viewer.sync_volume(volume, cx));
             self.viewers.insert(id, viewer);
         }
     }
@@ -336,11 +340,13 @@ impl Viewer {
                 app.config.viewer_syntax_highlighting,
                 app.config.viewer_media_autoplay,
             );
+            let volume = app.config.media_volume;
             this.blocked = !this.detached && (app.settings_open || app.dragging_tab.is_some());
             this.set_source(source, cx);
             this.sync_tree_listing(cx);
             this.sync_display_options(options.0, options.1, cx);
             this.media_autoplay = options.2;
+            this.sync_volume(volume, cx);
             this.update_visibility();
             cx.notify();
         });
@@ -374,6 +380,7 @@ impl Viewer {
             external_open_pauses: HashSet::new(),
             seeking: false,
             seek_track: Bounds::default(),
+            volume: Default::default(),
             native_media: false,
             audio: false,
             detached: false,

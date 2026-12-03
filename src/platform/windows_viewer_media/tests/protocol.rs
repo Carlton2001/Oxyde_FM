@@ -39,6 +39,21 @@ fn rejects_oversized_truncated_and_invalid_placements() {
         bytes.push(b'\n');
         assert!(read_command(&mut &bytes[..]).is_err());
     }
+    let loud = ViewerMediaCommand {
+        parent: 1,
+        volume: 101,
+        ..Default::default()
+    };
+    let mut bytes = serde_json::to_vec(&loud).unwrap();
+    bytes.push(b'\n');
+    assert!(read_command(&mut &bytes[..]).is_err());
+}
+
+#[test]
+fn a_command_without_volume_plays_at_full_level() {
+    let bytes = b"{\"parent\":1,\"rect\":[0,0,1,1],\"paused\":false,\"visible\":true,\"seek_id\":0,\"seek_ms\":0}\n";
+    let command = read_command(&mut &bytes[..]).unwrap().unwrap();
+    assert_eq!(command.volume, 100);
 }
 
 #[test]
@@ -51,6 +66,7 @@ fn reads_bounded_commands_in_order_and_detects_eof() {
         paused: false,
         seek_id: 3,
         seek_ms: 12_345,
+        volume: 35,
     };
     let mut bytes = serde_json::to_vec(&command).unwrap();
     bytes.push(b'\n');

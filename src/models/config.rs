@@ -48,6 +48,9 @@ pub struct AppConfig {
     pub viewer_syntax_highlighting: bool,
     #[serde(default = "default_true")]
     pub viewer_media_autoplay: bool,
+    /// Percent, 0 to 100, for every sound Oxyde plays (the Viewer's audio and video).
+    #[serde(default = "default_media_volume")]
+    pub media_volume: u8,
     #[serde(default)]
     pub zip_quality: String,
     #[serde(default = "default_archive_format")]
@@ -134,6 +137,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_media_volume() -> u8 {
+    100
+}
+
 fn default_ui_rem_size() -> u32 {
     16
 }
@@ -155,6 +162,7 @@ impl Default for AppConfig {
             viewer_markdown_rendered: true,
             viewer_syntax_highlighting: true,
             viewer_media_autoplay: true,
+            media_volume: default_media_volume(),
             default_archive_format: default_archive_format(),
             zip_quality: "fast".to_string(),
             seven_zip_quality: "fast".to_string(),

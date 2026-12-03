@@ -159,6 +159,7 @@ impl Viewer {
                     paused: resume_paused,
                     seek_id: u32::from(resume_ms > 0),
                     seek_ms: resume_ms,
+                    volume: self.media_volume(),
                 };
             control.position_ms.store(resume_ms, Ordering::Release);
             let cancellation = crate::ui::preview_jobs::Cancellation::default();

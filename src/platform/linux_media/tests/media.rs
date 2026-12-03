@@ -77,15 +77,18 @@ fn commands_survive_the_pipe_and_sizes_stay_bounded() {
         seek_ms: 90_000,
         width: 800,
         height: 450,
+        volume: 35,
     };
     assert_eq!(Command::decode(&command.encode()), command);
     let huge = Command {
         width: u32::MAX,
         height: 5000,
+        volume: u8::MAX,
         ..command
     };
     assert_eq!(Command::decode(&huge.encode()).width, MAX_SIDE);
     assert_eq!(Command::decode(&huge.encode()).height, MAX_SIDE);
+    assert_eq!(Command::decode(&huge.encode()).volume, 100);
 }
 
 #[test]
@@ -160,12 +163,16 @@ fn sound_alone_plays_without_frames() {
         path,
         ViewerMediaCommand {
             paused: true,
+            // A lowered level is part of the player's description.
+            volume: 35,
             ..Default::default()
         },
     );
     wait_for(&control, "paused", |control| {
         control.status() == MEDIA_PAUSED && control.duration_ms() > 0
     });
+    control.command.lock().unwrap().volume = 0;
+    control.wake();
     assert!(control.frame.lock().unwrap().is_none());
     assert_eq!(control.video_dimensions.load(Ordering::Acquire), 0);
     wait_for(&control, "the stream description", |control| {

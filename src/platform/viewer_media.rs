@@ -4,7 +4,7 @@ use std::sync::{
     Mutex,
 };
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ViewerMediaCommand {
     pub parent: u64,
     /// Nonactivating GPUI controls; the video surface stays below this HWND.
@@ -16,6 +16,30 @@ pub struct ViewerMediaCommand {
     /// Each new `seek_id` moves playback to `seek_ms` once the media is loaded.
     pub seek_id: u32,
     pub seek_ms: u64,
+    /// Linear gain in percent, `0..=MAX_VOLUME`, shared by every sound Oxyde plays.
+    #[serde(default = "full_volume")]
+    pub volume: u8,
+}
+
+pub const MAX_VOLUME: u8 = 100;
+
+fn full_volume() -> u8 {
+    MAX_VOLUME
+}
+
+impl Default for ViewerMediaCommand {
+    fn default() -> Self {
+        Self {
+            parent: 0,
+            controls: 0,
+            rect: [0; 4],
+            paused: false,
+            visible: false,
+            seek_id: 0,
+            seek_ms: 0,
+            volume: MAX_VOLUME,
+        }
+    }
 }
 
 /// Worker reports: status, position/duration in milliseconds, native video width/height.

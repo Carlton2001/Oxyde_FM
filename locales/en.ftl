@@ -1029,6 +1029,9 @@ viewer-detached = The Viewer is open in a secondary window.
 viewer-show-window = Show Viewer window
 viewer-play = Play
 viewer-pause = Pause
+viewer-mute = Mute
+viewer-unmute = Unmute
+viewer-volume-value = { $percentage }%
 
 viewer-rendered = Rendered
 viewer-code = Code

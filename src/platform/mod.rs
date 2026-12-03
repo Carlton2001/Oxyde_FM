@@ -11,8 +11,8 @@ pub use file_names::FileNameRules;
 pub use memory::ProcessMemorySnapshot;
 pub use viewer_media::{
     decode_media_info, decode_media_report, encode_media_info, encode_media_report, MediaInfo,
-    ViewerMediaCommand, ViewerMediaControl, MEDIA_ENDED, MEDIA_FAILED, MEDIA_INFO, MEDIA_LOADING,
-    MEDIA_PAUSED, MEDIA_PLAYING, MEDIA_REPORT_BYTES,
+    ViewerMediaCommand, ViewerMediaControl, MAX_VOLUME, MEDIA_ENDED, MEDIA_FAILED, MEDIA_INFO,
+    MEDIA_LOADING, MEDIA_PAUSED, MEDIA_PLAYING, MEDIA_REPORT_BYTES,
 };
 mod file_clipboard;
 mod quick_access;

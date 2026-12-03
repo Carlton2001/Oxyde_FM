@@ -1326,6 +1326,9 @@ viewer-detached = El Visor está abierto en una ventana secundaria.
 viewer-show-window = Mostrar la ventana del Visor
 viewer-play = Reproducir
 viewer-pause = Pausa
+viewer-mute = Silenciar
+viewer-unmute = Activar el sonido
+viewer-volume-value = { $percentage } %
 
 viewer-rendered = Renderizado
 viewer-code = Código
