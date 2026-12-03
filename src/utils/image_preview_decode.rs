@@ -17,11 +17,13 @@ pub struct Policy {
     pub animation_time: Duration,
 }
 
+/// Hover previews and grid thumbnails. Sources up to 256 MiB of pixels (about 67
+/// megapixels) decode, as in the Viewer: 128 MiB refused 8K wallpapers.
 pub const POLICY: Policy = Policy {
     encoded_bytes: 64 * 1024 * 1024,
     svg_bytes: 2 * 1024 * 1024,
     source_side: 32768,
-    source_bytes: 128 * 1024 * 1024,
+    source_bytes: 256 * 1024 * 1024,
     output_side: 1024,
     frame_bytes: 32 * 1024 * 1024,
     frame_count: 256,
