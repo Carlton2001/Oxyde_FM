@@ -254,7 +254,7 @@ impl AdvancedSearchWindow {
                     ScrollbarAxis::Vertical,
                     viewport,
                     content,
-                    d.help_scroll.offset().y.as_f32().abs(),
+                    -d.help_scroll.offset().y.as_f32(),
                     d.help_drag.is_some(),
                     "advanced-help".into(),
                     None,

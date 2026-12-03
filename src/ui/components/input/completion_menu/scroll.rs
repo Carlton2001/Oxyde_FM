@@ -64,7 +64,7 @@ pub(super) fn render(
             ScrollbarAxis::Vertical,
             viewport,
             content.as_f32(),
-            scroll.offset().y.as_f32().abs(),
+            -scroll.offset().y.as_f32(),
             input.completion_pointer.drag.is_some(),
             "path-completion".into(),
             None,

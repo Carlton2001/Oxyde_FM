@@ -476,14 +476,9 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
 
         let framed = self.header.is_some() || self.footer.is_some();
         let mut scrollbar = has_scrollbar.then(|| {
-            let current_scroll = scroll_handle
-                .0
-                .borrow()
-                .base_handle
-                .offset()
-                .y
-                .as_f32()
-                .abs();
+            // A wheel at the top leaves a positive offset until prepaint clamps it:
+            // negated, the thumb stays at the top instead of mirroring it downward.
+            let current_scroll = -scroll_handle.0.borrow().base_handle.offset().y.as_f32();
             render_scrollbar_with_pointer(
                 theme,
                 h_app_copy,

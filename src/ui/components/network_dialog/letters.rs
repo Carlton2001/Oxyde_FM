@@ -118,7 +118,7 @@ pub(super) fn render(
             ScrollbarAxis::Vertical,
             viewport_h,
             content_h,
-            dialog.letter_scroll.offset().y.as_f32().abs(),
+            -dialog.letter_scroll.offset().y.as_f32(),
             dialog.letter_scroll_drag.is_some(),
             "network-letters".into(),
             None,
