@@ -208,6 +208,14 @@ impl OxydeApp {
         }
     }
 
+    /// Whether the pointer rests on a row of menu `index`. Windows may deliver the parent's
+    /// leave after the submenu's enter, so the parent's close timer checks this when it runs.
+    pub(super) fn submenu_hovered(&self, index: usize) -> bool {
+        self.context_menus
+            .get(index)
+            .is_some_and(|menu| menu.hovered_item.is_some())
+    }
+
     /// Records the control that opened the current root menu.
     pub(crate) fn mark_menu_owner(&mut self, owner: impl Into<SharedString>) {
         self.context_menu_owner = self

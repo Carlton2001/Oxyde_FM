@@ -286,6 +286,7 @@ impl OxydeApp {
                                                 h_inner.update(cx, |this, cx| {
                                                     if this.context_menus.len() > m_idx + 1
                                                         && !this.menu_stays_open(m_idx + 1)
+                                                        && !this.submenu_hovered(m_idx + 1)
                                                     {
                                                         this.context_menus.truncate(m_idx + 1);
                                                         cx.notify();

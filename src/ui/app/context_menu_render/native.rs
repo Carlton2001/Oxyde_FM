@@ -305,7 +305,9 @@ impl OxydeApp {
                                             let h_inner = h_close.clone();
                                             cx.defer(move |cx| {
                                                 h_inner.update(cx, |this, cx| {
-                                                    if this.context_menus.len() > m_idx + 1 {
+                                                    if this.context_menus.len() > m_idx + 1
+                                                        && !this.submenu_hovered(m_idx + 1)
+                                                    {
                                                         this.context_menus.truncate(m_idx + 1);
                                                         cx.notify();
                                                     }
