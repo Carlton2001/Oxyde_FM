@@ -1,8 +1,8 @@
 //! The places beside the entries, copies of the main sidebar's rows and list
 //! (`sidebar/rows.rs`, `volume_row.rs`, `tree.rs`): the favorites (`favorites.rs`),
-//! quick access folders, the section
-//! line, the mounted drives with their folder tree (`tree.rs`), then the volumes a
-//! click mounts (`mount_volume`). Choosing needs no menus, drops or reordering.
+//! quick access folders, the section line, the mounted drives with their folder tree
+//! (`tree.rs`), the volumes a click mounts (`mount_volume`), then after another line
+//! the network (`network.rs`). Choosing needs no menus, drops or reordering.
 use super::{FileChooserWindow, Place};
 use crate::ui::components::sidebar::volume_row::name as volume_name;
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
@@ -24,9 +24,17 @@ const LIST_PADDING: Rems = crate::ui::components::sidebar::LIST_PADDING;
 /// One tooltip session for the whole list, as the main sidebar's.
 pub(super) const REGION: HoverRegion = HoverRegion::Controls("file-chooser-places");
 
-/// A place's label: the home folder's is translated.
+/// The network, a place without a path: its label is semibold, its icon keeps the
+/// text color and its tooltip names no path, as in the main sidebar.
+fn is_network(place: &Place) -> bool {
+    place.path == super::network::NEIGHBORHOOD
+}
+
+/// A place's label: the home folder's and the network's are translated.
 fn place_name(place: &Place, i18n: &crate::ui::i18n::I18n) -> String {
-    if place.label.is_empty() {
+    if is_network(place) {
+        i18n.text(Message::SidebarNetwork).to_string()
+    } else if place.label.is_empty() {
         i18n.text(Message::SidebarHome).to_string()
     } else {
         place.label.clone()
@@ -112,6 +120,7 @@ impl FileChooserWindow {
     ) -> AnyElement {
         let path = place.path.clone();
         let is_home = place.home;
+        let network = is_network(place);
         let is_sel = paths_match(&self.folder, &path);
         let hov_bg = if is_sel {
             theme.selection_hover
@@ -142,13 +151,18 @@ impl FileChooserWindow {
             })
             .hover(move |s| s.bg(hov_bg))
             .when_some(owner.cloned(), |d, owner| {
-                d.shared_tooltip(
-                    owner,
-                    REGION,
-                    format!("pinned:{path}"),
-                    cx,
-                    Tooltip::with_meta(name.clone(), path.clone()),
-                )
+                let id = format!("pinned:{path}");
+                if network {
+                    d.shared_tooltip(owner, REGION, id, cx, Tooltip::text(name.clone()))
+                } else {
+                    d.shared_tooltip(
+                        owner,
+                        REGION,
+                        id,
+                        cx,
+                        Tooltip::with_meta(name.clone(), path.clone()),
+                    )
+                }
             })
             .on_mouse_down(
                 MouseButton::Left,
@@ -167,13 +181,15 @@ impl FileChooserWindow {
                         svg()
                             .path(if is_home {
                                 "icons/house.svg"
+                            } else if network {
+                                "icons/globe.svg"
                             } else if place.added {
                                 "icons/folder.svg"
                             } else {
                                 "icons/pin.svg"
                             })
                             .size_4()
-                            .text_color(if is_home || place.added {
+                            .text_color(if is_home || network || place.added {
                                 theme.text
                             } else {
                                 theme.accent
@@ -186,6 +202,7 @@ impl FileChooserWindow {
                     .min_w_0()
                     .truncate()
                     .text_color(theme.text)
+                    .when(network, |label| label.font_weight(FontWeight::SEMIBOLD))
                     .child(name),
             )
             .into_any_element()
@@ -402,6 +419,15 @@ impl FileChooserWindow {
                 .iter()
                 .map(|volume| self.render_volume(volume, owner.as_ref(), theme, cx)),
         );
+        // The main sidebar's Locations section, after its own line.
+        if let Some(network) = &places.network {
+            rows.push(
+                crate::ui::elements::separator::horizontal(theme.border)
+                    .px_3()
+                    .into_any_element(),
+            );
+            rows.push(self.render_place(places.folders.len(), network, owner.as_ref(), theme, cx));
+        }
         let content_h = self.sidebar_content_height();
         let scroll = self.sidebar_scroll.clone();
         let viewport_h = scroll.bounds().size.height.as_f32();
@@ -471,7 +497,8 @@ impl FileChooserWindow {
     /// The height of the places' rows.
     fn sidebar_content_height(&self) -> f32 {
         let places = &self.places;
-        let section = !places.drives.is_empty() || !places.volumes.is_empty();
+        let sections = usize::from(!places.drives.is_empty() || !places.volumes.is_empty())
+            + usize::from(places.network.is_some());
         let folders: usize = places
             .drives
             .iter()
@@ -482,13 +509,10 @@ impl FileChooserWindow {
                 * (self.favorite_rows()
                     + places.folders.len()
                     + places.drives.len()
-                    + places.volumes.len()) as f32
+                    + places.volumes.len()
+                    + usize::from(places.network.is_some())) as f32
             + crate::ui::components::sidebar::folder_row::height() * folders as f32
-            + if section {
-                rem_pixels(crate::ui::style::MENU_SEPARATOR_HEIGHT).as_f32()
-            } else {
-                0.0
-            }
+            + rem_pixels(crate::ui::style::MENU_SEPARATOR_HEIGHT).as_f32() * sections as f32
     }
 
     /// Scrolls the places to center the drive or tree folder `path`, as the main
@@ -560,8 +584,9 @@ impl FileChooserWindow {
                 widest = widest.max(labels.width(&place.label, false) + place_chrome + indent);
             }
         }
-        for place in &self.places.folders {
-            widest = widest.max(labels.width(&place_name(place, i18n), false) + place_chrome);
+        for place in self.places.folders.iter().chain(&self.places.network) {
+            widest = widest
+                .max(labels.width(&place_name(place, i18n), is_network(place)) + place_chrome);
         }
         for drive in &self.places.drives {
             widest = widest.max(

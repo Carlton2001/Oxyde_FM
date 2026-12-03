@@ -28,6 +28,10 @@ const MAX_NAME_ATTEMPTS: u32 = 10_000;
 impl FileChooserWindow {
     /// Ctrl+Shift+N or the navigation bar's button.
     pub(super) fn create_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // No folder is created among servers and shares listed by address.
+        if self.in_network() {
+            return;
+        }
         let folder = self.folder.clone();
         let language = cx.i18n().language();
         let owner = self.owner.clone();

@@ -79,6 +79,10 @@ impl FileChooserWindow {
         }
         let selected = text.is_none();
         let path = text.unwrap_or_else(|| {
+            // The network has no path: an address is typed there.
+            if self.folder == super::network::NEIGHBORHOOD {
+                return String::new();
+            }
             crate::ui::components::input::native_path_text(&oxyde_lib::utils::path_text::display(
                 &self.folder,
             ))
@@ -151,6 +155,13 @@ impl FileChooserWindow {
         );
         if text == current {
             self.cancel_location(window, cx);
+            return;
+        }
+        // A server's or a share's address opens as in the main window, connecting first.
+        if super::network::is_network_location(&text) {
+            self.location.close();
+            window.focus(&self.focus, cx);
+            self.show_folder(text, cx);
             return;
         }
         let home = dirs::home_dir();

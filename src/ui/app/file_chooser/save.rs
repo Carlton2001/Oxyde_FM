@@ -272,6 +272,13 @@ impl FileChooserWindow {
             }
             return;
         }
+        // Nothing is saved among servers and shares listed by address.
+        if self.in_network() {
+            self.name.invalid = true;
+            self.name.shake = self.name.shake.wrapping_add(1);
+            cx.notify();
+            return;
+        }
         let home = dirs::home_dir();
         let path =
             super::location::typed_path(&text, &path_text::decode(&self.folder), home.as_deref());

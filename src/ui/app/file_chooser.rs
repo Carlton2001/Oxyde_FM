@@ -1,10 +1,11 @@
 //! The window an application gets, through the desktop portal, to choose files or
-//! folders to open, or where to save. It browses real folders only and answers the
-//! application once: with what was chosen, the type filter shown and the answers to its
-//! choices, or nothing when the user cancels. Its pieces are copies of the main window's
-//! (navigation bar, columns, grid, status bar, sidebar rows), adapted to choosing; the
-//! main window lends it its display choices, shares its places and volumes as they
-//! change, and keeps its view, sort, sidebar width and last folder for the next one.
+//! folders to open, or where to save. It browses real folders, and the network up to
+//! them (`network.rs`), and answers the application once: with what was chosen, the
+//! type filter shown and the answers to its choices, or nothing when the user cancels.
+//! Its pieces are copies of the main window's (navigation bar, columns, grid, status
+//! bar, sidebar rows), adapted to choosing; the main window lends it its display
+//! choices, shares its places and volumes as they change, and keeps its view, sort,
+//! sidebar width and last folder for the next one.
 mod additions;
 mod arrange;
 mod band;
@@ -22,6 +23,7 @@ mod keys;
 mod location;
 mod menus;
 mod navbar;
+mod network;
 mod overwrite;
 mod render;
 mod save;
@@ -202,6 +204,10 @@ pub struct FileChooserWindow {
     /// An arrangement runs in the background: the shown entries and selection are not final.
     arranging: bool,
     subfolder_task: Option<Task<()>>,
+    /// Remote locations that list by their URI once connected, as the main window's.
+    browsable: HashSet<String>,
+    /// The connection the folder open waits for.
+    connection: Option<Arc<std::sync::atomic::AtomicBool>>,
     _withdrawal: Task<()>,
     _owner_changes: Option<Subscription>,
 }
@@ -223,7 +229,7 @@ pub(crate) fn is_open(cx: &App) -> bool {
 }
 
 /// What the sidebar shows of the main one: its quick access folders a file can be in,
-/// then the mounted drives and the volumes still to mount.
+/// then the mounted drives and the volumes still to mount, then the network.
 #[derive(Clone, Default, PartialEq)]
 struct Places {
     /// The main window's favorites, under their own foldable entry.
@@ -231,6 +237,9 @@ struct Places {
     folders: Vec<Place>,
     drives: Vec<DriveInfo>,
     volumes: Vec<UnmountedVolume>,
+    /// Where the main sidebar shows it, as Nautilus's chooser offers it; the trash holds
+    /// nothing to open or save.
+    network: Option<Place>,
 }
 
 impl Places {
@@ -308,6 +317,13 @@ impl Places {
                 .cloned()
                 .collect(),
             volumes: app.state.unmounted_volumes.clone(),
+            network: (app.show_network() && !extras.hide_pinned).then(|| Place {
+                label: String::new(),
+                path: network::NEIGHBORHOOD.to_owned(),
+                home: false,
+                added: false,
+                missing: false,
+            }),
         }
     }
 }
@@ -513,16 +529,20 @@ impl FileChooserWindow {
             }
         });
         // A volume mounted or plugged in, a folder pinned: the sidebar follows the main one.
+        // A share's credentials asked for this window open over it.
         let owner_changes = owner.upgrade().map(|app| {
-            cx.observe(&app, |this: &mut Self, app, cx| {
+            cx.observe_in(&app, window, |this: &mut Self, app, window, cx| {
                 let places = Places::of(app.read(cx), &this.extras);
                 if places != this.places {
                     this.places = places;
                     this.load_drive_folders(cx);
                     cx.notify();
                 }
+                this.open_remote_login(&app, window, cx);
             })
         });
+        cx.on_release(|this, cx| this.abandon_connection(cx))
+            .detach();
         let sidebar_width = lent.options.sidebar.unwrap_or(lent.sidebar_width);
         // The application's folder, else where it last chose, its default, the last one.
         // The next ones stand in when a folder cannot be listed, such as an unplugged key's.
@@ -647,6 +667,8 @@ impl FileChooserWindow {
             arrange_task: None,
             arranging: false,
             subfolder_task: None,
+            browsable: HashSet::new(),
+            connection: None,
             initial_fallbacks: candidates,
             _withdrawal: withdrawal,
             _owner_changes: owner_changes,
@@ -678,7 +700,10 @@ impl FileChooserWindow {
 
     /// Keeps the view, the sort, the sidebar's width and this folder for the next window.
     fn remember(&mut self, cx: &mut Context<Self>) {
-        self.options.folder = Some(self.folder.clone());
+        // A place listed by address would connect again as the next window opens.
+        if !self.in_network() {
+            self.options.folder = Some(self.folder.clone());
+        }
         let options = self.options.to_value();
         let _ = self.owner.update(cx, |owner, cx| {
             if owner.config.file_chooser_options != options {

@@ -41,10 +41,13 @@ fn drive_label(part: &str, drives: &[DriveInfo], i18n: &crate::ui::i18n::I18n) -
 
 /// The volume holding `path`, as the main window's root icon shows it.
 fn root_icon(path: &str, drives: &[DriveInfo]) -> &'static str {
+    if path == super::network::NEIGHBORHOOD {
+        return "icons/globe.svg";
+    }
     if oxyde_lib::platform::is_wsl_path(path) {
         return "icons/box.svg";
     }
-    if path.starts_with("\\\\") {
+    if path.starts_with("\\\\") || oxyde_lib::platform::platform().is_remote_uri(path) {
         return "icons/network.svg";
     }
     drives
@@ -334,7 +337,10 @@ impl FileChooserWindow {
     fn render_crumbs(&self, theme: OxydeTheme, cx: &mut Context<Self>) -> Div {
         let current_path = self.folder.clone();
         let share = remote_share(&current_path, &self.places.drives);
+        // The network is one crumb, named as in the sidebar.
+        let neighborhood = current_path == super::network::NEIGHBORHOOD;
         let path_parts: Vec<String> = match share {
+            _ if neighborhood => vec![current_path.clone()],
             Some(share) => std::iter::once(share.path.clone())
                 .chain(
                     current_path
@@ -380,7 +386,9 @@ impl FileChooserWindow {
         let mut elements: Vec<AnyElement> = Vec::new();
         for (index, part) in path_parts.iter().enumerate() {
             let is_last = index + 1 == total_parts;
-            if index == 0 && share.is_some() {
+            if neighborhood {
+                accumulated = current_path.clone();
+            } else if index == 0 && share.is_some() {
                 accumulated = part.clone();
             } else if index == 0 && part.ends_with(':') && current_path.contains("://") {
                 accumulated = format!("{part}//");
@@ -401,6 +409,7 @@ impl FileChooserWindow {
                 elements.push(self.render_chevron(parent, index, theme, cx));
             }
             let label = match share {
+                _ if neighborhood => cx.i18n().text(Message::SidebarNetwork).to_string(),
                 Some(share) if index == 0 => share.label.clone(),
                 None if index == 0 && part.ends_with(':') => {
                     drive_label(part, &self.places.drives, cx.i18n())
@@ -477,6 +486,10 @@ impl FileChooserWindow {
                             let level = context_level;
                             move |this, _, _, cx| {
                                 cx.stop_propagation();
+                                // The network has no path to copy.
+                                if neighborhood {
+                                    return;
+                                }
                                 this.crumbs.menu = None;
                                 this.crumbs.context = if this
                                     .crumbs
@@ -616,6 +629,8 @@ impl FileChooserWindow {
             !self.forward.is_empty(),
             self.parent().is_some(),
         );
+        // Servers and shares listed by address hold no folder to create.
+        let can_create = !self.in_network();
         let editing = self.location.input.clone();
         let i18n = cx.i18n();
         let (back_label, forward_label, up_label) = (
@@ -718,7 +733,7 @@ impl FileChooserWindow {
                                 "file-chooser-new-folder",
                                 crate::ui::style::NAV_BAR_HEIGHT,
                             ),
-                            true,
+                            can_create,
                             false,
                             theme,
                         )
@@ -726,11 +741,16 @@ impl FileChooserWindow {
                             new_folder_label,
                             Some("Ctrl+Shift+N".into()),
                         ))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, window, cx| this.create_folder(window, cx)),
-                        )
-                        .child(bar_button::icon("icons/folder-plus.svg", theme.text)),
+                        .when(can_create, |button| {
+                            button.on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, window, cx| this.create_folder(window, cx)),
+                            )
+                        })
+                        .child(bar_button::icon(
+                            "icons/folder-plus.svg",
+                            bar_button::icon_color(can_create, false, theme),
+                        )),
                     ),
             )
             // The only separator divides the actions from the crumbs.

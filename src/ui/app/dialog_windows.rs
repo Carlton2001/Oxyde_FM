@@ -159,6 +159,13 @@ impl OxydeApp {
         if !kind.active(self) || self.dialog_windows_open[kind.index()] {
             return;
         }
+        // Asked over another window: that one opens it.
+        if kind
+            .fixed_owner(self)
+            .is_some_and(|over| over != window.window_handle())
+        {
+            return;
+        }
         self.dialog_windows_open[kind.index()] = true;
         let owner = cx.entity().downgrade();
         let owner_bounds = window.bounds();

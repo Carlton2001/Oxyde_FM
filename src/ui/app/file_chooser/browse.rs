@@ -36,11 +36,10 @@ impl FileChooserWindow {
         }
     }
 
-    /// The parent folder, as the main window's Up button finds it, short of the
-    /// network neighborhood and the servers GVfs lists, which the chooser does not open.
+    /// The parent folder, as the main window's Up button finds it: a share's server,
+    /// then the network.
     pub(super) fn parent(&self) -> Option<String> {
         crate::ui::paths::parent_location(&self.folder, &self.places.drives)
-            .filter(|parent| parent != "__network_vincinity__" && !parent.contains("://"))
     }
 
     pub(super) fn go_up(&mut self, cx: &mut Context<Self>) {
@@ -111,6 +110,13 @@ impl FileChooserWindow {
         self.listing = Listing::Loading;
         self.arrange_task = None;
         self.arranging = false;
+        self.abandon_connection(cx);
+        if self.needs_connection() {
+            self.connect(keep, cx);
+            cx.notify();
+            return;
+        }
+        let network = self.in_network();
         let folder = self.folder.clone();
         let (show_hidden, show_system) = (self.show_hidden, self.show_system);
         let typed = !self.directory && self.filters.iter().any(super::arrange::names_mime_types);
@@ -125,7 +131,11 @@ impl FileChooserWindow {
             let mut pending = Vec::new();
             let _ = this.update(cx, |this, cx| {
                 match listed {
-                    Ok(entries) => {
+                    Ok(mut entries) => {
+                        // Only what opens: a printer or a media server holds no folder.
+                        if network {
+                            entries.retain(|entry| entry.is_dir);
+                        }
                         let (known, missing) = if typed {
                             this.type_cache.split(&entries)
                         } else {
@@ -135,7 +145,10 @@ impl FileChooserWindow {
                         this.entries = Arc::new(entries);
                         this.admission.content_types = Arc::new(known);
                         this.arrange(keep, cx);
-                        this.check_subfolders(cx);
+                        // Servers and shares are opened by address, not read.
+                        if !network {
+                            this.check_subfolders(cx);
+                        }
                         this.initial_fallbacks.clear();
                     }
                     Err(_) if this.folder == folder && !this.initial_fallbacks.is_empty() => {
@@ -462,7 +475,8 @@ impl FileChooserWindow {
 
     /// Whether the button that accepts has something to choose, or a name to save under.
     pub(super) fn can_accept(&self, cx: &App) -> bool {
-        if self.awaits_interaction() {
+        // Servers and shares listed by address are opened, not chosen.
+        if self.awaits_interaction() || self.in_network() {
             return false;
         }
         match self.purpose {
@@ -477,6 +491,9 @@ impl FileChooserWindow {
     /// several files, the one folder that holds them. Files: the files selected; a
     /// single folder selected opens instead, as in GTK. Saving one file: the name typed.
     pub(super) fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.in_network() {
+            return;
+        }
         if matches!(self.purpose, FileChooserPurpose::Save { .. }) {
             self.save(window, cx);
             return;

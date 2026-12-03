@@ -46,6 +46,15 @@ impl DialogKind {
         }
     }
 
+    /// The window the prompt must open over when it is not the main one: a file
+    /// chooser's, for the credentials its network share asks.
+    pub(super) fn fixed_owner(self, app: &OxydeApp) -> Option<AnyWindowHandle> {
+        match self {
+            Self::RemoteLogin => app.remote_login.as_ref().and_then(|login| login.over),
+            _ => None,
+        }
+    }
+
     pub(super) fn initial_focus(self, app: &OxydeApp, cx: &App) -> Option<FocusHandle> {
         match self {
             Self::Rename => app

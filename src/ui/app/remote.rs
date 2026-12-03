@@ -26,6 +26,8 @@ pub(crate) struct RemoteLogin {
     reply: Option<oneshot::Sender<RemoteAnswer>>,
     /// The connection asking: leaving its address closes the prompt.
     connection: Arc<AtomicBool>,
+    /// The window the prompt opens over when it is not the main one: a file chooser's.
+    pub(super) over: Option<AnyWindowHandle>,
 }
 
 enum Progress {
@@ -49,7 +51,7 @@ impl OxydeApp {
         self.remote_connections
             .insert(tab_id.clone(), (request_id, cancel.clone()));
         cx.spawn(async move |_, cx| {
-            let result = connect(&handle, cx, uri.clone(), cancel).await;
+            let result = connect(&handle, cx, uri.clone(), cancel, None).await;
             handle.update(cx, |this, cx| {
                 if this
                     .remote_connections
@@ -155,15 +157,20 @@ impl OxydeApp {
     /// The tab went elsewhere: its connection in progress gives up.
     pub(super) fn cancel_remote_connection(&mut self, tab_id: &str) {
         if let Some((_, cancel)) = self.remote_connections.remove(tab_id) {
-            cancel.store(true, Ordering::Release);
-            // Its credentials prompt would otherwise stay up and block the worker.
-            if self
-                .remote_login
-                .as_ref()
-                .is_some_and(|login| Arc::ptr_eq(&login.connection, &cancel))
-            {
-                self.dismiss_remote_login();
-            }
+            self.abandon_connection(&cancel);
+        }
+    }
+
+    /// A connection no longer wanted gives up, its credentials prompt with it.
+    pub(super) fn abandon_connection(&mut self, cancel: &Arc<AtomicBool>) {
+        cancel.store(true, Ordering::Release);
+        // Its credentials prompt would otherwise stay up and block the worker.
+        if self
+            .remote_login
+            .as_ref()
+            .is_some_and(|login| Arc::ptr_eq(&login.connection, cancel))
+        {
+            self.dismiss_remote_login();
         }
     }
 
@@ -172,6 +179,7 @@ impl OxydeApp {
         prompt: RemotePrompt,
         reply: oneshot::Sender<RemoteAnswer>,
         connection: Arc<AtomicBool>,
+        over: Option<AnyWindowHandle>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -203,6 +211,7 @@ impl OxydeApp {
                 controls,
                 reply: Some(reply),
                 connection: connection.clone(),
+                over,
             });
             cx.notify();
             return;
@@ -283,6 +292,7 @@ impl OxydeApp {
             controls: (0..4).map(|_| cx.focus_handle()).collect(),
             reply: Some(reply),
             connection: connection.clone(),
+            over,
         });
         cx.notify();
     }
@@ -383,12 +393,14 @@ impl OxydeApp {
     }
 }
 
-/// Mounts on a blocking worker; each prompt waits for the dialog's answer.
-async fn connect(
+/// Mounts on a blocking worker; each prompt waits for the dialog's answer, which opens
+/// over `over`, else over the main window.
+pub(super) async fn connect(
     handle: &Entity<OxydeApp>,
     cx: &mut AsyncApp,
     uri: String,
     cancel: Arc<AtomicBool>,
+    over: Option<AnyWindowHandle>,
 ) -> Result<RemoteLocation, RemoteError> {
     let (sender, mut receiver) = mpsc::unbounded_channel();
     let target = uri.clone();
@@ -414,14 +426,15 @@ async fn connect(
         match progress {
             Progress::Prompt(prompt, reply) => {
                 // A dropped reply answers Cancel.
-                let Some(window) = handle.update(cx, |this, _| this.main_window) else {
+                let Some(window) = over.or_else(|| handle.update(cx, |this, _| this.main_window))
+                else {
                     continue;
                 };
                 let handle = handle.clone();
                 let cancel = cancel.clone();
                 let _ = window.update(cx, |_, window, cx| {
                     handle.update(cx, |this, cx| {
-                        this.show_remote_login(prompt, reply, cancel, window, cx)
+                        this.show_remote_login(prompt, reply, cancel, over, window, cx)
                     });
                 });
             }
