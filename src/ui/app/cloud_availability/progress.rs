@@ -15,6 +15,13 @@ use std::{
 const CONFIRMATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const FIRST_CHECK: Duration = Duration::from_millis(500);
 const MAX_CHECK_INTERVAL: Duration = Duration::from_secs(4);
+/// A provider paused, or a file it cannot free because a program holds it, stays in
+/// progress: past this, the badges give way to the status the listing reads.
+const MONITORING_LIMIT: Duration = Duration::from_secs(60 * 60);
+/// A check walks a folder's whole tree: waiting this many times its duration between
+/// two keeps a large folder from being walked without pause.
+const CHECK_COST_FACTOR: u32 = 4;
+const MAX_CHECK_WAIT: Duration = Duration::from_secs(60);
 const LISTING_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy)]
@@ -121,7 +128,9 @@ impl OxydeApp {
             return;
         }
         cx.spawn(async move |this, cx| {
-            let deadline = Instant::now() + CONFIRMATION_TIMEOUT;
+            let started = Instant::now();
+            let limit = started + MONITORING_LIMIT;
+            let deadline = started + CONFIRMATION_TIMEOUT;
             let targets = paths.clone();
             let launch = tokio::task::spawn_blocking(move || {
                 let platform = oxyde_lib::platform::platform();
@@ -185,18 +194,19 @@ impl OxydeApp {
                 {
                     return;
                 }
-                if remaining.is_empty() {
+                if remaining.is_empty() || Instant::now() >= limit {
                     break;
                 }
                 let targets = remaining.keys().cloned().collect::<Vec<_>>();
+                let sampled = Instant::now();
                 let sample =
                     tokio::task::spawn_blocking(move || read_confirmations(targets, availability));
-                let Some(Ok(checks)) =
-                    before_deadline(sample, Instant::now() + CONFIRMATION_TIMEOUT, cx).await
-                else {
+                let sample_deadline = (Instant::now() + CONFIRMATION_TIMEOUT).min(limit);
+                let Some(Ok(checks)) = before_deadline(sample, sample_deadline, cx).await else {
                     break;
                 };
                 let now = Instant::now();
+                let check_cost = now.saturating_duration_since(sampled);
                 let mut finished = Vec::new();
                 for (path, check) in checks {
                     match check {
@@ -235,7 +245,8 @@ impl OxydeApp {
                         }
                         refreshed_while_waiting = true;
                     }
-                    cx.background_executor().timer(interval).await;
+                    let wait = interval.max((check_cost * CHECK_COST_FACTOR).min(MAX_CHECK_WAIT));
+                    cx.background_executor().timer(wait).await;
                     interval = (interval * 2).min(MAX_CHECK_INTERVAL);
                 }
             }
