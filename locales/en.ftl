@@ -643,6 +643,8 @@ trash-kde-retention-note = KDE settings, applied to files deleted from Dolphin a
 trash-retention-error = Could not apply settings. Check the entered values.
 trash-emptying = Emptying the { -trash }…
 trash-empty-error = Could not empty the { -trash }:
+trash-usage-error = Could not read the contents of the { -trash }:
+trash-settings-read-error = Could not read the { -trash } settings:
 
 trash-settings-ok = OK
 

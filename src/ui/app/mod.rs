@@ -417,6 +417,8 @@ pub struct OxydeApp {
     pub inline_rename: bool,
     created_item_rename: Option<(String, String, bool)>,
     pub(crate) trash_busy: bool,
+    /// The whole Trash empties from its Properties, which may close and reopen meanwhile.
+    trash_emptying: bool,
     pub(crate) clipboard_has_files: bool,
     pub breadcrumb_editing: bool,
     /// The rail's menu of pinned or favorite folders that is open.
@@ -685,6 +687,7 @@ impl OxydeApp {
             inline_rename: false,
             created_item_rename: None,
             trash_busy: false,
+            trash_emptying: false,
             clipboard_has_files: false,
             breadcrumb_editing: false,
             pinned_rail_open: None,

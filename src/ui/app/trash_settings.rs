@@ -34,10 +34,14 @@ pub(crate) struct TrashSettings {
     usage: (u64, u64),
     loading: bool,
     pub(super) busy: bool,
-    error: Option<String>,
+    /// Entered values or saving refused, with the label of the refusal.
+    error: Option<(Message, String)>,
+    /// The settings could not be read when Properties opened.
+    read_error: Option<String>,
     /// Set while the whole Trash empties.
     emptying: bool,
-    empty_error: Option<String>,
+    /// Reading or emptying the Trash contents failed, with the label of the failed step.
+    content_error: Option<(Message, String)>,
     pub(super) focus: FocusHandle,
     save_focus: FocusHandle,
 }
@@ -76,6 +80,20 @@ fn capacity_percent(max_size_mb: u64, total_bytes: u64) -> u64 {
     ((scaled + total / 2) / total) as u64
 }
 
+/// What Properties shows once the whole Trash has emptied: the usage read afterwards, and
+/// the failure labelled by its step. A failed emptying wins over a failed reading.
+fn emptied_outcome<E: ToString>(
+    emptied: Result<(), E>,
+    usage: Result<(u64, u64), E>,
+) -> (Option<(u64, u64)>, Option<(Message, String)>) {
+    let failure = match (&emptied, &usage) {
+        (Err(error), _) => Some((Message::TrashEmptyError, error.to_string())),
+        (Ok(()), Err(error)) => Some((Message::TrashUsageError, error.to_string())),
+        (Ok(()), Ok(_)) => None,
+    };
+    (usage.ok(), failure)
+}
+
 /// What a confirmed delete prompt runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DeleteTarget {
@@ -101,3 +119,7 @@ pub(crate) struct PendingDelete {
 #[cfg(all(test, target_os = "windows"))]
 #[path = "trash_settings/tests/capacity.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "trash_settings/tests/emptying.rs"]
+mod emptying_tests;

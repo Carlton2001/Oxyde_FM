@@ -649,6 +649,8 @@ trash-kde-retention-note = Réglages de KDE, appliqués lors des suppressions fa
 trash-retention-error = Impossible d’appliquer les paramètres. Vérifiez les valeurs saisies.
 trash-emptying = Vidage de la { -trash } en cours…
 trash-empty-error = Impossible de vider la { -trash } :
+trash-usage-error = Impossible de lire le contenu de la { -trash } :
+trash-settings-read-error = Impossible de lire les paramètres de la { -trash } :
 
 trash-settings-ok = OK
 

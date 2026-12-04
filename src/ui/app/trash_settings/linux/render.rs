@@ -470,19 +470,27 @@ fn render_body(
                 });
             }),
     )
-    .when_some(dialog.error.as_ref(), |body, error| {
+    .when_some(dialog.read_error.as_ref(), |body, error| {
         body.child(
             div()
                 .text_color(theme.error)
-                .child(cx.i18n().text(Message::TrashRetentionError))
+                .child(cx.i18n().text(Message::TrashSettingsReadError))
                 .child(error.clone()),
         )
     })
-    .when_some(dialog.empty_error.as_ref(), |body, error| {
+    .when_some(dialog.error.as_ref(), |body, (label, error)| {
         body.child(
             div()
                 .text_color(theme.error)
-                .child(cx.i18n().text(Message::TrashEmptyError))
+                .child(cx.i18n().text(*label))
+                .child(error.clone()),
+        )
+    })
+    .when_some(dialog.content_error.as_ref(), |body, (label, error)| {
+        body.child(
+            div()
+                .text_color(theme.error)
+                .child(cx.i18n().text(*label))
                 .child(error.clone()),
         )
     })

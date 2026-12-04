@@ -23,10 +23,14 @@ pub(crate) struct TrashSettings {
     usage: (u64, u64),
     loading: bool,
     pub(in crate::ui::app) busy: bool,
-    error: Option<String>,
+    /// Entered values or saving refused, with the label of the refusal.
+    error: Option<(Message, String)>,
+    /// The settings could not be read when Properties opened.
+    read_error: Option<String>,
     /// Set while the whole Trash empties.
     emptying: bool,
-    empty_error: Option<String>,
+    /// Reading or emptying the Trash contents failed, with the label of the failed step.
+    content_error: Option<(Message, String)>,
     pub(in crate::ui::app) focus: FocusHandle,
     save_focus: FocusHandle,
 }
@@ -143,10 +147,11 @@ impl OxydeApp {
             confirm: self.config.confirm_delete,
             usage: (0, 0),
             loading: true,
-            busy: false,
+            busy: self.trash_emptying,
             error: None,
-            emptying: false,
-            empty_error: None,
+            read_error: None,
+            emptying: self.trash_emptying,
+            content_error: None,
             focus: cx.focus_handle(),
             save_focus: cx.focus_handle(),
         });
@@ -177,12 +182,14 @@ impl OxydeApp {
                     Ok((usage, retention)) => {
                         match usage {
                             Ok(usage) => dialog.usage = usage,
-                            Err(error) => dialog.error = Some(error),
+                            Err(error) => {
+                                dialog.content_error = Some((Message::TrashUsageError, error))
+                            }
                         }
                         dialog.initial = retention.clone();
                         dialog.retention = retention;
                     }
-                    Err(error) => dialog.error = Some(error.to_string()),
+                    Err(error) => dialog.read_error = Some(error.to_string()),
                 }
                 this.show_trash_retention_values(cx);
                 cx.notify();
@@ -252,7 +259,7 @@ impl OxydeApp {
             },
             TrashRetention::Unavailable => true,
         };
-        dialog.error = (!valid).then(String::new);
+        dialog.error = (!valid).then(|| (Message::TrashRetentionError, String::new()));
         valid
     }
 
@@ -291,7 +298,7 @@ impl OxydeApp {
     pub(crate) fn save_trash_settings(&mut self, cx: &mut Context<Self>) {
         if self.preferences_load_failed {
             if let Some(dialog) = &mut self.trash_settings {
-                dialog.error = Some(String::new());
+                dialog.error = Some((Message::SettingsLoadError, String::new()));
             }
             cx.notify();
             return;
@@ -326,11 +333,12 @@ impl OxydeApp {
                     result => {
                         if let Some(dialog) = &mut this.trash_settings {
                             dialog.busy = false;
-                            dialog.error = Some(match result {
+                            let error = match result {
                                 Ok(Err(error)) => error,
                                 Err(error) => error.to_string(),
                                 Ok(Ok(())) => unreachable!(),
-                            });
+                            };
+                            dialog.error = Some((Message::TrashRetentionError, error));
                         }
                     }
                 }
@@ -353,32 +361,47 @@ impl OxydeApp {
 
     /// Runs once the prompt is accepted, even if Properties closed meanwhile.
     pub(super) fn empty_trash_confirmed(&mut self, cx: &mut Context<Self>) {
+        if self.trash_emptying
+            || self
+                .trash_settings
+                .as_ref()
+                .is_some_and(|dialog| dialog.busy)
+        {
+            return;
+        }
+        self.trash_emptying = true;
         if let Some(dialog) = &mut self.trash_settings {
-            if dialog.busy {
-                return;
-            }
             dialog.busy = true;
             dialog.emptying = true;
-            dialog.empty_error = None;
+            dialog.content_error = None;
         }
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
                 tokio::runtime::Handle::current().block_on(async {
-                    oxyde_lib::commands::ops::empty_trash().await?;
-                    oxyde_lib::commands::ops::get_total_recycle_bin_usage().await
+                    // Read again even after a failure: part of the Trash may be gone.
+                    let emptied = oxyde_lib::commands::ops::empty_trash().await;
+                    let usage = oxyde_lib::commands::ops::get_total_recycle_bin_usage().await;
+                    (emptied, usage)
                 })
             })
             .await;
             let _ = this.update(cx, |this, cx| {
+                this.trash_emptying = false;
                 if let Some(dialog) = &mut this.trash_settings {
-                    dialog.busy = false;
-                    dialog.emptying = false;
-                    match result {
-                        Ok(Ok(usage)) => dialog.usage = usage,
-                        Ok(Err(error)) => dialog.empty_error = Some(error.to_string()),
-                        Err(error) => dialog.empty_error = Some(error.to_string()),
+                    // A window reopened meanwhile started busy for this emptying.
+                    if dialog.emptying {
+                        dialog.busy = false;
+                        dialog.emptying = false;
                     }
+                    let (usage, failure) = match result {
+                        Ok((emptied, usage)) => emptied_outcome(emptied, usage),
+                        Err(error) => (None, Some((Message::TrashEmptyError, error.to_string()))),
+                    };
+                    if let Some(usage) = usage {
+                        dialog.usage = usage;
+                    }
+                    dialog.content_error = failure;
                 }
                 this.refresh_all_tabs(cx);
                 cx.notify();

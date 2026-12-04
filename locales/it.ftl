@@ -940,6 +940,8 @@ trash-kde-retention-note = Impostazioni di KDE, applicate ai file eliminati da D
 trash-retention-error = Impossibile applicare le impostazioni. Controlla i valori inseriti.
 trash-emptying = Svuotamento del { -trash } in corso…
 trash-empty-error = Impossibile svuotare il { -trash }:
+trash-usage-error = Impossibile leggere il contenuto del { -trash }:
+trash-settings-read-error = Impossibile leggere le impostazioni del { -trash }:
 
 trash-settings-ok = OK
 
