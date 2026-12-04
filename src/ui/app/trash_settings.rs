@@ -35,6 +35,9 @@ pub(crate) struct TrashSettings {
     loading: bool,
     pub(super) busy: bool,
     error: Option<String>,
+    /// Set while the whole Trash empties.
+    emptying: bool,
+    empty_error: Option<String>,
     pub(super) focus: FocusHandle,
     save_focus: FocusHandle,
 }

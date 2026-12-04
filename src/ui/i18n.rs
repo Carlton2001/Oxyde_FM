@@ -833,6 +833,8 @@ pub enum Message {
     TrashKdeRetentionNote,
     #[cfg(not(target_os = "windows"))]
     TrashRetentionError,
+    TrashEmptying,
+    TrashEmptyError,
     TrashOriginalLocation,
     TrashDeletedAt,
 
@@ -1752,6 +1754,8 @@ impl Message {
             Self::TrashKdeRetentionNote => "trash-kde-retention-note",
             #[cfg(not(target_os = "windows"))]
             Self::TrashRetentionError => "trash-retention-error",
+            Self::TrashEmptying => "trash-emptying",
+            Self::TrashEmptyError => "trash-empty-error",
             Self::TrashOriginalLocation => "trash-original-location",
             Self::TrashDeletedAt => "trash-deleted-at",
             Self::SidebarTrash => "sidebar-trash",
@@ -2881,6 +2885,8 @@ mod tests {
                 Message::TrashKdeRetentionNote,
                 #[cfg(not(target_os = "windows"))]
                 Message::TrashRetentionError,
+                Message::TrashEmptying,
+                Message::TrashEmptyError,
                 Message::TrashOriginalLocation,
                 Message::TrashDeletedAt,
                 Message::SizeTiny,

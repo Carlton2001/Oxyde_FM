@@ -520,7 +520,18 @@ fn render_body(
                     .child(error.clone()),
             )
         })
-        .when(disabled, |body| {
+        .when_some(dialog.empty_error.as_ref(), |body, error| {
+            body.child(
+                div()
+                    .text_color(theme.error)
+                    .child(cx.i18n().text(Message::TrashEmptyError))
+                    .child(error.clone()),
+            )
+        })
+        .when(dialog.emptying, |body| {
+            body.child(cx.i18n().text(Message::TrashEmptying))
+        })
+        .when(disabled && !dialog.emptying, |body| {
             body.child(cx.i18n().text(Message::PreviewLoading))
         });
     body

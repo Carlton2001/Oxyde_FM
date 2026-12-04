@@ -938,6 +938,8 @@ trash-kde-delete-oldest = Eliminar los más antiguos
 trash-kde-delete-largest = Eliminar los más grandes
 trash-kde-retention-note = Ajustes de KDE, aplicados a los archivos eliminados desde Dolphin y las aplicaciones de KDE.
 trash-retention-error = No se pudo aplicar la configuración. Compruebe los valores introducidos.
+trash-emptying = Vaciando la { -trash }…
+trash-empty-error = No se pudo vaciar la { -trash }:
 
 trash-settings-ok = OK
 

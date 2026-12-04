@@ -62,6 +62,8 @@ impl OxydeApp {
             loading: true,
             busy: false,
             error: None,
+            emptying: false,
+            empty_error: None,
             focus,
             save_focus: cx.focus_handle(),
         });
@@ -312,6 +314,8 @@ impl OxydeApp {
                 return;
             }
             dialog.busy = true;
+            dialog.emptying = true;
+            dialog.empty_error = None;
         }
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -327,16 +331,17 @@ impl OxydeApp {
             let _ = this.update(cx, |this, cx| {
                 if let Some(dialog) = &mut this.trash_settings {
                     dialog.busy = false;
+                    dialog.emptying = false;
                     match result {
                         Ok((emptied, usage)) => {
                             if let Ok(usage) = &usage {
                                 dialog.usage = *usage;
                             }
                             if let Some(error) = emptied.err().or(usage.err()) {
-                                dialog.error = Some(error.to_string());
+                                dialog.empty_error = Some(error.to_string());
                             }
                         }
-                        Err(error) => dialog.error = Some(error.to_string()),
+                        Err(error) => dialog.empty_error = Some(error.to_string()),
                     }
                 }
                 this.refresh_all_tabs(cx);
