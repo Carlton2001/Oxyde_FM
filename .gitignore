@@ -8,7 +8,6 @@
 
 # Oxyde-GPUI Specific Filters
 .perso/
-reference_zed/
 
 # IDE/Editors
 .vscode/
