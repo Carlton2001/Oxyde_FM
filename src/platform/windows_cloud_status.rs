@@ -3,7 +3,9 @@ use super::windows_com::ComApartment;
 use super::windows_registry::{open, string, subkey_names};
 use super::CloudStatusProbe;
 use crate::models::{CloudAvailability, CloudStatus};
-use std::ffi::c_void;
+use std::cell::{Cell, OnceCell};
+use std::collections::HashMap;
+use std::ffi::{c_void, OsString};
 use std::os::windows::{ffi::OsStrExt, fs::MetadataExt};
 use std::path::{Component, Path, Prefix};
 use std::sync::OnceLock;
@@ -34,21 +36,69 @@ pub(super) fn probe(directory: &Path) -> CloudStatusProbe {
     let cloud_files = CloudFilesApi::get();
     let in_sync_root = cloud_files.is_some_and(|api| api.contains_path(directory));
     let google = GoogleOverlays::load(directory);
+    let folder = FolderTags::new(directory);
     Box::new(move |path, metadata| {
         let attributes = metadata.file_attributes();
         let check_cloud_files = in_sync_root || attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
         if !check_cloud_files && google.is_none() {
             return None;
         }
-        let path = wide_path(path)?;
-        let path = PCWSTR(path.as_ptr());
         let cloud_status = if check_cloud_files {
-            cloud_files.and_then(|api| api.status(path))
+            cloud_files.and_then(|api| folder.status(api, path))
         } else {
             None
         };
-        cloud_status.or_else(|| google.as_ref()?.status(path, attributes))
+        cloud_status.or_else(|| {
+            let path = wide_path(path)?;
+            google.as_ref()?.status(PCWSTR(path.as_ptr()), attributes)
+        })
     })
+}
+
+/// Entries of the probed folder looked up one by one before it is read at once.
+const SINGLE_LOOKUPS: usize = 16;
+
+/// The placeholder tags of the probed folder's entries. A listing asks for each of
+/// them: past a few, one pass over the folder replaces a lookup per entry.
+struct FolderTags {
+    directory: std::path::PathBuf,
+    lookups: Cell<usize>,
+    entries: OnceCell<Option<HashMap<OsString, (u32, u32)>>>,
+}
+
+impl FolderTags {
+    fn new(directory: &Path) -> Self {
+        Self {
+            directory: directory.to_path_buf(),
+            lookups: Cell::new(0),
+            entries: OnceCell::new(),
+        }
+    }
+
+    fn status(&self, api: &CloudFilesApi, path: &Path) -> Option<CloudStatus> {
+        if let Some((attributes, tag)) = self.cached(api, path) {
+            return classify_cloud_file(api.tag_state(attributes, tag), attributes);
+        }
+        // An entry the pass did not see, created since or outside the folder.
+        let path = wide_path(path)?;
+        api.status(PCWSTR(path.as_ptr()))
+    }
+
+    fn cached(&self, api: &CloudFilesApi, path: &Path) -> Option<(u32, u32)> {
+        if path.parent() != Some(self.directory.as_path()) {
+            return None;
+        }
+        let lookups = self.lookups.get() + 1;
+        self.lookups.set(lookups);
+        if lookups <= SINGLE_LOOKUPS {
+            return None;
+        }
+        self.entries
+            .get_or_init(|| api.with_placeholder_tags(|| folder::entry_tags(&self.directory)))
+            .as_ref()?
+            .get(path.file_name()?)
+            .copied()
+    }
 }
 
 fn wide_path(path: &Path) -> Option<Vec<u16>> {
@@ -156,7 +206,12 @@ impl CloudFilesApi {
     }
 
     fn state(&self, data: &WIN32_FIND_DATAW) -> CF_PLACEHOLDER_STATE {
-        unsafe { (self.placeholder_state)(data.dwFileAttributes, data.dwReserved0) }
+        self.tag_state(data.dwFileAttributes, data.dwReserved0)
+    }
+
+    /// The state from an entry's attributes and reparse tag.
+    fn tag_state(&self, attributes: u32, tag: u32) -> CF_PLACEHOLDER_STATE {
+        unsafe { (self.placeholder_state)(attributes, tag) }
     }
 
     fn with_placeholder_tags<T>(&self, read: impl FnOnce() -> T) -> T {
