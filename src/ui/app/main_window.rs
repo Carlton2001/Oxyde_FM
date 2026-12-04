@@ -85,6 +85,18 @@ impl OxydeApp {
         self.refresh_all(cx);
         self.schedule_update_check(cx);
     }
+
+    /// What the sidebar shows and a file chooser shares: the drives, the volumes to mount
+    /// and the quick access folders, followed from the first window on, the chooser's
+    /// included when Oxyde started for it.
+    pub(crate) fn follow_places(&mut self, cx: &mut Context<Self>) {
+        if self._drive_refresh_task.is_none() {
+            self.start_drive_refresh_task(cx);
+        }
+        if self.shell_features_task.is_none() {
+            self.start_shell_features_task(cx);
+        }
+    }
 }
 
 /// Opens the main window on `app`. GPUI draws it before returning: call it outside any

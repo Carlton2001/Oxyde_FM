@@ -352,6 +352,9 @@ impl OxydeApp {
         mut request: FileChooserRequest,
         cx: &mut Context<Self>,
     ) {
+        // Started for the chooser, Oxyde has not surveyed its places yet: the sidebar
+        // fills as they come.
+        self.follow_places(cx);
         let owner = cx.entity().downgrade();
         let lent = Lent {
             places: Places::of(self, &request.extras),

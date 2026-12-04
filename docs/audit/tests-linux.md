@@ -255,6 +255,10 @@ Session X sans écran (Xvfb, xdotool, captures), images loop montées par udisks
 
 - [x] Réseau, ouvrir `smb://localhost/` puis le partage `oxyderw` (monté par GVfs) : Haut (et Alt+↑) mène à `smb://localhost/`, qui liste les partages, puis au voisinage réseau ; plus jamais à `/run/user/<uid>/gvfs`. Un montage noyau CIFS (`/mnt/…`) remonte à son dossier parent. Dans la fenêtre Ouvrir, Haut est grisé à la racine du partage GVfs. `Fait en partie (Xvfb dans WSL Fedora 45, 2026-12-01) : à la racine de « oxyderw on localhost », Haut est actif et ouvre smb://localhost/ (fil « smb: / localhost ») ; la liste ne vient pas, car GVfs ne parcourt pas le serveur « localhost » ici (`gio mount smb://localhost/` bloque aussi hors d'Oxyde ; smb://127.0.0.1/ répond). Depuis smb://127.0.0.1/, Alt+↑ ouvre le voisinage réseau, où Haut est grisé. Restent : la liste des partages après Haut, sur un serveur que GVfs parcourt, la fenêtre Ouvrir et le montage CIFS.` Fait (Fedora 45 natif, 2026-12-01, nid mutter, Samba en conteneur podman sur le port 4445, monté par GVfs : `smb://127.0.0.1:4445/oxyderw`) : à la racine du partage, Haut et Alt+↑ ouvrent `smb://127.0.0.1:4445/`, qui liste les partages (port gardé), puis le voisinage réseau, où Haut est grisé ; jamais `/run/user/1000/gvfs`. Ajouté (8c46e643) : revenu au serveur, le partage quitté est sélectionné, comme un dossier quitté. Fenêtre Ouvrir : Haut grisé à la racine du partage, actif dans un sous-dossier. Montage noyau CIFS non essayé (il faut root).
 
+## Places de la fenêtre Ouvrir sans Oxyde lancé
+
+- [ ] Oxyde fermé, ouvrir la fenêtre Ouvrir d'une application (portail) : la barre latérale montre, en plus des favoris, du dossier personnel et du réseau, les dossiers épinglés, les disques et les volumes à monter, comme avec Oxyde ouvert. Ouvrir ensuite la fenêtre principale : la surveillance des dossiers démarre (un fichier créé hors d'Oxyde apparaît).
+
 ## Tests X11 (non prévus)
 
 Sortis de leurs lots : l'utilisateur ne compte pas les faire. Ils restent ouverts, sans échéance.

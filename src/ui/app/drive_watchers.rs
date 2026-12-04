@@ -329,7 +329,7 @@ impl OxydeApp {
         .detach();
     }
 
-    fn start_drive_refresh_task(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_drive_refresh_task(&mut self, cx: &mut Context<Self>) {
         let h = self.handle.clone().expect("handle set");
         self._drive_refresh_task = Some(cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
@@ -478,8 +478,7 @@ impl OxydeApp {
         }));
     }
     pub fn start_watcher_task(&mut self, cx: &mut Context<Self>) {
-        self.start_drive_refresh_task(cx);
-        self.start_shell_features_task(cx);
+        self.follow_places(cx);
         self.start_calendar_task(cx);
         self.refresh_disk_images(cx);
         let changes = self.watcher_changes.clone();
@@ -669,7 +668,9 @@ impl OxydeApp {
     }
 
     pub fn reconcile_watchers(&mut self, cx: &mut Context<Self>) {
-        if self.ejecting_drive || !self.drive_metadata_ready {
+        // Followed for a file chooser alone, the drives watch nothing: only a browsing
+        // Oxyde reads the changes.
+        if self.ejecting_drive || !self.drive_metadata_ready || !self.browsing {
             return;
         }
         let mut needed = HashSet::new();
