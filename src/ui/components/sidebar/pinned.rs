@@ -66,14 +66,42 @@ pub(super) fn close_soon(handle: &Entity<OxydeApp>, window: &mut Window, cx: &mu
         return;
     }
     let close = handle.clone();
-    crate::ui::components::popup::hover::intend("pinned-rail-close", window, cx, move |_, cx| {
-        close.update(cx, |this, cx| {
-            if this.context_menus.is_empty() {
-                this.pinned_rail_open = None;
-                cx.notify();
+    crate::ui::components::popup::hover::intend(
+        "pinned-rail-close",
+        window,
+        cx,
+        move |window, cx| {
+            // A menu opens with the pointer position its window had when created, under the
+            // pointer: it may report a leave the pointer never made, still on the button.
+            if rests_on_button(&close, window, cx) {
+                return;
             }
-        });
-    });
+            close.update(cx, |this, cx| {
+                if this.context_menus.is_empty() {
+                    this.pinned_rail_open = None;
+                    cx.notify();
+                }
+            });
+        },
+    );
+}
+
+/// Whether the pointer rests on what opened the menu on screen, seen from the window
+/// that holds it.
+fn rests_on_button(handle: &Entity<OxydeApp>, window: &mut Window, cx: &mut App) -> bool {
+    let Some(list) = handle.read(cx).pinned_rail_open else {
+        return false;
+    };
+    let on_button = |window: &Window, cx: &App| {
+        let bounds = anchor_bounds(handle.read(cx), list, window.rem_size());
+        window.is_window_hovered() && bounds.contains(&window.mouse_position())
+    };
+    match crate::ui::components::popup::owner(window, cx) {
+        Some(owner) => owner
+            .update(cx, |_, window, cx| on_button(window, cx))
+            .unwrap_or(false),
+        None => on_button(window, cx),
+    }
 }
 
 /// Opens the menu of `list` once the pointer rests on what opens it; moving over that
