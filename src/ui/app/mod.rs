@@ -245,6 +245,9 @@ pub struct OxydeApp {
     cloud_badges: std::sync::Arc<cloud_availability::CloudBadges>,
     next_cloud_change: u64,
     pub(crate) pending_file_requests: std::collections::HashMap<String, u64>,
+    /// Per tab, the listing whose write permissions are being read: an older answer
+    /// arriving after a newer one is dropped.
+    write_access_requests: std::collections::HashMap<String, u64>,
     /// Set when a tab's listing is superseded, so an archive listing gives up.
     pub(crate) listing_cancels:
         std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -529,6 +532,7 @@ impl OxydeApp {
             cloud_badges: Default::default(),
             next_cloud_change: 0,
             pending_file_requests: std::collections::HashMap::new(),
+            write_access_requests: Default::default(),
             listing_cancels: Default::default(),
             folder_has_subdirs: Default::default(),
             pending_preparations: Default::default(),

@@ -36,3 +36,19 @@ fn only_subfolders_that_refuse_adding_files_and_folders_are_listed() {
         "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
     )));
 }
+
+#[test]
+fn only_links_to_another_computer_are_left_unasked() {
+    let root = tempfile::tempdir().unwrap();
+    let local = root.path().join("local");
+    std::fs::create_dir(&local).unwrap();
+    let junction = root.path().join("junction");
+    crate::platform::windows_reparse_tests::junction(&junction, &local);
+    assert!(!links_to_share(&local));
+    assert!(!links_to_share(&junction));
+    // Symbolic links need Developer Mode or the privilege; a junction cannot reach a share.
+    let share = root.path().join("share");
+    if std::os::windows::fs::symlink_dir(r"\\127.0.0.1\oxyde-missing-share", &share).is_ok() {
+        assert!(links_to_share(&share));
+    }
+}

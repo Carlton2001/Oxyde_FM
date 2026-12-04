@@ -2,12 +2,12 @@
 //! actions: Windows checks the process token, so an Oxyde run without elevation is refused
 //! what an administrator's filtered token cannot do (System Volume Information, Windows,
 //! Program Files), ACLs and write-protected media included.
-use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT};
 use windows::Win32::Storage::FileSystem::{
-    FILE_ACCESS_RIGHTS, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FILE_ACCESS_RIGHTS, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 
 /// Nothing can be added, neither a file nor a folder: `C:\`, where users may only create
@@ -35,15 +35,26 @@ fn refused(path: &Path, access: FILE_ACCESS_RIGHTS) -> bool {
 }
 
 /// The listed subfolders that refuse writes. A share is not asked: each question would
-/// cost a round trip.
+/// cost a round trip, and one that no longer answers would hold the others. Nor is a
+/// link to a share, which the question would follow.
 pub(super) fn denied_subfolders(folder: &Path, subfolders: Vec<String>) -> Vec<String> {
     if super::hardware::is_network_path(folder) {
         return Vec::new();
     }
     subfolders
         .into_iter()
-        .filter(|path| denies_writes(Path::new(path)))
+        .filter(|path| {
+            let path = Path::new(path);
+            !links_to_share(path) && denies_writes(path)
+        })
         .collect()
+}
+
+/// A junction or symbolic link whose target lies on another computer or a mapped drive.
+fn links_to_share(path: &Path) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0)
+        && std::fs::read_link(path).is_ok_and(|target| super::hardware::is_network_path(&target))
 }
 
 #[cfg(test)]

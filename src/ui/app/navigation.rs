@@ -991,7 +991,13 @@ impl OxydeApp {
                     }
                     this.reconcile_watchers(cx);
                     this.schedule_folder_sizes(&tab_id, cx);
-                    this.request_denied_subfolders(tab_id.clone(), path.clone(), subfolders, cx);
+                    this.request_denied_subfolders(
+                        tab_id.clone(),
+                        request_id,
+                        path.clone(),
+                        subfolders,
+                        cx,
+                    );
                     if refresh_subdirectory_flags {
                         let handle = handle_for_subdirectory_check.clone();
                         let tab_id = tab_id.clone();

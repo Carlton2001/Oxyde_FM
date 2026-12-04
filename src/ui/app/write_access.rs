@@ -9,6 +9,7 @@ impl OxydeApp {
     pub(super) fn request_denied_subfolders(
         &mut self,
         tab_id: String,
+        request: u64,
         folder: String,
         subfolders: Vec<String>,
         cx: &mut Context<Self>,
@@ -16,6 +17,7 @@ impl OxydeApp {
         if folder.contains("://") {
             return;
         }
+        self.write_access_requests.insert(tab_id.clone(), request);
         cx.spawn(async move |this, cx| {
             let listed = folder.clone();
             let Ok((denied, undeletable)) = tokio::task::spawn_blocking(move || {
@@ -36,9 +38,19 @@ impl OxydeApp {
             })
             .await
             else {
+                let _ = this.update(cx, |this, _| {
+                    if this.write_access_requests.get(&tab_id) == Some(&request) {
+                        this.write_access_requests.remove(&tab_id);
+                    }
+                });
                 return;
             };
             let _ = this.update(cx, |this, cx| {
+                // A later listing of the tab answers for itself.
+                if this.write_access_requests.get(&tab_id) != Some(&request) {
+                    return;
+                }
+                this.write_access_requests.remove(&tab_id);
                 // A tab gone elsewhere meanwhile keeps nothing; drops read it on their next move.
                 if let Some(tab) = this
                     .state
