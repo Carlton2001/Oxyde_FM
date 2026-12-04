@@ -100,6 +100,19 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
         div()
             .id(SharedString::from(format!("file-row-{}", path)))
             .relative()
+            // Selected rows leave a thin gap above and below, so a multiple
+            // selection reads as separate items instead of one block.
+            .when(is_selected, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(rems(0.0625))
+                        .bottom(rems(0.0625))
+                        .bg(theme.selected),
+                )
+            })
             .when(histogram_total > 0, |d| {
                 d.child(size_histogram(file.size, histogram_total, theme.size_bar))
             })
@@ -108,8 +121,8 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                     div()
                         .absolute()
                         .left_0()
-                        .top_0()
-                        .bottom_0()
+                        .top(rems(0.0625))
+                        .bottom(rems(0.0625))
                         .w(rems(0.1875))
                         .bg(theme.accent),
                 )
@@ -118,9 +131,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
             .items_center()
             .h(px(crate::ui::style::row_height()))
             .w(px(total_w))
-            .bg(if is_selected {
-                theme.selected
-            } else if is_active_pane {
+            .bg(if is_active_pane {
                 theme.active_background
             } else {
                 theme.background
