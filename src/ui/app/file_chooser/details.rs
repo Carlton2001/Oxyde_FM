@@ -47,41 +47,40 @@ impl FileChooserWindow {
         }
         // Every format has the same number of tabular digits. One sample suffices.
         let date_sample = crate::ui::format::format_date(1_760_000_000_000, date_format);
-        let measure = |text: &str, bold: bool, tabular: bool| {
-            measurements::column_text_width(window, cx, text, bold, tabular)
-        };
+        let measure =
+            |text: &str, tabular: bool| measurements::column_text_width(window, cx, text, tabular);
         let (types, sizes) = &*self.column_values;
         let type_width = types
             .iter()
-            .map(|label| measure(&measurements::type_column_text(label, i18n), false, false))
+            .map(|label| measure(&measurements::type_column_text(label, i18n), false))
             .fold(0.0_f32, f32::max);
         let size_width = measurements::widest_tabular(
             sizes.iter().map(|&(size, directory, calculated)| {
                 measurements::size_column_text(size, directory, calculated, i18n)
             }),
-            |text| measure(text, false, true),
+            |text| measure(text, true),
         );
         // The chooser filters no column: no header reserves a filter mark.
         self.column_widths = ColumnWidths {
             file_type: crate::ui::style::metadata_column_width(
                 type_width,
-                measure(i18n.text(Message::ColumnType).as_ref(), true, false),
+                measure(i18n.text(Message::ColumnType).as_ref(), false),
                 false,
             ),
             size: crate::ui::style::metadata_column_width(
                 size_width,
-                measure(i18n.text(Message::ColumnSize).as_ref(), true, false),
+                measure(i18n.text(Message::ColumnSize).as_ref(), false),
                 false,
             ),
             date: crate::ui::style::metadata_column_width(
-                measure(&date_sample, false, true),
-                measure(i18n.text(Message::ColumnModified).as_ref(), true, false),
+                measure(&date_sample, true),
+                measure(i18n.text(Message::ColumnModified).as_ref(), false),
                 false,
             ),
             // Fixed width: four tabular digits, the most the column ever shows.
             permissions: crate::ui::style::metadata_column_width(
-                measure("0000", false, true),
-                measure(i18n.text(Message::ColumnPermissions).as_ref(), true, false),
+                measure("0000", true),
+                measure(i18n.text(Message::ColumnPermissions).as_ref(), false),
                 false,
             ),
         };

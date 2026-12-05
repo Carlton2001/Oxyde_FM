@@ -195,13 +195,7 @@ fn toggle_row(
         .flex()
         .items_center()
         .gap(rems(1.0))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .font_weight(FontWeight::MEDIUM)
-                .child(label),
-        )
+        .child(div().flex_1().min_w_0().child(label))
         .child(toggle("switch", value, theme))
         .on_click(move |_, _, cx| {
             handle.update(cx, |this, cx| this.edit_trash_retention(edit, cx));
@@ -304,7 +298,7 @@ fn render_body(
                             .child(
                                 div()
                                     .text_size(rems(1.125))
-                                    .font_weight(FontWeight::BOLD)
+                                    .font_weight(FontWeight::SEMIBOLD)
                                     .child(size),
                             )
                             .child(
@@ -565,10 +559,9 @@ fn render_locations(
                 .py(rems(0.5))
                 .bg(theme.header)
                 .rounded_t(rems(0.3125))
-                .text_size(rems(0.6875))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(rems(0.75))
                 .text_color(theme.text_muted)
-                .child(cx.i18n().text(Message::ColumnLocation).to_uppercase()),
+                .child(cx.i18n().text(Message::ColumnLocation)),
         )
         .child(crate::ui::components::scroll_area::scroll_area(
             "trash-location-scroll-state",

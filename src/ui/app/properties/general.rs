@@ -147,7 +147,6 @@ fn space_card(
                     .child(
                         div()
                             .flex_none()
-                            .font_weight(FontWeight::MEDIUM)
                             .child(format!("{}%", (ratio * 100.0).round() as u32)),
                     ),
             )

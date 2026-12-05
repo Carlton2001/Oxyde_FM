@@ -392,12 +392,7 @@ impl DuplicateWindow {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(file.name.clone()),
-                    )
+                    .child(div().truncate().child(file.name.clone()))
                     .child(
                         div()
                             .id(SharedString::from(format!(

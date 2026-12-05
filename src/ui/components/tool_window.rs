@@ -254,7 +254,6 @@ fn header_frame(
                         .items_center()
                         .window_control_area(WindowControlArea::Drag)
                         .client_drag_area()
-                        .font_weight(FontWeight::BOLD)
                         .when(muted, |title| title.text_color(theme.text_muted))
                         .child(
                             div()

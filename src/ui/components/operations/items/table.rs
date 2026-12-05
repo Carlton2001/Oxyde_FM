@@ -45,9 +45,7 @@ impl OperationsPanelView {
         if self.items.measured == Some(key) {
             return;
         }
-        let measure = |text: &str, bold: bool, tabular: bool| {
-            column_text_width(window, cx, text, bold, tabular)
-        };
+        let measure = |text: &str, tabular: bool| column_text_width(window, cx, text, tabular);
         let mut types = std::collections::HashSet::new();
         let mut sizes = std::collections::HashSet::new();
         for item in self.items.rows.iter() {
@@ -66,7 +64,7 @@ impl OperationsPanelView {
         let widest = |values: &std::collections::HashSet<String>, tabular: bool| {
             values
                 .iter()
-                .map(|value| measure(value, false, tabular))
+                .map(|value| measure(value, tabular))
                 .fold(0.0_f32, f32::max)
         };
         let state = outcome::OUTCOMES
@@ -75,12 +73,11 @@ impl OperationsPanelView {
                 measure(
                     i18n.text(outcome::label(state, *cx.theme()).0).as_ref(),
                     false,
-                    false,
                 )
             })
             .fold(0.0_f32, f32::max)
             + 2.0 * rem_pixels(outcome::BADGE_PADDING).as_f32();
-        let header = |message| measure(i18n.text(message).as_ref(), true, false);
+        let header = |message| measure(i18n.text(message).as_ref(), false);
         self.items.widths = Widths {
             file_type: crate::ui::style::metadata_column_width(
                 widest(&types, false),
@@ -299,7 +296,6 @@ impl OperationsPanelView {
                             .flex_shrink(1.0)
                             .min_w_0()
                             .truncate()
-                            .font_weight(FontWeight::MEDIUM)
                             .text_color(theme.text)
                             .child(item.name.clone()),
                     ),

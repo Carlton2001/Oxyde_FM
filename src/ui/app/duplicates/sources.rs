@@ -106,7 +106,6 @@ impl DuplicateWindow {
                 .child(
                     div()
                         .truncate()
-                        .font_weight(FontWeight::MEDIUM)
                         .text_color(if selected { theme.accent } else { theme.text })
                         .child(label),
                 )

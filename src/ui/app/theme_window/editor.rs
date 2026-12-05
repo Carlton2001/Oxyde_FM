@@ -54,7 +54,7 @@ fn described(label: SharedString, description: SharedString, theme: OxydeTheme) 
         .min_w_0()
         .flex()
         .flex_col()
-        .child(div().font_weight(FontWeight::MEDIUM).child(label))
+        .child(div().child(label))
         .child(
             div()
                 .text_size(rems(0.75))
@@ -167,14 +167,7 @@ impl ThemeWindow {
                     row.hover(|row| row.bg(theme.menu_hover))
                 })
                 .child(swatch(draft.colors[index], theme))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(i18n.text(*label)),
-                )
+                .child(div().flex_1().min_w_0().truncate().child(i18n.text(*label)))
                 .child(
                     div()
                         .w(rems(6.5))

@@ -12,9 +12,7 @@ impl OxydeApp {
         let date_format = crate::ui::format::date_format(cx);
         // Every format has the same number of tabular digits. One sample suffices.
         let date_sample = crate::ui::format::format_date(1_760_000_000_000, date_format);
-        let measure = |text: &str, bold: bool, tabular: bool| {
-            column_text_width(window, cx, text, bold, tabular)
-        };
+        let measure = |text: &str, tabular: bool| column_text_width(window, cx, text, tabular);
         self.state.layout.visit_panes_mut(&mut |pane| {
             let tab = pane.active_tab_mut();
             // Filterable headers always keep room for their funnel, so filtering never moves a column.
@@ -25,21 +23,21 @@ impl OxydeApp {
             let type_width = tab
                 .column_type_labels
                 .iter()
-                .map(|label| measure(&type_column_text(label, i18n), false, false))
+                .map(|label| measure(&type_column_text(label, i18n), false))
                 .fold(0.0_f32, f32::max);
             tab.type_col_width = crate::ui::style::metadata_column_width(
                 type_width,
-                measure(i18n.text(Message::ColumnType).as_ref(), true, false),
+                measure(i18n.text(Message::ColumnType).as_ref(), false),
                 true,
             );
             tab.date_col_width = crate::ui::style::metadata_column_width(
-                measure(&date_sample, false, true),
-                measure(i18n.text(Message::ColumnModified).as_ref(), true, false),
+                measure(&date_sample, true),
+                measure(i18n.text(Message::ColumnModified).as_ref(), false),
                 true,
             );
             tab.deleted_col_width = crate::ui::style::metadata_column_width(
-                measure(&date_sample, false, true),
-                measure(i18n.text(Message::TrashDeletedAt).as_ref(), false, false),
+                measure(&date_sample, true),
+                measure(i18n.text(Message::TrashDeletedAt).as_ref(), false),
                 true,
             );
             let size_width = widest_tabular(
@@ -48,17 +46,17 @@ impl OxydeApp {
                     .map(|&(size, directory, calculated)| {
                         size_column_text(size, directory, calculated, i18n)
                     }),
-                |text| measure(text, false, true),
+                |text| measure(text, true),
             );
             tab.size_col_width = crate::ui::style::metadata_column_width(
                 size_width,
-                measure(i18n.text(Message::ColumnSize).as_ref(), true, false),
+                measure(i18n.text(Message::ColumnSize).as_ref(), false),
                 true,
             );
             // Fixed width: four tabular digits, the most the column ever shows.
             tab.permissions_col_width = crate::ui::style::metadata_column_width(
-                measure("0000", false, true),
-                measure(i18n.text(Message::ColumnPermissions).as_ref(), true, false),
+                measure("0000", true),
+                measure(i18n.text(Message::ColumnPermissions).as_ref(), false),
                 true,
             );
             tab.column_measurement_key = Some(key);
@@ -66,22 +64,12 @@ impl OxydeApp {
     }
 }
 
-/// The width of `text` in a details column, in logical pixels: the bold of the
-/// headers when `bold`, the tabular figures of the value cells when `tabular`.
-pub(crate) fn column_text_width(
-    window: &Window,
-    cx: &App,
-    text: &str,
-    bold: bool,
-    tabular: bool,
-) -> f32 {
+/// The width of `text` in a details column, in logical pixels, headers and value
+/// cells alike; the tabular figures of the value cells when `tabular`.
+pub(crate) fn column_text_width(window: &Window, cx: &App, text: &str, tabular: bool) -> f32 {
     let mut font = window.text_style().font();
     font.family = "Inter".into();
-    font.weight = if bold {
-        FontWeight::BOLD
-    } else {
-        crate::ui::style::DEFAULT_FONT_WEIGHT
-    };
+    font.weight = crate::ui::style::DEFAULT_FONT_WEIGHT;
     font.features = if tabular {
         crate::ui::style::TNUM.clone()
     } else {
@@ -89,7 +77,7 @@ pub(crate) fn column_text_width(
     };
     let line = window.text_system().shape_line(
         text.to_string().into(),
-        crate::ui::scale::rem_pixels(rems(if bold { 0.8125 } else { 0.75 })),
+        crate::ui::scale::rem_pixels(rems(0.75)),
         &[TextRun {
             len: text.len(),
             font,

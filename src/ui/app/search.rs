@@ -537,7 +537,7 @@ impl OxydeApp {
                     .px(rems(0.375))
                     .py(rems(0.125))
                     .text_size(rems(0.625))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text_muted)
                     .child(cx.i18n().text(Message::QuickSearchResults).to_uppercase()),
             )

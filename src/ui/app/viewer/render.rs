@@ -280,7 +280,6 @@ impl Viewer {
             .min_w_0()
             .truncate()
             .text_color(cx.theme().text)
-            .font_weight(FontWeight::SEMIBOLD)
             .child(title)
     }
 

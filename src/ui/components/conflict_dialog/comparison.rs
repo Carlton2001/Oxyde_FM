@@ -152,7 +152,6 @@ fn card(
                         .child(
                             div()
                                 .text_size(rems(0.875))
-                                .font_weight(FontWeight::MEDIUM)
                                 .text_ellipsis()
                                 .child(entry.name.clone()),
                         )

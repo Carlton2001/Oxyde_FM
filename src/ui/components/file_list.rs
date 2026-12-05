@@ -57,7 +57,6 @@ pub(crate) fn protected_folder_message(
             div()
                 .text_size(rems(0.8125))
                 .text_align(TextAlign::Center)
-                .italic()
                 .child(message),
         )
 }

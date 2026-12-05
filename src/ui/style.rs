@@ -203,7 +203,7 @@ impl DetailsColumnWidths {
 /// Baseline width: row padding, or header padding plus its sort/filter indicators.
 pub(crate) fn metadata_column_width(content: f32, header: f32, filtered: bool) -> f32 {
     (content + 16.0)
-        .max(header + 36.0 + if filtered { 12.0 } else { 0.0 })
+        .max(header + 36.0 + if filtered { 16.0 } else { 0.0 })
         .ceil()
 }
 
@@ -252,7 +252,7 @@ mod tests {
     fn measured_metadata_widths_reserve_padding_and_header_indicators_only() {
         use super::metadata_column_width;
         assert_eq!(metadata_column_width(48.0, 28.0, false), 64.0);
-        assert_eq!(metadata_column_width(48.0, 28.0, true), 76.0);
+        assert_eq!(metadata_column_width(48.0, 28.0, true), 80.0);
         assert_eq!(metadata_column_width(136.0, 75.0, false), 152.0);
         assert_eq!(metadata_column_width(190.0, 28.0, false), 206.0);
     }

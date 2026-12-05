@@ -167,12 +167,10 @@ impl Render for DuplicateWindow {
                                                 .flex_col()
                                                 .items_end()
                                                 .gap(rems(0.1))
-                                                .child(div().font_weight(FontWeight::MEDIUM).child(
-                                                    cx.i18n().text_with_args(
-                                                        Message::DuplicateGroups,
-                                                        &args,
-                                                    ),
-                                                ))
+                                                .child(div().child(cx.i18n().text_with_args(
+                                                    Message::DuplicateGroups,
+                                                    &args,
+                                                )))
                                                 .child(div().text_color(theme.text_muted).child(
                                                     cx.i18n().text_with_args(
                                                         Message::DuplicateFiles,

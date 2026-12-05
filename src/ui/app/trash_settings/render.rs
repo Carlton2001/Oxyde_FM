@@ -161,11 +161,10 @@ fn render_body(
                 .when(dialog.drives.is_empty(), |header| {
                     header.rounded_b(rems(0.3125))
                 })
-                .text_size(rems(0.6875))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(rems(0.75))
                 .text_color(theme.text_muted)
-                .child(cx.i18n().text(Message::ColumnLocation).to_uppercase())
-                .child(cx.i18n().text(Message::TrashAvailableSpace).to_uppercase()),
+                .child(cx.i18n().text(Message::ColumnLocation))
+                .child(cx.i18n().text(Message::TrashAvailableSpace)),
         );
     let mut rows = div().id("trash-drive-rows").flex().flex_col();
     for (index, drive) in dialog.drives.iter().enumerate() {
@@ -269,7 +268,7 @@ fn render_body(
                                 .child(
                                     div()
                                         .text_size(rems(1.125))
-                                        .font_weight(FontWeight::BOLD)
+                                        .font_weight(FontWeight::SEMIBOLD)
                                         .child(size),
                                 )
                                 .child(
@@ -330,11 +329,7 @@ fn render_body(
                             .flex()
                             .flex_col()
                             .gap(rems(0.125))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(cx.i18n().text(Message::TrashCustomSize)),
-                            )
+                            .child(div().child(cx.i18n().text(Message::TrashCustomSize)))
                             .child(
                                 div()
                                     .text_color(theme.text_muted)
@@ -442,11 +437,7 @@ fn render_body(
                             .flex()
                             .flex_col()
                             .gap(rems(0.125))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(cx.i18n().text(Message::TrashDontMove)),
-                            )
+                            .child(div().child(cx.i18n().text(Message::TrashDontMove)))
                             .child(div().text_color(theme.text_muted).child(cx.i18n().text(
                                 if config.forced_by_policy {
                                     Message::TrashForcedByPolicy

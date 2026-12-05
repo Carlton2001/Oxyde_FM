@@ -138,12 +138,7 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
                         .flex_col()
                         .items_end()
                         .gap(rems(0.25))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.text)
-                                .child(speed),
-                        )
+                        .child(div().text_color(theme.text).child(speed))
                         .when_some(temporal, |column, temporal| {
                             column.child(
                                 div()

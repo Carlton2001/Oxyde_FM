@@ -106,7 +106,6 @@ impl OperationsPanelView {
             div()
                 .flex_none()
                 .text_size(rems(0.75))
-                .font_weight(FontWeight::MEDIUM)
                 .tabular_figures()
                 .text_color(theme.text_muted)
                 .child(format!("{}%", (fraction * 100.0).round() as u32))
@@ -174,7 +173,6 @@ impl OperationsPanelView {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .font_weight(FontWeight::MEDIUM)
                                     .text_color(if selected { theme.accent } else { theme.text })
                                     .child(cx.i18n().text(kind)),
                             )

@@ -659,7 +659,6 @@ pub(super) fn render_grid_file_list(
                 .border_color(theme.border)
                 .text_size(rems(0.75))
                 .text_color(theme.text)
-                .font_weight(FontWeight::MEDIUM)
                 .tabular_figures()
                 .child(
                     cx.i18n()

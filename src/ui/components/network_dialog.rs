@@ -295,11 +295,7 @@ pub(crate) fn render_network_dialog(
         body = body.child(list);
     } else {
         body = body
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(cx.i18n().text(Message::NetworkMapDescription)),
-            )
+            .child(div().child(cx.i18n().text(Message::NetworkMapDescription)))
             .child(
                 div()
                     .text_size(rems(0.75))

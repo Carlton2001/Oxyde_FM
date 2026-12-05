@@ -150,7 +150,6 @@ impl FileChooserWindow {
             .border_color(theme.border)
             .text_size(rems(0.75))
             .text_color(theme.text)
-            .font_weight(FontWeight::MEDIUM)
             .tabular_figures()
             .child(folders_label)
             .child(files_label)

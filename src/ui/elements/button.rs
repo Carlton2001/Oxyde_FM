@@ -112,7 +112,6 @@ impl RenderOnce for Button {
                         label.text_size(rems(size / 16.0))
                     })
                     .when(self.label_size.is_none(), |label| label.text_sm())
-                    .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text)
                     .child(label)
             }))
