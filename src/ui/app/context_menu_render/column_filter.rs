@@ -139,8 +139,9 @@ impl OxydeApp {
                     entry.count,
                     cx.i18n().language(),
                 ));
-                // A value the other filters hide stays offered, faded.
-                item.is_faded = entry.count == 0;
+                // A value the other filters hide would keep nothing once checked: it stays
+                // listed but disabled, unless already checked so that it can be unchecked.
+                item.is_dimmed = entry.count == 0 && !checked;
                 items.push(item);
             }
             if let Some(range) = &panel.range {
