@@ -4,6 +4,7 @@
 //! by the guides of the open folder's branch.
 //! The caller adds what a press, a tooltip or a drop does there.
 use crate::ui::scale::{logical, rem_pixels};
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -100,7 +101,7 @@ impl FolderRow<'_> {
             .pr_3()
             .flex()
             .items_center()
-            .when(self.dimmed, |row| row.opacity(0.75))
+            .when(self.dimmed, |row| row.opacity(HIDDEN_OPACITY))
             .relative()
             .when(self.selected, |row| {
                 row.bg(theme.selected)

@@ -10,6 +10,7 @@ use crate::ui::app::{
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -164,7 +165,9 @@ impl FavoriteRow<'_> {
             .pr_3()
             .flex()
             .items_center()
-            .when(name.starts_with('.') && !missing, |d| d.opacity(0.75))
+            .when(name.starts_with('.') && !missing, |d| {
+                d.opacity(HIDDEN_OPACITY)
+            })
             .when(missing, |d| d.opacity(UNAVAILABLE_OPACITY))
             .relative()
             .when(selected, |d| {

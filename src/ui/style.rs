@@ -21,6 +21,10 @@ impl<E: Styled> TabularFigures for E {}
 
 pub const DEFAULT_FONT_WEIGHT: FontWeight = FontWeight::NORMAL;
 
+/// Opacity of hidden and system entries wherever they are listed: panes, trees,
+/// sidebars, breadcrumb menus and the file chooser.
+pub const HIDDEN_OPACITY: f32 = 0.6;
+
 /// GPUI's shadow presets use pixels; retain their colors and proportions while
 /// scaling their geometry alongside the rest of the interface.
 pub fn rem_shadow(large: bool) -> Vec<BoxShadow> {

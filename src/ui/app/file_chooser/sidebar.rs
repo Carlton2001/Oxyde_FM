@@ -12,6 +12,7 @@ use crate::ui::elements::resize_separator::resize_separator;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::paths::paths_match;
 use crate::ui::scale::{logical, rem_pixels};
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -137,7 +138,7 @@ impl FileChooserWindow {
             .px_3()
             .flex()
             .items_center()
-            .when(is_dimmed, |d| d.opacity(0.75))
+            .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
             .relative()
             .when(is_sel, |d| {
                 d.bg(theme.selected)

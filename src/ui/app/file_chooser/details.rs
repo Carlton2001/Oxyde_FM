@@ -13,6 +13,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::style::DetailsColumnWidths;
 use crate::ui::style::TabularFigures;
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use crate::ui::workspace::{SortColumn, SortDirection};
 use gpui::prelude::*;
@@ -269,7 +270,7 @@ impl FileChooserWindow {
                     .flex()
                     .items_center()
                     .overflow_hidden()
-                    .when(is_dimmed, |d| d.opacity(0.75))
+                    .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                     .child(
                         div()
                             .flex_1()
@@ -326,7 +327,7 @@ impl FileChooserWindow {
                     .text_color(theme.text_muted)
                     .truncate()
                     .text_size(rems(0.75))
-                    .when(is_dimmed, |d| d.opacity(0.75))
+                    .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                     .child(file_type),
             )
             .child(
@@ -339,7 +340,7 @@ impl FileChooserWindow {
                     .truncate()
                     .text_size(rems(0.75))
                     .tabular_figures()
-                    .when(is_dimmed, |d| d.opacity(0.75))
+                    .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                     .child(div().child(size)),
             )
             .when(widths.permissions > 0.0, |row| {
@@ -353,7 +354,7 @@ impl FileChooserWindow {
                         .truncate()
                         .text_size(rems(0.75))
                         .tabular_figures()
-                        .when(is_dimmed, |d| d.opacity(0.75))
+                        .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                         .children(file.mode.map(crate::ui::format::permissions::octal)),
                 )
             })
@@ -366,7 +367,7 @@ impl FileChooserWindow {
                     .truncate()
                     .text_size(rems(0.75))
                     .tabular_figures()
-                    .when(is_dimmed, |d| d.opacity(0.75))
+                    .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                     .child(date),
             )
             .into_any_element()

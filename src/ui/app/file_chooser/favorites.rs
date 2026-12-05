@@ -7,6 +7,7 @@ use crate::ui::components::tooltip::hover::SharedTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::paths::paths_match;
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -150,7 +151,9 @@ impl FileChooserWindow {
             .pr_3()
             .flex()
             .items_center()
-            .when(name.starts_with('.') && !missing, |d| d.opacity(0.75))
+            .when(name.starts_with('.') && !missing, |d| {
+                d.opacity(HIDDEN_OPACITY)
+            })
             .when(missing, |d| d.opacity(UNAVAILABLE_OPACITY))
             .relative()
             .when(is_sel, |d| {

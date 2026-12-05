@@ -11,6 +11,7 @@ use crate::ui::app::OxydeApp;
 use crate::ui::components::icons::render_file_icon;
 use crate::ui::elements::checkbox::CHECKBOX_SIZE;
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::style::{
     CardLayout, CardSpec, TabularFigures, CARD_BORDER, CARD_DETAIL_HEIGHT, CARD_NAME_HEIGHT,
     GRID_CARD_GAP, GRID_CARD_PADDING_X, GRID_CARD_PADDING_Y, TILE_PADDING_X, TILE_PADDING_Y,
@@ -94,7 +95,7 @@ impl CardBody<'_> {
         };
         div()
             .relative()
-            .when(self.dimmed(), |d| d.opacity(0.75))
+            .when(self.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
             .child(
                 div()
                     .absolute()
@@ -162,7 +163,7 @@ impl CardBody<'_> {
             })
             .text_ellipsis()
             .overflow_hidden()
-            .when(self.dimmed(), |d| d.opacity(0.75))
+            .when(self.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
             .child(kind)
     }
 }
@@ -188,7 +189,7 @@ pub(super) fn grid(
         .text_color(body.theme.text)
         .text_ellipsis_middle()
         .overflow_hidden()
-        .when(body.dimmed(), |d| d.opacity(0.75))
+        .when(body.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
         .child(body.name(!expanded));
     let card = card
         .px(GRID_CARD_PADDING_X)
@@ -291,7 +292,7 @@ fn name_overlay(body: &CardBody<'_>, spec: CardSpec, kind: String) -> impl IntoE
                 .line_clamp(NAME_OVERLAY_LINES)
                 // GPUI cuts a middle ellipsis to a single line, even with several allowed.
                 .text_ellipsis()
-                .when(body.dimmed(), |d| d.opacity(0.75))
+                .when(body.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
                 .child(body.name.clone()),
         )
         .child(body.kind_line(kind).relative().text_center())
@@ -319,7 +320,7 @@ pub(super) fn tile(
         .text_color(body.theme.text)
         .text_ellipsis_middle()
         .overflow_hidden()
-        .when(body.dimmed(), |d| d.opacity(0.75))
+        .when(body.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
         .when(status.is_some(), |line| {
             line.flex().items_center().gap(rems(0.375))
         })
@@ -382,7 +383,7 @@ fn tile_details(body: &CardBody<'_>, cx: &App) -> Div {
         .line_height(CARD_DETAIL_HEIGHT)
         .text_color(body.theme.text_muted)
         .tabular_figures()
-        .when(body.dimmed(), |d| d.opacity(0.75));
+        .when(body.dimmed(), |d| d.opacity(HIDDEN_OPACITY));
     if network_entry(file) {
         let location = file
             .network_details

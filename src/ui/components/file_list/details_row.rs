@@ -16,6 +16,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::paths::paths_match;
 use crate::ui::scale::logical;
 use crate::ui::style::TabularFigures;
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -354,7 +355,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                     .flex()
                     .items_center()
                     .overflow_hidden()
-                    .when(is_dimmed, |d| d.opacity(0.75))
+                    .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                     .when(show_checkboxes, |d| {
                         d.child(div().ml(rems(0.5)).flex_none().child(selection_checkbox(
                             is_selected,
@@ -529,7 +530,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .text_color(theme.text_muted)
                         .truncate()
                         .text_size(rems(0.75))
-                        .when(is_dimmed, |d| d.opacity(0.75))
+                        .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                         .child(file_type_display(file, cx.i18n())),
                 )
             })
@@ -544,7 +545,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .truncate()
                         .text_size(rems(0.75))
                         .tabular_figures()
-                        .when(is_dimmed, |d| d.opacity(0.75))
+                        .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                         .child(
                             if calculating_sizes
                                 && crate::ui::workspace::measurable_folder(file)
@@ -594,7 +595,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                             .truncate()
                             .text_size(rems(0.75))
                             .tabular_figures()
-                            .when(is_dimmed, |d| d.opacity(0.75))
+                            .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                             .children(file.mode.map(crate::ui::format::permissions::octal)),
                     )
                 })
@@ -607,7 +608,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .truncate()
                         .text_size(rems(0.75))
                         .tabular_figures()
-                        .when(is_dimmed, |d| d.opacity(0.75))
+                        .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                         .child(format_date(
                             file.modified,
                             crate::ui::format::date_format(cx),

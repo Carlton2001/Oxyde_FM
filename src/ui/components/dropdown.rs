@@ -3,6 +3,7 @@ use crate::ui::components::scrollbar::{render_scrollbar_with_pointer, ScrollbarA
 use crate::ui::i18n::{I18n, I18nContext, Message};
 use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::style::TabularFigures;
+use crate::ui::style::HIDDEN_OPACITY;
 use gpui::prelude::*;
 use gpui::*;
 use std::rc::Rc;
@@ -564,7 +565,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                         .relative()
                                         .rounded(rems(0.3125))
                                         .when(item.is_dimmed, |d| d.opacity(0.42))
-                                        .when(item.is_faded && !item.is_dimmed, |d| d.opacity(0.75))
+                                        .when(item.is_faded && !item.is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                                         .when(!item.is_dimmed, |d| d.hover(|s| s.bg(item_hover)))
                                         .child(canvas(|bounds, _, _| bounds, move |bounds, _, window, cx| { measured_row.set(Some(bounds)); crate::ui::components::popup::record_row(window, cx, original_ix, bounds); }).absolute().size_full())
                                         .on_mouse_move(move |event, window, cx| {

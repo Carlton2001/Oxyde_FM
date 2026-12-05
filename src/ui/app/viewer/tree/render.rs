@@ -3,6 +3,7 @@
 //! size and date columns give way to the name when the Viewer is narrow.
 use super::{ArchiveInfo, Chevron, Count, Failure, Folder, Level, Row, Totals, Tree};
 use crate::ui::style::TabularFigures;
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::{
     app::viewer::Viewer,
     components::tooltip::{NativeTooltipExt, Tooltip},
@@ -317,7 +318,7 @@ fn entry_row(
             div()
                 .flex_none()
                 .mr_2()
-                .when(dimmed, |d| d.opacity(0.75))
+                .when(dimmed, |d| d.opacity(HIDDEN_OPACITY))
                 .child(crate::ui::components::icons::render_file_icon(
                     file.path.clone(),
                     icon,
@@ -327,12 +328,14 @@ fn entry_row(
                     false,
                 )),
         )
-        .child(name.when(dimmed, |d| d.opacity(0.75)))
+        .child(name.when(dimmed, |d| d.opacity(HIDDEN_OPACITY)))
         .when(columns.size, |row| {
-            row.child(column(size, rems(5.5), true, cx).when(dimmed, |d| d.opacity(0.75)))
+            row.child(column(size, rems(5.5), true, cx).when(dimmed, |d| d.opacity(HIDDEN_OPACITY)))
         })
         .when(columns.date, |row| {
-            row.child(column(date, rems(8.0), false, cx).when(dimmed, |d| d.opacity(0.75)))
+            row.child(
+                column(date, rems(8.0), false, cx).when(dimmed, |d| d.opacity(HIDDEN_OPACITY)),
+            )
         })
         .into_any_element()
 }

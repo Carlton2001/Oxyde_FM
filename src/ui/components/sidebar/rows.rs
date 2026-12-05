@@ -10,6 +10,7 @@ use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::I18nContext;
 use crate::ui::paths::paths_match;
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use crate::ui::workspace::SidebarItem;
 use gpui::prelude::*;
@@ -114,7 +115,7 @@ pub(super) fn render_sidebar_rows(
                         .px_3()
                         .flex()
                         .items_center()
-                        .when(is_dimmed, |d| d.opacity(0.75))
+                        .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                         .relative()
                         .when(is_sel, |d| {
                             d.bg(sel_bg)

@@ -8,6 +8,7 @@ use crate::ui::components::tooltip::hover::SharedTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::{logical, rem_pixels};
+use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::style::{
     TabularFigures, CARD_BORDER, CARD_DETAIL_HEIGHT, CARD_MARGIN, CARD_NAME_HEIGHT, GRID_CARD_GAP,
     GRID_CARD_PADDING_X, GRID_CARD_PADDING_Y, TILE_PADDING_X, TILE_PADDING_Y,
@@ -80,7 +81,7 @@ impl FileChooserWindow {
         let media = div()
             .relative()
             .flex_none()
-            .when(dimmed, |d| d.opacity(0.75))
+            .when(dimmed, |d| d.opacity(HIDDEN_OPACITY))
             .child(
                 div()
                     .absolute()
@@ -168,7 +169,7 @@ impl FileChooserWindow {
                     .line_height(CARD_NAME_HEIGHT)
                     .text_ellipsis_middle()
                     .overflow_hidden()
-                    .when(dimmed, |d| d.opacity(0.75))
+                    .when(dimmed, |d| d.opacity(HIDDEN_OPACITY))
                     .child(match self.render_rename(&path, None, theme, cx) {
                         Some(field) => field,
                         None => div().child(name).into_any_element(),
@@ -184,7 +185,7 @@ impl FileChooserWindow {
                     .text_color(theme.text_muted)
                     .text_ellipsis()
                     .overflow_hidden()
-                    .when(dimmed, |d| d.opacity(0.75))
+                    .when(dimmed, |d| d.opacity(HIDDEN_OPACITY))
                     .child(kind),
             )
             .into_any_element()
@@ -232,7 +233,7 @@ impl FileChooserWindow {
             .line_height(CARD_DETAIL_HEIGHT)
             .text_color(theme.text_muted)
             .tabular_figures()
-            .when(dimmed, |d| d.opacity(0.75))
+            .when(dimmed, |d| d.opacity(HIDDEN_OPACITY))
             .when_some(size, |line, size| {
                 line.child(div().flex_none().child(size))
                     .child(div().flex_none().child("•"))
@@ -261,7 +262,7 @@ impl FileChooserWindow {
                             .text_color(theme.text)
                             .text_ellipsis_middle()
                             .overflow_hidden()
-                            .when(dimmed, |d| d.opacity(0.75))
+                            .when(dimmed, |d| d.opacity(HIDDEN_OPACITY))
                             .child(match self.render_rename(&file.path, None, theme, cx) {
                                 Some(field) => field,
                                 None => div().child(name).into_any_element(),
@@ -277,7 +278,7 @@ impl FileChooserWindow {
                             .text_color(theme.text_muted)
                             .text_ellipsis()
                             .overflow_hidden()
-                            .when(dimmed, |d| d.opacity(0.75))
+                            .when(dimmed, |d| d.opacity(HIDDEN_OPACITY))
                             .child(kind),
                     ),
             )
