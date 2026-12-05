@@ -399,7 +399,8 @@ impl OxydeApp {
             .flex()
             .flex_none()
             .items_center()
-            .child(crate::ui::elements::separator::vertical(theme.border))
+            // Collapsed, the separator meets the magnifier; the field brings its own gap.
+            .child(crate::ui::elements::separator::vertical(theme.border).mr_0())
             .when_some(tab.search_input.clone(), |bar, input| {
                 let field = div()
                     .flex_none()
@@ -412,7 +413,10 @@ impl OxydeApp {
                     Animation::new(std::time::Duration::from_millis(250)),
                     move |field, delta| {
                         let fraction = slide_progress(slide_from, expanded, delta);
-                        field.w(rems(10.0 * fraction)).opacity(fraction)
+                        field
+                            .ml(rems(0.5 * fraction))
+                            .w(rems(10.0 * fraction))
+                            .opacity(fraction)
                     },
                 ))
             })

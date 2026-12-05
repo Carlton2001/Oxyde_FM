@@ -114,7 +114,8 @@ impl FileChooserWindow {
             .flex()
             .flex_none()
             .items_center()
-            .child(crate::ui::elements::separator::vertical(theme.border))
+            // Collapsed, the separator meets the magnifier; the field brings its own gap.
+            .child(crate::ui::elements::separator::vertical(theme.border).mr_0())
             .when_some(self.filter.input.clone(), |bar, input| {
                 let field = div()
                     .flex_none()
@@ -134,7 +135,10 @@ impl FileChooserWindow {
                     Animation::new(std::time::Duration::from_millis(250)),
                     move |field, delta| {
                         let fraction = slide_progress(from, expanded, delta);
-                        field.w(rems(10.0 * fraction)).opacity(fraction)
+                        field
+                            .ml(rems(0.5 * fraction))
+                            .w(rems(10.0 * fraction))
+                            .opacity(fraction)
                     },
                 ))
             })
