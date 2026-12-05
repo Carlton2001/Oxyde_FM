@@ -1,6 +1,7 @@
 //! A folder of the sidebar's tree, as the main sidebar and the file chooser's places
 //! draw it: indented by its depth, a chevron when it holds folders, its icon open
-//! while unfolded, dimmed when hidden or system, and the accent bar when selected.
+//! while unfolded, dimmed when hidden or system, outlined when selected, and crossed
+//! by the guides of the open folder's branch.
 //! The caller adds what a press, a tooltip or a drop does there.
 use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::theme::OxydeTheme;
@@ -67,6 +68,10 @@ pub(crate) struct FolderRow<'a> {
     /// Hidden or system.
     pub(crate) dimmed: bool,
     pub(crate) use_system_icons: bool,
+    /// The depths of the ancestors whose guide crosses the row.
+    pub(crate) guides: std::ops::Range<usize>,
+    /// Those of the open folder's branch, drawn stronger.
+    pub(crate) branch: std::ops::Range<usize>,
 }
 
 impl FolderRow<'_> {
@@ -104,6 +109,21 @@ impl FolderRow<'_> {
                     ))
             })
             .hover(move |style| style.bg(hover))
+            // Each guide runs under its ancestor's chevron.
+            .children(self.guides.map(|depth| {
+                let color = if self.branch.contains(&depth) {
+                    theme.accent.opacity(0.5)
+                } else {
+                    theme.border
+                };
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(indent(depth)) + rem_pixels(rems(0.5 - 0.03125)))
+                    .w(rems(0.0625))
+                    .bg(color)
+            }))
             .child(chevron(self.expandable, self.expanded, theme, toggle))
             .child(
                 div()

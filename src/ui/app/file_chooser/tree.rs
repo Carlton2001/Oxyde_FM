@@ -281,6 +281,8 @@ impl FileChooserWindow {
     pub(super) fn render_tree_folder(
         &self,
         folder: &TreeFolder,
+        // The depths of the tree's guides crossing the row, and of the open folder's branch.
+        (guides, branch): (std::ops::Range<usize>, std::ops::Range<usize>),
         owner: Option<&Entity<super::OxydeApp>>,
         theme: OxydeTheme,
         cx: &mut Context<Self>,
@@ -297,6 +299,8 @@ impl FileChooserWindow {
             selected: paths_match(&self.folder, &path),
             dimmed: node.is_hidden || node.is_system,
             use_system_icons: self.system_icons,
+            guides,
+            branch,
         };
         let this = cx.entity().downgrade();
         let toggled = path.clone();

@@ -1,3 +1,4 @@
+pub(crate) mod branch;
 pub(crate) mod favorite_row;
 pub(crate) mod folder_row;
 mod linux_row;

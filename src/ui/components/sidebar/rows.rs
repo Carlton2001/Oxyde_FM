@@ -34,6 +34,10 @@ pub(super) struct SidebarRowPresentation {
     pub(super) pinned_reorder: Option<crate::ui::app::PinnedReorder>,
     /// How far each row of the reordered list slides aside while another is moved.
     pub(super) pinned_shifts: std::collections::HashMap<String, f32>,
+    /// The depths of the tree's guides crossing each row.
+    pub(super) guide_levels: Vec<std::ops::Range<usize>>,
+    /// Those of the open folder's branch, by row.
+    pub(super) branch_guides: std::collections::HashMap<usize, std::ops::Range<usize>>,
 }
 
 pub(super) fn render_sidebar_rows(
@@ -53,6 +57,8 @@ pub(super) fn render_sidebar_rows(
         mounting_volume,
         pinned_reorder,
         pinned_shifts,
+        guide_levels,
+        branch_guides,
     } = presentation;
     let (row_w, show_tooltips, use_system_icons) = (*row_w, *show_tooltips, *use_system_icons);
     let items = items_for_list;
@@ -505,6 +511,8 @@ pub(super) fn render_sidebar_rows(
                         selected: is_sel,
                         dimmed: node.is_hidden || node.is_system,
                         use_system_icons,
+                        guides: guide_levels.get(i).cloned().unwrap_or_default(),
+                        branch: branch_guides.get(&i).cloned().unwrap_or_default(),
                     };
                     row.render(SharedString::from(format!("sb-dir-{}", path)), theme, {
                         let h = h.clone();

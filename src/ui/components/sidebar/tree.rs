@@ -147,6 +147,32 @@ pub(super) fn render_sidebar_tree(
         .layout
         .find_pane(&view.state.active_pane_id)
         .map(|pane| pane.active_tab().path.clone());
+    let (guide_levels, branch_guides) = {
+        let depths: Vec<_> = sidebar_items
+            .iter()
+            .map(|item| match item {
+                SidebarItem::Directory { depth, .. } => Some(*depth),
+                _ => None,
+            })
+            .collect();
+        let open = sidebar_items
+            .iter()
+            .enumerate()
+            .filter_map(|(row, item)| match item {
+                SidebarItem::Directory { node, .. }
+                    if selected_path.as_deref().is_some_and(|selected| {
+                        crate::ui::paths::paths_match(selected, &node.path)
+                    }) =>
+                {
+                    Some(row)
+                }
+                _ => None,
+            });
+        (
+            super::branch::levels(&depths),
+            super::branch::branch(&depths, open),
+        )
+    };
     let show_tooltips = view.context_menus.is_empty() && view.pinned_reorder.is_none();
     let mounting_volume = view.mounting_volume.clone();
 
@@ -265,6 +291,8 @@ pub(super) fn render_sidebar_tree(
                                             .as_ref()
                                             .map(|reorder| reorder::shifts(&reorder_slots, reorder))
                                             .unwrap_or_default(),
+                                        guide_levels,
+                                        branch_guides,
                                     };
                                     let render_rows =
                                         move |range: std::ops::Range<usize>, cx: &mut App| {

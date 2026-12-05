@@ -80,6 +80,8 @@ Every filterable header of the details view keeps room for its funnel (`metadata
 
 Every selected entry takes the `selected` fill; only one is outlined, in accent muted in the inactive pane: the entry Rename, F2 and the Menu key act on (`TabState::action_target`). It is the keyboard cursor while selected, else the first selected entry shown. A click sets the cursor, and a right click on a selected entry moves it there without changing the selection, so the outline follows the menu's single-item actions.
 
+The sidebar outlines its selected entry the same way, square, and keeps rows to the visible width so long labels end with an ellipsis. Its tree, and the file chooser's, draws a guide under each unfolded folder; those of the open folder's branch take the accent at half strength (`components/sidebar/branch.rs`).
+
 ### Grid and tiles
 
 The status bar switches between details, tiles and grid. Tiles and grid lay out cards (`ViewMode::cards`, `CardLayout`): every measure of a card comes from `style/cards.rs`, which layout, scrolling, rectangle selection, the keyboard, groups and the file chooser all read, so none of them keeps a height of its own. The grid has three sizes (`GridSize`), one for the whole application, saved as `grid_size` with no setting: Ctrl and the wheel over a grid step it, a notch per size or a few lines of touchpad, and every grid keeps the first entry it showed at the top. Ctrl + and Ctrl − zoom the interface; Ctrl and the wheel no longer do. The largest area shows thumbnails at the 128 px they are made at, so a larger size would need larger thumbnails from every worker.

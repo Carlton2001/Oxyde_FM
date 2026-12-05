@@ -4,6 +4,7 @@
 //! (`tree.rs`), the volumes a click mounts (`mount_volume`), then after another line
 //! the network (`network.rs`). Choosing needs no menus, drops or reordering.
 use super::{FileChooserWindow, Place};
+use crate::ui::components::sidebar::branch;
 use crate::ui::components::sidebar::volume_row::name as volume_name;
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
@@ -399,8 +400,21 @@ impl FileChooserWindow {
         }
         for (index, drive) in places.drives.iter().enumerate() {
             rows.push(self.render_drive(index, drive, owner.as_ref(), theme, cx));
-            for folder in self.tree_folders(&drive.path) {
-                rows.push(self.render_tree_folder(&folder, owner.as_ref(), theme, cx));
+            let folders = self.tree_folders(&drive.path);
+            let depths: Vec<_> = folders.iter().map(|folder| Some(folder.depth)).collect();
+            let levels = branch::levels(&depths);
+            let open = folders
+                .iter()
+                .enumerate()
+                .filter(|(_, folder)| paths_match(&self.folder, &folder.node.path))
+                .map(|(row, _)| row);
+            let open_branch = branch::branch(&depths, open);
+            for (row, folder) in folders.iter().enumerate() {
+                let guides = (
+                    levels[row].clone(),
+                    open_branch.get(&row).cloned().unwrap_or_default(),
+                );
+                rows.push(self.render_tree_folder(folder, guides, owner.as_ref(), theme, cx));
             }
         }
         rows.extend(
