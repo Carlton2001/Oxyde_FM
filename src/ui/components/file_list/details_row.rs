@@ -435,7 +435,6 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                                         .flex_shrink(1.0)
                                         .min_w_0()
                                         .truncate()
-                                        .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme.text)
                                         .child(file_name.clone())
                                         .on_click(move |event, window, cx| {

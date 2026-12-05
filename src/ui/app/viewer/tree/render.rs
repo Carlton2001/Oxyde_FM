@@ -275,7 +275,6 @@ fn entry_row(
                 .flex_shrink(1.0)
                 .min_w_0()
                 .truncate()
-                .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.text)
                 .child(file.name.clone()),
         )

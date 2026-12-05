@@ -137,7 +137,6 @@ impl CardBody<'_> {
         div()
             // Within the card's own identifier, which already names the path.
             .id("rename-name")
-            .font_weight(FontWeight::MEDIUM)
             .when(shown, |d| d.child(self.name.clone()))
             // Its overlay shows the name: this line keeps the place and the click.
             .when(!shown, |d| d.w_full().h_full())
@@ -288,7 +287,6 @@ fn name_overlay(body: &CardBody<'_>, spec: CardSpec, kind: String) -> impl IntoE
                 .line_height(CARD_NAME_HEIGHT)
                 .text_center()
                 .text_size(rems(0.75))
-                .font_weight(FontWeight::MEDIUM)
                 .text_color(body.theme.text)
                 .line_clamp(NAME_OVERLAY_LINES)
                 // GPUI cuts a middle ellipsis to a single line, even with several allowed.

@@ -171,10 +171,7 @@ impl FileChooserWindow {
                     .when(dimmed, |d| d.opacity(0.75))
                     .child(match self.render_rename(&path, None, theme, cx) {
                         Some(field) => field,
-                        None => div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(name)
-                            .into_any_element(),
+                        None => div().child(name).into_any_element(),
                     }),
             )
             .child(
@@ -267,10 +264,7 @@ impl FileChooserWindow {
                             .when(dimmed, |d| d.opacity(0.75))
                             .child(match self.render_rename(&file.path, None, theme, cx) {
                                 Some(field) => field,
-                                None => div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(name)
-                                    .into_any_element(),
+                                None => div().child(name).into_any_element(),
                             }),
                     )
                     .child(details)
