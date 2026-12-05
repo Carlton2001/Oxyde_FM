@@ -170,6 +170,7 @@ pub struct FileChooserWindow {
     list: UniformListScrollHandle,
     grid_scroll: ScrollHandle,
     sidebar_scroll: ScrollHandle,
+    sidebar_glide: crate::ui::components::sidebar::glide::Glide,
     tree: tree::Tree,
     /// The pane's width, as last laid out.
     pane_width: std::rc::Rc<std::cell::Cell<f32>>,
@@ -644,6 +645,7 @@ impl FileChooserWindow {
             list: UniformListScrollHandle::new(),
             grid_scroll: ScrollHandle::new(),
             sidebar_scroll: ScrollHandle::new(),
+            sidebar_glide: Default::default(),
             tree: tree::Tree::new(lent.tree_nodes, lent.follow_path),
             pane_width: Default::default(),
             scrollbar_origins: Default::default(),

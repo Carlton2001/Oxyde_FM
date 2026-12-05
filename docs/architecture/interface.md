@@ -80,7 +80,7 @@ Every filterable header of the details view keeps room for its funnel (`metadata
 
 Every selected entry takes the `selected` fill; only one is outlined, in accent muted in the inactive pane: the entry Rename, F2 and the Menu key act on (`TabState::action_target`). It is the keyboard cursor while selected, else the first selected entry shown. A click sets the cursor, and a right click on a selected entry moves it there without changing the selection, so the outline follows the menu's single-item actions.
 
-The sidebar outlines its selected entry the same way, square, and keeps rows to the visible width so long labels end with an ellipsis. Its tree, and the file chooser's, draws a guide under each unfolded folder; those of the open folder's branch take the accent at half strength (`components/sidebar/branch.rs`).
+The sidebar outlines its selected entry the same way, square, and keeps rows to the visible width so long labels end with an ellipsis. Its tree, and the file chooser's, draws a guide under each unfolded folder; those of the open folder's branch take the accent at half strength (`components/sidebar/branch.rs`). Following the open folder never moves a tree whose folder is already wholly visible, so no row slips under the pointer; otherwise the tree glides 250 ms until the folder shows two rows from the edge it enters by, and a scroll of the user's stops the glide (`components/sidebar/glide.rs`).
 
 ### Grid and tiles
 

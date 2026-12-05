@@ -1,6 +1,7 @@
 pub(crate) mod branch;
 pub(crate) mod favorite_row;
 pub(crate) mod folder_row;
+pub(crate) mod glide;
 mod linux_row;
 pub(crate) mod measure;
 mod menus;

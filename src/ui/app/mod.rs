@@ -299,6 +299,7 @@ pub struct OxydeApp {
     pub sidebar_selected_path: Option<String>,
     pub(crate) sidebar_follow_path: Option<String>,
     pub(crate) sidebar_follow_task: Option<Task<()>>,
+    pub(crate) sidebar_glide: crate::ui::components::sidebar::glide::Glide,
     /// « Expand all » walks in flight, by root folder, so collapsing stops them.
     pub(crate) sidebar_bulk_expands:
         std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -580,6 +581,7 @@ impl OxydeApp {
             sidebar_selected_path: None,
             sidebar_follow_path: None,
             sidebar_follow_task: None,
+            sidebar_glide: Default::default(),
             sidebar_bulk_expands: std::collections::HashMap::new(),
             list_height: logical(800.0),
             list_width: logical(1000.0),

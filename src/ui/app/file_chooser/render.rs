@@ -55,6 +55,7 @@ impl Render for FileChooserWindow {
         });
         window.set_window_title(title.as_ref());
         self.measure_columns(window, cx);
+        self.sidebar_glide.advance(&self.sidebar_scroll, window);
         self.apply_band(cx);
         self.hide_tooltip_for_band(window, cx);
         self.window_width = window.viewport_size().width.as_f32() / logical(1.0);

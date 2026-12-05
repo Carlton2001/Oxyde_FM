@@ -519,8 +519,8 @@ impl FileChooserWindow {
             + rem_pixels(crate::ui::style::MENU_SEPARATOR_HEIGHT).as_f32() * sections as f32
     }
 
-    /// Scrolls the places to center the drive or tree folder `path`, as the main
-    /// sidebar reveals the folder it follows.
+    /// Brings the drive or tree folder `path` into view, as the main sidebar reveals
+    /// the folder it follows.
     pub(super) fn reveal_in_sidebar(&self, path: &str) {
         let places = &self.places;
         let (entry, folder_h) = (
@@ -550,13 +550,12 @@ impl FileChooserWindow {
             }
         }
         let Some((top, height)) = found else { return };
-        let scroll = &self.sidebar_scroll;
-        let viewport = scroll.bounds().size.height.as_f32();
-        let maximum = (self.sidebar_content_height() - viewport).max(0.0);
-        scroll.set_offset(point(
-            scroll.offset().x,
-            px(-(top + height / 2.0 - viewport / 2.0).clamp(0.0, maximum)),
-        ));
+        self.sidebar_glide.reveal(
+            &self.sidebar_scroll,
+            top,
+            height,
+            self.sidebar_content_height(),
+        );
     }
 
     /// Whether the places overflow their list, which then shows a vertical scrollbar.

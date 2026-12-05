@@ -178,6 +178,7 @@ pub(super) fn render_sidebar_tree(
 
     // Clamp before rendering the toolbar so its state matches the visible rows.
     let scroll = view.sidebar_scroll.0.borrow().base_handle.clone();
+    view.sidebar_glide.advance(&scroll, window);
     let actual_viewport = scroll.bounds().size.height.as_f32();
     let viewport = actual_viewport.max(logical(200.0));
     let max_scroll = (content_h

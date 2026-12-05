@@ -147,12 +147,18 @@ impl OxydeApp {
                         .get(index)
                         .map(|item| crate::ui::components::sidebar::sidebar_item_height(item))
                         .unwrap_or(0.0);
+                    let content =
+                        crate::ui::scale::rem_pixels(crate::ui::components::sidebar::LIST_PADDING)
+                            .as_f32()
+                            * 2.0
+                            + visible
+                                .iter()
+                                .map(|item| {
+                                    crate::ui::components::sidebar::sidebar_item_height(item)
+                                })
+                                .sum::<f32>();
                     let scroll = this.sidebar_scroll.0.borrow().base_handle.clone();
-                    let viewport = scroll.bounds().size.height.as_f32();
-                    scroll.set_offset(point(
-                        scroll.offset().x,
-                        px(-(top + height / 2.0 - viewport / 2.0).max(0.0)),
-                    ));
+                    this.sidebar_glide.reveal(&scroll, top, height, content);
                 }
                 this.reconcile_watchers(cx);
                 cx.notify();
