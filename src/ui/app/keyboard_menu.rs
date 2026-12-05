@@ -57,28 +57,12 @@ impl OxydeApp {
             &tab.collapsed_groups,
             geometry.as_ref().map_or(1, |geometry| geometry.columns),
         );
-        let target = tab
-            .keyboard_cursor
-            .as_ref()
-            .filter(|path| tab.selected_paths.contains(*path))
-            .or(tab
-                .selection_anchor
-                .as_ref()
-                .filter(|path| tab.selected_paths.contains(*path)))
-            .and_then(|path| {
-                tab.filtered_files()
-                    .iter()
-                    .position(|file| &file.path == path)
-            })
-            .or_else(|| {
-                rows.iter().find_map(|row| match row {
-                    DisplayRow::Files(indices) => indices.iter().copied().find(|index| {
-                        tab.selected_paths
-                            .contains(&tab.filtered_files()[*index].path)
-                    }),
-                    _ => None,
-                })
-            });
+        // The entry the list outlines, which F2 renames too.
+        let target = tab.action_target(&rows).and_then(|path| {
+            tab.filtered_files()
+                .iter()
+                .position(|file| file.path == path)
+        });
         let scroll = tab.list_scroll.0.borrow().base_handle.clone();
         let place = target.and_then(|index| file_place(&rows, index, cards));
         if let Some(index) = target {

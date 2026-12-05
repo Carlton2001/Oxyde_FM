@@ -427,6 +427,15 @@ fn view_mode_switch(
     switch
 }
 
+/// The outline of the entry a single-item action targets, muted in an inactive pane.
+pub(super) fn action_target_border(theme: &OxydeTheme, active_pane: bool) -> Hsla {
+    if active_pane {
+        theme.accent
+    } else {
+        theme.accent.opacity(0.45)
+    }
+}
+
 pub(super) fn size_histogram(size: u64, total: u64, color: Hsla) -> Div {
     div()
         .absolute()

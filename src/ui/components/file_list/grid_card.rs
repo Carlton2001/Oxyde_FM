@@ -1,5 +1,5 @@
 use super::card_body::{self, CardBody};
-use super::presentation::selection_checkbox;
+use super::presentation::{action_target_border, selection_checkbox};
 use crate::ui::app::{
     ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, FileDropTargetExt,
     OxydeApp,
@@ -23,6 +23,8 @@ pub(super) struct GridCardParams<'a> {
     pub(super) is_dir: bool,
     pub(super) has_subdirectories: bool,
     pub(super) is_selected: bool,
+    /// The entry Rename and F2 act on within the selection: the only outlined card.
+    pub(super) is_action_target: bool,
     pub(super) h: Entity<OxydeApp>,
     pub(super) pid: String,
     pub(super) paths: std::rc::Rc<Vec<String>>,
@@ -56,6 +58,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         is_dir,
         has_subdirectories,
         is_selected,
+        is_action_target,
         h,
         pid,
         paths,
@@ -86,8 +89,8 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
     };
     let border = if has_rename_error {
         theme.error
-    } else if is_selected {
-        theme.accent
+    } else if is_action_target {
+        action_target_border(&theme, active)
     } else {
         theme.border.opacity(0.0)
     };
@@ -212,13 +215,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                         .pinned_items
                         .iter()
                         .any(|item| paths_match(&item.path, &path));
-                    if !this
-                        .state
-                        .find_pane(&pid)
-                        .is_some_and(|p| p.active_tab().selected_paths.contains(&path))
-                    {
-                        this.toggle_selection(&pid, path.clone(), false, false, cx);
-                    }
+                    this.select_for_context_menu(&pid, &path, cx);
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
                         native_bounds: None,

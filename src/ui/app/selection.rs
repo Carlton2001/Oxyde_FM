@@ -434,6 +434,26 @@ impl OxydeApp {
         }
     }
 
+    /// A right click selects an unselected entry alone. On a selected one it keeps the
+    /// selection and makes that entry the one Rename and F2 act on.
+    pub(crate) fn select_for_context_menu(
+        &mut self,
+        pane_id: &str,
+        path: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pane) = self.state.find_pane_mut(pane_id) else {
+            return;
+        };
+        let tab = pane.active_tab_mut();
+        if !tab.selected_paths.contains(path) {
+            self.toggle_selection(pane_id, path.to_owned(), false, false, cx);
+        } else if tab.keyboard_cursor.as_deref() != Some(path) {
+            tab.keyboard_cursor = Some(path.to_owned());
+            cx.notify();
+        }
+    }
+
     pub(crate) fn all_files_selected(&self, pane_id: &str) -> bool {
         self.state.find_pane(pane_id).is_some_and(|pane| {
             let tab = pane.active_tab();

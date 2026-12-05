@@ -1,6 +1,7 @@
 use super::{SortColumn, SortDirection, TabLoadStatus, TabState, ViewMode};
 use gpui::{ScrollHandle, UniformListScrollHandle};
 use oxyde_lib::models::FileEntry;
+mod action_target;
 mod scroll;
 
 #[cfg(test)]
@@ -278,6 +279,7 @@ impl TabState {
                 .map(|file| file.size)
                 .sum(),
             shown: std::rc::Rc::new(shown.iter().map(|file| file.path.clone()).collect()),
+            first_displayed: Default::default(),
         });
         *cache = Some(snapshot.clone());
         snapshot
@@ -335,4 +337,11 @@ pub(crate) struct SelectionSnapshot {
     pub(crate) folders: usize,
     pub(crate) file_count: usize,
     pub(crate) bytes: u64,
+    /// The first selected entry of the rows a list drew, and those rows.
+    first_displayed: std::cell::RefCell<
+        Option<(
+            std::sync::Arc<Vec<crate::ui::date_groups::DisplayRow>>,
+            Option<String>,
+        )>,
+    >,
 }

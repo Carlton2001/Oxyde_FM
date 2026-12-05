@@ -68,6 +68,7 @@ impl OxydeApp {
                 tab.selected_paths.clear();
                 tab.selected_paths.insert(path.to_owned());
                 tab.selection_anchor = Some(path.to_owned());
+                tab.keyboard_cursor = Some(path.to_owned());
                 cx.notify();
             }
         }

@@ -71,6 +71,7 @@ pub(super) fn render_grid_file_list(
     let columns = grid.columns;
     let card_width = grid.cell_width - logical(4.0);
     let presentation = tab.presentation(Some(layout), columns);
+    let action_target = tab.displayed_action_target(&presentation.rows);
     // A single selection shows its whole name, as the card under the pointer does,
     // except while a rectangle selects.
     let selecting = matches!(
@@ -248,6 +249,8 @@ pub(super) fn render_grid_file_list(
                                         .copied()
                                         .unwrap_or(false);
                                 let is_selected = selected.contains(&path);
+                                let is_action_target =
+                                    action_target.as_deref() == Some(path.as_str());
                                 let h = handle.clone();
                                 let pid = pane_id.clone();
                                 let paths = if is_selected && drag_selection.len() > 1 {
@@ -273,6 +276,7 @@ pub(super) fn render_grid_file_list(
                                         is_dir,
                                         has_subdirectories,
                                         is_selected,
+                                        is_action_target,
                                         h,
                                         pid,
                                         paths,

@@ -40,13 +40,14 @@ impl OxydeApp {
         let pane_id = self.state.active_pane_id.clone();
         let selected = self.state.layout.find_pane(&pane_id).and_then(|pane| {
             let tab = pane.active_tab();
-            // The keyboard cursor, when selected, is the item F2 targets.
-            let target = tab
-                .keyboard_cursor
-                .as_ref()
-                .filter(|cursor| tab.selected_paths.contains(*cursor))
-                .or_else(|| tab.selected_paths.iter().min());
-            target.cloned().map(|path| {
+            // The entry the list outlines. A grid shows the same order.
+            let rows = crate::ui::date_groups::display_rows(
+                tab.filtered_files(),
+                tab.grouping(),
+                &tab.collapsed_groups,
+                1,
+            );
+            tab.action_target(&rows).map(|path| {
                 let is_dir = tab
                     .files
                     .iter()

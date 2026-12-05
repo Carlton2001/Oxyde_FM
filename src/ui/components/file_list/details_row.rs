@@ -1,5 +1,6 @@
 use super::presentation::{
-    file_type_display, network_category, selection_checkbox, size_histogram, size_loading,
+    action_target_border, file_type_display, network_category, selection_checkbox, size_histogram,
+    size_loading,
 };
 use crate::ui::app::{
     ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, FileDropTargetExt,
@@ -25,6 +26,8 @@ pub(super) struct DetailsRowParams<'a> {
     pub(super) path: String,
     pub(super) is_dir: bool,
     pub(super) is_selected: bool,
+    /// The entry Rename and F2 act on within the selection: the only outlined row.
+    pub(super) is_action_target: bool,
     pub(super) has_subdirectories: bool,
     pub(super) p_id: String,
     pub(super) h: Entity<OxydeApp>,
@@ -63,6 +66,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
         path,
         is_dir,
         is_selected,
+        is_action_target,
         has_subdirectories,
         p_id,
         h,
@@ -110,21 +114,25 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .right_0()
                         .top(rems(0.0625))
                         .bottom(rems(0.0625))
+                        .rounded_md()
                         .bg(theme.selected),
                 )
             })
             .when(histogram_total > 0, |d| {
                 d.child(size_histogram(file.size, histogram_total, theme.size_bar))
             })
-            .when(is_selected, |d| {
+            // Drawn above the size bar so the outline stays visible.
+            .when(is_action_target, |d| {
                 d.child(
                     div()
                         .absolute()
                         .left_0()
+                        .right_0()
                         .top(rems(0.0625))
                         .bottom(rems(0.0625))
-                        .w(rems(0.1875))
-                        .bg(theme.accent),
+                        .rounded_md()
+                        .border(crate::ui::style::CARD_BORDER)
+                        .border_color(action_target_border(&theme, is_active_pane)),
                 )
             })
             .flex()
@@ -235,20 +243,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                             .pinned_items
                             .iter()
                             .any(|item| paths_match(&item.path, &p_for_right_cap));
-                        if !this
-                            .state
-                            .find_pane(&p_id_cap_cap)
-                            .map(|p| p.active_tab().selected_paths.contains(&p_for_right_cap))
-                            .unwrap_or(false)
-                        {
-                            this.toggle_selection(
-                                &p_id_cap_cap,
-                                p_for_right_cap.clone(),
-                                false,
-                                false,
-                                cx,
-                            );
-                        }
+                        this.select_for_context_menu(&p_id_cap_cap, &p_for_right_cap, cx);
                         this.context_menus.clear();
                         this.context_menus.push(ContextMenuInstance {
                             native_bounds: None,

@@ -148,6 +148,7 @@ pub(super) fn render_details_file_list(
 
     let selection = active_tab.selection_snapshot();
     let selected_paths = selection.paths.clone();
+    let action_target = active_tab.displayed_action_target(&presentation.rows);
     let displayed_folders = presentation.folders;
     let displayed_files = files.len().saturating_sub(displayed_folders);
     // A drag carries only what the filters show, never a hidden or vanished entry.
@@ -284,6 +285,7 @@ pub(super) fn render_details_file_list(
                                 let h_inner = handle.clone();
                                 let p_id_for_list = pane_id.clone();
                                 let selected_paths = selected_paths.clone();
+                                let action_target = action_target.clone();
                                 let drag_selection = drag_selection.clone();
                                 let size_flashes = active_tab.folder_sizes.size_flashes();
                                 let provisional_sizes = active_tab.folder_sizes.provisional_paths();
@@ -331,6 +333,8 @@ pub(super) fn render_details_file_list(
                                                 && file.is_calculated
                                                 && provisional_sizes.contains(&path);
                                             let is_selected = selected_paths.contains(&path);
+                                            let is_action_target =
+                                                action_target.as_deref() == Some(path.as_str());
                                             let has_subdirectories = is_dir
                                                 && folder_subdirectory_flags
                                                     .get(&path)
@@ -354,6 +358,7 @@ pub(super) fn render_details_file_list(
                                                     path,
                                                     is_dir,
                                                     is_selected,
+                                                    is_action_target,
                                                     has_subdirectories,
                                                     p_id,
                                                     h,
