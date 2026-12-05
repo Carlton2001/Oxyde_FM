@@ -16,8 +16,8 @@ use gpui::prelude::*;
 use gpui::*;
 use std::collections::HashSet;
 
-/// Network and the trash: places without a path, whose label is semibold, whose
-/// icon keeps the text color and whose tooltip names no path.
+/// Network and the trash: places without a path, whose icon keeps the text color
+/// and whose tooltip names no path.
 pub(super) fn is_virtual_place(path: &str) -> bool {
     path == "__network_vincinity__" || path == "trash://"
 }
@@ -239,9 +239,6 @@ pub(super) fn render_sidebar_rows(
                                 .min_w_0()
                                 .truncate()
                                 .text_color(theme.text)
-                                .when(is_virtual_place(&item.path), |d| {
-                                    d.font_weight(FontWeight::SEMIBOLD)
-                                })
                                 .child(pinned_display_name(item, cx.i18n())),
                         )
                         .external_file_drop(h.clone(), path.clone())
@@ -411,7 +408,6 @@ pub(super) fn render_sidebar_rows(
                                 .min_w_0()
                                 .truncate()
                                 .text_color(theme.text)
-                                .font_weight(FontWeight::SEMIBOLD)
                                 .child(label),
                         )
                         .external_file_drop(h.clone(), path.clone())

@@ -16,10 +16,9 @@ pub(crate) const SCROLLBAR_MARGIN: Rems = rems(1.125);
 /// own widths, without kerning. A label that shapes narrower would still be cut.
 pub(crate) struct LabelWidths<'a> {
     text_system: &'a WindowTextSystem,
-    regular: FontId,
-    semibold: FontId,
+    font: FontId,
     font_size: Pixels,
-    cache: HashMap<(bool, char), f32>,
+    cache: HashMap<char, f32>,
 }
 
 impl<'a> LabelWidths<'a> {
@@ -31,12 +30,8 @@ impl<'a> LabelWidths<'a> {
         let text_system = window.text_system();
         Self {
             text_system,
-            regular: text_system.resolve_font(&Font {
+            font: text_system.resolve_font(&Font {
                 weight: crate::ui::style::DEFAULT_FONT_WEIGHT,
-                ..font.clone()
-            }),
-            semibold: text_system.resolve_font(&Font {
-                weight: FontWeight::SEMIBOLD,
                 ..font
             }),
             font_size: crate::ui::scale::rem_pixels(rems(0.8125)),
@@ -45,18 +40,14 @@ impl<'a> LabelWidths<'a> {
     }
 
     /// The label's width in display pixels, rounded up with a pixel to spare.
-    pub(crate) fn width(&mut self, text: &str, bold: bool) -> f32 {
-        let (text_system, font, size) = (
-            self.text_system,
-            if bold { self.semibold } else { self.regular },
-            self.font_size,
-        );
+    pub(crate) fn width(&mut self, text: &str) -> f32 {
+        let (text_system, font, size) = (self.text_system, self.font, self.font_size);
         let width: f32 = text
             .chars()
             .map(|c| {
                 *self
                     .cache
-                    .entry((bold, c))
+                    .entry(c)
                     .or_insert_with(|| text_system.layout_width(font, size, c).as_f32())
             })
             .sum();

@@ -65,36 +65,27 @@ pub(super) fn render_sidebar_tree(
         .map(|item| match item {
             SidebarItem::Header(_) => 0.0,
             SidebarItem::Pinned { item } | SidebarItem::CloudRoot { item } => {
-                labels.width(
-                    &pinned_display_name(item, _cx.i18n()),
-                    super::rows::is_virtual_place(&item.path),
-                ) + rem(PLACE_CHROME)
+                labels.width(&pinned_display_name(item, _cx.i18n())) + rem(PLACE_CHROME)
             }
             SidebarItem::Linux { .. } => {
-                labels.width(
-                    &_cx.i18n().text(crate::ui::i18n::Message::SidebarLinux),
-                    true,
-                ) + rem(DEVICE_CHROME)
+                labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarLinux))
+                    + rem(DEVICE_CHROME)
             }
             SidebarItem::Favorites { .. } => {
-                labels.width(
-                    &_cx.i18n().text(crate::ui::i18n::Message::SidebarFavorites),
-                    false,
-                ) + rem(DEVICE_CHROME)
+                labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarFavorites))
+                    + rem(DEVICE_CHROME)
             }
             SidebarItem::Favorite { item, .. } => {
-                labels.width(&item.name, false) + rem(PLACE_CHROME + super::favorite_row::INDENT)
+                labels.width(&item.name) + rem(PLACE_CHROME + super::favorite_row::INDENT)
             }
             SidebarItem::Drive { drive, .. } => {
-                labels.width(&crate::ui::format::drive_name(drive, _cx.i18n()), true)
-                    + rem(DEVICE_CHROME)
+                labels.width(&crate::ui::format::drive_name(drive, _cx.i18n())) + rem(DEVICE_CHROME)
             }
             SidebarItem::Volume { volume } => {
-                labels.width(&super::volume_row::name(volume, _cx.i18n()), false)
-                    + rem(DEVICE_CHROME)
+                labels.width(&super::volume_row::name(volume, _cx.i18n())) + rem(DEVICE_CHROME)
             }
             SidebarItem::Directory { node, depth, .. } => {
-                super::folder_row::chrome(*depth) + labels.width(&node.name, false)
+                super::folder_row::chrome(*depth) + labels.width(&node.name)
             }
         })
         .fold(0.0_f32, f32::max);

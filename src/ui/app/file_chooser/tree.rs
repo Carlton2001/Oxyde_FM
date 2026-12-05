@@ -343,7 +343,7 @@ impl FileChooserWindow {
             .drives
             .iter()
             .flat_map(|drive| self.tree_folders(&drive.path))
-            .map(|folder| folder_row::chrome(folder.depth) + labels.width(&folder.node.name, false))
+            .map(|folder| folder_row::chrome(folder.depth) + labels.width(&folder.node.name))
             .fold(0.0, f32::max)
     }
 }

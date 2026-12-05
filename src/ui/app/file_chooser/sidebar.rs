@@ -25,8 +25,8 @@ const LIST_PADDING: Rems = crate::ui::components::sidebar::LIST_PADDING;
 /// One tooltip session for the whole list, as the main sidebar's.
 pub(super) const REGION: HoverRegion = HoverRegion::Controls("file-chooser-places");
 
-/// The network, a place without a path: its label is semibold, its icon keeps the
-/// text color and its tooltip names no path, as in the main sidebar.
+/// The network, a place without a path: its icon keeps the text color and its
+/// tooltip names no path, as in the main sidebar.
 fn is_network(place: &Place) -> bool {
     place.path == super::network::NEIGHBORHOOD
 }
@@ -198,7 +198,6 @@ impl FileChooserWindow {
                     .min_w_0()
                     .truncate()
                     .text_color(theme.text)
-                    .when(network, |label| label.font_weight(FontWeight::SEMIBOLD))
                     .child(name),
             )
             .into_any_element()
@@ -293,7 +292,6 @@ impl FileChooserWindow {
                     .min_w_0()
                     .truncate()
                     .text_color(theme.text)
-                    .font_weight(FontWeight::SEMIBOLD)
                     .child(label),
             )
             .into_any_element()
@@ -579,25 +577,23 @@ impl FileChooserWindow {
         );
         let mut widest = 0.0_f32;
         if !self.places.favorites.is_empty() {
-            widest = labels.width(&i18n.text(Message::SidebarFavorites), true) + device_chrome;
+            widest = labels.width(&i18n.text(Message::SidebarFavorites)) + device_chrome;
         }
         if self.favorites_expanded {
             let indent = rem_pixels(crate::ui::components::sidebar::favorite_row::INDENT).as_f32();
             for place in &self.places.favorites {
-                widest = widest.max(labels.width(&place.label, false) + place_chrome + indent);
+                widest = widest.max(labels.width(&place.label) + place_chrome + indent);
             }
         }
         for place in self.places.folders.iter().chain(&self.places.network) {
-            widest = widest
-                .max(labels.width(&place_name(place, i18n), is_network(place)) + place_chrome);
+            widest = widest.max(labels.width(&place_name(place, i18n)) + place_chrome);
         }
         for drive in &self.places.drives {
-            widest = widest.max(
-                labels.width(&crate::ui::format::drive_name(drive, i18n), true) + device_chrome,
-            );
+            widest = widest
+                .max(labels.width(&crate::ui::format::drive_name(drive, i18n)) + device_chrome);
         }
         for volume in &self.places.volumes {
-            widest = widest.max(labels.width(&volume_name(volume, i18n), false) + device_chrome);
+            widest = widest.max(labels.width(&volume_name(volume, i18n)) + device_chrome);
         }
         widest = widest.max(self.tree_width(&mut labels));
         if widest <= 0.0 {

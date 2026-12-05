@@ -95,7 +95,6 @@ impl FileChooserWindow {
                     .min_w_0()
                     .truncate()
                     .text_color(theme.text)
-                    .font_weight(FontWeight::SEMIBOLD)
                     .child(name),
             )
             .into_any_element();
