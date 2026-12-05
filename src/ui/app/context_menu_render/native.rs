@@ -32,7 +32,9 @@ impl OxydeApp {
         // the first level.
         let system_icons = self.use_system_icons();
         let icon = |item: &oxyde_lib::models::WinMenuItem| {
-            item.icon
+            #[cfg(target_os = "windows")]
+            let shell = item
+                .icon
                 .as_ref()
                 .filter(|_| system_icons)
                 .and_then(|icon| {
@@ -40,17 +42,19 @@ impl OxydeApp {
                         RenderImage::new(vec![image::Frame::new(pixels.clone())])
                     })
                 })
-                .map(crate::ui::components::dropdown::IconName::ShellIcon)
-                .or_else(|| {
-                    (m_idx == 1)
-                        .then(|| {
-                            crate::ui::components::dropdown::native_menu_icon(
-                                item.verb.as_deref(),
-                                &item.label,
-                            )
-                        })
-                        .flatten()
-                })
+                .map(crate::ui::components::dropdown::IconName::ShellIcon);
+            #[cfg(not(target_os = "windows"))]
+            let shell = None;
+            shell.or_else(|| {
+                (m_idx == 1)
+                    .then(|| {
+                        crate::ui::components::dropdown::native_menu_icon(
+                            item.verb.as_deref(),
+                            &item.label,
+                        )
+                    })
+                    .flatten()
+            })
         };
         let reserve_icon_space =
             m_idx == 1 || system_icons && items.iter().any(|item| item.icon.is_some());
