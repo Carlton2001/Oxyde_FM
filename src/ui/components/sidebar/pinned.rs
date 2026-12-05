@@ -149,6 +149,13 @@ fn open_under_pointer(
     window: &mut Window,
     cx: &mut App,
 ) {
+    // Not over an inactive window, behind Properties or another tool window: a pointer
+    // passing there only highlights, as it does over the rest of the window.
+    if !window.is_window_activated()
+        && !crate::ui::components::popup::has_interactive_menu(window, cx)
+    {
+        return;
+    }
     handle.update(cx, |this, cx| {
         // Not once the pointer has left, nor once the favorites have unfolded.
         let anchor = anchor_bounds(this, list, window.rem_size());
