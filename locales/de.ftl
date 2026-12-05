@@ -261,6 +261,9 @@ operation-compress = Komprimierung
 operation-extract = Entpacken
 
 operation-extract-here = Archiv entpacken
+operation-extract-to = Entpacken nach…
+operation-extract-to-title = Entpacken nach
+operation-extract-to-accept = Entpacken
 
 operation-new-folder = Neuer Ordner
 

@@ -97,6 +97,7 @@ pub enum IconName {
     Star,
     StarOff,
     ArchiveRestore,
+    FolderInput,
     Refresh,
     BrushCleaning,
     CheckCircle,
@@ -699,6 +700,9 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                                                     IconName::StarOff => "icons/star-off.svg",
                                                                     IconName::ArchiveRestore => {
                                                                         "icons/archive-restore.svg"
+                                                                    }
+                                                                    IconName::FolderInput => {
+                                                                        "icons/folder-input.svg"
                                                                     }
                                                                     IconName::Refresh => {
                                                                         "icons/refresh-cw.svg"

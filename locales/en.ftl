@@ -173,6 +173,9 @@ operation-delete = Delete
 operation-compress = Compression
 operation-extract = Extraction
 operation-extract-here = Extract archive
+operation-extract-to = Extract to…
+operation-extract-to-title = Extract To
+operation-extract-to-accept = Extract
 operation-new-folder = New folder
 operations-title = { $count ->
     [1] Operation ({ $count })

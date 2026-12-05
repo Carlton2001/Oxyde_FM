@@ -422,6 +422,24 @@ pub(super) fn oxyde_context_menu_items_raw(
             }),
             on_hover: None,
         });
+        // Writes elsewhere: offered also where the archive's folder refuses writes. Not
+        // for an archive inside another, which has no extraction job.
+        if entry.is_navigable_archive() {
+            let h = h_app.clone();
+            let p = path.clone();
+            items.push(
+                crate::ui::components::dropdown::DropdownItem::new(
+                    i18n.text(Message::OpExtractTo).to_string(),
+                    move |window, app| {
+                        h.update(app, |this, cx| {
+                            this.context_menus.clear();
+                            this.execute_extract_archive_to(p.clone(), window, cx);
+                        });
+                    },
+                )
+                .icon(IconName::FolderInput),
+            );
+        }
     }
 
     items.push(crate::ui::components::dropdown::DropdownItem {

@@ -2,6 +2,7 @@
 //! folders to open, or where to save. It browses real folders, and the network up to
 //! them (`network.rs`), and answers the application once: with what was chosen, the
 //! type filter shown and the answers to its choices, or nothing when the user cancels.
+//! Oxyde asks it for itself too (`own_request.rs`).
 //! Its pieces are copies of the main window's (navigation bar, columns, grid, status
 //! bar, sidebar rows), adapted to choosing; the main window lends it its display
 //! choices, shares its places and volumes as they change, and keeps its view, sort,
@@ -25,6 +26,7 @@ mod menus;
 mod navbar;
 mod network;
 mod overwrite;
+mod own_request;
 mod render;
 mod save;
 mod scroll;
@@ -350,7 +352,17 @@ impl OxydeApp {
     /// Opens a window for an application's request, where the last one ended.
     pub(crate) fn open_file_chooser(
         &mut self,
+        request: FileChooserRequest,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_chooser_window(request, false, cx);
+    }
+
+    /// `own`: Oxyde asks for itself, and the window stays above its main one.
+    fn open_chooser_window(
+        &mut self,
         mut request: FileChooserRequest,
+        own: bool,
         cx: &mut Context<Self>,
     ) {
         // Started for the chooser, Oxyde has not surveyed its places yet: the sidebar
@@ -375,6 +387,15 @@ impl OxydeApp {
         self.sync_grid_size();
         let foreign_parent = request.parent.clone().and_then(foreign_window);
         let parent = request.parent.clone();
+        // Wayland and X11 parent the window at creation; Windows owns it by `parent`.
+        #[cfg(target_os = "linux")]
+        let kind = if own {
+            WindowKind::Floating
+        } else {
+            WindowKind::Normal
+        };
+        #[cfg(not(target_os = "linux"))]
+        let _ = own;
         // GPUI draws a new window before open_window returns, and its render reads the
         // owner: the window opens once this update of the owner has ended.
         cx.defer(move |cx| {
@@ -414,6 +435,8 @@ impl OxydeApp {
                     // Over the application's window and modal to it, where the desktop places
                     // it; the saved position only serves an independent window.
                     foreign_parent,
+                    #[cfg(target_os = "linux")]
+                    kind,
                     // On Windows it shows once owned (`own_by`): shown before, it would
                     // stay under the application's window without the foreground.
                     show: !cfg!(target_os = "windows"),

@@ -179,6 +179,9 @@ operation-delete = Suppression
 operation-compress = Compression
 operation-extract = Extraction
 operation-extract-here = Extraire l’archive
+operation-extract-to = Extraire vers…
+operation-extract-to-title = Extraire vers
+operation-extract-to-accept = Extraire
 operation-new-folder = Nouveau dossier
 operations-title = { $count ->
     [1] Opération ({ $count })

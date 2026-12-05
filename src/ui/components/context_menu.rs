@@ -50,7 +50,11 @@ const GROUPS: &[&[Message]] = &[
     ],
     &[Message::NewItem, Message::NewFolder, Message::NewFile],
     &[Message::SelectAll],
-    &[Message::Compress, Message::OpExtractHere],
+    &[
+        Message::Compress,
+        Message::OpExtractHere,
+        Message::OpExtractTo,
+    ],
     &[], // Undo/Redo, recognised by their icons.
     &[
         Message::Rename,

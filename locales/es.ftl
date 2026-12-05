@@ -261,6 +261,9 @@ operation-compress = Compresión
 operation-extract = Extracción
 
 operation-extract-here = Extraer archivo comprimido
+operation-extract-to = Extraer en…
+operation-extract-to-title = Extraer en
+operation-extract-to-accept = Extraer
 
 operation-new-folder = Nueva carpeta
 

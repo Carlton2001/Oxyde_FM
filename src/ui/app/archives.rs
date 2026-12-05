@@ -1,4 +1,5 @@
 use super::OxydeApp;
+use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
 
 impl OxydeApp {
@@ -176,7 +177,35 @@ impl OxydeApp {
 
     pub fn execute_extract_archive(&mut self, path: String, cx: &mut Context<Self>) {
         let files = self.files_for_action(&self.context_action_paths(&path), false);
-        for (source, destination) in extraction_jobs(files) {
+        self.queue_extractions(extraction_jobs(files, None), cx);
+    }
+
+    /// Extracts the selected archives into a folder the user chooses, each into a folder
+    /// of its own as Extract Here makes them.
+    pub fn execute_extract_archive_to(
+        &mut self,
+        path: String,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let files = self.files_for_action(&self.context_action_paths(&path), false);
+        if extraction_jobs(files.clone(), None).is_empty() {
+            return;
+        }
+        let start = self.extraction_start(&path);
+        let title = cx.i18n().text(Message::OpExtractToTitle).to_string();
+        let accept = cx.i18n().text(Message::OpExtractToAccept).to_string();
+        self.choose_folder(title, accept, start, window, cx, move |this, folder, cx| {
+            this.queue_extractions(extraction_jobs(files, Some(&folder)), cx);
+        });
+    }
+
+    fn queue_extractions(
+        &mut self,
+        jobs: Vec<(std::path::PathBuf, std::path::PathBuf)>,
+        cx: &mut Context<Self>,
+    ) {
+        for (source, destination) in jobs {
             self.queue_archive_operation(
                 oxyde_lib::systems::file_ops::FileOpType::Extract,
                 vec![source],
@@ -184,6 +213,32 @@ impl OxydeApp {
                 None,
                 cx,
             );
+        }
+    }
+
+    /// Where Extract To starts: the other pane's folder when two are shown, the
+    /// likeliest target, else the archive's own folder.
+    fn extraction_start(&self, archive: &str) -> std::path::PathBuf {
+        let archive = oxyde_lib::utils::path_text::decode(archive);
+        let own = archive.parent().unwrap_or(&archive).to_path_buf();
+        let mut folders = Vec::new();
+        self.state.layout.visit_panes(&mut |pane| {
+            folders.push((pane.id.clone(), pane.active_tab().path.clone()));
+        });
+        let [first, second] = &folders[..] else {
+            return own;
+        };
+        let other = if first.0 == self.state.active_pane_id {
+            &second.1
+        } else {
+            &first.1
+        };
+        let real = std::path::Path::new(other).is_absolute()
+            && oxyde_lib::utils::archive::split_virtual_path(other).is_none();
+        if real {
+            oxyde_lib::utils::path_text::decode(other)
+        } else {
+            own
         }
     }
 
@@ -251,9 +306,10 @@ fn compression_sources(
 }
 
 /// One job per archive; the volumes of a RAR set make one, from its first volume, into a
-/// folder named after the set.
+/// folder named after the set. That folder goes in `into`, else beside the archive.
 fn extraction_jobs(
     paths: Vec<oxyde_lib::models::FileEntry>,
+    into: Option<&std::path::Path>,
 ) -> Vec<(std::path::PathBuf, std::path::PathBuf)> {
     let mut seen = std::collections::HashSet::new();
     paths
@@ -263,7 +319,7 @@ fn extraction_jobs(
                 return None;
             }
             let source = std::path::PathBuf::from(file.path);
-            let parent = source.parent()?;
+            let parent = into.or(source.parent())?;
             if let Some((first, name)) = oxyde_lib::utils::archive_volumes::rar_set_name(&source) {
                 let destination = parent.join(name);
                 return seen.insert(first.clone()).then_some((first, destination));
