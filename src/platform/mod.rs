@@ -1763,13 +1763,35 @@ pub trait Platform: Send + Sync {
 
     fn file_clipboard(&self) -> &dyn FileClipboard;
 
-    /// Builds a plain-data snapshot of an OS context menu for a file or folder.
+    /// Builds a plain-data snapshot of an OS context menu for a file or folder. The OS
+    /// keeps the menu (`NativeMenu::session`) for its commands and late submenus.
     fn native_context_menu_items(
         &self,
         path: &[String],
         is_background: bool,
-    ) -> Result<Vec<crate::models::WinMenuItem>, String> {
+    ) -> Result<crate::models::NativeMenu, String> {
         let _ = (path, is_background);
+        Err("Native context menus are unavailable on this platform".to_string())
+    }
+
+    /// Starts reading the OS context menu of `path` without waiting, so that it is ready
+    /// when asked for; a later read of the same items uses it.
+    fn prefetch_native_context_menu(&self, path: &[String], is_background: bool) {
+        let _ = (path, is_background);
+    }
+
+    /// The menus showing the OS context menu have closed: it may be let go, once a command
+    /// picked as they closed has run.
+    fn release_native_context_menu(&self) {}
+
+    /// The entries of submenu `lazy` (`WinMenuItem::lazy`) of menu `session`, which its
+    /// extension fills only when it opens.
+    fn native_context_submenu_items(
+        &self,
+        session: u64,
+        lazy: u32,
+    ) -> Result<Vec<crate::models::WinMenuItem>, String> {
+        let _ = (session, lazy);
         Err("Native context menus are unavailable on this platform".to_string())
     }
 
@@ -1807,14 +1829,15 @@ pub trait Platform: Send + Sync {
         names: &mut dyn Iterator<Item = String>,
     ) -> std::io::Result<std::path::PathBuf>;
 
-    /// Executes a command from a previously built native context-menu snapshot.
+    /// Executes a command from the native context-menu snapshot of `session`.
     fn execute_native_context_menu_item(
         &self,
         path: &[String],
         item: &crate::models::WinMenuItem,
         is_background: bool,
+        session: u64,
     ) -> Result<(), String> {
-        let _ = (path, item, is_background);
+        let _ = (path, item, is_background, session);
         Err("Native context menus are unavailable on this platform".to_string())
     }
 }

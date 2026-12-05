@@ -35,6 +35,7 @@ fn removes_only_the_new_submenu_without_changing_other_command_ids() {
         has_submenu,
         is_folder_sharing_command: false,
         children: Vec::new(),
+        ..Default::default()
     };
     for (title, verb) in [("Nouveau", None), ("Neu", None), ("Créer", Some("New"))] {
         let mut items = vec![
@@ -63,13 +64,17 @@ fn removes_only_the_new_submenu_without_changing_other_command_ids() {
 fn reads_the_same_entries_as_more_options_and_invokes_a_fresh_command() {
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().to_str().unwrap().to_owned();
-    let native = super::super::get_native_context_menu_items(vec![folder.clone()], true).unwrap();
-    let new_submenu = native
-        .iter()
+    let native = super::super::menu_session::read(std::slice::from_ref(&folder), true).unwrap();
+    let mut new_submenu = native
+        .items
+        .into_iter()
         .find(|item| {
             item.has_submenu && (item.verb.as_deref() == Some("new") || new_label(&item.label))
         })
         .expect("the Windows background menu has a New submenu");
+    if let Some(lazy) = new_submenu.lazy {
+        new_submenu.children = super::super::menu_session::submenu(native.session, lazy).unwrap();
+    }
     let system_folder_label = super::super::super::windows_new_registrations::folder_menu_label();
     let expected: Vec<_> = new_submenu
         .children

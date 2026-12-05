@@ -15,6 +15,7 @@ impl OxydeApp {
         path: &Vec<String>,
         is_background: &bool,
         items: &Vec<oxyde_lib::models::WinMenuItem>,
+        session: u64,
         m_idx: usize,
         h: Entity<Self>,
         scroll_handle: UniformListScrollHandle,
@@ -26,6 +27,33 @@ impl OxydeApp {
         let is_bg_cap = *is_background;
         let h_app = h.clone();
         let items_cap = items.clone();
+        // With system icons, the bitmap Windows gives the entry, which names the
+        // application behind it; otherwise Oxyde's icon for a command it recognizes, in
+        // the first level.
+        let system_icons = self.use_system_icons();
+        let icon = |item: &oxyde_lib::models::WinMenuItem| {
+            item.icon
+                .as_ref()
+                .filter(|_| system_icons)
+                .and_then(|icon| {
+                    icon.rendered(|pixels| {
+                        RenderImage::new(vec![image::Frame::new(pixels.clone())])
+                    })
+                })
+                .map(crate::ui::components::dropdown::IconName::ShellIcon)
+                .or_else(|| {
+                    (m_idx == 1)
+                        .then(|| {
+                            crate::ui::components::dropdown::native_menu_icon(
+                                item.verb.as_deref(),
+                                &item.label,
+                            )
+                        })
+                        .flatten()
+                })
+        };
+        let reserve_icon_space =
+            m_idx == 1 || system_icons && items.iter().any(|item| item.icon.is_some());
 
         let dropdown_items = items
             .iter()
@@ -38,14 +66,7 @@ impl OxydeApp {
 
                 crate::ui::components::dropdown::DropdownItem {
                     label: it.label.clone(),
-                    icon: if m_idx == 1 {
-                        crate::ui::components::dropdown::native_menu_icon(
-                            it.verb.as_deref(),
-                            &it.label,
-                        )
-                    } else {
-                        None
-                    },
+                    icon: icon(it),
                     badge: None,
                     stay_open: has_sub,
                     has_submenu: has_sub,
@@ -89,6 +110,7 @@ impl OxydeApp {
                                         p_inner,
                                         command.clone(),
                                         is_bg_cap,
+                                        session,
                                         creates_item,
                                         cx,
                                     );
@@ -106,7 +128,7 @@ impl OxydeApp {
             id: ("context-menu", m_idx).into(),
             h_app: h.clone(),
             items: dropdown_items,
-            reserve_icon_space: m_idx == 1,
+            reserve_icon_space,
             is_context_menu: true,
             scroll_handle,
             width: None,
@@ -177,12 +199,14 @@ impl OxydeApp {
                         let path_inner = path_cap.clone();
                         let sub_items = it.children.clone();
                         let has_sub = it.has_submenu;
+                        // Filled by its extension only as it opens.
+                        let lazy = it.lazy.filter(|_| it.children.is_empty());
                         let window_handle_inner = window_handle;
 
                         cx.defer(move |cx| {
                             let h_inner_spawn = h_inner.clone();
                             h_inner.update(cx, |this, cx| {
-                                if has_sub && !sub_items.is_empty() {
+                                if has_sub && (!sub_items.is_empty() || lazy.is_some()) {
                                     let path_cap = path_inner.clone();
                                     let sub_items_cap = sub_items.clone();
                                     let pos_inner = item_pos;
@@ -219,22 +243,32 @@ impl OxydeApp {
 
                                                 cx.defer(move |cx| {
                                                     app_handle.update(cx, |this, cx| {
+                                                        let mut new_pos = pos_inner;
+                                                        new_pos.x = if open_left {
+                                                            parent_left + rem_pixels(rems(0.125)) // TopRight: right edge at parent left
+                                                        } else {
+                                                            parent_right - rem_pixels(rems(0.125)) // TopLeft: left edge at parent right
+                                                        };
+                                                        new_pos.y = parent_visible_y + px(ix_cap as f32 * crate::ui::style::menu_item_height());
+                                                        if let Some(lazy) = lazy {
+                                                            this.request_native_submenu(
+                                                                m_idx,
+                                                                (path_cap, is_bg_cap),
+                                                                (session, lazy),
+                                                                new_pos,
+                                                                open_left,
+                                                                cx,
+                                                            );
+                                                            return;
+                                                        }
                                                         let is_already_open = this.context_menus.get(m_idx + 1)
                                                             .map(|m| matches!(&m.content, ContextMenuContent::NativeItems { items, .. } if *items == sub_items_cap))
                                                             .unwrap_or(false);
 
                                                         if !is_already_open {
                                                             this.context_menus.truncate(m_idx + 1);
-                                                            let mut new_pos = pos_inner;
-                                                            new_pos.x = if open_left {
-                                                                parent_left + rem_pixels(rems(0.125)) // TopRight: right edge at parent left
-                                                            } else {
-                                                                parent_right - rem_pixels(rems(0.125)) // TopLeft: left edge at parent right
-                                                            };
-                                                            new_pos.y = parent_visible_y + px(ix_cap as f32 * crate::ui::style::menu_item_height());
-
                                                             this.context_menus.push(ContextMenuInstance {
-            native_bounds: None,
+                                                                native_bounds: None,
                                                                 position: new_pos,
                                                                 open_left,
                                                                 hovered_item: None,
@@ -242,11 +276,13 @@ impl OxydeApp {
                                                                 content: ContextMenuContent::NativeItems {
                                                                     path: path_cap,
                                                                     is_background: is_bg_cap,
-                                                                    items: sub_items_cap
+                                                                    items: sub_items_cap,
+                                                                    session,
+                                                                    lazy: None,
                                                                 },
                                                                 scroll_handle: UniformListScrollHandle::new(),
-                        width: px(0.0),
-                    });
+                                                                width: px(0.0),
+                                                            });
                                                             cx.notify();
                                                         }
                                                     });

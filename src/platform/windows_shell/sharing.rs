@@ -1,5 +1,6 @@
 //! A background menu has no selection. Use the displayed folder as the Shell item for sharing.
 
+use super::menu_read::Options;
 use super::{invoke_menu_with, with_menu_snapshot};
 use crate::models::{CommandError, WinMenuItem};
 use windows::Win32::Foundation::HWND;
@@ -87,7 +88,13 @@ fn with_folder_sharing<T>(
     if !super::super::windows_shell_selection::shell_path(folder)?.is_dir() {
         return Ok(None);
     }
-    with_menu_snapshot(paths, false, Some(SHARING_VERB), true, |menu, mut items| {
+    let options = Options {
+        only_popup: Some(SHARING_VERB),
+        enabled_only: true,
+        icons: true,
+        ..Options::EAGER
+    };
+    with_menu_snapshot(paths, false, options, |menu, mut items| {
         if items.len() == 1 {
             read(menu, items.remove(0)).map(Some)
         } else {

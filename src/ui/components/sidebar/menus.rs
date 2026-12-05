@@ -418,7 +418,7 @@ fn sidebar_tree_actions(
         }),
         on_hover: None,
     });
-    let p = path;
+    let p = path.clone();
     items.push(DropdownItem {
         label: i18n.text(Message::MoreOptions).to_string(),
         icon: Some(IconName::Ellipsis),
@@ -434,7 +434,9 @@ fn sidebar_tree_actions(
             })
         })),
     });
-    super::super::without_unavailable_shell_menu(items, i18n)
+    let items = super::super::without_unavailable_shell_menu(items, i18n);
+    super::super::prefetch_more_options(&items, i18n, || vec![path], false);
+    items
 }
 
 pub(super) fn pinned_context_menu(

@@ -248,7 +248,7 @@ pub struct QuickAccessItem {
     pub path: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WinMenuItem {
     pub id: i32,
     pub label: String,
@@ -257,6 +257,70 @@ pub struct WinMenuItem {
     /// This command comes from the displayed folder's own sharing submenu.
     pub is_folder_sharing_command: bool,
     pub children: Vec<WinMenuItem>,
+    /// The bitmap Windows shows beside the entry.
+    pub icon: Option<MenuIcon>,
+    /// A submenu its extension fills only when it opens: its number in the menu's session,
+    /// to ask for its entries then. `children` stays empty until they come.
+    pub lazy: Option<u32>,
+}
+
+/// A Windows menu read once and kept by the Shell for its commands and late submenus.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NativeMenu {
+    pub session: u64,
+    pub items: Vec<WinMenuItem>,
+}
+
+/// A Windows menu bitmap, in BGRA order as the Shell's New submenu gives it. Copies of an
+/// entry share it, and with it what the interface made of it once (`rendered`).
+#[derive(Clone)]
+pub struct MenuIcon(std::sync::Arc<MenuIconData>);
+
+struct MenuIconData {
+    pixels: image::RgbaImage,
+    rendered: std::sync::OnceLock<std::sync::Arc<dyn std::any::Any + Send + Sync>>,
+}
+
+impl MenuIcon {
+    pub fn new(pixels: image::RgbaImage) -> Self {
+        Self(std::sync::Arc::new(MenuIconData {
+            pixels,
+            rendered: std::sync::OnceLock::new(),
+        }))
+    }
+
+    pub fn pixels(&self) -> &image::RgbaImage {
+        &self.0.pixels
+    }
+
+    /// `make` applied to the pixels on the first call; later calls share its result.
+    /// `None` if an earlier call made another type.
+    pub fn rendered<T: std::any::Any + Send + Sync>(
+        &self,
+        make: impl FnOnce(&image::RgbaImage) -> T,
+    ) -> Option<std::sync::Arc<T>> {
+        self.0
+            .rendered
+            .get_or_init(|| std::sync::Arc::new(make(&self.0.pixels)))
+            .clone()
+            .downcast()
+            .ok()
+    }
+}
+
+impl PartialEq for MenuIcon {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for MenuIcon {}
+
+impl std::fmt::Debug for MenuIcon {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (width, height) = self.0.pixels.dimensions();
+        write!(formatter, "MenuIcon({width}x{height})")
+    }
 }
 
 #[derive(Debug, Clone)]

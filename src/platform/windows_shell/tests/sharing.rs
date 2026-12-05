@@ -8,6 +8,7 @@ fn command(id: i32, label: &str) -> WinMenuItem {
         has_submenu: false,
         is_folder_sharing_command: true,
         children: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -35,6 +36,7 @@ fn sharing_popup(children: Vec<WinMenuItem>) -> WinMenuItem {
         has_submenu: true,
         is_folder_sharing_command: false,
         children,
+        ..Default::default()
     }
 }
 
@@ -77,7 +79,8 @@ fn sharing_submenu_contains_windows_commands() {
     for path in [folder.path(), &file] {
         let items = crate::platform::platform()
             .native_context_menu_items(&[path.to_str().unwrap().to_owned()], false)
-            .unwrap();
+            .unwrap()
+            .items;
         let sharing = items
             .iter()
             .find(|item| item.has_submenu && item.verb.as_deref() == Some(SHARING_VERB))
@@ -96,13 +99,19 @@ fn folder_background_resolves_sharing_in_the_displayed_folder_menu() {
     let folder = tempfile::tempdir().unwrap();
     let paths = [folder.path().to_str().unwrap().to_owned()];
     let platform = crate::platform::platform();
-    let items = platform.native_context_menu_items(&paths, true).unwrap();
+    let items = platform
+        .native_context_menu_items(&paths, true)
+        .unwrap()
+        .items;
     let mut shown_sharing = items
         .iter()
         .filter(|item| item.verb.as_deref() == Some(SHARING_VERB));
     let sharing = shown_sharing.next().unwrap();
     assert!(shown_sharing.next().is_none());
-    let folder_items = platform.native_context_menu_items(&paths, false).unwrap();
+    let folder_items = platform
+        .native_context_menu_items(&paths, false)
+        .unwrap()
+        .items;
     let native_sharing = folder_items
         .iter()
         .find(|item| item.verb.as_deref() == Some(SHARING_VERB))
@@ -124,7 +133,8 @@ fn folder_background_resolves_sharing_in_the_displayed_folder_menu() {
         .execute_native_context_menu_item(
             &[file.to_str().unwrap().into()],
             &sharing.children[0],
-            true
+            true,
+            0
         )
         .is_err());
 }

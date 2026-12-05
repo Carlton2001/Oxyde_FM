@@ -825,19 +825,30 @@ impl Platform for WindowsPlatform {
         &self,
         path: &[String],
         is_background: bool,
-    ) -> Result<Vec<crate::models::WinMenuItem>, String> {
-        let read =
-            || super::windows_shell::get_native_context_menu_items(path.to_vec(), is_background);
-        let mut items = if is_background {
-            super::windows_shell::sharing::read_beside_folder_sharing(path, read)
-        } else {
-            read()
-        }
-        .map_err(|error| error.to_string())?;
+    ) -> Result<crate::models::NativeMenu, String> {
+        let mut menu = super::windows_shell::menu_session::read(path, is_background)
+            .map_err(|error| error.to_string())?;
         if is_background {
-            super::windows_shell::new_menu::remove_new_submenu(&mut items);
+            super::windows_shell::new_menu::remove_new_submenu(&mut menu.items);
         }
-        Ok(items)
+        Ok(menu)
+    }
+
+    fn prefetch_native_context_menu(&self, path: &[String], is_background: bool) {
+        super::windows_shell::menu_session::prefetch(path, is_background);
+    }
+
+    fn release_native_context_menu(&self) {
+        super::windows_shell::menu_session::close();
+    }
+
+    fn native_context_submenu_items(
+        &self,
+        session: u64,
+        lazy: u32,
+    ) -> Result<Vec<crate::models::WinMenuItem>, String> {
+        super::windows_shell::menu_session::submenu(session, lazy)
+            .map_err(|error| error.to_string())
     }
 
     fn shell_new_templates(&self) -> std::io::Result<Vec<super::ShellNewTemplate>> {
@@ -874,11 +885,12 @@ impl Platform for WindowsPlatform {
         path: &[String],
         item: &crate::models::WinMenuItem,
         is_background: bool,
+        session: u64,
     ) -> Result<(), String> {
         if is_background && item.is_folder_sharing_command {
             super::windows_shell::sharing::execute_folder_sharing_command(path, item)
         } else {
-            super::windows_shell::execute_native_menu_item(path.to_vec(), item.id, is_background)
+            super::windows_shell::menu_session::invoke(session, path, is_background, item)
         }
         .map_err(|error| error.to_string())
     }

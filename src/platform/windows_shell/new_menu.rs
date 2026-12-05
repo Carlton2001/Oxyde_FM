@@ -39,7 +39,7 @@ fn label(menu: HMENU, index: u32) -> String {
     clean_label(&String::from_utf16_lossy(&buffer[..length.max(0) as usize]))
 }
 
-fn clean_label(label: &str) -> String {
+pub(super) fn clean_label(label: &str) -> String {
     let mut result = String::new();
     let mut chars = label.split('\t').next().unwrap_or_default().trim().chars();
     while let Some(character) = chars.next() {
@@ -205,7 +205,7 @@ fn commands(
     commands
 }
 
-fn bitmap_image(bitmap: HBITMAP) -> Option<RgbaImage> {
+pub(super) fn bitmap_image(bitmap: HBITMAP) -> Option<RgbaImage> {
     if bitmap.is_invalid() {
         return None;
     }

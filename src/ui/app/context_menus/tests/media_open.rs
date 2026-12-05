@@ -9,6 +9,7 @@ fn item(id: i32, verb: Option<&str>, children: Vec<WinMenuItem>) -> WinMenuItem 
         has_submenu: !children.is_empty(),
         is_folder_sharing_command: false,
         children,
+        ..Default::default()
     }
 }
 

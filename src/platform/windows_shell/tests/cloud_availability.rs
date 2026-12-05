@@ -8,6 +8,7 @@ fn leaf(id: i32, label: &str, verb: Option<&str>) -> WinMenuItem {
         has_submenu: false,
         is_folder_sharing_command: false,
         children: Vec::new(),
+        ..Default::default()
     }
 }
 

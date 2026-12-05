@@ -168,6 +168,10 @@ pub enum ContextMenuContent {
         path: Vec<String>,
         is_background: bool,
         items: Vec<oxyde_lib::models::WinMenuItem>,
+        /// The Windows menu the entries come from, which runs their commands.
+        session: u64,
+        /// The late submenu of `session` these entries fill, if any.
+        lazy: Option<u32>,
     },
     /// The filter panel of a details column.
     ColumnFilter(Box<filters::ColumnFilterPanel>),
@@ -242,6 +246,8 @@ pub struct OxydeApp {
     pub handle: Option<Entity<Self>>,
     pub(crate) next_file_request: u64,
     pub(crate) next_native_menu_request: u64,
+    /// Menus were open at the last render: their closing lets the Windows menu go.
+    pub(crate) menus_were_open: bool,
     cloud_badges: std::sync::Arc<cloud_availability::CloudBadges>,
     next_cloud_change: u64,
     pub(crate) pending_file_requests: std::collections::HashMap<String, u64>,
@@ -532,6 +538,7 @@ impl OxydeApp {
             handle: None,
             next_file_request: 0,
             next_native_menu_request: 0,
+            menus_were_open: false,
             cloud_badges: Default::default(),
             next_cloud_change: 0,
             pending_file_requests: std::collections::HashMap::new(),

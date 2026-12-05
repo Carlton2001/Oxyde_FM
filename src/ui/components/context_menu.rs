@@ -121,6 +121,20 @@ pub(super) fn without_unavailable_shell_menu(
     }
 }
 
+/// Starts reading the Windows menu behind More options as the menu opens, when it has
+/// that entry, so that it is ready once reached. The read waits for the menu to show.
+pub(super) fn prefetch_more_options(
+    items: &[dropdown::DropdownItem],
+    i18n: &I18n,
+    paths: impl FnOnce() -> Vec<String>,
+    is_background: bool,
+) {
+    let label = i18n.text(Message::MoreOptions);
+    if items.iter().any(|item| item.label == label.as_ref()) {
+        oxyde_lib::platform::platform().prefetch_native_context_menu(&paths(), is_background);
+    }
+}
+
 /// Actions that write where the menu applies: hidden where nothing can be written.
 /// Paste Into Folder writes into the folder clicked, not beside it: its item checks
 /// that folder itself, which a folder the user cannot write may hold.
@@ -498,6 +512,7 @@ pub fn oxyde_context_menu_items(
     {
         without_writing_actions(&mut items, i18n);
     }
+    prefetch_more_options(&items, i18n, || view.context_action_paths(&path), false);
     context_menu_sections(items, i18n)
 }
 
@@ -570,6 +585,7 @@ pub fn pane_context_menu_items(
     if read_only {
         without_writing_actions(&mut items, i18n);
     }
+    prefetch_more_options(&items, i18n, || vec![path.to_owned()], true);
     context_menu_sections(items, i18n)
 }
 

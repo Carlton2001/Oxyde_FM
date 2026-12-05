@@ -233,11 +233,94 @@ impl OxydeApp {
         )
     }
 
+    /// Once Oxyde's menus have all closed, Windows may let go of the menu read for More
+    /// options, and with it the hold its extensions have on the items.
+    pub(super) fn release_closed_shell_menu(&mut self) {
+        let open = !self.context_menus.is_empty();
+        if self.menus_were_open && !open {
+            oxyde_lib::platform::platform().release_native_context_menu();
+        }
+        self.menus_were_open = open;
+    }
+
     pub(crate) fn request_native_context_menu(
         &mut self,
         parent_menu_idx: usize,
         path: Vec<String>,
         is_background: bool,
+        position: Point<Pixels>,
+        open_left: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(child) = self.context_menus.get(parent_menu_idx + 1) {
+            if matches!(
+                &child.content,
+                ContextMenuContent::NativeItems {
+                    path: child_path,
+                    is_background: child_background,
+                    lazy: None,
+                    ..
+                } if child_path == &path && *child_background == is_background
+            ) && (child.native_request_id.is_some()
+                || matches!(&child.content, ContextMenuContent::NativeItems { items, .. } if !items.is_empty()))
+            {
+                return;
+            }
+        }
+        self.load_native_menu(
+            parent_menu_idx,
+            (path, is_background),
+            None,
+            position,
+            open_left,
+            cx,
+        );
+    }
+
+    /// Opens `submenu` (session, number) of a Windows menu, which its extension fills
+    /// only when it opens, beside menu `parent_menu_idx`.
+    pub(super) fn request_native_submenu(
+        &mut self,
+        parent_menu_idx: usize,
+        target: (Vec<String>, bool),
+        submenu: (u64, u32),
+        position: Point<Pixels>,
+        open_left: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let (session, lazy) = submenu;
+        let open = self
+            .context_menus
+            .get(parent_menu_idx + 1)
+            .is_some_and(|child| {
+                matches!(
+                    &child.content,
+                    ContextMenuContent::NativeItems {
+                        session: child_session,
+                        lazy: Some(child_lazy),
+                        ..
+                    } if *child_session == session && *child_lazy == lazy
+                )
+            });
+        if !open {
+            self.load_native_menu(
+                parent_menu_idx,
+                target,
+                Some(submenu),
+                position,
+                open_left,
+                cx,
+            );
+        }
+    }
+
+    /// Shows the Windows menu of `target` (paths, empty space), or its late submenu
+    /// `submenu` (session, number), beside menu `parent_menu_idx` once read.
+    fn load_native_menu(
+        &mut self,
+        parent_menu_idx: usize,
+        target: (Vec<String>, bool),
+        submenu: Option<(u64, u32)>,
         position: Point<Pixels>,
         open_left: bool,
         cx: &mut Context<Self>,
@@ -248,20 +331,7 @@ impl OxydeApp {
         if parent_menu_idx >= self.context_menus.len() {
             return;
         }
-        if let Some(child) = self.context_menus.get(parent_menu_idx + 1) {
-            if matches!(
-                &child.content,
-                ContextMenuContent::NativeItems {
-                    path: child_path,
-                    is_background: child_background,
-                    ..
-                } if child_path == &path && *child_background == is_background
-            ) && (child.native_request_id.is_some()
-                || matches!(&child.content, ContextMenuContent::NativeItems { items, .. } if !items.is_empty()))
-            {
-                return;
-            }
-        }
+        let (path, is_background) = target;
 
         self.next_native_menu_request = self.next_native_menu_request.wrapping_add(1);
         let request_id = self.next_native_menu_request;
@@ -275,11 +345,10 @@ impl OxydeApp {
                 items: vec![oxyde_lib::models::WinMenuItem {
                     id: -1,
                     label: cx.i18n().text(Message::NativeMenuLoading).to_string(),
-                    verb: None,
-                    has_submenu: false,
-                    is_folder_sharing_command: false,
-                    children: Vec::new(),
+                    ..Default::default()
                 }],
+                session: submenu.map_or(0, |(session, _)| session),
+                lazy: submenu.map(|(_, lazy)| lazy),
             },
             scroll_handle: UniformListScrollHandle::new(),
             width: px(0.0),
@@ -301,8 +370,15 @@ impl OxydeApp {
                     let path_for_worker = path.clone();
                     tokio::task::spawn_blocking(move || {
                         let _load = load;
-                        oxyde_lib::platform::platform()
-                            .native_context_menu_items(&path_for_worker, is_background)
+                        let platform = oxyde_lib::platform::platform();
+                        match submenu {
+                            None => platform
+                                .native_context_menu_items(&path_for_worker, is_background)
+                                .map(|menu| (menu.session, menu.items)),
+                            Some((session, lazy)) => platform
+                                .native_context_submenu_items(session, lazy)
+                                .map(|items| (session, items)),
+                        }
                     })
                 });
                 let result = match load {
@@ -315,7 +391,7 @@ impl OxydeApp {
                 let i18n = I18n::for_language(language);
                 let result = match result {
                     None => Err(i18n.text(Message::NativeMenuTimeout).to_string()),
-                    Some(Ok(Ok(items))) if !items.is_empty() => Ok(items),
+                    Some(Ok(Ok((session, items)))) if !items.is_empty() => Ok((session, items)),
                     Some(Ok(Ok(_))) => Err(i18n.text(Message::NativeMenuEmpty).to_string()),
                     Some(Ok(Err(error))) => {
                         let mut args = FluentArgs::new();
@@ -346,6 +422,8 @@ impl OxydeApp {
                         path: current_path,
                         is_background: current_background,
                         items,
+                        session: current_session,
+                        ..
                     } = &mut menu.content
                     else {
                         return;
@@ -354,15 +432,15 @@ impl OxydeApp {
                         return;
                     }
                     match result {
-                        Ok(native_items) => *items = native_items,
+                        Ok((session, native_items)) => {
+                            *items = native_items;
+                            *current_session = session;
+                        }
                         Err(message) => {
                             *items = vec![oxyde_lib::models::WinMenuItem {
                                 id: -1,
                                 label: message,
-                                verb: None,
-                                has_submenu: false,
-                                is_folder_sharing_command: false,
-                                children: Vec::new(),
+                                ..Default::default()
                             }];
                         }
                     }
@@ -379,6 +457,7 @@ impl OxydeApp {
         path: Vec<String>,
         item: oxyde_lib::models::WinMenuItem,
         is_background: bool,
+        session: u64,
         creates_item: bool,
         cx: &mut Context<Self>,
     ) {
@@ -412,6 +491,7 @@ impl OxydeApp {
                     path,
                     &item,
                     is_background,
+                    session,
                 )
             },
             cx,

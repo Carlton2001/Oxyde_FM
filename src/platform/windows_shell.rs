@@ -11,6 +11,9 @@ use super::windows_com::{take_string, ComApartment, TaskMemory};
 use crate::models::{CommandError, QuickAccessItem, WinMenuItem};
 
 pub(super) mod cloud_availability;
+mod menu_read;
+pub(super) mod menu_session;
+mod menu_thread;
 pub(super) mod new_menu;
 pub(super) mod sharing;
 
@@ -191,8 +194,23 @@ fn with_context_menu<T>(
     is_background: bool,
     use_menu: impl FnOnce(&windows::Win32::UI::Shell::IContextMenu) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
+    let _com = ComApartment::sta().map_err(|error| CommandError::SystemError(error.to_string()))?;
+    let context_menu = context_menu_for(
+        paths,
+        is_background,
+        windows::Win32::Foundation::HWND::default(),
+    )?;
+    use_menu(&context_menu)
+}
+
+/// The Shell menu of `paths`, or of the empty space of the one folder for
+/// `is_background`, on a thread whose STA is set up. Extensions may use `owner`.
+fn context_menu_for(
+    paths: &[String],
+    is_background: bool,
+    owner: windows::Win32::Foundation::HWND,
+) -> Result<windows::Win32::UI::Shell::IContextMenu, CommandError> {
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Shell::{
         IContextMenu, IShellFolder, SHBindToParent, SHParseDisplayName,
     };
@@ -208,9 +226,6 @@ fn with_context_menu<T>(
     let path_u16 = super::windows_shell_selection::shell_wide(path)?;
 
     unsafe {
-        let _com =
-            ComApartment::sta().map_err(|error| CommandError::SystemError(error.to_string()))?;
-
         let mut pidl_full = std::ptr::null_mut();
         SHParseDisplayName(PCWSTR(path_u16.as_ptr()), None, &mut pidl_full, 0, None)
             .map_err(|e| CommandError::SystemError(format!("SHParseDisplayName failed: {}", e)))?;
@@ -230,261 +245,35 @@ fn with_context_menu<T>(
 
             // Use CreateViewObject to get the background context menu
             target_folder
-                .CreateViewObject(HWND::default())
+                .CreateViewObject(owner)
                 .map_err(|e| CommandError::SystemError(format!("CreateViewObject failed: {}", e)))?
         } else {
             let pidl_relative_slice = [pidl_relative as *const _];
             parent_folder
-                .GetUIObjectOf(HWND::default(), &pidl_relative_slice, None)
+                .GetUIObjectOf(owner, &pidl_relative_slice, None)
                 .map_err(|e| CommandError::SystemError(format!("GetUIObjectOf failed: {}", e)))?
         };
-
-        use_menu(&context_menu)
+        Ok(context_menu)
     }
 }
 
-pub(super) fn get_native_context_menu_items(
-    paths: Vec<String>,
-    is_background: bool,
-) -> Result<Vec<WinMenuItem>, CommandError> {
-    with_menu_snapshot(&paths, is_background, None, false, |_, items| Ok(items))
-}
-
+/// Reads the menu at once, every submenu as it stands once asked to fill, on the
+/// calling thread. "More options" reads through `menu_session` instead.
 fn with_menu_snapshot<T>(
     paths: &[String],
     is_background: bool,
-    only_popup: Option<&str>,
-    enabled_only: bool,
+    options: menu_read::Options<'_>,
     read: impl FnOnce(
         &windows::Win32::UI::Shell::IContextMenu,
         Vec<WinMenuItem>,
     ) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
-    use windows::core::Interface;
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::Shell::{
-        IContextMenu, IContextMenu2, IContextMenu3, CMF_CANRENAME, CMF_EXPLORE, CMF_NORMAL,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetMenuItemCount, GetMenuItemID, GetMenuState, GetMenuStringW, GetSubMenu, MF_BYPOSITION,
-        MF_DISABLED, MF_GRAYED, WM_INITMENUPOPUP,
-    };
+    use windows::Win32::UI::Shell::{CMF_CANRENAME, CMF_EXPLORE, CMF_NORMAL};
 
     with_context_menu(paths, is_background, |context_menu| {
         let menu = query_menu(context_menu, CMF_NORMAL | CMF_EXPLORE | CMF_CANRENAME)?;
-        let hmenu = menu.0;
-
-        let cm2: Option<IContextMenu2> = context_menu.cast().ok();
-        let cm3: Option<IContextMenu3> = context_menu.cast().ok();
-
-        fn scrape_level(
-            hmenu: windows::Win32::UI::WindowsAndMessaging::HMENU,
-            context_menu: &IContextMenu,
-            cm2: Option<&IContextMenu2>,
-            cm3: Option<&IContextMenu3>,
-            only_popup: Option<&str>,
-            enabled_only: bool,
-        ) -> Vec<WinMenuItem> {
-            unsafe {
-                let count = GetMenuItemCount(Some(hmenu));
-                if count < 0 {
-                    return Vec::new();
-                }
-
-                let mut items = Vec::new();
-                let forbidden_verbs = [
-                    "cut",
-                    "copy",
-                    "paste",
-                    "delete",
-                    "rename",
-                    "properties",
-                    "link",
-                    "shortcut",
-                    "open",
-                ];
-
-                for i in 0..count {
-                    let id = GetMenuItemID(hmenu, i);
-                    let submenu = GetSubMenu(hmenu, i);
-                    let has_submenu = !submenu.is_invalid();
-                    if let Some(expected) = only_popup {
-                        if !has_submenu
-                            || !popup_id(hmenu, i)
-                                .and_then(|id| canonical_verb(context_menu, id))
-                                .is_some_and(|verb| verb.eq_ignore_ascii_case(expected))
-                        {
-                            continue;
-                        }
-                    }
-                    if enabled_only {
-                        let state = GetMenuState(hmenu, i as u32, MF_BYPOSITION);
-                        if state & (MF_DISABLED | MF_GRAYED).0 != 0
-                            || (!has_submenu && !(1..=0x7FFF).contains(&id))
-                        {
-                            continue;
-                        }
-                    }
-
-                    // If it has a submenu, we MUST initialize it for extensions like NanaZip
-                    if has_submenu {
-                        let wparam = WPARAM(submenu.0 as usize);
-                        let lparam = LPARAM((i & 0xFFFF) as isize); // loword: index, hiword: fSystemMenu
-                        if let Some(cm) = cm2 {
-                            let _ = cm.HandleMenuMsg(WM_INITMENUPOPUP, wparam, lparam);
-                        } else if let Some(cm) = cm3 {
-                            let _ = cm.HandleMenuMsg(WM_INITMENUPOPUP, wparam, lparam);
-                        }
-                    }
-
-                    let mut label_buf = [0u16; 256];
-                    let len = GetMenuStringW(hmenu, i as u32, Some(&mut label_buf), MF_BYPOSITION);
-                    let mut label = String::from_utf16_lossy(&label_buf[..len as usize]);
-
-                    // Clean up & in labels (e.g. "&Open" -> "Open")
-                    label = label.replace("&", "");
-
-                    if label.is_empty() || label == "-" {
-                        continue;
-                    }
-
-                    let is_new_menu = has_submenu && new_menu::new_label(label.trim());
-
-                    // Filter standard verbs. GetMenuItemID has no ID for a popup, but
-                    // its item can carry one with a canonical verb, whatever the
-                    // language: "openas" for Open with.
-                    let verb = canonical_verb(
-                        context_menu,
-                        if has_submenu {
-                            popup_id(hmenu, i).unwrap_or(id)
-                        } else {
-                            id
-                        },
-                    );
-                    // "Open in Oxyde" (`windows_folder_handler/menu.rs`) means nothing inside Oxyde.
-                    if verb
-                        .as_deref()
-                        .is_some_and(|verb| verb.eq_ignore_ascii_case("Oxyde"))
-                    {
-                        continue;
-                    }
-                    if !is_new_menu {
-                        if let Some(verb) = &verb {
-                            let verb = verb.to_lowercase();
-                            if forbidden_verbs.iter().any(|&v| verb.contains(v)) {
-                                // If it's a submenu, we generally want to keep it (like "New" or context extensions)
-                                // unless it's one of the explicitly forbidden actions
-                                if !has_submenu {
-                                    continue;
-                                }
-                            }
-                        }
-                    }
-
-                    // Attempt to extract the verb
-                    let mut item_verb: Option<String> = is_new_menu.then(|| "new".to_string());
-                    if let Some(verb) = verb {
-                        item_verb = Some(verb);
-                    }
-
-                    let children = if has_submenu {
-                        let children =
-                            scrape_level(submenu, context_menu, cm2, cm3, None, enabled_only);
-                        // A popup left without enabled commands offers nothing to
-                        // run. Other snapshots keep empty popups as Windows lists
-                        // them; `sharing.rs` handles the background's empty one.
-                        if enabled_only && children.is_empty() {
-                            continue;
-                        }
-                        children
-                    } else {
-                        Vec::new()
-                    };
-
-                    items.push(WinMenuItem {
-                        id: id as i32,
-                        label,
-                        verb: item_verb,
-                        has_submenu,
-                        is_folder_sharing_command: false,
-                        children,
-                    });
-                }
-                items
-            }
-        }
-
-        let items = scrape_level(
-            hmenu,
-            context_menu,
-            cm2.as_ref(),
-            cm3.as_ref(),
-            only_popup,
-            enabled_only,
-        );
+        let items = menu_read::Reader::new(context_menu, options, 0).read_menu(menu.0, 0);
         read(context_menu, items)
-    })
-}
-
-pub(super) fn execute_native_menu_item(
-    paths: Vec<String>,
-    id: i32,
-    is_background: bool,
-) -> Result<(), CommandError> {
-    use windows::core::Interface;
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::Shell::{
-        IContextMenu2, IContextMenu3, CMF_CANRENAME, CMF_EXPLORE, CMF_NORMAL,
-    };
-
-    if !(1..=0x7FFF).contains(&id) {
-        return Err(CommandError::SystemError("Invalid Shell command ID".into()));
-    }
-
-    with_context_menu(&paths, is_background, |context_menu| {
-        let main_hwnd = HWND::default(); // needs proper HWND for full functionality
-                                         // We MUST call QueryContextMenu before InvokeCommand so the extension knows what IDs we are talking about
-        let menu = query_menu(context_menu, CMF_NORMAL | CMF_EXPLORE | CMF_CANRENAME)?;
-        let hmenu = menu.0;
-
-        // CRITICAL: For submenus like "New", we must initialize them so the extension populates the IDs
-        let cm2: Option<IContextMenu2> = context_menu.cast().ok();
-        let cm3: Option<IContextMenu3> = context_menu.cast().ok();
-
-        fn init_all_submenus(
-            hmenu: windows::Win32::UI::WindowsAndMessaging::HMENU,
-            cm2: Option<&IContextMenu2>,
-            cm3: Option<&IContextMenu3>,
-        ) {
-            unsafe {
-                use windows::Win32::Foundation::{LPARAM, WPARAM};
-                use windows::Win32::UI::WindowsAndMessaging::{
-                    GetMenuItemCount, GetSubMenu, WM_INITMENUPOPUP,
-                };
-
-                let count = GetMenuItemCount(Some(hmenu));
-                for i in 0..count {
-                    let submenu = GetSubMenu(hmenu, i);
-                    if !submenu.is_invalid() {
-                        let wparam = WPARAM(submenu.0 as usize);
-                        let lparam = LPARAM((i & 0xFFFF) as isize);
-                        if let Some(cm) = cm2 {
-                            let _ = cm.HandleMenuMsg(WM_INITMENUPOPUP, wparam, lparam);
-                        } else if let Some(cm) = cm3 {
-                            let _ = cm.HandleMenuMsg(WM_INITMENUPOPUP, wparam, lparam);
-                        }
-
-                        // Recurse
-                        init_all_submenus(submenu, cm2, cm3);
-                    }
-                }
-            }
-        }
-        init_all_submenus(hmenu, cm2.as_ref(), cm3.as_ref());
-
-        invoke_menu_with(id as u32, main_hwnd, |info| unsafe {
-            context_menu.InvokeCommand(info)
-        })
     })
 }
 
@@ -893,8 +682,9 @@ function New-Object {{ param($ComObject) return $global:shell }}
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("sample.txt");
         std::fs::write(&file, b"sample").unwrap();
-        let items = get_native_context_menu_items(vec![file.to_string_lossy().into_owned()], false)
-            .unwrap();
+        let items = menu_session::read(&[file.to_string_lossy().into_owned()], false)
+            .unwrap()
+            .items;
         assert!(
             items
                 .iter()

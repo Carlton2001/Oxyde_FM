@@ -10,7 +10,7 @@ use windows::Win32::UI::Shell::{
 #[path = "windows_shell_selection/controls.rs"]
 mod controls;
 #[path = "windows_shell_selection/thread.rs"]
-mod thread;
+pub(super) mod thread;
 
 /// The caller owns an initialized COM apartment for the lifetime of the returned menu.
 pub(super) fn selection_context_menu(paths: &[String]) -> Result<IContextMenu, CommandError> {

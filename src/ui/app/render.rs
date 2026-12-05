@@ -14,6 +14,7 @@ impl Render for OxydeApp {
         let handle = self.handle.clone().expect("handle set");
         let window_handle = _window.window_handle();
         self.sync_viewers(cx);
+        self.release_closed_shell_menu();
         self.prepare_created_item_rename(_window, cx);
 
         self.window_corners = crate::ui::components::client_decorations::inner_corners(_window);

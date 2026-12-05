@@ -1,5 +1,6 @@
 //! Resolve availability commands against the Shell menu that will execute them.
 
+use super::menu_read::Options;
 use super::{invoke_menu_with, with_menu_snapshot};
 use crate::models::{CloudAvailability, CommandError, WinMenuItem};
 use windows::Win32::Foundation::HWND;
@@ -45,7 +46,11 @@ fn with_commands<T>(
     let google = path_on_disk
         .parent()
         .is_some_and(super::super::windows_cloud_status::is_google_volume);
-    with_menu_snapshot(&[path.to_owned()], false, None, true, |menu, items| {
+    let options = Options {
+        enabled_only: true,
+        ..Options::EAGER
+    };
+    with_menu_snapshot(&[path.to_owned()], false, options, |menu, items| {
         let find = if google {
             google_command
         } else {
