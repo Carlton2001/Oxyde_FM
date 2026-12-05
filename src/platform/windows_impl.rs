@@ -624,30 +624,10 @@ impl Platform for WindowsPlatform {
             .into_iter()
             .map(|item| std::path::PathBuf::from(item.id))
             .collect();
-        self.shell_delete(&paths, false)
+        super::windows_trash::purge::items(paths, &|batch| self.shell_delete(batch, false))
     }
     fn empty_trash(&self) -> Result<(), String> {
-        use windows::core::PCWSTR;
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::{
-            SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND,
-        };
-        unsafe {
-            SHEmptyRecycleBinW(
-                Some(HWND::default()),
-                PCWSTR::default(),
-                SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
-            )
-            .or_else(|error| {
-                // Already emptied elsewhere: the Shell answers E_UNEXPECTED, and the goal is met.
-                if error.code() == windows::Win32::Foundation::E_UNEXPECTED {
-                    Ok(())
-                } else {
-                    Err(error)
-                }
-            })
-            .map_err(|error| format!("Failed to empty recycle bin: {error}"))
-        }
+        self.purge_trash_items(self.list_trash_items()?)
     }
     fn bulk_expand_excluded(&self, path: &str, name: &str) -> bool {
         let system_root = std::env::var_os("SystemRoot").map(std::path::PathBuf::from);

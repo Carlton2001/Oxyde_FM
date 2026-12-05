@@ -14,7 +14,7 @@ The `delete_tree_benchmark [PARENT]` example times permanent deletion of a gener
 | `operation_cancel_requested` / `operation_cancel_accepted` | Time to obtain locks; then compare with the end of the operation |
 | `trash_native_batch` | `setup_s`, `native_s`, `proof_s`, `remaining_s`, `wall_s` and results |
 | `oxyde_lib::trash_restore` | Enumeration, names, progress, errors and restore result |
-| `oxyde_lib::trash_purge` | Separates `empty_native` emptying and `selected` deletion, then preparation and Shell call |
+| `oxyde_lib::trash_purge` | Separates `empty` emptying and `selected` deletion, then preparation and Shell call; `item_left` names each item that could not go, `record_left` a Windows `$I…` record left after its content |
 
 `proof_s` is inside `native_s`: do not add them. `wall_s` starts in the native thread and excludes its creation and later receipt recording. These durations do not measure prior waiting in the UI loop.
 

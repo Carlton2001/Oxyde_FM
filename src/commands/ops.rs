@@ -79,16 +79,16 @@ pub(crate) use linux_trash::{list_trash_unsorted, trash_properties_metadata};
 /// Empty the Recycle Bin (permanently delete all items)
 pub async fn empty_trash() -> Result<(), CommandError> {
     let started = std::time::Instant::now();
-    info!(target: "oxyde_lib::trash_purge", "stage=start mode=empty_native");
+    info!(target: "oxyde_lib::trash_purge", "stage=start mode=empty");
 
     crate::platform::platform()
         .empty_trash()
         .map_err(|error| {
-            log::warn!(target: "oxyde_lib::trash_purge", "stage=empty_native_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
+            log::warn!(target: "oxyde_lib::trash_purge", "stage=empty_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
             CommandError::TrashError(error)
         })?;
 
-    info!(target: "oxyde_lib::trash_purge", "stage=end mode=empty_native wall_s={:.6}", started.elapsed().as_secs_f64());
+    info!(target: "oxyde_lib::trash_purge", "stage=end mode=empty wall_s={:.6}", started.elapsed().as_secs_f64());
 
     Ok(())
 }

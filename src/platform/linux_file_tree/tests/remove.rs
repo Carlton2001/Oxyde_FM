@@ -120,6 +120,24 @@ fn an_unreadable_folder_stops_the_deletion_with_its_name() {
 }
 
 #[test]
+fn what_can_go_goes_around_an_unreadable_folder() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let (root, folder) = tree();
+    let deep = folder.join("sub/deep");
+    std::fs::set_permissions(&deep, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let error = remove_what_can_go(&parent(&folder), &folder).unwrap_err();
+    std::fs::set_permissions(&deep, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert!(error.to_string().contains("deep"), "{error}");
+    // Only the folder that refused and those holding it are left.
+    assert_eq!(std::fs::read(deep.join("c")).unwrap(), [2]);
+    assert_eq!(walk(&folder), 4);
+    assert_eq!(std::fs::read(root.path().join("outside")).unwrap(), b"kept");
+}
+
+#[test]
 fn only_btrfs_removes_one_folder_at_a_time() {
     let here = std::env::temp_dir();
     let btrfs = rustix::fs::statfs(&here).unwrap().f_type as i64 == BTRFS;

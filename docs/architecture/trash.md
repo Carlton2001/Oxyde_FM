@@ -19,7 +19,10 @@ Restore puts each selected item back at its original path, independently: a fail
 
 ## Emptying and permanent deletion
 
-Deleting inside the trash, or **Empty trash**, removes items permanently: `SHEmptyRecycleBinW` without the Shell's confirmation or progress on Windows, `linux_trash::purge` of every item on Linux.
+Deleting inside the trash, or **Empty trash**, removes items permanently without confirmation or progress from the system: on Windows the items the Shell lists are deleted by `windows_trash::purge::items`, on Linux by `linux_trash::purge`. An item that cannot go (in use, protected, unreadable) holds back only itself: the others still go, it stays listed, and the error names the first item left.
+
+- On Windows the Shell stops a deletion at its first failure, so the items are deleted by halves around those that refuse (`platform/windows_trash/purge.rs`). The Shell deletes the `$R…` content alone; its `$I…` record is removed after it, or it would stay in the bin unseen. `SHEmptyRecycleBinW` is not used: it asks about an item in use in a window of its own, then drops the record of each item it could not delete and reports success, leaving the content on disk out of sight.
+- On Linux a folder loses all it can (`linux_file_tree::remove_what_can_go`): what refuses stays with the folders holding it and the item's record, links are removed without being followed and another file system is not entered.
 
 ## Settings
 

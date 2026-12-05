@@ -1,6 +1,65 @@
 use super::*;
 
 #[test]
+#[ignore = "purges generated fixtures, one held open, and restores the one left"]
+fn native_purge_goes_past_an_item_in_use() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let names = ["Purge A.txt", "Purge en cours.txt", "Purge B.txt"];
+    let paths: Vec<_> = names.iter().map(|name| root.path().join(name)).collect();
+    for path in &paths {
+        std::fs::write(path, b"purge fixture").unwrap();
+    }
+    crate::platform::platform()
+        .shell_delete(&paths, true)
+        .unwrap();
+    let entries = list_trash().unwrap();
+    let ids: Vec<_> = paths
+        .iter()
+        .map(|path| {
+            entries
+                .iter()
+                .find(|entry| std::path::Path::new(&entry.original_path) == path)
+                .unwrap()
+                .path
+                .clone()
+        })
+        .collect();
+    // Held without sharing, as a program that keeps it open.
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&ids[1])
+        .unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let purged = runtime.block_on(purge_recycle_bin(ids.clone()));
+    drop(held);
+    let record = |id: &String| {
+        let id = PathBuf::from(id);
+        let name = id
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .replacen("$R", "$I", 1);
+        id.with_file_name(name).exists()
+    };
+    let records: Vec<_> = ids.iter().map(record).collect();
+    let left: Vec<_> = ids
+        .iter()
+        .filter(|id| PathBuf::from(id).exists())
+        .cloned()
+        .collect();
+    let restored = runtime.block_on(restore_items(left.clone()));
+    let error = purged.unwrap_err().to_string();
+    restored.unwrap();
+    assert_eq!(left, [ids[1].clone()], "{error}");
+    // A purged item leaves no record behind it in the bin.
+    assert_eq!(records, [false, true, false]);
+    assert!(error.contains(&ids[1]), "{error}");
+    assert_eq!(std::fs::read(&paths[1]).unwrap(), b"purge fixture");
+}
+
+#[test]
 #[ignore = "purges only one generated fixture and restores its generated sibling"]
 fn native_purge_only_removes_selected_trash_payload() {
     let root = tempfile::tempdir().unwrap();

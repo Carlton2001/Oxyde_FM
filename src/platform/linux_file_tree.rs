@@ -143,16 +143,28 @@ fn next_child(folder: &mut Frame, boundary: Place, checkpoint: Checkpoint) -> io
     enter(fd, &name, &path, item.place, item.inode).map(Step::Enter)
 }
 
-/// Removes `root` and everything under it; `holder` is the held parent of `root`.
+/// Stops the walk at the first item it cannot remove.
+fn stop_at_first(error: io::Error) -> io::Result<()> {
+    Err(error)
+}
+
+/// Removes `root` and everything under it; `holder` is the held parent of `root`. An item
+/// that cannot go is handed to `leave`, which stops the walk or lets it go on without it.
 fn drain(
     root: Frame,
     holder: BorrowedFd,
     boundary: Place,
     checkpoint: Checkpoint,
+    leave: &mut dyn FnMut(io::Error) -> io::Result<()>,
 ) -> io::Result<()> {
     let mut stack = vec![root];
     while let Some(top) = stack.last_mut() {
-        match next_child(top, boundary, checkpoint)? {
+        // A listing that fails ends: the folder is then left with what it still holds.
+        let step = next_child(top, boundary, checkpoint).or_else(|error| {
+            leave(error)?;
+            Ok::<_, io::Error>(Step::Skipped)
+        })?;
+        match step {
             Step::Enter(child) => stack.push(child),
             Step::Removed => top.removed = true,
             Step::Skipped => {}
@@ -175,7 +187,7 @@ fn drain(
                         done.dir.rewind();
                         stack.push(done);
                     }
-                    Err(error) => return Err(located(&done.path, error)),
+                    Err(error) => leave(located(&done.path, error))?,
                     Ok(()) => {
                         if let Some(parent) = stack.last_mut() {
                             parent.removed = true;
@@ -217,9 +229,35 @@ pub(super) fn remove(
         return Err(not_entered(&inner));
     }
     if workers <= 1 {
-        return drain(root, parent, item.place, checkpoint);
+        return drain(root, parent, item.place, checkpoint, &mut stop_at_first);
     }
     remove_parallel(root, parent, item.place, workers, checkpoint)
+}
+
+/// Removes all it can of `path`, held by `parent`, and leaves the items that cannot go
+/// with the folders holding them; the error names the first of them. Links are removed,
+/// never followed, and another file system or a bind mount inside is left unentered.
+pub(super) fn remove_what_can_go(parent: &File, path: &Path) -> io::Result<()> {
+    let parent = parent.as_fd();
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("Deletion path has no file name"))?;
+    let item = status(parent, name).map_err(|error| located(path, error))?;
+    if item.kind != FileType::Directory {
+        return rustix::fs::unlinkat(parent, name, AtFlags::empty())
+            .map_err(|error| located(path, error));
+    }
+    let holder = status_of(parent).map_err(|error| located(path, error))?;
+    if item.place.mounted_on(holder.place) {
+        return Err(not_entered(path));
+    }
+    let root = enter(parent, name, path, item.place, item.inode)?;
+    let mut first = None;
+    drain(root, parent, item.place, &|| Ok(()), &mut |error| {
+        first.get_or_insert(error);
+        Ok(())
+    })?;
+    first.map_or(Ok(()), Err)
 }
 
 /// The calling thread lists the selected folder, removing its files and opening each
@@ -258,7 +296,13 @@ fn remove_parallel(
                 if stop.load(Ordering::Relaxed) {
                     continue; // Release the queued folders undeleted.
                 }
-                if let Err(error) = drain(frame, shared.as_fd(), boundary, &guarded) {
+                if let Err(error) = drain(
+                    frame,
+                    shared.as_fd(),
+                    boundary,
+                    &guarded,
+                    &mut stop_at_first,
+                ) {
                     stop.store(true, Ordering::Relaxed);
                     failure
                         .lock()
@@ -294,7 +338,7 @@ fn remove_parallel(
     drop(shared);
     // Its listing is over: the selected folder goes, or is listed again if it is not empty.
     root.removed = true;
-    drain(root, holder, boundary, checkpoint)
+    drain(root, holder, boundary, checkpoint, &mut stop_at_first)
 }
 
 #[cfg(test)]

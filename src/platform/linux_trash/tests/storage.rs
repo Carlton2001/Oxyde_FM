@@ -138,6 +138,38 @@ fn purge_removes_links_not_their_targets_and_updates_the_size_cache() {
 }
 
 #[test]
+fn purge_goes_past_an_item_that_cannot_go_and_keeps_its_record() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let (_root, trash, original) = trash_with("first");
+    std::fs::write(trash.join("files/last"), b"content").unwrap();
+    std::fs::write(trash.join("info/last.trashinfo"), b"[Trash Info]\n").unwrap();
+    // A folder whose subfolder refuses its listing: the rest of it goes.
+    let stuck = trash.join("files/stuck");
+    std::fs::create_dir_all(stuck.join("locked")).unwrap();
+    std::fs::write(stuck.join("locked/inside"), b"kept").unwrap();
+    std::fs::write(stuck.join("free"), b"gone").unwrap();
+    std::fs::write(trash.join("info/stuck.trashinfo"), b"[Trash Info]\n").unwrap();
+    std::fs::set_permissions(stuck.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+
+    let error = purge(&[
+        item(&trash, "first", &original),
+        item(&trash, "stuck", &original),
+        item(&trash, "last", &original),
+    ])
+    .unwrap_err();
+    std::fs::set_permissions(stuck.join("locked"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(error.contains("locked"), "{error}");
+    assert!(!trash.join("files/first").exists() && !trash.join("files/last").exists());
+    assert!(!trash.join("info/last.trashinfo").exists());
+    assert!(!stuck.join("free").exists());
+    assert_eq!(std::fs::read(stuck.join("locked/inside")).unwrap(), b"kept");
+    assert!(trash.join("info/stuck.trashinfo").exists());
+}
+
+#[test]
 fn size_cache_names_are_percent_decoded() {
     let cache = b"5 1 a%20b\n6 2 c\n";
     let names = |name: &'static str| std::collections::HashSet::from([name.as_bytes()]);

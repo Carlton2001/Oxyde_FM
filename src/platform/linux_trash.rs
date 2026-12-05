@@ -74,29 +74,55 @@ fn mount_top(folder: &Path) -> bool {
     }
 }
 
+/// Purges every item it can: an item that cannot go entirely keeps its record and what
+/// is left of it, and the others go on. The error names the first item left; the
+/// listing read afterwards shows the others.
 pub(super) fn purge(items: &[trash::TrashItem]) -> Result<(), String> {
     let mut purged = Vec::new();
-    let result = items.iter().try_for_each(|item| {
-        let info = Path::new(&item.id);
-        let content =
-            content_path(item).ok_or_else(|| format!("Invalid trash record: {info:?}"))?;
-        match std::fs::symlink_metadata(&content) {
-            // Links are removed themselves, never their target.
-            Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(&content),
-            Ok(_) => std::fs::remove_file(&content),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
+    let mut first_left = None;
+    for item in items {
+        match purge_one(item) {
+            Ok(info) => purged.push(info),
+            Err(error) => {
+                log::warn!(target: "oxyde_lib::trash_purge", "stage=item_left error={error}");
+                first_left.get_or_insert(error);
+            }
         }
-        .map_err(|error| format!("{content:?}: {error}"))?;
-        std::fs::remove_file(info).map_err(|error| format!("{info:?}: {error}"))?;
-        purged.push(info);
-        Ok(())
-    });
+    }
     // Each trash's size cache is rewritten once, not once per purged folder.
     forget_directory_sizes(&purged);
-    result
+    first_left.map_or(Ok(()), Err)
 }
 
+fn purge_one(item: &trash::TrashItem) -> Result<&Path, String> {
+    let info = Path::new(&item.id);
+    let content = content_path(item).ok_or_else(|| format!("Invalid trash record: {info:?}"))?;
+    remove_content(&content).map_err(|error| format!("{content:?}: {error}"))?;
+    std::fs::remove_file(info).map_err(|error| format!("{info:?}: {error}"))?;
+    Ok(info)
+}
+
+/// Links are removed themselves, never their target; a folder loses all it can.
+fn remove_content(content: &Path) -> std::io::Result<()> {
+    let kind = match std::fs::symlink_metadata(content) {
+        Ok(metadata) => metadata.file_type(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if !kind.is_dir() {
+        return std::fs::remove_file(content);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let files = content.parent().unwrap_or(content);
+        let parent = std::fs::File::open(files)?;
+        super::linux_file_tree::remove_what_can_go(&parent, content)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        std::fs::remove_dir_all(content)
+    }
+}
 pub(super) fn restore(item: &trash::TrashItem) -> Result<(), String> {
     let original = item.original_path();
     let failure = |issue, detail: String| {

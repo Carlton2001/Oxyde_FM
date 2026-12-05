@@ -3,15 +3,21 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 pub(super) mod listing;
+pub(super) mod purge;
 
-/// The Shell may expose an opaque `$R…` name. Its `$I…` sidecar records
-/// the original path, including extensions hidden by the Shell.
-pub(super) fn original_path(id: &Path) -> Option<PathBuf> {
+/// The `$I…` record beside the `$R…` content `id` names.
+pub(super) fn record_of(id: &Path) -> Option<PathBuf> {
     let name = id.file_name()?.to_string_lossy();
     if !name.get(..2)?.eq_ignore_ascii_case("$R") || name.len() <= 2 {
         return None;
     }
-    let metadata = id.with_file_name(format!("$I{}", name.get(2..)?));
+    Some(id.with_file_name(format!("$I{}", name.get(2..)?)))
+}
+
+/// The Shell may expose an opaque `$R…` name. Its `$I…` sidecar records
+/// the original path, including extensions hidden by the Shell.
+pub(super) fn original_path(id: &Path) -> Option<PathBuf> {
+    let metadata = record_of(id)?;
     let mut file = super::platform()
         .open_archive_source(&metadata, false)
         .ok()?;
