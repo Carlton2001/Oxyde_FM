@@ -98,15 +98,10 @@ impl FolderRow<'_> {
             .when(self.dimmed, |row| row.opacity(0.75))
             .relative()
             .when(self.selected, |row| {
-                row.bg(theme.selected).child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(rems(0.1875))
-                        .bg(theme.accent),
-                )
+                row.bg(theme.selected)
+                    .child(crate::ui::components::sidebar::selection_outline(
+                        theme.accent,
+                    ))
             })
             .hover(move |style| style.bg(hover))
             .child(chevron(self.expandable, self.expanded, theme, toggle))

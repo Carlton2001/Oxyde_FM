@@ -109,7 +109,9 @@ pub(super) fn render_sidebar_tree(
     let natural_gutter = list_margins(content_h > (view.list_height - list_top).max(1.0));
     // The width that shows the widest row exactly, for the edge's double click.
     let fit_w = natural_row_w + natural_gutter;
-    let calculated_content_w = fit_w.max(viewport_w);
+    // Rows keep to the visible width: a long label ends with an ellipsis instead of
+    // scrolling, so the selected row's outline stays whole.
+    let calculated_content_w = viewport_w;
     let content_w = calculated_content_w;
     // Reserve scrollbar gutters only when their axis actually overflows.
     let h_overflow = content_w > viewport_w + 1.0;
@@ -124,9 +126,8 @@ pub(super) fn render_sidebar_tree(
     } else {
         rems(0.5)
     };
-    // Rows fill the list's visible width until the content itself overflows it.
     let visible_w = viewport_w - crate::ui::scale::rem_pixels(rems(0.5) + list_right).as_f32();
-    let row_w = natural_row_w.max(visible_w).max(1.0);
+    let row_w = visible_w.max(1.0);
 
     if (calculated_content_w - view.sidebar_content_width).abs() > 1.0
         || (fit_w - view.sidebar_fit_width).abs() > 0.5

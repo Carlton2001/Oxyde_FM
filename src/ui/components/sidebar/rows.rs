@@ -23,7 +23,7 @@ pub(super) fn is_virtual_place(path: &str) -> bool {
 }
 
 pub(super) struct SidebarRowPresentation {
-    /// Row width: the list's visible width, or the content width when it overflows.
+    /// Row width: the list's visible width.
     pub(super) row_w: f32,
     pub(super) pinned_paths: HashSet<String>,
     pub(super) expandable_drives: HashSet<String>,
@@ -111,15 +111,10 @@ pub(super) fn render_sidebar_rows(
                         .when(is_dimmed, |d| d.opacity(0.75))
                         .relative()
                         .when(is_sel, |d| {
-                            d.bg(sel_bg).child(
-                                div()
-                                    .absolute()
-                                    .left_0()
-                                    .top_0()
-                                    .bottom_0()
-                                    .w(rems(0.1875))
-                                    .bg(theme.accent),
-                            )
+                            d.bg(sel_bg)
+                                .child(crate::ui::components::sidebar::selection_outline(
+                                    theme.accent,
+                                ))
                         })
                         // Lifted: its place stays open until the others close it.
                         .when(moving, |d| d.opacity(0.0))
@@ -306,15 +301,10 @@ pub(super) fn render_sidebar_rows(
                         .items_center()
                         .relative()
                         .when(is_sel, |d| {
-                            d.bg(sel_bg).child(
-                                div()
-                                    .absolute()
-                                    .left_0()
-                                    .top_0()
-                                    .bottom_0()
-                                    .w(rems(0.1875))
-                                    .bg(theme.accent),
-                            )
+                            d.bg(sel_bg)
+                                .child(crate::ui::components::sidebar::selection_outline(
+                                    theme.accent,
+                                ))
                         })
                         .hover(move |s| s.bg(hov_bg))
                         .when(show_tooltips, |d| {

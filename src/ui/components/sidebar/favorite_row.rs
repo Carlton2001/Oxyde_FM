@@ -168,15 +168,10 @@ impl FavoriteRow<'_> {
             .when(missing, |d| d.opacity(UNAVAILABLE_OPACITY))
             .relative()
             .when(selected, |d| {
-                d.bg(theme.selected).child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(rems(0.1875))
-                        .bg(theme.accent),
-                )
+                d.bg(theme.selected)
+                    .child(crate::ui::components::sidebar::selection_outline(
+                        theme.accent,
+                    ))
             })
             .when(moving, |d| d.opacity(0.0))
             .hover(move |s| s.bg(hov_bg))

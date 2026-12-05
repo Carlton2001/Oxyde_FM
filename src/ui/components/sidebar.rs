@@ -24,6 +24,15 @@ pub(crate) const RAIL_WIDTH: Rems = rems(2.25);
 
 /// Folders of the tree, at the height of the file list's rows.
 const SIDEBAR_ROW_H: Rems = rems(1.75);
+/// The outline of the selected sidebar entry, over its fill without moving its content.
+pub(crate) fn selection_outline(color: Hsla) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .border(crate::ui::style::CARD_BORDER)
+        .border_color(color)
+}
+
 fn sidebar_row_h() -> f32 {
     rem_pixels(SIDEBAR_ROW_H).as_f32()
 }

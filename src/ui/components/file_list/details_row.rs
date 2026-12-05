@@ -114,7 +114,6 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .right_0()
                         .top(rems(0.0625))
                         .bottom(rems(0.0625))
-                        .rounded_md()
                         .bg(theme.selected),
                 )
             })
@@ -130,7 +129,6 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .right_0()
                         .top(rems(0.0625))
                         .bottom(rems(0.0625))
-                        .rounded_md()
                         .border(crate::ui::style::CARD_BORDER)
                         .border_color(action_target_border(&theme, is_active_pane)),
                 )

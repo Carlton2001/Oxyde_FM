@@ -40,15 +40,10 @@ pub(super) fn render(
         .items_center()
         .relative()
         .when(is_sel, |d| {
-            d.bg(theme.selected).child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(rems(0.1875))
-                    .bg(theme.accent),
-            )
+            d.bg(theme.selected)
+                .child(crate::ui::components::sidebar::selection_outline(
+                    theme.accent,
+                ))
         })
         .hover(move |s| s.bg(hov_bg))
         .when(show_tooltips, |d| {
