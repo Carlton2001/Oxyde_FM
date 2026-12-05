@@ -414,6 +414,9 @@ impl OxydeApp {
                     // Over the application's window and modal to it, where the desktop places
                     // it; the saved position only serves an independent window.
                     foreign_parent,
+                    // On Windows it shows once owned (`own_by`): shown before, it would
+                    // stay under the application's window without the foreground.
+                    show: !cfg!(target_os = "windows"),
                     ..Default::default()
                 },
                 move |window, cx| {
@@ -450,22 +453,20 @@ fn foreign_window(parent: FileChooserParent) -> Option<ForeignWindow> {
 #[cfg(target_os = "windows")]
 fn own_by(parent: Option<FileChooserParent>, window: &Window) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle, Win32WindowHandle};
-    // Owned before it is shown, the window opens above the application's. Once
-    // shown, it takes the foreground the application asking lets Oxyde take.
-    window.on_next_frame(|window, _| window.activate_window());
-    let Some(FileChooserParent::Windows(owner)) = parent else {
-        return;
+    let owner = match parent {
+        Some(FileChooserParent::Windows(owner)) => std::num::NonZeroIsize::new(owner),
+        _ => None,
     };
-    let Some(owner) = std::num::NonZeroIsize::new(owner) else {
-        return;
-    };
-    let Ok(handle) = HasWindowHandle::window_handle(window) else {
-        return;
-    };
-    let owner = RawWindowHandle::Win32(Win32WindowHandle::new(owner));
-    if let Err(error) = oxyde_lib::platform::platform().set_window_owner(handle.as_raw(), owner) {
-        log::warn!("Cannot place the file chooser over the application's window: {error}");
+    if let (Some(owner), Ok(handle)) = (owner, HasWindowHandle::window_handle(window)) {
+        let owner = RawWindowHandle::Win32(Win32WindowHandle::new(owner));
+        if let Err(error) = oxyde_lib::platform::platform().set_window_owner(handle.as_raw(), owner)
+        {
+            log::warn!("Cannot place the file chooser over the application's window: {error}");
+        }
     }
+    // Opened hidden, the window shows here, owned: above the application's window even
+    // without the foreground, which it takes when the application asking lets it.
+    window.activate_window();
 }
 
 #[cfg(not(target_os = "windows"))]

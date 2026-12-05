@@ -223,9 +223,10 @@ fn wait(process: HANDLE, owner: HWND) -> bool {
     }
 }
 
-/// How often, in milliseconds, and how many times Oxyde's window is looked for.
+/// How often, in milliseconds, and how many times Oxyde's window is looked for: 20
+/// seconds, past the 15 the launcher gives Oxyde to show it, a start included.
 const LOOK_EVERY: u32 = 50;
-const LOOKING: u32 = 200;
+const LOOKING: u32 = 400;
 
 /// A visible window of another process that `owner` owns: Oxyde's.
 fn owned_by_another(owner: HWND) -> Option<HWND> {

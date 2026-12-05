@@ -6,11 +6,13 @@
 //! library then shows the system's dialog. The library kills it to close the dialog.
 use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT};
 use windows::Win32::Storage::FileSystem::ReadFile;
 use windows::Win32::System::Pipes::ConnectNamedPipe;
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 /// The switch the library runs the launcher with.
 pub(in crate::platform) const SWITCH: &str = "--choose";
@@ -62,8 +64,11 @@ fn hand_over(lines: &[String], until: Instant) -> bool {
     let Some(program) = super::super::windows_folder_launcher::program() else {
         return false;
     };
+    // A debug build is a console program: without this, a console window would open
+    // and take the foreground from the chooser.
     let started = std::process::Command::new(program)
         .arg(FOR_DIALOG)
+        .creation_flags(CREATE_NO_WINDOW.0)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
