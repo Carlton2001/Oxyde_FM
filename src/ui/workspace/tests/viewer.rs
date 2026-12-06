@@ -20,6 +20,20 @@ fn workspace() -> WorkspaceState {
 }
 
 #[test]
+fn the_last_explorer_tab_offers_no_close_beside_the_viewer() {
+    let mut state = workspace();
+    let explorer = state.active_pane_id.clone();
+    assert!(!state.can_close_tabs_of(&explorer));
+    let viewer = state.add_viewer().unwrap();
+    let viewer_pane = state.viewer_pane_id(&viewer).unwrap();
+    assert!(!state.can_close_tabs_of(&explorer));
+    assert!(state.can_close_tabs_of(&viewer_pane));
+    // A second explorer tab makes them closable.
+    state.add_tab(&explorer, "D:/".into(), false);
+    assert!(state.can_close_tabs_of(&explorer));
+}
+
+#[test]
 fn viewer_cannot_join_explorer_and_explorer_cannot_join_viewer() {
     let mut state = workspace();
     let explorer = state.active_pane_id.clone();

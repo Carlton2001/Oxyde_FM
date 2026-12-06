@@ -39,6 +39,19 @@ impl WorkspaceState {
             .is_some_and(|pane| pane.active_tab().is_viewer())
     }
 
+    /// Whether a tab of `pane_id` offers to close: the Viewer's always does, and an
+    /// explorer tab unless it is the last one. The Viewer's pane is not an explorer:
+    /// beside it, closing the last explorer tab would only open a new one in its place.
+    pub(crate) fn can_close_tabs_of(&self, pane_id: &str) -> bool {
+        let mut explorer_panes = 0;
+        self.layout.visit_panes(&mut |pane| {
+            explorer_panes += usize::from(!pane.active_tab().is_viewer());
+        });
+        self.find_pane(pane_id).is_some_and(|pane| {
+            pane.active_tab().is_viewer() || explorer_panes > 1 || pane.tabs.len() > 1
+        })
+    }
+
     pub(crate) fn viewer_pane_id(&self, tab_id: &str) -> Option<String> {
         let mut found = None;
         self.layout.visit_panes(&mut |pane| {

@@ -109,9 +109,7 @@ impl OxydeApp {
 
         let active_idx = pane.active_tab_index;
         let tabs_count = pane.tabs.len();
-        let mut pane_count = 0;
-        self.state.layout.visit_panes(&mut |_| pane_count += 1);
-        let can_close_tab = pane.active_tab().is_viewer() || pane_count > 1 || tabs_count > 1;
+        let can_close_tab = self.state.can_close_tabs_of(&pane.id);
         let can_close_other_tabs = tabs_count > 1;
         let can_reopen_closed_tab = !self.state.closed_tabs.is_empty();
         // The dragged tab, the slot it targets and the room it takes.
