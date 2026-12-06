@@ -517,3 +517,76 @@ fn native_cross_volume_refused_source_delete_can_be_undone() {
         assert_eq!(history.get_state().redo_stack.len(), 1);
     });
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires OXYDE_TEST_SECOND_VOLUME, on another file system than the temporary folder"]
+fn native_cross_volume_move_of_several_batches_removes_every_source_and_undoes() {
+    let second_root = PathBuf::from(
+        std::env::var_os("OXYDE_TEST_SECOND_VOLUME")
+            .expect("set OXYDE_TEST_SECOND_VOLUME to a writable second volume"),
+    );
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::Builder::new()
+        .prefix("oxyde-batches-")
+        .tempdir_in(second_root)
+        .unwrap();
+    let source = first.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    let probe = source.join("probe");
+    std::fs::write(&probe, b"probe").unwrap();
+    assert_eq!(
+        std::fs::rename(&probe, second.path().join("probe"))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::CrossesDevices
+    );
+    std::fs::remove_file(probe).unwrap();
+    // More files than one batch flushes at once.
+    for index in 0..75 {
+        std::fs::write(source.join(format!("{index}.bin")), vec![index as u8; 4096]).unwrap();
+    }
+    let destination = second.path().join("source");
+    let history = Arc::new(HistoryManager::new());
+    let manager = FileOperationManager::new();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let id = manager.queue_operation_on(
+            &tokio::runtime::Handle::current(),
+            history.clone(),
+            FileOperation::new(
+                FileOpType::Move,
+                vec![source.clone()],
+                Some(second.path().into()),
+                None,
+            ),
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let status = manager.get_operation(&id).unwrap().status;
+                if FileOperationManager::is_final(&status) {
+                    assert_eq!(status, OpStatus::Completed);
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!source.exists());
+        for index in 0..75 {
+            assert_eq!(
+                std::fs::read(destination.join(format!("{index}.bin"))).unwrap(),
+                vec![index as u8; 4096]
+            );
+        }
+        crate::commands::ops::undo_last_action(&history)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_dir(&source).unwrap().count(), 75);
+        assert!(!destination.exists());
+    });
+}

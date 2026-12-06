@@ -806,6 +806,16 @@ impl Platform for LinuxPlatform {
             Ok(())
         }
     }
+    fn sync_volume(&self, file: &std::fs::File) -> std::io::Result<()> {
+        #[cfg(target_os = "linux")]
+        {
+            rustix::fs::syncfs(file).map_err(Into::into)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            file.sync_all()
+        }
+    }
     fn remove_open_file(
         &self,
         file: &std::fs::File,

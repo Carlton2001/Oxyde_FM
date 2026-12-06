@@ -3,7 +3,10 @@ use super::super::{
 };
 use crate::platform::{follow_turbo_priority, ThreadPriority};
 use crate::systems::archive_move_sources::ArchiveMoveSources;
+use crate::systems::copied_source::CopiedSource;
+use crate::systems::copy_durability::Pending;
 use crate::systems::destination_tree::DestinationTree;
+use crate::systems::file_copy::CopiedFile;
 use crate::systems::source_selection::SelectedFile;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -26,6 +29,40 @@ pub(super) struct CopyWorkerInputs {
     pub(super) deferred_moves: Option<Arc<Mutex<ArchiveMoveSources>>>,
     pub(super) recovery_target: Option<PathBuf>,
     pub(super) copy_stages: Arc<crate::systems::copy_stages::CopyStages>,
+    /// Volumes the operation flushes once its copies are done.
+    pub(super) durability: Arc<Pending>,
+}
+
+/// A move's copy kept, whose source waits for the copy to reach the device.
+struct WaitingMove {
+    source: PathBuf,
+    destination: PathBuf,
+    held: CopiedSource,
+    output: CopiedFile,
+}
+
+/// Moves whose copies are flushed together, then whose sources are removed.
+#[derive(Default)]
+struct MoveBatch {
+    moves: std::collections::VecDeque<WaitingMove>,
+    volumes: Pending,
+    bytes: u64,
+    started: Option<std::time::Instant>,
+}
+
+impl MoveBatch {
+    /// Bounded so a stop leaves few duplicates and sources are not held long.
+    const FILES: usize = 32;
+    const BYTES: u64 = 256 << 20;
+    const AGE: std::time::Duration = std::time::Duration::from_secs(1);
+
+    fn full(&self) -> bool {
+        self.moves.len() >= Self::FILES
+            || self.bytes >= Self::BYTES
+            || self
+                .started
+                .is_some_and(|started| started.elapsed() >= Self::AGE)
+    }
 }
 
 impl FileOperationManager {
@@ -47,6 +84,7 @@ impl FileOperationManager {
             deferred_moves,
             recovery_target,
             copy_stages,
+            durability,
         } = inputs;
         let _stages = crate::systems::copy_stages::Scope::enter(Some(copy_stages));
 
@@ -56,268 +94,351 @@ impl FileOperationManager {
         );
 
         let _priority_guard = RestoreNormalPriority;
-
-        loop {
-            // A failed worker ends the batch: idle workers would otherwise wait for
-            // items that nobody takes any more.
+        let mut batch = MoveBatch::default();
+        // Stops on cancellation or another worker's failure; waits during a pause.
+        let checkpoint = || loop {
             if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
-                break;
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "Operation cancelled",
+                ));
             }
+            if !pause.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
 
-            let is_turbo = turbo.load(Ordering::Relaxed);
-            follow_turbo_priority(is_turbo, ThreadPriority::Normal);
-
-            // Normal mode keeps one worker active; fast mode can use the
-            // extra workers selected for a large batch of small files.
-            if !is_turbo && thread_idx > 0 {
-                if idx.load(Ordering::Relaxed) >= num_tasks {
+        let result = (|| -> Result<(), String> {
+            loop {
+                // A failed worker ends the batch: idle workers would otherwise wait for
+                // items that nobody takes any more.
+                if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
                     break;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(200));
-                continue;
-            }
 
-            let i = idx.fetch_add(1, Ordering::Relaxed);
-            if i >= num_tasks {
-                break;
-            }
+                let is_turbo = turbo.load(Ordering::Relaxed);
+                follow_turbo_priority(is_turbo, ThreadPriority::Normal);
 
-            while pause.load(Ordering::Relaxed) {
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                if cancel.load(Ordering::Relaxed) {
-                    return Ok(());
+                // Normal mode keeps one worker active; fast mode can use the
+                // extra workers selected for a large batch of small files.
+                if !is_turbo && thread_idx > 0 {
+                    if idx.load(Ordering::Relaxed) >= num_tasks {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    continue;
                 }
-            }
 
-            let (selected, dest, replace_existing) = &files[i];
-            let src = selected.path();
-            operation.lock().unwrap().item_started(src);
-            operation.lock().unwrap().current_file = Some(src.to_string_lossy().into_owned());
+                let i = idx.fetch_add(1, Ordering::Relaxed);
+                if i >= num_tasks {
+                    break;
+                }
 
-            let prepare_started = std::time::Instant::now();
-            let destination_parents = destination_tree
-                .file_parents(
-                    dest,
-                    &mut || Self::archive_checkpoint(&operation).map_err(std::io::Error::other),
-                    &mut |created| {
-                        Self::record_created_copy_directory(
-                            &operation,
-                            &destination_tree,
-                            created,
-                            is_move,
-                        )
-                    },
-                )
-                .map_err(|e| format!("Cannot hold destination {:?}: {e}", dest))?;
-            #[cfg(all(target_os = "windows", not(test)))]
-            {
-                Self::archive_checkpoint(&operation)?;
-                Self::verify_archive_item(
-                    &operation,
-                    dest.parent().ok_or("Missing copy parent")?,
-                    destination_parents.directory(),
-                )
-                .map_err(|e| e.to_string())?;
-            }
+                while pause.load(Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    if cancel.load(Ordering::Relaxed) {
+                        return Ok(());
+                    }
+                }
 
-            let destination_prepare = prepare_started.elapsed();
-            let source_started = std::time::Instant::now();
-            let source_guard = if is_move || deferred_moves.is_some() {
-                Some(
-                    crate::systems::copied_source::CopiedSource::open_selected(selected).map_err(
-                        |error| {
-                            let message = format!("Cannot hold move source {:?}: {error}", src);
-                            error_share.lock().unwrap().get_or_insert(message.clone());
-                            message
+                let (selected, dest, replace_existing) = &files[i];
+                let src = selected.path();
+                operation.lock().unwrap().item_started(src);
+                operation.lock().unwrap().current_file = Some(src.to_string_lossy().into_owned());
+
+                let prepare_started = std::time::Instant::now();
+                let destination_parents = destination_tree
+                    .file_parents(
+                        dest,
+                        &mut || Self::archive_checkpoint(&operation).map_err(std::io::Error::other),
+                        &mut |created| {
+                            Self::record_created_copy_directory(
+                                &operation,
+                                &destination_tree,
+                                created,
+                                is_move,
+                            )
                         },
-                    )?,
-                )
-            } else {
-                None
-            };
-            let copy_source = if source_guard.is_none() {
-                Some(selected.open_copy().map_err(|error| {
-                    let message = format!("Cannot hold copy source {:?}: {error}", src);
-                    error_share.lock().unwrap().get_or_insert(message.clone());
-                    message
-                })?)
-            } else {
-                None
-            };
-            let source_file = source_guard
-                .as_ref()
-                .map(|source| source.file())
-                .or_else(|| copy_source.as_ref().map(|(_, file)| file))
-                .expect("selected copy source is held");
-            let source_parents = source_guard
-                .as_ref()
-                .map(|source| source.parents())
-                .or_else(|| copy_source.as_ref().map(|(parents, _)| parents));
-            let resolved_source = selected.resolved_path();
-            log::debug!(target: "oxyde_lib::copy_timing",
+                    )
+                    .map_err(|e| format!("Cannot hold destination {:?}: {e}", dest))?;
+                #[cfg(all(target_os = "windows", not(test)))]
+                {
+                    Self::archive_checkpoint(&operation)?;
+                    Self::verify_archive_item(
+                        &operation,
+                        dest.parent().ok_or("Missing copy parent")?,
+                        destination_parents.directory(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+
+                let destination_prepare = prepare_started.elapsed();
+                let source_started = std::time::Instant::now();
+                let source_guard = if is_move || deferred_moves.is_some() {
+                    Some(
+                        crate::systems::copied_source::CopiedSource::open_selected(selected)
+                            .map_err(|error| {
+                                let message = format!("Cannot hold move source {:?}: {error}", src);
+                                error_share.lock().unwrap().get_or_insert(message.clone());
+                                message
+                            })?,
+                    )
+                } else {
+                    None
+                };
+                let copy_source = if source_guard.is_none() {
+                    Some(selected.open_copy().map_err(|error| {
+                        let message = format!("Cannot hold copy source {:?}: {error}", src);
+                        error_share.lock().unwrap().get_or_insert(message.clone());
+                        message
+                    })?)
+                } else {
+                    None
+                };
+                let source_file = source_guard
+                    .as_ref()
+                    .map(|source| source.file())
+                    .or_else(|| copy_source.as_ref().map(|(_, file)| file))
+                    .expect("selected copy source is held");
+                let source_parents = source_guard
+                    .as_ref()
+                    .map(|source| source.parents())
+                    .or_else(|| copy_source.as_ref().map(|(parents, _)| parents));
+                let resolved_source = selected.resolved_path();
+                log::debug!(target: "oxyde_lib::copy_timing",
                 "copy_prepare op={} worker={} source={:?} destination_parent_s={:.6} source_open_s={:.6}",
                 operation.lock().unwrap().id, thread_idx, src,
                 destination_prepare.as_secs_f64(), source_started.elapsed().as_secs_f64());
-            let mut copied = 0;
-            let output = crate::systems::file_copy::copy_with_parents_observed(
-                &resolved_source,
-                dest,
-                *replace_existing,
-                Some(source_file),
-                source_parents,
-                destination_parents,
-                &mut |bytes| {
-                    #[cfg(test)]
-                    {
-                        let id = operation.lock().unwrap().id.clone();
-                        super::super::item_outcomes::copy_progress_test_hook(&id, src, bytes);
-                    }
-                    processed_bytes.fetch_add(bytes.saturating_sub(copied), Ordering::Relaxed);
-                    copied = bytes;
-                    let mut pause_timer = None;
-                    loop {
-                        if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
-                            return Err(std::io::Error::new(
-                                std::io::ErrorKind::Interrupted,
-                                "Operation cancelled",
-                            ));
+                let mut copied = 0;
+                // A replacement is flushed before its rename over the file it replaces.
+                let deferral = (!*replace_existing).then(crate::systems::copy_durability::defer);
+                let output = crate::systems::file_copy::copy_with_parents_observed(
+                    &resolved_source,
+                    dest,
+                    *replace_existing,
+                    Some(source_file),
+                    source_parents,
+                    destination_parents,
+                    &mut |bytes| {
+                        #[cfg(test)]
+                        {
+                            let id = operation.lock().unwrap().id.clone();
+                            super::super::item_outcomes::copy_progress_test_hook(&id, src, bytes);
                         }
-                        follow_turbo_priority(
-                            turbo.load(Ordering::Relaxed),
-                            ThreadPriority::Normal,
-                        );
-                        if !pause.load(Ordering::Relaxed) {
-                            break;
+                        processed_bytes.fetch_add(bytes.saturating_sub(copied), Ordering::Relaxed);
+                        copied = bytes;
+                        let mut pause_timer = None;
+                        loop {
+                            if cancel.load(Ordering::Relaxed)
+                                || error_share.lock().unwrap().is_some()
+                            {
+                                return Err(std::io::Error::new(
+                                    std::io::ErrorKind::Interrupted,
+                                    "Operation cancelled",
+                                ));
+                            }
+                            follow_turbo_priority(
+                                turbo.load(Ordering::Relaxed),
+                                ThreadPriority::Normal,
+                            );
+                            if !pause.load(Ordering::Relaxed) {
+                                break;
+                            }
+                            pause_timer.get_or_insert_with(|| {
+                                crate::systems::copy_diagnostics::Timer::start(
+                                    crate::systems::copy_diagnostics::Phase::Pause,
+                                )
+                            });
+                            std::thread::sleep(std::time::Duration::from_millis(100));
                         }
-                        pause_timer.get_or_insert_with(|| {
-                            crate::systems::copy_diagnostics::Timer::start(
-                                crate::systems::copy_diagnostics::Phase::Pause,
-                            )
-                        });
-                        std::thread::sleep(std::time::Duration::from_millis(100));
-                    }
-                    Ok(())
-                },
-                Some(&mut || {
-                    #[cfg(all(target_os = "windows", not(test)))]
-                    {
-                        Self::remove_archive_replacement(&operation, dest)
-                    }
-                    #[cfg(any(not(target_os = "windows"), test))]
-                    {
-                        Ok(false)
-                    }
-                }),
-                // Compressed later into the archive, read in order.
-                deferred_moves.is_some(),
-            )
-            .map_err(|error| {
-                let message = match error.kind() {
-                    std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
-                    std::io::ErrorKind::StorageFull => "error_disk_full".to_string(),
-                    _ => format!("Cannot copy {:?} to {:?}: {error}", src, dest),
-                };
-                let mut shared = error_share.lock().unwrap();
-                if shared.is_none() {
-                    *shared = Some(message.clone());
-                }
-                message
-            })?;
-            // Capture from the published output's retained handle, before
-            // it is dropped or a pathname can be substituted.
-            if let Some(target) = &recovery_target {
-                crate::systems::archive_recovery::published(target);
-            }
-            #[cfg(all(target_os = "windows", not(test)))]
-            Self::capture_archive_creation(&operation, dest, &output.file, false)
-                .map_err(|error| error.to_string())?;
-            let copied_identity =
-                match crate::models::transaction::HistoryFileIdentity::from_file(&output.file) {
-                    Ok(identity) => Some(identity),
-                    Err(error) => {
-                        log::warn!(
-                            target: FILE_OPS_LOG_TARGET,
-                            "Copy identity unavailable for {}: {error}",
-                            dest.display()
-                        );
-                        None
-                    }
-                };
-            let moved_identity = if is_move {
-                crate::models::transaction::HistoryMoveIdentity::from_file(&output.file)
-                    .map_err(|error| {
-                        log::warn!(
-                            target: FILE_OPS_LOG_TARGET,
-                            "Move identity unavailable for {}: {error}",
-                            dest.display()
-                        )
-                    })
-                    .ok()
-            } else {
-                None
-            };
-            let mut journal = operation.lock().unwrap();
-            if *replace_existing {
-                journal.overwritten_files.push(dest.clone());
-            } else {
-                journal.created_files.push(dest.clone());
-            }
-            journal.copied_files.push((src.to_path_buf(), dest.clone()));
-            journal.item_effect(src);
-            if !is_move && deferred_moves.is_none() {
-                journal.item_done(src);
-            }
-            if let Some(identity) = moved_identity {
-                journal.moved_file_identities.push((dest.clone(), identity));
-            }
-            journal
-                .copied_file_hashes
-                .push((dest.clone(), output.hash.clone()));
-            if let Some(identity) = copied_identity {
-                journal
-                    .copied_file_identities
-                    .push((dest.clone(), identity));
-            }
-            drop(journal);
-            if let Some(source) = source_guard {
-                if let Some(moves) = &deferred_moves {
-                    moves
-                        .lock()
-                        .unwrap()
-                        .record(src.to_path_buf(), dest.clone(), source, output);
-                    processed_files.fetch_add(1, Ordering::Relaxed);
-                    continue;
-                }
-                source
-                    .finish(output, &mut || loop {
-                        if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
-                            return Err(std::io::Error::new(
-                                std::io::ErrorKind::Interrupted,
-                                "Operation cancelled",
-                            ));
+                        Ok(())
+                    },
+                    Some(&mut || {
+                        #[cfg(all(target_os = "windows", not(test)))]
+                        {
+                            Self::remove_archive_replacement(&operation, dest)
                         }
-                        if !pause.load(Ordering::Relaxed) {
-                            return Ok(());
+                        #[cfg(any(not(target_os = "windows"), test))]
+                        {
+                            Ok(false)
                         }
-                        std::thread::sleep(std::time::Duration::from_millis(100));
-                    })
-                    .map_err(|error| {
-                        let message =
-                            format!("Copied destination, but cannot remove {:?}: {error}", src);
+                    }),
+                    // Compressed later into the archive, read in order.
+                    deferred_moves.is_some(),
+                )
+                .map_err(|error| {
+                    let message = match error.kind() {
+                        std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
+                        std::io::ErrorKind::StorageFull => "error_disk_full".to_string(),
+                        _ => format!("Cannot copy {:?} to {:?}: {error}", src, dest),
+                    };
+                    let mut shared = error_share.lock().unwrap();
+                    if shared.is_none() {
+                        *shared = Some(message.clone());
+                    }
+                    message
+                })?;
+                if deferral.is_some() {
+                    let volumes = if source_guard.is_some() && deferred_moves.is_none() {
+                        &batch.volumes
+                    } else {
+                        &*durability
+                    };
+                    volumes.record(&output.file).map_err(|error| {
+                        let message = format!("Cannot hold the volume of {:?}: {error}", dest);
                         error_share.lock().unwrap().get_or_insert(message.clone());
                         message
                     })?;
-                operation
-                    .lock()
-                    .unwrap()
-                    .moved_files
-                    .push((src.to_path_buf(), dest.clone()));
-                operation.lock().unwrap().item_done(src);
+                }
+                drop(deferral);
+                // Capture from the published output's retained handle, before
+                // it is dropped or a pathname can be substituted.
+                if let Some(target) = &recovery_target {
+                    crate::systems::archive_recovery::published(target);
+                }
+                #[cfg(all(target_os = "windows", not(test)))]
+                Self::capture_archive_creation(&operation, dest, &output.file, false)
+                    .map_err(|error| error.to_string())?;
+                let copied_identity =
+                    match crate::models::transaction::HistoryFileIdentity::from_file(&output.file) {
+                        Ok(identity) => Some(identity),
+                        Err(error) => {
+                            log::warn!(
+                                target: FILE_OPS_LOG_TARGET,
+                                "Copy identity unavailable for {}: {error}",
+                                dest.display()
+                            );
+                            None
+                        }
+                    };
+                let moved_identity = if is_move {
+                    crate::models::transaction::HistoryMoveIdentity::from_file(&output.file)
+                        .map_err(|error| {
+                            log::warn!(
+                                target: FILE_OPS_LOG_TARGET,
+                                "Move identity unavailable for {}: {error}",
+                                dest.display()
+                            )
+                        })
+                        .ok()
+                } else {
+                    None
+                };
+                let mut journal = operation.lock().unwrap();
+                if *replace_existing {
+                    journal.overwritten_files.push(dest.clone());
+                } else {
+                    journal.created_files.push(dest.clone());
+                }
+                journal.copied_files.push((src.to_path_buf(), dest.clone()));
+                journal.item_effect(src);
+                if !is_move && deferred_moves.is_none() {
+                    journal.item_done(src);
+                }
+                if let Some(identity) = moved_identity {
+                    journal.moved_file_identities.push((dest.clone(), identity));
+                }
+                journal
+                    .copied_file_hashes
+                    .push((dest.clone(), output.hash.clone()));
+                if let Some(identity) = copied_identity {
+                    journal
+                        .copied_file_identities
+                        .push((dest.clone(), identity));
+                }
+                drop(journal);
+                if let Some(source) = source_guard {
+                    if let Some(moves) = &deferred_moves {
+                        moves.lock().unwrap().record(
+                            src.to_path_buf(),
+                            dest.clone(),
+                            source,
+                            output,
+                        );
+                        processed_files.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
+                    let bytes = output.file.metadata().map_or(0, |metadata| metadata.len());
+                    batch.bytes += bytes;
+                    batch.started.get_or_insert_with(std::time::Instant::now);
+                    batch.moves.push_back(WaitingMove {
+                        source: src.to_path_buf(),
+                        destination: dest.clone(),
+                        held: source,
+                        output,
+                    });
+                    if batch.full() {
+                        Self::finish_moves(&mut batch, &operation, &processed_files, &checkpoint)
+                            .inspect_err(|message| {
+                            error_share.lock().unwrap().get_or_insert(message.clone());
+                        })?;
+                    }
+                    continue;
+                }
+                processed_files.fetch_add(1, Ordering::Relaxed);
             }
+            Ok(())
+        })();
+        // Copies already kept still lose their source, stopped or not: once flushed,
+        // removing it completes the move as the user asked.
+        let finished = Self::finish_moves(&mut batch, &operation, &processed_files, &|| loop {
+            if cancel.load(Ordering::Relaxed)
+                || error_share.lock().unwrap().is_some()
+                || !pause.load(Ordering::Relaxed)
+            {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        })
+        .inspect_err(|message| {
+            error_share.lock().unwrap().get_or_insert(message.clone());
+        });
+        result.and(finished)
+    }
 
+    /// Flushes the batch's copies, then verifies and removes each source in order.
+    /// A move that fails stays a copy, with its source.
+    fn finish_moves(
+        batch: &mut MoveBatch,
+        operation: &Mutex<FileOperation>,
+        processed_files: &AtomicUsize,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<(), String> {
+        batch.bytes = 0;
+        batch.started = None;
+        if batch.moves.is_empty() {
+            return Ok(());
+        }
+        {
+            let _writing =
+                crate::systems::copy_stages::enter(crate::systems::copy_stages::CopyStage::Writing);
+            batch.volumes.flush().map_err(|error| {
+                // Not removed: their copies may not be on the device.
+                batch.moves.clear();
+                format!("Cannot write the moved files to their device: {error}")
+            })?;
+        }
+        while let Some(waiting) = batch.moves.pop_front() {
+            let WaitingMove {
+                source,
+                destination,
+                held,
+                output,
+            } = waiting;
+            held.finish(output, &mut || checkpoint()).map_err(|error| {
+                batch.moves.clear();
+                format!(
+                    "Copied destination, but cannot remove {:?}: {error}",
+                    source
+                )
+            })?;
+            let mut journal = operation.lock().unwrap();
+            journal.moved_files.push((source.clone(), destination));
+            journal.item_done(&source);
+            drop(journal);
             processed_files.fetch_add(1, Ordering::Relaxed);
         }
-
-        Ok::<(), String>(())
+        Ok(())
     }
 }

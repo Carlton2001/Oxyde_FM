@@ -1211,6 +1211,11 @@ pub trait Platform: Send + Sync {
         source: &std::path::Path,
         destination: &std::path::Path,
     ) -> std::io::Result<()>;
+    /// Writes every pending change of the volume holding `file` to its device, for
+    /// copies that deferred their own flush. Windows copies flush each file.
+    fn sync_volume(&self, _file: &std::fs::File) -> std::io::Result<()> {
+        Ok(())
+    }
     /// Removes the opened source after a verified copy has been published.
     fn remove_open_file(&self, file: &std::fs::File, path: &std::path::Path)
         -> std::io::Result<()>;

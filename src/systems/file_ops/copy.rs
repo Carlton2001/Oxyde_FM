@@ -781,8 +781,10 @@ impl FileOperationManager {
         };
 
         let error_captured = Arc::new(Mutex::new(None));
+        let durability = Arc::new(crate::systems::copy_durability::Pending::default());
 
         for thread_idx in 0..concurrency {
+            let durability = durability.clone();
             let files = files_to_process_arc.clone();
             let processed_bytes = processed_bytes_atomic.clone();
             let processed_files = processed_files_atomic.clone();
@@ -818,6 +820,7 @@ impl FileOperationManager {
                         deferred_moves,
                         recovery_target,
                         copy_stages,
+                        durability,
                     })
                     .inspect_err(|error| {
                         failure.lock().unwrap().get_or_insert_with(|| error.clone());
@@ -872,6 +875,12 @@ impl FileOperationManager {
             return Err("Operation cancelled".to_string());
         }
         Self::restore_created_directories(op, &destination_tree, &directory_sources);
+        {
+            let _writing = copy_stages.enter(crate::systems::copy_stages::CopyStage::Writing);
+            durability
+                .flush()
+                .map_err(|error| format!("Cannot write the copies to their device: {error}"))?;
+        }
 
         // Release planned source directory pins before bottom-up cleanup. Deferred
         // archive sources retain only the ancestors of their still-held files.

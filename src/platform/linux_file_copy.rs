@@ -103,7 +103,8 @@ pub(super) fn copy(
     let mut writeback = Writeback::new(destination_parent);
     let mut copied = kernel_copy(input, &output, &mut writeback, progress)?;
     copy_remaining(input, &output, &mut copied, &mut writeback, progress)?;
-    {
+    // A batch flushes each volume once, before ending or removing a moved source.
+    if !crate::systems::copy_durability::deferred() {
         let _timer = crate::systems::copy_diagnostics::Timer::start(
             crate::systems::copy_diagnostics::Phase::Flush,
         );
