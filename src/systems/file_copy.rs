@@ -107,9 +107,9 @@ fn write_output(
             held_source,
             parents.directory(),
             &mut |file| output.capture(file),
-            &mut |file| {
+            &mut |file, bytes, size| {
                 if verify_early {
-                    output.verify_early(file);
+                    output.verify_early(file, bytes, size);
                 }
             },
             progress,

@@ -150,3 +150,15 @@ fn a_copy_cancelled_after_its_early_verification_started_is_removed() {
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     assert!(!destination.exists());
 }
+
+#[test]
+fn a_copy_flushed_by_windows_is_verified_as_it_is_written() {
+    // Past the windowed flush threshold, its last window partial.
+    let content: Vec<u8> = (0..(70 << 20) + 999)
+        .map(|index| (index % 233) as u8)
+        .collect();
+    let (_root, destination, output) = copied(&content, false);
+    assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
+    drop(output);
+    assert_eq!(fs::read(&destination).unwrap(), content);
+}

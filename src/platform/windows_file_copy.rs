@@ -17,7 +17,7 @@ fn io_error(error: windows::core::Error) -> io::Error {
 struct Context<'a> {
     created: &'a mut dyn FnMut(&File) -> io::Result<()>,
     captured: bool,
-    written: &'a mut dyn FnMut(&File),
+    written: &'a mut dyn FnMut(&File, u64, u64),
     progress: &'a mut dyn FnMut(u64) -> io::Result<()>,
     main_bytes: u64,
     /// The main stream's writer once all its bytes are written, while no other
@@ -25,6 +25,10 @@ struct Context<'a> {
     main_written: Option<File>,
     secondary_started: bool,
     error: Option<io::Error>,
+    /// The main stream's length at its last windowed flush.
+    flushed_at: u64,
+    /// Windowed flushes of a large main stream, started at its first window.
+    flusher: Option<super::windows_copy_flush::Flusher>,
 }
 unsafe extern "system" fn callback(
     _total: i64,
@@ -57,14 +61,32 @@ unsafe extern "system" fn callback(
             context.secondary_started = true;
         }
         (context.progress)(context.main_bytes)?;
+        if stream == 1 && context.main_written.is_none() {
+            let borrowed =
+                std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(destination.0) });
+            // Its verification may read what is written; the whole stream is reported
+            // before the final flush. A large one is flushed by windows meanwhile.
+            (context.written)(&borrowed, context.main_bytes, stream_size.max(0) as u64);
+            if stream_copied < stream_size
+                && stream_size as u64 >= super::windows_copy_flush::WINDOWED_MIN
+                && context.main_bytes - context.flushed_at >= super::windows_copy_flush::WINDOW
+            {
+                context.flushed_at = context.main_bytes;
+                if context.flusher.is_none() {
+                    context.flusher = Some(super::windows_copy_flush::Flusher::new(
+                        borrowed.try_clone()?,
+                    )?);
+                }
+                if let Some(flusher) = context.flusher.as_mut() {
+                    flusher.flush()?;
+                }
+            }
+        }
         // Flush each completed stream while the native write handle is still
         // open, before CopyFileEx applies the final dates and readonly attribute.
         if stream_copied == stream_size {
-            if stream == 1 && context.main_written.is_none() {
-                // The main stream is whole: its verification may start during the flush.
-                let borrowed =
-                    std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(destination.0) });
-                (context.written)(&borrowed);
+            if let Some(flusher) = context.flusher.as_mut() {
+                flusher.wait()?;
             }
             let _timer = crate::systems::copy_diagnostics::Timer::start(
                 crate::systems::copy_diagnostics::Phase::Flush,
@@ -225,7 +247,7 @@ pub(super) fn copy(
     held_source: Option<&std::fs::File>,
     destination_parent: &std::fs::File,
     created: &mut dyn FnMut(&File) -> io::Result<()>,
-    written: &mut dyn FnMut(&File),
+    written: &mut dyn FnMut(&File, u64, u64),
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<()> {
     let _source_parents = crate::systems::path_parents::HeldParents::new(source)?;
@@ -278,6 +300,8 @@ pub(super) fn copy(
         main_written: None,
         secondary_started: false,
         error: None,
+        flushed_at: 0,
+        flusher: None,
     };
     let result = unsafe {
         CopyFileExW(

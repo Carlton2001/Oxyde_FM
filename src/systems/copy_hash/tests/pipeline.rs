@@ -47,19 +47,55 @@ fn a_refused_check_stops_the_pipelined_hash() {
 #[test]
 fn an_early_hash_is_kept_only_for_the_length_it_covered() {
     let (file, content) = file_of(PIPELINE_MIN as usize + 5);
-    let early = EarlyHash::start(file.as_file()).unwrap();
+    let size = content.len() as u64;
+    let early = EarlyHash::start(file.as_file(), size).unwrap();
     assert_eq!(
-        early.finish(content.len() as u64, &mut || Ok(())).unwrap(),
+        early.finish(size, &mut || Ok(())).unwrap(),
         Some(blake3::hash(&content).to_hex().to_string())
     );
-    let early = EarlyHash::start(file.as_file()).unwrap();
+    let early = EarlyHash::start(file.as_file(), size).unwrap();
     assert_eq!(early.finish(1, &mut || Ok(())).unwrap(), None);
-    // Dropped unfinished: stopped and joined.
-    drop(EarlyHash::start(file.as_file()).unwrap());
+    // Dropped while waiting for bytes: stopped and joined.
+    let early = EarlyHash::start(file.as_file(), size).unwrap();
+    early.advance(BLOCK as u64 / 2, false);
+    drop(early);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn an_early_hash_reads_only_the_bytes_reported_written() {
+    // The file holds the final bytes past what is reported; the hash must wait.
+    let (file, content) = file_of(PIPELINE_MIN as usize + BLOCK * 2 + 77);
+    let size = content.len() as u64;
+    let early = EarlyHash::start(file.as_file(), size).unwrap();
+    let mut reported = 0;
+    while reported < size {
+        reported = (reported + 3 * BLOCK as u64 / 2 + 1).min(size);
+        early.advance(reported, reported == size);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(
+        early.finish(size, &mut || Ok(())).unwrap(),
+        Some(blake3::hash(&content).to_hex().to_string())
+    );
+}
+
+#[test]
+fn written_bounds_reads_until_the_stream_is_whole() {
+    let written = Written::default();
+    written.update(|progress| {
+        progress.bytes = 10;
+        progress.follow = Some(true);
+    });
+    assert_eq!(written.past(4), Some(6));
+    written.update(|progress| progress.whole = true);
+    assert_eq!(written.past(10), Some(u64::MAX));
+    written.update(|progress| progress.stopped = true);
+    assert_eq!(written.past(0), None);
 }
 
 #[test]
 fn a_small_output_starts_no_early_hash() {
     let (file, _) = file_of(1024);
-    assert!(EarlyHash::start(file.as_file()).is_none());
+    assert!(EarlyHash::start(file.as_file(), 1024).is_none());
 }

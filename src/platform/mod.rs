@@ -1170,9 +1170,10 @@ pub trait Platform: Send + Sync {
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
     ) -> std::io::Result<()>;
-    /// `copy_file_with_progress`, also telling `written` once every byte of the main
-    /// stream is written, before it is flushed, with the creation handle. Windows
-    /// only; elsewhere `written` is never called.
+    /// `copy_file_with_progress`, also telling `written`, with the creation handle,
+    /// how many bytes of the main stream are written and its size, after each part:
+    /// those bytes may be read back, and the last call, before the final flush,
+    /// reports the whole stream. Windows only; elsewhere `written` is never called.
     #[allow(clippy::too_many_arguments)]
     fn copy_file_observed(
         &self,
@@ -1181,7 +1182,7 @@ pub trait Platform: Send + Sync {
         held_source: Option<&std::fs::File>,
         destination_parent: &std::fs::File,
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
-        written: &mut dyn FnMut(&std::fs::File),
+        written: &mut dyn FnMut(&std::fs::File, u64, u64),
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         let _ = written;
@@ -2037,6 +2038,8 @@ pub trait PdfSession: Send {
 mod windows_archive_source;
 #[cfg(target_os = "windows")]
 mod windows_broker_cancellation;
+#[cfg(target_os = "windows")]
+mod windows_copy_flush;
 #[cfg(target_os = "windows")]
 mod windows_copy_staging;
 #[cfg(target_os = "windows")]

@@ -562,7 +562,7 @@ impl Platform for WindowsPlatform {
             held_source,
             destination_parent,
             created,
-            &mut |_| {},
+            &mut |_, _, _| {},
             progress,
         )
     }
@@ -573,7 +573,7 @@ impl Platform for WindowsPlatform {
         held_source: Option<&std::fs::File>,
         destination_parent: &std::fs::File,
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
-        written: &mut dyn FnMut(&std::fs::File),
+        written: &mut dyn FnMut(&std::fs::File, u64, u64),
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         super::windows_file_copy::copy(

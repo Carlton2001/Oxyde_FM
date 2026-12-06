@@ -30,6 +30,7 @@ pub(super) struct Output {
     kept: Cell<bool>,
     /// Its verification, when started as soon as the main stream was written.
     early: RefCell<Option<super::copy_hash::EarlyHash>>,
+    early_tried: Cell<bool>,
 }
 
 impl Output {
@@ -63,6 +64,7 @@ impl Output {
             misplaced: Cell::new(false),
             kept: Cell::new(false),
             early: RefCell::new(None),
+            early_tried: Cell::new(false),
         })
     }
 
@@ -101,12 +103,16 @@ impl Output {
         Ok(())
     }
 
-    /// Starts verifying the output through `writer`, the creation handle, once its
-    /// main stream is written, where the platform reads it so.
-    pub fn verify_early(&self, writer: &File) {
+    /// Verifies the output through `writer`, the creation handle, as the native copy
+    /// writes its main stream, where the platform reads it so: `bytes` of `size`.
+    pub fn verify_early(&self, writer: &File, bytes: u64, size: u64) {
         let mut early = self.early.borrow_mut();
-        if early.is_none() {
-            *early = super::copy_hash::EarlyHash::start(writer);
+        if early.is_none() && !self.early_tried.get() {
+            self.early_tried.set(true);
+            *early = super::copy_hash::EarlyHash::start(writer, size);
+        }
+        if let Some(early) = early.as_ref() {
+            early.advance(bytes, bytes == size);
         }
     }
 
