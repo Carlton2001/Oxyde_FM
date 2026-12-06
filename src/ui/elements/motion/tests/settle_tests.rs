@@ -11,7 +11,7 @@ fn settle_ms(config: SpringConfig) -> f32 {
 
 #[test]
 fn springs_never_overshoot() {
-    for config in [ENTER, EXIT] {
+    for config in [ENTER, EXIT, RESCALE] {
         let (_, damping_ratio) = config.canonical();
         assert!(damping_ratio >= 1.0 - 1e-4, "damping ratio {damping_ratio}");
     }

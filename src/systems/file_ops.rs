@@ -30,7 +30,9 @@ mod overview;
 pub use overview::compare_names;
 mod retry;
 
-const SPEED_HISTORY_LIMIT: usize = 60;
+/// Half-second speed samples kept: the 61 the graph draws while it scrolls, and
+/// the 4 before them its first points average with.
+const SPEED_HISTORY_LIMIT: usize = 65;
 const FILE_OPS_LOG_TARGET: &str = module_path!();
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -84,6 +86,9 @@ pub struct FileOperation {
     pub current_file: Option<String>,
     pub bytes_per_second: u64,
     pub speed_history: Vec<u64>,
+    /// Speed samples recorded since the start, those dropped from the history
+    /// included: the graph scrolls by one at each.
+    pub speed_samples: u64,
     pub duration_ms: Option<u64>,
     /// What the copy workers do to secure the data, and how much they read back.
     copy_stages: Arc<crate::systems::copy_stages::CopyStages>,
@@ -184,6 +189,7 @@ impl FileOperation {
             current_file: self.display_current_file(),
             bytes_per_second: self.bytes_per_second,
             speed_history: self.speed_history.clone(),
+            speed_samples: self.speed_samples,
             duration_ms: self.duration_ms,
             copy_stages: self.copy_stages.clone(),
             verification_total: self.verification_total,
@@ -262,6 +268,7 @@ impl FileOperation {
             current_file: None,
             bytes_per_second: 0,
             speed_history: Vec::new(),
+            speed_samples: 0,
             duration_ms: None,
             copy_stages: Default::default(),
             verification_total: 0,
@@ -314,6 +321,7 @@ impl FileOperation {
             self.speed_history.remove(0);
         }
         self.speed_history.push(bytes_per_second);
+        self.speed_samples += 1;
     }
 
     /// Keep the displayed setting and the worker's live flag in sync.

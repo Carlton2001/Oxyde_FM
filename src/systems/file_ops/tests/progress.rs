@@ -9,8 +9,9 @@ fn speed_graph_history_is_bounded_and_present_in_snapshots() {
     }
     let snapshot = operation.snapshot();
     assert_eq!(snapshot.speed_history.len(), SPEED_HISTORY_LIMIT);
-    assert_eq!(snapshot.speed_history.first(), Some(&15));
+    assert_eq!(snapshot.speed_history.first(), Some(&10));
     assert_eq!(snapshot.speed_history.last(), Some(&74));
+    assert_eq!(snapshot.speed_samples, 75);
 }
 
 #[test]

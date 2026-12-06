@@ -192,7 +192,9 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
             !final_state && !operation.speed_history.is_empty(),
             |metrics| {
                 metrics.child(graph::render(
+                    &operation.id,
                     operation.speed_history.clone(),
+                    operation.speed_samples,
                     color,
                     theme.text_muted,
                 ))
