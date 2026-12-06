@@ -86,25 +86,32 @@ fn history_source_changed(source: &Path) -> io::Error {
 
 /// Copies `source` into a new output for `destination`: the file itself, created
 /// exclusively, or a temporary beside it for a replacement. A temporary name already
-/// taken is drawn again.
+/// taken is drawn again. With `verify_early`, its verification may start once the
+/// main stream is written.
 fn write_output(
     source: &Path,
     destination: &Path,
     replace: bool,
     held_source: Option<&std::fs::File>,
     parents: &super::path_parents::HeldParents,
+    verify_early: bool,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<super::copy_output::Output> {
     let mut attempt = 1;
     loop {
         let output = super::copy_output::Output::new(parents, destination, replace)?;
         let native_timer = Timer::start(Phase::Native);
-        let result = platform().copy_file_with_progress(
+        let result = platform().copy_file_observed(
             source,
             output.path(),
             held_source,
             parents.directory(),
             &mut |file| output.capture(file),
+            &mut |file| {
+                if verify_early {
+                    output.verify_early(file);
+                }
+            },
             progress,
         );
         drop(native_timer);
@@ -239,6 +246,7 @@ fn copy_with_parents_checked(
         replace,
         held_source,
         &destination_parents,
+        !shared_output,
         progress,
     )?;
     let writer = if shared_output {
@@ -250,10 +258,21 @@ fn copy_with_parents_checked(
         Some(writer) => writer,
         None => written.open_verified()?,
     };
+    // Still there only when the output is read through its creation handle.
+    let early = written.take_early();
     let metadata = output.metadata()?;
     timing.bytes = metadata.len();
     let hash_timer = super::copy_diagnostics::Timer::start(super::copy_diagnostics::Phase::Hash);
-    let hash = hash(&output, progress)?;
+    let length = metadata.len();
+    let mut check = || progress(length);
+    let early_hash = match early {
+        Some(early) => early.finish(length, &mut check)?,
+        None => None,
+    };
+    let hash = match early_hash {
+        Some(hash) => hash,
+        None => super::copy_hash::hash(&output, &mut check)?.0,
+    };
     drop(hash_timer);
     if let Err(error) = metadata
         .accessed()
@@ -365,30 +384,6 @@ fn check_replacement(path: &Path) -> io::Result<()> {
         ));
     }
     Ok(())
-}
-
-/// Read by position: the creation handle a Windows copy verifies through is asynchronous.
-fn hash(
-    file: &std::fs::File,
-    progress: &mut dyn FnMut(u64) -> io::Result<()>,
-) -> io::Result<String> {
-    let size = file.metadata()?.len();
-    let mut hasher = blake3::Hasher::new();
-    let mut buffer = vec![0_u8; 128 * 1024];
-    let mut offset = 0;
-    loop {
-        progress(size)?;
-        #[cfg(target_os = "windows")]
-        let count = std::os::windows::fs::FileExt::seek_read(file, &mut buffer, offset)?;
-        #[cfg(not(target_os = "windows"))]
-        let count = std::os::unix::fs::FileExt::read_at(file, &mut buffer, offset)?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-        offset += count as u64;
-    }
-    Ok(hasher.finalize().to_hex().to_string())
 }
 
 #[cfg(all(test, target_os = "windows"))]

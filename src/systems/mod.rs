@@ -15,6 +15,7 @@ mod copied_source;
 #[doc(hidden)]
 pub mod copy_benchmark;
 pub(crate) mod copy_diagnostics;
+mod copy_hash;
 mod copy_output;
 mod destination_tree;
 pub(crate) mod file_copy;

@@ -421,6 +421,14 @@ impl Platform for WindowsPlatform {
     fn copy_writer_verifies(&self, writer: &std::fs::File) -> bool {
         super::windows_file_copy::writer_verifies(writer)
     }
+    fn read_output_at(
+        &self,
+        file: &std::fs::File,
+        buffer: &mut [u8],
+        offset: u64,
+    ) -> std::io::Result<usize> {
+        super::windows_file_copy::read_at(file, buffer, offset)
+    }
     fn open_rename_item(
         &self,
         parent: &std::fs::File,
@@ -554,6 +562,27 @@ impl Platform for WindowsPlatform {
             held_source,
             destination_parent,
             created,
+            &mut |_| {},
+            progress,
+        )
+    }
+    fn copy_file_observed(
+        &self,
+        source: &std::path::Path,
+        destination: &std::path::Path,
+        held_source: Option<&std::fs::File>,
+        destination_parent: &std::fs::File,
+        created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
+        written: &mut dyn FnMut(&std::fs::File),
+        progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        super::windows_file_copy::copy(
+            source,
+            destination,
+            held_source,
+            destination_parent,
+            created,
+            written,
             progress,
         )
     }

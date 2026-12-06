@@ -23,6 +23,12 @@ pub fn apply_thread_priority(priority: ThreadPriority) {
     });
 }
 
+/// The priority this module last applied to the current thread, for helper threads
+/// that work on its behalf; `None` when untouched.
+pub fn current_thread_priority() -> Option<ThreadPriority> {
+    APPLIED.with(Cell::get)
+}
+
 /// Normal mode runs in background mode; Turbo leaves it for `turbo_priority`.
 pub fn follow_turbo_priority(turbo: bool, turbo_priority: ThreadPriority) {
     apply_thread_priority(if turbo {

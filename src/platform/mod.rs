@@ -44,7 +44,8 @@ pub struct DirectoryAttributes {
 
 mod thread_priority;
 pub use thread_priority::{
-    apply_thread_priority, follow_turbo_priority, RestoreNormalPriority, ThreadPriority,
+    apply_thread_priority, current_thread_priority, follow_turbo_priority, RestoreNormalPriority,
+    ThreadPriority,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -1002,6 +1003,24 @@ pub trait Platform: Send + Sync {
     fn copy_writer_verifies(&self, _writer: &std::fs::File) -> bool {
         false
     }
+    /// Reads a copy's output at `offset`, without its cursor. Windows waits on an
+    /// event of its own: the creation handle is asynchronous, and the native copy
+    /// may still be using it.
+    fn read_output_at(
+        &self,
+        file: &std::fs::File,
+        buffer: &mut [u8],
+        offset: u64,
+    ) -> std::io::Result<usize> {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::FileExt::read_at(file, buffer, offset)
+        }
+        #[cfg(windows)]
+        {
+            std::os::windows::fs::FileExt::seek_read(file, buffer, offset)
+        }
+    }
     /// Confirm that `file`, just created as `path` in the held `parent`, lies in it.
     /// Windows creates copies by path, which an empty parent turned junction since
     /// would redirect; Linux creates relative to the held parent.
@@ -1151,6 +1170,30 @@ pub trait Platform: Send + Sync {
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
     ) -> std::io::Result<()>;
+    /// `copy_file_with_progress`, also telling `written` once every byte of the main
+    /// stream is written, before it is flushed, with the creation handle. Windows
+    /// only; elsewhere `written` is never called.
+    #[allow(clippy::too_many_arguments)]
+    fn copy_file_observed(
+        &self,
+        source: &std::path::Path,
+        destination: &std::path::Path,
+        held_source: Option<&std::fs::File>,
+        destination_parent: &std::fs::File,
+        created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
+        written: &mut dyn FnMut(&std::fs::File),
+        progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        let _ = written;
+        self.copy_file_with_progress(
+            source,
+            destination,
+            held_source,
+            destination_parent,
+            created,
+            progress,
+        )
+    }
     /// Opens a regular file for a history move, keeping its identity stable.
     fn open_file_for_move(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
     /// Renames the opened file without replacing an existing destination.

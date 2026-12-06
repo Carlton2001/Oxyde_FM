@@ -28,6 +28,8 @@ pub(super) struct Output {
     journal: RefCell<Option<super::staging_journal::Entry>>,
     misplaced: Cell<bool>,
     kept: Cell<bool>,
+    /// Its verification, when started as soon as the main stream was written.
+    early: RefCell<Option<super::copy_hash::EarlyHash>>,
 }
 
 impl Output {
@@ -60,6 +62,7 @@ impl Output {
             journal: RefCell::new(None),
             misplaced: Cell::new(false),
             kept: Cell::new(false),
+            early: RefCell::new(None),
         })
     }
 
@@ -98,6 +101,20 @@ impl Output {
         Ok(())
     }
 
+    /// Starts verifying the output through `writer`, the creation handle, once its
+    /// main stream is written, where the platform reads it so.
+    pub fn verify_early(&self, writer: &File) {
+        let mut early = self.early.borrow_mut();
+        if early.is_none() {
+            *early = super::copy_hash::EarlyHash::start(writer);
+        }
+    }
+
+    /// The verification started early, for the caller to finish.
+    pub fn take_early(&self) -> Option<super::copy_hash::EarlyHash> {
+        self.early.borrow_mut().take()
+    }
+
     /// Closes the creation handle once its final identity is known: native copies
     /// apply the source's dates after their last callback.
     fn release_writer(&self) -> io::Result<Option<HistoryFileIdentity>> {
@@ -116,6 +133,8 @@ impl Output {
     /// The output reopened for verification, still the object created. A new file
     /// asks only to read it; a replacement also needs to rename it.
     pub fn open_verified(&self) -> io::Result<File> {
+        // Its duplicate of the creation handle would keep the output from reopening.
+        drop(self.take_early());
         let release_timer = Timer::start(Phase::WriterRelease);
         let expected = self
             .release_writer()?
@@ -237,6 +256,8 @@ impl Drop for Output {
             return;
         }
         let _timer = Timer::start(Phase::Cleanup);
+        // Stopped first: it reads through a duplicate of the creation handle.
+        drop(self.take_early());
         // A cancelled archive rebuild drops its output while its broker scope
         // is still stopping; that scope must not abort the removal.
         let _cleanup_io = platform().suspend_broker_io_cancellation();

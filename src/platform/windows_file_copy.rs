@@ -6,7 +6,7 @@ use std::path::Path;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
-    CopyFileExW, FlushFileBuffers, COPYPROGRESSROUTINE_PROGRESS, COPY_FILE_COPY_SYMLINK,
+    CopyFileExW, FlushFileBuffers, ReadFile, COPYPROGRESSROUTINE_PROGRESS, COPY_FILE_COPY_SYMLINK,
     COPY_FILE_FAIL_IF_EXISTS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
     LPPROGRESS_ROUTINE_CALLBACK_REASON, PROGRESS_CONTINUE, PROGRESS_STOP,
 };
@@ -17,6 +17,7 @@ fn io_error(error: windows::core::Error) -> io::Error {
 struct Context<'a> {
     created: &'a mut dyn FnMut(&File) -> io::Result<()>,
     captured: bool,
+    written: &'a mut dyn FnMut(&File),
     progress: &'a mut dyn FnMut(u64) -> io::Result<()>,
     main_bytes: u64,
     /// The main stream's writer once all its bytes are written, while no other
@@ -59,6 +60,12 @@ unsafe extern "system" fn callback(
         // Flush each completed stream while the native write handle is still
         // open, before CopyFileEx applies the final dates and readonly attribute.
         if stream_copied == stream_size {
+            if stream == 1 && context.main_written.is_none() {
+                // The main stream is whole: its verification may start during the flush.
+                let borrowed =
+                    std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(destination.0) });
+                (context.written)(&borrowed);
+            }
             let _timer = crate::systems::copy_diagnostics::Timer::start(
                 crate::systems::copy_diagnostics::Phase::Flush,
             );
@@ -172,12 +179,53 @@ pub(super) fn writer_verifies(writer: &File) -> bool {
         && mode & FILE_NO_INTERMEDIATE_BUFFERING == 0
 }
 
+/// Reads by position through an event of its own: the creation handle is
+/// asynchronous, and an early verification reads it while CopyFileEx flushes it.
+/// Waiting on the handle itself, as std does, could wake on the copy's own I/O.
+pub(super) fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows::Win32::Foundation::{ERROR_HANDLE_EOF, ERROR_IO_PENDING};
+    use windows::Win32::System::Threading::CreateEventW;
+    use windows::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
+    let event = unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.map_err(io_error)?;
+    let _event = unsafe { OwnedHandle::from_raw_handle(event.0) };
+    let mut overlapped = OVERLAPPED {
+        hEvent: event,
+        ..Default::default()
+    };
+    overlapped.Anonymous.Anonymous.Offset = offset as u32;
+    overlapped.Anonymous.Anonymous.OffsetHigh = (offset >> 32) as u32;
+    let handle = HANDLE(file.as_raw_handle());
+    let length = buffer.len().min(u32::MAX as usize);
+    let eof = |error: &windows::core::Error| error.code() == ERROR_HANDLE_EOF.to_hresult();
+    match unsafe {
+        ReadFile(
+            handle,
+            Some(&mut buffer[..length]),
+            None,
+            Some(&mut overlapped),
+        )
+    } {
+        Ok(()) => {}
+        Err(error) if error.code() == ERROR_IO_PENDING.to_hresult() => {}
+        Err(error) if eof(&error) => return Ok(0),
+        Err(error) => return Err(io_error(error)),
+    }
+    let mut read = 0;
+    match unsafe { GetOverlappedResult(handle, &overlapped, &mut read, true) } {
+        Ok(()) => Ok(read as usize),
+        Err(error) if eof(&error) => Ok(0),
+        Err(error) => Err(io_error(error)),
+    }
+}
+
 pub(super) fn copy(
     source: &Path,
     destination: &Path,
     held_source: Option<&std::fs::File>,
     destination_parent: &std::fs::File,
     created: &mut dyn FnMut(&File) -> io::Result<()>,
+    written: &mut dyn FnMut(&File),
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<()> {
     let _source_parents = crate::systems::path_parents::HeldParents::new(source)?;
@@ -224,6 +272,7 @@ pub(super) fn copy(
     let mut context = Context {
         created,
         captured: false,
+        written,
         progress,
         main_bytes: 0,
         main_written: None,

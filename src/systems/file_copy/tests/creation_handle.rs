@@ -55,3 +55,98 @@ fn a_shared_output_lets_readers_in_and_reads_in_order() {
     output.file.read_to_end(&mut content).unwrap();
     assert_eq!(content, b"compressed later");
 }
+
+#[test]
+fn a_large_copy_is_verified_while_the_native_copy_finishes() {
+    // Past the early hash threshold, with a partial last block.
+    let content: Vec<u8> = (0..(9 << 20) + 4321)
+        .map(|index| (index % 251) as u8)
+        .collect();
+    let (_root, destination, output) = copied(&content, false);
+    assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
+    drop(output);
+    assert_eq!(fs::read(&destination).unwrap(), content);
+}
+
+#[test]
+fn a_large_copy_with_an_alternate_stream_and_readonly_is_verified() {
+    // CopyFileEx copies the stream and applies readonly after the main stream.
+    let content: Vec<u8> = (0..(9 << 20) + 17)
+        .map(|index| (index % 241) as u8)
+        .collect();
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let destination = root.path().join("destination");
+    fs::write(&source, &content).unwrap();
+    fs::write(
+        root.path().join("source:Zone.Identifier"),
+        b"[ZoneTransfer]\r\nZoneId=3\r\n",
+    )
+    .unwrap();
+    let mut permissions = fs::metadata(&source).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&source, permissions.clone()).unwrap();
+    let parents = super::super::path_parents::HeldParents::new(&destination).unwrap();
+    let output = copy_with_parents_observed(
+        &source,
+        &destination,
+        false,
+        None,
+        None,
+        parents,
+        &mut |_| Ok(()),
+        None,
+        false,
+    )
+    .unwrap();
+    assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
+    drop(output);
+    assert_eq!(fs::read(&destination).unwrap(), content);
+    assert_eq!(
+        fs::read(root.path().join("destination:Zone.Identifier")).unwrap(),
+        b"[ZoneTransfer]\r\nZoneId=3\r\n"
+    );
+    assert!(fs::metadata(&destination).unwrap().permissions().readonly());
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&source, permissions.clone()).unwrap();
+    fs::set_permissions(&destination, permissions).unwrap();
+}
+
+#[test]
+fn a_copy_cancelled_after_its_early_verification_started_is_removed() {
+    let content: Vec<u8> = (0..(9 << 20) + 3)
+        .map(|index| (index % 239) as u8)
+        .collect();
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let destination = root.path().join("destination");
+    fs::write(&source, &content).unwrap();
+    // A second stream keeps CopyFileEx calling back after the main stream is written.
+    fs::write(root.path().join("source:extra"), b"second stream").unwrap();
+    let parents = super::super::path_parents::HeldParents::new(&destination).unwrap();
+    let mut whole = 0;
+    let error = copy_with_parents_observed(
+        &source,
+        &destination,
+        false,
+        None,
+        None,
+        parents,
+        &mut |bytes| {
+            if bytes == content.len() as u64 {
+                whole += 1;
+                if whole == 2 {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+            }
+            Ok(())
+        },
+        None,
+        false,
+    )
+    .err()
+    .unwrap();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(!destination.exists());
+}
