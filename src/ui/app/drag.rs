@@ -104,7 +104,9 @@ impl FileDragPreview {
             // A completed drag must never become a filename rename click.
             app.suppress_item_selection_click = true;
             app.rename_click_candidate = None;
-            app.drag_secondary = app.secondary_press;
+            // Only where the secondary button drags: elsewhere a chord of both buttons
+            // must not turn a primary drag into one that asks at the drop.
+            app.drag_secondary = SECONDARY_DRAG && app.secondary_press;
             app.file_drag_origin = app
                 .state
                 .find_pane(&app.state.active_pane_id)
