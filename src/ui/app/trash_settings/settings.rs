@@ -70,6 +70,9 @@ impl OxydeApp {
         });
         cx.notify();
         let request = self.trash_settings.as_ref().unwrap().input.entity_id();
+        // Read while the Recycle Bin empties, the usage may come after the emptying's own
+        // and show what it removed: that emptying reports the usage when it ends.
+        let usage_after_emptying = self.trash_emptying;
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
                 let runtime = tokio::runtime::Handle::current();
@@ -125,6 +128,7 @@ impl OxydeApp {
                             dialog.initial = configs.clone();
                             dialog.configs = configs;
                             match usage {
+                                _ if usage_after_emptying => {}
                                 Ok(usage) => dialog.usage = usage,
                                 Err(error) => {
                                     dialog.content_error =
