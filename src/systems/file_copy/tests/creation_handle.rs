@@ -21,6 +21,7 @@ fn copied(
         &mut |_| Ok(()),
         None,
         shared_output,
+        None,
     )
     .unwrap();
     (root, destination, output)
@@ -97,6 +98,7 @@ fn a_large_copy_with_an_alternate_stream_and_readonly_is_verified() {
         &mut |_| Ok(()),
         None,
         false,
+        None,
     )
     .unwrap();
     assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
@@ -144,6 +146,7 @@ fn a_copy_cancelled_after_its_early_verification_started_is_removed() {
         },
         None,
         false,
+        None,
     )
     .err()
     .unwrap();

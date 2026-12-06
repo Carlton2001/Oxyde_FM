@@ -213,6 +213,11 @@ impl FileOperationManager {
                 let mut copied = 0;
                 // A replacement is flushed before its rename over the file it replaces.
                 let deferral = (!*replace_existing).then(crate::systems::copy_durability::defer);
+                // A move's source is read back from its own device while the copy is.
+                let beside = source_guard
+                    .as_ref()
+                    .filter(|_| deferred_moves.is_none())
+                    .map(|held| move || held.hash_alongside(&mut || checkpoint()));
                 let output = crate::systems::file_copy::copy_with_parents_observed(
                     &resolved_source,
                     dest,
@@ -266,6 +271,9 @@ impl FileOperationManager {
                     }),
                     // Compressed later into the archive, read in order.
                     deferred_moves.is_some(),
+                    beside
+                        .as_ref()
+                        .map(|run| run as &crate::systems::file_copy::Alongside),
                 )
                 .map_err(|error| {
                     let message = match error.kind() {

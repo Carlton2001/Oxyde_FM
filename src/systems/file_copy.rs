@@ -56,6 +56,7 @@ fn copy_verified_with_checkpoint(
         progress,
         None,
         false,
+        None,
     )
     .map(|output| {
         let identity = crate::models::transaction::HistoryFileIdentity::from_file(&output.file)
@@ -134,6 +135,10 @@ fn write_output(
     }
 }
 
+/// Work run while the output is read back, on a thread of its own: a move's source
+/// read by its own device instead of after the copy's. It keeps its own outcome.
+pub(super) type Alongside<'a> = dyn Fn() + Sync + 'a;
+
 pub(super) struct CopiedFile {
     pub file: std::fs::File,
     pub hash: String,
@@ -176,6 +181,7 @@ pub(super) fn copy_with_parents(
         progress,
         None,
         false,
+        None,
     )
 }
 /// `source_parents`, when given, already holds the parents of `source`, which
@@ -194,6 +200,7 @@ pub(super) fn copy_with_parents_observed(
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
     before_replace: Option<&mut dyn FnMut() -> io::Result<bool>>,
     shared_output: bool,
+    alongside: Option<&Alongside<'_>>,
 ) -> io::Result<CopiedFile> {
     copy_with_parents_checked(
         source,
@@ -206,6 +213,7 @@ pub(super) fn copy_with_parents_observed(
         progress,
         before_replace,
         shared_output,
+        alongside,
     )
 }
 
@@ -221,6 +229,7 @@ fn copy_with_parents_checked(
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
     before_replace: Option<&mut dyn FnMut() -> io::Result<bool>>,
     shared_output: bool,
+    alongside: Option<&Alongside<'_>>,
 ) -> io::Result<CopiedFile> {
     let mut timing = super::copy_diagnostics::FileTiming::start(source, destination);
     let parents_timer = Timer::start(Phase::Parents);
@@ -266,14 +275,33 @@ fn copy_with_parents_checked(
     let verifying = super::copy_stages::enter(super::copy_stages::CopyStage::Verifying);
     let length = metadata.len();
     let mut check = || progress(length);
-    let early_hash = match early {
-        Some(early) => early.finish(length, &mut check)?,
-        None => None,
-    };
-    let hash = match early_hash {
-        Some(hash) => hash,
-        None => super::copy_hash::hash(&output, &mut check)?.0,
-    };
+    let hash = std::thread::scope(|scope| {
+        let beside = alongside.map(|run| {
+            let stages = super::copy_stages::current();
+            let priority = crate::platform::current_thread_priority();
+            scope.spawn(move || {
+                if let Some(priority) = priority {
+                    crate::platform::apply_thread_priority(priority);
+                }
+                let _stages = super::copy_stages::Scope::enter(stages);
+                run()
+            })
+        });
+        let hash = (|| -> io::Result<String> {
+            let early_hash = match early {
+                Some(early) => early.finish(length, &mut check)?,
+                None => None,
+            };
+            match early_hash {
+                Some(hash) => Ok(hash),
+                None => Ok(super::copy_hash::hash(&output, &mut check)?.0),
+            }
+        })();
+        if let Some(beside) = beside {
+            let _ = beside.join();
+        }
+        hash
+    })?;
     drop(verifying);
     drop(hash_timer);
     if let Err(error) = metadata

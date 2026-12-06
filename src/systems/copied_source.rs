@@ -3,7 +3,7 @@ use super::file_copy::CopiedFile;
 use crate::platform::platform;
 use std::fs::File;
 use std::io;
-#[cfg(all(test, target_os = "windows"))]
+#[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -11,9 +11,20 @@ pub(super) struct CopiedSource {
     file: File,
     path: PathBuf,
     _parents: super::path_parents::HeldParents,
+    /// The hash read beside the copy's verification, with the state that shows the
+    /// file unchanged since: removal then needs no second read.
+    early: std::sync::OnceLock<(String, State)>,
+}
+
+/// What any write to a file changes, the change time above all.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct State {
+    length: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
 }
 impl CopiedSource {
-    #[cfg(all(test, target_os = "windows"))]
+    #[cfg(test)]
     pub fn open(path: &Path) -> io::Result<Self> {
         let parents = super::path_parents::HeldParents::new(path)?;
         let file = parents.open_file(path)?;
@@ -25,6 +36,7 @@ impl CopiedSource {
             file,
             path: path.into(),
             _parents: parents,
+            early: Default::default(),
         })
     }
     pub fn open_selected(selected: &super::source_selection::SelectedFile) -> io::Result<Self> {
@@ -38,6 +50,7 @@ impl CopiedSource {
             file,
             path,
             _parents: parents,
+            early: Default::default(),
         })
     }
     pub fn file(&self) -> &File {
@@ -46,11 +59,51 @@ impl CopiedSource {
     pub fn parents(&self) -> &super::path_parents::HeldParents {
         &self._parents
     }
+    /// The file's state, where the system gives a change time that every write moves.
+    /// None on Windows, whose moves read their source back before removing it.
+    fn state(&self) -> io::Result<Option<State>> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let metadata = self.file.metadata()?;
+            Ok(Some(State {
+                length: metadata.len(),
+                modified: (metadata.mtime(), metadata.mtime_nsec()),
+                changed: (metadata.ctime(), metadata.ctime_nsec()),
+            }))
+        }
+        #[cfg(not(unix))]
+        {
+            Ok(None)
+        }
+    }
+
+    /// Reads the source back while its copy is read back, each from its own device.
+    /// Kept only if the file did not change during the read; any failure leaves
+    /// `verify` to read it again.
+    pub fn hash_alongside(&self, checkpoint: &mut dyn FnMut() -> io::Result<()>) {
+        let Ok(Some(before)) = self.state() else {
+            return;
+        };
+        let _verifying = super::copy_stages::enter(super::copy_stages::CopyStage::VerifyingSource);
+        let Ok((hash, _)) = super::copy_hash::hash(&self.file, checkpoint) else {
+            return;
+        };
+        if matches!(self.state(), Ok(Some(after)) if after == before) {
+            let _ = self.early.set((hash, before));
+        }
+    }
+
     pub fn verify(
         &mut self,
         expected: &str,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
+        if let Some((hash, state)) = self.early.get() {
+            if hash == expected && self.state()?.as_ref() == Some(state) {
+                return Ok(());
+            }
+        }
         let _verifying = super::copy_stages::enter(super::copy_stages::CopyStage::VerifyingSource);
         // Read like the copy, by position on a helper thread past a few MiB.
         let (hash, _) = super::copy_hash::hash(&self.file, checkpoint)?;
@@ -230,3 +283,7 @@ mod tests {
         assert_eq!(fs::read(destination).unwrap(), b"readonly contents");
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "copied_source/tests/alongside.rs"]
+mod alongside_tests;
