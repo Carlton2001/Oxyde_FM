@@ -47,7 +47,7 @@ impl OxydeApp {
             .duplicate_search_options
             .as_ref()
             .and_then(|v| serde_json::from_value::<[bool; 3]>(v.clone()).ok())
-            .unwrap_or([false, true, true]);
+            .unwrap_or([true, true, false]);
         let dimensions = self
             .config
             .duplicate_search_window_size
