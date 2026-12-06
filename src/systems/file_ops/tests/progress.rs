@@ -85,3 +85,48 @@ fn solid_state_copy_parallelizes_large_and_few_files_within_core_bounds() {
         2
     );
 }
+
+#[test]
+fn a_copy_and_a_renamed_move_end_with_all_their_bytes_verified() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(source.join("large"), vec![3u8; 9 << 20]).unwrap();
+    std::fs::write(source.join("small"), b"small").unwrap();
+    let size = (9 << 20) + 5;
+    let copies = root.path().join("copies");
+    std::fs::create_dir(&copies).unwrap();
+    let copy = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Copy,
+        vec![source.clone()],
+        Some(copies.clone()),
+        None,
+    )));
+    FileOperationManager::perform_copy(&copy, vec![source.clone()], Some(copies), false, None)
+        .unwrap();
+    let locked = copy.lock().unwrap();
+    let stages = &locked.copy_stages;
+    assert_eq!((stages.verified(), locked.verification_total), (size, size));
+    assert_eq!(stages.stage(), None);
+    drop(locked);
+
+    // Its sources read back too, a move verifies twice its bytes.
+    let moved = root.path().join("moved");
+    std::fs::create_dir(&moved).unwrap();
+    let source = root.path().join("copies").join("source");
+    let files: Vec<_> = ["large", "small"].map(|name| source.join(name)).into();
+    let operation = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Move,
+        files.clone(),
+        Some(moved.clone()),
+        None,
+    )));
+    FileOperationManager::perform_copy(&operation, files, Some(moved), true, None).unwrap();
+    let locked = operation.lock().unwrap();
+    let stages = &locked.copy_stages;
+    assert_eq!(
+        (stages.verified(), locked.verification_total),
+        (2 * size, 2 * size)
+    );
+    assert_eq!(stages.stage(), None);
+}

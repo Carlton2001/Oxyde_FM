@@ -17,6 +17,7 @@ pub mod copy_benchmark;
 pub(crate) mod copy_diagnostics;
 mod copy_hash;
 mod copy_output;
+pub(crate) mod copy_stages;
 mod destination_tree;
 pub(crate) mod file_copy;
 pub mod file_ops;

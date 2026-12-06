@@ -1,5 +1,5 @@
 //! Cheap display queries: never materialize per-file history for badges or polling.
-use super::{FileOpType, FileOperationManager, OpStatus};
+use super::{CopyStage, FileOpType, FileOperation, FileOperationManager, OpStatus};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OperationProgress {
@@ -10,6 +10,47 @@ pub struct OperationProgress {
     pub processed_bytes: u64,
     pub total_files: usize,
     pub processed_files: usize,
+    pub verification: Verification,
+}
+
+/// How far a copy secured its data: the stage it is in past its bytes, and the
+/// bytes read back out of those it will read back. `total` is zero for operations
+/// that do not verify by bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Verification {
+    pub stage: Option<CopyStage>,
+    pub verified: u64,
+    pub total: u64,
+}
+
+impl Verification {
+    /// The share read back, when the operation verifies by bytes.
+    pub fn fraction(&self) -> Option<f64> {
+        (self.total > 0).then(|| (self.verified.min(self.total)) as f64 / self.total as f64)
+    }
+}
+
+impl FileOperation {
+    fn verification(&self) -> Verification {
+        Verification {
+            stage: self.copy_stages.stage(),
+            verified: self.copy_stages.verified().min(self.verification_total),
+            total: self.verification_total,
+        }
+    }
+
+    fn progress(&self) -> OperationProgress {
+        OperationProgress {
+            id: self.id.clone(),
+            op_type: self.op_type.clone(),
+            status: self.status.clone(),
+            total_bytes: self.total_bytes,
+            processed_bytes: self.processed_bytes,
+            total_files: self.total_files,
+            processed_files: self.processed_files,
+            verification: self.verification(),
+        }
+    }
 }
 
 /// One line of the operations list: what it does, to what, and how far it got.
@@ -35,6 +76,7 @@ pub struct OperationDetail {
     pub bytes_per_second: u64,
     pub speed_history: Vec<u64>,
     pub duration_ms: Option<u64>,
+    pub verification: Verification,
     pub turbo: bool,
     /// The first source in name order and how many there are.
     pub first_source: Option<std::path::PathBuf>,
@@ -54,15 +96,7 @@ impl FileOperationManager {
                 (
                     op.sequence,
                     OperationSummary {
-                        progress: OperationProgress {
-                            id: op.id.clone(),
-                            op_type: op.op_type.clone(),
-                            status: op.status.clone(),
-                            total_bytes: op.total_bytes,
-                            processed_bytes: op.processed_bytes,
-                            total_files: op.total_files,
-                            processed_files: op.processed_files,
-                        },
+                        progress: op.progress(),
                         first_source: op.first_sources.first().cloned(),
                         source_count: op.sources.len(),
                     },
@@ -87,6 +121,7 @@ impl FileOperationManager {
             bytes_per_second: op.bytes_per_second,
             speed_history: op.speed_history.clone(),
             duration_ms: op.duration_ms,
+            verification: op.verification(),
             turbo: op.turbo,
             first_source: op.first_sources.first().cloned(),
             source_count: op.sources.len(),
@@ -97,16 +132,8 @@ impl FileOperationManager {
 
     pub fn operation_progress(&self, id: &str) -> Option<OperationProgress> {
         let operations = self.operations.lock().unwrap();
-        let op = operations.get(id)?.lock().unwrap();
-        Some(OperationProgress {
-            id: op.id.clone(),
-            op_type: op.op_type.clone(),
-            status: op.status.clone(),
-            total_bytes: op.total_bytes,
-            processed_bytes: op.processed_bytes,
-            total_files: op.total_files,
-            processed_files: op.processed_files,
-        })
+        let progress = operations.get(id)?.lock().unwrap().progress();
+        Some(progress)
     }
     pub fn operation_counts(&self) -> (usize, usize) {
         let operations = self.operations.lock().unwrap();
@@ -126,18 +153,7 @@ impl FileOperationManager {
                 if Self::is_final(&op.status) {
                     return None;
                 }
-                Some((
-                    op.sequence,
-                    OperationProgress {
-                        id: op.id.clone(),
-                        op_type: op.op_type.clone(),
-                        status: op.status.clone(),
-                        total_bytes: op.total_bytes,
-                        processed_bytes: op.processed_bytes,
-                        total_files: op.total_files,
-                        processed_files: op.processed_files,
-                    },
-                ))
+                Some((op.sequence, op.progress()))
             })
             .collect();
         progress.sort_by_key(|(sequence, _)| *sequence);

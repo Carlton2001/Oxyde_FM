@@ -8,6 +8,7 @@ mod items;
 mod lifecycle;
 mod list;
 mod taskbar;
+mod verification;
 mod view;
 
 pub(crate) use compact::render_operation_progress;

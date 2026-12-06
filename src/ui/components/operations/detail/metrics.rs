@@ -1,5 +1,5 @@
 use super::{graph, status_color};
-use crate::ui::elements::progress_bar::progress_bar;
+use crate::ui::elements::progress_bar::checked_progress_bar;
 use crate::ui::format::{format_number, format_size};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::style::TabularFigures;
@@ -50,6 +50,28 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
     let paused = matches!(operation.status, OpStatus::Paused);
     let finalizing =
         matches!(operation.status, OpStatus::Running) && ratio.is_some_and(|ratio| ratio >= 1.0);
+    // A failed or stopped copy kept only what it verified: its share is not shown.
+    let verifying = matches!(
+        operation.status,
+        OpStatus::Running | OpStatus::Paused | OpStatus::Completed
+    );
+    let verified = verifying
+        .then(|| {
+            super::super::verification::verified_text(
+                &operation.verification,
+                matches!(operation.status, OpStatus::Completed),
+                i18n,
+            )
+        })
+        .flatten();
+    let verified_color = if paused {
+        theme.text_muted
+    } else {
+        theme.success_text
+    };
+    let checked = (!final_state)
+        .then(|| super::super::verification::verified_fill(&operation.verification, paused, theme))
+        .flatten();
     let displayed_speed = if final_state {
         operation.duration_ms.and_then(|duration| {
             (duration > 0 && operation.processed_bytes > 0)
@@ -76,7 +98,7 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
             } else if paused {
                 i18n.text(Message::OpsPaused).to_string()
             } else if finalizing {
-                i18n.text(Message::OpsFinalizing).to_string()
+                super::super::verification::stage(&operation.verification, i18n).to_string()
             } else {
                 i18n.text(Message::OpsSpeedWaiting).to_string()
             }
@@ -129,7 +151,24 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
                                         .unwrap_or_else(|| "-".into()),
                                 ),
                         )
-                        .child(div().text_color(theme.text_muted).child(volume)),
+                        .child(div().text_color(theme.text_muted).child(volume))
+                        .when_some(verified, |column, verified| {
+                            column.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(rems(0.375))
+                                    .text_color(verified_color)
+                                    .child(
+                                        svg()
+                                            .path("icons/shield-check.svg")
+                                            .size(rems(0.875))
+                                            .flex_none()
+                                            .text_color(verified_color),
+                                    )
+                                    .child(verified),
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -160,10 +199,11 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
             },
         )
         .when_some(percentage, |metrics, percentage| {
-            metrics.child(progress_bar(
+            metrics.child(checked_progress_bar(
                 format!("operation-card-bar-{}", operation.id),
                 percentage as f32 / 100.0,
                 color,
+                checked,
                 finalizing,
                 cx,
             ))

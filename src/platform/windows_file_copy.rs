@@ -85,6 +85,8 @@ unsafe extern "system" fn callback(
         // Flush each completed stream while the native write handle is still
         // open, before CopyFileEx applies the final dates and readonly attribute.
         if stream_copied == stream_size {
+            let _writing =
+                crate::systems::copy_stages::enter(crate::systems::copy_stages::CopyStage::Writing);
             if let Some(flusher) = context.flusher.as_mut() {
                 flusher.wait()?;
             }

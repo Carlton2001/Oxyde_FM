@@ -5,7 +5,7 @@ use super::detail::{kind, source_summary, status_badge, status_label};
 use super::items::outcome::badge;
 use super::{is_final, OperationsPanelView};
 use crate::ui::components::scrollbar::{render_scrollbar_with_pointer, ScrollbarAxis};
-use crate::ui::elements::progress_bar::progress_bar;
+use crate::ui::elements::progress_bar::checked_progress_bar;
 use crate::ui::elements::resize_separator::resize_separator;
 use crate::ui::format::format_number;
 use crate::ui::i18n::{I18nContext, Message};
@@ -101,14 +101,20 @@ impl OperationsPanelView {
         } else {
             theme.accent
         };
-        // Running: how far it got; else its state, on its badge.
+        let verified = super::verification::verified_fill(&progress.verification, paused, theme);
+        // Running: how far it got, or past its last byte what it does; else its
+        // state, on its badge.
         let state = if running && !paused {
             div()
                 .flex_none()
                 .text_size(rems(0.75))
                 .tabular_figures()
                 .text_color(theme.text_muted)
-                .child(format!("{}%", (fraction * 100.0).round() as u32))
+                .child(if finalizing {
+                    super::verification::short_stage(&progress.verification, cx.i18n())
+                } else {
+                    format!("{}%", (fraction * 100.0).round() as u32).into()
+                })
         } else {
             let (fill, text) = status_badge(&progress.status, theme);
             badge(cx.i18n().text(status_label(&progress.status)), fill, text)
@@ -190,10 +196,11 @@ impl OperationsPanelView {
                     .when(running, |column| {
                         column.child(
                             div().pt(rems(0.25)).child(
-                                progress_bar(
+                                checked_progress_bar(
                                     format!("operation-row-bar-{id}"),
                                     fraction,
                                     color,
+                                    verified,
                                     finalizing,
                                     cx,
                                 )

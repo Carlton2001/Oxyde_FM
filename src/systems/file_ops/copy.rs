@@ -579,6 +579,11 @@ impl FileOperationManager {
             let mut locked = op.lock().unwrap();
             locked.total_bytes = total_bytes;
             locked.total_files = total_files;
+            // A move reads its sources back too, before removing them; archive moves
+            // verify theirs once compressed.
+            let sources_read = is_move && deferred_moves.is_none();
+            locked.verification_total = total_bytes * if sources_read { 2 } else { 1 };
+            locked.copy_stages.reset();
             locked.status = if locked.pause_flag.load(Ordering::Relaxed) {
                 OpStatus::Paused
             } else {
@@ -596,12 +601,13 @@ impl FileOperationManager {
             std::collections::VecDeque::with_capacity(4);
 
         // Cache flags to avoid locking in tight loops
-        let (cancel_flag, pause_flag, turbo_flag) = {
+        let (cancel_flag, pause_flag, turbo_flag, copy_stages) = {
             let locked = op.lock().unwrap();
             (
                 locked.cancel_flag.clone(),
                 locked.pause_flag.clone(),
                 locked.turbo_flag.clone(),
+                locked.copy_stages.clone(),
             )
         };
 
@@ -699,6 +705,8 @@ impl FileOperationManager {
                             .push((source.path().to_path_buf(), destination));
                         processed_bytes_atomic.fetch_add(size, Ordering::Relaxed);
                         processed_files_atomic.fetch_add(1, Ordering::Relaxed);
+                        // Renamed, its data never left the device: nothing to read back.
+                        copy_stages.add_verified(size * 2);
                         locked.processed_bytes = processed_bytes_atomic.load(Ordering::Relaxed);
                         locked.processed_files = processed_files_atomic.load(Ordering::Relaxed);
                     }
@@ -789,6 +797,7 @@ impl FileOperationManager {
             let recovery_context = crate::systems::archive_recovery::context();
             let recovery_target = recovery_target.clone();
             let failure = error_captured.clone();
+            let copy_stages = copy_stages.clone();
 
             let handle = std::thread::spawn(move || {
                 crate::systems::archive_recovery::with_context(recovery_context, || {
@@ -808,6 +817,7 @@ impl FileOperationManager {
                         destination_tree,
                         deferred_moves,
                         recovery_target,
+                        copy_stages,
                     })
                     .inspect_err(|error| {
                         failure.lock().unwrap().get_or_insert_with(|| error.clone());
@@ -874,6 +884,12 @@ impl FileOperationManager {
             locked.processed_bytes = locked.total_bytes;
             locked.processed_files = locked.total_files;
             locked.bytes_per_second = 0;
+            // Every file was read back: sizes changed since the plan do not leave it short.
+            copy_stages.add_verified(
+                locked
+                    .verification_total
+                    .saturating_sub(copy_stages.verified()),
+            );
         }
 
         if let Some(deferred_moves) = deferred_moves {
@@ -882,6 +898,8 @@ impl FileOperationManager {
                 .unwrap()
                 .retain_directories(source_directories, destination_tree);
         } else if is_move {
+            let _removing =
+                copy_stages.enter(crate::systems::copy_stages::CopyStage::RemovingSource);
             source_directories
                 .remove_empty(
                     &mut || {

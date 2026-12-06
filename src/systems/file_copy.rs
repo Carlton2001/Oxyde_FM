@@ -263,6 +263,7 @@ fn copy_with_parents_checked(
     let metadata = output.metadata()?;
     timing.bytes = metadata.len();
     let hash_timer = super::copy_diagnostics::Timer::start(super::copy_diagnostics::Phase::Hash);
+    let verifying = super::copy_stages::enter(super::copy_stages::CopyStage::Verifying);
     let length = metadata.len();
     let mut check = || progress(length);
     let early_hash = match early {
@@ -273,6 +274,7 @@ fn copy_with_parents_checked(
         Some(hash) => hash,
         None => super::copy_hash::hash(&output, &mut check)?.0,
     };
+    drop(verifying);
     drop(hash_timer);
     if let Err(error) = metadata
         .accessed()

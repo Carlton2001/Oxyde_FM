@@ -1,5 +1,6 @@
-//! A determinate progress bar: a rail, a fill that glides between worker updates
-//! and, while the work finalizes past its last byte, a reflection sweeping the fill.
+//! A determinate progress bar: a rail, a fill that glides between worker updates,
+//! optionally a second fill over it for the share already checked and, while the
+//! work finalizes past its last byte, a reflection sweeping the fill.
 use super::{motion, rounded_fill::rounded_fill};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
@@ -13,6 +14,18 @@ pub(crate) fn progress_bar(
     id: impl Into<SharedString>,
     fraction: f32,
     color: Hsla,
+    finalizing: bool,
+    cx: &App,
+) -> Div {
+    checked_progress_bar(id, fraction, color, None, finalizing, cx)
+}
+
+/// `progress_bar` with `checked`, a fraction and its color, filled over the first.
+pub(crate) fn checked_progress_bar(
+    id: impl Into<SharedString>,
+    fraction: f32,
+    color: Hsla,
+    checked: Option<(f32, Hsla)>,
     finalizing: bool,
     cx: &App,
 ) -> Div {
@@ -38,6 +51,19 @@ pub(crate) fn progress_bar(
                 )
             },
         ))
+        .when_some(checked, |bar, (checked, checked_color)| {
+            bar.child(div().absolute().size_full().with_spring(
+                SharedString::from(format!("{id}-checked")),
+                motion::slide(checked.clamp(0.0, fraction.clamp(0.0, 1.0))),
+                move |fill, checked| {
+                    fill.child(
+                        rounded_fill(checked, rems(HEIGHT / 2.0), checked_color)
+                            .absolute()
+                            .size_full(),
+                    )
+                },
+            ))
+        })
         .when(sweep, |bar| {
             let shine = theme.text_on_accent;
             let half = |from: f32, to: f32| {

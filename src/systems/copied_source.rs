@@ -51,7 +51,13 @@ impl CopiedSource {
         expected: &str,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
-        if super::history_move::hash_with(&mut self.file, checkpoint)? != expected {
+        let _verifying = super::copy_stages::enter(super::copy_stages::CopyStage::VerifyingSource);
+        let hash = super::history_move::hash_reporting(
+            &mut self.file,
+            checkpoint,
+            &mut super::copy_stages::verified,
+        )?;
+        if hash != expected {
             return Err(io::Error::other(format!(
                 "Copied move source changed: {}",
                 self.path.display()
@@ -62,6 +68,7 @@ impl CopiedSource {
     /// Requires successful verification while retaining this same source handle.
     pub fn remove_verified(self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
         checkpoint()?;
+        let _removing = super::copy_stages::enter(super::copy_stages::CopyStage::RemovingSource);
         platform().remove_open_file(&self.file, &self.path)
     }
     pub fn finish(
@@ -83,6 +90,31 @@ mod tests {
     use super::*;
     use std::fs;
     use std::io::ErrorKind;
+
+    #[test]
+    fn a_move_counts_its_copy_and_its_source_as_verified_and_leaves_no_stage() {
+        use crate::systems::copy_stages::{CopyStages, Scope};
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        let destination = root.path().join("destination");
+        fs::write(&source, vec![7u8; 300_000]).unwrap();
+        let stages = std::sync::Arc::new(CopyStages::default());
+        let _scope = Scope::enter(Some(stages.clone()));
+        let held = CopiedSource::open(&source).unwrap();
+        let output = super::super::file_copy::copy_with_source(
+            &source,
+            &destination,
+            false,
+            Some(held.file()),
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(stages.verified(), 300_000);
+        held.finish(output, &mut || Ok(())).unwrap();
+        assert_eq!(stages.verified(), 600_000);
+        assert_eq!(stages.stage(), None);
+        assert!(!source.exists());
+    }
 
     #[test]
     fn initial_move_holds_source_and_destination_until_verified_deletion() {

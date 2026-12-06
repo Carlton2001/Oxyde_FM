@@ -1,5 +1,5 @@
 use crate::ui::app::OxydeApp;
-use crate::ui::elements::progress_bar::progress_bar;
+use crate::ui::elements::progress_bar::checked_progress_bar;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::style::TabularFigures;
 use crate::ui::theme::ThemeContext;
@@ -39,10 +39,11 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
                 theme.accent
             };
             let icon = if paused { "icons/pause.svg" } else { icon };
+            let verified = super::verification::verified_fill(&op.verification, paused, theme);
             let progress_label = if paused {
                 cx.i18n().text(Message::OpsPaused)
             } else if finalizing {
-                cx.i18n().text(Message::OpsFinalizing)
+                super::verification::short_stage(&op.verification, cx.i18n())
             } else {
                 format!("{}%", (ratio * 100.0).round() as u32).into()
             };
@@ -76,10 +77,11 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
                         .text_color(color),
                 )
                 .child(div().flex_none().child(cx.i18n().text(label)))
-                .child(div().flex_1().min_w_0().child(progress_bar(
+                .child(div().flex_1().min_w_0().child(checked_progress_bar(
                     format!("operation-progress-bar-{}", op.id),
                     ratio,
                     color,
+                    verified,
                     finalizing,
                     cx,
                 )))

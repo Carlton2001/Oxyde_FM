@@ -11,6 +11,7 @@ fn operation(status: OpStatus, processed: u64, total: u64) -> OperationProgress 
         processed_bytes: processed,
         total_files: 0,
         processed_files: 0,
+        verification: Default::default(),
     }
 }
 

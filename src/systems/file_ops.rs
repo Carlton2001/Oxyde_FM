@@ -19,8 +19,9 @@ mod extract;
 mod new_folder;
 mod scheduler;
 mod summaries;
+pub use crate::systems::copy_stages::CopyStage;
 pub use copy::with_copy_workers_for_benchmark;
-pub use summaries::{OperationDetail, OperationProgress, OperationSummary};
+pub use summaries::{OperationDetail, OperationProgress, OperationSummary, Verification};
 pub(crate) mod history_redo;
 pub use history_redo::RedoCopyPanel;
 mod item_outcomes;
@@ -84,6 +85,11 @@ pub struct FileOperation {
     pub bytes_per_second: u64,
     pub speed_history: Vec<u64>,
     pub duration_ms: Option<u64>,
+    /// What the copy workers do to secure the data, and how much they read back.
+    copy_stages: Arc<crate::systems::copy_stages::CopyStages>,
+    /// The bytes a copy reads back: its own, and a move's sources. Zero when the
+    /// operation does not verify by bytes.
+    verification_total: u64,
     started_at: Option<std::time::Instant>,
     paused_since: Option<std::time::Instant>,
     paused_total: std::time::Duration,
@@ -179,6 +185,8 @@ impl FileOperation {
             bytes_per_second: self.bytes_per_second,
             speed_history: self.speed_history.clone(),
             duration_ms: self.duration_ms,
+            copy_stages: self.copy_stages.clone(),
+            verification_total: self.verification_total,
             started_at: self.started_at,
             paused_since: self.paused_since,
             paused_total: self.paused_total,
@@ -255,6 +263,8 @@ impl FileOperation {
             bytes_per_second: 0,
             speed_history: Vec::new(),
             duration_ms: None,
+            copy_stages: Default::default(),
+            verification_total: 0,
             started_at: None,
             paused_since: None,
             paused_total: std::time::Duration::ZERO,

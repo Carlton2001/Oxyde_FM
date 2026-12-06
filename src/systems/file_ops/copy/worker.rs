@@ -25,6 +25,7 @@ pub(super) struct CopyWorkerInputs {
     pub(super) destination_tree: Arc<DestinationTree>,
     pub(super) deferred_moves: Option<Arc<Mutex<ArchiveMoveSources>>>,
     pub(super) recovery_target: Option<PathBuf>,
+    pub(super) copy_stages: Arc<crate::systems::copy_stages::CopyStages>,
 }
 
 impl FileOperationManager {
@@ -45,7 +46,9 @@ impl FileOperationManager {
             destination_tree,
             deferred_moves,
             recovery_target,
+            copy_stages,
         } = inputs;
+        let _stages = crate::systems::copy_stages::Scope::enter(Some(copy_stages));
 
         let _timing_context = crate::systems::copy_diagnostics::WorkerScope::enter(
             operation.lock().unwrap().id.clone(),

@@ -81,6 +81,35 @@ fn an_early_hash_reads_only_the_bytes_reported_written() {
 }
 
 #[test]
+fn hashed_bytes_count_as_verified_for_the_thread_operation() {
+    let (file, content) = file_of(PIPELINE_MIN as usize + BLOCK + 9);
+    let stages = Arc::new(CopyStages::default());
+    let _scope = copy_stages::Scope::enter(Some(stages.clone()));
+    hash(file.as_file(), &mut || Ok(())).unwrap();
+    assert_eq!(stages.verified(), content.len() as u64);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn an_early_hash_counts_its_bytes_only_when_kept() {
+    let (file, content) = file_of(PIPELINE_MIN as usize + 5);
+    let size = content.len() as u64;
+    let stages = Arc::new(CopyStages::default());
+    let _scope = copy_stages::Scope::enter(Some(stages.clone()));
+    let early = EarlyHash::start(file.as_file(), size).unwrap();
+    assert!(early.finish(size, &mut || Ok(())).unwrap().is_some());
+    assert_eq!(stages.verified(), size);
+    // Covering another length, it is hashed again: its bytes are withdrawn.
+    let early = EarlyHash::start(file.as_file(), size).unwrap();
+    assert_eq!(early.finish(1, &mut || Ok(())).unwrap(), None);
+    assert_eq!(stages.verified(), size);
+    let early = EarlyHash::start(file.as_file(), size).unwrap();
+    early.advance(size, true);
+    drop(early);
+    assert_eq!(stages.verified(), size);
+}
+
+#[test]
 fn written_bounds_reads_until_the_stream_is_whole() {
     let written = Written::default();
     written.update(|progress| {

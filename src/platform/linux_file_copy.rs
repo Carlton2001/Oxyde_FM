@@ -107,6 +107,8 @@ pub(super) fn copy(
         let _timer = crate::systems::copy_diagnostics::Timer::start(
             crate::systems::copy_diagnostics::Phase::Flush,
         );
+        let _writing =
+            crate::systems::copy_stages::enter(crate::systems::copy_stages::CopyStage::Writing);
         output.sync_all()?;
     }
     super::linux_extended_attributes::copy(input, &output, source);

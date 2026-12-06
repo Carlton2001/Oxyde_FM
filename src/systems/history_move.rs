@@ -77,6 +77,15 @@ pub(super) fn hash_with(
     file: &mut File,
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
 ) -> io::Result<String> {
+    hash_reporting(file, checkpoint, &mut |_| {})
+}
+
+/// `hash_with`, reporting each block hashed.
+pub(super) fn hash_reporting(
+    file: &mut File,
+    checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    report: &mut dyn FnMut(u64),
+) -> io::Result<String> {
     file.seek(SeekFrom::Start(0))?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = [0u8; 128 * 1024];
@@ -87,6 +96,7 @@ pub(super) fn hash_with(
             break;
         }
         hasher.update(&buffer[..size]);
+        report(size as u64);
         #[cfg(test)]
         HASH_BYTES.with(|bytes| bytes.set(bytes.get() + size as u64));
     }

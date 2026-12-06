@@ -1,10 +1,11 @@
 //! BLAKE3 of a copy's output, read back by position. A large output is read on a
 //! helper thread while this one hashes; on Windows its hash follows the native
 //! copy, reading only what it reports written, and ends during its final flush.
+use super::copy_stages::{self, CopyStages};
 use crate::platform::{apply_thread_priority, current_thread_priority, platform};
 use std::fs::File;
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -23,19 +24,22 @@ const FOLLOW_PROBE: u64 = 32 << 20;
 const FOLLOW_RATE: f64 = 1.5 * (1u64 << 30) as f64;
 
 /// The hash of `file`'s main stream and the length it covered. `check` runs before
-/// each block: it may wait for a pause or stop the hash with an error.
+/// each block: it may wait for a pause or stop the hash with an error. The bytes
+/// hashed count as verified for this thread's operation.
 pub(super) fn hash(
     file: &File,
     check: &mut dyn FnMut() -> io::Result<()>,
 ) -> io::Result<(String, u64)> {
-    hash_written(file, None, check)
+    hash_written(file, None, check, &mut copy_stages::verified)
 }
 
-/// `hash`, reading no further than `written` allows while the copy goes on.
+/// `hash`, reading no further than `written` allows while the copy goes on, and
+/// reporting each block hashed.
 fn hash_written(
     file: &File,
     written: Option<&Written>,
     check: &mut dyn FnMut() -> io::Result<()>,
+    report: &mut dyn FnMut(u64),
 ) -> io::Result<(String, u64)> {
     let mut hasher = blake3::Hasher::new();
     let mut length = 0;
@@ -49,10 +53,11 @@ fn hash_written(
             }
             hasher.update(&block[..count]);
             length += count as u64;
+            report(count as u64);
             check()?;
         }
     } else {
-        pipelined(file, written, &mut hasher, &mut length, check)?;
+        pipelined(file, written, &mut hasher, &mut length, check, report)?;
     }
     Ok((hasher.finalize().to_hex().to_string(), length))
 }
@@ -64,6 +69,7 @@ fn pipelined(
     hasher: &mut blake3::Hasher,
     length: &mut u64,
     check: &mut dyn FnMut() -> io::Result<()>,
+    report: &mut dyn FnMut(u64),
 ) -> io::Result<()> {
     let priority = current_thread_priority();
     std::thread::scope(|scope| {
@@ -109,6 +115,7 @@ fn pipelined(
                 let (block, count) = item?;
                 hasher.update(&block[..count]);
                 *length += count as u64;
+                report(count as u64);
                 check()?;
                 let _ = empty_sender.send(block);
             }
@@ -167,13 +174,17 @@ impl Written {
 
 /// A hash on its own thread that follows the native copy through a duplicate of
 /// its creation handle, reading only the bytes reported written. Dropped, it
-/// stops and is joined.
+/// stops and is joined, and the bytes it verified no longer count unless its hash
+/// was kept.
 pub(super) struct EarlyHash {
     written: Arc<Written>,
     started: std::time::Instant,
     stop: Arc<AtomicBool>,
     result: mpsc::Receiver<io::Result<(String, u64)>>,
     thread: Option<std::thread::JoinHandle<()>>,
+    stages: Option<Arc<CopyStages>>,
+    reported: Arc<AtomicU64>,
+    kept: bool,
 }
 
 impl EarlyHash {
@@ -190,19 +201,33 @@ impl EarlyHash {
         let (sender, result) = mpsc::channel();
         let priority = current_thread_priority();
         let stopped = stop.clone();
+        let stages = copy_stages::current();
+        let reported = Arc::new(AtomicU64::new(0));
+        let (counted, counted_stages) = (reported.clone(), stages.clone());
         let thread = std::thread::Builder::new()
             .name("copy-hash".into())
             .spawn(move || {
                 if let Some(priority) = priority {
                     apply_thread_priority(priority);
                 }
-                let _ = sender.send(hash_written(&file, Some(&followed), &mut || {
-                    if stopped.load(Ordering::Relaxed) {
-                        Err(io::ErrorKind::Interrupted.into())
-                    } else {
-                        Ok(())
-                    }
-                }));
+                let hashed = hash_written(
+                    &file,
+                    Some(&followed),
+                    &mut || {
+                        if stopped.load(Ordering::Relaxed) {
+                            Err(io::ErrorKind::Interrupted.into())
+                        } else {
+                            Ok(())
+                        }
+                    },
+                    &mut |bytes| {
+                        counted.fetch_add(bytes, Ordering::Relaxed);
+                        if let Some(stages) = &counted_stages {
+                            stages.add_verified(bytes);
+                        }
+                    },
+                );
+                let _ = sender.send(hashed);
             })
             .ok()?;
         Some(Self {
@@ -211,6 +236,9 @@ impl EarlyHash {
             stop,
             result,
             thread: Some(thread),
+            stages,
+            reported,
+            kept: false,
         })
     }
 
@@ -231,14 +259,17 @@ impl EarlyHash {
     /// a hash on this thread. None when it failed or covered another length: the
     /// caller hashes again.
     pub fn finish(
-        self,
+        mut self,
         length: u64,
         check: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<Option<String>> {
         self.advance(length, true);
         loop {
             match self.result.recv_timeout(Duration::from_millis(50)) {
-                Ok(Ok((hash, hashed))) => return Ok((hashed == length).then_some(hash)),
+                Ok(Ok((hash, hashed))) => {
+                    self.kept = hashed == length;
+                    return Ok(self.kept.then_some(hash));
+                }
                 Ok(Err(error)) => {
                     log::debug!("Early copy verification failed: {error}");
                     return Ok(None);
@@ -256,6 +287,9 @@ impl Drop for EarlyHash {
         self.written.update(|progress| progress.stopped = true);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
+        }
+        if let (false, Some(stages)) = (self.kept, &self.stages) {
+            stages.remove_verified(self.reported.load(Ordering::Relaxed));
         }
     }
 }
