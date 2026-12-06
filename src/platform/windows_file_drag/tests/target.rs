@@ -63,6 +63,7 @@ fn native_move_has_one_drop_and_never_authorizes_foreign_source_deletion() {
         listing: RefCell::default(),
         source: RefCell::default(),
         allowed: Cell::new(DROPEFFECT_NONE),
+        secondary: Cell::new(false),
         helper: None,
     }
     .into();
@@ -107,6 +108,7 @@ fn invalid_final_object_cancels_the_drop_and_clears_the_ui_session() {
         listing: RefCell::default(),
         source: RefCell::default(),
         allowed: Cell::new(DROPEFFECT_NONE),
+        secondary: Cell::new(false),
         helper: None,
     }
     .into();
@@ -133,6 +135,7 @@ fn target_cannot_return_an_operation_the_source_did_not_offer() {
         listing: RefCell::default(),
         source: RefCell::default(),
         allowed: Cell::new(DROPEFFECT_NONE),
+        secondary: Cell::new(false),
         helper: None,
     }
     .into();
@@ -158,6 +161,7 @@ fn a_source_reentering_in_the_same_drag_is_not_rendered_again() {
         listing: RefCell::default(),
         source: RefCell::default(),
         allowed: Cell::new(DROPEFFECT_NONE),
+        secondary: Cell::new(false),
         helper: None,
     }
     .into();
@@ -190,4 +194,46 @@ fn a_source_reentering_in_the_same_drag_is_not_rendered_again() {
             (FileDropPhase::Leave, 0),
         ]
     );
+}
+
+#[test]
+fn a_secondary_drag_stays_secondary_at_drop_after_its_button_is_released() {
+    let window = TestWindow::new();
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let received = events.clone();
+    let target: IDropTarget = Target {
+        window: window.0,
+        callback: Box::new(move |event| {
+            received.borrow_mut().push((event.phase, event.secondary));
+            FileDropEffect::Copy
+        }),
+        paths: RefCell::default(),
+        listing: RefCell::default(),
+        source: RefCell::default(),
+        allowed: Cell::new(DROPEFFECT_NONE),
+        secondary: Cell::new(false),
+        helper: None,
+    }
+    .into();
+    let object = files(&[r"C:\one.txt".into()]);
+    let point = POINTL { x: 20, y: 20 };
+    let mut effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+    unsafe { target.DragEnter(&object, MK_RBUTTON, point, &mut effect) }.unwrap();
+    unsafe { target.DragOver(MK_RBUTTON, point, &mut effect) }.unwrap();
+    unsafe { target.Drop(&object, MODIFIERKEYS_FLAGS(0), point, &mut effect) }.unwrap();
+    assert_eq!(
+        &*events.borrow(),
+        &[
+            (FileDropPhase::Enter, true),
+            (FileDropPhase::Over, true),
+            (FileDropPhase::Drop, true),
+            (FileDropPhase::Leave, true),
+        ]
+    );
+    // The next drag, made with the primary button, is not taken for a secondary one.
+    events.borrow_mut().clear();
+    let mut effect = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+    unsafe { target.DragEnter(&object, MK_LBUTTON, point, &mut effect) }.unwrap();
+    unsafe { target.Drop(&object, MODIFIERKEYS_FLAGS(0), point, &mut effect) }.unwrap();
+    assert!(events.borrow().iter().all(|(_, secondary)| !secondary));
 }

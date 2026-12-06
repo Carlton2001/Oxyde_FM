@@ -51,6 +51,7 @@ fn release_hides_the_preview_before_drop_without_ending_the_transfer() {
         let source: IDropSource = Source {
             owner: owner.0,
             preview_dismissed: Cell::new(false),
+            secondary: false,
             feedback: Rc::new(RefCell::new(Box::new(move |feedback: FileDragFeedback| {
                 observed
                     .borrow_mut()

@@ -32,6 +32,8 @@ const DISMISS: u32 = PLACE + 1;
 type Feedback = Rc<RefCell<Box<dyn FnMut(FileDragFeedback)>>>;
 struct Pending {
     paths: Vec<String>,
+    /// Dragged with the secondary button: the target asks what to do with the files.
+    secondary: bool,
     feedback: Feedback,
 }
 #[derive(Clone, Copy)]
@@ -80,6 +82,7 @@ pub(super) fn pointer_outside(raw: RawWindowHandle) -> bool {
 pub(super) fn queue(
     raw: RawWindowHandle,
     paths: Vec<String>,
+    secondary: bool,
     callback: Box<dyn FnMut(FileDragFeedback)>,
 ) -> std::result::Result<(), String> {
     if paths.is_empty()
@@ -103,6 +106,7 @@ pub(super) fn queue(
             window.0 as isize,
             Pending {
                 paths,
+                secondary,
                 feedback: Rc::new(RefCell::new(callback)),
             },
         );
@@ -291,16 +295,23 @@ struct Source {
     feedback: Feedback,
     owner: HWND,
     preview_dismissed: Cell<bool>,
+    /// The drag holds the secondary button: the other one cancels it.
+    secondary: bool,
 }
 #[allow(non_snake_case)]
 impl IDropSource_Impl for Source_Impl {
     fn QueryContinueDrag(&self, escape: BOOL, keys: MODIFIERKEYS_FLAGS) -> HRESULT {
+        let (held, other) = if self.secondary {
+            (MK_RBUTTON, MK_LBUTTON)
+        } else {
+            (MK_LBUTTON, MK_RBUTTON)
+        };
         let result = if escape.as_bool()
-            || keys.0 & MK_RBUTTON.0 != 0
+            || keys.0 & other.0 != 0
             || !unsafe { IsWindow(Some(self.owner)) }.as_bool()
         {
             DRAGDROP_S_CANCEL
-        } else if keys.0 & MK_LBUTTON.0 == 0 {
+        } else if keys.0 & held.0 == 0 {
             DRAGDROP_S_DROP
         } else {
             S_OK
@@ -340,14 +351,15 @@ fn run(window: HWND, pending: Pending) {
     };
     // Release can arrive between promotion and this posted message. Never start a
     // new drag after that release, including after switching applications.
-    // The primary button, which is the physical right one when the buttons are swapped.
-    let primary = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 {
+    // The physical button the drag holds: the primary one is the physical right one when
+    // the buttons are swapped, and the secondary one the left.
+    let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+    let held = if swapped != pending.secondary {
         VK_RBUTTON
     } else {
         VK_LBUTTON
     };
-    if unsafe { GetAsyncKeyState(primary.0 as i32) } < 0
-        && unsafe { IsWindow(Some(window)) }.as_bool()
+    if unsafe { GetAsyncKeyState(held.0 as i32) } < 0 && unsafe { IsWindow(Some(window)) }.as_bool()
     {
         if unsafe { GetCapture() } == window {
             let _ = unsafe { ReleaseCapture() };
@@ -364,6 +376,7 @@ fn run(window: HWND, pending: Pending) {
             feedback: pending.feedback.clone(),
             owner: window,
             preview_dismissed: Cell::new(false),
+            secondary: pending.secondary,
         }
         .into();
         let performed = data::registered(w!("Performed DropEffect"));
@@ -399,3 +412,7 @@ mod tests;
 #[cfg(test)]
 #[path = "windows_file_drag/tests/preview.rs"]
 mod preview_tests;
+
+#[cfg(test)]
+#[path = "windows_file_drag/tests/secondary.rs"]
+mod secondary_tests;

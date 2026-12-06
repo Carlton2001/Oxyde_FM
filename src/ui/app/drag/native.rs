@@ -189,7 +189,7 @@ impl OxydeApp {
                 });
             });
         });
-        match platform().queue_file_drag(raw.as_raw(), paths, callback) {
+        match platform().queue_file_drag(raw.as_raw(), paths, self.drag_secondary, callback) {
             Ok(()) => {
                 self.file_drag_session.as_mut().unwrap().native = true;
                 // The native target now owns all releases, including re-entry.
@@ -230,6 +230,7 @@ fn receive(
         app.external_drop.effect = FileDropEffect::None;
         app.external_drop.can_copy = event.can_copy;
         app.external_drop.can_move = event.can_move;
+        app.external_drop.secondary = event.secondary;
         if event.phase == FileDropPhase::Enter {
             app.external_drop.submitted = false;
         }
@@ -247,12 +248,17 @@ fn receive(
             cx,
         );
     }
+    let button = if event.secondary {
+        MouseButton::Right
+    } else {
+        MouseButton::Left
+    };
     // FileDropEvent's synthesized mouse events carry default modifiers in GPUI.
     // Dispatch actual OLE modifiers, including at the final release.
     window.dispatch_event(
         MouseMoveEvent {
             position,
-            pressed_button: Some(MouseButton::Left),
+            pressed_button: Some(button),
             modifiers,
         }
         .to_platform_input(),
@@ -264,7 +270,7 @@ fn receive(
         window.dispatch_event(
             MouseUpEvent {
                 position,
-                button: MouseButton::Left,
+                button,
                 modifiers,
                 click_count: 1,
             }

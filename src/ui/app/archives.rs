@@ -200,6 +200,18 @@ impl OxydeApp {
         });
     }
 
+    /// Extracts archives dropped on `target` there, each into a folder of its own.
+    pub(crate) fn extract_archives_into(
+        &mut self,
+        paths: &[String],
+        target: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let files = self.files_for_action(paths, false);
+        let folder = oxyde_lib::utils::path_text::decode(target);
+        self.queue_extractions(extraction_jobs(files, Some(&folder)), cx);
+    }
+
     fn queue_extractions(
         &mut self,
         jobs: Vec<(std::path::PathBuf, std::path::PathBuf)>,

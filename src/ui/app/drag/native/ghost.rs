@@ -156,7 +156,7 @@ fn place(ghost: &Ghost, window: &Window) {
 
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (copy, new_tab, unavailable) = self
+        let (copy, new_tab, unavailable, secondary) = self
             .app
             .upgrade()
             .map(|app| {
@@ -177,14 +177,22 @@ impl Render for Ghost {
                     blocked
                         || native.is_some_and(|session| session.effect == FileDropEffect::None)
                         || (native.is_none() && app.drag_target_refused),
+                    app.drag_secondary,
                 )
             })
-            .unwrap_or((false, false, true));
-        let content =
-            super::super::ghost_content(&self.paths, self.is_dir, copy, new_tab, unavailable, cx)
-                .font_weight(FontWeight::NORMAL)
-                .text_color(cx.theme().text)
-                .into_any_element();
+            .unwrap_or((false, false, true, false));
+        let content = super::super::ghost_content(
+            &self.paths,
+            self.is_dir,
+            copy,
+            new_tab,
+            unavailable,
+            secondary,
+            cx,
+        )
+        .font_weight(FontWeight::NORMAL)
+        .text_color(cx.theme().text)
+        .into_any_element();
         MeasuredGhost {
             content,
             owner: cx.entity(),

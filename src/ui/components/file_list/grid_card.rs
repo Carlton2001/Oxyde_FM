@@ -1,14 +1,8 @@
 use super::card_body::{self, CardBody};
 use super::presentation::{action_target_border, selection_checkbox};
-use crate::ui::app::{
-    ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, FileDropTargetExt,
-    OxydeApp,
-};
+use crate::ui::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
 use crate::ui::components::tooltip::hover::SharedTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
-use crate::ui::components::{oxyde_context_menu_items, with_grid_sort};
-use crate::ui::i18n::I18nContext;
-use crate::ui::paths::paths_match;
 use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::style::{CardLayout, CARD_BORDER, CARD_MARGIN};
 use crate::ui::theme::OxydeTheme;
@@ -201,51 +195,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                 }
             }
         })
-        .on_mouse_down(MouseButton::Right, {
-            let h = h.clone();
-            let pid = pid.clone();
-            let path = path.clone();
-            move |e, _, cx| {
-                cx.stop_propagation();
-                let pos = e.position;
-                h.update(cx, |this, cx| {
-                    this.activate_pane(&pid, cx);
-                    let pinned = this
-                        .state
-                        .pinned_items
-                        .iter()
-                        .any(|item| paths_match(&item.path, &path));
-                    this.select_for_context_menu(&pid, &path, cx);
-                    this.context_menus.clear();
-                    this.context_menus.push(ContextMenuInstance {
-                        native_bounds: None,
-                        position: pos,
-                        content: ContextMenuContent::Items(with_grid_sort(
-                            oxyde_context_menu_items(
-                                cx.i18n(),
-                                h.clone(),
-                                is_dir,
-                                pinned,
-                                path.clone(),
-                                this,
-                            ),
-                            this,
-                            h.clone(),
-                            &pid,
-                            cx.i18n(),
-                        )),
-                        scroll_handle: UniformListScrollHandle::new(),
-                        width: px(0.0),
-                        open_left: false,
-                        hovered_item: None,
-                        native_request_id: None,
-                        open_up: false,
-                    });
-                    this.resolve_cloud_availability_menu(&path, cx);
-                    cx.notify();
-                });
-            }
-        })
+        .map(|card| super::item_menu::item_menu(card, &h, &pid, &path, is_dir))
         .on_drag(
             FileDragData {
                 paths: paths.clone(),

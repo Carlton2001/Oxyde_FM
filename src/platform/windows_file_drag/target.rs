@@ -25,6 +25,8 @@ struct Target {
     /// not at each entry of the pointer; the reference keeps its identity unique.
     source: RefCell<Option<IUnknown>>,
     allowed: Cell<DROPEFFECT>,
+    /// Dragged with the secondary button, as last seen while a button was held.
+    secondary: Cell<bool>,
     helper: Option<IDropTargetHelper>,
 }
 
@@ -66,6 +68,11 @@ impl Target {
             return DROPEFFECT_NONE;
         }
         let allowed = self.allowed.get();
+        // At Drop the button is already released: the drag keeps what it was.
+        let held = keys.0 & (MK_LBUTTON.0 | MK_RBUTTON.0);
+        if phase == FileDropPhase::Enter || (held != 0 && phase == FileDropPhase::Over) {
+            self.secondary.set(held == MK_RBUTTON.0);
+        }
         let paths = if phase == FileDropPhase::Enter {
             self.paths.borrow().clone()
         } else {
@@ -77,6 +84,7 @@ impl Target {
             position: [position.x, position.y],
             control: keys.0 & MK_CONTROL.0 != 0,
             shift: keys.0 & MK_SHIFT.0 != 0,
+            secondary: self.secondary.get(),
             can_copy: allowed.0 & DROPEFFECT_COPY.0 != 0,
             can_move: allowed.0 & DROPEFFECT_MOVE.0 != 0,
             streamed,
@@ -246,6 +254,7 @@ pub(in crate::platform) fn install_target(
         listing: RefCell::default(),
         source: RefCell::default(),
         allowed: Cell::new(DROPEFFECT_NONE),
+        secondary: Cell::new(false),
         helper: unsafe { CoCreateInstance(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER) }.ok(),
     }
     .into();

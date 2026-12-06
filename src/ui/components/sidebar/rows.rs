@@ -5,6 +5,7 @@ use super::{pinned_display_name, sidebar_item_height};
 use crate::ui::app::FileDropTargetExt;
 use crate::ui::app::{
     ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, OxydeApp, PlaceList,
+    SECONDARY_DRAG,
 };
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
@@ -16,6 +17,35 @@ use crate::ui::workspace::SidebarItem;
 use gpui::prelude::*;
 use gpui::*;
 use std::collections::HashSet;
+
+/// A collapsed folder opens under a drag resting on it, from Oxyde or another application.
+fn opens_under_drag<E: InteractiveElement>(row: E, h: &Entity<OxydeApp>, path: &str) -> E {
+    fn track(h: &Entity<OxydeApp>, path: &str, inside: bool, cx: &mut App) {
+        h.update(cx, |this, cx| {
+            if inside {
+                this.hover_tree_during_drag(path, cx);
+            } else {
+                this.leave_tree_during_drag(path);
+            }
+        });
+    }
+    row.on_drag_move::<FileDragData>({
+        let h = h.clone();
+        let path = path.to_owned();
+        move |event, _, cx| {
+            let inside = event.bounds.contains(&event.event.position);
+            track(&h, &path, inside, cx);
+        }
+    })
+    .on_drag_move::<ExternalPaths>({
+        let h = h.clone();
+        let path = path.to_owned();
+        move |event, _, cx| {
+            let inside = event.bounds.contains(&event.event.position);
+            track(&h, &path, inside, cx);
+        }
+    })
+}
 
 /// Network and the trash: places without a path, whose icon keeps the text color
 /// and whose tooltip names no path.
@@ -434,6 +464,7 @@ pub(super) fn render_sidebar_rows(
                                 });
                             }
                         })
+                        .when(has_subs && !is_exp, |row| opens_under_drag(row, &h, &path))
                         .into_any_element()
                 }
 
@@ -499,6 +530,41 @@ pub(super) fn render_sidebar_rows(
                         .as_deref()
                         .is_some_and(|selected| paths_match(selected, &path));
                     let has_subs = node.has_subdirs;
+                    let directory_menu: std::rc::Rc<dyn Fn(Point<Pixels>, &mut App)> =
+                        std::rc::Rc::new({
+                            let h = h.clone();
+                            let p = path.clone();
+                            move |pos, cx| {
+                                let app = h.read(cx);
+                                let marks = FolderMarks {
+                                    pinned: app
+                                        .state
+                                        .pinned_items
+                                        .iter()
+                                        .any(|item| paths_match(&item.path, &p)),
+                                    favorite: app.is_favorite(&p),
+                                };
+                                let items =
+                                    directory_context_menu(cx.i18n(), h.clone(), p.clone(), marks);
+                                h.update(cx, |this, cx| {
+                                    this.sidebar_selected_path = Some(p.clone());
+                                    this.context_menus.clear();
+                                    this.context_menus.push(ContextMenuInstance {
+                                        native_bounds: None,
+                                        position: pos,
+                                        content: ContextMenuContent::Items(items),
+                                        scroll_handle: UniformListScrollHandle::new(),
+                                        width: px(0.0),
+                                        open_left: false,
+                                        hovered_item: None,
+                                        native_request_id: None,
+                                        open_up: false,
+                                    });
+                                    cx.notify();
+                                });
+                            }
+                        });
+                    let is_exp = *is_expanded;
                     let row = super::folder_row::FolderRow {
                         path: &path,
                         name: &node.name,
@@ -555,40 +621,27 @@ pub(super) fn render_sidebar_rows(
                             });
                         }
                     })
-                    // Right click → select + context menu
+                    // Right click → select + context menu, at the release where that
+                    // button also drags.
                     .on_mouse_down(MouseButton::Right, {
                         let h = h.clone();
                         let p = path.clone();
+                        let menu = directory_menu.clone();
                         move |e, _, cx| {
-                            let pos = e.position;
-                            let app = h.read(cx);
-                            let marks = FolderMarks {
-                                pinned: app
-                                    .state
-                                    .pinned_items
-                                    .iter()
-                                    .any(|item| paths_match(&item.path, &p)),
-                                favorite: app.is_favorite(&p),
-                            };
-                            let items =
-                                directory_context_menu(cx.i18n(), h.clone(), p.clone(), marks);
-                            h.update(cx, |this, cx| {
-                                this.sidebar_selected_path = Some(p.clone());
-                                this.context_menus.clear();
-                                this.context_menus.push(ContextMenuInstance {
-                                    native_bounds: None,
-                                    position: pos,
-                                    content: ContextMenuContent::Items(items),
-                                    scroll_handle: UniformListScrollHandle::new(),
-                                    width: px(0.0),
-                                    open_left: false,
-                                    hovered_item: None,
-                                    native_request_id: None,
-                                    open_up: false,
-                                });
-                                cx.notify();
-                            });
+                            h.update(cx, |this, _| this.sidebar_selected_path = Some(p.clone()));
+                            if !SECONDARY_DRAG {
+                                menu(e.position, cx);
+                            }
                         }
+                    })
+                    .when(SECONDARY_DRAG, |row| {
+                        let menu = directory_menu.clone();
+                        row.on_aux_click(move |e, _, cx| {
+                            if e.is_right_click() {
+                                menu(e.position(), cx);
+                            }
+                        })
+                        .secondary_drag()
                     })
                     // Drag source
                     .on_drag(
@@ -649,6 +702,7 @@ pub(super) fn render_sidebar_rows(
                             });
                         }
                     })
+                    .when(has_subs && !is_exp, |row| opens_under_drag(row, &h, &path))
                     .into_any_element()
                 }
             }

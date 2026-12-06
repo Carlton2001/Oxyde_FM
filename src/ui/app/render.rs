@@ -194,16 +194,27 @@ impl Render for OxydeApp {
                                     this.suppress_item_selection_click = false;
                                 });
                             }
+                            // The other button cancels a file drag, as in Explorer.
                             if phase == DispatchPhase::Capture
-                                && event.button == MouseButton::Right
-                                && cancel_handle
-                                    .update(cx, |this, cx| this.cancel_file_drag(window, cx))
+                                && cancel_handle.update(cx, |this, cx| {
+                                    let other = if this.drag_secondary {
+                                        MouseButton::Left
+                                    } else {
+                                        MouseButton::Right
+                                    };
+                                    this.secondary_press = event.button == MouseButton::Right;
+                                    event.button == other && this.cancel_file_drag(window, cx)
+                                })
                             {
                                 cx.stop_propagation();
                             }
                         });
                         let release_handle = h.clone();
                         window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Capture {
+                                release_handle
+                                    .update(cx, |this, _| this.last_release = event.position);
+                            }
                             if phase == DispatchPhase::Capture && event.button == MouseButton::Left
                             {
                                 release_handle.update(cx, |this, cx| {
@@ -274,6 +285,19 @@ impl Render for OxydeApp {
                         this.finish_pointer_drag(cx);
                     });
                 }
+            })
+            .when(SECONDARY_DRAG, |root| {
+                let finish = |h: Entity<Self>| {
+                    move |_: &MouseUpEvent, _: &mut Window, cx: &mut App| {
+                        h.update(cx, |this, cx| {
+                            if this.drag_secondary {
+                                this.finish_pointer_drag(cx);
+                            }
+                        })
+                    }
+                };
+                root.on_mouse_up(MouseButton::Right, finish(handle.clone()))
+                    .on_mouse_up_out(MouseButton::Right, finish(handle.clone()))
             })
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), {
                 let h = handle.clone();

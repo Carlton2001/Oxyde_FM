@@ -458,6 +458,7 @@ pub trait Platform: Send + Sync {
         &self,
         _window: raw_window_handle::RawWindowHandle,
         _paths: Vec<String>,
+        _secondary: bool,
         _callback: Box<dyn FnMut(FileDragFeedback)>,
     ) -> Result<(), String> {
         Err("Native file dragging unavailable".into())

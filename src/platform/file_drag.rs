@@ -23,6 +23,9 @@ pub struct NativeFileDrop {
     pub position: [i32; 2],
     pub control: bool,
     pub shift: bool,
+    /// Dragged with the secondary button, as seen while the pointer moved: at Drop, the
+    /// button is already released.
+    pub secondary: bool,
     pub can_copy: bool,
     pub can_move: bool,
     /// At Drop only, for files the source provides as streams instead of paths:

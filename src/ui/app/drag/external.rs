@@ -11,6 +11,8 @@ pub(crate) struct ExternalDropState {
     pub can_copy: bool,
     pub can_move: bool,
     pub submitted: bool,
+    /// Dragged with the secondary button: the drop opens a menu of operations.
+    pub secondary: bool,
     /// Files a source provides as streams, handed over at Drop only.
     pub streamed: Option<oxyde_lib::platform::StreamedFiles>,
     directory_paths: Vec<String>,
@@ -26,6 +28,7 @@ impl Default for ExternalDropState {
             // targets only negotiate Copy, so a Linux drop must never remove its source.
             can_move: cfg!(target_os = "windows"),
             submitted: false,
+            secondary: false,
             streamed: None,
             directory_paths: Vec::new(),
             directories: Vec::new(),
@@ -204,7 +207,19 @@ pub(crate) trait FileDropTargetExt: InteractiveElement + Sized {
                     return;
                 }
                 app.external_drop.submitted = true;
-                if let Some(streamed) = app.external_drop.streamed.take() {
+                if app.external_drop.secondary {
+                    // The source is told nothing: Oxyde runs what the menu chooses.
+                    app.external_drop.effect = FileDropEffect::None;
+                    let drop = match app.external_drop.streamed.take() {
+                        Some(streamed) => super::PendingDrop::streamed(streamed, target.clone()),
+                        None => super::PendingDrop::new(
+                            paths.to_vec(),
+                            target.clone(),
+                            app.external_drop.can_move,
+                        ),
+                    };
+                    app.open_drop_menu(drop, cx);
+                } else if let Some(streamed) = app.external_drop.streamed.take() {
                     // Never a move: the source keeps its files (`can_move` is false).
                     if effect == FileDropEffect::Copy {
                         app.import_streamed_files(streamed, target.clone(), cx);

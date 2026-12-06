@@ -1376,9 +1376,10 @@ impl Platform for WindowsPlatform {
         &self,
         window: raw_window_handle::RawWindowHandle,
         paths: Vec<String>,
+        secondary: bool,
         callback: Box<dyn FnMut(super::FileDragFeedback)>,
     ) -> Result<(), String> {
-        super::windows_file_drag::queue(window, paths, callback)
+        super::windows_file_drag::queue(window, paths, secondary, callback)
     }
 
     fn place_drag_window(

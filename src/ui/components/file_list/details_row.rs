@@ -2,18 +2,13 @@ use super::presentation::{
     action_target_border, file_type_display, network_category, selection_checkbox, size_histogram,
     size_loading,
 };
-use crate::ui::app::{
-    ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, FileDropTargetExt,
-    OxydeApp,
-};
+use crate::ui::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
 use crate::ui::components::icons::render_file_icon;
 use crate::ui::components::tooltip::hover::SharedTooltipExt;
 use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
-use crate::ui::components::{oxyde_context_menu_items, with_grid_sort};
 use crate::ui::format::{format_date, format_size};
 use crate::ui::i18n::{I18nContext, Message};
-use crate::ui::paths::paths_match;
 use crate::ui::scale::logical;
 use crate::ui::style::TabularFigures;
 use crate::ui::style::HIDDEN_OPACITY;
@@ -217,70 +212,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                     }
                 }
             })
-            .on_mouse_down(MouseButton::Right, {
-                let h_inner_inner = h.clone();
-                let p_id_cap = p_id.clone();
-                let p_for_right = path.clone();
-                move |e, window, cx| {
-                    cx.stop_propagation();
-                    let pos = e.position;
-                    let p_id_cap_cap = p_id_cap.clone();
-                    let p_for_right_cap = p_for_right.clone();
-                    let mut editing_input = None;
-                    let mut open_text_menu = false;
-                    h_inner_inner.update(cx, |this, cx| {
-                        if this.inline_rename
-                            && this.editing_path.as_deref() == Some(p_for_right_cap.as_str())
-                        {
-                            editing_input = this.editing_view.clone();
-                            open_text_menu = this.context_menus.is_empty();
-                            return;
-                        }
-                        this.activate_pane(&p_id_cap_cap, cx);
-                        let is_pinned = this
-                            .state
-                            .pinned_items
-                            .iter()
-                            .any(|item| paths_match(&item.path, &p_for_right_cap));
-                        this.select_for_context_menu(&p_id_cap_cap, &p_for_right_cap, cx);
-                        this.context_menus.clear();
-                        this.context_menus.push(ContextMenuInstance {
-                            native_bounds: None,
-                            position: pos,
-                            content: ContextMenuContent::Items(with_grid_sort(
-                                oxyde_context_menu_items(
-                                    cx.i18n(),
-                                    h_inner_inner.clone(),
-                                    is_dir,
-                                    is_pinned,
-                                    p_for_right_cap.clone(),
-                                    this,
-                                ),
-                                this,
-                                h_inner_inner.clone(),
-                                &p_id_cap_cap,
-                                cx.i18n(),
-                            )),
-                            scroll_handle: UniformListScrollHandle::new(),
-                            width: px(0.0),
-                            open_left: false,
-                            hovered_item: None,
-                            native_request_id: None,
-                            open_up: false,
-                        });
-                        this.resolve_cloud_availability_menu(&p_for_right_cap, cx);
-                        cx.notify();
-                    });
-                    if open_text_menu {
-                        if let Some(input) = editing_input {
-                            let has_selection = input.read(cx).has_selection();
-                            h_inner_inner.update(cx, |this, cx| {
-                                this.open_text_context_menu(input, has_selection, pos, window, cx);
-                            });
-                        }
-                    }
-                }
-            })
+            .map(|row| super::item_menu::item_menu(row, &h, &p_id, &path, is_dir))
             .on_drag(
                 {
                     let drag_paths = if is_selected && !selection.is_empty() {

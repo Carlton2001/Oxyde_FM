@@ -50,3 +50,14 @@ fn releasing_control_while_shift_is_held_returns_to_move() {
         Some(false)
     );
 }
+
+#[test]
+fn a_secondary_drag_lasts_while_its_button_is_held() {
+    use super::holds_drag_button;
+    use gpui::MouseButton;
+    assert!(holds_drag_button(Some(MouseButton::Left), false));
+    assert!(!holds_drag_button(Some(MouseButton::Right), false));
+    assert!(holds_drag_button(Some(MouseButton::Right), true));
+    assert!(!holds_drag_button(None, true));
+    assert!(!holds_drag_button(Some(MouseButton::Middle), true));
+}

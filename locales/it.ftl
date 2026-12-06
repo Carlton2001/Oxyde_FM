@@ -428,6 +428,10 @@ transfer-failed = Trasferimento non riuscito: { $detail }
 drag-copy = Copia
 
 drag-move = Sposta
+drag-choose-on-drop = Scegli al rilascio
+drop-copy-here = Copia qui
+drop-move-here = Sposta qui
+drop-extract-here = Estrai qui
 
 new-folder-name = Nuova cartella
 

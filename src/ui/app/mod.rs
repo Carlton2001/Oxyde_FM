@@ -49,6 +49,7 @@ pub(crate) use drag::external::FileDropTargetExt;
 #[cfg(target_os = "windows")]
 pub(crate) use drag::native::close as close_file_drag;
 pub(crate) use drag::outgoing::resolver as outgoing_drag;
+pub(crate) use drag::SECONDARY_DRAG;
 mod dialog_windows;
 pub(crate) use dialog_windows::close_dialog_windows;
 mod context_menu_render;
@@ -415,6 +416,14 @@ pub struct OxydeApp {
     /// The hovered drop target refuses writes (read-only volume or archive): the ghost says so.
     pub(crate) drag_target_refused: bool,
     pub(crate) drag_tab_switch: Option<drag::DragTabSwitch>,
+    /// The tree folder waiting for a drag to rest on it long enough to expand.
+    pub(crate) drag_tree_expand: Option<drag::DragTreeExpand>,
+    /// The last press was made with the secondary button.
+    pub(crate) secondary_press: bool,
+    /// The file drag in progress started with the secondary button: its drop asks.
+    pub(crate) drag_secondary: bool,
+    /// Where a button was last released, where a drop menu opens.
+    pub(crate) last_release: Point<Pixels>,
 
     pub editing_path: Option<String>,
     /// Whether the item being renamed is a folder, whose name has no extension.
@@ -689,6 +698,10 @@ impl OxydeApp {
             drag_source_read_only: false,
             drag_target_refused: false,
             drag_tab_switch: None,
+            drag_tree_expand: None,
+            secondary_press: false,
+            drag_secondary: false,
+            last_release: Point::default(),
             editing_path: None,
             editing_is_dir: false,
             editing_text: String::new(),

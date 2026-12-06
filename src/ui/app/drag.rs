@@ -5,11 +5,19 @@ use crate::ui::scale::rem_pixels;
 use gpui::prelude::*;
 use gpui::*;
 pub(super) mod external;
+mod menu;
 #[cfg(target_os = "windows")]
 pub(super) mod native;
 pub(crate) mod outgoing;
 mod popup;
+mod tree;
 pub(super) mod volumes;
+pub(crate) use menu::PendingDrop;
+pub(crate) use tree::DragTreeExpand;
+
+/// The secondary button drags files too, and the menus of what it drags open at its
+/// release, as in Explorer. Linux desktops open those menus at the press.
+pub(crate) const SECONDARY_DRAG: bool = cfg!(target_os = "windows");
 
 fn actionable_drop_paths(mut paths: Vec<String>, target: &str) -> Vec<String> {
     use crate::ui::paths::paths_match;
@@ -48,6 +56,12 @@ fn drag_copy_override(modifiers: Modifiers) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// Whether the pointer still holds the button of the interaction in progress: the
+/// secondary one for a file drag it started, else the primary one.
+fn holds_drag_button(pressed: Option<MouseButton>, secondary: bool) -> bool {
+    pressed == Some(MouseButton::Left) || (secondary && pressed == Some(MouseButton::Right))
 }
 
 #[cfg(test)]
@@ -90,6 +104,7 @@ impl FileDragPreview {
             // A completed drag must never become a filename rename click.
             app.suppress_item_selection_click = true;
             app.rename_click_candidate = None;
+            app.drag_secondary = app.secondary_press;
             app.file_drag_origin = app
                 .state
                 .find_pane(&app.state.active_pane_id)
@@ -160,6 +175,7 @@ impl Render for FileDragPreview {
         }
         let new_tab = self.app_handle.read(cx).drag_new_tab;
         let refused = self.app_handle.read(cx).drag_target_refused;
+        let secondary = self.app_handle.read(cx).drag_secondary;
         #[cfg(target_os = "windows")]
         if native::has_ghost(cx) {
             return div().into_any_element();
@@ -174,6 +190,7 @@ impl Render for FileDragPreview {
                     is_copy,
                     new_tab,
                     refused,
+                    secondary,
                     cx,
                 )
                 .absolute()
@@ -190,6 +207,7 @@ fn ghost_content(
     is_copy: bool,
     new_tab: bool,
     unavailable: bool,
+    secondary: bool,
     cx: &mut App,
 ) -> Div {
     let theme = *cx.theme();
@@ -279,7 +297,16 @@ fn ghost_content(
                         &theme,
                     ))
                 })
-                .when(!new_tab && !unavailable, |row| {
+                // A drag of the secondary button asks at the drop: no key changes it.
+                .when(secondary && !new_tab && !unavailable, |row| {
+                    row.child(drag_op_pill(
+                        "",
+                        cx.i18n().text(Message::DragChooseOnDrop).as_ref(),
+                        true,
+                        &theme,
+                    ))
+                })
+                .when(!secondary && !new_tab && !unavailable, |row| {
                     row.child(drag_op_pill(
                         "Ctrl",
                         cx.i18n().text(Message::DragCopy).as_ref(),
@@ -287,7 +314,7 @@ fn ghost_content(
                         &theme,
                     ))
                 })
-                .when(!unavailable, |row| {
+                .when(!secondary && !unavailable, |row| {
                     row.child(drag_op_pill(
                         "Shift",
                         cx.i18n().text(Message::DragMove).as_ref(),
@@ -328,6 +355,8 @@ impl OxydeApp {
         self.selection_autoscroll_at = None;
         self.selection_autoscroll_task = None;
         self.file_drag_origin = None;
+        self.drag_secondary = false;
+        self.drag_tree_expand = None;
         self.drag_target_refused = false;
         // The next drag, or an external one, must not inherit this source's read-only copy.
         self.drag_source_read_only = false;
@@ -474,6 +503,13 @@ impl OxydeApp {
             return;
         }
         let paths = actionable_drop_paths(paths, &target);
+        if self.drag_secondary {
+            if !paths.is_empty() {
+                let can_move = !self.drag_source_read_only;
+                self.open_drop_menu(PendingDrop::new(paths, target, can_move), cx);
+            }
+            return;
+        }
         if self.drag_copy_mode {
             self.execute_file_copy(paths, target, cx);
         } else {
@@ -629,7 +665,7 @@ impl OxydeApp {
     ) {
         // Mouse events also carry current modifiers when a key event was missed.
         self.sync_pointer_modifiers(e.modifiers, cx);
-        if !e.dragging() {
+        if !holds_drag_button(e.pressed_button, self.drag_secondary) {
             self.finish_pointer_drag(cx);
             return;
         }
