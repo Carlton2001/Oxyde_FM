@@ -1,6 +1,7 @@
-//! BLAKE3 of a copy's output, read back by position. A large output is read on a
-//! helper thread while this one hashes; on Windows its hash follows the native
-//! copy, reading only what it reports written, and ends during its final flush.
+//! BLAKE3 of a copy's output, or of a move's source before its removal, read back by
+//! position. A large file is read on a helper thread while this one hashes; on
+//! Windows an output's hash follows the native copy, reading only what it reports
+//! written, and ends during its final flush.
 use super::copy_stages::{self, CopyStages};
 use crate::platform::{apply_thread_priority, current_thread_priority, platform};
 use std::fs::File;

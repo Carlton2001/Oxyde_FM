@@ -52,11 +52,8 @@ impl CopiedSource {
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
         let _verifying = super::copy_stages::enter(super::copy_stages::CopyStage::VerifyingSource);
-        let hash = super::history_move::hash_reporting(
-            &mut self.file,
-            checkpoint,
-            &mut super::copy_stages::verified,
-        )?;
+        // Read like the copy, by position on a helper thread past a few MiB.
+        let (hash, _) = super::copy_hash::hash(&self.file, checkpoint)?;
         if hash != expected {
             return Err(io::Error::other(format!(
                 "Copied move source changed: {}",
