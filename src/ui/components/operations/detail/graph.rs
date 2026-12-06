@@ -180,12 +180,17 @@ fn trace(
 
 /// The values drawn: each sample averaged with those before it, the last
 /// `STEPS + 2`, one of which slides out on the left while the newest comes in.
+/// The first sample starts from a copy of itself, so that it draws a line growing
+/// from the left as the next ones do; the copy slides out first.
 fn plotted(samples: &[u64]) -> Vec<f64> {
-    let smoothed: Vec<f64> = (0..samples.len())
-        .map(|index| {
+    let smoothed: Vec<f64> = samples
+        .first()
+        .map(|&first| first as f64)
+        .into_iter()
+        .chain((0..samples.len()).map(|index| {
             let window = &samples[(index + 1).saturating_sub(WINDOW)..=index];
             window.iter().sum::<u64>() as f64 / window.len() as f64
-        })
+        }))
         .collect();
     smoothed[smoothed.len().saturating_sub(STEPS + 2)..].to_vec()
 }

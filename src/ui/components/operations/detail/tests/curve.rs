@@ -3,10 +3,26 @@ use super::{placed, plotted, slopes, STEPS};
 #[test]
 fn a_dip_is_softened_and_points_average_only_what_came_before() {
     let values = plotted(&[100, 100, 100, 100, 0, 100]);
-    assert_eq!(values[4], 80.0);
     assert_eq!(values[5], 80.0);
-    assert_eq!(values[0], 100.0);
-    assert_eq!(plotted(&[10, 20]), [10.0, 15.0]);
+    assert_eq!(values[6], 80.0);
+    assert_eq!(values[1], 100.0);
+    assert_eq!(plotted(&[10, 20]), [10.0, 10.0, 15.0]);
+}
+
+#[test]
+fn the_first_sample_draws_a_line_growing_from_the_left() {
+    let values = plotted(&[40]);
+    assert_eq!(values, [40.0, 40.0]);
+    assert_eq!(placed(&values, 0.5), [(0.0, 40.0), (0.5, 40.0)]);
+    // The next sample grows from where the first one ended.
+    let next = plotted(&[40, 80]);
+    assert_eq!(placed(&next, 0.0), [(0.0, 40.0), (1.0, 40.0)]);
+    // The lead copy is the first to slide out once the plot is full.
+    let filling: Vec<u64> = (1..=STEPS as u64 + 1).collect();
+    assert_eq!(plotted(&filling)[..2], [1.0, 1.0]);
+    let sliding: Vec<u64> = (1..=STEPS as u64 + 2).collect();
+    assert_eq!(plotted(&sliding)[..2], [1.0, 1.5]);
+    assert_eq!(plotted(&sliding).len(), STEPS + 2);
 }
 
 #[test]
