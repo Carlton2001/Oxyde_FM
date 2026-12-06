@@ -658,6 +658,12 @@ impl Interactivity {
         });
     }
 
+    /// Oxyde: lets the secondary button start the drag registered by [`Self::on_drag`] too.
+    /// The press still reaches the element's own mouse down listeners.
+    pub fn secondary_drag(&mut self) {
+        self.secondary_drag = true;
+    }
+
     /// Registers a callback resolving a payload to offer the platform if a drag started by this
     /// element leaves the window. It is invoked at most once per drag gesture, when the pointer
     /// exits the viewport. Must be called after [`Self::on_drag`], with the same dragged value
@@ -1678,6 +1684,16 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// Oxyde: lets the secondary button start the drag registered by [`Self::on_drag`] too.
+    /// The fluent API equivalent to [`Interactivity::secondary_drag`].
+    fn secondary_drag(mut self) -> Self
+    where
+        Self: Sized,
+    {
+        self.interactivity().secondary_drag();
+        self
+    }
+
     /// Registers a callback resolving a payload to offer the platform if a drag started by this
     /// element leaves the window. It is invoked at most once per drag gesture, when the pointer
     /// exits the viewport. Must be called after [`Self::on_drag`], with the same dragged value
@@ -2271,6 +2287,8 @@ pub struct Interactivity {
     pub(crate) click_listeners: Vec<ClickListener>,
     pub(crate) aux_click_listeners: Vec<ClickListener>,
     pub(crate) drag_listener: Option<DragListener>,
+    /// Oxyde: the drag also starts with the secondary button.
+    pub(crate) secondary_drag: bool,
     pub(crate) hover_listener: Option<Box<dyn Fn(&bool, &mut Window, &mut App)>>,
     pub(crate) hover_listener_mode: HoverListenerMode,
     pub(crate) tooltip_builder: Option<TooltipBuilder>,
@@ -3004,6 +3022,7 @@ impl Interactivity {
         let drag_cursor_style = self.base_style.as_ref().mouse_cursor;
 
         let mut drag_listener = mem::take(&mut self.drag_listener);
+        let secondary_drag = self.secondary_drag && drag_listener.is_some();
         let drop_listeners = mem::take(&mut self.drop_listeners);
         let click_listeners = mem::take(&mut self.click_listeners);
         let aux_click_listeners = mem::take(&mut self.aux_click_listeners);
@@ -3068,7 +3087,9 @@ impl Interactivity {
                     let has_aux_click_listeners = !aux_click_listeners.is_empty();
                     move |event: &MouseDownEvent, phase, window, _cx| {
                         if phase == DispatchPhase::Bubble
-                            && (event.button == MouseButton::Left || has_aux_click_listeners)
+                            && (event.button == MouseButton::Left
+                                || has_aux_click_listeners
+                                || (secondary_drag && event.button == MouseButton::Right))
                             && hitbox.is_hovered(window)
                         {
                             *pending_mouse_down.borrow_mut() = Some(event.clone());
@@ -3089,8 +3110,11 @@ impl Interactivity {
                         if let Some(mouse_down) = pending_mouse_down.clone()
                             && !cx.has_active_drag()
                             && (event.position - mouse_down.position).magnitude() > DRAG_THRESHOLD
+                            // Oxyde: the button is checked before the listener is taken, so a
+                            // press of another button does not lose it for this frame.
+                            && (mouse_down.button == MouseButton::Left
+                                || (secondary_drag && mouse_down.button == MouseButton::Right))
                             && let Some(listener) = drag_listener.take()
-                            && mouse_down.button == MouseButton::Left
                         {
                             *clicked_state.borrow_mut() = ElementClickedState::default();
                             let cursor_offset = event.position - hitbox.origin;
