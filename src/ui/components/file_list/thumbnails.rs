@@ -70,35 +70,28 @@ pub(crate) fn render_grid_thumbnail(
     let fallback_path = path.clone();
     let source = Source::for_file(file);
     let owner: SharedString = format!("grid-thumbnail-owner-{pane_id}-{path}").into();
-    img(move |window: &mut Window, cx: &mut App| {
-        let source = lifecycle::use_source(&source, &owner, window, cx);
-        let result = window.use_asset::<GridThumbnailAsset>(&source, cx);
-        if let Some(Ok(image)) = &result {
-            lifecycle::loaded(&source, image, cx);
-        }
-        result
-    })
-    .id(SharedString::from(format!("grid-thumbnail-{path}")))
-    .w(spec.thumbnail_width)
-    .h(spec.thumbnail_height)
-    .object_fit(ObjectFit::Contain)
-    // The fallback is laid out inside the thumbnail's box, which is wider than the icon.
-    .with_fallback(move || {
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(render_file_icon(
-                fallback_path.clone(),
-                fallback_icon,
-                spec.icon,
-                &theme,
-                system,
-                true,
-            ))
-            .into_any_element()
-    })
+    img(move |window: &mut Window, cx: &mut App| lifecycle::thumbnail(&source, &owner, window, cx))
+        .id(SharedString::from(format!("grid-thumbnail-{path}")))
+        .w(spec.thumbnail_width)
+        .h(spec.thumbnail_height)
+        .object_fit(ObjectFit::Contain)
+        // The fallback is laid out inside the thumbnail's box, which is wider than the icon.
+        .with_fallback(move || {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(render_file_icon(
+                    fallback_path.clone(),
+                    fallback_icon,
+                    spec.icon,
+                    &theme,
+                    system,
+                    true,
+                ))
+                .into_any_element()
+        })
 }
 
 #[cfg(test)]

@@ -216,3 +216,17 @@ fn atlas_cleanup_gets_only_the_final_owners_image_without_retaining_pixels() {
     assert!(owners.release(&other).is_some());
     assert!(owners.sources.is_empty());
 }
+
+#[test]
+fn a_revision_modified_moments_ago_waits_until_it_settles() {
+    let now = 10_000_000;
+    assert_eq!(
+        settling(now - 500, now),
+        Some(Duration::from_millis(SETTLE_MS - 500))
+    );
+    assert_eq!(settling(now, now), Some(Duration::from_millis(SETTLE_MS)));
+    assert_eq!(settling(now - SETTLE_MS, now), None);
+    // Old files, and dates ahead of the clock, load at once.
+    assert_eq!(settling(1, now), None);
+    assert_eq!(settling(now + 5_000, now), None);
+}
