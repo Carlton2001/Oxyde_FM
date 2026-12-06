@@ -530,11 +530,7 @@ pub fn render_top_bar(
                                     let paths = data.paths.clone();
                                     let target = tgt.clone();
                                     h_drop.update(cx, |this, cx| {
-                                        if this.drag_copy_mode {
-                                            this.execute_file_copy(paths.to_vec(), target, cx);
-                                        } else {
-                                            this.execute_file_move(paths.to_vec(), target, cx);
-                                        }
+                                        this.execute_file_drop(paths.to_vec(), target, cx);
                                     });
                                 }
                             })
