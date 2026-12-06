@@ -15,7 +15,41 @@ struct Ghost {
     is_dir: bool,
     measured: Option<Size<Pixels>>,
     native: bool,
+    /// What the last render showed, so pointer moves alone do not render again.
+    shown: Option<Shown>,
     _subscription: Subscription,
+}
+
+/// The drag's copy, new tab, unavailable and secondary states, as the ghost shows them.
+pub(super) type Shown = (bool, bool, bool, bool);
+
+pub(super) fn shown(app: &OxydeApp) -> Shown {
+    let native = app
+        .file_drag_session
+        .as_ref()
+        .filter(|session| session.native);
+    let blocked = app
+        .file_drag_session
+        .as_ref()
+        .is_some_and(|session| session.outside && !session.ready);
+    (
+        native.map_or(app.drag_copy_mode, |session| {
+            session.effect == FileDropEffect::Copy
+        }),
+        native.is_none() && app.drag_new_tab,
+        blocked
+            || native.is_some_and(|session| session.effect == FileDropEffect::None)
+            || (native.is_none() && app.drag_target_refused),
+        app.drag_secondary,
+    )
+}
+
+impl Ghost {
+    fn current(&self, cx: &App) -> Shown {
+        self.app
+            .upgrade()
+            .map_or((false, false, true, false), |app| shown(app.read(cx)))
+    }
 }
 
 pub(super) fn is_open(cx: &App) -> bool {
@@ -92,7 +126,12 @@ pub(super) fn open(
                     is_dir,
                     measured: None,
                     native: false,
-                    _subscription: cx.observe(&entity, |_, _, cx| cx.notify()),
+                    shown: None,
+                    _subscription: cx.observe(&entity, |ghost: &mut Ghost, _, cx| {
+                        if ghost.shown != Some(ghost.current(cx)) {
+                            cx.notify();
+                        }
+                    }),
                 })
             },
         );
@@ -111,9 +150,10 @@ pub(super) fn open(
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
                 } else {
                     cx.default_global::<GhostWindow>().handle = Some(handle);
+                    let state = shown(entity.read(cx));
                     let _ = parent.update(cx, |_, window, cx| {
                         window.refresh();
-                        sync(false, window, cx);
+                        sync(false, state, window, cx);
                     });
                 }
             }
@@ -122,7 +162,8 @@ pub(super) fn open(
     });
 }
 
-pub(super) fn sync(native: bool, parent: &Window, cx: &mut App) {
+/// Places the ghost, rendering it again only when `state` differs from what it shows.
+pub(super) fn sync(native: bool, state: Shown, parent: &Window, cx: &mut App) {
     let Some(handle) = cx.default_global::<GhostWindow>().handle else {
         return;
     };
@@ -131,9 +172,12 @@ pub(super) fn sync(native: bool, parent: &Window, cx: &mut App) {
         ghost.native = native;
         if window.rem_size() != rem {
             window.set_rem_size(rem);
+            cx.notify();
         }
         place(ghost, window);
-        cx.notify();
+        if ghost.shown != Some(state) {
+            cx.notify();
+        }
     });
 }
 
@@ -156,31 +200,9 @@ fn place(ghost: &Ghost, window: &Window) {
 
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (copy, new_tab, unavailable, secondary) = self
-            .app
-            .upgrade()
-            .map(|app| {
-                let app = app.read(cx);
-                let native = app
-                    .file_drag_session
-                    .as_ref()
-                    .filter(|session| session.native);
-                let blocked = app
-                    .file_drag_session
-                    .as_ref()
-                    .is_some_and(|session| session.outside && !session.ready);
-                (
-                    native.map_or(app.drag_copy_mode, |session| {
-                        session.effect == FileDropEffect::Copy
-                    }),
-                    native.is_none() && app.drag_new_tab,
-                    blocked
-                        || native.is_some_and(|session| session.effect == FileDropEffect::None)
-                        || (native.is_none() && app.drag_target_refused),
-                    app.drag_secondary,
-                )
-            })
-            .unwrap_or((false, false, true, false));
+        let shown = self.current(cx);
+        self.shown = Some(shown);
+        let (copy, new_tab, unavailable, secondary) = shown;
         let content = super::super::ghost_content(
             &self.paths,
             self.is_dir,

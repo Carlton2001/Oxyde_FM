@@ -127,6 +127,7 @@ impl OxydeApp {
             self.file_drag_session
                 .as_ref()
                 .is_some_and(|session| session.native),
+            ghost::shown(self),
             window,
             cx,
         );
@@ -182,10 +183,12 @@ impl OxydeApp {
                             }
                         }
                         app.refresh_all_tabs(cx);
+                        cx.notify();
                     } else {
-                        ghost::sync(true, window, cx);
+                        // Only the ghost shows the feedback: rendering the main window
+                        // on every pointer move would slow the OLE loop that moves it.
+                        ghost::sync(true, ghost::shown(app), window, cx);
                     }
-                    cx.notify();
                 });
             });
         });
@@ -195,7 +198,7 @@ impl OxydeApp {
                 // The native target now owns all releases, including re-entry.
                 // Keeping the internal drag would permit a second transfer.
                 cx.stop_active_drag(window);
-                ghost::sync(true, window, cx);
+                ghost::sync(true, ghost::shown(self), window, cx);
             }
             Err(error) => log::warn!("Cannot start native file drag: {error}"),
         }

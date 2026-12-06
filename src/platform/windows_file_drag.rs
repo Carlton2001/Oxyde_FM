@@ -173,6 +173,23 @@ pub(super) fn dismiss_ghost(raw: RawWindowHandle) -> std::result::Result<(), Str
         .map_err(|error| error.to_string())
 }
 
+fn flush_placements() {
+    let windows =
+        PLACEMENTS.with(|placements| placements.borrow().keys().copied().collect::<Vec<_>>());
+    // Follow the pointer at each feedback, without waiting for the modal OLE loop
+    // to dispatch the posted message; the posted one then finds nothing to place.
+    for window in windows {
+        let _ = unsafe {
+            SendMessageW(
+                HWND(window as *mut _),
+                PLACE,
+                Some(WPARAM(0)),
+                Some(LPARAM(0)),
+            )
+        };
+    }
+}
+
 fn flush_dismissals() {
     let windows =
         DISMISSED.with(|dismissed| dismissed.borrow().iter().copied().collect::<Vec<_>>());
@@ -336,6 +353,7 @@ impl IDropSource_Impl for Source_Impl {
             cancelled: false,
             delete_sources: false,
         });
+        flush_placements();
         // Preserve the existing pointer. The ghost carries the negotiated action.
         S_OK
     }
