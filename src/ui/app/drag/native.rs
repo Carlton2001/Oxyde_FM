@@ -208,9 +208,10 @@ impl OxydeApp {
 }
 
 impl OxydeApp {
-    /// Shows the tab being dragged in a ghost of its own, which goes on where GPUI cannot
-    /// draw it, outside `window`; there, with the pointer at `position`, it tells what
-    /// releasing it would do.
+    /// Over a tab strip, the tab being dragged keeps its look, held where it was taken,
+    /// to find its place; off the strips it becomes a ghost of its own, as files are
+    /// shown, which goes on where GPUI cannot draw, outside `window`. There, with the
+    /// pointer at `position`, the ghost tells what releasing it would do.
     pub(in crate::ui::app) fn follow_tab_drag(
         &mut self,
         position: Point<Pixels>,
@@ -237,7 +238,10 @@ impl OxydeApp {
             self.tab_drag_action = action;
             cx.notify();
         }
-        if ghost::shows_tab(cx) {
+        // A strip of this window or, passed on, of another holds the tab.
+        if self.drop_target_pane.is_some() {
+            ghost::close_tab(cx);
+        } else if ghost::shows_tab(cx) {
             ghost::sync(true, ghost::Shown::Tab(action), window, cx);
         } else {
             ghost::open_tab(preview, cx.entity().downgrade(), window, cx);

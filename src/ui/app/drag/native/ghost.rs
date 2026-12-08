@@ -223,7 +223,6 @@ fn open_with(
                 } else {
                     cx.default_global::<GhostWindow>().handle = Some(handle);
                     // The window's own drawing of the tab gives way to this one.
-                    cx.default_global::<TabDragShownElsewhere>().0 = topmost;
                     let state = if topmost {
                         Shown::Tab(entity.read(cx).tab_drag_action)
                     } else {
@@ -389,12 +388,28 @@ impl Element for MeasuredGhost {
             let measured = *measured;
             let handle = Window::window_handle(window);
             cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, cx| {
-                    owner.update(cx, |ghost, _| {
-                        ghost.measured = Some(measured);
-                        place(ghost, window);
+                let tab = handle
+                    .update(cx, |_, window, cx| {
+                        owner.update(cx, |ghost, _| {
+                            ghost.measured = Some(measured);
+                            place(ghost, window);
+                            matches!(ghost.content, Content::Tab(_)).then(|| ghost.app.clone())
+                        })
                     })
-                });
+                    .ok()
+                    .flatten();
+                // Placed, a tab's ghost takes over from the drawing in its window, which
+                // stays until then rather than leave nothing under the pointer.
+                let current = cx
+                    .try_global::<GhostWindow>()
+                    .and_then(|state| state.handle)
+                    .is_some_and(|current| current.window_id() == handle.window_id());
+                if let Some(app) = tab.filter(|_| current) {
+                    if !std::mem::replace(&mut cx.default_global::<TabDragShownElsewhere>().0, true)
+                    {
+                        let _ = app.update(cx, |_, cx| cx.notify());
+                    }
+                }
             });
         }
     }
