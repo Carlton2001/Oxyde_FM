@@ -21,7 +21,6 @@ pub(crate) fn name(volume: &UnmountedVolume, i18n: &crate::ui::i18n::I18n) -> St
 pub(super) fn render(
     item: &SidebarItem,
     volume: &UnmountedVolume,
-    row_w: f32,
     show_tooltips: bool,
     mounting: bool,
     h: Entity<OxydeApp>,
@@ -38,7 +37,7 @@ pub(super) fn render(
     let id = volume.id.clone();
     div()
         .id(SharedString::from(format!("sb-vol-{}", volume.id)))
-        .w(px(row_w))
+        .w_full()
         .h(px(sidebar_item_height(item)))
         .px_3()
         .flex()

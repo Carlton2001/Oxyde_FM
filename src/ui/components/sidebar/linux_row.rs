@@ -12,7 +12,6 @@ use oxyde_lib::platform::WSL_ROOT;
 /// Stays off the distributions themselves: only their rows can start one.
 pub(super) fn render(
     is_expanded: bool,
-    row_w: f32,
     show_tooltips: bool,
     selected: Option<&str>,
     h: Entity<OxydeApp>,
@@ -33,7 +32,7 @@ pub(super) fn render(
     };
     div()
         .id("sb-linux")
-        .w(px(row_w))
+        .w_full()
         .h(px(super::sidebar_entry_h()))
         .px_3()
         .flex()

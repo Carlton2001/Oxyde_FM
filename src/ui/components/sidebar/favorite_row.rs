@@ -25,7 +25,6 @@ pub(crate) const UNAVAILABLE_OPACITY: f32 = 0.5;
 /// resting on it opens their menu. Its label says all a tooltip would.
 pub(super) fn render_header(
     is_expanded: bool,
-    row_w: f32,
     h: Entity<OxydeApp>,
     theme: OxydeTheme,
     cx: &mut App,
@@ -34,7 +33,7 @@ pub(super) fn render_header(
     let menu = h.clone();
     let row = div()
         .id("sb-favorites")
-        .w(px(row_w))
+        .w_full()
         .h(px(super::sidebar_entry_h()))
         .px_3()
         .flex()
@@ -113,7 +112,6 @@ pub(super) struct FavoriteRow<'a> {
     pub(super) missing: bool,
     /// Its place in the list, which keys its slide.
     pub(super) index: usize,
-    pub(super) row_w: f32,
     pub(super) show_tooltips: bool,
     pub(super) selected: bool,
     /// Lifted by a reorder: its place stays open until the others close it.
@@ -133,7 +131,6 @@ impl FavoriteRow<'_> {
             item,
             missing,
             index,
-            row_w,
             show_tooltips,
             selected,
             moving,
@@ -159,7 +156,7 @@ impl FavoriteRow<'_> {
         };
         let row = div()
             .id(SharedString::from(format!("sb-fav-{path}")))
-            .w(px(row_w))
+            .w_full()
             .h(px(super::sidebar_entry_h()))
             .pl(rems(0.75) + INDENT)
             .pr_3()

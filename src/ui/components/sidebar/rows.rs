@@ -54,8 +54,6 @@ pub(super) fn is_virtual_place(path: &str) -> bool {
 }
 
 pub(super) struct SidebarRowPresentation {
-    /// Row width: the list's visible width.
-    pub(super) row_w: f32,
     pub(super) pinned_paths: HashSet<String>,
     pub(super) expandable_drives: HashSet<String>,
     pub(super) show_tooltips: bool,
@@ -80,7 +78,6 @@ pub(super) fn render_sidebar_rows(
     presentation: &SidebarRowPresentation,
 ) -> Vec<AnyElement> {
     let SidebarRowPresentation {
-        row_w,
         pinned_paths: pinned_paths_for_list,
         expandable_drives,
         show_tooltips,
@@ -91,7 +88,7 @@ pub(super) fn render_sidebar_rows(
         guide_levels,
         branch_guides,
     } = presentation;
-    let (row_w, show_tooltips, use_system_icons) = (*row_w, *show_tooltips, *use_system_icons);
+    let (show_tooltips, use_system_icons) = (*show_tooltips, *use_system_icons);
     let items = items_for_list;
     let sel = sel.clone();
     range
@@ -104,7 +101,7 @@ pub(super) fn render_sidebar_rows(
             match item {
                 // ── Section header ─────────────────────────────
                 SidebarItem::Header(_) => crate::ui::elements::separator::horizontal(theme.border)
-                    .w(px(row_w))
+                    .w_full()
                     .h(px(sidebar_item_height(item)))
                     .px_3()
                     .into_any_element(),
@@ -140,7 +137,7 @@ pub(super) fn render_sidebar_rows(
 
                     let row = div()
                         .id(SharedString::from(format!("sb-pin-{}", path)))
-                        .w(px(row_w))
+                        .w_full()
                         .h(px(super::sidebar_entry_h()))
                         .px_3()
                         .flex()
@@ -328,7 +325,7 @@ pub(super) fn render_sidebar_rows(
 
                     div()
                         .id(SharedString::from(format!("sb-drv-{}", path)))
-                        .w(px(row_w))
+                        .w_full()
                         .h(px(sidebar_item_height(item)))
                         .px_3()
                         .flex()
@@ -470,20 +467,11 @@ pub(super) fn render_sidebar_rows(
 
                 SidebarItem::Volume { volume } => {
                     let mounting = mounting_volume.as_deref() == Some(volume.id.as_str());
-                    super::volume_row::render(
-                        item,
-                        volume,
-                        row_w,
-                        show_tooltips,
-                        mounting,
-                        h,
-                        theme,
-                        cx,
-                    )
+                    super::volume_row::render(item, volume, show_tooltips, mounting, h, theme, cx)
                 }
 
                 SidebarItem::Favorites { is_expanded } => {
-                    super::favorite_row::render_header(*is_expanded, row_w, h, theme, cx)
+                    super::favorite_row::render_header(*is_expanded, h, theme, cx)
                 }
 
                 SidebarItem::Favorite { item, missing } => {
@@ -494,7 +482,6 @@ pub(super) fn render_sidebar_rows(
                         item,
                         missing: *missing,
                         index: i,
-                        row_w,
                         show_tooltips,
                         selected: sel
                             .as_deref()
@@ -511,7 +498,6 @@ pub(super) fn render_sidebar_rows(
 
                 SidebarItem::Linux { is_expanded } => super::linux_row::render(
                     *is_expanded,
-                    row_w,
                     show_tooltips,
                     sel.as_deref(),
                     h,
@@ -584,7 +570,7 @@ pub(super) fn render_sidebar_rows(
                             h.update(cx, |view, cx| view.toggle_sidebar_path(p.clone(), cx))
                         }
                     })
-                    .w(px(row_w))
+                    .w_full()
                     .when(show_tooltips, |d| {
                         d.shared_tooltip(
                             h.clone(),

@@ -101,7 +101,10 @@ pub(super) fn render_sidebar_tree(
     // The width that shows the widest row exactly, for the edge's double click.
     let fit_w = natural_row_w + natural_gutter;
     // Rows keep to the visible width: a long label ends with an ellipsis instead of
-    // scrolling, so the selected row's outline stays whole.
+    // scrolling, so the selected row's outline stays whole. They fill the list rather
+    // than take a computed width: GPUI rounds each length to device pixels on its own,
+    // so a width computed from the margins could exceed the list by one pixel and
+    // clip the outline's right edge.
     let calculated_content_w = viewport_w;
     let content_w = calculated_content_w;
     // Reserve scrollbar gutters only when their axis actually overflows.
@@ -117,8 +120,6 @@ pub(super) fn render_sidebar_tree(
     } else {
         rems(0.5)
     };
-    let visible_w = viewport_w - crate::ui::scale::rem_pixels(rems(0.5) + list_right).as_f32();
-    let row_w = visible_w.max(1.0);
 
     if (calculated_content_w - view.sidebar_content_width).abs() > 1.0
         || (fit_w - view.sidebar_fit_width).abs() > 0.5
@@ -264,14 +265,13 @@ pub(super) fn render_sidebar_tree(
                                 .relative()
                                 .h_full()
                                 .left(view.sidebar_scroll_h.offset().x)
-                                .w(px(row_w))
+                                .w_full()
                                 .child({
                                     let items_for_list = sidebar_items.clone();
                                     let h = handle.clone();
                                     let sel = selected_path.clone();
                                     let pinned_paths_for_list = pinned_paths.clone();
                                     let presentation = SidebarRowPresentation {
-                                        row_w,
                                         pinned_paths: pinned_paths_for_list,
                                         expandable_drives,
                                         show_tooltips,
@@ -329,7 +329,7 @@ pub(super) fn render_sidebar_tree(
                                         .children(
                                             render_rows(start..end, _cx)
                                                 .into_iter()
-                                                .map(|row| div().flex_none().child(row)),
+                                                .map(|row| div().flex_none().w_full().child(row)),
                                         )
                                         .child(
                                             div().flex_none().h(px((content_h - bottom).max(0.0))),
