@@ -13,6 +13,7 @@ mod tab_transfer;
 
 pub(crate) use fields::WindowFields;
 use gpui::{AnyWindowHandle, App, Entity, Subscription, WindowId};
+#[cfg(target_os = "windows")]
 pub(crate) use tab_drag::OutsideTabDrop;
 
 use super::OxydeApp;
@@ -187,6 +188,7 @@ impl OxydeApp {
 
     /// Counts `window`, raised without being activated, as in front of the others.
     /// Returns false when it already was.
+    #[cfg(target_os = "windows")]
     pub(crate) fn main_window_raised(&mut self, window: WindowId) -> bool {
         let front = self.main_windows.iter().map(|main| main.activated).max();
         match self

@@ -392,6 +392,7 @@ pub enum Message {
     PropertiesLoading,
     DragNewTab,
     DragUnavailable,
+    #[cfg(target_os = "windows")]
     DragTabJoinWindow,
     ShellDeleteCompletedError,
     ShellDeleteUnconfirmed,
@@ -1248,6 +1249,7 @@ impl Message {
             Self::PropertiesLoading => "properties-loading",
             Self::DragNewTab => "drag-new-tab",
             Self::DragUnavailable => "drag-unavailable",
+            #[cfg(target_os = "windows")]
             Self::DragTabJoinWindow => "drag-tab-join-window",
             Self::ShellDeleteCompletedError => "shell-delete-completed-error",
             Self::ShellDeleteUnconfirmed => "shell-delete-unconfirmed",
@@ -2471,6 +2473,7 @@ mod tests {
                 Message::PropertiesLoading,
                 Message::DragNewTab,
                 Message::DragUnavailable,
+                #[cfg(target_os = "windows")]
                 Message::DragTabJoinWindow,
                 Message::ShellDeleteCompletedError,
                 Message::ShellDeleteUnconfirmed,
