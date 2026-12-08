@@ -214,6 +214,9 @@ fn open_with(
                 match raw_window_handle::HasWindowHandle::window_handle(window) {
                     Ok(handle) => {
                         let platform = oxyde_lib::platform::platform();
+                        if let Err(error) = platform.identify_main_window(handle.as_raw()) {
+                            log::warn!("Cannot give the window its taskbar identity: {error}");
+                        }
                         if let Err(error) = platform.install_pointer_capture(handle.as_raw()) {
                             log::warn!("Cannot install pointer capture: {error}");
                         }

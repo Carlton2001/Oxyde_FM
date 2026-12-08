@@ -23,7 +23,7 @@ use windows::Win32::UI::Shell::{
 
 /// The identity of the Setup's shortcuts (`AppUserModelID` in `oxyde.iss`); a debug
 /// build keeps a button and a menu of its own.
-const IDENTITY: &str = if cfg!(debug_assertions) {
+pub(super) const IDENTITY: &str = if cfg!(debug_assertions) {
     "Oxyde.GPUI.Windows.Devel"
 } else {
     "Oxyde.GPUI.Windows"
