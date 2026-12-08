@@ -145,6 +145,7 @@ impl OxydeApp {
                 active_idx,
             )
             .new_tab_shift(new_tab_shift)
+            .hold_overflow(dragged.is_some())
             // The viewer's bar offers neither a new tab nor a menu.
             .when(!pane.active_tab().is_viewer(), |bar| {
                 bar.on_new_tab({

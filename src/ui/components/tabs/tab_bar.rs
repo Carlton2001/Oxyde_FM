@@ -15,6 +15,9 @@ pub struct TabBar {
     on_blank_right_click: Option<Box<dyn Fn(Point<Pixels>, &mut Window, &mut App) + 'static>>,
     /// Offset of the + button following the tabs, while a dragged tab opens or leaves room.
     new_tab_shift: f32,
+    /// While a tab is dragged, the room the tabs slide aside to open or close is no
+    /// reason to show or hide the arrows: the strip keeps them as they were.
+    hold_overflow: bool,
 }
 
 impl TabBar {
@@ -26,11 +29,17 @@ impl TabBar {
             on_new_tab: None,
             on_blank_right_click: None,
             new_tab_shift: 0.0,
+            hold_overflow: false,
         }
     }
 
     pub fn new_tab_shift(mut self, shift: f32) -> Self {
         self.new_tab_shift = shift;
+        self
+    }
+
+    pub fn hold_overflow(mut self, hold: bool) -> Self {
+        self.hold_overflow = hold;
         self
     }
 
@@ -94,6 +103,7 @@ impl RenderOnce for TabBar {
         let measure_scroll = scroll.clone();
         let overflow_state = self.scroll_state.overflow;
         let active_index = self.scroll_state.active_index.get();
+        let hold_overflow = self.hold_overflow;
         let new_tab_button = self.on_new_tab.map(|on_new_tab| {
             bar_button::fill(
                 bar_button::cell(
@@ -234,6 +244,9 @@ impl RenderOnce for TabBar {
                         canvas(
                             |bounds, _, _| bounds,
                             move |_, _: Bounds<Pixels>, window, _| {
+                                if hold_overflow {
+                                    return;
+                                }
                                 // Account for the arrows when deciding whether the unadorned strip fits.
                                 let max = measure_scroll.max_offset().x;
                                 let needs_arrows = max

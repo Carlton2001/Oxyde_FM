@@ -32,7 +32,8 @@ fn drag_depth(x: f32, left: f32, right: f32) -> f32 {
 /// every drag movement over the bar, and [`stop_drag_scroll`] when the drag leaves it.
 pub(crate) fn drag_scroll(state: &TabStripState, x: Pixels, window: &mut Window) {
     let viewport = state.scroll.bounds();
-    let depth = if state.scroll.max_offset().x > px(0.0) {
+    // A strip that only spills over while tabs slide aside for a dragged one stays put.
+    let depth = if state.overflow.get() && state.scroll.max_offset().x > px(0.0) {
         drag_depth(
             x.as_f32(),
             viewport.left().as_f32(),
