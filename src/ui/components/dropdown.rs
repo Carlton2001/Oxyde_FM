@@ -120,6 +120,7 @@ pub enum IconName {
     AppWindow,
     CopyX,
     Plus,
+    X,
 }
 
 /// Match the semantic Lucide icon used by the former Tauri context menu.
@@ -760,6 +761,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                                                     }
                                                                     IconName::AppWindow => "icons/app-window.svg",
                                                                     IconName::Plus => "icons/plus.svg",
+ IconName::X => "icons/x.svg",
                                                                     IconName::Separator => unreachable!("separator rows have no icon"),
                                                                     IconName::ListOrdered => {
                                                                         "icons/list-ordered.svg"

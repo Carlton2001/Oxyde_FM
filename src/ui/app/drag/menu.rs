@@ -98,7 +98,7 @@ impl OxydeApp {
             ));
         }
         items.push(DropdownItem::separator());
-        items.push(entry(Message::Cancel, None, None));
+        items.push(entry(Message::Cancel, Some(IconName::X), None));
         self.context_menus.clear();
         self.context_menus.push(ContextMenuInstance {
             native_bounds: None,
