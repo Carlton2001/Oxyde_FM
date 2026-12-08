@@ -297,7 +297,9 @@ unsafe extern "system" fn subclass(
                         y,
                         width,
                         height,
-                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        // Its owner stays where it is: a window raised in
+                        // front of it during a drag stays there.
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER,
                     )
                 };
             }
@@ -313,7 +315,7 @@ unsafe extern "system" fn subclass(
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_NOOWNERZORDER,
             )
         };
         return LRESULT(0);
