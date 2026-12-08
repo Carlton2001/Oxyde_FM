@@ -5,6 +5,8 @@ pub enum FileDropEffect {
     None,
     Copy,
     Move,
+    /// The target links to the items: a shortcut, or a program pinned to the taskbar.
+    Link,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +73,12 @@ impl Drop for DropStaging {
     }
 }
 
+/// What a native session offers besides the paths, read in the background beforehand.
+#[derive(Clone, Default)]
+pub struct FileDragItems(
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))] pub(super) Option<Vec<u8>>,
+);
+
 pub struct FileDragFeedback {
     pub effect: FileDropEffect,
     /// Release/cancellation ends the preview before a potentially slow native Drop.
@@ -79,4 +87,6 @@ pub struct FileDragFeedback {
     pub cancelled: bool,
     /// Only an explicitly confirmed unoptimized native move needs source cleanup.
     pub delete_sources: bool,
+    /// The target under the pointer draws its own action or refusal beside it (the taskbar).
+    pub target_draws_action: bool,
 }

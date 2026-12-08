@@ -2,12 +2,14 @@
 mod ghost;
 use super::super::OxydeApp;
 use gpui::*;
-use oxyde_lib::platform::{platform, FileDropEffect, FileDropPhase, NativeFileDrop};
+use oxyde_lib::platform::{platform, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop};
 use raw_window_handle::HasWindowHandle;
 
 pub(crate) struct Outgoing {
     token: EntityId,
     paths: Vec<String>,
+    /// Read with the check that `paths` are real files.
+    items: FileDragItems,
     pub(super) native: bool,
     ready: bool,
     outside: bool,
@@ -31,6 +33,7 @@ pub(super) fn begin(
         app.file_drag_session = Some(Outgoing {
             token,
             paths: paths.clone(),
+            items: FileDragItems::default(),
             native: false,
             ready: false,
             outside: false,
@@ -56,13 +59,19 @@ pub(super) fn begin(
     cx.spawn(async move |_, cx| {
         // Real files only. Archive members need materialization before they can
         // be offered to a foreign process; never export their virtual paths.
-        let real = tokio::task::spawn_blocking(move || {
-            paths.iter().all(|path| {
+        let (real, items) = tokio::task::spawn_blocking(move || {
+            let real = paths.iter().all(|path| {
                 std::path::Path::new(path).is_absolute() && std::fs::symlink_metadata(path).is_ok()
-            })
+            });
+            let items = if real {
+                platform().read_file_drag_items(&paths)
+            } else {
+                FileDragItems::default()
+            };
+            (real, items)
         })
         .await
-        .unwrap_or(false);
+        .unwrap_or_default();
         let _ = owner.update(cx, |_, window, cx| {
             app.update(cx, |app, cx| {
                 if let Some(session) = app
@@ -73,6 +82,7 @@ pub(super) fn begin(
                     // Other applications would take a trashed item's content without
                     // its record: Explorer moves it out of the Recycle Bin.
                     session.ready = real && !from_trash;
+                    session.items = items;
                     app.promote_file_drag(window, cx);
                 }
             })
@@ -145,6 +155,7 @@ impl OxydeApp {
         };
         let token = session.token;
         let paths = session.paths.clone();
+        let items = session.items.clone();
         let weak = cx.entity().downgrade();
         let owner = Window::window_handle(window);
         let asynchronous = cx.to_async();
@@ -187,6 +198,7 @@ impl OxydeApp {
                         app.refresh_all_tabs(cx);
                         cx.notify();
                     } else {
+                        ghost::set_aside(feedback.target_draws_action, cx);
                         // Only the ghost shows the feedback: rendering the main window
                         // on every pointer move would slow the OLE loop that moves it.
                         ghost::sync(true, ghost::shown(app), window, cx);
@@ -194,7 +206,8 @@ impl OxydeApp {
                 });
             });
         });
-        match platform().queue_file_drag(raw.as_raw(), paths, self.drag_secondary, callback) {
+        match platform().queue_file_drag(raw.as_raw(), paths, items, self.drag_secondary, callback)
+        {
             Ok(()) => {
                 self.file_drag_session.as_mut().unwrap().native = true;
                 // The native target now owns all releases, including re-entry.

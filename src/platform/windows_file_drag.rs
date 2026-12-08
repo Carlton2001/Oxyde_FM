@@ -1,8 +1,9 @@
 //! OLE sessions run from a posted message, outside any GPUI App/Window borrow.
 mod data;
+mod shell_ids;
 mod streams;
 mod target;
-use super::{FileDragFeedback, FileDropEffect};
+use super::{FileDragFeedback, FileDragItems, FileDropEffect};
 use raw_window_handle::RawWindowHandle;
 use std::{
     cell::{Cell, RefCell},
@@ -32,6 +33,7 @@ const DISMISS: u32 = PLACE + 1;
 type Feedback = Rc<RefCell<Box<dyn FnMut(FileDragFeedback)>>>;
 struct Pending {
     paths: Vec<String>,
+    items: FileDragItems,
     /// Dragged with the secondary button: the target asks what to do with the files.
     secondary: bool,
     feedback: Feedback,
@@ -64,6 +66,8 @@ pub(super) fn effect(effect: DROPEFFECT) -> FileDropEffect {
         FileDropEffect::Move
     } else if effect.0 & DROPEFFECT_COPY.0 != 0 {
         FileDropEffect::Copy
+    } else if effect.0 & DROPEFFECT_LINK.0 != 0 {
+        FileDropEffect::Link
     } else {
         FileDropEffect::None
     }
@@ -81,9 +85,14 @@ pub(super) fn pointer_outside(raw: RawWindowHandle) -> bool {
     unsafe { GetAncestor(target, GA_ROOTOWNER) != GetAncestor(owner, GA_ROOTOWNER) }
 }
 
+pub(super) fn read_items(paths: &[String]) -> FileDragItems {
+    shell_ids::read(paths)
+}
+
 pub(super) fn queue(
     raw: RawWindowHandle,
     paths: Vec<String>,
+    items: FileDragItems,
     secondary: bool,
     callback: Box<dyn FnMut(FileDragFeedback)>,
 ) -> std::result::Result<(), String> {
@@ -108,6 +117,7 @@ pub(super) fn queue(
             window.0 as isize,
             Pending {
                 paths,
+                items,
                 secondary,
                 feedback: Rc::new(RefCell::new(callback)),
             },
@@ -223,6 +233,21 @@ fn flush_dismissals() {
     }
 }
 
+/// Lets the pointer through the ghost for every process. Its hit test does so only for
+/// Oxyde's thread: the taskbar, finding the ghost under the pointer, refuses the drop.
+fn pass_through(window: HWND) {
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+    let wanted = WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
+    if style & wanted == wanted {
+        return;
+    }
+    unsafe { SetWindowLongPtrW(window, GWL_EXSTYLE, (style | wanted) as isize) };
+    // A layered window stays invisible until its opacity is set.
+    if let Err(error) = unsafe { SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA) } {
+        log::warn!("Cannot let the pointer through the drag ghost: {error}");
+    }
+}
+
 unsafe extern "system" fn subclass(
     window: HWND,
     message: u32,
@@ -289,6 +314,7 @@ unsafe extern "system" fn subclass(
                         (info.rcWork.bottom - height + inset).max(info.rcWork.top - inset),
                     );
                 }
+                pass_through(window);
                 let _ = unsafe {
                     SetWindowPos(
                         window,
@@ -329,6 +355,22 @@ unsafe extern "system" fn subclass(
     unsafe { DefSubclassProc(window, message, wparam, lparam) }
 }
 
+/// Whether the pointer is over a taskbar, which labels the action it would take or its
+/// refusal.
+fn over_taskbar() -> bool {
+    let mut point = POINT::default();
+    if unsafe { GetCursorPos(&mut point) }.is_err() {
+        return false;
+    }
+    let root = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
+    let mut class = [0u16; 32];
+    let length = unsafe { GetClassNameW(root, &mut class) }.max(0) as usize;
+    matches!(
+        String::from_utf16_lossy(&class[..length]).as_str(),
+        "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    )
+}
+
 #[implement(IDropSource)]
 struct Source {
     feedback: Feedback,
@@ -362,6 +404,7 @@ impl IDropSource_Impl for Source_Impl {
                 finished: false,
                 cancelled: result == DRAGDROP_S_CANCEL,
                 delete_sources: false,
+                target_draws_action: false,
             });
             flush_dismissals();
         }
@@ -374,6 +417,7 @@ impl IDropSource_Impl for Source_Impl {
             finished: false,
             cancelled: false,
             delete_sources: false,
+            target_draws_action: over_taskbar(),
         });
         flush_placements();
         // Preserve the existing pointer. The ghost carries the negotiated action.
@@ -388,6 +432,7 @@ fn run(window: HWND, pending: Pending) {
         finished: true,
         cancelled: true,
         delete_sources: false,
+        target_draws_action: false,
     };
     // Release can arrive between promotion and this posted message. Never start a
     // new drag after that release, including after switching applications.
@@ -404,10 +449,14 @@ fn run(window: HWND, pending: Pending) {
         if unsafe { GetCapture() } == window {
             let _ = unsafe { ReleaseCapture() };
         }
-        let formats = Rc::new(RefCell::new(BTreeMap::from([(
+        let mut formats = BTreeMap::from([(
             CF_HDROP.0,
             super::windows_clipboard_write::file_bytes(&pending.paths),
-        )])));
+        )]);
+        if let Some(ids) = pending.items.0 {
+            formats.insert(data::registered(w!("Shell IDList Array")), ids);
+        }
+        let formats = Rc::new(RefCell::new(formats));
         let object: IDataObject = data::FileData {
             formats: formats.clone(),
         }
@@ -425,7 +474,7 @@ fn run(window: HWND, pending: Pending) {
             DoDragDrop(
                 &object,
                 &source,
-                DROPEFFECT_COPY | DROPEFFECT_MOVE,
+                DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK,
                 &mut current,
             )
         };

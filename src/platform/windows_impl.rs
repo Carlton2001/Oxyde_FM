@@ -1408,14 +1408,19 @@ impl Platform for WindowsPlatform {
         super::windows_file_drag::install_target(window, callback)
     }
 
+    fn read_file_drag_items(&self, paths: &[String]) -> super::FileDragItems {
+        super::windows_file_drag::read_items(paths)
+    }
+
     fn queue_file_drag(
         &self,
         window: raw_window_handle::RawWindowHandle,
         paths: Vec<String>,
+        items: super::FileDragItems,
         secondary: bool,
         callback: Box<dyn FnMut(super::FileDragFeedback)>,
     ) -> Result<(), String> {
-        super::windows_file_drag::queue(window, paths, secondary, callback)
+        super::windows_file_drag::queue(window, paths, items, secondary, callback)
     }
 
     fn place_drag_window(

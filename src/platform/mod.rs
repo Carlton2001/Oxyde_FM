@@ -3,7 +3,8 @@ mod built_binary;
 mod file_drag;
 mod file_names;
 pub use file_drag::{
-    DropStaging, FileDragFeedback, FileDropEffect, FileDropPhase, NativeFileDrop, StreamedFiles,
+    DropStaging, FileDragFeedback, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop,
+    StreamedFiles,
 };
 mod memory;
 mod viewer_media;
@@ -458,11 +459,16 @@ pub trait Platform: Send + Sync {
     ) -> Result<(), String> {
         Err("Native file drops unavailable".into())
     }
+    /// Blocking: what a native session offers besides `paths` (see `queue_file_drag`).
+    fn read_file_drag_items(&self, _paths: &[String]) -> FileDragItems {
+        FileDragItems::default()
+    }
     /// Queue a native session after GPUI releases its App/Window borrows.
     fn queue_file_drag(
         &self,
         _window: raw_window_handle::RawWindowHandle,
         _paths: Vec<String>,
+        _items: FileDragItems,
         _secondary: bool,
         _callback: Box<dyn FnMut(FileDragFeedback)>,
     ) -> Result<(), String> {

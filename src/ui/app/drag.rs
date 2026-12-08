@@ -192,6 +192,7 @@ impl Render for FileDragPreview {
                     is_copy,
                     new_tab,
                     refused,
+                    false,
                     secondary,
                     cx,
                 )
@@ -246,9 +247,14 @@ fn ghost_content(
     is_copy: bool,
     new_tab: bool,
     unavailable: bool,
+    link: bool,
     secondary: bool,
     cx: &mut App,
 ) -> Div {
+    // A target linking to the items (Explorer with Alt, the taskbar pinning a program)
+    // shows that alone: the keys choose between copy and move only.
+    let link = link && !unavailable;
+    let choice = !unavailable && !link;
     let theme = *cx.theme();
 
     let (icon_path, name_label) = if paths.len() == 1 {
@@ -292,6 +298,14 @@ fn ghost_content(
     )
     .child(
         ghost_actions()
+            .when(link, |row| {
+                row.child(drag_op_pill(
+                    "",
+                    cx.i18n().text(Message::DragLink).as_ref(),
+                    true,
+                    &theme,
+                ))
+            })
             .when(unavailable, |row| {
                 row.child(drag_op_pill(
                     "",
@@ -300,7 +314,7 @@ fn ghost_content(
                     &theme,
                 ))
             })
-            .when(new_tab && !unavailable, |row| {
+            .when(new_tab && choice, |row| {
                 row.child(drag_op_pill(
                     "",
                     cx.i18n().text(Message::DragNewTab).as_ref(),
@@ -309,7 +323,7 @@ fn ghost_content(
                 ))
             })
             // A drag of the secondary button asks at the drop: no key changes it.
-            .when(secondary && !new_tab && !unavailable, |row| {
+            .when(secondary && !new_tab && choice, |row| {
                 row.child(drag_op_pill(
                     "",
                     cx.i18n().text(Message::DragChooseOnDrop).as_ref(),
@@ -317,7 +331,7 @@ fn ghost_content(
                     &theme,
                 ))
             })
-            .when(!secondary && !new_tab && !unavailable, |row| {
+            .when(!secondary && !new_tab && choice, |row| {
                 row.child(drag_op_pill(
                     "Ctrl",
                     cx.i18n().text(Message::DragCopy).as_ref(),
@@ -325,7 +339,7 @@ fn ghost_content(
                     &theme,
                 ))
             })
-            .when(!secondary && !unavailable, |row| {
+            .when(!secondary && choice, |row| {
                 row.child(drag_op_pill(
                     "Shift",
                     cx.i18n().text(Message::DragMove).as_ref(),

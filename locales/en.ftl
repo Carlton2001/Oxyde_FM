@@ -298,6 +298,7 @@ prepare-failed = Could not prepare operation: { $detail }
 transfer-failed = Transfer failed: { $detail }
 drag-copy = Copy
 drag-move = Move
+drag-link = Link
 drag-choose-on-drop = Choose on drop
 drop-copy-here = Copy here
 drop-move-here = Move here

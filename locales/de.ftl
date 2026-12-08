@@ -439,6 +439,7 @@ transfer-failed = Übertragung fehlgeschlagen: { $detail }
 drag-copy = Kopieren
 
 drag-move = Verschieben
+drag-link = Verknüpfen
 drag-choose-on-drop = Beim Ablegen wählen
 drop-copy-here = Hierher kopieren
 drop-move-here = Hierher verschieben

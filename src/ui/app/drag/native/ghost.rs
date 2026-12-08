@@ -14,6 +14,8 @@ struct GhostWindow {
     /// The tab's ghost, opened as the tab is lifted, waits hidden while a strip holds
     /// the tab: opening a window costs frames, which would stop the tab mid-drag.
     hidden: bool,
+    /// The files' ghost gives way to the target's own label of the drop (the taskbar).
+    aside: bool,
 }
 impl Global for GhostWindow {}
 
@@ -43,8 +45,8 @@ struct Ghost {
 /// What the ghost shows besides its items.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Shown {
-    /// The drag's copy, new tab, unavailable and secondary states.
-    Files(bool, bool, bool, bool),
+    /// The drag's copy, new tab, unavailable, link and secondary states.
+    Files(bool, bool, bool, bool, bool),
     /// What releasing the tab would do, outside its window.
     Tab(Option<OutsideTabDrop>),
 }
@@ -66,6 +68,7 @@ pub(super) fn shown(app: &OxydeApp) -> Shown {
         blocked
             || native.is_some_and(|session| session.effect == FileDropEffect::None)
             || (native.is_none() && app.drag_target_refused),
+        native.is_some_and(|session| session.effect == FileDropEffect::Link),
         app.drag_secondary,
     )
 }
@@ -75,9 +78,10 @@ impl Ghost {
         let app = self.app.upgrade();
         match self.content {
             Content::Tab { .. } => Shown::Tab(app.and_then(|app| app.read(cx).tab_drag_action)),
-            Content::Files { .. } => app.map_or(Shown::Files(false, false, true, false), |app| {
-                shown(app.read(cx))
-            }),
+            Content::Files { .. } => app
+                .map_or(Shown::Files(false, false, true, false, false), |app| {
+                    shown(app.read(cx))
+                }),
         }
     }
 }
@@ -95,7 +99,26 @@ pub(super) fn shows_tab(cx: &App) -> bool {
 
 fn is_hidden(cx: &App) -> bool {
     cx.try_global::<GhostWindow>()
-        .is_some_and(|state| state.hidden)
+        .is_some_and(|state| state.hidden || state.aside)
+}
+
+/// Hides the files' ghost while the target labels the action itself, as the taskbar
+/// does; the next placement once it no longer does shows it again.
+pub(super) fn set_aside(aside: bool, cx: &mut App) {
+    let state = cx.default_global::<GhostWindow>();
+    if state.aside == aside {
+        return;
+    }
+    state.aside = aside;
+    if let Some(handle) = state.handle.filter(|_| aside) {
+        let _ = handle.update(cx, |_, window, _| {
+            if let Ok(raw) = HasWindowHandle::window_handle(window) {
+                if let Err(error) = platform().hide_drag_window(raw.as_raw()) {
+                    log::warn!("Cannot hide drag ghost: {error}");
+                }
+            }
+        });
+    }
 }
 
 /// Hides the tab's ghost, kept for when the tab leaves the strips again; GPUI draws the
@@ -147,6 +170,7 @@ pub(super) fn close(cx: &mut App) {
     state.token = None;
     state.tab = false;
     state.hidden = false;
+    state.aside = false;
     if let Some(handle) = state.handle.take() {
         let _ = handle.update(cx, |_, window, _| {
             if let Ok(raw) = HasWindowHandle::window_handle(window) {
@@ -346,7 +370,7 @@ impl Render for Ghost {
         self.shown = Some(shown);
         let content = match &self.content {
             Content::Files { paths, is_dir } => {
-                let Shown::Files(copy, new_tab, unavailable, secondary) = shown else {
+                let Shown::Files(copy, new_tab, unavailable, link, secondary) = shown else {
                     unreachable!("a files ghost shows the state of files")
                 };
                 super::super::ghost_content(
@@ -355,6 +379,7 @@ impl Render for Ghost {
                     copy,
                     new_tab,
                     unavailable,
+                    link,
                     secondary,
                     cx,
                 )
