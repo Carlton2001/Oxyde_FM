@@ -239,12 +239,28 @@ impl OxydeApp {
             cx.notify();
         }
         // A strip of this window or, passed on, of another holds the tab.
-        if self.drop_target_pane.is_some() {
-            ghost::close_tab(cx);
+        let redraw = if self.drop_target_pane.is_some() {
+            ghost::hide_tab(cx)
         } else if ghost::shows_tab(cx) {
-            ghost::sync(true, ghost::Shown::Tab(action), window, cx);
+            ghost::show_tab(ghost::Shown::Tab(action), window, cx)
         } else {
-            ghost::open_tab(preview, grip, cx.entity().downgrade(), window, cx);
+            ghost::open_tab(preview, grip, false, cx.entity().downgrade(), window, cx);
+            false
+        };
+        if redraw {
+            cx.notify();
+        }
+    }
+
+    /// Opens, hidden, the ghost of the tab just lifted from its strip: creating a window
+    /// stops drawing for a moment, better spent now than once the tab is under way.
+    pub(in crate::ui::app) fn prepare_tab_ghost(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((preview, grip)) = self.tab_drag_ghost.clone() {
+            ghost::open_tab(preview, grip, true, cx.entity().downgrade(), window, cx);
         }
     }
 }

@@ -494,6 +494,10 @@ pub trait Platform: Send + Sync {
     ) -> Result<(), String> {
         Ok(())
     }
+    /// Cancel queued placements and hide this ghost until it is placed again.
+    fn hide_drag_window(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        Ok(())
+    }
     /// Hands pages freed by a large release back to the system, where the allocator
     /// keeps them mapped. Call from a background thread.
     fn return_freed_memory(&self) {}

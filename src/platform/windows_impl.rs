@@ -1441,6 +1441,10 @@ impl Platform for WindowsPlatform {
         super::windows_file_drag::dismiss_ghost(window)
     }
 
+    fn hide_drag_window(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        super::windows_file_drag::hide_ghost(window)
+    }
+
     fn set_window_owner(
         &self,
         window: raw_window_handle::RawWindowHandle,

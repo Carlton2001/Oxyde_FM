@@ -11,6 +11,9 @@ struct GhostWindow {
     handle: Option<WindowHandle<Ghost>>,
     /// It shows a tab, not files.
     tab: bool,
+    /// The tab's ghost, opened as the tab is lifted, waits hidden while a strip holds
+    /// the tab: opening a window costs frames, which would stop the tab mid-drag.
+    hidden: bool,
 }
 impl Global for GhostWindow {}
 
@@ -84,10 +87,48 @@ pub(super) fn is_open(cx: &App) -> bool {
         .is_some_and(|state| state.handle.is_some())
 }
 
-/// Whether a tab's ghost is open or opening.
+/// Whether a tab's ghost is open or opening, shown or not.
 pub(super) fn shows_tab(cx: &App) -> bool {
     cx.try_global::<GhostWindow>()
         .is_some_and(|state| state.tab && state.token.is_some())
+}
+
+fn is_hidden(cx: &App) -> bool {
+    cx.try_global::<GhostWindow>()
+        .is_some_and(|state| state.hidden)
+}
+
+/// Hides the tab's ghost, kept for when the tab leaves the strips again; GPUI draws the
+/// tab meanwhile. Returns whether that drawing comes back.
+pub(super) fn hide_tab(cx: &mut App) -> bool {
+    let state = cx.default_global::<GhostWindow>();
+    if !state.tab || state.hidden {
+        return false;
+    }
+    state.hidden = true;
+    if let Some(handle) = state.handle {
+        let _ = handle.update(cx, |_, window, _| {
+            if let Ok(raw) = HasWindowHandle::window_handle(window) {
+                if let Err(error) = platform().hide_drag_window(raw.as_raw()) {
+                    log::warn!("Cannot hide drag ghost: {error}");
+                }
+            }
+        });
+    }
+    std::mem::take(&mut cx.default_global::<TabDragShownElsewhere>().0)
+}
+
+/// Shows the tab's ghost, opened hidden, showing `state`. Returns whether it takes over
+/// from GPUI's drawing at once, already measured; otherwise it does once measured.
+pub(super) fn show_tab(state: Shown, parent: &Window, cx: &mut App) -> bool {
+    cx.default_global::<GhostWindow>().hidden = false;
+    sync(true, state, parent, cx);
+    let measured = cx
+        .default_global::<GhostWindow>()
+        .handle
+        .and_then(|handle| handle.read(cx).ok())
+        .is_some_and(|ghost| ghost.measured.is_some());
+    measured && !std::mem::replace(&mut cx.default_global::<TabDragShownElsewhere>().0, true)
 }
 
 /// Closes the ghost if it shows a tab.
@@ -105,6 +146,7 @@ pub(super) fn close(cx: &mut App) {
     let state = cx.default_global::<GhostWindow>();
     state.token = None;
     state.tab = false;
+    state.hidden = false;
     if let Some(handle) = state.handle.take() {
         let _ = handle.update(cx, |_, window, _| {
             if let Ok(raw) = HasWindowHandle::window_handle(window) {
@@ -131,11 +173,13 @@ pub(super) fn open(
     open_with(token, None, (paths, is_dir), app, parent, cx);
 }
 
-/// Opens the ghost of the tab `preview` shows, held at `grip`, off the tab strips: GPUI
-/// draws it in its window only, under the window's edge, then not at all outside.
+/// Opens the ghost of the tab `preview` shows, held at `grip`, for off the tab strips:
+/// GPUI draws it in its window only, under the window's edge, then not at all outside.
+/// A `hidden` one waits for [`show_tab`].
 pub(super) fn open_tab(
     preview: TabDragPreview,
     grip: Point<Pixels>,
+    hidden: bool,
     app: WeakEntity<OxydeApp>,
     parent: &Window,
     cx: &mut App,
@@ -151,7 +195,9 @@ pub(super) fn open_tab(
         parent,
         cx,
     );
-    cx.default_global::<GhostWindow>().tab = true;
+    let state = cx.default_global::<GhostWindow>();
+    state.tab = true;
+    state.hidden = hidden;
 }
 
 fn open_with(
@@ -255,6 +301,7 @@ pub(super) fn sync(native: bool, state: Shown, parent: &Window, cx: &mut App) {
     let Some(handle) = cx.default_global::<GhostWindow>().handle else {
         return;
     };
+    let hidden = is_hidden(cx);
     let rem = parent.rem_size();
     let _ = handle.update(cx, |ghost, window, cx| {
         ghost.native = native;
@@ -262,7 +309,9 @@ pub(super) fn sync(native: bool, state: Shown, parent: &Window, cx: &mut App) {
             window.set_rem_size(rem);
             cx.notify();
         }
-        place(ghost, window);
+        if !hidden {
+            place(ghost, window);
+        }
         if ghost.shown != Some(state) {
             cx.notify();
         }
@@ -397,10 +446,14 @@ impl Element for MeasuredGhost {
             let measured = *measured;
             let handle = Window::window_handle(window);
             cx.defer(move |cx| {
+                let hidden = is_hidden(cx);
                 let tab = handle
                     .update(cx, |_, window, cx| {
                         owner.update(cx, |ghost, _| {
                             ghost.measured = Some(measured);
+                            if hidden {
+                                return None;
+                            }
                             place(ghost, window);
                             matches!(ghost.content, Content::Tab { .. }).then(|| ghost.app.clone())
                         })

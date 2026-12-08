@@ -383,8 +383,9 @@ impl OxydeApp {
                     };
                     // Shown in a window of its own, which follows it out of this one.
                     #[cfg(target_os = "windows")]
-                    h.update(cx, |this, _| {
-                        this.tab_drag_ghost = Some((preview.clone(), _grip))
+                    h.update(cx, |this, cx| {
+                        this.tab_drag_ghost = Some((preview.clone(), _grip));
+                        this.prepare_tab_ghost(_window, cx);
                     });
                     cx.new(|_| preview)
                 }

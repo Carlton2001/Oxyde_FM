@@ -177,6 +177,18 @@ pub(super) fn dismiss_ghost(raw: RawWindowHandle) -> std::result::Result<(), Str
         .map_err(|error| error.to_string())
 }
 
+/// Hides the ghost until its next placement: a placement already posted finds nothing,
+/// and the hiding, posted after it, comes last.
+pub(super) fn hide_ghost(raw: RawWindowHandle) -> std::result::Result<(), String> {
+    let window = hwnd(raw)?;
+    if !unsafe { SetWindowSubclass(window, Some(subclass), SUBCLASS, 0) }.as_bool() {
+        return Err("Cannot hide native drag ghost".into());
+    }
+    PLACEMENTS.with(|placements| placements.borrow_mut().remove(&(window.0 as isize)));
+    unsafe { PostMessageW(Some(window), DISMISS, WPARAM(0), LPARAM(0)) }
+        .map_err(|error| error.to_string())
+}
+
 fn flush_placements() {
     let windows =
         PLACEMENTS.with(|placements| placements.borrow().keys().copied().collect::<Vec<_>>());
