@@ -23,3 +23,12 @@ StartupNotify=false
 StartupWMClass=io.github.Carlton2001.Oxyde
 Categories=Utility;Core;FileManager;
 MimeType=inode/directory;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[fr]=Nouvelle fenêtre
+Name[de]=Neues Fenster
+Name[es]=Nueva ventana
+Name[it]=Nuova finestra
+Exec=oxyde

@@ -314,6 +314,8 @@ impl OxydeApp {
                                 .copied()
                                 .unwrap_or(pos);
                             this.context_menus.clear();
+                            let can_move_to_new_window =
+                                this.can_move_tab_to_new_window(&p_id_cap, t_ix);
                             this.context_menus.push(ContextMenuInstance {
                                 native_bounds: None,
                                 position,
@@ -326,6 +328,7 @@ impl OxydeApp {
                                         can_close_tab,
                                         can_close_other_tabs,
                                         can_reopen_closed_tab,
+                                        can_move_to_new_window,
                                     ),
                                 ),
                                 scroll_handle: gpui::UniformListScrollHandle::new(),

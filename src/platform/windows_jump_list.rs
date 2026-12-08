@@ -1,4 +1,5 @@
-//! The menu of Oxyde's taskbar button: the pinned folders, each opened as a tab. The
+//! The menu of Oxyde's taskbar button: a task opening another main window, and the
+//! pinned folders, each opened as a tab. The
 //! list belongs to an application identity, the one the Setup gives its shortcuts: the
 //! process takes it at start, so that the button and its menu are the same however
 //! Oxyde was started. Entries are shortcuts to this program.
@@ -58,18 +59,34 @@ fn listed<'a>(pinned: &'a [(String, String)], removed: &[String]) -> Vec<&'a (St
 
 struct Program(HSTRING);
 
+/// What a shortcut of the menu shows.
+enum Icon {
+    Folder,
+    Program,
+}
+
 impl Program {
-    fn shortcut(&self, arguments: &str, title: &str) -> windows::core::Result<IShellLinkW> {
+    fn shortcut(
+        &self,
+        arguments: &str,
+        title: &str,
+        icon: Icon,
+    ) -> windows::core::Result<IShellLinkW> {
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.SetPath(&self.0)?;
             link.SetArguments(&HSTRING::from(arguments))?;
-            let mut stock = SHSTOCKICONINFO {
-                cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32,
-                ..Default::default()
-            };
-            if SHGetStockIconInfo(SIID_FOLDER, SHGSI_ICONLOCATION, &mut stock).is_ok() {
-                link.SetIconLocation(PCWSTR(stock.szPath.as_ptr()), stock.iIcon)?;
+            match icon {
+                Icon::Folder => {
+                    let mut stock = SHSTOCKICONINFO {
+                        cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32,
+                        ..Default::default()
+                    };
+                    if SHGetStockIconInfo(SIID_FOLDER, SHGSI_ICONLOCATION, &mut stock).is_ok() {
+                        link.SetIconLocation(PCWSTR(stock.szPath.as_ptr()), stock.iIcon)?;
+                    }
+                }
+                Icon::Program => link.SetIconLocation(&self.0, 0)?,
             }
             let mut value = PROPVARIANT::from(title);
             PSCoerceToCanonicalValue(&TITLE, &mut value)?;
@@ -129,13 +146,15 @@ fn write(menu: &TaskbarMenu, identity: &str) -> windows::core::Result<()> {
         let removed = removed(&list.BeginList::<IObjectArray>(&mut shown)?);
         let folders = listed(&menu.pinned, &removed)
             .into_iter()
-            .map(|(name, path)| program.shortcut(&arguments(path), name))
+            .map(|(name, path)| program.shortcut(&arguments(path), name, Icon::Folder))
             .collect::<windows::core::Result<Vec<_>>>()?;
         let category = collection()?;
         for folder in &folders {
             category.AddObject(folder)?;
         }
         let tasks = collection()?;
+        // Started without a location, Oxyde opens another main window.
+        tasks.AddObject(&program.shortcut("", &menu.new_window, Icon::Program)?)?;
         if !folders.is_empty() {
             if let Err(error) = list.AppendCategory(
                 &HSTRING::from(menu.category.as_str()),
@@ -150,9 +169,7 @@ fn write(menu: &TaskbarMenu, identity: &str) -> windows::core::Result<()> {
                 }
             }
         }
-        if tasks.GetCount()? > 0 {
-            list.AddUserTasks(&tasks.cast::<IObjectArray>()?)?;
-        }
+        list.AddUserTasks(&tasks.cast::<IObjectArray>()?)?;
         list.CommitList()
     }
 }

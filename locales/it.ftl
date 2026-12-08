@@ -197,6 +197,8 @@ menu-new-folder = Nuova cartella
 menu-new-file = Nuovo file
 
 menu-duplicate-tab = Duplica scheda
+menu-move-tab-to-new-window = Sposta in una nuova finestra
+menu-new-window = Nuova finestra
 
 menu-close-other-tabs = Chiudi altre schede
 menu-reopen-closed-tab = Riapri scheda chiusa

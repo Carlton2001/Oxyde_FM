@@ -197,6 +197,8 @@ menu-new-folder = Nueva carpeta
 menu-new-file = Nuevo archivo
 
 menu-duplicate-tab = Duplicar pestaña
+menu-move-tab-to-new-window = Mover a una ventana nueva
+menu-new-window = Nueva ventana
 
 menu-close-other-tabs = Cerrar otras pestañas
 menu-reopen-closed-tab = Reabrir pestaña cerrada

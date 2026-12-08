@@ -197,6 +197,8 @@ menu-new-folder = Neuer Ordner
 menu-new-file = Neue Datei
 
 menu-duplicate-tab = Tab duplizieren
+menu-move-tab-to-new-window = In neues Fenster verschieben
+menu-new-window = Neues Fenster
 
 menu-close-other-tabs = Andere Tabs schließen
 menu-reopen-closed-tab = Geschlossenen Tab wieder öffnen

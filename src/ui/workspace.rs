@@ -10,6 +10,7 @@ mod sidebar;
 mod snapshots;
 mod sorting;
 mod tab;
+mod tab_transfer;
 #[cfg(test)]
 pub(crate) use filters::ColumnFilterFlags;
 pub(crate) use filters::{deleted_ms, FacetKey, NameMatcher};

@@ -349,6 +349,7 @@ pub fn tab_context_menu_items(
     can_close_tab: bool,
     can_close_other_tabs: bool,
     can_reopen_closed_tab: bool,
+    can_move_to_new_window: bool,
 ) -> Vec<crate::ui::components::dropdown::DropdownItem> {
     use crate::ui::components::dropdown::IconName;
 
@@ -368,6 +369,26 @@ pub fn tab_context_menu_items(
                     h.update(app, |this, cx| {
                         this.context_menus.clear();
                         this.duplicate_tab(&p_id, tab_idx, cx);
+                    });
+                }
+            }),
+            on_hover: None,
+        },
+        crate::ui::components::dropdown::DropdownItem {
+            label: i18n.text(Message::MoveTabToNewWindow).to_string(),
+            icon: Some(IconName::AppWindow),
+            badge: None,
+            stay_open: false,
+            has_submenu: false,
+            is_dimmed: !can_move_to_new_window,
+            is_faded: false,
+            on_click: std::rc::Rc::new({
+                let h = h_app.clone();
+                let p_id = pane_id.clone();
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.move_tab_to_new_window(&p_id, tab_idx, cx);
                     });
                 }
             }),

@@ -117,6 +117,7 @@ pub enum IconName {
     TrashPermanent,
     Restore,
     CopyPlus,
+    AppWindow,
     CopyX,
     Plus,
 }
@@ -757,6 +758,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                                                     IconName::CopyPlus => {
                                                                         "icons/copy-plus.svg"
                                                                     }
+                                                                    IconName::AppWindow => "icons/app-window.svg",
                                                                     IconName::Plus => "icons/plus.svg",
                                                                     IconName::Separator => unreachable!("separator rows have no icon"),
                                                                     IconName::ListOrdered => {

@@ -20,6 +20,7 @@ impl OxydeApp {
                 .filter(|item| !item.name.is_empty())
                 .map(|item| (item.name.clone(), item.path.clone()))
                 .collect(),
+            new_window: i18n.text(Message::NewWindow).to_string(),
         }
     }
 

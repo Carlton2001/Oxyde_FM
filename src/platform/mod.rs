@@ -193,6 +193,8 @@ pub struct TaskbarMenu {
     pub category: String,
     /// Name and path of each pinned folder.
     pub pinned: Vec<(String, String)>,
+    /// The task that opens another main window.
+    pub new_window: String,
 }
 
 /// What another process asks the running Oxyde to show: a second launch, a program

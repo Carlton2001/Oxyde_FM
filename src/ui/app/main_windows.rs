@@ -8,6 +8,7 @@
 mod fields;
 pub(crate) mod lifecycle;
 pub(crate) mod session;
+mod tab_transfer;
 
 pub(crate) use fields::WindowFields;
 use gpui::{AnyWindowHandle, App, Entity, Subscription, WindowId};
