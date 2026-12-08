@@ -363,7 +363,7 @@ impl OxydeApp {
                 let lbl = label_cap.clone();
                 let h = h.clone();
                 let p_id_cap = p_id.clone();
-                move |_window, cx| {
+                move |_grip, _window, cx| {
                     let width = h.update(cx, |this, _| {
                         this.dragging_tab = Some((p_id_cap.clone(), t_ix));
                         // Lifted over its own slot: its room stays open.
@@ -374,11 +374,17 @@ impl OxydeApp {
                             .find_pane(&p_id_cap)
                             .and_then(|pane| pane.tab_strip.tab_widths.borrow().get(t_ix).copied())
                     });
-                    cx.new(|_| TabDragPreview {
+                    let preview = TabDragPreview {
                         label: lbl.clone(),
                         icon: tab_icon.clone(),
                         width: width.map(px),
-                    })
+                    };
+                    // Shown in a window of its own once the pointer leaves this one.
+                    #[cfg(target_os = "windows")]
+                    h.update(cx, |this, _| {
+                        this.tab_drag_ghost = Some((preview.clone(), _grip))
+                    });
+                    cx.new(|_| preview)
                 }
             })
             .with_dragging(is_dragging);

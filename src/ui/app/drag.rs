@@ -351,6 +351,10 @@ impl OxydeApp {
             self.file_drag_session = None;
             native::close(cx);
         }
+        #[cfg(target_os = "windows")]
+        {
+            self.tab_drag_ghost = None;
+        }
         self.item_press = None;
         self.item_selection_drag = false;
         self.selection_scroll_y = None;
@@ -672,7 +676,10 @@ impl OxydeApp {
             return;
         }
         #[cfg(target_os = "windows")]
-        self.promote_file_drag(_window, cx);
+        {
+            self.promote_file_drag(_window, cx);
+            self.follow_tab_drag(e.position, _window, cx);
+        }
         self.move_item_press(e, cx);
         if let Some(target) = self.drag_target.clone() {
             let pos = e.position;

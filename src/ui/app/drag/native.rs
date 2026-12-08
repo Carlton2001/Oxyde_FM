@@ -207,6 +207,36 @@ impl OxydeApp {
     }
 }
 
+impl OxydeApp {
+    /// Shows the tab being dragged in a ghost of its own while the pointer, at `position`
+    /// in `window`, is outside that window, where GPUI cannot draw it.
+    pub(in crate::ui::app) fn follow_tab_drag(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((preview, grip)) = self
+            .tab_drag_ghost
+            .clone()
+            .filter(|_| self.dragging_tab.is_some() && cx.has_active_drag())
+        else {
+            ghost::close_tab(cx);
+            return;
+        };
+        let outside = !Bounds::new(Point::default(), window.viewport_size()).contains(&position)
+            || HasWindowHandle::window_handle(window)
+                .is_ok_and(|raw| platform().file_drag_pointer_outside(raw.as_raw()));
+        if !outside {
+            ghost::close_tab(cx);
+        } else if ghost::shows_tab(cx) {
+            ghost::sync(true, Default::default(), window, cx);
+        } else {
+            ghost::open_tab(preview, grip, cx.entity().downgrade(), window, cx);
+        }
+    }
+}
+
 fn receive(
     app: &Entity<OxydeApp>,
     mut event: NativeFileDrop,

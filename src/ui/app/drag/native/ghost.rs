@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::components::tabs::TabDragPreview;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 
@@ -6,13 +7,28 @@ use gpui::prelude::*;
 struct GhostWindow {
     token: Option<EntityId>,
     handle: Option<WindowHandle<Ghost>>,
+    /// It shows a tab, not files.
+    tab: bool,
 }
 impl Global for GhostWindow {}
 
+/// What the ghost carries.
+enum Content {
+    Files {
+        paths: Vec<String>,
+        is_dir: bool,
+    },
+    /// A tab, held by the pointer where it took it: the ghost goes on from the one GPUI
+    /// draws in its window.
+    Tab {
+        preview: Entity<TabDragPreview>,
+        grip: Point<Pixels>,
+    },
+}
+
 struct Ghost {
     app: WeakEntity<OxydeApp>,
-    paths: Vec<String>,
-    is_dir: bool,
+    content: Content,
     measured: Option<Size<Pixels>>,
     native: bool,
     /// What the last render showed, so pointer moves alone do not render again.
@@ -46,6 +62,9 @@ pub(super) fn shown(app: &OxydeApp) -> Shown {
 
 impl Ghost {
     fn current(&self, cx: &App) -> Shown {
+        if matches!(self.content, Content::Tab { .. }) {
+            return Shown::default();
+        }
         self.app
             .upgrade()
             .map_or((false, false, true, false), |app| shown(app.read(cx)))
@@ -57,9 +76,26 @@ pub(super) fn is_open(cx: &App) -> bool {
         .is_some_and(|state| state.handle.is_some())
 }
 
+/// Whether a tab's ghost is open or opening.
+pub(super) fn shows_tab(cx: &App) -> bool {
+    cx.try_global::<GhostWindow>()
+        .is_some_and(|state| state.tab && state.token.is_some())
+}
+
+/// Closes the ghost if it shows a tab.
+pub(super) fn close_tab(cx: &mut App) {
+    if cx
+        .try_global::<GhostWindow>()
+        .is_some_and(|state| state.tab)
+    {
+        close(cx);
+    }
+}
+
 pub(super) fn close(cx: &mut App) {
     let state = cx.default_global::<GhostWindow>();
     state.token = None;
+    state.tab = false;
     if let Some(handle) = state.handle.take() {
         let _ = handle.update(cx, |_, window, _| {
             if let Ok(raw) = HasWindowHandle::window_handle(window) {
@@ -83,8 +119,43 @@ pub(super) fn open(
     parent: &Window,
     cx: &mut App,
 ) {
+    open_with(token, None, (paths, is_dir), app, parent, cx);
+}
+
+/// Opens the ghost of the tab `preview` shows, held at `grip`, for a drag leaving its
+/// window: the window cannot draw it outside.
+pub(super) fn open_tab(
+    preview: TabDragPreview,
+    grip: Point<Pixels>,
+    app: WeakEntity<OxydeApp>,
+    parent: &Window,
+    cx: &mut App,
+) {
+    let Some(token) = app.upgrade().map(|app| app.entity_id()) else {
+        return;
+    };
+    open_with(
+        token,
+        Some((preview, grip)),
+        Default::default(),
+        app,
+        parent,
+        cx,
+    );
+    cx.default_global::<GhostWindow>().tab = true;
+}
+
+fn open_with(
+    token: EntityId,
+    tab: Option<(TabDragPreview, Point<Pixels>)>,
+    (paths, is_dir): (Vec<String>, bool),
+    app: WeakEntity<OxydeApp>,
+    parent: &Window,
+    cx: &mut App,
+) {
     close(cx);
     cx.default_global::<GhostWindow>().token = Some(token);
+    let topmost = tab.is_some();
     let owner = HasWindowHandle::window_handle(parent)
         .ok()
         .map(|raw| raw.as_raw());
@@ -120,12 +191,18 @@ pub(super) fn open(
             },
             |window, cx| {
                 window.set_rem_size(rem);
+                let content = match tab {
+                    Some((preview, grip)) => Content::Tab {
+                        preview: cx.new(|_| preview),
+                        grip,
+                    },
+                    None => Content::Files { paths, is_dir },
+                };
                 cx.new(|cx| Ghost {
                     app,
-                    paths,
-                    is_dir,
+                    content,
                     measured: None,
-                    native: false,
+                    native: topmost,
                     shown: None,
                     _subscription: cx.observe(&entity, |ghost: &mut Ghost, _, cx| {
                         if ghost.shown != Some(ghost.current(cx)) {
@@ -153,7 +230,7 @@ pub(super) fn open(
                     let state = shown(entity.read(cx));
                     let _ = parent.update(cx, |_, window, cx| {
                         window.refresh();
-                        sync(false, state, window, cx);
+                        sync(topmost, state, window, cx);
                     });
                 }
             }
@@ -188,12 +265,17 @@ fn shadow_inset(window: &Window) -> Pixels {
 
 fn place(ghost: &Ghost, window: &Window) {
     if let (Some(measured), Ok(raw)) = (ghost.measured, HasWindowHandle::window_handle(window)) {
+        let grip = match &ghost.content {
+            Content::Tab { grip, .. } => Some([grip.x.as_f32(), grip.y.as_f32()]),
+            Content::Files { .. } => None,
+        };
         let _ = platform().place_drag_window(
             raw.as_raw(),
             [measured.width.as_f32(), measured.height.as_f32()],
             shadow_inset(window).as_f32(),
             window.scale_factor(),
             ghost.native,
+            grip,
         );
     }
 }
@@ -203,18 +285,21 @@ impl Render for Ghost {
         let shown = self.current(cx);
         self.shown = Some(shown);
         let (copy, new_tab, unavailable, secondary) = shown;
-        let content = super::super::ghost_content(
-            &self.paths,
-            self.is_dir,
-            copy,
-            new_tab,
-            unavailable,
-            secondary,
-            cx,
-        )
-        .font_weight(FontWeight::NORMAL)
-        .text_color(cx.theme().text)
-        .into_any_element();
+        let content = match &self.content {
+            Content::Files { paths, is_dir } => super::super::ghost_content(
+                paths,
+                *is_dir,
+                copy,
+                new_tab,
+                unavailable,
+                secondary,
+                cx,
+            )
+            .font_weight(FontWeight::NORMAL)
+            .text_color(cx.theme().text)
+            .into_any_element(),
+            Content::Tab { preview, .. } => preview.clone().into_any_element(),
+        };
         MeasuredGhost {
             content,
             owner: cx.entity(),

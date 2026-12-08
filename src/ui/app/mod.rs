@@ -414,6 +414,10 @@ pub struct OxydeApp {
     external_drop: drag::external::ExternalDropState,
     #[cfg(target_os = "windows")]
     file_drag_session: Option<drag::native::Outgoing>,
+    /// The tab being dragged as its ghost shows it outside its window, with where the
+    /// pointer holds it.
+    #[cfg(target_os = "windows")]
+    pub(crate) tab_drag_ghost: Option<(crate::ui::components::tabs::TabDragPreview, Point<Pixels>)>,
     /// Modifier override: Some(true) = Ctrl (always copy), Some(false) = Shift (always move),
     /// None = auto (determined by whether source and target are on different drives).
     pub drag_modifier_copy: Option<bool>,
@@ -804,6 +808,8 @@ impl OxydeApp {
             external_drop: Default::default(),
             #[cfg(target_os = "windows")]
             file_drag_session: None,
+            #[cfg(target_os = "windows")]
+            tab_drag_ghost: None,
             drag_modifier_copy: None,
             drag_target_default_copy: false,
             drag_source_read_only: false,
