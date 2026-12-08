@@ -355,11 +355,18 @@ impl Dialog {
 
     /// Shows Oxyde; None when the system's dialog is to be shown instead.
     unsafe fn show(&self, owner: HWND) -> Option<HRESULT> {
-        if self.special.get() || crate::within_oxyde() || crate::withdrawn() {
+        if self.special.get() {
+            return None;
+        }
+        if crate::within_oxyde() || crate::withdrawn() {
+            crate::log(|| {
+                "left to the system's dialog: Oxyde's own program, or the option is off".into()
+            });
             return None;
         }
         let options = self.inner.GetOptions().ok()?;
         if options.contains(FOS_ALLNONSTORAGEITEMS) {
+            crate::log(|| "left to the system's dialog: FOS_ALLNONSTORAGEITEMS".into());
             return None;
         }
         let owner = top_level(owner);
@@ -447,8 +454,10 @@ unsafe extern "system" fn query<const N: usize>(
     // application does with that interface is unknown here.
     let found = dialog.inner.query(iid, out);
     if found == S_OK {
-        crate::log(|| format!("the system's dialog answers for {:?}", *iid));
-        dialog.special.set(true);
+        unlike(
+            dialog,
+            &format!("the system's dialog answers for {:?}", *iid),
+        );
     } else {
         *out = std::ptr::null_mut();
     }
@@ -678,7 +687,7 @@ unsafe extern "system" fn set_filter<const N: usize>(
     let dialog = Dialog::of::<N>(this);
     // The application decides item by item what is listed: only its dialog can ask it.
     if !filter.is_null() {
-        dialog.special.set(true);
+        unlike(dialog, "SetFilter");
     }
     (Interface::vtable(&dialog.inner).SetFilter)(Interface::as_raw(&dialog.inner), filter)
 }
@@ -845,7 +854,7 @@ unsafe extern "system" fn set_cancel_button_label(this: *mut c_void, label: PCWS
 unsafe extern "system" fn set_navigation_root(this: *mut c_void, root: *mut c_void) -> HRESULT {
     let dialog = Dialog::of::<1>(this);
     // Browsing is confined to a part of the Shell, which Oxyde does not do.
-    dialog.special.set(true);
+    unlike(dialog, "SetNavigationRoot");
     let Some(inner) = &dialog.inner_second else {
         return E_NOTIMPL;
     };
@@ -879,7 +888,9 @@ macro_rules! control {
 }
 
 /// A control Oxyde has nothing like: the dialog is the system's to show.
-fn unlike(dialog: &Dialog) {
+/// The application asked for something Oxyde does not do: the system's dialog is shown.
+fn unlike(dialog: &Dialog, why: &str) {
+    crate::log(|| format!("left to the system's dialog: {why}"));
     dialog.special.set(true);
 }
 
@@ -888,8 +899,8 @@ unsafe fn text_or_empty(text: PCWSTR) -> String {
 }
 
 control!(enable_open_drop_down => EnableOpenDropDown(control: u32), |dialog, id| dialog.custom.borrow_mut().add_open_drop_down(id));
-control!(add_menu => AddMenu(control: u32, label: PCWSTR), |dialog, _, _| unlike(dialog));
-control!(add_push_button => AddPushButton(control: u32, label: PCWSTR), |dialog, _, _| unlike(dialog));
+control!(add_menu => AddMenu(control: u32, label: PCWSTR), |dialog, _, _| unlike(dialog, "AddMenu"));
+control!(add_push_button => AddPushButton(control: u32, label: PCWSTR), |dialog, _, _| unlike(dialog, "AddPushButton"));
 control!(add_edit_box => AddEditBox(control: u32, text: PCWSTR), |dialog, id, _| dialog.custom.borrow_mut().add_edit(id));
 control!(add_combo_box => AddComboBox(control: u32), |dialog, id| dialog.custom.borrow_mut().add_choice(id));
 control!(add_radio_button_list => AddRadioButtonList(control: u32), |dialog, id| dialog.custom.borrow_mut().add_choice(id));
