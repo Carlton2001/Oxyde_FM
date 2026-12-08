@@ -276,7 +276,17 @@ impl Render for OxydeApp {
             })
             .on_mouse_up_out(MouseButton::Left, {
                 let h = handle.clone();
-                move |_, _, cx| h.update(cx, |this, cx| this.finish_pointer_drag(cx))
+                move |event, window, cx| {
+                    h.update(cx, |this, cx| {
+                        // Released outside the window: a dragged tab leaves it.
+                        if !Bounds::new(Point::default(), window.viewport_size())
+                            .contains(&event.position)
+                        {
+                            this.drop_dragged_tab_outside(event.position, window, cx);
+                        }
+                        this.finish_pointer_drag(cx)
+                    })
+                }
             })
             .on_mouse_up(MouseButton::Left, {
                 let h = handle.clone();

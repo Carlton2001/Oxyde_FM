@@ -122,26 +122,30 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
     Some(active)
 }
 
-/// Opens another main window on `state`, below and right of the active one.
+/// Opens another main window on `state`, at `placement`, or else below and right of
+/// the active one.
 pub(crate) fn open_new(
     app: Entity<OxydeApp>,
     state: WorkspaceState,
+    placement: Option<WindowPlacement>,
     cx: &mut App,
 ) -> Option<AnyWindowHandle> {
     let (active, sidebar_width) = {
         let app = app.read(cx);
         (app.active_main_window(), app.sidebar_width)
     };
-    let placement = active
-        .and_then(|active| {
-            active
-                .update(cx, |_, window, _| {
-                    crate::ui::window_geometry::capture(window)
-                })
-                .ok()
-                .flatten()
-        })
-        .map(cascade);
+    let placement = placement.or_else(|| {
+        active
+            .and_then(|active| {
+                active
+                    .update(cx, |_, window, _| {
+                        crate::ui::window_geometry::capture(window)
+                    })
+                    .ok()
+                    .flatten()
+            })
+            .map(cascade)
+    });
     let fields = WindowFields::new(state, sidebar_width, false, placement, cx);
     open_with(app, Some(fields), placement, cx)
 }
@@ -250,7 +254,7 @@ fn close_requested(
     cx: &mut App,
 ) -> bool {
     if app.read(cx).main_windows().len() > 1 {
-        return leave_others(app, window, cx);
+        return leave_others(app, window, false, cx);
     }
     if !app.update(cx, |app, cx| app.may_quit(window, cx)) {
         return false;
@@ -298,10 +302,20 @@ fn end_last(
     !delayed
 }
 
-/// `window` closes while other main windows stay; operations go on. Its tabs join the
-/// recently closed ones of the window that takes over, and its Properties windows close.
-/// A prompt it shows, or permissions being applied, keep it open.
-fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, cx: &mut App) -> bool {
+/// Closes `window`, whose last tab moved to another main window, which comes forward.
+pub(crate) fn close_emptied(app: &Entity<OxydeApp>, window: AnyWindowHandle, cx: &mut App) {
+    let _ = window.update(cx, |_, window, cx| {
+        if leave_others(app, window, true, cx) {
+            window.remove_window();
+        }
+    });
+}
+
+/// `window` closes while other main windows stay; operations go on. Unless `emptied`,
+/// its tabs join the recently closed ones of the window that takes over, which comes
+/// forward. Its Properties windows close. A prompt it shows, or permissions being
+/// applied, keep it open.
+fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, emptied: bool, cx: &mut App) -> bool {
     let id = window.window_handle().window_id();
     if super::super::dialog_windows::activate_owned_dialog(id, cx)
         || !super::super::properties::close_properties_windows_of(id, cx)
@@ -311,7 +325,8 @@ fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, cx: &mut App) -> bo
     crate::ui::components::tooltip::hover::close_native_windows(cx);
     crate::ui::components::popup::close_all(cx);
     let heir = app.update(cx, |app, cx| {
-        if let Some(closed) = app.forget_main_window(id) {
+        let closed = app.forget_main_window(id);
+        if let Some(closed) = closed.filter(|_| !emptied) {
             app.state.remember_tabs_of(closed.state());
         }
         app.sync_viewers(cx);
@@ -320,7 +335,7 @@ fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, cx: &mut App) -> bo
         cx.notify();
         app.current_main_window()
     });
-    if let Some(heir) = heir {
+    if let Some(heir) = heir.filter(|_| !emptied) {
         let _ = heir.update(cx, |_, window, _| window.activate_window());
     }
     true

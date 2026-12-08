@@ -66,7 +66,7 @@ impl OxydeApp {
                             super::main_windows::lifecycle::open(app, cx)
                         } else {
                             let state = crate::ui::workspace::WorkspaceState::new();
-                            super::main_windows::lifecycle::open_new(app, state, cx)
+                            super::main_windows::lifecycle::open_new(app, state, None, cx)
                         }
                     });
                     if let Some(window) = window {

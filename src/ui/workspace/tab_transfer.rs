@@ -54,6 +54,34 @@ impl WorkspaceState {
         state.layout = LayoutNode::Pane(Box::new(pane));
         state
     }
+
+    /// Takes the only location this workspace shows, whose window then closes: a tab
+    /// with its folder stands in, so that nothing renders an empty pane meanwhile.
+    pub(crate) fn take_last_tab(&mut self, pane_id: &str, index: usize) -> Option<TabState> {
+        let pane = self.find_pane_mut(pane_id)?;
+        let tab = pane.tabs.get_mut(index).filter(|tab| !tab.is_viewer())?;
+        let stand_in = TabState::new(super::new_tab_id(), tab.path.clone());
+        Some(std::mem::replace(tab, stand_in))
+    }
+
+    /// Adds `tab` to `pane_id`, or the active pane when this workspace has no such pane,
+    /// shown there; returns that pane.
+    pub(crate) fn attach_tab(&mut self, pane_id: &str, tab: TabState) -> String {
+        let pane_id = if self
+            .find_pane(pane_id)
+            .is_some_and(|pane| !pane.tabs.iter().any(TabState::is_viewer))
+        {
+            pane_id.to_string()
+        } else {
+            self.active_pane_id.clone()
+        };
+        if let Some(pane) = self.find_pane_mut(&pane_id) {
+            pane.tabs.push(tab);
+            pane.active_tab_index = pane.tabs.len() - 1;
+        }
+        self.active_pane_id = pane_id.clone();
+        pane_id
+    }
 }
 
 #[cfg(test)]

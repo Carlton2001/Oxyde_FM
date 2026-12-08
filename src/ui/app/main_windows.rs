@@ -22,6 +22,15 @@ pub(crate) struct MainWindow {
     parked: Option<WindowFields>,
     /// What follows this window (activation, bounds, focus), dropped with it.
     subscriptions: Vec<Subscription>,
+    /// When it was last activated, in activations since start: the most recent is in front.
+    activated: u64,
+}
+
+/// Counts main window activations (`MainWindow::activated`).
+static ACTIVATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn next_activation() -> u64 {
+    ACTIVATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
 }
 
 impl MainWindow {
@@ -79,6 +88,7 @@ impl OxydeApp {
             handle: window,
             parked: if first { None } else { fields },
             subscriptions: Vec::new(),
+            activated: next_activation(),
         });
         if first {
             self.current_window = Some(window.window_id());
@@ -155,9 +165,26 @@ impl OxydeApp {
     }
 
     pub(crate) fn main_window_activated(&mut self, window: WindowId) {
-        if self.is_main_window(window) {
+        if let Some(main) = self
+            .main_windows
+            .iter_mut()
+            .find(|main| main.handle.window_id() == window)
+        {
+            main.activated = next_activation();
             self.last_active_window = Some(window);
         }
+    }
+
+    /// The main windows but `except`, the one activated last first: front to back, as
+    /// far as Oxyde knows.
+    pub(crate) fn main_windows_front_to_back(&self, except: WindowId) -> Vec<AnyWindowHandle> {
+        let mut windows: Vec<_> = self
+            .main_windows
+            .iter()
+            .filter(|main| main.handle.window_id() != except)
+            .collect();
+        windows.sort_by_key(|main| std::cmp::Reverse(main.activated));
+        windows.into_iter().map(MainWindow::handle).collect()
     }
 
     fn follow_scope(&mut self, window: Option<WindowId>) {

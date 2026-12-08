@@ -35,7 +35,7 @@ fn a_detached_tab_keeps_its_identity_and_leaves_the_others_shown() {
 }
 
 #[test]
-fn a_pane_left_empty_goes_with_the_tab() {
+fn a_pane_left_empty_goes_and_the_tab_joins_another_workspace() {
     let mut state = WorkspaceState::new();
     let first = state.active_pane_id.clone();
     let second = state.add_panel_right().unwrap();
@@ -43,4 +43,24 @@ fn a_pane_left_empty_goes_with_the_tab() {
     assert!(!tab.is_viewer());
     assert!(state.find_pane(&second).is_none());
     assert_eq!(state.active_pane_id, first);
+
+    let mut target = WorkspaceState::new();
+    let target_pane = target.active_pane_id.clone();
+    assert_eq!(target.attach_tab("pane-elsewhere", tab), target_pane);
+    let pane = target.find_pane(&target_pane).unwrap();
+    assert_eq!(pane.tabs.len(), 2);
+    assert_eq!(pane.active_tab_index, 1);
+}
+
+#[test]
+fn the_last_tab_leaves_a_stand_in_on_its_folder() {
+    let mut state = WorkspaceState::new();
+    let pane = state.active_pane_id.clone();
+    let id = state.find_pane(&pane).unwrap().tabs[0].id.clone();
+    let path = state.find_pane(&pane).unwrap().tabs[0].path.clone();
+    let tab = state.take_last_tab(&pane, 0).unwrap();
+    assert_eq!(tab.id, id);
+    let stand_in = &state.find_pane(&pane).unwrap().tabs[0];
+    assert_ne!(stand_in.id, id);
+    assert_eq!(stand_in.path, path);
 }
