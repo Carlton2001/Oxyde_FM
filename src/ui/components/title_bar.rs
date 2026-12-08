@@ -222,7 +222,11 @@ pub fn render_title_bar(
                     measure_handle.update(cx, |this, _| this.settings_button_bounds = Some(bounds));
                 },
             )
+            // Without insets the canvas starts after the padding, and the tooltip watcher took
+            // the button's left edge for outside it: the tooltip blinked there.
             .absolute()
+            .left_0()
+            .top_0()
             .size_full(),
         )
         .child(
