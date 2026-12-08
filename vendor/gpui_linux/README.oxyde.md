@@ -122,3 +122,9 @@ compare both copies to the new upstream.
 - `gpui_linux/src/linux/wayland/window.rs`: dropping a window ends its state's borrow before
   `drop_window`, which reads a closing popup's parents to know where the keyboard returns.
   Upstream calls it with the borrow held, where those parents cannot be read.
+- `gpui/src/app.rs` and `gpui/src/app/entity_map.rs`, on every platform: `App::observe_window_scope`
+  calls back an entity each time the innermost window being updated changes (opened, drawn,
+  dispatching an event, running one of its callbacks), and again when that update ends, with
+  the window around it or none; `App::window_in_update` returns that window. Nothing is called
+  while the entity is itself being updated. Oxyde renders all its main windows with one
+  entity and keeps the fields of the window being worked on in it (`ui/app/main_windows.rs`).

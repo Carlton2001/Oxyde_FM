@@ -46,7 +46,7 @@ impl Owner {
                 return false;
             }
         }
-        let Some(tab) = app.state.find_tab_mut(self.id()) else {
+        let Some(tab) = app.tab_mut(self.id()) else {
             return false;
         };
         match self {
@@ -86,7 +86,7 @@ pub(super) async fn prepare(
             if !owner.matches(app) {
                 return None;
             }
-            let tab = app.state.find_tab_mut(owner.id()).unwrap();
+            let tab = app.tab_mut(owner.id()).unwrap();
             let mut update = update.clone();
             let mut revisions = Vec::new();
             if let Owner::FolderSizes {
@@ -129,7 +129,7 @@ pub(super) async fn prepare(
                 return None;
             }
             if let Owner::FolderSizes { generation, .. } = owner {
-                let tab = app.state.find_tab_mut(owner.id()).unwrap();
+                let tab = app.tab_mut(owner.id()).unwrap();
                 if revisions.iter().any(|(path, revision)| {
                     !tab.folder_sizes
                         .publication_current(*generation, path, *revision)
@@ -139,11 +139,7 @@ pub(super) async fn prepare(
                     return Some(false);
                 }
             }
-            let applied = app
-                .state
-                .find_tab_mut(owner.id())
-                .unwrap()
-                .apply_preparation(result);
+            let applied = app.tab_mut(owner.id()).unwrap().apply_preparation(result);
             if applied {
                 cx.notify();
             }
@@ -159,7 +155,7 @@ pub(super) async fn prepare(
 
 impl OxydeApp {
     pub(crate) fn prepare_current_tab(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some(tab) = self.state.find_tab_mut(&id) else {
+        let Some(tab) = self.tab_mut(&id) else {
             return;
         };
         tab.invalidate_preparation();

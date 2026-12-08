@@ -75,7 +75,7 @@ impl OxydeApp {
                         if this.pending_file_requests.get(&tab_id) != Some(&request_id) {
                             return false;
                         }
-                        let Some(tab) = this.state.find_tab_mut(&tab_id) else {
+                        let Some(tab) = this.tab_mut(&tab_id) else {
                             return false;
                         };
                         if tab.path != "trash://" {

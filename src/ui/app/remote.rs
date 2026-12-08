@@ -77,6 +77,7 @@ impl OxydeApp {
         result: Result<RemoteLocation, RemoteError>,
         cx: &mut Context<Self>,
     ) {
+        self.enter_window_of_tab(tab_id);
         let mut target = None;
         self.state.layout.visit_panes_mut(&mut |pane| {
             if let Some(index) = pane
@@ -98,13 +99,12 @@ impl OxydeApp {
             }
             // Dismissed: back where the user came from, as Nautilus stays there.
             Err(RemoteError::Cancelled) => self
-                .state
-                .find_tab_mut(tab_id)
+                .tab_mut(tab_id)
                 .and_then(|tab| tab.back_stack.pop())
                 .unwrap_or_else(crate::ui::workspace::WorkspaceState::home_location),
             Err(error) => {
                 log::warn!("Cannot connect to {uri}: {error}");
-                if let Some(tab) = self.state.find_tab_mut(tab_id) {
+                if let Some(tab) = self.tab_mut(tab_id) {
                     tab.load_status =
                         crate::ui::workspace::TabLoadStatus::Error(Message::RemoteConnectFailed);
                 }
@@ -119,7 +119,7 @@ impl OxydeApp {
                 return;
             }
         };
-        let Some(tab) = self.state.find_tab_mut(tab_id) else {
+        let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
         tab.path = path.clone();
@@ -138,17 +138,19 @@ impl OxydeApp {
             })
             .await;
             let _ = this.update(cx, |this, cx| {
-                let mut tabs = Vec::new();
-                this.state.layout.visit_panes_mut(&mut |pane| {
-                    for (index, tab) in pane.tabs.iter().enumerate() {
-                        if tab.path == "__network_vincinity__" {
-                            tabs.push((pane.id.clone(), index));
+                this.for_each_main_window(cx, |this, cx| {
+                    let mut tabs = Vec::new();
+                    this.state.layout.visit_panes(&mut |pane| {
+                        for (index, tab) in pane.tabs.iter().enumerate() {
+                            if tab.path == "__network_vincinity__" {
+                                tabs.push((pane.id.clone(), index));
+                            }
                         }
+                    });
+                    for (pane_id, index) in tabs {
+                        this.refresh_tab_files(&pane_id, index, "__network_vincinity__".into(), cx);
                     }
                 });
-                for (pane_id, index) in tabs {
-                    this.refresh_tab_files(&pane_id, index, "__network_vincinity__".into(), cx);
-                }
             });
         })
         .detach();
@@ -426,7 +428,8 @@ pub(super) async fn connect(
         match progress {
             Progress::Prompt(prompt, reply) => {
                 // A dropped reply answers Cancel.
-                let Some(window) = over.or_else(|| handle.update(cx, |this, _| this.main_window))
+                let Some(window) =
+                    over.or_else(|| handle.update(cx, |this, _| this.current_main_window()))
                 else {
                     continue;
                 };

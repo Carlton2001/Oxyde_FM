@@ -112,7 +112,7 @@ impl OxydeApp {
         open_left: bool,
         cx: &mut Context<Self>,
     ) {
-        let (Some(window), Some(handle)) = (self.main_window, self.handle.clone()) else {
+        let (Some(window), Some(handle)) = (self.current_main_window(), self.handle.clone()) else {
             return;
         };
         let pane_id = pane_id.to_string();

@@ -878,6 +878,9 @@ enum PlatformOwnedDragState {
     RestoredInSourceWindow,
 }
 
+/// Oxyde: see `App::observe_window_scope`.
+pub(crate) type WindowScopeObserver = Rc<dyn Fn(&mut dyn Any, Option<WindowId>)>;
+
 /// Contains the state of the full application, and passed as a reference to a variety of callbacks.
 /// Other [Context] derefs to this type.
 /// You need a reference to an `App` to access the state of a [Entity].
@@ -973,6 +976,8 @@ pub struct App {
     pub(crate) text_rendering_mode: Rc<Cell<TextRenderingMode>>,
 
     pub(crate) window_update_stack: Vec<WindowUpdateEntry>,
+    /// Oxyde: entities told which window is being updated (`observe_window_scope`).
+    pub(crate) window_scope_observers: Vec<(EntityId, WindowScopeObserver)>,
     pub(crate) mode: GpuiMode,
     pub(crate) cursor_hide_mode: CursorHideMode,
     pub(crate) reduce_motion: bool,
@@ -1051,6 +1056,7 @@ impl App {
                 new_entity_observers: SubscriberSet::new(),
                 windows: SlotMap::with_key(),
                 window_update_stack: Vec::new(),
+                window_scope_observers: Vec::new(),
                 window_handles: FxHashMap::default(),
                 focus_handles: Arc::new(RwLock::new(FocusMap::default())),
                 keymap: Rc::new(RefCell::new(Keymap::default())),
@@ -1672,6 +1678,44 @@ impl App {
         Some((window.display_id(), window.last_window_bounds()))
     }
 
+    /// Oxyde: calls `callback` with `entity` whenever the innermost window being
+    /// updated changes (drawn, dispatching an event, running one of its callbacks), and
+    /// once more when that update ends, with the window around it or `None`. Nothing is
+    /// called while the entity is itself being updated: the window it was entered for
+    /// stays its own until the update ends.
+    pub fn observe_window_scope<T: 'static>(
+        &mut self,
+        entity: &Entity<T>,
+        callback: impl Fn(&mut T, Option<WindowId>) + 'static,
+    ) {
+        self.window_scope_observers.push((
+            entity.entity_id(),
+            Rc::new(move |entity: &mut dyn Any, window| {
+                if let Some(entity) = entity.downcast_mut::<T>() {
+                    callback(entity, window);
+                }
+            }),
+        ));
+    }
+
+    /// Oxyde: the innermost window being updated, if any.
+    pub fn window_in_update(&self) -> Option<WindowId> {
+        self.window_update_stack.last().map(|entry| entry.window_id)
+    }
+
+    fn notify_window_scope(&mut self) {
+        if self.window_scope_observers.is_empty() {
+            return;
+        }
+        let window = self.window_in_update();
+        let observers = self.window_scope_observers.clone();
+        for (entity_id, observer) in observers {
+            if let Some(entity) = self.entities.get_mut_untracked(entity_id) {
+                observer(entity, window);
+            }
+        }
+    }
+
     pub(crate) fn sync_window_update_entry(&mut self, window: &Window) {
         if let Some(state) = self
             .window_update_stack
@@ -1702,8 +1746,10 @@ impl App {
                         bounds: window.last_window_bounds(),
                         display_id: window.display_id(),
                     });
+                    cx.notify_window_scope();
                     let root_view = build_root_view(&mut window, cx);
                     cx.window_update_stack.pop();
+                    cx.notify_window_scope();
                     window.root.replace(root_view.into());
                     window.defer(cx, |window: &mut Window, cx| window.appearance_changed(cx));
 
@@ -3432,9 +3478,11 @@ impl App {
                 bounds: window.last_window_bounds(),
                 display_id: window.display_id(),
             });
+            cx.notify_window_scope();
             update(Some((root_view, &mut window, cx)));
             fn trail(window_id: WindowId, window: Box<Window>, cx: &mut App) -> Option<()> {
                 cx.window_update_stack.pop();
+                cx.notify_window_scope();
 
                 if window.removed {
                     cx.end_platform_drag(window_id);

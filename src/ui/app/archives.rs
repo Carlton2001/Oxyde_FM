@@ -18,17 +18,19 @@ impl OxydeApp {
     /// Entry origin was resolved by listing/search workers, never by UI rendering.
     pub(crate) fn file_for_action(&self, path: &str, is_dir: bool) -> oxyde_lib::models::FileEntry {
         let mut found = None;
-        self.state.layout.visit_panes(&mut |pane| {
-            if found.is_some() {
-                return;
-            }
-            for tab in &pane.tabs {
-                if let Some(file) = tab.files.iter().find(|file| file.path == path) {
-                    found = Some(file.clone());
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut |pane| {
+                if found.is_some() {
                     return;
                 }
-            }
-        });
+                for tab in &pane.tabs {
+                    if let Some(file) = tab.files.iter().find(|file| file.path == path) {
+                        found = Some(file.clone());
+                        return;
+                    }
+                }
+            });
+        }
         found.unwrap_or_else(|| oxyde_lib::models::FileEntry {
             path: path.into(),
             is_dir,
@@ -45,17 +47,19 @@ impl OxydeApp {
         let mut found: std::collections::HashMap<&str, Option<oxyde_lib::models::FileEntry>> =
             paths.iter().map(|path| (path.as_str(), None)).collect();
         let mut missing = found.len();
-        self.state.layout.visit_panes(&mut |pane| {
-            for file in pane.tabs.iter().flat_map(|tab| tab.files.iter()) {
-                if missing == 0 {
-                    return;
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut |pane| {
+                for file in pane.tabs.iter().flat_map(|tab| tab.files.iter()) {
+                    if missing == 0 {
+                        return;
+                    }
+                    if let Some(slot @ None) = found.get_mut(file.path.as_str()) {
+                        *slot = Some(file.clone());
+                        missing -= 1;
+                    }
                 }
-                if let Some(slot @ None) = found.get_mut(file.path.as_str()) {
-                    *slot = Some(file.clone());
-                    missing -= 1;
-                }
-            }
-        });
+            });
+        }
         paths
             .iter()
             .map(|path| {
@@ -88,15 +92,17 @@ impl OxydeApp {
             .file_for_action(&path.to_string_lossy(), false)
             .archive_path
             .map(|root| root.as_ref().clone());
-        self.state.layout.visit_panes(&mut |pane| {
-            for tab in &pane.tabs {
-                if let Some(root) = &tab.archive_root {
-                    if path.starts_with(root) {
-                        archive = Some(root.clone());
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut |pane| {
+                for tab in &pane.tabs {
+                    if let Some(root) = &tab.archive_root {
+                        if path.starts_with(root) {
+                            archive = Some(root.clone());
+                        }
                     }
                 }
-            }
-        });
+            });
+        }
         let archive = archive.unwrap_or_else(|| path.to_path_buf());
         match archive
             .extension()

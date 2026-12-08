@@ -1,7 +1,7 @@
 //! The main window, opened at startup, or later when Oxyde started for the file
 //! chooser portal and a launch then asks for folders. Closing it ends Oxyde, unless a
 //! file chooser still waits for its answer: the application asking keeps it open.
-use super::OxydeApp;
+use super::super::OxydeApp;
 use gpui::*;
 
 /// Oxyde ends with its last window, as GPUI ends by default, once no application waits
@@ -149,11 +149,11 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
                 }
                 let _ = viewer_owner.update(cx, |app, cx| {
                     app.stop_viewers(cx);
-                    app.main_window = None;
+                    app.forget_main_window(window.window_handle().window_id());
                 });
                 // Oxyde ends with its last window, and a file chooser waiting for the
                 // user is one: the shutdown starts when it closes.
-                if !super::file_chooser::is_open(cx)
+                if !super::super::file_chooser::is_open(cx)
                     && !oxyde_lib::platform::platform().answering_file_chooser()
                 {
                     crate::trace_shutdown_request("native window close");

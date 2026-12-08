@@ -47,6 +47,7 @@ impl OxydeApp {
         new_tab: bool,
         cx: &mut Context<Self>,
     ) {
+        self.enter_window_of_pane(pane_id);
         // Sidebar targets are directories; listed image files carry their own metadata.
         let image = self.file_for_action(&path, true);
         if image.needs_mount_for_browsing() {
@@ -73,6 +74,7 @@ impl OxydeApp {
                 .unwrap_or(false);
                 let _ = this.update(cx, |this, cx| {
                     this.probing_disk_images.remove(&path);
+                    this.enter_window_of_pane(&pane);
                     if !new_tab
                         && this.state.find_pane(&pane).map(|pane| {
                             (pane.active_tab().id.clone(), pane.active_tab().path.clone())

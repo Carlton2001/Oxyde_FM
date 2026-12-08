@@ -16,10 +16,6 @@ pub(crate) enum UpdateStatus {
 }
 
 impl OxydeApp {
-    pub(super) fn set_main_window(&mut self, window: AnyWindowHandle) {
-        self.main_window = Some(window);
-    }
-
     /// Check once per session, shortly after startup.
     pub(crate) fn schedule_update_check(&mut self, cx: &mut Context<Self>) {
         if !receives_updates() {
@@ -170,7 +166,7 @@ impl OxydeApp {
     /// close is refused (exit confirmation), the update is offered again instead of staying
     /// "Downloading" while the installer waits.
     fn close_for_update(&mut self, update: Update, cx: &mut Context<Self>) {
-        let (Some(window), Some(handle)) = (self.main_window, self.handle.clone()) else {
+        let (Some(window), Some(handle)) = (self.current_main_window(), self.handle.clone()) else {
             return;
         };
         cx.defer(move |cx| {

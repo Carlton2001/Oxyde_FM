@@ -78,11 +78,7 @@ impl OxydeApp {
 
     pub(super) fn refresh_folder_size_requests(&mut self, id: &str, cx: &mut Context<Self>) {
         use super::drive_watchers::{take_size_changes, SizeChanges};
-        let Some(tab) = self
-            .state
-            .find_tab_mut(id)
-            .filter(|tab| tab.show_size_histogram)
-        else {
+        let Some(tab) = self.tab_mut(id).filter(|tab| tab.show_size_histogram) else {
             return;
         };
         let root = tab.path.clone();
@@ -94,20 +90,22 @@ impl OxydeApp {
         // those changes or deliver them twice after this manual refresh.
         let changes = take_size_changes(&self.watcher_changes, &root);
         let mut affected = Vec::new();
-        self.state.layout.visit_panes_mut(&mut |pane| {
-            for tab in &mut pane.tabs {
-                if tab.path != root || !tab.show_size_histogram {
-                    continue;
+        self.for_each_main_window(cx, |this, _| {
+            this.state.layout.visit_panes_mut(&mut |pane| {
+                for tab in &mut pane.tabs {
+                    if tab.path != root || !tab.show_size_histogram {
+                        continue;
+                    }
+                    match &changes {
+                        SizeChanges::None => continue,
+                        SizeChanges::All => tab.invalidate_folder_sizes(None),
+                        SizeChanges::Children(paths) => tab.invalidate_folder_sizes(Some(paths)),
+                    }
+                    affected.push(tab.id.clone());
                 }
-                match &changes {
-                    SizeChanges::None => continue,
-                    SizeChanges::All => tab.invalidate_folder_sizes(None),
-                    SizeChanges::Children(paths) => tab.invalidate_folder_sizes(Some(paths)),
-                }
-                affected.push(tab.id.clone());
-            }
+            });
         });
-        if let Some(tab) = self.state.find_tab_mut(id) {
+        if let Some(tab) = self.tab_mut(id) {
             // Without a healthy recursive native watcher, silence does not
             // establish freshness (notably between polling snapshots).
             if !reliable {
@@ -127,7 +125,7 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         if installed {
-            if let Some(tab) = self.state.find_tab_mut(id) {
+            if let Some(tab) = self.tab_mut(id) {
                 tab.reconcile_folder_size_watcher();
             }
         }
@@ -138,6 +136,9 @@ impl OxydeApp {
 
     fn start_folder_sizes(&mut self, id: &str, debounce: bool, cx: &mut Context<Self>) {
         if self.pending_file_requests.contains_key(id) || self.ejecting_drive {
+            return;
+        }
+        if !self.enter_window_of_tab(id) {
             return;
         }
         let Some(tab) = self.state.find_tab_mut(id) else {
@@ -171,7 +172,7 @@ impl OxydeApp {
                 let capacity = 2 - calculations.len();
                 let batch = this.update(cx, |app, cx| {
                     let loading = app.pending_file_requests.contains_key(&id) || app.ejecting_drive;
-                    let tab = app.state.find_tab_mut(&id)?;
+                    let tab = app.tab_mut(&id)?;
                     if tab.path != root || tab.folder_sizes.generation != generation { return None; }
                     let ready = matches!(tab.load_status, crate::ui::workspace::TabLoadStatus::Ready);
                     let batch = if loading || !ready { Vec::new() } else { tab.folder_sizes.take_available(capacity) };
@@ -199,7 +200,7 @@ impl OxydeApp {
                 };
                 let Some((path, revision, result)) = next else { return; };
                 let proceed = this.update(cx, |app, cx| {
-                    let tab = app.state.find_tab_mut(&id)?;
+                    let tab = app.tab_mut(&id)?;
                     if tab.path != root || tab.folder_sizes.generation != generation { return None; }
                     match result {
                         Ok(size) => tab.folder_sizes.complete(path, revision, size),
@@ -222,7 +223,7 @@ impl OxydeApp {
     }
 
     fn publish_folder_sizes(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(tab) = self.state.find_tab_mut(id) else {
+        let Some(tab) = self.tab_mut(id) else {
             return;
         };
         if tab.folder_sizes.publication.is_some() || !tab.folder_sizes.has_ready() {
@@ -239,7 +240,7 @@ impl OxydeApp {
                     .await;
                 let batch = this
                     .update(cx, |app, _| {
-                        let tab = app.state.find_tab_mut(&id)?;
+                        let tab = app.tab_mut(&id)?;
                         if tab.path != root || tab.folder_sizes.generation != generation {
                             return None;
                         }
@@ -278,7 +279,7 @@ impl OxydeApp {
                 let applied = file_preparation::prepare(&handle, cx, &owner, update).await;
                 let proceed = this
                     .update(cx, |app, cx| {
-                        let tab = app.state.find_tab_mut(&id)?;
+                        let tab = app.tab_mut(&id)?;
                         if tab.path != root || tab.folder_sizes.generation != generation {
                             return None;
                         }

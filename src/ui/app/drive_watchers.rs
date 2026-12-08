@@ -89,7 +89,7 @@ impl OxydeApp {
     /// checked here: the operation reports it.
     pub(crate) fn is_read_only_path(&self, path: &str) -> bool {
         let mut refused = false;
-        self.state.layout.visit_panes(&mut |pane| {
+        let mut visit = |pane: &crate::ui::workspace::PaneState| {
             refused |= pane.tabs.iter().any(|tab| {
                 tab.archive_root.as_deref().is_some_and(|root| {
                     fixed_archive(root) && path_on_drive(path, &root.to_string_lossy())
@@ -99,7 +99,10 @@ impl OxydeApp {
                     .is_some_and(|folder| paths_match(path, folder))
                     || tab.denied_subfolders.contains(path)
             });
-        });
+        };
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut visit);
+        }
         refused || browsed_by_uri(path) || on_read_only_volume(path, &self.write_protection)
     }
 }
@@ -304,7 +307,7 @@ impl OxydeApp {
                         this.reconcile_watchers(cx);
                         this.sidebar_selected_path = Some(path.clone());
                         // The pane that asked, unless it was closed meanwhile.
-                        let pane = if this.state.find_pane(&origin_pane).is_some() {
+                        let pane = if this.enter_window_of_pane(&origin_pane) {
                             origin_pane
                         } else {
                             this.state.active_pane_id.clone()
@@ -524,52 +527,60 @@ impl OxydeApp {
                             if this.ejecting_drive {
                                 return;
                             }
-                            // Refresh only affected expanded paths off the UI thread.
-                            for (path, change) in &changed {
-                                if !change.listing {
-                                    continue;
-                                }
-                                if this.state.expanded_paths.contains(path)
-                                    || this.places.drives.iter().any(|drive| &drive.path == path)
-                                {
-                                    this.request_sidebar_nodes(path.clone(), true, cx);
-                                }
-                            }
-
-                            // Reload every affected tab (active = full refresh, inactive = files only).
-                            let mut reloads = Vec::new();
-                            let mut size_updates = Vec::new();
-                            this.state.layout.visit_panes_mut(&mut |p| {
-                                for (idx, tab) in p.tabs.iter_mut().enumerate() {
-                                    let watched = tab.watched_path();
-                                    if let Some(change) = changed.get(&watched) {
-                                        tab.invalidate_folder_sizes(if change.all_sizes {
-                                            None
-                                        } else {
-                                            Some(&change.children)
-                                        });
-                                        size_updates.push(tab.id.clone());
-                                        if change.listing {
-                                            reloads.push((
-                                                p.id.clone(),
-                                                idx,
-                                                tab.path.clone(),
-                                                tab.id.clone(),
-                                            ));
-                                        }
+                            this.for_each_main_window(cx, |this, cx| {
+                                // Refresh only affected expanded paths off the UI thread.
+                                for (path, change) in &changed {
+                                    if !change.listing {
+                                        continue;
+                                    }
+                                    if this.state.expanded_paths.contains(path)
+                                        || this
+                                            .places
+                                            .drives
+                                            .iter()
+                                            .any(|drive| &drive.path == path)
+                                    {
+                                        this.request_sidebar_nodes(path.clone(), true, cx);
                                     }
                                 }
-                            });
-                            for (pane_id, tab_idx, path, id) in reloads {
-                                if this.pending_file_requests.contains_key(&id) {
-                                    this.watcher_pending_listings.insert(id);
-                                } else {
-                                    this.request_tab_listing(&pane_id, tab_idx, path, false, cx);
+
+                                // Reload every affected tab (active = full refresh, inactive = files only).
+                                let mut reloads = Vec::new();
+                                let mut size_updates = Vec::new();
+                                this.state.layout.visit_panes_mut(&mut |p| {
+                                    for (idx, tab) in p.tabs.iter_mut().enumerate() {
+                                        let watched = tab.watched_path();
+                                        if let Some(change) = changed.get(&watched) {
+                                            tab.invalidate_folder_sizes(if change.all_sizes {
+                                                None
+                                            } else {
+                                                Some(&change.children)
+                                            });
+                                            size_updates.push(tab.id.clone());
+                                            if change.listing {
+                                                reloads.push((
+                                                    p.id.clone(),
+                                                    idx,
+                                                    tab.path.clone(),
+                                                    tab.id.clone(),
+                                                ));
+                                            }
+                                        }
+                                    }
+                                });
+                                for (pane_id, tab_idx, path, id) in reloads {
+                                    if this.pending_file_requests.contains_key(&id) {
+                                        this.watcher_pending_listings.insert(id);
+                                    } else {
+                                        this.request_tab_listing(
+                                            &pane_id, tab_idx, path, false, cx,
+                                        );
+                                    }
                                 }
-                            }
-                            for id in size_updates {
-                                this.schedule_folder_sizes(&id, cx);
-                            }
+                                for id in size_updates {
+                                    this.schedule_folder_sizes(&id, cx);
+                                }
+                            });
                             // A published size can become provisional even while
                             // another scan already owns this tab's scheduler.
                             cx.notify();
@@ -639,7 +650,9 @@ impl OxydeApp {
             .map(|drive| drive.path.clone())
             .collect();
         let retained = |path: &str| !removed.iter().any(|root| path_on_drive(path, root));
-        self.state.expanded_paths.retain(|path| retained(path));
+        for state in self.workspaces_mut() {
+            state.expanded_paths.retain(|path| retained(path));
+        }
         self.places.sidebar_nodes.retain(|path, _| retained(path));
         std::sync::Arc::make_mut(&mut self.folder_has_subdirs).retain(|path, _| retained(path));
         self.pending_sidebar_requests
@@ -676,7 +689,7 @@ impl OxydeApp {
         let mut needed = HashSet::new();
         let mut recursive_paths = HashSet::new();
         let mut tab_ids = HashSet::new();
-        self.state.layout.visit_panes(&mut |pane| {
+        let mut visit = |pane: &crate::ui::workspace::PaneState| {
             tab_ids.extend(pane.tabs.iter().map(|tab| tab.id.clone()));
             recursive_paths.extend(
                 pane.tabs
@@ -697,10 +710,15 @@ impl OxydeApp {
                     })
                     .map(|tab| tab.watched_path()),
             );
-        });
+        };
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut visit);
+        }
         self.watcher_pending_listings
             .retain(|id| tab_ids.contains(id));
-        needed.extend(self.state.expanded_paths.iter().cloned());
+        for workspace in self.workspaces() {
+            needed.extend(workspace.expanded_paths.iter().cloned());
+        }
         needed.extend(self.places.drives.iter().map(|drive| drive.path.clone()));
         // Not a directory: only its distributions can be watched.
         needed.remove(oxyde_lib::platform::WSL_ROOT);
@@ -793,14 +811,18 @@ impl OxydeApp {
                         }
                         {
                             let mut ids = Vec::new();
-                            this.state.layout.visit_panes(&mut |pane| {
-                                ids.extend(
-                                    pane.tabs
-                                        .iter()
-                                        .filter(|tab| tab.path == path && tab.show_size_histogram)
-                                        .map(|tab| tab.id.clone()),
-                                );
-                            });
+                            for workspace in this.workspaces() {
+                                workspace.layout.visit_panes(&mut |pane| {
+                                    ids.extend(
+                                        pane.tabs
+                                            .iter()
+                                            .filter(|tab| {
+                                                tab.path == path && tab.show_size_histogram
+                                            })
+                                            .map(|tab| tab.id.clone()),
+                                    );
+                                });
+                            }
                             for id in ids {
                                 this.resume_folder_sizes_after_watcher(
                                     &id,
@@ -836,11 +858,13 @@ impl OxydeApp {
             .filter(|path| !removed.iter().any(|root| path_on_drive(path, root)))
             .or_else(|| self.places.drives.first().map(|drive| drive.path.clone()))
             .unwrap_or_else(|| std::path::MAIN_SEPARATOR.to_string());
-        let requests = redirect_tabs(&mut self.state, removed, &fallback);
-        for (pane, index, path) in requests {
-            self.request_tab_files(&pane, index, path, true, cx);
-        }
-        self.sidebar_follow_path = None;
+        self.for_each_main_window(cx, |this, cx| {
+            let requests = redirect_tabs(&mut this.state, removed, &fallback);
+            for (pane, index, path) in requests {
+                this.request_tab_files(&pane, index, path, true, cx);
+            }
+            this.sidebar_follow_path = None;
+        });
         self.save_workspace(cx);
     }
 }

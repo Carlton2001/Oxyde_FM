@@ -334,8 +334,8 @@ pub(crate) fn close_main_window_now(
 ) {
     handle.update(cx, |view, cx| view.stop_viewers(cx));
     crate::trace_shutdown_request(reason);
-    if crate::ui::app::main_window::close_secondary_windows(cx) {
-        crate::ui::app::main_window::remove_main_window(window, cx);
+    if crate::ui::app::main_windows::lifecycle::close_secondary_windows(cx) {
+        crate::ui::app::main_windows::lifecycle::remove_main_window(window, cx);
     } else {
         window.remove_window();
     }

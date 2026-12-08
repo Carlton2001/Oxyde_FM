@@ -98,6 +98,7 @@ impl OxydeApp {
         is_dir: bool,
         cx: &mut Context<Self>,
     ) {
+        self.enter_window_of_pane(pane_id);
         let entry = self.file_for_action(&path, is_dir);
         let navigable_archive = entry.is_navigable_archive();
         if entry.needs_mount_for_browsing() {
@@ -132,20 +133,20 @@ impl OxydeApp {
             .await
             .ok()
             .flatten();
-            let _ =
-                this.update(cx, |this, cx| match first {
-                    Some(first) => {
-                        // The tab moved on meanwhile: the set does not replace what it shows now.
-                        if this.state.find_pane(&pane).map(|pane| {
+            let _ = this.update(cx, |this, cx| match first {
+                Some(first) => {
+                    // The tab moved on meanwhile: the set does not replace what it shows now.
+                    if this.enter_window_of_pane(&pane)
+                        && this.state.find_pane(&pane).map(|pane| {
                             (pane.active_tab().id.clone(), pane.active_tab().path.clone())
                         }) == origin
-                        {
-                            let first = oxyde_lib::utils::path_text::encode(&first);
-                            this.open_directory_item(&pane, first, false, cx);
-                        }
+                    {
+                        let first = oxyde_lib::utils::path_text::encode(&first);
+                        this.open_directory_item(&pane, first, false, cx);
                     }
-                    None => this.open_external_item(path, cx),
-                });
+                }
+                None => this.open_external_item(path, cx),
+            });
         })
         .detach();
     }

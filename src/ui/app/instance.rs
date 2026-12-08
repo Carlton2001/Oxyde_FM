@@ -72,7 +72,9 @@ impl OxydeApp {
                     Some(window) => window,
                     None => {
                         let Some(app) = this.upgrade() else { break };
-                        let Some(window) = cx.update(|cx| super::main_window::open(app, cx)) else {
+                        let Some(window) =
+                            cx.update(|cx| super::main_windows::lifecycle::open(app, cx))
+                        else {
                             continue;
                         };
                         window
@@ -133,7 +135,7 @@ impl OxydeApp {
                 return None;
             }
         };
-        Some((self.main_window, properties))
+        Some((self.current_main_window(), properties))
     }
 
     /// Shows `folder` in the main window, in a new tab unless the active one shows it,
@@ -156,7 +158,7 @@ impl OxydeApp {
             self.select_received_items(vec![item], cx);
         }
         cx.notify();
-        self.main_window
+        self.current_main_window()
     }
 
     /// Selects `items` in the active tab, which shows their folder, and scrolls to the

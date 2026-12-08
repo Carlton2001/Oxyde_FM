@@ -293,6 +293,11 @@ impl EntityMap {
     }
 
     #[inline(never)]
+    /// Oxyde: the entity, unless it is being updated, without recording an access.
+    pub(crate) fn get_mut_untracked(&mut self, entity_id: EntityId) -> Option<&mut dyn Any> {
+        self.entities.get_mut(entity_id).map(|entity| entity.as_mut())
+    }
+
     fn lease_inner(&mut self, entity_id: EntityId) -> Option<Box<dyn Any>> {
         self.accessed_entities
             .get_mut()

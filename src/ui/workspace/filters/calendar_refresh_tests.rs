@@ -51,10 +51,11 @@ fn midnight_refresh_updates_active_and_inactive_tabs_without_reloading_files() {
     let requests = layout.calendar_filter_requests(&next);
     assert_eq!(requests.len(), 3);
     // Exercise the worker boundary: no GPUI entities or scroll handles travel to it.
-    let results = std::thread::spawn(move || requests.into_iter().map(|r| r.calculate()).collect())
-        .join()
-        .unwrap();
-    assert!(layout.apply_calendar_filters(results));
+    let mut results =
+        std::thread::spawn(move || requests.into_iter().map(|r| r.calculate()).collect())
+            .join()
+            .unwrap();
+    assert!(layout.apply_calendar_filters(&mut results));
     layout.visit_panes(&mut |pane| {
         for tab in &pane.tabs {
             assert_eq!(tab.files.len(), 1);
@@ -136,7 +137,7 @@ fn closed_tabs_are_ignored_and_tabs_moved_between_panes_receive_their_results() 
     let day = NaiveDate::from_ymd_opt(2026, 10, 7).unwrap();
     let mut layout = layout(day);
     let next = reference(day + Duration::days(1));
-    let results = layout
+    let mut results = layout
         .calendar_filter_requests(&next)
         .into_iter()
         .map(|r| r.calculate())
@@ -152,7 +153,7 @@ fn closed_tabs_are_ignored_and_tabs_moved_between_panes_receive_their_results() 
         pane.tabs.clear(); // The old tab is closed and replaced by the moved one.
         pane.tabs.push(moved.unwrap());
     }
-    assert!(layout.apply_calendar_filters(results));
+    assert!(layout.apply_calendar_filters(&mut results));
     layout.visit_panes(&mut |pane| {
         for tab in &pane.tabs {
             assert_eq!(tab.calendar_reference.as_ref(), Some(&next));

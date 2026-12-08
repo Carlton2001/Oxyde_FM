@@ -576,9 +576,14 @@ impl LayoutNode {
         requests
     }
 
-    pub(crate) fn apply_calendar_filters(&mut self, results: Vec<CalendarFilterResult>) -> bool {
+    /// Applies the results whose tab this layout holds; the others stay in `results`,
+    /// for another window's layout.
+    pub(crate) fn apply_calendar_filters(
+        &mut self,
+        results: &mut Vec<CalendarFilterResult>,
+    ) -> bool {
         let mut changed = false;
-        for result in results {
+        for result in std::mem::take(results) {
             let mut result = Some(result);
             self.visit_panes_mut(&mut |pane| {
                 for tab in &mut pane.tabs {
@@ -588,6 +593,7 @@ impl LayoutNode {
                     }
                 }
             });
+            results.extend(result);
         }
         changed
     }

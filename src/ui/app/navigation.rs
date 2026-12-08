@@ -21,6 +21,7 @@ impl OxydeApp {
         path: String,
         cx: &mut Context<Self>,
     ) {
+        self.enter_window_of_pane(pane_id);
         self.request_tab_files(pane_id, tab_idx, path, false, cx);
     }
 
@@ -66,6 +67,7 @@ impl OxydeApp {
                     .map(|nodes| (parent.clone(), nodes.clone()))
             })
             .collect();
+        let window = self.current_window;
         self.sidebar_follow_task = Some(cx.spawn(async move |this, cx| {
             let mut current = root;
             let mut loaded = Vec::new();
@@ -103,7 +105,8 @@ impl OxydeApp {
                 current = next;
             }
             let _ = this.update(cx, |this, cx| {
-                if !this.follows_active_path()
+                if !this.return_to_window(window)
+                    || !this.follows_active_path()
                     || this.sidebar_collapsed
                     || this.sidebar_follow_path.as_ref() != Some(&path)
                     || this
@@ -207,6 +210,7 @@ impl OxydeApp {
         let show_hidden = self.show_hidden;
         let show_system = self.show_system;
         let cancel = Arc::new(AtomicBool::new(false));
+        let window = self.current_window;
         if let Some(previous) = self
             .sidebar_bulk_expands
             .insert(path.clone(), cancel.clone())
@@ -237,6 +241,7 @@ impl OxydeApp {
                     };
                     // Read with other visibility settings: newer nodes must not be replaced.
                     if cancel.load(Ordering::Relaxed)
+                        || !this.return_to_window(window)
                         || this.show_hidden != show_hidden
                         || this.show_system != show_system
                     {
@@ -273,6 +278,7 @@ impl OxydeApp {
     }
 
     pub(crate) fn activate_pane(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        self.enter_window_of_pane(pane_id);
         if self.state.find_pane(pane_id).is_some()
             && self.state.active_pane_id != pane_id
             && !self.state.is_viewer_pane(pane_id)
@@ -280,11 +286,6 @@ impl OxydeApp {
             self.state.active_pane_id = pane_id.to_string();
             self.save_workspace(cx);
         }
-    }
-
-    /// Rebuilds the sidebar rows from the places and each window's unfolded folders.
-    pub(crate) fn refresh_sidebars(&mut self) {
-        self.state.refresh_sidebar(&self.places);
     }
 
     pub fn toggle_sidebar_path(&mut self, path: String, cx: &mut Context<Self>) {
@@ -333,7 +334,9 @@ impl OxydeApp {
                     this.pending_sidebar_requests.remove(&path);
                     match result {
                         Ok(nodes)
-                            if this.state.expanded_paths.contains(&path)
+                            if this
+                                .workspaces()
+                                .any(|state| state.expanded_paths.contains(&path))
                                 || this
                                     .places
                                     .drives
@@ -360,6 +363,8 @@ impl OxydeApp {
     }
 
     pub fn navigate_to(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {
+        // Called for another window's pane, its fields go on `OxydeApp`.
+        self.enter_window_of_pane(pane_id);
         if path == "viewer://" {
             self.open_viewer(cx);
             return;
@@ -388,6 +393,7 @@ impl OxydeApp {
 
     /// Opens `target`'s folder in the pane and selects `target` alone, scrolled into view.
     pub(crate) fn reveal_item(&mut self, pane_id: &str, target: String, cx: &mut Context<Self>) {
+        self.enter_window_of_pane(pane_id);
         let Some(parent) = std::path::Path::new(&target)
             .parent()
             .map(|parent| parent.to_string_lossy().into_owned())
@@ -414,7 +420,10 @@ impl OxydeApp {
         cx.notify();
     }
 
-    fn pane_showing_tab(&self, tab_id: &str) -> Option<String> {
+    fn pane_showing_tab(&mut self, tab_id: &str) -> Option<String> {
+        if !self.enter_window_of_tab(tab_id) {
+            return None;
+        }
         let mut found = None;
         self.state.layout.visit_panes(&mut |pane| {
             if pane.active_tab().id == tab_id {
@@ -488,6 +497,7 @@ impl OxydeApp {
     }
 
     pub fn add_tab(&mut self, pane_id: &str, path: String, activate: bool, cx: &mut Context<Self>) {
+        self.enter_window_of_pane(pane_id);
         if path == "viewer://" {
             self.open_viewer(cx);
             return;
@@ -544,6 +554,7 @@ impl OxydeApp {
     }
 
     pub fn switch_tab(&mut self, pane_id: &str, tab_idx: usize, cx: &mut Context<Self>) {
+        self.enter_window_of_pane(pane_id);
         if self.breadcrumb_pane_id.as_deref() == Some(pane_id) {
             self.cancel_breadcrumb_edit(cx);
         }
@@ -575,6 +586,7 @@ impl OxydeApp {
     }
 
     pub fn close_tab(&mut self, pane_id: &str, tab_idx: usize, cx: &mut Context<Self>) {
+        self.enter_window_of_pane(pane_id);
         let active = self.active_tab_id(pane_id);
         self.state.close_tab_id(pane_id, tab_idx);
         self.end_breadcrumb_edit_if_tab_changed(pane_id, active, cx);
@@ -646,6 +658,7 @@ impl OxydeApp {
     }
 
     pub fn load_path(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {
+        self.enter_window_of_pane(pane_id);
         if path == "viewer://" {
             return;
         }
@@ -718,6 +731,7 @@ impl OxydeApp {
         reset_scroll: bool,
         cx: &mut Context<Self>,
     ) {
+        self.enter_window_of_pane(pane_id);
         if let Some(id) = self
             .state
             .find_pane(pane_id)
@@ -736,6 +750,9 @@ impl OxydeApp {
         let Some(home) = dirs::home_dir().map(|path| path.to_string_lossy().into_owned()) else {
             return;
         };
+        if !self.enter_window_of_tab(tab_id) {
+            return;
+        }
         let mut request = None;
         self.state.layout.visit_panes_mut(&mut |pane| {
             if let Some(index) = pane.tabs.iter().position(|tab| tab.id == tab_id) {
@@ -762,6 +779,7 @@ impl OxydeApp {
         reset_scroll: bool,
         cx: &mut Context<Self>,
     ) {
+        self.enter_window_of_pane(pane_id);
         if path == "viewer://" {
             return;
         }
@@ -918,7 +936,7 @@ impl OxydeApp {
                     let mut subfolders = Vec::new();
                     let mut vanished = false;
                     let mut locked = None;
-                    if let Some(tab) = this.state.find_tab_mut(&tab_id) {
+                    if let Some(tab) = this.tab_mut(&tab_id) {
                         if tab.path != path {
                             return;
                         }
@@ -1023,8 +1041,7 @@ impl OxydeApp {
                                 {
                                     handle.update(&mut cx, |this, cx| {
                                         let tab_is_still_here = this
-                                            .state
-                                            .find_tab_mut(&tab_id)
+                                            .tab_mut(&tab_id)
                                             .map(|tab| tab.path == directory)
                                             .unwrap_or(false);
                                         if !tab_is_still_here {
@@ -1049,17 +1066,19 @@ impl OxydeApp {
     pub fn refresh_all(&mut self, cx: &mut Context<Self>) {
         // Refreshing should update filesystem contents without resetting the users'
         // filters, selection, scroll position, or loading state on each tab.
-        let mut requests = Vec::new();
-        self.state.layout.visit_panes(&mut |pane| {
-            requests.push((
-                pane.id.clone(),
-                pane.active_tab_index,
-                pane.active_tab().path.clone(),
-            ));
+        self.for_each_main_window(cx, |this, cx| {
+            let mut requests = Vec::new();
+            this.state.layout.visit_panes(&mut |pane| {
+                requests.push((
+                    pane.id.clone(),
+                    pane.active_tab_index,
+                    pane.active_tab().path.clone(),
+                ));
+            });
+            for (pane_id, index, path) in requests {
+                this.request_tab_files(&pane_id, index, path, false, cx);
+            }
         });
-        for (pane_id, index, path) in requests {
-            self.request_tab_files(&pane_id, index, path, false, cx);
-        }
         self.refresh_sidebars();
         cx.notify();
     }
@@ -1082,15 +1101,17 @@ impl OxydeApp {
                 });
             }
         }
-        let mut requests = Vec::new();
-        self.state.layout.visit_panes(&mut |pane| {
-            for (index, tab) in pane.tabs.iter().enumerate() {
-                requests.push((pane.id.clone(), index, tab.path.clone()));
+        self.for_each_main_window(cx, |this, cx| {
+            let mut requests = Vec::new();
+            this.state.layout.visit_panes(&mut |pane| {
+                for (index, tab) in pane.tabs.iter().enumerate() {
+                    requests.push((pane.id.clone(), index, tab.path.clone()));
+                }
+            });
+            for (pane_id, index, path) in requests {
+                this.request_tab_files(&pane_id, index, path, false, cx);
             }
         });
-        for (pane_id, index, path) in requests {
-            self.request_tab_files(&pane_id, index, path, false, cx);
-        }
         self.refresh_sidebars();
         cx.notify();
     }

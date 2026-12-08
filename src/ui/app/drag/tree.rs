@@ -23,13 +23,17 @@ impl OxydeApp {
             return;
         }
         let expanded = path.to_owned();
+        let window = self.current_window;
         let timer = cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(super::DRAG_TAB_SWITCH_DELAY)
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.drag_tree_expand = None;
-                if cx.has_active_drag() && !this.state.expanded_paths.contains(&expanded) {
+                if cx.has_active_drag()
+                    && this.return_to_window(window)
+                    && !this.state.expanded_paths.contains(&expanded)
+                {
                     this.toggle_sidebar_path(expanded, cx);
                 }
             });

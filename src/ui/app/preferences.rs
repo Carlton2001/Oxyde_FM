@@ -142,18 +142,21 @@ impl OxydeApp {
                 // tooltip previews remain, without scanning the thumbnails again for each.
                 crate::ui::components::file_list::clear_grid_thumbnails(cx);
                 crate::ui::components::icons::reset_folder_images(cx);
-                this.state.layout.visit_panes(&mut |pane| {
-                    for tab in &pane.tabs {
-                        for file in tab.files.iter() {
-                            crate::ui::components::icons::invalidate_file_icon_assets(
-                                &file.path, cx,
-                            );
-                            crate::ui::components::tooltip::invalidate_media_preview(
-                                &file.path, cx,
-                            );
+                let workspaces: Vec<_> = this.workspaces().map(|state| &state.layout).collect();
+                for layout in workspaces {
+                    layout.visit_panes(&mut |pane| {
+                        for tab in &pane.tabs {
+                            for file in tab.files.iter() {
+                                crate::ui::components::icons::invalidate_file_icon_assets(
+                                    &file.path, cx,
+                                );
+                                crate::ui::components::tooltip::invalidate_media_preview(
+                                    &file.path, cx,
+                                );
+                            }
                         }
-                    }
-                });
+                    });
+                }
                 cx.refresh_windows();
                 cx.notify();
             });
@@ -177,11 +180,13 @@ impl OxydeApp {
         self.sidebar_follow_path = None;
         self.sidebar_follow_task = None;
         self.finish_pointer_drag(cx);
-        self.state.layout.visit_panes_mut(&mut |pane| {
-            for tab in &mut pane.tabs {
-                tab.group_mode = crate::ui::date_groups::GroupMode::None;
-                tab.collapsed_groups.clear();
-            }
+        self.for_each_main_window(cx, |this, _| {
+            this.state.layout.visit_panes_mut(&mut |pane| {
+                for tab in &mut pane.tabs {
+                    tab.group_mode = crate::ui::date_groups::GroupMode::None;
+                    tab.collapsed_groups.clear();
+                }
+            });
         });
         self.set_theme(ThemeChoice::default(), cx);
         self.set_language(Language::default(), cx);
@@ -459,15 +464,17 @@ impl OxydeApp {
         }
         // Menus contain snapshots of labels; recreate them on the next opening.
         let placeholder = cx.i18n().text(Message::QuickSearch);
-        self.state.layout.visit_panes(&mut |pane| {
-            for tab in &pane.tabs {
-                if let Some(input) = &tab.search_input {
-                    input.update(cx, |input, cx| {
-                        input.set_placeholder(placeholder.clone(), cx)
-                    });
-                }
-            }
-        });
+        let mut inputs = Vec::new();
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut |pane| {
+                inputs.extend(pane.tabs.iter().filter_map(|tab| tab.search_input.clone()));
+            });
+        }
+        for input in inputs {
+            input.update(cx, |input, cx| {
+                input.set_placeholder(placeholder.clone(), cx)
+            });
+        }
         self.context_menus.clear();
         cx.refresh_windows();
         self.save_preferences(cx);
@@ -568,7 +575,13 @@ impl OxydeApp {
     }
 
     pub(crate) fn observe_main_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_main_window(window.window_handle());
+        self.add_main_window(window.window_handle(), None);
+        let activation = cx.observe_window_activation(window, |app, window, _| {
+            if window.is_window_active() {
+                app.main_window_activated(window.window_handle().window_id());
+            }
+        });
+        self._subscriptions.push(activation);
         #[cfg(target_os = "windows")]
         {
             let activation = cx.observe_window_activation(window, |app, window, cx| {

@@ -174,7 +174,9 @@ impl OxydeApp {
                             app.queue_trash_delete(paths, false, cx);
                         }
                         if feedback.cancelled {
-                            if let Some((pane, tab)) = origin {
+                            if let Some((pane, tab)) =
+                                origin.filter(|(pane, _)| app.enter_window_of_pane(pane))
+                            {
                                 if let Some(index) = app.state.find_pane(&pane).and_then(|pane| {
                                     pane.tabs.iter().position(|item| item.id == tab)
                                 }) {
