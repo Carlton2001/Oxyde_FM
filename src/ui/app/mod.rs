@@ -397,7 +397,14 @@ pub struct OxydeApp {
     pub(crate) network_force_focus_pending: bool,
     pub(crate) network_focus_restore: bool,
     pub _subscriptions: Vec<Subscription>,
+    /// A save of the session the windows' moves wait for.
     pub(crate) window_geometry_save_task: Option<Task<()>>,
+    pub(crate) window_placement: Option<oxyde_lib::models::config::WindowPlacement>,
+    /// The saved windows past the first, opened with it, and the one active last.
+    pending_windows: Vec<main_windows::WindowFields>,
+    pending_active: usize,
+    /// Every main window closes to quit: the session keeps them.
+    session_final: bool,
     /// Effective drag operation: true = copy, false = move.
     /// Derived from `drag_modifier_copy` (if Some) or `drag_target_default_copy` otherwise,
     /// and always a copy from a read-only location.
@@ -520,21 +527,8 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) -> Self {
         oxyde_lib::commands::io::set_folder_size_turbo(config.default_turbo_mode);
-        let restored_workspace =
-            config.workspace_state.as_ref().cloned().and_then(
-                |value| match serde_json::from_value::<crate::ui::workspace::SavedWorkspace>(value)
-                {
-                    Ok(snapshot) => {
-                        crate::ui::workspace::WorkspaceState::from_saved_snapshot(snapshot)
-                    }
-                    Err(error) => {
-                        log::warn!("Cannot restore saved workspace: {error:?}");
-                        None
-                    }
-                },
-            );
-        let (mut state, sidebar_width) =
-            restored_workspace.unwrap_or_else(|| (WorkspaceState::new(), 260.0));
+        let (mut restored, pending_active) = main_windows::session::restore(&config);
+        let first = restored.remove(0);
         let mut places = crate::ui::workspace::Places::default();
         places.favorites.items = config
             .favorites
@@ -542,13 +536,23 @@ impl OxydeApp {
             .map(|path| favorites::item(path))
             .collect();
         places.favorites.expanded = !config.favorites_collapsed;
+        // The other windows open after the first, on their own fields.
+        let pending_windows = restored
+            .into_iter()
+            .map(|window| {
+                let mut state = window.state;
+                state.refresh_sidebar(&places);
+                main_windows::WindowFields::new(
+                    state,
+                    window.sidebar_width,
+                    window.sidebar_collapsed,
+                    window.placement,
+                    cx,
+                )
+            })
+            .collect();
+        let mut state = first.state;
         state.refresh_sidebar(&places);
-        let sidebar_collapsed = config
-            .workspace_state
-            .as_ref()
-            .and_then(|value| value.get("sidebar_collapsed"))
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
         let main_windows::WindowFields {
             state,
             focus_handle,
@@ -612,8 +616,14 @@ impl OxydeApp {
             settings_submenu_bounds,
             archive_format_bounds,
             settings_picker,
-            window_geometry_save_task,
-        } = main_windows::WindowFields::new(state, sidebar_width, sidebar_collapsed, cx);
+            window_placement,
+        } = main_windows::WindowFields::new(
+            state,
+            first.sidebar_width,
+            first.sidebar_collapsed,
+            first.placement,
+            cx,
+        );
         Self {
             places,
             state,
@@ -678,7 +688,10 @@ impl OxydeApp {
             settings_submenu_bounds,
             archive_format_bounds,
             settings_picker,
-            window_geometry_save_task,
+            window_placement,
+            window_geometry_save_task: None,
+            pending_windows,
+            pending_active,
             viewers: Default::default(),
             viewer_deletions: Default::default(),
             handle: None,
@@ -837,6 +850,7 @@ impl OxydeApp {
             config_path,
             preferences_load_failed: load_failed,
             keeps_saved_workspace: false,
+            session_final: false,
             preferences_save_generation: 0,
             preferences_save_task: None,
         }

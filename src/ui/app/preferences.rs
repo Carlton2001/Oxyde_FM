@@ -293,18 +293,20 @@ impl OxydeApp {
         self.state.show_only(locations);
         self.keeps_saved_workspace = true;
     }
+    /// Saves every main window's tabs, sidebar and place (`main_windows::session`).
     pub(crate) fn save_workspace(&mut self, cx: &mut Context<Self>) {
-        if self.preferences_load_failed || self.keeps_saved_workspace {
+        if self.preferences_load_failed || self.keeps_saved_workspace || self.session_final {
             return;
         }
-        let mut snapshot = self.state.saved_snapshot(self.sidebar_width);
-        snapshot.sidebar_collapsed = self.sidebar_collapsed;
-        match serde_json::to_value(snapshot) {
-            Ok(snapshot) => {
-                self.config.workspace_state = Some(snapshot);
+        match serde_json::to_value(self.saved_session()) {
+            Ok(session) => {
+                self.config.session = Some(session);
+                // Read once, into the session: no longer written.
+                self.config.workspace_state = None;
+                self.config.window_placement = None;
                 self.save_preferences(cx);
             }
-            Err(error) => log::warn!("Cannot serialize workspace state: {error:?}"),
+            Err(error) => log::warn!("Cannot serialize the session: {error:?}"),
         }
     }
 
@@ -570,6 +572,7 @@ impl OxydeApp {
 
     pub(crate) fn flush_window_geometry(&mut self, cx: &mut Context<Self>) {
         if self.window_geometry_save_task.take().is_some() {
+            self.save_workspace(cx);
             self.save_preferences(cx);
         }
     }
@@ -613,15 +616,18 @@ impl OxydeApp {
             let Some(placement) = crate::ui::window_geometry::capture(window) else {
                 return;
             };
-            if this.config.window_placement == Some(placement) {
+            if this.window_placement == Some(placement) {
                 return;
             }
-            this.config.window_placement = Some(placement);
+            this.window_placement = Some(placement);
             this.window_geometry_save_task = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor()
                     .timer(std::time::Duration::from_millis(350))
                     .await;
-                let _ = this.update(cx, |this, cx| this.save_preferences(cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.window_geometry_save_task = None;
+                    this.save_workspace(cx);
+                });
             }));
         });
         self.follow_main_window(id, subscription);

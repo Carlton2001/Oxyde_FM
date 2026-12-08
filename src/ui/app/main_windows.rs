@@ -7,6 +7,7 @@
 
 mod fields;
 pub(crate) mod lifecycle;
+pub(crate) mod session;
 
 pub(crate) use fields::WindowFields;
 use gpui::{AnyWindowHandle, App, Entity, Subscription, WindowId};
@@ -83,6 +84,19 @@ impl OxydeApp {
         }
         self.last_active_window = Some(window.window_id());
         self.enter_window(window.window_id());
+    }
+
+    /// The saved windows still to open after the first, and which of all was active.
+    pub(crate) fn take_pending_windows(&mut self) -> (Vec<WindowFields>, usize) {
+        (
+            std::mem::take(&mut self.pending_windows),
+            self.pending_active,
+        )
+    }
+
+    /// The session is saved as it stands: the windows closing to quit stay in it.
+    pub(crate) fn end_session(&mut self) {
+        self.session_final = true;
     }
 
     /// Ties `subscription` to the main window `window`: it ends when the window closes.

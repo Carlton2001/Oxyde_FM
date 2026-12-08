@@ -103,11 +103,23 @@ impl OxydeApp {
     }
 }
 
-/// Opens the first main window, on the tabs `app` holds, where the last one was.
-/// GPUI draws it before returning: call it outside any update of `app`.
+/// Opens the main windows the session saved, the first on the tabs `app` holds, and
+/// returns the one active last, brought forward. GPUI draws each before returning: call
+/// it outside any update of `app`.
 pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandle> {
-    let placement = app.read(cx).config.window_placement;
-    open_with(app, None, placement, cx)
+    let placement = app.read(cx).window_placement;
+    let first = open_with(app.clone(), None, placement, cx)?;
+    let (pending, active) = app.update(cx, |app, _| app.take_pending_windows());
+    let mut windows = vec![first];
+    for fields in pending {
+        let placement = fields.window_placement;
+        windows.extend(open_with(app.clone(), Some(fields), placement, cx));
+    }
+    let active = windows.get(active).copied().unwrap_or(first);
+    if windows.len() > 1 {
+        let _ = active.update(cx, |_, window, _| window.activate_window());
+    }
+    Some(active)
 }
 
 /// Opens another main window on `state`, below and right of the active one.
@@ -130,7 +142,7 @@ pub(crate) fn open_new(
                 .flatten()
         })
         .map(cascade);
-    let fields = WindowFields::new(state, sidebar_width, false, cx);
+    let fields = WindowFields::new(state, sidebar_width, false, placement, cx);
     open_with(app, Some(fields), placement, cx)
 }
 
@@ -317,12 +329,16 @@ fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, cx: &mut App) -> bo
 /// Closes every main window, the last one as its close button does without asking:
 /// to quit after the operations were cancelled, or for an update.
 pub(crate) fn close_all(app: &Entity<OxydeApp>, reason: &'static str, cx: &mut App) {
-    let windows: Vec<_> = app
-        .read(cx)
-        .main_windows()
-        .iter()
-        .map(super::MainWindow::handle)
-        .collect();
+    // The session keeps every window, as quitting leaves them.
+    let windows: Vec<_> = app.update(cx, |app, cx| {
+        app.flush_window_geometry(cx);
+        app.save_workspace(cx);
+        app.end_session();
+        app.main_windows()
+            .iter()
+            .map(super::MainWindow::handle)
+            .collect()
+    });
     let Some((last, others)) = windows.split_last() else {
         return;
     };

@@ -8,6 +8,7 @@ use crate::ui::components::input::TextInput;
 use crate::ui::i18n::Message;
 use crate::ui::workspace::WorkspaceState;
 use gpui::*;
+use oxyde_lib::models::config::WindowPlacement;
 use oxyde_lib::models::FileEntry;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -75,15 +76,17 @@ pub(crate) struct WindowFields {
     pub(in crate::ui::app) settings_submenu_bounds: Option<Bounds<Pixels>>,
     pub(in crate::ui::app) archive_format_bounds: Option<Bounds<Pixels>>,
     pub(in crate::ui::app) settings_picker: Option<crate::ui::components::settings::SettingsPicker>,
-    pub(in crate::ui::app) window_geometry_save_task: Option<Task<()>>,
+    /// Where the window was last seen, saved with the session.
+    pub(in crate::ui::app) window_placement: Option<WindowPlacement>,
 }
 
 impl WindowFields {
-    /// A window showing `state`, its sidebar `sidebar_width` wide.
+    /// A window showing `state`, its sidebar `sidebar_width` wide, at `window_placement`.
     pub(crate) fn new(
         state: WorkspaceState,
         sidebar_width: f32,
         sidebar_collapsed: bool,
+        window_placement: Option<WindowPlacement>,
         cx: &mut App,
     ) -> Self {
         Self {
@@ -149,7 +152,7 @@ impl WindowFields {
             settings_submenu_bounds: None,
             archive_format_bounds: None,
             settings_picker: None,
-            window_geometry_save_task: None,
+            window_placement,
         }
     }
 
@@ -228,7 +231,7 @@ impl WindowFields {
             settings_submenu_bounds,
             archive_format_bounds,
             settings_picker,
-            window_geometry_save_task,
+            window_placement,
         } = self;
         swap(state, &mut app.state);
         swap(focus_handle, &mut app.focus_handle);
@@ -304,9 +307,6 @@ impl WindowFields {
         swap(settings_submenu_bounds, &mut app.settings_submenu_bounds);
         swap(archive_format_bounds, &mut app.archive_format_bounds);
         swap(settings_picker, &mut app.settings_picker);
-        swap(
-            window_geometry_save_task,
-            &mut app.window_geometry_save_task,
-        );
+        swap(window_placement, &mut app.window_placement);
     }
 }
