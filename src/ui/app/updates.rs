@@ -58,20 +58,9 @@ impl OxydeApp {
     ) {
         self.update_status = match result {
             Ok(Some(update)) => {
-                // Announce each version once; portable copies are updated by hand.
-                if !manual
-                    && !oxyde_lib::app_paths::is_portable()
-                    && self.config.last_notified_update.as_deref() != Some(update.version.as_str())
-                {
-                    self.config.last_notified_update = Some(update.version.clone());
-                    self.save_preferences(cx);
-                    self.toast(
-                        ToastKind::Success,
-                        Message::UpdateAvailableToast,
-                        update.version.clone(),
-                        0,
-                        cx,
-                    );
+                // Announced at each start until installed; portable copies are updated by hand.
+                if !manual && !oxyde_lib::app_paths::is_portable() {
+                    self.announce_update(update.version.clone(), cx);
                 }
                 UpdateStatus::Available(update)
             }
@@ -112,6 +101,7 @@ impl OxydeApp {
         }
         if updates_by_hand() {
             self.open_external_item(update.manual_download().into(), cx);
+            self.dismiss_update_announcement(cx);
             return;
         }
         self.update_status = UpdateStatus::Downloading;
@@ -155,6 +145,7 @@ impl OxydeApp {
                 Err(error) => {
                     log::warn!("Update installation failed: {error}");
                     this.update_status = UpdateStatus::Failed;
+                    this.dismiss_update_announcement(cx);
                     this.toast(ToastKind::Error, Message::UpdateFailedToast, error, 0, cx);
                 }
             });

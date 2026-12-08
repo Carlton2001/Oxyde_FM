@@ -8,6 +8,15 @@ pub(crate) enum ToastKind {
     Error,
 }
 
+/// What a card offers besides closing it.
+#[derive(Clone)]
+enum ToastAction {
+    /// Extract the archive the cache could not hold.
+    ExtractArchive(String),
+    /// Install or download the release the update check found.
+    InstallUpdate,
+}
+
 pub(crate) struct Toast {
     pub id: u64,
     pub kind: ToastKind,
@@ -15,15 +24,15 @@ pub(crate) struct Toast {
     pub detail: String,
     pub count: usize,
     created: std::time::Instant,
-    archive_source: Option<String>,
+    action: Option<ToastAction>,
     /// Set while the card fades out before removal.
     leaving: bool,
 }
 
 impl Toast {
-    /// Stays until dismissed: an archive to recover, or a limit or recovery to read.
+    /// Stays until dismissed: an action to take, or a limit or recovery to read.
     fn persistent(&self) -> bool {
-        self.archive_source.is_some()
+        self.action.is_some()
             || oxyde_lib::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
             || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&self.detail)
                 .is_some()
@@ -126,7 +135,7 @@ impl OxydeApp {
             detail,
             count,
             created: std::time::Instant::now(),
-            archive_source: None,
+            action: None,
             leaving: false,
         });
         // Bound the overlay when many independent actions finish together.
@@ -180,7 +189,34 @@ impl OxydeApp {
             .into_owned();
         self.toast(ToastKind::Error, message, name, 0, cx);
         if let Some(toast) = self.toasts.last_mut() {
-            toast.archive_source = Some(source);
+            toast.action = Some(ToastAction::ExtractArchive(source));
+        }
+    }
+
+    /// Offers the update until it is installed, downloaded or dismissed.
+    pub(super) fn announce_update(&mut self, version: String, cx: &mut Context<Self>) {
+        self.dismiss_update_announcement(cx);
+        self.toast(
+            ToastKind::Success,
+            Message::UpdateAvailableToast,
+            version,
+            0,
+            cx,
+        );
+        if let Some(toast) = self.toasts.last_mut() {
+            toast.action = Some(ToastAction::InstallUpdate);
+        }
+    }
+
+    pub(super) fn dismiss_update_announcement(&mut self, cx: &mut Context<Self>) {
+        let announced: Vec<u64> = self
+            .toasts
+            .iter()
+            .filter(|toast| matches!(toast.action, Some(ToastAction::InstallUpdate)))
+            .map(|toast| toast.id)
+            .collect();
+        for id in announced {
+            self.dismiss_toast(id, cx);
         }
     }
 
@@ -284,8 +320,8 @@ impl OxydeApp {
         cards.extend(self.toasts.iter().map(|toast| {
             let id = toast.id;
             let close = handle.clone();
-            let export = handle.clone();
-            let source = toast.archive_source.clone();
+            let act = handle.clone();
+            let action = toast.action.clone();
             let mut args = FluentArgs::new();
             args.set(
                 "detail",
@@ -310,7 +346,7 @@ impl OxydeApp {
             };
             let message = cx.i18n().text_with_args(toast.message, &args);
             let leaving = toast.leaving;
-            let width = if source.is_some()
+            let width = if matches!(action, Some(ToastAction::ExtractArchive(_)))
                 || toast.message == Message::ArchiveRecoveryNotice
                 || message.chars().count() > 120
             {
@@ -361,26 +397,43 @@ impl OxydeApp {
                         .when(toast.message == Message::ArchiveRecoveryNotice, |column| {
                             column.child(crate::ui::format::error_detail(&toast.detail, cx.i18n()))
                         })
-                        .when_some(source, |column, source| {
-                            column.child(
-                                div()
-                                    .id(("archive-cache-export", id))
-                                    .self_start()
-                                    .px(rems(0.75))
-                                    .py(rems(0.375))
-                                    .rounded(rems(0.25))
-                                    .border(rems(0.0625))
-                                    .border_color(theme.accent)
-                                    .bg(theme.accent)
-                                    .text_color(theme.text_on_accent)
-                                    .hover(|style| style.opacity(0.9))
-                                    .child(cx.i18n().text(Message::ArchiveCacheExtract))
-                                    .on_click(move |_, _, cx| {
-                                        export.update(cx, |this, cx| {
-                                            this.extract_archive_to_folder(source.clone(), id, cx)
-                                        });
-                                    }),
-                            )
+                        .when_some(action, |column, action| match action {
+                            ToastAction::ExtractArchive(source) => column.child(
+                                toast_button(
+                                    ("archive-cache-export", id),
+                                    cx.i18n().text(Message::ArchiveCacheExtract),
+                                    theme,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    act.update(cx, |this, cx| {
+                                        this.extract_archive_to_folder(source.clone(), id, cx)
+                                    });
+                                }),
+                            ),
+                            ToastAction::InstallUpdate => match self.update_status {
+                                UpdateStatus::Available(_) => column.child(
+                                    toast_button(
+                                        ("update-install", id),
+                                        cx.i18n().text(if updates_by_hand() {
+                                            Message::UpdateToastDownload
+                                        } else {
+                                            Message::UpdateToastInstall
+                                        }),
+                                        theme,
+                                    )
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            act.update(cx, |this, cx| this.install_update(cx));
+                                        },
+                                    ),
+                                ),
+                                UpdateStatus::Downloading => column.child(
+                                    div()
+                                        .text_color(theme.text_muted)
+                                        .child(cx.i18n().text(Message::UpdateDownloading)),
+                                ),
+                                _ => column,
+                            },
                         }),
                 )
                 .child(
@@ -461,6 +514,26 @@ impl OxydeApp {
                 cx,
             ))
     }
+}
+
+/// The accent button under a card's message.
+fn toast_button(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    theme: crate::ui::theme::OxydeTheme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .self_start()
+        .px(rems(0.75))
+        .py(rems(0.375))
+        .rounded(rems(0.25))
+        .border(rems(0.0625))
+        .border_color(theme.accent)
+        .bg(theme.accent)
+        .text_color(theme.text_on_accent)
+        .hover(|style| style.opacity(0.9))
+        .child(label)
 }
 
 fn notification_height(viewport: Pixels, rem: Pixels) -> Pixels {

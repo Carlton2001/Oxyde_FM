@@ -904,7 +904,7 @@ navigation-up = Subir
 
 about-repository = Repositorio de GitHub
 about-main-tools = Herramientas principales
-update-available-toast = Oxyde { $detail } está disponible. Instálela desde Preferencias › Acerca de.
+update-available-toast = Oxyde { $detail } está disponible.
 update-failed-toast = No se pudo actualizar: { $detail }
 update-check = Buscar actualizaciones
 update-checking = Buscando…
@@ -913,6 +913,8 @@ update-check-failed = Error en la búsqueda, reintentar
 update-install = Instalar la versión { $version }
 update-download-portable = Descargar la versión { $version }
 update-downloading = Descargando la actualización…
+update-toast-install = Descargar e instalar
+update-toast-download = Descargar
 
 settings-search-limit-reset = Restablecer el límite predeterminado de 3.000 resultados
 settings-search-limit-hint = Resultados máximos por búsqueda

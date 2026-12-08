@@ -110,9 +110,6 @@ pub struct AppConfig {
     /// The main windows and their workspaces, interpreted and validated by the GPUI views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<serde_json::Value>,
-    /// Last release version announced by the automatic update check.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_notified_update: Option<String>,
     /// The application that opened folders before Oxyde was made their default, given
     /// back when that choice is turned off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,7 +188,6 @@ impl Default for AppConfig {
             confirm_delete: true,
             workspace_state: None,
             session: None,
-            last_notified_update: None,
             folder_handler_before: None,
             duplicate_search_options: None,
             duplicate_search_window_size: None,
@@ -214,7 +210,6 @@ impl AppConfig {
     pub fn reset_preferences(&mut self) {
         let workspace_state = self.workspace_state.take();
         let session = self.session.take();
-        let last_notified_update = self.last_notified_update.take();
         let duplicate_search_options = self.duplicate_search_options.take();
         let duplicate_search_window_size = self.duplicate_search_window_size.take();
         let file_chooser_options = self.file_chooser_options.take();
@@ -237,7 +232,6 @@ impl AppConfig {
             color_vision,
             workspace_state,
             session,
-            last_notified_update,
             duplicate_search_options,
             duplicate_search_window_size,
             file_chooser_options,

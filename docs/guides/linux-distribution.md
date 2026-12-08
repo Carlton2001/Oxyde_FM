@@ -55,7 +55,7 @@ Options: `--version X.Y.Z`, `--archive FILE|FOLDER` (offline, or `./install.sh` 
 
 The flow is Windows' ([in-app updates](distribution.md#in-app-updates)); `platform/linux_update.rs` tells installations apart from the resolved executable:
 
-| Executable | `Platform::installation` | Preferences › About |
+| Executable | `Platform::installation` | Notification and Preferences › About |
 | --- | --- | --- |
 | `~/.local/lib/oxyde/<version>/bin/oxyde`, beside a `current` link | `SelfUpdating`, entry `linux-x86_64` | installs |
 | `/usr/bin/oxyde`, listed by dpkg | `Package`, entry `linux-x86_64-deb` | downloads the DEB in the browser |
