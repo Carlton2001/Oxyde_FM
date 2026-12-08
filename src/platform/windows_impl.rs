@@ -1425,9 +1425,8 @@ impl Platform for WindowsPlatform {
         inset: f32,
         scale: f32,
         native: bool,
-        grip: Option<[f32; 2]>,
     ) -> Result<(), String> {
-        super::windows_file_drag::place_ghost(window, size, inset, scale, native, grip)
+        super::windows_file_drag::place_ghost(window, size, inset, scale, native)
     }
 
     fn file_drag_pointer_outside(&self, window: raw_window_handle::RawWindowHandle) -> bool {

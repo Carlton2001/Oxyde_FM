@@ -262,9 +262,21 @@ impl Render for OxydeApp {
                         let h = h.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture {
-                                h.update(cx, |this, cx| {
+                                let over = h.update(cx, |this, cx| {
                                     this.handle_pointer_move(event, window, cx);
+                                    this.track_tab_drag(event.position, window, cx)
                                 });
+                                // A tab dragged over another main window: its zones follow
+                                // the pointer as if the drag were its own.
+                                if let Some((other, position)) = over {
+                                    let event = MouseMoveEvent {
+                                        position,
+                                        ..event.clone()
+                                    };
+                                    let _ = other.update(cx, |_, other, cx| {
+                                        other.dispatch_event(event.to_platform_input(), cx)
+                                    });
+                                }
                             }
                         });
                     }
@@ -294,11 +306,29 @@ impl Render for OxydeApp {
             .on_mouse_up_out(MouseButton::Left, {
                 let h = handle.clone();
                 move |event, window, cx| {
+                    let outside = !Bounds::new(Point::default(), window.viewport_size())
+                        .contains(&event.position);
+                    // Released over another main window, a dragged tab drops in the zone
+                    // under the pointer there, before anything else sees the release.
+                    let over = outside
+                        .then(|| {
+                            h.update(cx, |this, cx| {
+                                this.track_tab_drag(event.position, window, cx)
+                            })
+                        })
+                        .flatten();
+                    if let Some((other, position)) = over {
+                        let event = MouseUpEvent {
+                            position,
+                            ..event.clone()
+                        };
+                        let _ = other.update(cx, |_, other, cx| {
+                            other.dispatch_event(event.to_platform_input(), cx)
+                        });
+                    }
                     h.update(cx, |this, cx| {
                         // Released outside the window: a dragged tab leaves it.
-                        if !Bounds::new(Point::default(), window.viewport_size())
-                            .contains(&event.position)
-                        {
+                        if outside {
                             this.drop_dragged_tab_outside(event.position, window, cx);
                         }
                         this.finish_pointer_drag(cx)

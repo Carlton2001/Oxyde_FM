@@ -587,9 +587,31 @@ impl OxydeApp {
 
     pub fn close_tab(&mut self, pane_id: &str, tab_idx: usize, cx: &mut Context<Self>) {
         self.enter_window_of_pane(pane_id);
+        // The window's last tab: the window goes, as its close button does, while
+        // another main window stays.
+        if !self.state.can_close_tabs_of(pane_id) && self.main_windows().len() > 1 {
+            if let Some(window) = self.current_main_window() {
+                let app = cx.entity();
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        super::main_windows::lifecycle::close(&app, "last tab closed", window, cx)
+                    });
+                });
+            }
+            return;
+        }
         let active = self.active_tab_id(pane_id);
         self.state.close_tab_id(pane_id, tab_idx);
         self.end_breadcrumb_edit_if_tab_changed(pane_id, active, cx);
+        self.load_uncovered_tab(pane_id, cx);
+        self.reconcile_watchers(cx);
+        self.save_workspace(cx);
+        cx.notify();
+    }
+
+    /// Lists the folder of the tab of `pane_id` that a closed or departed tab left
+    /// active, if it was never listed.
+    pub(crate) fn load_uncovered_tab(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let reload = self.state.find_pane(pane_id).and_then(|pane| {
             (pane.active_tab().files.is_empty()
                 && matches!(
@@ -605,9 +627,6 @@ impl OxydeApp {
         if let Some((index, path)) = reload {
             self.request_tab_files(pane_id, index, path, false, cx);
         }
-        self.reconcile_watchers(cx);
-        self.save_workspace(cx);
-        cx.notify();
     }
 
     /// Reopen the last closed tab, with its opening flash, where it was closed when possible.

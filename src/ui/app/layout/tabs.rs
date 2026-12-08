@@ -109,18 +109,19 @@ impl OxydeApp {
 
         let active_idx = pane.active_tab_index;
         let tabs_count = pane.tabs.len();
-        let can_close_tab = self.state.can_close_tabs_of(&pane.id);
+        // A window's last tab closes it while another main window stays.
+        let can_close_tab = self.state.can_close_tabs_of(&pane.id) || self.main_windows().len() > 1;
         let can_close_other_tabs = tabs_count > 1;
         let can_reopen_closed_tab = !self.state.closed_tabs.is_empty();
         // The dragged tab, the slot it targets and the room it takes.
         let dragged = self.dragging_tab.clone();
         let target = self.drop_target_pane.clone().zip(self.drop_target_idx);
+        // It may come from another main window.
         let dragged_width = dragged
             .as_ref()
             .and_then(|(pane, index)| {
-                self.state
-                    .layout
-                    .find_pane(pane)?
+                self.workspaces()
+                    .find_map(|workspace| workspace.layout.find_pane(pane))?
                     .tab_strip
                     .tab_widths
                     .borrow()
@@ -363,7 +364,7 @@ impl OxydeApp {
                 let lbl = label_cap.clone();
                 let h = h.clone();
                 let p_id_cap = p_id.clone();
-                move |_grip, _window, cx| {
+                move |_window, cx| {
                     let width = h.update(cx, |this, _| {
                         this.dragging_tab = Some((p_id_cap.clone(), t_ix));
                         // Lifted over its own slot: its room stays open.
@@ -379,11 +380,9 @@ impl OxydeApp {
                         icon: tab_icon.clone(),
                         width: width.map(px),
                     };
-                    // Shown in a window of its own once the pointer leaves this one.
+                    // Shown in a window of its own, which follows it out of this one.
                     #[cfg(target_os = "windows")]
-                    h.update(cx, |this, _| {
-                        this.tab_drag_ghost = Some((preview.clone(), _grip))
-                    });
+                    h.update(cx, |this, _| this.tab_drag_ghost = Some(preview.clone()));
                     cx.new(|_| preview)
                 }
             })
@@ -508,7 +507,7 @@ impl OxydeApp {
                                         ) {
                                             return;
                                         }
-                                        if !v.state.can_merge_tab(
+                                        if !v.can_take_dragged_tab(
                                             &source_pane,
                                             source_index,
                                             &p_id_cap,
@@ -593,7 +592,7 @@ impl OxydeApp {
                                         ) {
                                             return;
                                         }
-                                        if !v.state.can_merge_tab(
+                                        if !v.can_take_dragged_tab(
                                             &source_pane,
                                             source_index,
                                             &p_id_cap,
@@ -725,7 +724,7 @@ impl OxydeApp {
                     let (source_pane, source_index) = event.drag(app).clone();
                     h.update(app, |v, cx| {
                         if let Some(pane) = v.state.layout.find_pane(&p_id_cap) {
-                            if !v.state.can_merge_tab(&source_pane, source_index, &p_id_cap) {
+                            if !v.can_take_dragged_tab(&source_pane, source_index, &p_id_cap) {
                                 return;
                             }
                             // Capture dispatch visits this wrapper before the tab halves.

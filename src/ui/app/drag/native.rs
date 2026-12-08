@@ -217,7 +217,11 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((preview, grip)) = self
+        if self.dragging_tab.is_some() && !self.drags_own_tab() {
+            // Passed on from the window it comes from, which follows it.
+            return;
+        }
+        let Some(preview) = self
             .tab_drag_ghost
             .clone()
             .filter(|_| self.dragging_tab.is_some() && cx.has_active_drag())
@@ -236,7 +240,7 @@ impl OxydeApp {
         if ghost::shows_tab(cx) {
             ghost::sync(true, ghost::Shown::Tab(action), window, cx);
         } else {
-            ghost::open_tab(preview, grip, cx.entity().downgrade(), window, cx);
+            ghost::open_tab(preview, cx.entity().downgrade(), window, cx);
         }
     }
 }

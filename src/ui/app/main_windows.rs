@@ -8,11 +8,12 @@
 mod fields;
 pub(crate) mod lifecycle;
 pub(crate) mod session;
+mod tab_drag;
 mod tab_transfer;
 
 pub(crate) use fields::WindowFields;
 use gpui::{AnyWindowHandle, App, Entity, Subscription, WindowId};
-pub(crate) use tab_transfer::OutsideTabDrop;
+pub(crate) use tab_drag::OutsideTabDrop;
 
 use super::OxydeApp;
 use crate::ui::workspace::WorkspaceState;

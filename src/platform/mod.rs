@@ -474,8 +474,7 @@ pub trait Platform: Send + Sync {
     }
     /// Deferred placement of a passive drag ghost; topmost only for a native session.
     /// `size` includes a transparent `inset` on each side, for the shadow: the visible ghost,
-    /// not the window, keeps its distance from the cursor. With a `grip`, the pointer holds
-    /// the visible ghost at that logical offset from its top left corner instead.
+    /// not the window, keeps its distance from the cursor.
     fn place_drag_window(
         &self,
         _window: raw_window_handle::RawWindowHandle,
@@ -483,7 +482,6 @@ pub trait Platform: Send + Sync {
         _inset: f32,
         _scale: f32,
         _native: bool,
-        _grip: Option<[f32; 2]>,
     ) -> Result<(), String> {
         Ok(())
     }

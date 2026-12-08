@@ -1,20 +1,10 @@
 //! Tabs moving from one main window to another, or to a window of their own.
 
 use super::super::OxydeApp;
+use super::tab_drag::OutsideTabDrop;
 use crate::ui::workspace::WorkspaceState;
-use gpui::{point, px, AnyWindowHandle, Bounds, Context, Pixels, Point, Window, WindowVisibility};
+use gpui::{point, px, Context, Pixels, Point, Window};
 use oxyde_lib::models::config::WindowPlacement;
-
-/// What releasing a dragged tab outside its window does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum OutsideTabDrop {
-    /// It joins this main window, under the pointer.
-    Join(AnyWindowHandle),
-    /// It opens in a new window there.
-    NewWindow,
-    /// Its window's only tab, it stays.
-    Stay,
-}
 
 impl OxydeApp {
     /// Whether the tab `index` of `pane_id` may leave for a window of its own: the
@@ -47,6 +37,7 @@ impl OxydeApp {
         let Some(tab) = self.state.detach_tab(pane_id, index) else {
             return;
         };
+        self.load_uncovered_tab(pane_id, cx);
         let state = WorkspaceState::with_tab(tab);
         self.save_workspace(cx);
         cx.notify();
@@ -82,6 +73,8 @@ impl OxydeApp {
         };
         if alone && tab.is_some() {
             self.request_shown_tabs(cx);
+        } else {
+            self.load_uncovered_tab(pane_id, cx);
         }
         self.enter_window(here);
         let pane = self.state.attach_tab(target_pane, tab?);
@@ -155,7 +148,8 @@ impl OxydeApp {
             return;
         };
         let source = window.window_handle();
-        if !self.enter_window(source.window_id()) {
+        // Already taken by the window it was released over.
+        if !self.enter_window(source.window_id()) || self.state.find_pane(&pane_id).is_none() {
             return;
         }
         let screen = window.bounds().origin + position;
@@ -191,61 +185,6 @@ impl OxydeApp {
                 };
                 self.open_tab_in_new_window(&pane_id, index, Some(placement), cx);
             }
-        }
-    }
-}
-
-impl OxydeApp {
-    /// What releasing the dragged tab at `position`, outside `window`, its main window,
-    /// would do: join the main window in front there, or else open in a new one.
-    pub(crate) fn outside_tab_drop(
-        &self,
-        position: Point<Pixels>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> OutsideTabDrop {
-        let screen = window.bounds().origin + position;
-        let target = self
-            .main_windows_front_to_back(window.window_handle().window_id())
-            .into_iter()
-            .find(|other| {
-                other
-                    .update(cx, |_, window, _| {
-                        window.visibility() != WindowVisibility::Hidden
-                            && window.bounds().contains(&screen)
-                    })
-                    .unwrap_or(false)
-            });
-        match (target, &self.dragging_tab) {
-            (Some(target), _) => OutsideTabDrop::Join(target),
-            (None, Some((pane_id, index))) if self.state.can_detach_tab(pane_id, *index) => {
-                OutsideTabDrop::NewWindow
-            }
-            (None, _) => OutsideTabDrop::Stay,
-        }
-    }
-
-    /// The pointer dragging a tab is at `position`, outside `window`: no zone of this
-    /// window takes it any more, and its slot in the strip closes.
-    pub(crate) fn leave_tab_drop_zones(
-        &mut self,
-        position: Point<Pixels>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.dragging_tab.is_none()
-            || Bounds::new(Point::default(), window.viewport_size()).contains(&position)
-        {
-            return;
-        }
-        if self.highlight_split_pane.is_some()
-            || self.drop_target_pane.is_some()
-            || self.drop_target_idx.is_some()
-        {
-            self.highlight_split_pane = None;
-            self.drop_target_pane = None;
-            self.drop_target_idx = None;
-            cx.notify();
         }
     }
 }

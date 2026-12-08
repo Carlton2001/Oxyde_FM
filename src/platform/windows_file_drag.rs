@@ -43,8 +43,6 @@ struct Placement {
     inset: f32,
     scale: f32,
     native: bool,
-    /// Where the pointer holds the visible ghost, in logical pixels from its corner.
-    grip: Option<[f32; 2]>,
 }
 thread_local! {
     static PENDING: RefCell<HashMap<isize, Pending>> = RefCell::new(HashMap::new());
@@ -130,7 +128,6 @@ pub(super) fn place_ghost(
     inset: f32,
     scale: f32,
     native: bool,
-    grip: Option<[f32; 2]>,
 ) -> std::result::Result<(), String> {
     let window = hwnd(raw)?;
     if DISMISSED.with(|dismissed| dismissed.borrow().contains(&(window.0 as isize))) {
@@ -149,7 +146,6 @@ pub(super) fn place_ghost(
                     inset,
                     scale,
                     native,
-                    grip,
                 },
             )
             .is_some()
@@ -253,11 +249,7 @@ unsafe extern "system" fn subclass(
                     cbSize: std::mem::size_of::<MONITORINFO>() as u32,
                     ..Default::default()
                 };
-                // Held by the pointer, it goes wherever the pointer goes, as in its window.
-                if let Some([grip_x, grip_y]) = placement.grip {
-                    x = point.x - (grip_x * scale).round() as i32 - inset;
-                    y = point.y - (grip_y * scale).round() as i32 - inset;
-                } else if unsafe {
+                if unsafe {
                     GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &mut info)
                 }
                 .as_bool()

@@ -23,7 +23,7 @@ pub enum TabIcon {
 }
 
 impl TabIcon {
-    fn render(&self, color: Hsla, theme: &crate::ui::theme::OxydeTheme) -> AnyElement {
+    pub(crate) fn render(&self, color: Hsla, theme: &crate::ui::theme::OxydeTheme) -> AnyElement {
         match self {
             Self::Svg(path) => svg()
                 .path(*path)
@@ -204,14 +204,13 @@ impl Tab {
         self
     }
 
-    /// `f` receives where the pointer holds the tab, from its top left corner.
     pub fn on_drag<T: Clone + 'static>(
         mut self,
         data: T,
-        f: impl Fn(Point<Pixels>, &mut Window, &mut App) -> Entity<TabDragPreview> + 'static,
+        f: impl Fn(&mut Window, &mut App) -> Entity<TabDragPreview> + 'static,
     ) -> Self {
         self.drag_refinement = Some(Box::new(move |el: Stateful<Div>| {
-            el.on_drag(data, move |_, grip, window, cx| f(grip, window, cx))
+            el.on_drag(data, move |_, _, window, cx| f(window, cx))
                 // Where the window cannot follow the pointer outside (Wayland), the drag
                 // goes on through the system, taken by Oxyde's other windows only.
                 .external_drag_payload(|_: &T, _, _| {
