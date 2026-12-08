@@ -80,3 +80,14 @@ pub(super) fn string(key: HKEY, name: PCWSTR) -> Option<String> {
     let value = value.trim_end_matches('\0');
     (!value.is_empty()).then(|| value.to_owned())
 }
+/// The Windows build number; Windows 11 starts at 22000.
+pub(super) fn windows_build() -> Option<u32> {
+    let key = open(
+        windows::Win32::System::Registry::HKEY_LOCAL_MACHINE,
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+    )?;
+    string(key.0, windows::core::w!("CurrentBuildNumber"))?
+        .trim()
+        .parse()
+        .ok()
+}

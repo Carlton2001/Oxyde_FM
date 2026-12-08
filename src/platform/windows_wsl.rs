@@ -1,18 +1,12 @@
-use super::windows_registry::{open, string, subkey_names};
+use super::windows_registry::{open, string, subkey_names, windows_build};
 use crate::models::{FileEntry, SidebarNode};
 use windows::core::w;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 /// `\\wsl.localhost` came with Windows 11; the WSL built into Windows 10 (LTSC
 /// 2021 included) answers only `\\wsl$`, which every version still accepts.
 fn share_root() -> &'static str {
-    let build = open(
-        HKEY_LOCAL_MACHINE,
-        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
-    )
-    .and_then(|key| string(key.0, w!("CurrentBuildNumber")))
-    .and_then(|build| build.trim().parse::<u32>().ok());
-    if build.is_some_and(|build| build < 22000) {
+    if windows_build().is_some_and(|build| build < 22000) {
         super::WSL_LEGACY_ROOT
     } else {
         super::WSL_ROOT

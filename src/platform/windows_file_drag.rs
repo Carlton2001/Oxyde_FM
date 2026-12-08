@@ -355,9 +355,16 @@ unsafe extern "system" fn subclass(
     unsafe { DefSubclassProc(window, message, wparam, lparam) }
 }
 
-/// Whether the pointer is over a taskbar, which labels the action it would take or its
-/// refusal.
+/// Whether the pointer is over a taskbar that labels the action it would take or its
+/// refusal. Only the Windows 11 taskbar draws that label itself; Windows 10 relies on
+/// the source's drag image, so the ghost stays there.
 fn over_taskbar() -> bool {
+    static LABELS_DRAGS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*LABELS_DRAGS
+        .get_or_init(|| super::windows_registry::windows_build().is_none_or(|build| build >= 22000))
+    {
+        return false;
+    }
     let mut point = POINT::default();
     if unsafe { GetCursorPos(&mut point) }.is_err() {
         return false;
