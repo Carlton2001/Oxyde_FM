@@ -2,8 +2,19 @@
 
 use super::super::OxydeApp;
 use crate::ui::workspace::WorkspaceState;
-use gpui::{point, px, Context, Pixels, Point, Window, WindowVisibility};
+use gpui::{point, px, AnyWindowHandle, Bounds, Context, Pixels, Point, Window, WindowVisibility};
 use oxyde_lib::models::config::WindowPlacement;
+
+/// What releasing a dragged tab outside its window does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OutsideTabDrop {
+    /// It joins this main window, under the pointer.
+    Join(AnyWindowHandle),
+    /// It opens in a new window there.
+    NewWindow,
+    /// Its window's only tab, it stays.
+    Stay,
+}
 
 impl OxydeApp {
     /// Whether the tab `index` of `pane_id` may leave for a window of its own: the
@@ -148,19 +159,8 @@ impl OxydeApp {
             return;
         }
         let screen = window.bounds().origin + position;
-        let target = self
-            .main_windows_front_to_back(source.window_id())
-            .into_iter()
-            .find(|other| {
-                other
-                    .update(cx, |_, window, _| {
-                        window.visibility() != WindowVisibility::Hidden
-                            && window.bounds().contains(&screen)
-                    })
-                    .unwrap_or(false)
-            });
-        match target {
-            Some(target) => {
+        match self.outside_tab_drop(position, window, cx) {
+            OutsideTabDrop::Join(target) => {
                 if self.enter_window(target.window_id()) {
                     let pane = self.state.active_pane_id.clone();
                     self.bring_tab(&pane_id, index, &pane, cx);
@@ -174,7 +174,8 @@ impl OxydeApp {
                     let _ = target.update(cx, |_, window, _| window.activate_window());
                 });
             }
-            None => {
+            OutsideTabDrop::Stay => {}
+            OutsideTabDrop::NewWindow => {
                 // The pointer holds the tab where it was: over the new window's tab strip.
                 let size = window.window_bounds().get_bounds().size;
                 let grip = point(
@@ -188,9 +189,63 @@ impl OxydeApp {
                     height: size.height.as_f32(),
                     maximized: false,
                 };
-                // Alone, it stays: detaching refuses a window's only tab.
                 self.open_tab_in_new_window(&pane_id, index, Some(placement), cx);
             }
+        }
+    }
+}
+
+impl OxydeApp {
+    /// What releasing the dragged tab at `position`, outside `window`, its main window,
+    /// would do: join the main window in front there, or else open in a new one.
+    pub(crate) fn outside_tab_drop(
+        &self,
+        position: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> OutsideTabDrop {
+        let screen = window.bounds().origin + position;
+        let target = self
+            .main_windows_front_to_back(window.window_handle().window_id())
+            .into_iter()
+            .find(|other| {
+                other
+                    .update(cx, |_, window, _| {
+                        window.visibility() != WindowVisibility::Hidden
+                            && window.bounds().contains(&screen)
+                    })
+                    .unwrap_or(false)
+            });
+        match (target, &self.dragging_tab) {
+            (Some(target), _) => OutsideTabDrop::Join(target),
+            (None, Some((pane_id, index))) if self.state.can_detach_tab(pane_id, *index) => {
+                OutsideTabDrop::NewWindow
+            }
+            (None, _) => OutsideTabDrop::Stay,
+        }
+    }
+
+    /// The pointer dragging a tab is at `position`, outside `window`: no zone of this
+    /// window takes it any more, and its slot in the strip closes.
+    pub(crate) fn leave_tab_drop_zones(
+        &mut self,
+        position: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.dragging_tab.is_none()
+            || Bounds::new(Point::default(), window.viewport_size()).contains(&position)
+        {
+            return;
+        }
+        if self.highlight_split_pane.is_some()
+            || self.drop_target_pane.is_some()
+            || self.drop_target_idx.is_some()
+        {
+            self.highlight_split_pane = None;
+            self.drop_target_pane = None;
+            self.drop_target_idx = None;
+            cx.notify();
         }
     }
 }

@@ -57,9 +57,27 @@ pub struct TabDragPreview {
     pub width: Option<Pixels>,
 }
 
+/// Whether a window of its own shows the tab being dragged: the one GPUI draws in the
+/// window it left stays empty.
+#[derive(Default)]
+pub struct TabDragShownElsewhere(pub bool);
+impl Global for TabDragShownElsewhere {}
+
 impl Render for TabDragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The active tab lifted from the strip: same height, margins, text and icon.
+        if cx
+            .try_global::<TabDragShownElsewhere>()
+            .is_some_and(|elsewhere| elsewhere.0)
+        {
+            return div();
+        }
+        self.element(cx)
+    }
+}
+
+impl TabDragPreview {
+    /// The active tab lifted from the strip: same height, margins, text and icon.
+    pub fn element(&self, cx: &App) -> Div {
         let theme = *cx.theme();
         div()
             .pl(LEADING_PADDING)

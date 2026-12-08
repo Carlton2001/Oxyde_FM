@@ -1245,6 +1245,7 @@ toast-transfer-skipped = Alle Elemente wurden übersprungen.
 properties-calculating-size = Größe wird berechnet…
 drag-new-tab = Neuen Tab erstellen
 drag-unavailable = Ablegen nicht möglich
+drag-tab-join-window = In dieses Fenster verschieben
 properties-loading = Eigenschaften werden geladen…
 
 storage-unavailable = Auf die Oxyde-Daten konnte nicht zugegriffen werden. Im portablen Modus muss der Ordner data beschreibbar sein.

@@ -354,6 +354,7 @@ impl OxydeApp {
         #[cfg(target_os = "windows")]
         {
             self.tab_drag_ghost = None;
+            self.tab_drag_action = None;
         }
         self.item_press = None;
         self.item_selection_drag = false;
@@ -675,6 +676,7 @@ impl OxydeApp {
             self.finish_pointer_drag(cx);
             return;
         }
+        self.leave_tab_drop_zones(e.position, _window, cx);
         #[cfg(target_os = "windows")]
         {
             self.promote_file_drag(_window, cx);
