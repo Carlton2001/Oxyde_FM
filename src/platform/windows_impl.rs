@@ -1453,6 +1453,14 @@ impl Platform for WindowsPlatform {
         super::windows_file_drag::hide_ghost(window)
     }
 
+    fn return_foreground(&self, parent: &super::FileChooserParent) {
+        let super::FileChooserParent::Windows(owner) = *parent else {
+            return;
+        };
+        use windows::Win32::Foundation::HWND;
+        super::windows_window_owner::return_foreground(HWND(owner as *mut _));
+    }
+
     fn set_window_owner(
         &self,
         window: raw_window_handle::RawWindowHandle,

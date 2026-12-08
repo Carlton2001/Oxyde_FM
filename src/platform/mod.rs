@@ -682,6 +682,9 @@ pub trait Platform: Send + Sync {
     fn answering_file_chooser(&self) -> bool {
         false
     }
+    /// Gives the foreground to the window a file chooser answered, as the chooser is
+    /// about to close, when Oxyde has it. UI thread.
+    fn return_foreground(&self, _parent: &FileChooserParent) {}
     /// The interface thread is panicking: applications waiting for a file from Oxyde get
     /// the system's file chooser instead. Blocks until they are answered.
     fn hand_off_file_choosers(&self) {}

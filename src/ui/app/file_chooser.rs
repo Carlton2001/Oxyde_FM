@@ -202,6 +202,8 @@ pub struct FileChooserWindow {
     interacted: bool,
     /// This window, which a menu's own window reaches it by.
     window_handle: AnyWindowHandle,
+    /// The application's window, which takes the foreground back on the answer.
+    parent: Option<FileChooserParent>,
     listing_task: Option<Task<()>>,
     arrange_task: Option<Task<()>>,
     /// An arrangement runs in the background: the shown entries and selection are not final.
@@ -526,7 +528,7 @@ impl FileChooserWindow {
             default_extension,
             choices,
             extras,
-            parent: _,
+            parent,
             answer,
             withdrawn,
             shown: _,
@@ -541,6 +543,7 @@ impl FileChooserWindow {
                 this.close_overwrite(cx);
                 this.send(None, cx);
                 this.remember(cx);
+                this.return_foreground();
             });
             crate::ui::components::tool_window::close_transients(window, cx);
             true
@@ -691,6 +694,7 @@ impl FileChooserWindow {
             accept_item: extras.accept_menu.as_ref().map(|menu| menu.initial.clone()),
             interacted: false,
             window_handle: window.window_handle(),
+            parent,
             extras,
             listing_task: None,
             arrange_task: None,
@@ -757,7 +761,16 @@ impl FileChooserWindow {
         self.send(chosen, cx);
         self.remember(cx);
         crate::ui::components::tool_window::close_transients(window, cx);
+        self.return_foreground();
         window.remove_window();
+    }
+
+    /// Before the window hides, which would otherwise leave the foreground to whatever
+    /// window Windows picks while the application's own is still disabled.
+    fn return_foreground(&self) {
+        if let Some(parent) = &self.parent {
+            oxyde_lib::platform::platform().return_foreground(parent);
+        }
     }
 
     /// The main window, which the shared tooltips follow; none while a crumb's menus

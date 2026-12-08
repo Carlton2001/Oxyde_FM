@@ -1,5 +1,7 @@
 use windows::Win32::Foundation::{GetLastError, SetLastError, HWND, WIN32_ERROR};
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow,
     SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE,
 };
@@ -37,6 +39,23 @@ pub(super) fn raise(window: HWND) -> Result<(), String> {
         )
     }
     .map_err(|error| error.to_string())
+}
+
+/// Gives the foreground to `owner` while this process has it. A window closing hands
+/// it to its owner only when the owner is enabled: an application's window stays
+/// disabled under Oxyde's file chooser until the answer reaches it, so the chooser
+/// would leave the foreground to another application.
+pub(super) fn return_foreground(owner: HWND) {
+    unsafe {
+        if owner.0.is_null() || !IsWindow(Some(owner)).as_bool() {
+            return;
+        }
+        let mut process = 0u32;
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut process));
+        if process == GetCurrentProcessId() {
+            let _ = SetForegroundWindow(owner);
+        }
+    }
 }
 
 #[cfg(test)]
