@@ -174,7 +174,9 @@ impl OxydeApp {
                             app.queue_trash_delete(paths, false, cx);
                         }
                         if feedback.cancelled {
-                            if let Some((pane, tab)) = origin {
+                            if let Some((pane, tab)) =
+                                origin.filter(|(pane, _)| app.enter_window_of_pane(pane))
+                            {
                                 if let Some(index) = app.state.find_pane(&pane).and_then(|pane| {
                                     pane.tabs.iter().position(|item| item.id == tab)
                                 }) {
@@ -201,6 +203,64 @@ impl OxydeApp {
                 ghost::sync(true, ghost::shown(self), window, cx);
             }
             Err(error) => log::warn!("Cannot start native file drag: {error}"),
+        }
+    }
+}
+
+impl OxydeApp {
+    /// Over a tab strip GPUI draws the tab being dragged; off the strips a ghost window
+    /// takes over, with the same look and held at the same point, which goes on where
+    /// GPUI cannot draw, outside `window`. There, with the pointer at `position`, the
+    /// ghost tells under the tab's name what releasing it would do.
+    pub(in crate::ui::app) fn follow_tab_drag(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.dragging_tab.is_some() && !self.drags_own_tab() {
+            // Passed on from the window it comes from, which follows it.
+            return;
+        }
+        let Some((preview, grip)) = self
+            .tab_drag_ghost
+            .clone()
+            .filter(|_| self.dragging_tab.is_some() && cx.has_active_drag())
+        else {
+            ghost::close_tab(cx);
+            return;
+        };
+        let outside = !Bounds::new(Point::default(), window.viewport_size()).contains(&position)
+            || HasWindowHandle::window_handle(window)
+                .is_ok_and(|raw| platform().file_drag_pointer_outside(raw.as_raw()));
+        let action = outside.then(|| self.outside_tab_drop(position, window, cx));
+        if self.tab_drag_action != action {
+            self.tab_drag_action = action;
+            cx.notify();
+        }
+        // A strip of this window or, passed on, of another holds the tab.
+        let redraw = if self.drop_target_pane.is_some() {
+            ghost::hide_tab(cx)
+        } else if ghost::shows_tab(cx) {
+            ghost::show_tab(ghost::Shown::Tab(action), window, cx)
+        } else {
+            ghost::open_tab(preview, grip, false, cx.entity().downgrade(), window, cx);
+            false
+        };
+        if redraw {
+            cx.notify();
+        }
+    }
+
+    /// Opens, hidden, the ghost of the tab just lifted from its strip: creating a window
+    /// stops drawing for a moment, better spent now than once the tab is under way.
+    pub(in crate::ui::app) fn prepare_tab_ghost(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((preview, grip)) = self.tab_drag_ghost.clone() {
+            ghost::open_tab(preview, grip, true, cx.entity().downgrade(), window, cx);
         }
     }
 }

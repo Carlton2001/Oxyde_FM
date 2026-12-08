@@ -202,7 +202,7 @@ impl OxydeApp {
             return;
         }
         // The field needs the main window, not the menu's.
-        let Some(window) = self.main_window else {
+        let Some(window) = self.current_main_window() else {
             return;
         };
         cx.spawn(async move |this, cx| {

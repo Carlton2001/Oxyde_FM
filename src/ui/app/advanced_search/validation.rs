@@ -85,7 +85,7 @@ impl AdvancedSearchWindow {
         cx.defer(move |cx| {
             let _ = owner.update(cx, |owner, cx| {
                 // The pane closed since the dialog opened: search in the active one.
-                let pane = if owner.state.find_pane(&pane).is_some() {
+                let pane = if owner.enter_window_of_pane(&pane) {
                     pane
                 } else {
                     owner.state.active_pane_id.clone()

@@ -248,6 +248,8 @@ fn serve(pipe: Pipe, sender: UnboundedSender<InstanceMessage>, released: &Atomic
                     }
                 } else if header == SELECT {
                     InstanceRequest::Items(super::windows_startup::items(&locations))
+                } else if locations.is_empty() {
+                    InstanceRequest::NewWindow
                 } else {
                     InstanceRequest::Folders(super::windows_startup::folders(&locations))
                 };

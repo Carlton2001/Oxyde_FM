@@ -4,7 +4,7 @@
 
 ## Presentation and persistence
 
-Each active operation has a compact progress notification. Its end removes the line and shows the usual result. A click opens or reactivates the single resizable operations window on that operation; the toolbar button opens it on the current selection. It never opens automatically. Closing it keeps operations and history; closing the main window removes it.
+Each active operation has a compact progress notification. Its end removes the line and shows the usual result. A click opens or reactivates the single resizable operations window on that operation; the toolbar button opens it on the current selection. It never opens automatically. Closing it keeps operations and history; closing the last main window removes it.
 
 While operations run or are paused, the title bar button's icon takes the accent and a badge counts them (`footer`). The mark is static on purpose: GPUI caches no view of the main window, so an animation would render the whole window at every frame. Each main window's taskbar entry shows their average progress, paused when all are, indeterminate while they only measure (`taskbar`, `Platform::set_taskbar_progress`, `ITaskbarList3` on Windows, nothing elsewhere); the operation watchers send it when it changes.
 

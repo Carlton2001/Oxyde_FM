@@ -2,6 +2,7 @@ mod closed_tabs;
 mod filters;
 mod folder_sizes;
 mod operations;
+mod places;
 mod preparation;
 mod presentation;
 mod selected_paths;
@@ -9,11 +10,14 @@ mod sidebar;
 mod snapshots;
 mod sorting;
 mod tab;
+mod tab_transfer;
 #[cfg(test)]
 pub(crate) use filters::ColumnFilterFlags;
 pub(crate) use filters::{deleted_ms, FacetKey, NameMatcher};
 pub use filters::{DateRange, FilterColumn, FilterValue, SizeRange};
 pub(crate) use folder_sizes::{measurable as measurable_folder, SIZE_FLASH_DURATION};
+pub(crate) use operations::new_tab_id;
+pub use places::Places;
 pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
 pub(crate) use selected_paths::SelectedPaths;
 pub(crate) use sorting::sort_files;
@@ -360,17 +364,12 @@ pub struct Favorites {
     pub expanded: bool,
 }
 
+/// What one main window shows: its panes and tabs, and its sidebar's unfolded rows.
+/// The places the sidebars list are shared by every window (`Places`).
 pub struct WorkspaceState {
-    pub pinned_items: Vec<QuickAccessItem>,
-    pub favorites: Favorites,
-    pub cloud_root_items: Vec<QuickAccessItem>,
-    pub drives: Vec<DriveInfo>,
-    pub unmounted_volumes: Vec<oxyde_lib::platform::UnmountedVolume>,
     pub layout: LayoutNode,
     pub active_pane_id: String,
     pub expanded_paths: std::collections::HashSet<String>,
     pub sidebar_items: Vec<SidebarItem>,
-    pub sidebar_nodes: std::collections::HashMap<String, Vec<SidebarNode>>,
-    next_tab_id: u64,
     pub(crate) closed_tabs: closed_tabs::ClosedTabs,
 }

@@ -50,8 +50,12 @@ struct Instance(UnboundedSender<InstanceMessage>);
 
 #[zbus::interface(name = "io.github.Carlton2001.Oxyde1")]
 impl Instance {
-    /// Locations a later launch received; none brings the window forward.
+    /// Locations a later launch received; none opens another main window.
     async fn open(&self, locations: Vec<String>, activation_token: String) {
+        if locations.is_empty() {
+            send(&self.0, InstanceRequest::NewWindow, activation_token);
+            return;
+        }
         let folders = checked(locations, super::linux_startup::folders).await;
         send(&self.0, InstanceRequest::Folders(folders), activation_token);
     }

@@ -120,6 +120,23 @@ impl Render for OxydeApp {
                     move |_, _, window, _| {
                         // Low-level capture listeners must be installed during paint.
                         let zoom_handle = zoom_handle.clone();
+                        // A tab dragged out through the system (Wayland) and taken by no
+                        // window opens in a window of its own.
+                        let drag_handle = zoom_handle.clone();
+                        window.on_mouse_event(move |event: &FileDropEvent, phase, window, cx| {
+                            if phase != DispatchPhase::Bubble {
+                                return;
+                            }
+                            drag_handle.update(cx, |this, cx| match event {
+                                FileDropEvent::Cancelled => {
+                                    this.detach_cancelled_tab_drag(window, cx)
+                                }
+                                FileDropEvent::Ended if this.dragging_tab.is_some() => {
+                                    this.finish_pointer_drag(cx)
+                                }
+                                _ => {}
+                            });
+                        });
                         // Ctrl and the wheel size the grid's cards; Ctrl + and Ctrl - zoom the interface.
                         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture
@@ -242,13 +259,59 @@ impl Render for OxydeApp {
                                 });
                             }
                         });
-                        let h = h.clone();
+                        let move_handle = h.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture {
-                                h.update(cx, |this, cx| {
+                                let event_position = event.position;
+                                let over = move_handle.update(cx, |this, cx| {
                                     this.handle_pointer_move(event, window, cx);
+                                    this.track_tab_drag(event.position, window, cx)
                                 });
+                                // A tab dragged over another main window: its zones follow
+                                // the pointer as if the drag were its own.
+                                if let Some((other, position)) = over {
+                                    let event = MouseMoveEvent {
+                                        position,
+                                        ..event.clone()
+                                    };
+                                    let _ = other.update(cx, |_, other, cx| {
+                                        other.dispatch_event(event.to_platform_input(), cx)
+                                    });
+                                    // In front of this one, it hides the zones here.
+                                    if within(window, event_position) {
+                                        cx.stop_propagation();
+                                    }
+                                }
                             }
+                        });
+                        // Released over another main window in front of this one, inside
+                        // it: the window's own release, outside it, does not see it.
+                        let h = h.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                            if phase != DispatchPhase::Capture
+                                || event.button != MouseButton::Left
+                                || !within(window, event.position)
+                            {
+                                return;
+                            }
+                            let over = h.update(cx, |this, cx| {
+                                this.track_tab_drag(event.position, window, cx)
+                            });
+                            let Some((other, position)) = over else {
+                                return;
+                            };
+                            let release = MouseUpEvent {
+                                position,
+                                ..event.clone()
+                            };
+                            let _ = other.update(cx, |_, other, cx| {
+                                other.dispatch_event(release.to_platform_input(), cx)
+                            });
+                            h.update(cx, |this, cx| {
+                                this.drop_dragged_tab_outside(event.position, window, cx);
+                                this.finish_pointer_drag(cx)
+                            });
+                            cx.stop_propagation();
                         });
                     }
                 })
@@ -276,12 +339,41 @@ impl Render for OxydeApp {
             })
             .on_mouse_up_out(MouseButton::Left, {
                 let h = handle.clone();
-                move |_, _, cx| h.update(cx, |this, cx| this.finish_pointer_drag(cx))
+                move |event, window, cx| {
+                    let outside = !Bounds::new(Point::default(), window.viewport_size())
+                        .contains(&event.position);
+                    // Released over another main window, a dragged tab drops in the zone
+                    // under the pointer there, before anything else sees the release.
+                    let over = outside
+                        .then(|| {
+                            h.update(cx, |this, cx| {
+                                this.track_tab_drag(event.position, window, cx)
+                            })
+                        })
+                        .flatten();
+                    if let Some((other, position)) = over {
+                        let event = MouseUpEvent {
+                            position,
+                            ..event.clone()
+                        };
+                        let _ = other.update(cx, |_, other, cx| {
+                            other.dispatch_event(event.to_platform_input(), cx)
+                        });
+                    }
+                    h.update(cx, |this, cx| {
+                        // Released outside the window: a dragged tab leaves it.
+                        if outside {
+                            this.drop_dragged_tab_outside(event.position, window, cx);
+                        }
+                        this.finish_pointer_drag(cx)
+                    })
+                }
             })
             .on_mouse_up(MouseButton::Left, {
                 let h = handle.clone();
                 move |_, _window, cx| {
                     h.update(cx, |this, cx| {
+                        this.adopt_stray_dragged_tab(cx);
                         this.finish_pointer_drag(cx);
                     });
                 }
@@ -397,4 +489,9 @@ impl Render for OxydeApp {
         root = root.child(deferred(self.render_toasts(_window, cx)));
         crate::ui::components::client_decorations::frame(root, theme.border, _window, cx)
     }
+}
+
+/// Whether `position` falls in `window`'s own area.
+fn within(window: &Window, position: Point<Pixels>) -> bool {
+    Bounds::new(Point::default(), window.viewport_size()).contains(&position)
 }

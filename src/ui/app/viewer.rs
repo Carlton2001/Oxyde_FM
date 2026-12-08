@@ -162,14 +162,16 @@ impl OxydeApp {
 
     pub(super) fn sync_viewers(&mut self, cx: &mut Context<Self>) {
         let mut ids = HashSet::new();
-        self.state.layout.visit_panes(&mut |pane| {
-            ids.extend(
-                pane.tabs
-                    .iter()
-                    .filter(|tab| tab.is_viewer())
-                    .map(|tab| tab.id.clone()),
-            );
-        });
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut |pane| {
+                ids.extend(
+                    pane.tabs
+                        .iter()
+                        .filter(|tab| tab.is_viewer())
+                        .map(|tab| tab.id.clone()),
+                );
+            });
+        }
         self.viewers.retain(|id, viewer| {
             if ids.contains(id) {
                 true

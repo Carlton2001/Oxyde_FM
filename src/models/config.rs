@@ -103,9 +103,13 @@ pub struct AppConfig {
     pub operations_list_width: Option<f32>,
     #[serde(default = "default_true")]
     pub confirm_delete: bool,
-    /// Snapshots interpreted and validated by their GPUI views.
+    /// The single window's workspace before several main windows: read once, to
+    /// migrate it into `session`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_state: Option<serde_json::Value>,
+    /// The main windows and their workspaces, interpreted and validated by the GPUI views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<serde_json::Value>,
     /// Last release version announced by the automatic update check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_notified_update: Option<String>,
@@ -186,6 +190,7 @@ impl Default for AppConfig {
             operations_list_width: None,
             confirm_delete: true,
             workspace_state: None,
+            session: None,
             last_notified_update: None,
             folder_handler_before: None,
             duplicate_search_options: None,
@@ -208,6 +213,7 @@ impl AppConfig {
     /// Restore preferences while retaining workspace and duplicate-search state.
     pub fn reset_preferences(&mut self) {
         let workspace_state = self.workspace_state.take();
+        let session = self.session.take();
         let last_notified_update = self.last_notified_update.take();
         let duplicate_search_options = self.duplicate_search_options.take();
         let duplicate_search_window_size = self.duplicate_search_window_size.take();
@@ -230,6 +236,7 @@ impl AppConfig {
             custom_themes,
             color_vision,
             workspace_state,
+            session,
             last_notified_update,
             duplicate_search_options,
             duplicate_search_window_size,
@@ -257,6 +264,7 @@ mod reset_tests {
             search_limit: 4500,
             default_turbo_mode: false,
             workspace_state: Some(serde_json::json!({"tabs": ["C:/"]})),
+            session: Some(serde_json::json!({"windows": []})),
             duplicate_search_options: Some(serde_json::json!([true, false, true])),
             duplicate_search_window_size: Some(serde_json::json!([900.0, 650.0])),
             operations_list_width: Some(20.0),
@@ -279,6 +287,7 @@ mod reset_tests {
         assert_eq!(config.search_limit, 3000);
         assert!(config.default_turbo_mode);
         assert_eq!(config.workspace_state, previous.workspace_state);
+        assert_eq!(config.session, previous.session);
         assert_eq!(
             config.duplicate_search_options,
             previous.duplicate_search_options

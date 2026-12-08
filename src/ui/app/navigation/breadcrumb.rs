@@ -24,6 +24,7 @@ impl OxydeApp {
         }
         self.breadcrumb_menu_request = Some(request.clone());
         let (show_hidden, show_system) = (self.show_hidden, self.show_system);
+        let task_window = self.current_window;
         cx.spawn(async move |this, cx| {
             let listed = oxyde_lib::commands::io::list_dir(
                 request.1.clone(),
@@ -33,7 +34,9 @@ impl OxydeApp {
             .await;
             let _ = this.update(cx, |this, cx| {
                 // A later press replaced or cancelled this request.
-                if this.breadcrumb_menu_request.as_ref() != Some(&request) {
+                if !this.return_to_window(task_window)
+                    || this.breadcrumb_menu_request.as_ref() != Some(&request)
+                {
                     return;
                 }
                 this.breadcrumb_menu_request = None;
@@ -168,12 +171,15 @@ impl OxydeApp {
         // A name relative to the folder shown, not to Oxyde's own working folder.
         let path = resolved_path(&typed, &owner.location);
         let timer = cx.background_executor().timer(VALIDATION_TIMEOUT);
+        let task_window = self.current_window;
         self.breadcrumb_validation_task = Some(cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
                 let Some(path) = path else {
                     handle.update(&mut cx, |this, cx| {
-                        if this.breadcrumb_owner().as_ref() == Some(&owner) {
+                        if this.return_to_window(task_window)
+                            && this.breadcrumb_owner().as_ref() == Some(&owner)
+                        {
                             this.breadcrumb_validation_task = None;
                             this.reject_breadcrumb_text(cx);
                         }
@@ -188,7 +194,9 @@ impl OxydeApp {
                     futures::future::Either::Right(_) => false,
                 };
                 handle.update(&mut cx, |this, cx| {
-                    if this.breadcrumb_owner().as_ref() != Some(&owner) {
+                    if !this.return_to_window(task_window)
+                        || this.breadcrumb_owner().as_ref() != Some(&owner)
+                    {
                         return;
                     }
                     this.breadcrumb_validation_task = None;

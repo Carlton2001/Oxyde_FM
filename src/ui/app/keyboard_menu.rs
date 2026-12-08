@@ -90,7 +90,7 @@ impl OxydeApp {
         let items = match file {
             Some(file) => {
                 let pinned = self
-                    .state
+                    .places
                     .pinned_items
                     .iter()
                     .any(|item| paths_match(&item.path, &file.path));

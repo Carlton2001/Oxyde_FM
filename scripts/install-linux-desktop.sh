@@ -59,8 +59,11 @@ fi
 
 mkdir -p "$(dirname "$entry")" "$(dirname "$icon")"
 cp "$root/assets/icons/logo_oxyde.svg" "$icon"
-# The desktop entry quotes arguments with double quotes only.
-sed "s|^Exec=.*|Exec=${command//\'/\"} %U|" "$root/packaging/linux/$app_id.desktop" > "$entry"
+# The desktop entry quotes arguments with double quotes only. Its actions name no
+# location: Oxyde then opens another main window.
+sed -e "/^\[Desktop Entry\]/,/^\[/ s|^Exec=.*|Exec=${command//\'/\"} %U|" \
+    -e "/^\[Desktop Action /,\$ s|^Exec=.*|Exec=${command//\'/\"}|" \
+    "$root/packaging/linux/$app_id.desktop" > "$entry"
 desktop-file-validate "$entry" | sed '/: hint: /d'
 refresh
 printf 'Installed %s: %s\n' "$app_id" "$entry"

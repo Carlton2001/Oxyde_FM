@@ -352,7 +352,8 @@ fn sidebar_tree_actions(
                         this.expand_all_sidebar_path(path_action.clone(), cx);
                     } else {
                         this.cancel_sidebar_bulk_expands(&path_action);
-                        this.state.collapse_all_sidebar_path(path_action.clone());
+                        this.state
+                            .collapse_all_sidebar_path(&this.places, path_action.clone());
                         this.reconcile_watchers(cx);
                         cx.notify();
                     }

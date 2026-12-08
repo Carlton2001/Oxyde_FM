@@ -12,7 +12,9 @@ impl OxydeApp {
                     break;
                 };
                 let Ok(requests) = this.update(cx, |this, _| {
-                    this.state.layout.calendar_filter_requests(&reference)
+                    this.workspaces()
+                        .flat_map(|state| state.layout.calendar_filter_requests(&reference))
+                        .collect::<Vec<_>>()
                 }) else {
                     break;
                 };
@@ -31,8 +33,14 @@ impl OxydeApp {
                     let clock_changed = previous.as_ref() != Some(&reference);
                     if this
                         .update(cx, |this, cx| {
-                            let filtered = this.state.layout.apply_calendar_filters(results);
-                            if filtered || (clock_changed && this.state.layout.has_date_groups()) {
+                            let mut results = results;
+                            let mut filtered = false;
+                            let mut grouped = false;
+                            for state in this.workspaces_mut() {
+                                filtered |= state.layout.apply_calendar_filters(&mut results);
+                                grouped |= state.layout.has_date_groups();
+                            }
+                            if filtered || (clock_changed && grouped) {
                                 cx.notify();
                             }
                         })

@@ -98,6 +98,7 @@ impl OxydeApp {
         is_dir: bool,
         cx: &mut Context<Self>,
     ) {
+        self.enter_window_of_pane(pane_id);
         let entry = self.file_for_action(&path, is_dir);
         let navigable_archive = entry.is_navigable_archive();
         if entry.needs_mount_for_browsing() {
@@ -132,20 +133,20 @@ impl OxydeApp {
             .await
             .ok()
             .flatten();
-            let _ =
-                this.update(cx, |this, cx| match first {
-                    Some(first) => {
-                        // The tab moved on meanwhile: the set does not replace what it shows now.
-                        if this.state.find_pane(&pane).map(|pane| {
+            let _ = this.update(cx, |this, cx| match first {
+                Some(first) => {
+                    // The tab moved on meanwhile: the set does not replace what it shows now.
+                    if this.enter_window_of_pane(&pane)
+                        && this.state.find_pane(&pane).map(|pane| {
                             (pane.active_tab().id.clone(), pane.active_tab().path.clone())
                         }) == origin
-                        {
-                            let first = oxyde_lib::utils::path_text::encode(&first);
-                            this.open_directory_item(&pane, first, false, cx);
-                        }
+                    {
+                        let first = oxyde_lib::utils::path_text::encode(&first);
+                        this.open_directory_item(&pane, first, false, cx);
                     }
-                    None => this.open_external_item(path, cx),
-                });
+                }
+                None => this.open_external_item(path, cx),
+            });
         })
         .detach();
     }
@@ -190,7 +191,7 @@ impl OxydeApp {
                 let result = result.map(|(items, roots, distributions)| {
                     let wsl_root = oxyde_lib::platform::WSL_ROOT;
                     let known = this
-                        .state
+                        .places
                         .sidebar_nodes
                         .get(wsl_root)
                         .map(Vec::as_slice)
@@ -200,10 +201,10 @@ impl OxydeApp {
                         .map(|node| &node.path)
                         .eq(distributions.iter().map(|node| &node.path))
                     {
-                        this.state
+                        this.places
                             .sidebar_nodes
                             .insert(wsl_root.to_string(), distributions);
-                        this.state.refresh_sidebar();
+                        this.refresh_sidebars();
                         cx.notify();
                     }
                     let has_cloud_roots = !roots.is_empty();
@@ -217,14 +218,14 @@ impl OxydeApp {
                         Vec::new()
                     };
                     if !this
-                        .state
+                        .places
                         .cloud_root_items
                         .iter()
                         .map(|i| (&i.path, &i.name))
                         .eq(roots.iter().map(|i| (&i.path, &i.name)))
                     {
-                        this.state.cloud_root_items = roots;
-                        this.state.refresh_sidebar();
+                        this.places.cloud_root_items = roots;
+                        this.refresh_sidebars();
                         cx.notify();
                     }
                     items
@@ -234,16 +235,16 @@ impl OxydeApp {
                         let items =
                             super::pinned_order::apply_order(items, &this.config.pinned_order);
                         if !this
-                            .state
+                            .places
                             .pinned_items
                             .iter()
                             .map(|i| (&i.path, &i.name))
                             .eq(items.iter().map(|i| (&i.path, &i.name)))
                         {
-                            this.state.pinned_items = items;
+                            this.places.pinned_items = items;
                             // A folder unpinned during a press or a reorder ends it.
                             this.drop_vanished_press(super::pinned_order::PlaceList::Pinned);
-                            this.state.refresh_sidebar();
+                            this.refresh_sidebars();
                             this.refresh_system_menus(cx);
                             cx.notify();
                         }

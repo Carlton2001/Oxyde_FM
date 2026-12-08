@@ -142,18 +142,21 @@ impl OxydeApp {
                 // tooltip previews remain, without scanning the thumbnails again for each.
                 crate::ui::components::file_list::clear_grid_thumbnails(cx);
                 crate::ui::components::icons::reset_folder_images(cx);
-                this.state.layout.visit_panes(&mut |pane| {
-                    for tab in &pane.tabs {
-                        for file in tab.files.iter() {
-                            crate::ui::components::icons::invalidate_file_icon_assets(
-                                &file.path, cx,
-                            );
-                            crate::ui::components::tooltip::invalidate_media_preview(
-                                &file.path, cx,
-                            );
+                let workspaces: Vec<_> = this.workspaces().map(|state| &state.layout).collect();
+                for layout in workspaces {
+                    layout.visit_panes(&mut |pane| {
+                        for tab in &pane.tabs {
+                            for file in tab.files.iter() {
+                                crate::ui::components::icons::invalidate_file_icon_assets(
+                                    &file.path, cx,
+                                );
+                                crate::ui::components::tooltip::invalidate_media_preview(
+                                    &file.path, cx,
+                                );
+                            }
                         }
-                    }
-                });
+                    });
+                }
                 cx.refresh_windows();
                 cx.notify();
             });
@@ -177,11 +180,13 @@ impl OxydeApp {
         self.sidebar_follow_path = None;
         self.sidebar_follow_task = None;
         self.finish_pointer_drag(cx);
-        self.state.layout.visit_panes_mut(&mut |pane| {
-            for tab in &mut pane.tabs {
-                tab.group_mode = crate::ui::date_groups::GroupMode::None;
-                tab.collapsed_groups.clear();
-            }
+        self.for_each_main_window(cx, |this, _| {
+            this.state.layout.visit_panes_mut(&mut |pane| {
+                for tab in &mut pane.tabs {
+                    tab.group_mode = crate::ui::date_groups::GroupMode::None;
+                    tab.collapsed_groups.clear();
+                }
+            });
         });
         self.set_theme(ThemeChoice::default(), cx);
         self.set_language(Language::default(), cx);
@@ -288,18 +293,20 @@ impl OxydeApp {
         self.state.show_only(locations);
         self.keeps_saved_workspace = true;
     }
+    /// Saves every main window's tabs, sidebar and place (`main_windows::session`).
     pub(crate) fn save_workspace(&mut self, cx: &mut Context<Self>) {
-        if self.preferences_load_failed || self.keeps_saved_workspace {
+        if self.preferences_load_failed || self.keeps_saved_workspace || self.session_final {
             return;
         }
-        let mut snapshot = self.state.saved_snapshot(self.sidebar_width);
-        snapshot.sidebar_collapsed = self.sidebar_collapsed;
-        match serde_json::to_value(snapshot) {
-            Ok(snapshot) => {
-                self.config.workspace_state = Some(snapshot);
+        match serde_json::to_value(self.saved_session()) {
+            Ok(session) => {
+                self.config.session = Some(session);
+                // Read once, into the session: no longer written.
+                self.config.workspace_state = None;
+                self.config.window_placement = None;
                 self.save_preferences(cx);
             }
-            Err(error) => log::warn!("Cannot serialize workspace state: {error:?}"),
+            Err(error) => log::warn!("Cannot serialize the session: {error:?}"),
         }
     }
 
@@ -428,8 +435,8 @@ impl OxydeApp {
         self.config.show_cloud_roots = !self.config.show_cloud_roots;
         self.save_preferences(cx);
         if !self.config.show_cloud_roots {
-            self.state.cloud_root_items.clear();
-            self.state.refresh_sidebar();
+            self.places.cloud_root_items.clear();
+            self.refresh_sidebars();
         }
         self.refresh_quick_access(cx);
     }
@@ -447,6 +454,8 @@ impl OxydeApp {
         }
         self.language = language;
         cx.set_global(I18n::for_language(language));
+        // The taskbar menu speaks the new language too.
+        self.refresh_system_menus(cx);
         if self.editing_path.is_some() || self.breadcrumb_editing {
             if let Some(input) = self.editing_view.clone() {
                 let placeholder = cx.i18n().text(if self.breadcrumb_editing {
@@ -459,15 +468,17 @@ impl OxydeApp {
         }
         // Menus contain snapshots of labels; recreate them on the next opening.
         let placeholder = cx.i18n().text(Message::QuickSearch);
-        self.state.layout.visit_panes(&mut |pane| {
-            for tab in &pane.tabs {
-                if let Some(input) = &tab.search_input {
-                    input.update(cx, |input, cx| {
-                        input.set_placeholder(placeholder.clone(), cx)
-                    });
-                }
-            }
-        });
+        let mut inputs = Vec::new();
+        for workspace in self.workspaces() {
+            workspace.layout.visit_panes(&mut |pane| {
+                inputs.extend(pane.tabs.iter().filter_map(|tab| tab.search_input.clone()));
+            });
+        }
+        for input in inputs {
+            input.update(cx, |input, cx| {
+                input.set_placeholder(placeholder.clone(), cx)
+            });
+        }
         self.context_menus.clear();
         cx.refresh_windows();
         self.save_preferences(cx);
@@ -563,18 +574,38 @@ impl OxydeApp {
 
     pub(crate) fn flush_window_geometry(&mut self, cx: &mut Context<Self>) {
         if self.window_geometry_save_task.take().is_some() {
+            self.save_workspace(cx);
             self.save_preferences(cx);
         }
     }
 
-    pub(crate) fn observe_main_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_main_window(window.window_handle());
+    /// Follows a main window that just opened; `fields` for any but the first.
+    pub(crate) fn observe_main_window(
+        &mut self,
+        window: &mut Window,
+        fields: Option<super::main_windows::WindowFields>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = window.window_handle().window_id();
+        let opened = fields.is_some();
+        self.add_main_window(window.window_handle(), fields);
+        if opened {
+            self.state.refresh_sidebar(&self.places);
+            self.request_shown_tabs(cx);
+            self.reconcile_watchers(cx);
+        }
+        let activation = cx.observe_window_activation(window, |app, window, _| {
+            if window.is_window_active() {
+                app.main_window_activated(window.window_handle().window_id());
+            }
+        });
+        self.follow_main_window(id, activation);
         #[cfg(target_os = "windows")]
         {
             let activation = cx.observe_window_activation(window, |app, window, cx| {
                 app.promote_file_drag(window, cx)
             });
-            self._subscriptions.push(activation);
+            self.follow_main_window(id, activation);
         }
         let subscription = cx.observe_window_bounds(window, |this, window, cx| {
             if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
@@ -587,25 +618,28 @@ impl OxydeApp {
             let Some(placement) = crate::ui::window_geometry::capture(window) else {
                 return;
             };
-            if this.config.window_placement == Some(placement) {
+            if this.window_placement == Some(placement) {
                 return;
             }
-            this.config.window_placement = Some(placement);
+            this.window_placement = Some(placement);
             this.window_geometry_save_task = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor()
                     .timer(std::time::Duration::from_millis(350))
                     .await;
-                let _ = this.update(cx, |this, cx| this.save_preferences(cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.window_geometry_save_task = None;
+                    this.save_workspace(cx);
+                });
             }));
         });
-        self._subscriptions.push(subscription);
+        self.follow_main_window(id, subscription);
         // A field that goes away focused (the address bar after Enter) left nothing focused,
         // and the files' keys waited for a click on the title bar: as Zed's workspace, the
         // window takes the focus back.
         let refocus = cx.on_focus_lost(window, |this, window, cx| {
             window.focus(&this.focus_handle, cx)
         });
-        self._subscriptions.push(refocus);
+        self.follow_main_window(id, refocus);
     }
 }
 

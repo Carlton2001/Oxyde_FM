@@ -490,17 +490,23 @@ install_entry() {
     # Exec takes one quoted argument: escape " ` $ \ for the quoting, then \ again
     # for the string value, and double % (Desktop Entry specification).
     exec_line=$(printf '%s' "$executable" | sed -e 's/[\\"`$]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g')
-    local temporary line
+    local temporary line group=
     temporary=$(mktemp)
     cleanup+=("$temporary")
+    # The entry's own Exec receives locations and carries the marker; an action's names
+    # nothing, which opens another main window.
     while IFS= read -r line || [[ -n $line ]]; do
-        if [[ $line == Exec=* ]]; then
-            printf 'Exec="%s" %%U\n' "$exec_line"
+        if [[ $line == '['*']' ]]; then
+            group=$line
+            printf '%s\n' "$line"
+        elif [[ $line == Exec=* && $group == '[Desktop Entry]' ]]; then
+            printf 'Exec="%s" %%U\n%s\n' "$exec_line" "$marker"
+        elif [[ $line == Exec=* ]]; then
+            printf 'Exec="%s"\n' "$exec_line"
         else
             printf '%s\n' "$line"
         fi
     done < "$source/share/applications/$app_id.desktop" > "$temporary"
-    printf '%s\n' "$marker" >> "$temporary"
     install -Dm644 "$temporary" "$entry"
     install -Dm644 "$source/share/metainfo/$app_id.metainfo.xml" "$data/metainfo/$app_id.metainfo.xml"
     update-desktop-database -q "$data/applications" 2>/dev/null || true

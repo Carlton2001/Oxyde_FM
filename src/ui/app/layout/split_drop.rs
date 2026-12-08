@@ -149,6 +149,11 @@ impl OxydeApp {
                         move |(from_p, f_t): &(String, usize), _, app| {
                             let (f_p, f_t) = (from_p.clone(), *f_t);
                             h.update(app, |this, cx| {
+                                let Some((f_p, f_t)) =
+                                    this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                else {
+                                    return;
+                                };
                                 this.state.split_tab_to_axis(
                                     &f_p,
                                     f_t,
@@ -198,6 +203,11 @@ impl OxydeApp {
                         move |(from_p, f_t): &(String, usize), _, app| {
                             let (f_p, f_t) = (from_p.clone(), *f_t);
                             h.update(app, |this, cx| {
+                                let Some((f_p, f_t)) =
+                                    this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                else {
+                                    return;
+                                };
                                 this.state.split_tab_to_axis(
                                     &f_p,
                                     f_t,
@@ -247,6 +257,11 @@ impl OxydeApp {
                         move |(from_p, f_t): &(String, usize), _, app| {
                             let (f_p, f_t) = (from_p.clone(), *f_t);
                             h.update(app, |this, cx| {
+                                let Some((f_p, f_t)) =
+                                    this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                else {
+                                    return;
+                                };
                                 this.state.split_tab_to_axis(
                                     &f_p,
                                     f_t,
@@ -296,6 +311,11 @@ impl OxydeApp {
                         move |(from_p, f_t): &(String, usize), _, app| {
                             let (f_p, f_t) = (from_p.clone(), *f_t);
                             h.update(app, |this, cx| {
+                                let Some((f_p, f_t)) =
+                                    this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                else {
+                                    return;
+                                };
                                 this.state.split_tab_to_axis(
                                     &f_p,
                                     f_t,

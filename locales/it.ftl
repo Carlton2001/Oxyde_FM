@@ -197,6 +197,8 @@ menu-new-folder = Nuova cartella
 menu-new-file = Nuovo file
 
 menu-duplicate-tab = Duplica scheda
+menu-move-tab-to-new-window = Sposta in una nuova finestra
+menu-new-window = Nuova finestra
 
 menu-close-other-tabs = Chiudi altre schede
 menu-reopen-closed-tab = Riapri scheda chiusa
@@ -1243,6 +1245,7 @@ toast-transfer-skipped = Tutti gli elementi sono stati ignorati.
 properties-calculating-size = Calcolo della dimensione…
 drag-new-tab = Crea una nuova scheda
 drag-unavailable = Rilascio non disponibile
+drag-tab-join-window = Sposta in questa finestra
 properties-loading = Caricamento delle proprietà…
 
 storage-unavailable = Impossibile accedere ai dati di Oxyde. In modalità portatile, la cartella data deve essere scrivibile.

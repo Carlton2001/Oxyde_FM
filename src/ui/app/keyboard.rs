@@ -91,7 +91,7 @@ impl OxydeApp {
             return false;
         };
         let path = pane.active_tab().path.clone();
-        let parent = crate::ui::paths::parent_location(&path, &self.state.drives);
+        let parent = crate::ui::paths::parent_location(&path, &self.places.drives);
         match (key.key.as_str(), m.control, m.alt, m.shift) {
             ("up" | "down" | "left" | "right", false, false, shift) => {
                 self.move_file_selection(key.key.as_str(), shift, cx)

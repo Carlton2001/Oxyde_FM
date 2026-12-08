@@ -303,8 +303,7 @@ impl OxydeApp {
                     snapshots.iter().any(|(id, files)| {
                         this.pending_file_requests.contains_key(id)
                             || this
-                                .state
-                                .find_tab_mut(id)
+                                .tab_mut(id)
                                 .is_some_and(|tab| Arc::ptr_eq(&tab.files, files))
                     })
                 }) else {
@@ -333,39 +332,40 @@ impl OxydeApp {
             return Vec::new();
         }
         let targets: HashSet<_> = paths.iter().map(String::as_str).collect();
-        let mut requests = Vec::new();
-        self.state.layout.visit_panes(&mut |pane| {
-            for (index, tab) in pane.tabs.iter().enumerate() {
-                if tab
-                    .files
-                    .iter()
-                    .any(|file| targets.contains(file.path.as_str()))
-                    || paths
+        let mut snapshots = Vec::new();
+        self.for_each_main_window(cx, |this, cx| {
+            let mut requests = Vec::new();
+            this.state.layout.visit_panes(&mut |pane| {
+                for (index, tab) in pane.tabs.iter().enumerate() {
+                    if tab
+                        .files
                         .iter()
-                        .any(|path| cloud_location_affected(&tab.path, path))
-                {
-                    requests.push((
-                        pane.id.clone(),
-                        index,
-                        tab.path.clone(),
-                        tab.id.clone(),
-                        tab.files.clone(),
-                    ));
+                        .any(|file| targets.contains(file.path.as_str()))
+                        || paths
+                            .iter()
+                            .any(|path| cloud_location_affected(&tab.path, path))
+                    {
+                        requests.push((
+                            pane.id.clone(),
+                            index,
+                            tab.path.clone(),
+                            tab.id.clone(),
+                            tab.files.clone(),
+                        ));
+                    }
                 }
+            });
+            for (pane, index, path, id, files) in requests {
+                // Coalesce with a refresh the filesystem watcher already started.
+                if this.pending_file_requests.contains_key(&id) {
+                    this.watcher_pending_listings.insert(id.clone());
+                } else {
+                    this.request_tab_listing(&pane, index, path, false, cx);
+                }
+                snapshots.push((id, files));
             }
         });
-        requests
-            .into_iter()
-            .map(|(pane, index, path, id, files)| {
-                // Coalesce with a refresh the filesystem watcher already started.
-                if self.pending_file_requests.contains_key(&id) {
-                    self.watcher_pending_listings.insert(id.clone());
-                } else {
-                    self.request_tab_listing(&pane, index, path, false, cx);
-                }
-                (id, files)
-            })
-            .collect()
+        snapshots
     }
 }
 

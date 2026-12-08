@@ -43,7 +43,7 @@ impl OxydeApp {
     ) -> Option<oxyde_lib::models::error::ArchiveRecoveryFailure> {
         let recovery = oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(detail)?;
         self.refresh_all_tabs(cx);
-        self.state.refresh_sidebar();
+        self.refresh_sidebars();
         self.reconcile_watchers(cx);
         Some(recovery)
     }

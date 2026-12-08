@@ -133,7 +133,8 @@ if [[ -n ${SIM_SYSTEM_PKG:-} ]]; then
 fi
 if [[ -n ${SIM_DEV_ENTRY:-} ]]; then
     mkdir -p "$HOME/.local/share/applications"
-    sed 's|^Exec=.*|Exec="/home/dev/Oxyde_FM/target/debug/oxyde" %U|' \
+    sed -e '/^\[Desktop Entry\]/,/^\[/ s|^Exec=.*|Exec="/home/dev/Oxyde_FM/target/debug/oxyde" %U|' \
+        -e '/^\[Desktop Action /,$ s|^Exec=.*|Exec="/home/dev/Oxyde_FM/target/debug/oxyde"|' \
         "$repo/packaging/linux/$app_id.desktop" > "$HOME/.local/share/applications/$app_id.desktop"
 fi
 if [[ -n ${SIM_LOCAL_ARCHIVE:-} ]]; then

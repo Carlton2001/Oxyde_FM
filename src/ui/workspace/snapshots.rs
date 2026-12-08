@@ -180,7 +180,6 @@ impl WorkspaceState {
             }
         });
         let mut first_pane_id = None;
-        let mut next_tab_id = 1u64;
         state.layout.visit_panes(&mut |pane| {
             if first_pane_id.is_none() {
                 first_pane_id = Some(pane.id.clone());
@@ -191,7 +190,7 @@ impl WorkspaceState {
                     .strip_prefix("tab-")
                     .and_then(|id| id.parse::<u64>().ok())
                 {
-                    next_tab_id = next_tab_id.max(id.saturating_add(1));
+                    super::operations::reserve_tab_ids_through(id);
                 }
             }
         });
@@ -210,9 +209,7 @@ impl WorkspaceState {
         };
         let active = state.active_pane_id.clone();
         state.keep_explorer_active(&active);
-        state.next_tab_id = next_tab_id;
         state.closed_tabs = snapshot.closed_tabs.restored();
-        state.refresh_sidebar();
 
         let sidebar_width = if snapshot.sidebar_width.is_finite() {
             snapshot.sidebar_width.clamp(150.0, 600.0)

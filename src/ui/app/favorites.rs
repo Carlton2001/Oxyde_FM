@@ -50,7 +50,7 @@ fn present(path: &str) -> bool {
 
 impl OxydeApp {
     pub(crate) fn is_favorite(&self, path: &str) -> bool {
-        self.state
+        self.places
             .favorites
             .items
             .iter()
@@ -69,24 +69,24 @@ impl OxydeApp {
             return;
         }
         self.config.favorites = favorites;
-        self.state.favorites.items = self
+        self.places.favorites.items = self
             .config
             .favorites
             .iter()
             .map(|path| item(path))
             .collect();
         let kept: HashSet<&str> = self.config.favorites.iter().map(String::as_str).collect();
-        self.state
+        self.places
             .favorites
             .missing
             .retain(|path| kept.contains(path.as_str()));
         self.drop_vanished_press(super::PlaceList::Favorites);
-        if self.state.favorites.items.is_empty()
+        if self.places.favorites.items.is_empty()
             && self.pinned_rail_open == Some(super::PlaceList::Favorites)
         {
             self.pinned_rail_open = None;
         }
-        self.state.refresh_sidebar();
+        self.refresh_sidebars();
         self.save_preferences(cx);
         if !remove {
             self.check_favorites(cx);
@@ -98,7 +98,7 @@ impl OxydeApp {
     /// beside their folded entry in the expanded sidebar.
     pub(crate) fn place_menu_available(&self, list: super::PlaceList) -> bool {
         self.sidebar_collapsed
-            || (list == super::PlaceList::Favorites && !self.state.favorites.expanded)
+            || (list == super::PlaceList::Favorites && !self.places.favorites.expanded)
     }
 
     /// The menu of pinned or favorite folders on screen.
@@ -113,9 +113,9 @@ impl OxydeApp {
             self.pinned_rail_open = None;
             self.pinned_rail_by_hover = false;
         }
-        self.state.favorites.expanded = !self.state.favorites.expanded;
-        self.config.favorites_collapsed = !self.state.favorites.expanded;
-        self.state.refresh_sidebar();
+        self.places.favorites.expanded = !self.places.favorites.expanded;
+        self.config.favorites_collapsed = !self.places.favorites.expanded;
+        self.refresh_sidebars();
         self.save_preferences(cx);
         cx.notify();
     }
@@ -141,9 +141,9 @@ impl OxydeApp {
                 let Ok(mut missing) = missing else { return };
                 // Only the favorites still listed: one removed meanwhile is gone.
                 missing.retain(|path| this.config.favorites.contains(path));
-                if missing != this.state.favorites.missing {
-                    this.state.favorites.missing = missing;
-                    this.state.refresh_sidebar();
+                if missing != this.places.favorites.missing {
+                    this.places.favorites.missing = missing;
+                    this.refresh_sidebars();
                     cx.notify();
                 }
             });

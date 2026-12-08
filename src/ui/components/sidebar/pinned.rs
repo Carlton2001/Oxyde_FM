@@ -275,7 +275,7 @@ fn render_pinned_contents(
     for (index, item) in shown.enumerate() {
         let path = item.path.clone();
         // A missing favorite opens nothing; its menu still removes it.
-        let missing = list == PlaceList::Favorites && view.state.favorites.missing.contains(&path);
+        let missing = list == PlaceList::Favorites && view.places.favorites.missing.contains(&path);
         let open = handle.clone();
         let middle = handle.clone();
         let middle_path = path.clone();

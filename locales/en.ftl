@@ -140,6 +140,8 @@ menu-open-templates-folder = Open templates folder
 menu-new-folder = New folder
 menu-new-file = New file
 menu-duplicate-tab = Duplicate tab
+menu-move-tab-to-new-window = Move to new window
+menu-new-window = New window
 menu-close-other-tabs = Close other tabs
 menu-reopen-closed-tab = Reopen closed tab
 menu-close-tab = Close tab
@@ -946,6 +948,7 @@ toast-transfer-skipped = All items were skipped.
 properties-calculating-size = Calculating size…
 drag-new-tab = Create a new tab
 drag-unavailable = Drop unavailable
+drag-tab-join-window = Move to this window
 properties-loading = Loading properties…
 
 storage-unavailable = Could not access Oxyde data. In portable mode, the data folder must be writable.

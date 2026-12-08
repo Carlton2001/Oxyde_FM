@@ -203,6 +203,43 @@ impl Render for FileDragPreview {
     }
 }
 
+/// A drag ghost: the tooltips' frame and type, lifted by the same shadow, with `icon`
+/// and `name` on its first row.
+fn ghost_frame(icon: impl IntoElement, name: String, theme: &OxydeTheme) -> Div {
+    use crate::ui::components::tooltip::{frame, TITLE_SIZE};
+    frame(*theme)
+        .font_family("Inter")
+        .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
+        .line_height(relative(1.25))
+        .px(rems(0.75))
+        .py(rems(0.5))
+        .flex()
+        .flex_col()
+        .gap(rems(0.375))
+        .whitespace_nowrap()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(rems(0.5))
+                .child(icon)
+                .child(
+                    div()
+                        .max_w(rems(24.0))
+                        .truncate()
+                        .text_color(theme.text)
+                        .text_size(TITLE_SIZE)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(name),
+                ),
+        )
+}
+
+/// The row of a ghost's actions, under its name.
+fn ghost_actions() -> Div {
+    div().flex().gap(rems(0.25)).ml(rems(-0.375))
+}
+
 fn ghost_content(
     paths: &[String],
     single_is_dir: bool,
@@ -244,87 +281,59 @@ fn ghost_content(
         })
     };
 
-    // The tooltips' frame and type, lifted by the same shadow.
-    use crate::ui::components::tooltip::{frame, TITLE_SIZE};
-    frame(theme)
-        .font_family("Inter")
-        .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
-        .line_height(relative(1.25))
-        .px(rems(0.75))
-        .py(rems(0.5))
-        .flex()
-        .flex_col()
-        .gap(rems(0.375))
-        .whitespace_nowrap()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(rems(0.5))
-                .child(
-                    svg()
-                        .path(icon_path)
-                        .size(rems(1.0))
-                        .flex_none()
-                        .text_color(theme.accent),
-                )
-                .child(
-                    div()
-                        .max_w(rems(24.0))
-                        .truncate()
-                        .text_color(theme.text)
-                        .text_size(TITLE_SIZE)
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(name_label),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .gap(rems(0.25))
-                .ml(rems(-0.375))
-                .when(unavailable, |row| {
-                    row.child(drag_op_pill(
-                        "",
-                        cx.i18n().text(Message::DragUnavailable).as_ref(),
-                        false,
-                        &theme,
-                    ))
-                })
-                .when(new_tab && !unavailable, |row| {
-                    row.child(drag_op_pill(
-                        "",
-                        cx.i18n().text(Message::DragNewTab).as_ref(),
-                        true,
-                        &theme,
-                    ))
-                })
-                // A drag of the secondary button asks at the drop: no key changes it.
-                .when(secondary && !new_tab && !unavailable, |row| {
-                    row.child(drag_op_pill(
-                        "",
-                        cx.i18n().text(Message::DragChooseOnDrop).as_ref(),
-                        true,
-                        &theme,
-                    ))
-                })
-                .when(!secondary && !new_tab && !unavailable, |row| {
-                    row.child(drag_op_pill(
-                        "Ctrl",
-                        cx.i18n().text(Message::DragCopy).as_ref(),
-                        is_copy,
-                        &theme,
-                    ))
-                })
-                .when(!secondary && !unavailable, |row| {
-                    row.child(drag_op_pill(
-                        "Shift",
-                        cx.i18n().text(Message::DragMove).as_ref(),
-                        !is_copy,
-                        &theme,
-                    ))
-                }),
-        )
+    ghost_frame(
+        svg()
+            .path(icon_path)
+            .size(rems(1.0))
+            .flex_none()
+            .text_color(theme.accent),
+        name_label,
+        &theme,
+    )
+    .child(
+        ghost_actions()
+            .when(unavailable, |row| {
+                row.child(drag_op_pill(
+                    "",
+                    cx.i18n().text(Message::DragUnavailable).as_ref(),
+                    false,
+                    &theme,
+                ))
+            })
+            .when(new_tab && !unavailable, |row| {
+                row.child(drag_op_pill(
+                    "",
+                    cx.i18n().text(Message::DragNewTab).as_ref(),
+                    true,
+                    &theme,
+                ))
+            })
+            // A drag of the secondary button asks at the drop: no key changes it.
+            .when(secondary && !new_tab && !unavailable, |row| {
+                row.child(drag_op_pill(
+                    "",
+                    cx.i18n().text(Message::DragChooseOnDrop).as_ref(),
+                    true,
+                    &theme,
+                ))
+            })
+            .when(!secondary && !new_tab && !unavailable, |row| {
+                row.child(drag_op_pill(
+                    "Ctrl",
+                    cx.i18n().text(Message::DragCopy).as_ref(),
+                    is_copy,
+                    &theme,
+                ))
+            })
+            .when(!secondary && !unavailable, |row| {
+                row.child(drag_op_pill(
+                    "Shift",
+                    cx.i18n().text(Message::DragMove).as_ref(),
+                    !is_copy,
+                    &theme,
+                ))
+            }),
+    )
 }
 
 impl OxydeApp {
@@ -351,6 +360,12 @@ impl OxydeApp {
             self.file_drag_session = None;
             native::close(cx);
         }
+        #[cfg(target_os = "windows")]
+        {
+            self.tab_drag_ghost = None;
+            self.tab_drag_action = None;
+        }
+        self.tab_drag_over = None;
         self.item_press = None;
         self.item_selection_drag = false;
         self.selection_scroll_y = None;
@@ -672,7 +687,10 @@ impl OxydeApp {
             return;
         }
         #[cfg(target_os = "windows")]
-        self.promote_file_drag(_window, cx);
+        {
+            self.promote_file_drag(_window, cx);
+            self.follow_tab_drag(e.position, _window, cx);
+        }
         self.move_item_press(e, cx);
         if let Some(target) = self.drag_target.clone() {
             let pos = e.position;

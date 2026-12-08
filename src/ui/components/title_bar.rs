@@ -256,7 +256,12 @@ pub fn render_title_bar(
     let close_handle = handle.clone();
     let on_close: crate::ui::components::window_controls::OnClose =
         std::rc::Rc::new(move |window, cx| {
-            close_main_window(&close_handle, "title bar close button", window, cx);
+            crate::ui::app::main_windows::lifecycle::close(
+                &close_handle,
+                "title bar close button",
+                window,
+                cx,
+            );
         });
     use crate::ui::components::window_controls::{render as window_controls, Side};
     crate::ui::components::client_decorations::round(
@@ -310,33 +315,4 @@ pub fn render_title_bar(
                 on_close,
             )),
     )
-}
-
-/// Close the main window the way its close button does, ending the application;
-/// with operations unfinished, the user confirms first (`OxydeApp::may_quit`).
-pub(crate) fn close_main_window(
-    handle: &Entity<OxydeApp>,
-    reason: &'static str,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if handle.update(cx, |view, cx| view.may_quit(window, cx)) {
-        close_main_window_now(handle, reason, window, cx);
-    }
-}
-
-/// Closes the main window without asking: no operation is left, or they were cancelled.
-pub(crate) fn close_main_window_now(
-    handle: &Entity<OxydeApp>,
-    reason: &'static str,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    handle.update(cx, |view, cx| view.stop_viewers(cx));
-    crate::trace_shutdown_request(reason);
-    if crate::ui::app::main_window::close_secondary_windows(cx) {
-        crate::ui::app::main_window::remove_main_window(window, cx);
-    } else {
-        window.remove_window();
-    }
 }

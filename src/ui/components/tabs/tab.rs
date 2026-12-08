@@ -4,6 +4,8 @@ use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 
+/// The type a tab dragged out of its window is offered under, private to Oxyde.
+const TAB_DRAG_MIME: &str = "application/x-oxyde-tab";
 /// The size of the same icons in the list and the sidebar.
 const ICON_SIZE: Rems = rems(1.0);
 /// Space between the icon, the label and the close button.
@@ -21,7 +23,7 @@ pub enum TabIcon {
 }
 
 impl TabIcon {
-    fn render(&self, color: Hsla, theme: &crate::ui::theme::OxydeTheme) -> AnyElement {
+    pub(crate) fn render(&self, color: Hsla, theme: &crate::ui::theme::OxydeTheme) -> AnyElement {
         match self {
             Self::Svg(path) => svg()
                 .path(*path)
@@ -47,6 +49,7 @@ pub enum TabPosition {
     Last,
 }
 
+#[derive(Clone)]
 pub struct TabDragPreview {
     pub label: String,
     pub icon: TabIcon,
@@ -54,27 +57,41 @@ pub struct TabDragPreview {
     pub width: Option<Pixels>,
 }
 
+/// Whether a window of its own shows the tab being dragged: the one GPUI draws in the
+/// window it left stays empty.
+#[derive(Default)]
+pub struct TabDragShownElsewhere(pub bool);
+impl Global for TabDragShownElsewhere {}
+
 impl Render for TabDragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The active tab lifted from the strip: same height, margins, text and icon.
+        if cx
+            .try_global::<TabDragShownElsewhere>()
+            .is_some_and(|elsewhere| elsewhere.0)
+        {
+            return div();
+        }
+        self.element(cx)
+    }
+}
+
+impl TabDragPreview {
+    /// The active tab lifted from the strip: same height, margins, text and icon.
+    pub fn element(&self, cx: &App) -> Div {
+        self.element_with(None, cx)
+    }
+
+    /// The lifted tab with `below` under its name, the box growing down to hold it.
+    pub fn element_with(&self, below: Option<AnyElement>, cx: &App) -> Div {
         let theme = *cx.theme();
-        div()
+        let row = div()
             .pl(LEADING_PADDING)
             .pr(rems(1.25))
             .h(crate::ui::style::TAB_BAR_HEIGHT)
-            .map(|ghost| match self.width {
-                Some(width) => ghost.w(width),
-                None => ghost.max_w(crate::ui::style::TAB_MAX_WIDTH),
+            .map(|row| match self.width {
+                Some(width) => row.w(width),
+                None => row.max_w(crate::ui::style::TAB_MAX_WIDTH),
             })
-            .bg(theme.tab_active)
-            .rounded(rems(0.25))
-            .border(rems(0.0625))
-            .border_color(theme.menu_border)
-            .text_color(theme.text)
-            .text_size(rems(0.8125))
-            .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
-            .opacity(0.95)
-            .shadow(crate::ui::style::rem_shadow(true))
             .flex()
             .items_center()
             .gap(GAP)
@@ -85,7 +102,32 @@ impl Render for TabDragPreview {
                     .min_w_0()
                     .truncate()
                     .child(self.label.clone()),
-            )
+            );
+        // Drawn apart from the window's tree, by GPUI or in a window of its own: nothing
+        // passes the interface's font down to it.
+        div()
+            .bg(theme.tab_active)
+            .rounded(rems(0.25))
+            .border(rems(0.0625))
+            .border_color(theme.menu_border)
+            .text_color(theme.text)
+            .font_family("Inter")
+            .text_size(rems(0.8125))
+            .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
+            .opacity(0.95)
+            .shadow(crate::ui::style::rem_shadow(true))
+            .flex()
+            .flex_col()
+            .child(row)
+            .when_some(below, |ghost, below| {
+                ghost.child(
+                    div()
+                        .pl(LEADING_PADDING)
+                        .pr(rems(0.75))
+                        .pb(rems(0.5))
+                        .child(below),
+                )
+            })
     }
 }
 
@@ -183,13 +225,21 @@ impl Tab {
         self
     }
 
+    /// `f` receives where the pointer holds the tab, from its top left corner.
     pub fn on_drag<T: Clone + 'static>(
         mut self,
         data: T,
-        f: impl Fn(&mut Window, &mut App) -> Entity<TabDragPreview> + 'static,
+        f: impl Fn(Point<Pixels>, &mut Window, &mut App) -> Entity<TabDragPreview> + 'static,
     ) -> Self {
         self.drag_refinement = Some(Box::new(move |el: Stateful<Div>| {
-            el.on_drag(data, move |_, _, window, cx| f(window, cx))
+            el.on_drag(data, move |_, grip, window, cx| f(grip, window, cx))
+                // Where the window cannot follow the pointer outside (Wayland), the drag
+                // goes on through the system, taken by Oxyde's other windows only.
+                .external_drag_payload(|_: &T, _, _| {
+                    Some(ExternalDragPayload::Private {
+                        mime: SharedString::new_static(TAB_DRAG_MIME),
+                    })
+                })
         }));
         self
     }

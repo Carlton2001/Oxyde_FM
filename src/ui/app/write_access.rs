@@ -52,11 +52,7 @@ impl OxydeApp {
                 }
                 this.write_access_requests.remove(&tab_id);
                 // A tab gone elsewhere meanwhile keeps nothing; drops read it on their next move.
-                if let Some(tab) = this
-                    .state
-                    .find_tab_mut(&tab_id)
-                    .filter(|tab| tab.path == folder)
-                {
+                if let Some(tab) = this.tab_mut(&tab_id).filter(|tab| tab.path == folder) {
                     let changed = tab.undeletable_entries.as_ref() != &undeletable;
                     tab.denied_subfolders = std::sync::Arc::new(denied);
                     tab.undeletable_entries = std::sync::Arc::new(undeletable);

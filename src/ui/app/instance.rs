@@ -58,6 +58,24 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             while let Some(message) = requests.next().await {
                 let token = message.activation_token.clone();
+                if matches!(message.request, InstanceRequest::NewWindow) {
+                    let Some(app) = this.upgrade() else { break };
+                    log::info!("received from another process: a new window");
+                    let window = cx.update(|cx| {
+                        if app.read(cx).main_windows().is_empty() {
+                            super::main_windows::lifecycle::open(app, cx)
+                        } else {
+                            let state = crate::ui::workspace::WorkspaceState::new();
+                            super::main_windows::lifecycle::open_new(app, state, None, cx)
+                        }
+                    });
+                    if let Some(window) = window {
+                        let _ = window.update(cx, move |_, window, _| {
+                            window.activate_window_with_token(token)
+                        });
+                    }
+                    continue;
+                }
                 let Ok(shown) = this.update(cx, |this, cx| {
                     this.show_instance_request(message.request, cx)
                 }) else {
@@ -72,7 +90,9 @@ impl OxydeApp {
                     Some(window) => window,
                     None => {
                         let Some(app) = this.upgrade() else { break };
-                        let Some(window) = cx.update(|cx| super::main_window::open(app, cx)) else {
+                        let Some(window) =
+                            cx.update(|cx| super::main_windows::lifecycle::open(app, cx))
+                        else {
                             continue;
                         };
                         window
@@ -128,12 +148,13 @@ impl OxydeApp {
                 Vec::new()
             }
             InstanceRequest::Properties(items) => items,
+            InstanceRequest::NewWindow => Vec::new(),
             InstanceRequest::ChooseFile(request) => {
                 self.open_file_chooser(*request, cx);
                 return None;
             }
         };
-        Some((self.main_window, properties))
+        Some((self.current_main_window(), properties))
     }
 
     /// Shows `folder` in the main window, in a new tab unless the active one shows it,
@@ -156,7 +177,7 @@ impl OxydeApp {
             self.select_received_items(vec![item], cx);
         }
         cx.notify();
-        self.main_window
+        self.current_main_window()
     }
 
     /// Selects `items` in the active tab, which shows their folder, and scrolls to the

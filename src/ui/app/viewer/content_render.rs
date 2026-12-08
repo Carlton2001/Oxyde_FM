@@ -134,6 +134,7 @@ impl Viewer {
         };
         let source_tab = self.source.tab.clone();
         let _ = self.owner.update(cx, |owner, cx| {
+            owner.enter_window_of_tab(&source_tab);
             let mut pane_id = None;
             owner.state.layout.visit_panes(&mut |pane| {
                 if pane.active_tab().id == source_tab {

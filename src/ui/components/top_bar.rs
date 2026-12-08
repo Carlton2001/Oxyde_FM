@@ -36,7 +36,7 @@ fn remote_share<'a>(path: &str, view: &'a OxydeApp) -> Option<&'a oxyde_lib::mod
     if cfg!(target_os = "windows") {
         return None;
     }
-    view.state.drives.iter().find(|drive| {
+    view.places.drives.iter().find(|drive| {
         drive.drive_type == "remote"
             && drive.remote_path.is_some()
             && std::path::Path::new(path).starts_with(&drive.path)
@@ -65,7 +65,7 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
     }
 
     if let Some(drive) = view
-        .state
+        .places
         .drives
         .iter()
         .filter(|drive| {
@@ -147,7 +147,7 @@ pub fn render_top_bar(
     let can_undo = has_undo_entry && undo_blocked.is_none();
     let can_redo = history_state.redo.is_some();
     let parent_path = if special_path_label.is_none() {
-        crate::ui::paths::parent_location(&current_path, &view.state.drives)
+        crate::ui::paths::parent_location(&current_path, &view.places.drives)
     } else {
         None
     };

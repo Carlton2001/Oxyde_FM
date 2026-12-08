@@ -64,7 +64,7 @@ pub(crate) mod file_chooser;
 mod folder_handler;
 mod instance;
 mod item_pointer;
-pub(crate) mod main_window;
+pub(crate) mod main_windows;
 pub(crate) mod network;
 mod open_many;
 pub(crate) mod open_with;
@@ -241,6 +241,8 @@ pub struct FileDragPreview {
 
 pub struct OxydeApp {
     pub state: WorkspaceState,
+    /// The places every window's sidebar lists.
+    pub places: crate::ui::workspace::Places,
     pub(crate) viewers: std::collections::HashMap<String, Entity<viewer::Viewer>>,
     /// Deletions running, by operation: a Viewer opened meanwhile keeps their files closed.
     pub(super) viewer_deletions: std::collections::HashMap<String, Vec<std::path::PathBuf>>,
@@ -329,6 +331,8 @@ pub struct OxydeApp {
     pub submenu_timer: Option<Task<()>>,
     pub submenu_close_timer: Option<Task<()>>,
     pub dragging_tab: Option<(String, usize)>,
+    /// The main window a tab dragged out of its own is over, which the pointer is passed on to.
+    pub(crate) tab_drag_over: Option<AnyWindowHandle>,
     pub file_ops: std::sync::Arc<oxyde_lib::systems::file_ops::FileOperationManager>,
     pub watcher_changes: drive_watchers::WatcherChanges,
     pub(super) watcher_pending_listings: std::collections::HashSet<String>,
@@ -395,7 +399,14 @@ pub struct OxydeApp {
     pub(crate) network_force_focus_pending: bool,
     pub(crate) network_focus_restore: bool,
     pub _subscriptions: Vec<Subscription>,
+    /// A save of the session the windows' moves wait for.
     pub(crate) window_geometry_save_task: Option<Task<()>>,
+    pub(crate) window_placement: Option<oxyde_lib::models::config::WindowPlacement>,
+    /// The saved windows past the first, opened with it, and the one active last.
+    pending_windows: Vec<main_windows::WindowFields>,
+    pending_active: usize,
+    /// Every main window closes to quit: the session keeps them.
+    session_final: bool,
     /// Effective drag operation: true = copy, false = move.
     /// Derived from `drag_modifier_copy` (if Some) or `drag_target_default_copy` otherwise,
     /// and always a copy from a read-only location.
@@ -405,6 +416,12 @@ pub struct OxydeApp {
     external_drop: drag::external::ExternalDropState,
     #[cfg(target_os = "windows")]
     file_drag_session: Option<drag::native::Outgoing>,
+    /// The tab being dragged, as its ghost shows it, with where the pointer holds it.
+    #[cfg(target_os = "windows")]
+    pub(crate) tab_drag_ghost: Option<(crate::ui::components::tabs::TabDragPreview, Point<Pixels>)>,
+    /// What releasing the dragged tab would do, while the pointer is outside its window.
+    #[cfg(target_os = "windows")]
+    pub(crate) tab_drag_action: Option<main_windows::OutsideTabDrop>,
     /// Modifier override: Some(true) = Ctrl (always copy), Some(false) = Shift (always move),
     /// None = auto (determined by whether source and target are on different drives).
     pub drag_modifier_copy: Option<bool>,
@@ -473,7 +490,11 @@ pub struct OxydeApp {
     toasts: Vec<Toast>,
     next_toast_id: u64,
     pub(crate) update_status: UpdateStatus,
-    main_window: Option<AnyWindowHandle>,
+    /// The main windows; see `main_windows`.
+    main_windows: Vec<main_windows::MainWindow>,
+    /// The main window whose fields `OxydeApp` holds, None before the first opens.
+    current_window: Option<WindowId>,
+    last_active_window: Option<WindowId>,
     pub(crate) operations_panel_view:
         Option<Entity<crate::ui::components::operations::OperationsPanelView>>,
     pub(crate) archive_creation: Option<(Vec<std::path::PathBuf>, String)>,
@@ -514,40 +535,176 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) -> Self {
         oxyde_lib::commands::io::set_folder_size_turbo(config.default_turbo_mode);
-        let restored_workspace =
-            config.workspace_state.as_ref().cloned().and_then(
-                |value| match serde_json::from_value::<crate::ui::workspace::SavedWorkspace>(value)
-                {
-                    Ok(snapshot) => {
-                        crate::ui::workspace::WorkspaceState::from_saved_snapshot(snapshot)
-                    }
-                    Err(error) => {
-                        log::warn!("Cannot restore saved workspace: {error:?}");
-                        None
-                    }
-                },
-            );
-        let (mut state, sidebar_width) =
-            restored_workspace.unwrap_or_else(|| (WorkspaceState::new(), 260.0));
-        state.pinned_items = pinned_order::apply_order(
-            std::mem::take(&mut state.pinned_items),
-            &config.pinned_order,
-        );
-        state.favorites.items = config
+        let (mut restored, pending_active) = main_windows::session::restore(&config);
+        let first = restored.remove(0);
+        let mut places = crate::ui::workspace::Places::default();
+        places.favorites.items = config
             .favorites
             .iter()
             .map(|path| favorites::item(path))
             .collect();
-        state.favorites.expanded = !config.favorites_collapsed;
-        state.refresh_sidebar();
-        Self {
+        places.favorites.expanded = !config.favorites_collapsed;
+        // The other windows open after the first, on their own fields.
+        let pending_windows = restored
+            .into_iter()
+            .map(|window| {
+                let mut state = window.state;
+                state.refresh_sidebar(&places);
+                main_windows::WindowFields::new(
+                    state,
+                    window.sidebar_width,
+                    window.sidebar_collapsed,
+                    window.placement,
+                    cx,
+                )
+            })
+            .collect();
+        let mut state = first.state;
+        state.refresh_sidebar(&places);
+        let main_windows::WindowFields {
             state,
+            focus_handle,
+            sidebar_scroll,
+            sidebar_scroll_h,
+            sidebar_rail_scroll,
+            breadcrumb_scroll,
+            drag_target,
+            item_press,
+            item_selection_drag,
+            selection_scroll_y,
+            selection_autoscroll_at,
+            selection_autoscroll_task,
+            type_select,
+            suppress_item_selection_click,
+            sidebar_width,
+            sidebar_collapsed,
+            window_corners,
+            sidebar_content_width,
+            sidebar_fit_width,
+            sidebar_selected_path,
+            sidebar_follow_path,
+            sidebar_follow_task,
+            sidebar_glide,
+            list_height,
+            list_width,
+            breadcrumb_menu,
+            breadcrumb_menu_request,
+            context_menus,
+            context_menu_owner,
+            dismissed_menu_owner,
+            context_anchor_points,
+            submenu_timer,
+            submenu_close_timer,
+            menus_were_open,
+            last_release,
+            editing_path,
+            editing_is_dir,
+            editing_text,
+            editing_view,
+            inline_rename,
+            created_item_rename,
+            rename_click_candidate,
+            rename_error,
+            rename_shake_id,
+            breadcrumb_editing,
+            breadcrumb_text,
+            breadcrumb_pane_id,
+            breadcrumb_shake_id,
+            breadcrumb_invalid,
+            breadcrumb_validation_revision,
+            breadcrumb_validation_task,
+            pinned_rail_open,
+            pinned_rail_by_hover,
+            pinned_rail_kept,
+            pinned_press,
+            pinned_reorder,
+            settings_open,
+            settings_button_bounds,
+            tools_button_bounds,
+            settings_submenu_bounds,
+            archive_format_bounds,
+            settings_picker,
+            window_placement,
+        } = main_windows::WindowFields::new(
+            state,
+            first.sidebar_width,
+            first.sidebar_collapsed,
+            first.placement,
+            cx,
+        );
+        Self {
+            places,
+            state,
+            focus_handle,
+            sidebar_scroll,
+            sidebar_scroll_h,
+            sidebar_rail_scroll,
+            breadcrumb_scroll,
+            drag_target,
+            item_press,
+            item_selection_drag,
+            selection_scroll_y,
+            selection_autoscroll_at,
+            selection_autoscroll_task,
+            type_select,
+            suppress_item_selection_click,
+            sidebar_width,
+            sidebar_collapsed,
+            window_corners,
+            sidebar_content_width,
+            sidebar_fit_width,
+            sidebar_selected_path,
+            sidebar_follow_path,
+            sidebar_follow_task,
+            sidebar_glide,
+            list_height,
+            list_width,
+            breadcrumb_menu,
+            breadcrumb_menu_request,
+            context_menus,
+            context_menu_owner,
+            dismissed_menu_owner,
+            context_anchor_points,
+            submenu_timer,
+            submenu_close_timer,
+            menus_were_open,
+            last_release,
+            editing_path,
+            editing_is_dir,
+            editing_text,
+            editing_view,
+            inline_rename,
+            created_item_rename,
+            rename_click_candidate,
+            rename_error,
+            rename_shake_id,
+            breadcrumb_editing,
+            breadcrumb_text,
+            breadcrumb_pane_id,
+            breadcrumb_shake_id,
+            breadcrumb_invalid,
+            breadcrumb_validation_revision,
+            breadcrumb_validation_task,
+            pinned_rail_open,
+            pinned_rail_by_hover,
+            pinned_rail_kept,
+            pinned_press,
+            pinned_reorder,
+            settings_open,
+            settings_button_bounds,
+            tools_button_bounds,
+            settings_submenu_bounds,
+            archive_format_bounds,
+            settings_picker,
+            window_placement,
+            window_geometry_save_task: None,
+            pending_windows,
+            pending_active,
             viewers: Default::default(),
             viewer_deletions: Default::default(),
             handle: None,
             next_file_request: 0,
             next_native_menu_request: 0,
-            menus_were_open: false,
             cloud_badges: Default::default(),
             next_cloud_change: 0,
             pending_file_requests: std::collections::HashMap::new(),
@@ -559,19 +716,6 @@ impl OxydeApp {
             pending_sidebar_requests: std::collections::HashMap::new(),
             history: std::sync::Arc::new(oxyde_lib::models::HistoryManager::new()),
             history_operation_in_progress: false,
-            focus_handle: cx.focus_handle(),
-            sidebar_scroll: UniformListScrollHandle::new(),
-            sidebar_scroll_h: ScrollHandle::new(),
-            sidebar_rail_scroll: ScrollHandle::new(),
-            breadcrumb_scroll: UniformListScrollHandle::new(),
-            drag_target: None,
-            item_press: None,
-            item_selection_drag: false,
-            selection_scroll_y: None,
-            selection_autoscroll_at: None,
-            selection_autoscroll_task: None,
-            type_select: Default::default(),
-            suppress_item_selection_click: false,
             drop_target_idx: None,
             drop_target_pane: None,
             highlight_right_zone: false,
@@ -584,37 +728,14 @@ impl OxydeApp {
             hovered_card: None,
             grid_wheel: 0.0,
             grab_offset: 0.0,
-            sidebar_width,
-            window_corners: Corners::default(),
-            sidebar_collapsed: config
-                .workspace_state
-                .as_ref()
-                .and_then(|value| value.get("sidebar_collapsed"))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false),
-            sidebar_content_width: 260.0,
-            sidebar_fit_width: 0.0,
-            sidebar_selected_path: None,
-            sidebar_follow_path: None,
-            sidebar_follow_task: None,
-            sidebar_glide: Default::default(),
             sidebar_bulk_expands: std::collections::HashMap::new(),
-            list_height: logical(800.0),
-            list_width: logical(1000.0),
             split_sizes: std::collections::HashMap::new(),
             pane_sizes: std::collections::HashMap::new(),
             list_bounds: std::collections::HashMap::new(),
             scrollbar_origins: std::collections::HashMap::new(),
-            breadcrumb_menu: None,
-            breadcrumb_menu_request: None,
-            context_menus: Vec::new(),
             new_menu_catalog: Default::default(),
-            context_menu_owner: None,
-            dismissed_menu_owner: None,
-            context_anchor_points: std::collections::HashMap::new(),
-            submenu_timer: None,
-            submenu_close_timer: None,
             dragging_tab: None,
+            tab_drag_over: None,
             file_ops: std::sync::Arc::new(oxyde_lib::systems::file_ops::FileOperationManager::new()),
             watcher_changes: std::sync::Arc::new(std::sync::Mutex::new(
                 std::collections::HashMap::new(),
@@ -666,7 +787,6 @@ impl OxydeApp {
             quit_confirmation: None,
             network_force_focus_pending: false,
             network_focus_restore: false,
-            window_geometry_save_task: None,
             _subscriptions: vec![cx.on_app_quit(|this, cx| {
                 // Before the saves below: a folder another launch hands over from now
                 // on would never be shown.
@@ -693,6 +813,10 @@ impl OxydeApp {
             external_drop: Default::default(),
             #[cfg(target_os = "windows")]
             file_drag_session: None,
+            #[cfg(target_os = "windows")]
+            tab_drag_ghost: None,
+            #[cfg(target_os = "windows")]
+            tab_drag_action: None,
             drag_modifier_copy: None,
             drag_target_default_copy: false,
             drag_source_read_only: false,
@@ -701,30 +825,10 @@ impl OxydeApp {
             drag_tree_expand: None,
             secondary_press: false,
             drag_secondary: false,
-            last_release: Point::default(),
-            editing_path: None,
-            editing_is_dir: false,
-            editing_text: String::new(),
-            editing_view: None,
-            inline_rename: false,
-            created_item_rename: None,
             trash_busy: false,
             trash_emptying: false,
             clipboard_has_files: false,
-            breadcrumb_editing: false,
-            pinned_rail_open: None,
-            pinned_rail_by_hover: false,
-            pinned_rail_kept: false,
-            pinned_press: None,
             favorites_checking: false,
-            pinned_reorder: None,
-            breadcrumb_text: String::new(),
-            breadcrumb_pane_id: None,
-            breadcrumb_validation_revision: 0,
-            breadcrumb_validation_task: None,
-            breadcrumb_shake_id: 0,
-            breadcrumb_invalid: false,
-            rename_click_candidate: None,
             rename_pending: false,
             rename_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             rename_generation: 0,
@@ -737,22 +841,16 @@ impl OxydeApp {
             toasts: Vec::new(),
             next_toast_id: 0,
             update_status: UpdateStatus::Idle,
-            main_window: None,
+            main_windows: Vec::new(),
+            current_window: None,
+            last_active_window: None,
             operations_panel_view: None,
             archive_creation: None,
             archive_protection: None,
-            rename_error: None,
-            rename_shake_id: 0,
             show_hidden: config.show_hidden,
             show_system: config.show_system,
             show_media_previews: config.show_previews,
             show_grid_thumbnails: config.show_grid_thumbnails,
-            settings_open: false,
-            settings_button_bounds: None,
-            tools_button_bounds: None,
-            settings_submenu_bounds: None,
-            archive_format_bounds: None,
-            settings_picker: None,
             settings_confirmation: None,
             theme_choice: crate::ui::theme::ThemeChoice::from_config(
                 &config.theme,
@@ -765,6 +863,7 @@ impl OxydeApp {
             config_path,
             preferences_load_failed: load_failed,
             keeps_saved_workspace: false,
+            session_final: false,
             preferences_save_generation: 0,
             preferences_save_task: None,
         }

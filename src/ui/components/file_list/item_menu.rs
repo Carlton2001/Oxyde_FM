@@ -28,7 +28,7 @@ fn open(
         }
         this.activate_pane(pane_id, cx);
         let is_pinned = this
-            .state
+            .places
             .pinned_items
             .iter()
             .any(|item| paths_match(&item.path, path));

@@ -313,8 +313,9 @@ fn main() {
             // Text fields handle their own editing actions; file shortcuts are
             // handled by the explorer only while its focus handle is focused.
             crate::ui::components::input::bind_keys(cx);
-            crate::ui::app::main_window::end_with_last_window(cx);
+            crate::ui::app::main_windows::lifecycle::end_with_last_window(cx);
             let app = cx.new(|cx| OxydeApp::new(config, config_path, load_failed, cx));
+            crate::ui::app::main_windows::follow_window_scope(&app, cx);
             let operations_panel = cx.new(|cx| {
                 crate::ui::components::operations::OperationsPanelView::new(app.clone(), cx)
             });
@@ -348,12 +349,12 @@ fn main() {
                         .await;
                     cx.update(|cx| {
                         if cx.windows().is_empty() {
-                            crate::ui::app::main_window::end_when_unused(cx);
+                            crate::ui::app::main_windows::lifecycle::end_when_unused(cx);
                         }
                     });
                 })
                 .detach();
-            } else if crate::ui::app::main_window::open(app, cx).is_none() {
+            } else if crate::ui::app::main_windows::lifecycle::open(app, cx).is_none() {
                 // Once the event loop runs: on Linux, starting it forgets an earlier quit,
                 // which left a process without a window holding the instance name.
                 cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();

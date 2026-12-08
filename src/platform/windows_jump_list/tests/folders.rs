@@ -43,6 +43,7 @@ fn the_shell_accepts_the_menu() {
     let menu = super::TaskbarMenu {
         category: "Quick access".into(),
         pinned: pinned(),
+        new_window: "New window".into(),
     };
     super::write(&menu, identity).unwrap();
     let _apartment = super::ComApartment::sta_or_existing().unwrap();

@@ -440,7 +440,7 @@ impl OxydeApp {
                 ))
                 .on_hover(move |hovered, window, cx| {
                     hover_handle.update(cx, |this, cx| {
-                        let Some(tab) = this.state.find_tab_mut(&hover_id) else {
+                        let Some(tab) = this.tab_mut(&hover_id) else {
                             return;
                         };
                         if !*hovered {
@@ -458,7 +458,7 @@ impl OxydeApp {
                 .on_click(move |_, window, cx| {
                     handle.update(cx, |this, cx| {
                         if expanded {
-                            if let Some(tab) = this.state.find_tab_mut(&id) {
+                            if let Some(tab) = this.tab_mut(&id) {
                                 tab.search_slide.hover_suppressed = true;
                             }
                             this.collapse_quick_search(&id, cx);
@@ -476,8 +476,7 @@ impl OxydeApp {
                             return;
                         }
                         let focused = this
-                            .state
-                            .find_tab_mut(&outside_id)
+                            .tab_mut(&outside_id)
                             .and_then(|tab| tab.search_input.as_ref())
                             .is_some_and(|input| input.read(cx).focus_handle.is_focused(window));
                         this.collapse_quick_search(&outside_id, cx);
@@ -625,7 +624,7 @@ impl OxydeApp {
     }
 
     fn stop_quick_search(&mut self, id: &str, cx: &mut Context<Self>) {
-        if let Some(tab) = self.state.find_tab_mut(id) {
+        if let Some(tab) = self.tab_mut(id) {
             tab.search_revision = tab.search_revision.wrapping_add(1);
             if let Some(search) = &mut tab.quick_search {
                 search.cancellation.0.store(true, Ordering::Relaxed);
@@ -635,7 +634,10 @@ impl OxydeApp {
         }
         cx.notify();
     }
-    fn search_tab_location(&self, tab_id: &str) -> Option<(String, usize)> {
+    fn search_tab_location(&mut self, tab_id: &str) -> Option<(String, usize)> {
+        if !self.enter_window_of_tab(tab_id) {
+            return None;
+        }
         let mut found = None;
         self.state.layout.visit_panes(&mut |pane| {
             if let Some(index) = pane.tabs.iter().position(|tab| tab.id == tab_id) {
@@ -668,7 +670,7 @@ impl OxydeApp {
         let tab_id = pane.active_tab().id.clone();
         if let Some(input) = pane.active_tab().search_input.clone() {
             let focus = input.read(cx).focus_handle.clone();
-            if let Some(tab) = self.state.find_tab_mut(&tab_id) {
+            if let Some(tab) = self.tab_mut(&tab_id) {
                 tab.search_slide.set_expanded(true);
             }
             if activate {
@@ -718,7 +720,7 @@ impl OxydeApp {
             )
         });
         let focus = input.read(cx).focus_handle.clone();
-        if let Some(tab) = self.state.find_tab_mut(&tab_id) {
+        if let Some(tab) = self.tab_mut(&tab_id) {
             tab.search_input = Some(input);
             tab.search_slide = Default::default();
             tab.search_slide.set_expanded(true);
@@ -732,6 +734,7 @@ impl OxydeApp {
 
     fn change_search_text(&mut self, tab_id: &str, text: String, cx: &mut Context<Self>) {
         // Typing is a deliberate use of this pane's search.
+        self.enter_window_of_tab(tab_id);
         let mut owner = None;
         self.state.layout.visit_panes(&mut |pane| {
             if pane.tabs.iter().any(|tab| tab.id == tab_id) {
@@ -741,7 +744,7 @@ impl OxydeApp {
         if let Some(pane_id) = owner {
             self.activate_pane(&pane_id, cx);
         }
-        let Some(tab) = self.state.find_tab_mut(tab_id) else {
+        let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
         tab.search_text = text;
@@ -760,8 +763,7 @@ impl OxydeApp {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this
-                    .state
-                    .find_tab_mut(&id)
+                    .tab_mut(&id)
                     .is_some_and(|tab| tab.search_revision == revision)
                 {
                     this.submit_quick_search(&id, cx);
@@ -773,14 +775,14 @@ impl OxydeApp {
     }
 
     fn collapse_quick_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {
-        if let Some(tab) = self.state.find_tab_mut(tab_id) {
+        if let Some(tab) = self.tab_mut(tab_id) {
             tab.search_slide.set_expanded(false);
         }
         cx.notify();
     }
 
     fn submit_quick_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {
-        let Some(tab) = self.state.find_tab_mut(tab_id) else {
+        let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
         // Keep the trash location and item identities: only displayed names filter.
@@ -824,7 +826,7 @@ impl OxydeApp {
     }
 
     pub(crate) fn clear_quick_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {
-        let Some(tab) = self.state.find_tab_mut(tab_id) else {
+        let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
         let root = parse_search_path(&tab.path).map(|(root, _)| root);
@@ -849,7 +851,7 @@ impl OxydeApp {
                 self.navigate_to(&pane, root, cx);
             } else {
                 // A delayed clear still belongs to the tab where the text was edited.
-                if let Some(tab) = self.state.find_tab_mut(tab_id) {
+                if let Some(tab) = self.tab_mut(tab_id) {
                     tab.back_stack.push(tab.path.clone());
                     tab.forward_stack.clear();
                     tab.reset_folder_sizes();
@@ -988,7 +990,7 @@ impl OxydeApp {
             }
             if this
                 .update(cx, |this, cx| {
-                    let Some(tab) = this.state.find_tab_mut(&id) else {
+                    let Some(tab) = this.tab_mut(&id) else {
                         return;
                     };
                     if tab.path != path

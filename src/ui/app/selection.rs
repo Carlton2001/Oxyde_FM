@@ -141,6 +141,9 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         use crate::ui::date_groups::display_rows;
+        if !self.enter_window_of_tab(tab_id) {
+            return;
+        }
         let mut pane_id = None;
         self.state.layout.visit_panes(&mut |pane| {
             if pane.active_tab().id == tab_id {
@@ -246,11 +249,15 @@ impl OxydeApp {
                 // A still pointer sends no events: a ticker keeps redrawing, and each
                 // redraw runs this step again, until the pointer leaves the band.
                 if self.selection_autoscroll_task.is_none() {
+                    let task_window = self.current_window;
                     self.selection_autoscroll_task = Some(cx.spawn(async move |this, cx| loop {
                         cx.background_executor()
                             .timer(std::time::Duration::from_millis(16))
                             .await;
                         let keep = this.update(cx, |this, cx| {
+                            if !this.return_to_window(task_window) {
+                                return false;
+                            }
                             let active = this.selection_autoscroll_at.is_some()
                                 && matches!(
                                     this.drag_target,

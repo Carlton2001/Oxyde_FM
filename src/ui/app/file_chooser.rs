@@ -262,7 +262,7 @@ impl Places {
                 added: false,
                 missing: false,
             });
-        let favorites = &app.state.favorites;
+        let favorites = &app.places.favorites;
         let favorites = favorites
             .items
             .iter()
@@ -275,7 +275,7 @@ impl Places {
                 missing: favorites.missing.contains(&item.path),
             });
         let pinned = app
-            .state
+            .places
             .pinned_items
             .iter()
             .filter(|_| !extras.hide_pinned)
@@ -313,13 +313,13 @@ impl Places {
                 .chain(added(false))
                 .collect(),
             drives: app
-                .state
+                .places
                 .drives
                 .iter()
                 .filter(|drive| std::path::Path::new(&drive.path).is_absolute())
                 .cloned()
                 .collect(),
-            volumes: app.state.unmounted_volumes.clone(),
+            volumes: app.places.unmounted_volumes.clone(),
             network: (app.show_network() && !extras.hide_pinned).then(|| Place {
                 label: String::new(),
                 path: network::NEIGHBORHOOD.to_owned(),
@@ -371,7 +371,7 @@ impl OxydeApp {
         let owner = cx.entity().downgrade();
         let lent = Lent {
             places: Places::of(self, &request.extras),
-            favorites_expanded: self.state.favorites.expanded,
+            favorites_expanded: self.places.favorites.expanded,
             options: arrange::Options::from_value(self.config.file_chooser_options.as_ref()),
             sidebar_width: self.sidebar_width,
             show_hidden: self.show_hidden,
@@ -380,7 +380,7 @@ impl OxydeApp {
             system_icons: cfg!(target_os = "windows") && self.use_system_icons(),
             thumbnails: self.show_grid_thumbnails,
             media_previews: self.show_media_previews,
-            tree_nodes: self.state.sidebar_nodes.clone(),
+            tree_nodes: self.places.sidebar_nodes.clone(),
             follow_path: self.follows_active_path(),
         };
         let rem_size = self.ui_rem_size();

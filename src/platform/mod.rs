@@ -193,6 +193,8 @@ pub struct TaskbarMenu {
     pub category: String,
     /// Name and path of each pinned folder.
     pub pinned: Vec<(String, String)>,
+    /// The task that opens another main window.
+    pub new_window: String,
 }
 
 /// What another process asks the running Oxyde to show: a second launch, a program
@@ -202,6 +204,8 @@ pub struct TaskbarMenu {
 pub enum InstanceRequest {
     /// Folders, each in a new tab; none only brings the window forward.
     Folders(Vec<String>),
+    /// A launch that names nothing: another main window, as Explorer opens one.
+    NewWindow,
     /// Items selected in their folder, one tab per folder.
     Items(Vec<String>),
     /// Items whose Properties window opens.
@@ -470,7 +474,8 @@ pub trait Platform: Send + Sync {
     }
     /// Deferred placement of a passive drag ghost; topmost only for a native session.
     /// `size` includes a transparent `inset` on each side, for the shadow: the visible ghost,
-    /// not the window, keeps its distance from the cursor.
+    /// not the window, keeps its distance from the cursor. With a `grip`, the pointer holds
+    /// the visible ghost at that logical offset from its top left corner instead.
     fn place_drag_window(
         &self,
         _window: raw_window_handle::RawWindowHandle,
@@ -478,6 +483,7 @@ pub trait Platform: Send + Sync {
         _inset: f32,
         _scale: f32,
         _native: bool,
+        _grip: Option<[f32; 2]>,
     ) -> Result<(), String> {
         Ok(())
     }
@@ -486,6 +492,14 @@ pub trait Platform: Send + Sync {
         &self,
         _window: raw_window_handle::RawWindowHandle,
     ) -> Result<(), String> {
+        Ok(())
+    }
+    /// Puts `window` in front of the others without activating it.
+    fn raise_window(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        Ok(())
+    }
+    /// Cancel queued placements and hide this ghost until it is placed again.
+    fn hide_drag_window(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
         Ok(())
     }
     /// Hands pages freed by a large release back to the system, where the allocator
@@ -639,6 +653,14 @@ pub trait Platform: Send + Sync {
     /// Names the process for the taskbar, so that its button is the one of its
     /// shortcuts. Before the first window.
     fn identify_process(&self) {}
+    /// Gives a main window the process identity, and this program, with no argument, as
+    /// what its taskbar button starts and pins.
+    fn identify_main_window(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     /// Lists `menu` under Oxyde's taskbar button. Blocking.
     fn set_taskbar_menu(&self, _menu: &TaskbarMenu) {}
     /// Lists Oxyde under `label` in the menus of the system's folders where this copy
@@ -2228,6 +2250,8 @@ mod windows_instance;
 mod windows_jump_list;
 #[cfg(target_os = "windows")]
 mod windows_registry;
+#[cfg(target_os = "windows")]
+mod windows_relaunch;
 #[cfg(target_os = "windows")]
 mod windows_shell_window;
 #[cfg(target_os = "windows")]

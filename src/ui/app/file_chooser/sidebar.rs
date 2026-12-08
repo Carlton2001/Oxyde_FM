@@ -78,7 +78,7 @@ impl FileChooserWindow {
                 let (drives, unmounted) = (drives.clone(), unmounted.clone());
                 let _ = owner.update(cx, |owner, cx| {
                     owner.drive_refresh_epoch = owner.drive_refresh_epoch.wrapping_add(1);
-                    owner.state.unmounted_volumes = unmounted;
+                    owner.places.unmounted_volumes = unmounted;
                     owner.apply_drive_snapshot(drives, cx);
                     owner.reconcile_watchers(cx);
                     cx.notify();

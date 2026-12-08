@@ -209,6 +209,13 @@ impl Platform for WindowsPlatform {
     fn identify_process(&self) {
         super::windows_jump_list::identify()
     }
+    fn identify_main_window(
+        &self,
+        window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        let window = super::windows_file_drag::hwnd(window)?;
+        super::windows_relaunch::set(window, super::windows_jump_list::IDENTITY)
+    }
     fn set_taskbar_menu(&self, menu: &super::TaskbarMenu) {
         // Calls come from detached tasks: one at a time, and an older menu never
         // replaces a newer one that was written first.
@@ -1418,8 +1425,9 @@ impl Platform for WindowsPlatform {
         inset: f32,
         scale: f32,
         native: bool,
+        grip: Option<[f32; 2]>,
     ) -> Result<(), String> {
-        super::windows_file_drag::place_ghost(window, size, inset, scale, native)
+        super::windows_file_drag::place_ghost(window, size, inset, scale, native, grip)
     }
 
     fn file_drag_pointer_outside(&self, window: raw_window_handle::RawWindowHandle) -> bool {
@@ -1431,6 +1439,18 @@ impl Platform for WindowsPlatform {
         window: raw_window_handle::RawWindowHandle,
     ) -> Result<(), String> {
         super::windows_file_drag::dismiss_ghost(window)
+    }
+
+    fn raise_window(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        let raw_window_handle::RawWindowHandle::Win32(window) = window else {
+            return Err("Raising a window requires a Win32 handle".into());
+        };
+        use windows::Win32::Foundation::HWND;
+        super::windows_window_owner::raise(HWND(window.hwnd.get() as *mut _))
+    }
+
+    fn hide_drag_window(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        super::windows_file_drag::hide_ghost(window)
     }
 
     fn set_window_owner(

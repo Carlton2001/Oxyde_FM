@@ -74,7 +74,7 @@ impl OxydeApp {
     fn tab_drive_name(&self, path: &str, cx: &Context<Self>) -> Option<String> {
         let norm_tab = path.trim_end_matches(std::path::is_separator);
         // The sidebar's drives are these, in this order, without its unfolded folders.
-        let drive = self.state.drives.iter().find(|drive| {
+        let drive = self.places.drives.iter().find(|drive| {
             let norm_drive = drive.path.trim_end_matches(std::path::is_separator);
             if cfg!(target_os = "windows") {
                 norm_drive.eq_ignore_ascii_case(norm_tab)
@@ -109,18 +109,19 @@ impl OxydeApp {
 
         let active_idx = pane.active_tab_index;
         let tabs_count = pane.tabs.len();
-        let can_close_tab = self.state.can_close_tabs_of(&pane.id);
+        // A window's last tab closes it while another main window stays.
+        let can_close_tab = self.state.can_close_tabs_of(&pane.id) || self.main_windows().len() > 1;
         let can_close_other_tabs = tabs_count > 1;
         let can_reopen_closed_tab = !self.state.closed_tabs.is_empty();
         // The dragged tab, the slot it targets and the room it takes.
         let dragged = self.dragging_tab.clone();
         let target = self.drop_target_pane.clone().zip(self.drop_target_idx);
+        // It may come from another main window.
         let dragged_width = dragged
             .as_ref()
             .and_then(|(pane, index)| {
-                self.state
-                    .layout
-                    .find_pane(pane)?
+                self.workspaces()
+                    .find_map(|workspace| workspace.layout.find_pane(pane))?
                     .tab_strip
                     .tab_widths
                     .borrow()
@@ -144,6 +145,7 @@ impl OxydeApp {
                 active_idx,
             )
             .new_tab_shift(new_tab_shift)
+            .hold_overflow(dragged.is_some())
             // The viewer's bar offers neither a new tab nor a menu.
             .when(!pane.active_tab().is_viewer(), |bar| {
                 bar.on_new_tab({
@@ -243,7 +245,7 @@ impl OxydeApp {
                     "trash://" => TabIcon::Svg("icons/trash-sidebar.svg"),
                     oxyde_lib::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
                     _ => {
-                        if let Some(drive) = self.state.drives.iter().find(|drive| {
+                        if let Some(drive) = self.places.drives.iter().find(|drive| {
                             crate::ui::paths::paths_match(&drive.path, &tab_data.path)
                         }) {
                             TabIcon::Svg(crate::ui::components::icons::drive_icon_path(drive))
@@ -314,6 +316,8 @@ impl OxydeApp {
                                 .copied()
                                 .unwrap_or(pos);
                             this.context_menus.clear();
+                            let can_move_to_new_window =
+                                this.can_move_tab_to_new_window(&p_id_cap, t_ix);
                             this.context_menus.push(ContextMenuInstance {
                                 native_bounds: None,
                                 position,
@@ -326,6 +330,7 @@ impl OxydeApp {
                                         can_close_tab,
                                         can_close_other_tabs,
                                         can_reopen_closed_tab,
+                                        can_move_to_new_window,
                                     ),
                                 ),
                                 scroll_handle: gpui::UniformListScrollHandle::new(),
@@ -360,7 +365,7 @@ impl OxydeApp {
                 let lbl = label_cap.clone();
                 let h = h.clone();
                 let p_id_cap = p_id.clone();
-                move |_window, cx| {
+                move |_grip, _window, cx| {
                     let width = h.update(cx, |this, _| {
                         this.dragging_tab = Some((p_id_cap.clone(), t_ix));
                         // Lifted over its own slot: its room stays open.
@@ -371,11 +376,18 @@ impl OxydeApp {
                             .find_pane(&p_id_cap)
                             .and_then(|pane| pane.tab_strip.tab_widths.borrow().get(t_ix).copied())
                     });
-                    cx.new(|_| TabDragPreview {
+                    let preview = TabDragPreview {
                         label: lbl.clone(),
                         icon: tab_icon.clone(),
                         width: width.map(px),
-                    })
+                    };
+                    // Shown in a window of its own, which follows it out of this one.
+                    #[cfg(target_os = "windows")]
+                    h.update(cx, |this, cx| {
+                        this.tab_drag_ghost = Some((preview.clone(), _grip));
+                        this.prepare_tab_ghost(_window, cx);
+                    });
+                    cx.new(|_| preview)
                 }
             })
             .with_dragging(is_dragging);
@@ -499,7 +511,7 @@ impl OxydeApp {
                                         ) {
                                             return;
                                         }
-                                        if !v.state.can_merge_tab(
+                                        if !v.can_take_dragged_tab(
                                             &source_pane,
                                             source_index,
                                             &p_id_cap,
@@ -528,6 +540,11 @@ impl OxydeApp {
                                 move |(from_p, from_t): &(String, usize), _, app| {
                                     let (f_p, f_t) = (from_p.clone(), *from_t);
                                     h.update(app, |this, cx| {
+                                        let Some((f_p, f_t)) =
+                                            this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                        else {
+                                            return;
+                                        };
                                         if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
                                             return;
                                         }
@@ -579,7 +596,7 @@ impl OxydeApp {
                                         ) {
                                             return;
                                         }
-                                        if !v.state.can_merge_tab(
+                                        if !v.can_take_dragged_tab(
                                             &source_pane,
                                             source_index,
                                             &p_id_cap,
@@ -608,6 +625,11 @@ impl OxydeApp {
                                 move |(from_p, from_t): &(String, usize), _, app| {
                                     let (f_p, f_t) = (from_p.clone(), *from_t);
                                     h.update(app, |this, cx| {
+                                        let Some((f_p, f_t)) =
+                                            this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                        else {
+                                            return;
+                                        };
                                         if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
                                             return;
                                         }
@@ -706,7 +728,7 @@ impl OxydeApp {
                     let (source_pane, source_index) = event.drag(app).clone();
                     h.update(app, |v, cx| {
                         if let Some(pane) = v.state.layout.find_pane(&p_id_cap) {
-                            if !v.state.can_merge_tab(&source_pane, source_index, &p_id_cap) {
+                            if !v.can_take_dragged_tab(&source_pane, source_index, &p_id_cap) {
                                 return;
                             }
                             // Capture dispatch visits this wrapper before the tab halves.
@@ -733,6 +755,10 @@ impl OxydeApp {
                 move |(from_p, f_t): &(String, usize), _, app| {
                     let (f_p, f_t) = (from_p.clone(), *f_t);
                     h.update(app, |this, cx| {
+                        let Some((f_p, f_t)) = this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                        else {
+                            return;
+                        };
                         if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
                             return;
                         }

@@ -197,6 +197,8 @@ menu-new-folder = Nueva carpeta
 menu-new-file = Nuevo archivo
 
 menu-duplicate-tab = Duplicar pestaña
+menu-move-tab-to-new-window = Mover a una ventana nueva
+menu-new-window = Nueva ventana
 
 menu-close-other-tabs = Cerrar otras pestañas
 menu-reopen-closed-tab = Reabrir pestaña cerrada
@@ -1243,6 +1245,7 @@ toast-transfer-skipped = Se omitieron todos los elementos.
 properties-calculating-size = Calculando el tamaño…
 drag-new-tab = Crear una nueva pestaña
 drag-unavailable = No se puede soltar aquí
+drag-tab-join-window = Mover a esta ventana
 properties-loading = Cargando las propiedades…
 
 storage-unavailable = No se pudo acceder a los datos de Oxyde. En modo portátil, la carpeta data debe permitir la escritura.

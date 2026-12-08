@@ -1,5 +1,8 @@
 use windows::Win32::Foundation::{GetLastError, SetLastError, HWND, WIN32_ERROR};
-use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWLP_HWNDPARENT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE,
+};
 
 pub(super) fn set_owner(window: HWND, owner: HWND) -> Result<(), String> {
     if window == owner || window.0.is_null() || owner.0.is_null() {
@@ -17,6 +20,23 @@ pub(super) fn set_owner(window: HWND, owner: HWND) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Puts `window` in front of the other windows, its owned ones with it, leaving the
+/// active window and its pointer capture as they are.
+pub(super) fn raise(window: HWND) -> Result<(), String> {
+    unsafe {
+        SetWindowPos(
+            window,
+            Some(HWND_TOP),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+    }
+    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

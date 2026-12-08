@@ -175,7 +175,7 @@ impl OxydeApp {
             });
             return true;
         }
-        let Some(window) = self.main_window else {
+        let Some(window) = self.current_main_window() else {
             return false;
         };
         cx.spawn(async move |this, cx| {
@@ -366,7 +366,7 @@ impl OxydeApp {
             return;
         };
         self.context_menus.clear();
-        if let Some(window) = self.main_window {
+        if let Some(window) = self.current_main_window() {
             let focus = self.focus_handle.clone();
             cx.defer(move |cx| {
                 let _ = window.update(cx, |_, window, cx| window.focus(&focus, cx));
@@ -387,7 +387,7 @@ impl OxydeApp {
                 (ask.retry)(self, cx);
                 continue;
             }
-            let Some(window) = self.main_window else {
+            let Some(window) = self.current_main_window() else {
                 return;
             };
             let QueuedAsk {
@@ -441,6 +441,7 @@ impl OxydeApp {
             &archive,
             detail,
             move |this, cx| {
+                this.enter_window_of_tab(&tab_id);
                 let mut target = None;
                 this.state.layout.visit_panes(&mut |pane| {
                     if let Some(index) = pane
@@ -452,7 +453,7 @@ impl OxydeApp {
                     }
                 });
                 if let Some((pane, index)) = target {
-                    if let Some(tab) = this.state.find_tab_mut(&tab_id) {
+                    if let Some(tab) = this.tab_mut(&tab_id) {
                         tab.load_status = crate::ui::workspace::TabLoadStatus::Loading;
                     }
                     this.request_tab_files(&pane, index, path, false, cx);

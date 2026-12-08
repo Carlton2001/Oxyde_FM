@@ -43,6 +43,8 @@ struct Placement {
     inset: f32,
     scale: f32,
     native: bool,
+    /// Where the pointer holds the visible ghost, in logical pixels from its corner.
+    grip: Option<[f32; 2]>,
 }
 thread_local! {
     static PENDING: RefCell<HashMap<isize, Pending>> = RefCell::new(HashMap::new());
@@ -128,6 +130,7 @@ pub(super) fn place_ghost(
     inset: f32,
     scale: f32,
     native: bool,
+    grip: Option<[f32; 2]>,
 ) -> std::result::Result<(), String> {
     let window = hwnd(raw)?;
     if DISMISSED.with(|dismissed| dismissed.borrow().contains(&(window.0 as isize))) {
@@ -146,6 +149,7 @@ pub(super) fn place_ghost(
                     inset,
                     scale,
                     native,
+                    grip,
                 },
             )
             .is_some()
@@ -168,6 +172,18 @@ pub(super) fn dismiss_ghost(raw: RawWindowHandle) -> std::result::Result<(), Str
     // Invalidate synchronously, but perform native hiding outside GPUI's borrow.
     // Late measurements and already-posted PLACE messages must never show it again.
     DISMISSED.with(|dismissed| dismissed.borrow_mut().insert(window.0 as isize));
+    PLACEMENTS.with(|placements| placements.borrow_mut().remove(&(window.0 as isize)));
+    unsafe { PostMessageW(Some(window), DISMISS, WPARAM(0), LPARAM(0)) }
+        .map_err(|error| error.to_string())
+}
+
+/// Hides the ghost until its next placement: a placement already posted finds nothing,
+/// and the hiding, posted after it, comes last.
+pub(super) fn hide_ghost(raw: RawWindowHandle) -> std::result::Result<(), String> {
+    let window = hwnd(raw)?;
+    if !unsafe { SetWindowSubclass(window, Some(subclass), SUBCLASS, 0) }.as_bool() {
+        return Err("Cannot hide native drag ghost".into());
+    }
     PLACEMENTS.with(|placements| placements.borrow_mut().remove(&(window.0 as isize)));
     unsafe { PostMessageW(Some(window), DISMISS, WPARAM(0), LPARAM(0)) }
         .map_err(|error| error.to_string())
@@ -249,7 +265,11 @@ unsafe extern "system" fn subclass(
                     cbSize: std::mem::size_of::<MONITORINFO>() as u32,
                     ..Default::default()
                 };
-                if unsafe {
+                // Held by the pointer, it goes wherever the pointer goes, as in its window.
+                if let Some([grip_x, grip_y]) = placement.grip {
+                    x = point.x - (grip_x * scale).round() as i32 - inset;
+                    y = point.y - (grip_y * scale).round() as i32 - inset;
+                } else if unsafe {
                     GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &mut info)
                 }
                 .as_bool()
@@ -277,7 +297,9 @@ unsafe extern "system" fn subclass(
                         y,
                         width,
                         height,
-                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        // Its owner stays where it is: a window raised in
+                        // front of it during a drag stays there.
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER,
                     )
                 };
             }
@@ -293,7 +315,7 @@ unsafe extern "system" fn subclass(
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_NOOWNERZORDER,
             )
         };
         return LRESULT(0);

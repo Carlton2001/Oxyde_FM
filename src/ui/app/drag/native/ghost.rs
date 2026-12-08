@@ -1,4 +1,7 @@
 use super::*;
+use crate::ui::app::main_windows::OutsideTabDrop;
+use crate::ui::components::tabs::{TabDragPreview, TabDragShownElsewhere};
+use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 
@@ -6,13 +9,30 @@ use gpui::prelude::*;
 struct GhostWindow {
     token: Option<EntityId>,
     handle: Option<WindowHandle<Ghost>>,
+    /// It shows a tab, not files.
+    tab: bool,
+    /// The tab's ghost, opened as the tab is lifted, waits hidden while a strip holds
+    /// the tab: opening a window costs frames, which would stop the tab mid-drag.
+    hidden: bool,
 }
 impl Global for GhostWindow {}
 
+/// What the ghost carries.
+enum Content {
+    Files {
+        paths: Vec<String>,
+        is_dir: bool,
+    },
+    /// A tab, held by the pointer where it took it.
+    Tab {
+        preview: TabDragPreview,
+        grip: Point<Pixels>,
+    },
+}
+
 struct Ghost {
     app: WeakEntity<OxydeApp>,
-    paths: Vec<String>,
-    is_dir: bool,
+    content: Content,
     measured: Option<Size<Pixels>>,
     native: bool,
     /// What the last render showed, so pointer moves alone do not render again.
@@ -20,8 +40,14 @@ struct Ghost {
     _subscription: Subscription,
 }
 
-/// The drag's copy, new tab, unavailable and secondary states, as the ghost shows them.
-pub(super) type Shown = (bool, bool, bool, bool);
+/// What the ghost shows besides its items.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shown {
+    /// The drag's copy, new tab, unavailable and secondary states.
+    Files(bool, bool, bool, bool),
+    /// What releasing the tab would do, outside its window.
+    Tab(Option<OutsideTabDrop>),
+}
 
 pub(super) fn shown(app: &OxydeApp) -> Shown {
     let native = app
@@ -32,7 +58,7 @@ pub(super) fn shown(app: &OxydeApp) -> Shown {
         .file_drag_session
         .as_ref()
         .is_some_and(|session| session.outside && !session.ready);
-    (
+    Shown::Files(
         native.map_or(app.drag_copy_mode, |session| {
             session.effect == FileDropEffect::Copy
         }),
@@ -46,9 +72,13 @@ pub(super) fn shown(app: &OxydeApp) -> Shown {
 
 impl Ghost {
     fn current(&self, cx: &App) -> Shown {
-        self.app
-            .upgrade()
-            .map_or((false, false, true, false), |app| shown(app.read(cx)))
+        let app = self.app.upgrade();
+        match self.content {
+            Content::Tab { .. } => Shown::Tab(app.and_then(|app| app.read(cx).tab_drag_action)),
+            Content::Files { .. } => app.map_or(Shown::Files(false, false, true, false), |app| {
+                shown(app.read(cx))
+            }),
+        }
     }
 }
 
@@ -57,9 +87,66 @@ pub(super) fn is_open(cx: &App) -> bool {
         .is_some_and(|state| state.handle.is_some())
 }
 
+/// Whether a tab's ghost is open or opening, shown or not.
+pub(super) fn shows_tab(cx: &App) -> bool {
+    cx.try_global::<GhostWindow>()
+        .is_some_and(|state| state.tab && state.token.is_some())
+}
+
+fn is_hidden(cx: &App) -> bool {
+    cx.try_global::<GhostWindow>()
+        .is_some_and(|state| state.hidden)
+}
+
+/// Hides the tab's ghost, kept for when the tab leaves the strips again; GPUI draws the
+/// tab meanwhile. Returns whether that drawing comes back.
+pub(super) fn hide_tab(cx: &mut App) -> bool {
+    let state = cx.default_global::<GhostWindow>();
+    if !state.tab || state.hidden {
+        return false;
+    }
+    state.hidden = true;
+    if let Some(handle) = state.handle {
+        let _ = handle.update(cx, |_, window, _| {
+            if let Ok(raw) = HasWindowHandle::window_handle(window) {
+                if let Err(error) = platform().hide_drag_window(raw.as_raw()) {
+                    log::warn!("Cannot hide drag ghost: {error}");
+                }
+            }
+        });
+    }
+    std::mem::take(&mut cx.default_global::<TabDragShownElsewhere>().0)
+}
+
+/// Shows the tab's ghost, opened hidden, showing `state`. Returns whether it takes over
+/// from GPUI's drawing at once, already measured; otherwise it does once measured.
+pub(super) fn show_tab(state: Shown, parent: &Window, cx: &mut App) -> bool {
+    cx.default_global::<GhostWindow>().hidden = false;
+    sync(true, state, parent, cx);
+    let measured = cx
+        .default_global::<GhostWindow>()
+        .handle
+        .and_then(|handle| handle.read(cx).ok())
+        .is_some_and(|ghost| ghost.measured.is_some());
+    measured && !std::mem::replace(&mut cx.default_global::<TabDragShownElsewhere>().0, true)
+}
+
+/// Closes the ghost if it shows a tab.
+pub(super) fn close_tab(cx: &mut App) {
+    if cx
+        .try_global::<GhostWindow>()
+        .is_some_and(|state| state.tab)
+    {
+        close(cx);
+    }
+}
+
 pub(super) fn close(cx: &mut App) {
+    cx.default_global::<TabDragShownElsewhere>().0 = false;
     let state = cx.default_global::<GhostWindow>();
     state.token = None;
+    state.tab = false;
+    state.hidden = false;
     if let Some(handle) = state.handle.take() {
         let _ = handle.update(cx, |_, window, _| {
             if let Ok(raw) = HasWindowHandle::window_handle(window) {
@@ -83,8 +170,47 @@ pub(super) fn open(
     parent: &Window,
     cx: &mut App,
 ) {
+    open_with(token, None, (paths, is_dir), app, parent, cx);
+}
+
+/// Opens the ghost of the tab `preview` shows, held at `grip`, for off the tab strips:
+/// GPUI draws it in its window only, under the window's edge, then not at all outside.
+/// A `hidden` one waits for [`show_tab`].
+pub(super) fn open_tab(
+    preview: TabDragPreview,
+    grip: Point<Pixels>,
+    hidden: bool,
+    app: WeakEntity<OxydeApp>,
+    parent: &Window,
+    cx: &mut App,
+) {
+    let Some(token) = app.upgrade().map(|app| app.entity_id()) else {
+        return;
+    };
+    open_with(
+        token,
+        Some((preview, grip)),
+        Default::default(),
+        app,
+        parent,
+        cx,
+    );
+    let state = cx.default_global::<GhostWindow>();
+    state.tab = true;
+    state.hidden = hidden;
+}
+
+fn open_with(
+    token: EntityId,
+    tab: Option<(TabDragPreview, Point<Pixels>)>,
+    (paths, is_dir): (Vec<String>, bool),
+    app: WeakEntity<OxydeApp>,
+    parent: &Window,
+    cx: &mut App,
+) {
     close(cx);
     cx.default_global::<GhostWindow>().token = Some(token);
+    let topmost = tab.is_some();
     let owner = HasWindowHandle::window_handle(parent)
         .ok()
         .map(|raw| raw.as_raw());
@@ -120,12 +246,15 @@ pub(super) fn open(
             },
             |window, cx| {
                 window.set_rem_size(rem);
+                let content = match tab {
+                    Some((preview, grip)) => Content::Tab { preview, grip },
+                    None => Content::Files { paths, is_dir },
+                };
                 cx.new(|cx| Ghost {
                     app,
-                    paths,
-                    is_dir,
+                    content,
                     measured: None,
-                    native: false,
+                    native: topmost,
                     shown: None,
                     _subscription: cx.observe(&entity, |ghost: &mut Ghost, _, cx| {
                         if ghost.shown != Some(ghost.current(cx)) {
@@ -150,10 +279,15 @@ pub(super) fn open(
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
                 } else {
                     cx.default_global::<GhostWindow>().handle = Some(handle);
-                    let state = shown(entity.read(cx));
+                    // The window's own drawing of the tab gives way to this one.
+                    let state = if topmost {
+                        Shown::Tab(entity.read(cx).tab_drag_action)
+                    } else {
+                        shown(entity.read(cx))
+                    };
                     let _ = parent.update(cx, |_, window, cx| {
                         window.refresh();
-                        sync(false, state, window, cx);
+                        sync(topmost, state, window, cx);
                     });
                 }
             }
@@ -167,6 +301,7 @@ pub(super) fn sync(native: bool, state: Shown, parent: &Window, cx: &mut App) {
     let Some(handle) = cx.default_global::<GhostWindow>().handle else {
         return;
     };
+    let hidden = is_hidden(cx);
     let rem = parent.rem_size();
     let _ = handle.update(cx, |ghost, window, cx| {
         ghost.native = native;
@@ -174,7 +309,9 @@ pub(super) fn sync(native: bool, state: Shown, parent: &Window, cx: &mut App) {
             window.set_rem_size(rem);
             cx.notify();
         }
-        place(ghost, window);
+        if !hidden {
+            place(ghost, window);
+        }
         if ghost.shown != Some(state) {
             cx.notify();
         }
@@ -188,12 +325,17 @@ fn shadow_inset(window: &Window) -> Pixels {
 
 fn place(ghost: &Ghost, window: &Window) {
     if let (Some(measured), Ok(raw)) = (ghost.measured, HasWindowHandle::window_handle(window)) {
+        let grip = match &ghost.content {
+            Content::Tab { grip, .. } => Some([grip.x.as_f32(), grip.y.as_f32()]),
+            Content::Files { .. } => None,
+        };
         let _ = platform().place_drag_window(
             raw.as_raw(),
             [measured.width.as_f32(), measured.height.as_f32()],
             shadow_inset(window).as_f32(),
             window.scale_factor(),
             ghost.native,
+            grip,
         );
     }
 }
@@ -202,24 +344,59 @@ impl Render for Ghost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.current(cx);
         self.shown = Some(shown);
-        let (copy, new_tab, unavailable, secondary) = shown;
-        let content = super::super::ghost_content(
-            &self.paths,
-            self.is_dir,
-            copy,
-            new_tab,
-            unavailable,
-            secondary,
-            cx,
-        )
-        .font_weight(FontWeight::NORMAL)
-        .text_color(cx.theme().text)
-        .into_any_element();
+        let content = match &self.content {
+            Content::Files { paths, is_dir } => {
+                let Shown::Files(copy, new_tab, unavailable, secondary) = shown else {
+                    unreachable!("a files ghost shows the state of files")
+                };
+                super::super::ghost_content(
+                    paths,
+                    *is_dir,
+                    copy,
+                    new_tab,
+                    unavailable,
+                    secondary,
+                    cx,
+                )
+                .font_weight(FontWeight::NORMAL)
+                .text_color(cx.theme().text)
+                .into_any_element()
+            }
+            Content::Tab { preview, .. } => {
+                let action = match shown {
+                    Shown::Tab(action) => action,
+                    Shown::Files(..) => None,
+                };
+                tab_content(preview, action, cx)
+            }
+        };
         MeasuredGhost {
             content,
             owner: cx.entity(),
         }
     }
+}
+
+/// The tab as it looks in its strip, held where it was taken: outside its window, what
+/// releasing it would do shows under its name, the box growing down.
+fn tab_content(preview: &TabDragPreview, action: Option<OutsideTabDrop>, cx: &App) -> AnyElement {
+    let theme = *cx.theme();
+    let action = action.map(|action| match action {
+        OutsideTabDrop::Join(_) => (Message::DragTabJoinWindow, true),
+        OutsideTabDrop::NewWindow => (Message::MoveTabToNewWindow, true),
+        OutsideTabDrop::Stay => (Message::DragUnavailable, false),
+    });
+    let below = action.map(|(message, active)| {
+        super::super::ghost_actions()
+            .child(super::super::drag_op_pill(
+                "",
+                cx.i18n().text(message).as_ref(),
+                active,
+                &theme,
+            ))
+            .into_any_element()
+    });
+    preview.element_with(below, cx).into_any_element()
 }
 
 struct MeasuredGhost {
@@ -269,12 +446,32 @@ impl Element for MeasuredGhost {
             let measured = *measured;
             let handle = Window::window_handle(window);
             cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, cx| {
-                    owner.update(cx, |ghost, _| {
-                        ghost.measured = Some(measured);
-                        place(ghost, window);
+                let hidden = is_hidden(cx);
+                let tab = handle
+                    .update(cx, |_, window, cx| {
+                        owner.update(cx, |ghost, _| {
+                            ghost.measured = Some(measured);
+                            if hidden {
+                                return None;
+                            }
+                            place(ghost, window);
+                            matches!(ghost.content, Content::Tab { .. }).then(|| ghost.app.clone())
+                        })
                     })
-                });
+                    .ok()
+                    .flatten();
+                // Placed, a tab's ghost takes over from the drawing in its window, which
+                // stays until then rather than leave nothing under the pointer.
+                let current = cx
+                    .try_global::<GhostWindow>()
+                    .and_then(|state| state.handle)
+                    .is_some_and(|current| current.window_id() == handle.window_id());
+                if let Some(app) = tab.filter(|_| current) {
+                    if !std::mem::replace(&mut cx.default_global::<TabDragShownElsewhere>().0, true)
+                    {
+                        let _ = app.update(cx, |_, cx| cx.notify());
+                    }
+                }
             });
         }
     }

@@ -383,16 +383,18 @@ impl OxydeApp {
                     };
                     if let Ok(Ok(())) = &result {
                         let parent = std::path::Path::new(&renamed_path).parent();
-                        this.state.layout.visit_panes_mut(&mut |pane| {
-                            let active = pane.active_tab_index;
-                            for (index, tab) in pane.tabs.iter_mut().enumerate() {
-                                if tab.follow_renamed_item(&path_for_check, &renamed_path)
-                                    && index == active
-                                    && parent == Some(std::path::Path::new(&tab.path))
-                                {
-                                    tab.pending_rename_reveal = Some(renamed_path.clone());
+                        this.for_each_main_window(cx, |this, _| {
+                            this.state.layout.visit_panes_mut(&mut |pane| {
+                                let active = pane.active_tab_index;
+                                for (index, tab) in pane.tabs.iter_mut().enumerate() {
+                                    if tab.follow_renamed_item(&path_for_check, &renamed_path)
+                                        && index == active
+                                        && parent == Some(std::path::Path::new(&tab.path))
+                                    {
+                                        tab.pending_rename_reveal = Some(renamed_path.clone());
+                                    }
                                 }
-                            }
+                            });
                         });
                         this.reconcile_watchers(cx);
                     }
@@ -657,7 +659,7 @@ impl OxydeApp {
                                 ));
                             }
                             this.refresh_all_tabs(cx);
-                            this.state.refresh_sidebar();
+                            this.refresh_sidebars();
                             this.reconcile_watchers(cx);
                             cx.notify();
                         }
@@ -691,6 +693,9 @@ impl OxydeApp {
         let parent = std::path::Path::new(&path)
             .parent()
             .map(|path| path.to_string_lossy().into_owned());
+        if !self.enter_window_of_tab(&tab_id) {
+            return;
+        }
         let mut target = None;
         self.state.layout.visit_panes(&mut |pane| {
             if let Some((index, tab)) = pane
