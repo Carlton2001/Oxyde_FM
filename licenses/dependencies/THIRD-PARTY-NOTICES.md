@@ -2786,7 +2786,7 @@ express Statement of Purpose.
 
 ## GNU General Public License v3.0 only
 
-- oxyde 2.2.5
+- oxyde 2.2.6
 
 ```text
 GNU GENERAL PUBLIC LICENSE
