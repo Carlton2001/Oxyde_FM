@@ -88,6 +88,8 @@ impl DialogKind {
 
 pub(super) struct DialogWindow {
     owner: WeakEntity<OxydeApp>,
+    /// The main window it opened over.
+    owner_window: AnyWindowHandle,
     kind: DialogKind,
     advanced: bool,
     trash_request: Option<EntityId>,
@@ -107,6 +109,21 @@ pub(crate) fn close_dialog_windows(cx: &mut App) {
             });
         }
     }
+}
+
+/// Brings forward a dialog open over the main window `owner`; false when it has none.
+pub(crate) fn activate_owned_dialog(owner: WindowId, cx: &mut App) -> bool {
+    let dialog = cx.windows().into_iter().find(|handle| {
+        handle
+            .downcast::<DialogWindow>()
+            .and_then(|handle| handle.read(cx).ok())
+            .is_some_and(|view| view.owner_window.window_id() == owner)
+    });
+    dialog.is_some_and(|dialog| {
+        dialog
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+    })
 }
 
 pub(super) fn activate_trash_window(cx: &mut App) {
@@ -159,9 +176,10 @@ impl OxydeApp {
         if !kind.active(self) || self.dialog_windows_open[kind.index()] {
             return;
         }
-        // Asked over another window: that one opens it.
+        // A prompt opens over the main window the user works in, or the one it names.
         if kind
             .fixed_owner(self)
+            .or_else(|| self.active_main_window())
             .is_some_and(|over| over != window.window_handle())
         {
             return;
@@ -423,6 +441,7 @@ impl OxydeApp {
                     }
                     DialogWindow {
                         owner,
+                        owner_window,
                         kind,
                         advanced: false,
                         trash_request,

@@ -166,26 +166,23 @@ impl OxydeApp {
     /// close is refused (exit confirmation), the update is offered again instead of staying
     /// "Downloading" while the installer waits.
     fn close_for_update(&mut self, update: Update, cx: &mut Context<Self>) {
-        let (Some(window), Some(handle)) = (self.current_main_window(), self.handle.clone()) else {
+        let (Some(window), Some(handle)) = (self.active_main_window(), self.handle.clone()) else {
             return;
         };
         cx.defer(move |cx| {
-            let _ = window.update(cx, |_, window, cx| {
-                let quits = handle.update(cx, |view, cx| view.may_quit(window, cx));
-                if quits {
-                    crate::ui::components::title_bar::close_main_window_now(
-                        &handle,
-                        "update installation",
-                        window,
-                        cx,
-                    );
-                } else {
-                    handle.update(cx, |view, cx| {
-                        view.update_status = UpdateStatus::Available(update);
-                        cx.notify();
-                    });
-                }
-            });
+            let quits = window
+                .update(cx, |_, window, cx| {
+                    handle.update(cx, |view, cx| view.may_quit(window, cx))
+                })
+                .unwrap_or(false);
+            if quits {
+                super::main_windows::lifecycle::close_all(&handle, "update installation", cx);
+            } else {
+                handle.update(cx, |view, cx| {
+                    view.update_status = UpdateStatus::Available(update);
+                    cx.notify();
+                });
+            }
         });
     }
 }

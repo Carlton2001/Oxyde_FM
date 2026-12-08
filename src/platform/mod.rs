@@ -202,6 +202,8 @@ pub struct TaskbarMenu {
 pub enum InstanceRequest {
     /// Folders, each in a new tab; none only brings the window forward.
     Folders(Vec<String>),
+    /// A launch that names nothing: another main window, as Explorer opens one.
+    NewWindow,
     /// Items selected in their folder, one tab per folder.
     Items(Vec<String>),
     /// Items whose Properties window opens.

@@ -22,6 +22,39 @@ pub(crate) fn close_properties_windows(cx: &mut App) -> bool {
     closed
 }
 
+/// Closes the Properties windows of the main window `owner`, which closes; false when
+/// one is applying permissions, which closing would stop half-way.
+pub(crate) fn close_properties_windows_of(owner: WindowId, cx: &mut App) -> bool {
+    let owned: Vec<_> = cx
+        .windows()
+        .into_iter()
+        .filter_map(|window| window.downcast::<PropertiesWindow>())
+        .filter(|window| {
+            window
+                .read(cx)
+                .is_ok_and(|view| view.owner_window.window_id() == owner)
+        })
+        .collect();
+    let saving = owned.iter().find(|window| {
+        window.read(cx).is_ok_and(|view| {
+            view.properties_dialog
+                .as_ref()
+                .is_some_and(|dialog| dialog.saving)
+        })
+    });
+    if let Some(saving) = saving {
+        let _ = saving.update(cx, |_, window, _| window.activate_window());
+        return false;
+    }
+    for window in owned {
+        let _ = window.update(cx, |_, window, cx| {
+            crate::ui::components::tool_window::close_transients(window, cx);
+            window.remove_window()
+        });
+    }
+    true
+}
+
 impl OxydeApp {
     pub(crate) fn open_file_properties(
         &mut self,

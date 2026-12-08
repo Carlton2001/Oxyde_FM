@@ -46,16 +46,20 @@ impl ClosedTabs {
 impl WorkspaceState {
     /// Remember a tab of `pane_id` at `index` before it closes. The viewer is not a location.
     pub(super) fn remember_closed_tab(&mut self, pane_id: &str, index: usize) {
-        let Some(tab) = self
-            .find_pane(pane_id)
-            .and_then(|pane| pane.tabs.get(index))
-        else {
+        let Some(closed) = self.closed_tab(pane_id, index) else {
             return;
         };
+        let history = &mut self.closed_tabs.0;
+        history.push_front(closed);
+        history.truncate(CLOSED_TAB_HISTORY);
+    }
+
+    fn closed_tab(&self, pane_id: &str, index: usize) -> Option<ClosedTab> {
+        let tab = self.find_pane(pane_id)?.tabs.get(index)?;
         if tab.is_viewer() {
-            return;
+            return None;
         }
-        let closed = ClosedTab {
+        Some(ClosedTab {
             pane_id: pane_id.to_string(),
             index,
             path: tab.path.clone(),
@@ -65,10 +69,23 @@ impl WorkspaceState {
             sort_direction: tab.sort_direction,
             back_stack: tab.back_stack.clone(),
             forward_stack: tab.forward_stack.clone(),
-        };
-        let history = &mut self.closed_tabs.0;
-        history.push_front(closed);
-        history.truncate(CLOSED_TAB_HISTORY);
+        })
+    }
+
+    /// Remember the tabs of `closed`, a window that closes, as if each had closed here.
+    pub(crate) fn remember_tabs_of(&mut self, closed: &WorkspaceState) {
+        let mut tabs = Vec::new();
+        closed.layout.visit_panes(&mut |pane| {
+            for index in 0..pane.tabs.len() {
+                tabs.push((pane.id.clone(), index));
+            }
+        });
+        for (pane_id, index) in tabs {
+            if let Some(closed_tab) = closed.closed_tab(&pane_id, index) {
+                self.closed_tabs.0.push_front(closed_tab);
+            }
+        }
+        self.closed_tabs.0.truncate(CLOSED_TAB_HISTORY);
     }
 
     /// Reopen the last closed tab in the pane it left, or else in the active pane,

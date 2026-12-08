@@ -1066,19 +1066,7 @@ impl OxydeApp {
     pub fn refresh_all(&mut self, cx: &mut Context<Self>) {
         // Refreshing should update filesystem contents without resetting the users'
         // filters, selection, scroll position, or loading state on each tab.
-        self.for_each_main_window(cx, |this, cx| {
-            let mut requests = Vec::new();
-            this.state.layout.visit_panes(&mut |pane| {
-                requests.push((
-                    pane.id.clone(),
-                    pane.active_tab_index,
-                    pane.active_tab().path.clone(),
-                ));
-            });
-            for (pane_id, index, path) in requests {
-                this.request_tab_files(&pane_id, index, path, false, cx);
-            }
-        });
+        self.for_each_main_window(cx, |this, cx| this.request_shown_tabs(cx));
         self.refresh_sidebars();
         cx.notify();
     }

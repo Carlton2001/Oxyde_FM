@@ -9,7 +9,7 @@ mod shortcut;
 mod tabs;
 mod window;
 
-pub(crate) use window::close_properties_windows;
+pub(crate) use window::{close_properties_windows, close_properties_windows_of};
 
 use crate::ui::components::input::TextInput;
 use crate::ui::i18n::Message;

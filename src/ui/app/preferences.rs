@@ -574,20 +574,33 @@ impl OxydeApp {
         }
     }
 
-    pub(crate) fn observe_main_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.add_main_window(window.window_handle(), None);
+    /// Follows a main window that just opened; `fields` for any but the first.
+    pub(crate) fn observe_main_window(
+        &mut self,
+        window: &mut Window,
+        fields: Option<super::main_windows::WindowFields>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = window.window_handle().window_id();
+        let opened = fields.is_some();
+        self.add_main_window(window.window_handle(), fields);
+        if opened {
+            self.state.refresh_sidebar(&self.places);
+            self.request_shown_tabs(cx);
+            self.reconcile_watchers(cx);
+        }
         let activation = cx.observe_window_activation(window, |app, window, _| {
             if window.is_window_active() {
                 app.main_window_activated(window.window_handle().window_id());
             }
         });
-        self._subscriptions.push(activation);
+        self.follow_main_window(id, activation);
         #[cfg(target_os = "windows")]
         {
             let activation = cx.observe_window_activation(window, |app, window, cx| {
                 app.promote_file_drag(window, cx)
             });
-            self._subscriptions.push(activation);
+            self.follow_main_window(id, activation);
         }
         let subscription = cx.observe_window_bounds(window, |this, window, cx| {
             if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
@@ -611,14 +624,14 @@ impl OxydeApp {
                 let _ = this.update(cx, |this, cx| this.save_preferences(cx));
             }));
         });
-        self._subscriptions.push(subscription);
+        self.follow_main_window(id, subscription);
         // A field that goes away focused (the address bar after Enter) left nothing focused,
         // and the files' keys waited for a click on the title bar: as Zed's workspace, the
         // window takes the focus back.
         let refocus = cx.on_focus_lost(window, |this, window, cx| {
             window.focus(&this.focus_handle, cx)
         });
-        self._subscriptions.push(refocus);
+        self.follow_main_window(id, refocus);
     }
 }
 

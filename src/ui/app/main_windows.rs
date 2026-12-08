@@ -9,7 +9,7 @@ mod fields;
 pub(crate) mod lifecycle;
 
 pub(crate) use fields::WindowFields;
-use gpui::{AnyWindowHandle, App, Entity, WindowId};
+use gpui::{AnyWindowHandle, App, Entity, Subscription, WindowId};
 
 use super::OxydeApp;
 use crate::ui::workspace::WorkspaceState;
@@ -18,6 +18,8 @@ use crate::ui::workspace::WorkspaceState;
 pub(crate) struct MainWindow {
     handle: AnyWindowHandle,
     parked: Option<WindowFields>,
+    /// What follows this window (activation, bounds, focus), dropped with it.
+    subscriptions: Vec<Subscription>,
 }
 
 impl MainWindow {
@@ -32,6 +34,22 @@ pub(crate) fn follow_window_scope(app: &Entity<OxydeApp>, cx: &mut App) {
 }
 
 impl OxydeApp {
+    /// The main windows, in the order they opened.
+    pub(crate) fn main_windows(&self) -> &[MainWindow] {
+        &self.main_windows
+    }
+
+    /// The main window last activated, which takes what no window asks for: folders
+    /// another launch hands over, prompts.
+    pub(crate) fn active_main_window(&self) -> Option<AnyWindowHandle> {
+        let id = self.last_active_window.or(self.current_window)?;
+        self.main_windows
+            .iter()
+            .find(|main| main.handle.window_id() == id)
+            .or_else(|| self.main_windows.last())
+            .map(MainWindow::handle)
+    }
+
     pub(crate) fn is_main_window(&self, window: WindowId) -> bool {
         self.main_windows
             .iter()
@@ -58,6 +76,7 @@ impl OxydeApp {
         self.main_windows.push(MainWindow {
             handle: window,
             parked: if first { None } else { fields },
+            subscriptions: Vec::new(),
         });
         if first {
             self.current_window = Some(window.window_id());
@@ -66,16 +85,24 @@ impl OxydeApp {
         self.enter_window(window.window_id());
     }
 
-    /// Forgets a closed main window. Its fields go with it, unless it is the last one:
+    /// Ties `subscription` to the main window `window`: it ends when the window closes.
+    pub(crate) fn follow_main_window(&mut self, window: WindowId, subscription: Subscription) {
+        if let Some(main) = self
+            .main_windows
+            .iter_mut()
+            .find(|main| main.handle.window_id() == window)
+        {
+            main.subscriptions.push(subscription);
+        }
+    }
+
+    /// Forgets a closed main window and returns its fields, unless it is the last one:
     /// Oxyde then keeps them, which a main window opened later shows again.
-    pub(crate) fn forget_main_window(&mut self, window: WindowId) {
-        let Some(index) = self
+    pub(crate) fn forget_main_window(&mut self, window: WindowId) -> Option<WindowFields> {
+        let index = self
             .main_windows
             .iter()
-            .position(|main| main.handle.window_id() == window)
-        else {
-            return;
-        };
+            .position(|main| main.handle.window_id() == window)?;
         if self.main_windows.len() > 1 && self.current_window == Some(window) {
             let other = self
                 .main_windows
@@ -93,6 +120,22 @@ impl OxydeApp {
         }
         if self.last_active_window == Some(window) {
             self.last_active_window = self.current_window;
+        }
+        removed.parked
+    }
+
+    /// Lists the tabs each pane of the current window shows: a window that just opened.
+    pub(crate) fn request_shown_tabs(&mut self, cx: &mut gpui::Context<Self>) {
+        let mut requests = Vec::new();
+        self.state.layout.visit_panes(&mut |pane| {
+            requests.push((
+                pane.id.clone(),
+                pane.active_tab_index,
+                pane.active_tab().path.clone(),
+            ));
+        });
+        for (pane_id, index, path) in requests {
+            self.request_tab_files(&pane_id, index, path, false, cx);
         }
     }
 

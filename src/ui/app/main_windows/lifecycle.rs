@@ -1,8 +1,12 @@
-//! The main window, opened at startup, or later when Oxyde started for the file
-//! chooser portal and a launch then asks for folders. Closing it ends Oxyde, unless a
-//! file chooser still waits for its answer: the application asking keeps it open.
+//! Main windows open at startup, for another launch, or when Oxyde started for the file
+//! chooser portal and a launch then asks for folders. Closing one leaves the others;
+//! closing the last ends Oxyde, unless a file chooser still waits for its answer: the
+//! application asking keeps it open.
 use super::super::OxydeApp;
+use super::WindowFields;
+use crate::ui::workspace::WorkspaceState;
 use gpui::*;
+use oxyde_lib::models::config::WindowPlacement;
 
 /// Oxyde ends with its last window, as GPUI ends by default, once no application waits
 /// for a file from it: a dialog Oxyde handed to the system's portal has no window here.
@@ -99,9 +103,53 @@ impl OxydeApp {
     }
 }
 
-/// Opens the main window on `app`. GPUI draws it before returning: call it outside any
-/// update of `app`.
+/// Opens the first main window, on the tabs `app` holds, where the last one was.
+/// GPUI draws it before returning: call it outside any update of `app`.
 pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandle> {
+    let placement = app.read(cx).config.window_placement;
+    open_with(app, None, placement, cx)
+}
+
+/// Opens another main window on `state`, below and right of the active one.
+pub(crate) fn open_new(
+    app: Entity<OxydeApp>,
+    state: WorkspaceState,
+    cx: &mut App,
+) -> Option<AnyWindowHandle> {
+    let (active, sidebar_width) = {
+        let app = app.read(cx);
+        (app.active_main_window(), app.sidebar_width)
+    };
+    let placement = active
+        .and_then(|active| {
+            active
+                .update(cx, |_, window, _| {
+                    crate::ui::window_geometry::capture(window)
+                })
+                .ok()
+                .flatten()
+        })
+        .map(cascade);
+    let fields = WindowFields::new(state, sidebar_width, false, cx);
+    open_with(app, Some(fields), placement, cx)
+}
+
+/// Where a new window opens beside `placement`, as Explorer staggers its windows.
+fn cascade(placement: WindowPlacement) -> WindowPlacement {
+    let step = 32.0;
+    WindowPlacement {
+        x: placement.x + step,
+        y: placement.y + step,
+        ..placement
+    }
+}
+
+fn open_with(
+    app: Entity<OxydeApp>,
+    fields: Option<WindowFields>,
+    placement: Option<WindowPlacement>,
+    cx: &mut App,
+) -> Option<AnyWindowHandle> {
     app.update(cx, |this, cx| this.start_browsing(cx));
     let mut screens = Vec::new();
     if let Some(primary) = cx.primary_display() {
@@ -113,10 +161,7 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
             .map(|display| display.visible_bounds()),
     );
     let screens = crate::ui::window_geometry::restorable_screens(screens);
-    let (rem_size, placement) = {
-        let config = &app.read(cx).config;
-        (config.ui_rem_size, config.window_placement)
-    };
+    let rem_size = app.read(cx).config.ui_rem_size;
     // Keep the title bar, navigation bar, sidebar and one usable file column visible.
     let rem = crate::ui::scale::normalized_reference(rem_size) as f32;
     let min_size = size(px(rem * 45.0), px(rem * 30.0));
@@ -137,33 +182,11 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
             ..Default::default()
         },
         move |window, cx| {
-            app.update(cx, |this, cx| this.observe_main_window(window, cx));
-            let viewer_owner = app.downgrade();
+            app.update(cx, |this, cx| this.observe_main_window(window, fields, cx));
+            let closing = app.clone();
             window.on_window_should_close(cx, move |window, cx| {
-                // Alt+F4 or the compositor's close: unfinished operations ask first.
-                if viewer_owner
-                    .update(cx, |app, cx| app.may_quit(window, cx))
-                    .is_ok_and(|quit| !quit)
-                {
-                    return false;
-                }
-                let _ = viewer_owner.update(cx, |app, cx| {
-                    app.stop_viewers(cx);
-                    app.forget_main_window(window.window_handle().window_id());
-                });
-                // Oxyde ends with its last window, and a file chooser waiting for the
-                // user is one: the shutdown starts when it closes.
-                if !super::super::file_chooser::is_open(cx)
-                    && !oxyde_lib::platform::platform().answering_file_chooser()
-                {
-                    crate::trace_shutdown_request("native window close");
-                }
-                // Closed here, after the secondary windows have faded out behind it.
-                let delayed = close_secondary_windows(cx);
-                if delayed {
-                    remove_main_window(window, cx);
-                }
-                !delayed
+                // Alt+F4 or the compositor's close.
+                close_requested(&closing, "native window close", window, cx)
             });
             let focus_handle = app.read(cx).focus_handle.clone();
             #[cfg(target_os = "windows")]
@@ -203,4 +226,113 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
             None
         }
     }
+}
+
+/// Whether `window`, asked to close (Alt+F4, the compositor), may go now. Another main
+/// window left, it goes alone; the last one first asks about unfinished operations,
+/// then ends Oxyde once the secondary windows have faded out behind it.
+fn close_requested(
+    app: &Entity<OxydeApp>,
+    reason: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    if app.read(cx).main_windows().len() > 1 {
+        return leave_others(app, window, cx);
+    }
+    if !app.update(cx, |app, cx| app.may_quit(window, cx)) {
+        return false;
+    }
+    end_last(app, reason, window, cx)
+}
+
+/// Closes `window` the way its close button does; see `close_requested`.
+pub(crate) fn close(
+    app: &Entity<OxydeApp>,
+    reason: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if close_requested(app, reason, window, cx) {
+        window.remove_window();
+    }
+}
+
+/// Closes `window`, the last main window, without asking: no operation is left, or they
+/// were cancelled. True when it may go at once; otherwise it goes once the secondary
+/// windows have faded out.
+fn end_last(
+    app: &Entity<OxydeApp>,
+    reason: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    app.update(cx, |app, cx| {
+        app.stop_viewers(cx);
+        app.forget_main_window(window.window_handle().window_id());
+    });
+    // Oxyde ends with its last window, and a file chooser waiting for the user is one:
+    // the shutdown starts when it closes.
+    if !super::super::file_chooser::is_open(cx)
+        && !oxyde_lib::platform::platform().answering_file_chooser()
+    {
+        crate::trace_shutdown_request(reason);
+    }
+    // Closed here, after the secondary windows have faded out behind it.
+    let delayed = close_secondary_windows(cx);
+    if delayed {
+        remove_main_window(window, cx);
+    }
+    !delayed
+}
+
+/// `window` closes while other main windows stay; operations go on. Its tabs join the
+/// recently closed ones of the window that takes over, and its Properties windows close.
+/// A prompt it shows, or permissions being applied, keep it open.
+fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, cx: &mut App) -> bool {
+    let id = window.window_handle().window_id();
+    if super::super::dialog_windows::activate_owned_dialog(id, cx)
+        || !super::super::properties::close_properties_windows_of(id, cx)
+    {
+        return false;
+    }
+    crate::ui::components::tooltip::hover::close_native_windows(cx);
+    crate::ui::components::popup::close_all(cx);
+    let heir = app.update(cx, |app, cx| {
+        if let Some(closed) = app.forget_main_window(id) {
+            app.state.remember_tabs_of(closed.state());
+        }
+        app.sync_viewers(cx);
+        app.reconcile_watchers(cx);
+        app.save_workspace(cx);
+        cx.notify();
+        app.current_main_window()
+    });
+    if let Some(heir) = heir {
+        let _ = heir.update(cx, |_, window, _| window.activate_window());
+    }
+    true
+}
+
+/// Closes every main window, the last one as its close button does without asking:
+/// to quit after the operations were cancelled, or for an update.
+pub(crate) fn close_all(app: &Entity<OxydeApp>, reason: &'static str, cx: &mut App) {
+    let windows: Vec<_> = app
+        .read(cx)
+        .main_windows()
+        .iter()
+        .map(super::MainWindow::handle)
+        .collect();
+    let Some((last, others)) = windows.split_last() else {
+        return;
+    };
+    for other in others {
+        app.update(cx, |app, _| app.forget_main_window(other.window_id()));
+        let _ = other.update(cx, |_, window, _| window.remove_window());
+    }
+    let _ = last.update(cx, |_, window, cx| {
+        if end_last(app, reason, window, cx) {
+            window.remove_window();
+        }
+    });
 }

@@ -88,20 +88,15 @@ impl OxydeApp {
             }
             let _ = this.update(cx, |this, cx| {
                 this.quit_confirmation = None;
-                let (Some(window), Some(handle)) =
-                    (this.current_main_window(), this.handle.clone())
-                else {
+                let Some(handle) = this.handle.clone() else {
                     return;
                 };
                 cx.defer(move |cx| {
-                    let _ = window.update(cx, |_, window, cx| {
-                        crate::ui::components::title_bar::close_main_window_now(
-                            &handle,
-                            "quit after cancelling operations",
-                            window,
-                            cx,
-                        );
-                    });
+                    super::main_windows::lifecycle::close_all(
+                        &handle,
+                        "quit after cancelling operations",
+                        cx,
+                    );
                 });
             });
         })
