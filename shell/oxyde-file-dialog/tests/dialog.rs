@@ -127,11 +127,14 @@ fn item(path: &Path) -> IShellItem {
 }
 
 /// A listener that refuses the first choices it is told of, and the first files it is
-/// asked to let overwrite.
+/// asked to let overwrite; with `wants_folder`, any choice before a folder was shown,
+/// as Firefox does.
 #[implement(IFileDialogEvents)]
 #[derive(Default)]
 struct Listener {
     refusals: Cell<usize>,
+    wants_folder: bool,
+    folder_changes: Cell<usize>,
     told: RefCell<Vec<String>>,
     overwrite_refusals: Cell<usize>,
     overwrites: RefCell<Vec<String>>,
@@ -141,6 +144,9 @@ impl IFileDialogEvents_Impl for Listener_Impl {
     fn OnFileOk(&self, dialog: Ref<IFileDialog>) -> windows::core::Result<()> {
         let chosen = unsafe { dialog.unwrap().GetResult() }?;
         self.told.borrow_mut().push(path(&chosen));
+        if self.wants_folder && self.folder_changes.get() == 0 {
+            return Err(S_FALSE.into());
+        }
         if self.refusals.get() > 0 {
             self.refusals.set(self.refusals.get() - 1);
             return Err(S_FALSE.into());
@@ -155,6 +161,7 @@ impl IFileDialogEvents_Impl for Listener_Impl {
         Ok(())
     }
     fn OnFolderChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
+        self.folder_changes.set(self.folder_changes.get() + 1);
         Ok(())
     }
     fn OnSelectionChange(&self, _: Ref<IFileDialog>) -> windows::core::Result<()> {
@@ -302,6 +309,29 @@ fn a_refused_choice_is_asked_again(installed: &Installed, folder: &Path) {
     assert_eq!(installed.asked().len(), 2);
 }
 
+/// The listeners learn that a folder is shown before the choice, once per dialog. Without
+/// it, the listener refuses every answer and the dialog ends cancelled.
+fn a_folder_is_shown_before_the_choice(installed: &Installed, folder: &Path) {
+    let chosen = folder.join("a.txt");
+    let answer = format!("ok\npath\t{}\n", chosen.display());
+    installed.answers(&[answer.as_str(); 20]);
+    let dialog: IFileOpenDialog = installed.dialog(&OPEN);
+    let listener: IFileDialogEvents = Listener {
+        wants_folder: true,
+        ..Default::default()
+    }
+    .into();
+    unsafe {
+        let cookie = dialog.Advise(&listener).unwrap();
+        dialog.Show(None).unwrap();
+        assert_eq!(path(&dialog.GetResult().unwrap()), chosen.to_str().unwrap());
+        dialog.Unadvise(cookie).unwrap();
+    }
+    let told: &Listener = unsafe { listener.as_impl() };
+    assert_eq!(told.folder_changes.get(), 1);
+    assert_eq!(*told.told.borrow(), [chosen.to_str().unwrap()]);
+}
+
 /// An application that refuses to overwrite the file chosen gets Oxyde again, and the
 /// file stays as it was: the system's dialog does the same.
 fn a_refused_overwrite_is_asked_again(installed: &Installed, folder: &Path) {
@@ -426,6 +456,7 @@ fn the_dialog_applications_get_is_answered_by_the_launcher() {
     folders_are_asked_for_as_folders(&installed, &folder);
     saves_under_a_name_that_is_still_free(&installed, &folder);
     a_refused_choice_is_asked_again(&installed, &folder);
+    a_folder_is_shown_before_the_choice(&installed, &folder);
     a_refused_overwrite_is_asked_again(&installed, &folder);
     the_applications_controls_are_asked_and_answered(&installed, &folder);
     the_other_interfaces_are_there(&installed);

@@ -300,14 +300,30 @@ impl Dialog {
         }
     }
 
-    /// Whether every listener lets the dialog close on the choice just made.
-    unsafe fn accepted(&self) -> bool {
-        let listeners: Vec<IFileDialogEvents> = self
-            .events
+    /// The application's listeners, taken out of the list: a listener may call back.
+    fn listeners(&self) -> Vec<IFileDialogEvents> {
+        self.events
             .borrow()
             .iter()
             .map(|(_, listener)| listener.clone())
-            .collect();
+            .collect()
+    }
+
+    /// Tells the listeners that a folder is shown, as the system's dialog does once its
+    /// first folder is filled in `Show`. Some refuse a choice until then: Firefox ignores
+    /// a confirmation that comes before the first folder change or too soon after it.
+    unsafe fn folder_shown(&self) {
+        for listener in self.listeners() {
+            let _ = (Interface::vtable(&listener).OnFolderChange)(
+                Interface::as_raw(&listener),
+                self.face(0),
+            );
+        }
+    }
+
+    /// Whether every listener lets the dialog close on the choice just made.
+    unsafe fn accepted(&self) -> bool {
+        let listeners = self.listeners();
         if self.saving() {
             // An application may refuse to overwrite a file, as it can in the system's dialog.
             let existing = self
@@ -349,6 +365,7 @@ impl Dialog {
         let owner = top_level(owner);
         let request = text(&self.asked(options, owner));
         crate::log(|| format!("asking Oxyde:\n{request}"));
+        self.folder_shown();
         for _ in 0..ATTEMPTS {
             self.closed.set(None);
             let mut answer = match ask(&request, owner, &self.showing) {
