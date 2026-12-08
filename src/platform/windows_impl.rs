@@ -1441,6 +1441,14 @@ impl Platform for WindowsPlatform {
         super::windows_file_drag::dismiss_ghost(window)
     }
 
+    fn raise_window(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        let raw_window_handle::RawWindowHandle::Win32(window) = window else {
+            return Err("Raising a window requires a Win32 handle".into());
+        };
+        use windows::Win32::Foundation::HWND;
+        super::windows_window_owner::raise(HWND(window.hwnd.get() as *mut _))
+    }
+
     fn hide_drag_window(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
         super::windows_file_drag::hide_ghost(window)
     }

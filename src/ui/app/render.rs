@@ -259,10 +259,11 @@ impl Render for OxydeApp {
                                 });
                             }
                         });
-                        let h = h.clone();
+                        let move_handle = h.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture {
-                                let over = h.update(cx, |this, cx| {
+                                let event_position = event.position;
+                                let over = move_handle.update(cx, |this, cx| {
                                     this.handle_pointer_move(event, window, cx);
                                     this.track_tab_drag(event.position, window, cx)
                                 });
@@ -276,8 +277,41 @@ impl Render for OxydeApp {
                                     let _ = other.update(cx, |_, other, cx| {
                                         other.dispatch_event(event.to_platform_input(), cx)
                                     });
+                                    // In front of this one, it hides the zones here.
+                                    if within(window, event_position) {
+                                        cx.stop_propagation();
+                                    }
                                 }
                             }
+                        });
+                        // Released over another main window in front of this one, inside
+                        // it: the window's own release, outside it, does not see it.
+                        let h = h.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                            if phase != DispatchPhase::Capture
+                                || event.button != MouseButton::Left
+                                || !within(window, event.position)
+                            {
+                                return;
+                            }
+                            let over = h.update(cx, |this, cx| {
+                                this.track_tab_drag(event.position, window, cx)
+                            });
+                            let Some((other, position)) = over else {
+                                return;
+                            };
+                            let release = MouseUpEvent {
+                                position,
+                                ..event.clone()
+                            };
+                            let _ = other.update(cx, |_, other, cx| {
+                                other.dispatch_event(release.to_platform_input(), cx)
+                            });
+                            h.update(cx, |this, cx| {
+                                this.drop_dragged_tab_outside(event.position, window, cx);
+                                this.finish_pointer_drag(cx)
+                            });
+                            cx.stop_propagation();
                         });
                     }
                 })
@@ -455,4 +489,9 @@ impl Render for OxydeApp {
         root = root.child(deferred(self.render_toasts(_window, cx)));
         crate::ui::components::client_decorations::frame(root, theme.border, _window, cx)
     }
+}
+
+/// Whether `position` falls in `window`'s own area.
+fn within(window: &Window, position: Point<Pixels>) -> bool {
+    Bounds::new(Point::default(), window.viewport_size()).contains(&position)
 }

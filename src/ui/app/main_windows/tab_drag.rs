@@ -2,9 +2,15 @@
 //! window it left keeps the pointer: it passes each move and the release on to the main
 //! window under the pointer, whose tab strips and split zones then take the tab as
 //! their own window's tabs (`adopt_dropped_tab`). Under Wayland the compositor does it.
+//! On Windows the main window the pointer enters comes to the front, the one the tab
+//! left included, to show all its zones; it is not activated, so the drag goes on.
 
 use super::super::OxydeApp;
 use gpui::{AnyWindowHandle, Bounds, Context, Pixels, Point, Window, WindowVisibility};
+#[cfg(target_os = "windows")]
+use oxyde_lib::platform::platform;
+#[cfg(target_os = "windows")]
+use raw_window_handle::HasWindowHandle;
 
 /// What releasing a dragged tab outside its window does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,18 +49,24 @@ impl OxydeApp {
             .is_some_and(|pane| !tab.is_viewer() && !pane.tabs.iter().any(|tab| tab.is_viewer()))
     }
 
-    /// The main window in front under `position`, outside `window`, with that position in
-    /// it.
-    fn main_window_at(
+    /// The main window in front under `position`, `window` included, with that position
+    /// in it.
+    fn main_window_under(
         &self,
         position: Point<Pixels>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<(AnyWindowHandle, Point<Pixels>)> {
+        let own = window.window_handle();
         let screen = window.bounds().origin + position;
-        self.main_windows_front_to_back(window.window_handle().window_id())
+        self.main_windows_front_to_back()
             .into_iter()
             .find_map(|other| {
+                if other == own {
+                    return Bounds::new(Point::default(), window.viewport_size())
+                        .contains(&position)
+                        .then_some((own, position));
+                }
                 other
                     .update(cx, |_, window, _| {
                         let bounds = window.bounds();
@@ -65,6 +77,18 @@ impl OxydeApp {
                     .ok()
                     .flatten()
             })
+    }
+
+    /// The main window in front under `position` other than `window`, outside it or over
+    /// it, with that position in it.
+    fn main_window_at(
+        &self,
+        position: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(AnyWindowHandle, Point<Pixels>)> {
+        self.main_window_under(position, window, cx)
+            .filter(|(other, _)| *other != window.window_handle())
     }
 
     /// What releasing the dragged tab at `position`, outside `window`, its main window,
@@ -89,8 +113,8 @@ impl OxydeApp {
 
     /// The pointer dragging a tab of `window` is at `position`. The zones of the windows
     /// it is no longer over give the tab up: the strip it left closes its slot. Returns
-    /// the main window it is over outside `window`, with the position there, to pass the
-    /// pointer on to.
+    /// the main window it is over other than `window`, outside it or in front of it, with
+    /// the position there, to pass the pointer on to.
     pub(crate) fn track_tab_drag(
         &mut self,
         position: Point<Pixels>,
@@ -100,14 +124,16 @@ impl OxydeApp {
         if !self.drags_own_tab() {
             return None;
         }
-        let inside = Bounds::new(Point::default(), window.viewport_size()).contains(&position);
-        let over = if inside {
-            None
-        } else {
-            self.main_window_at(position, window, cx)
-        };
+        let own = window.window_handle();
+        let under = self.main_window_under(position, window, cx);
+        let inside = under.is_some_and(|(handle, _)| handle == own);
+        let over = under.filter(|(handle, _)| *handle != own);
         let left_other = self.tab_drag_over != over.map(|(other, _)| other);
         self.tab_drag_over = over.map(|(other, _)| other);
+        #[cfg(target_os = "windows")]
+        if let Some((entered, _)) = under.filter(|_| left_other) {
+            self.raise_main_window(entered, cx);
+        }
         // Inside, other windows' zones are stale; outside, this window's, and the zones
         // of a window the pointer just left.
         let stale = |this: &Self, pane: &str| {
@@ -140,5 +166,25 @@ impl OxydeApp {
             cx.notify();
         }
         over
+    }
+
+    /// Brings `target` to the front without activating it, unless it already is.
+    #[cfg(target_os = "windows")]
+    fn raise_main_window(&mut self, target: AnyWindowHandle, cx: &mut Context<Self>) {
+        if !self.main_window_raised(target.window_id()) {
+            return;
+        }
+        // Raising the window enters GPUI: not while one is being updated.
+        cx.defer(move |cx| {
+            let raw = target
+                .update(cx, |_, window, _| {
+                    HasWindowHandle::window_handle(window).map(|raw| raw.as_raw())
+                })
+                .ok()
+                .and_then(Result::ok);
+            if let Some(Err(error)) = raw.map(|raw| platform().raise_window(raw)) {
+                log::warn!("Cannot raise the main window under a dragged tab: {error}");
+            }
+        });
     }
 }

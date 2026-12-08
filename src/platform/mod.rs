@@ -494,6 +494,10 @@ pub trait Platform: Send + Sync {
     ) -> Result<(), String> {
         Ok(())
     }
+    /// Puts `window` in front of the others without activating it.
+    fn raise_window(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        Ok(())
+    }
     /// Cancel queued placements and hide this ghost until it is placed again.
     fn hide_drag_window(&self, _window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
         Ok(())

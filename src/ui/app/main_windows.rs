@@ -177,16 +177,29 @@ impl OxydeApp {
         }
     }
 
-    /// The main windows but `except`, the one activated last first: front to back, as
-    /// far as Oxyde knows.
-    pub(crate) fn main_windows_front_to_back(&self, except: WindowId) -> Vec<AnyWindowHandle> {
-        let mut windows: Vec<_> = self
-            .main_windows
-            .iter()
-            .filter(|main| main.handle.window_id() != except)
-            .collect();
+    /// The main windows, the one activated or raised last first: front to back, as far
+    /// as Oxyde knows.
+    pub(crate) fn main_windows_front_to_back(&self) -> Vec<AnyWindowHandle> {
+        let mut windows: Vec<_> = self.main_windows.iter().collect();
         windows.sort_by_key(|main| std::cmp::Reverse(main.activated));
         windows.into_iter().map(MainWindow::handle).collect()
+    }
+
+    /// Counts `window`, raised without being activated, as in front of the others.
+    /// Returns false when it already was.
+    pub(crate) fn main_window_raised(&mut self, window: WindowId) -> bool {
+        let front = self.main_windows.iter().map(|main| main.activated).max();
+        match self
+            .main_windows
+            .iter_mut()
+            .find(|main| main.handle.window_id() == window)
+        {
+            Some(main) if Some(main.activated) != front => {
+                main.activated = next_activation();
+                true
+            }
+            _ => false,
+        }
     }
 
     fn follow_scope(&mut self, window: Option<WindowId>) {
