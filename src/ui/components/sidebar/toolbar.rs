@@ -135,7 +135,7 @@ pub(super) fn sidebar_toolbar(
             Some("icons/chevrons-up.svg"),
             None,
             theme,
-            view.state
+            view.places
                 .drives
                 .iter()
                 .any(|drive| view.state.expanded_paths.contains(&drive.path)),
@@ -143,7 +143,7 @@ pub(super) fn sidebar_toolbar(
                 h.update(cx, |this, cx| {
                     this.sidebar_follow_task = None;
                     this.state.expanded_paths.clear();
-                    this.state.refresh_sidebar();
+                    this.refresh_sidebars();
                     this.reconcile_watchers(cx);
                     cx.notify();
                 });

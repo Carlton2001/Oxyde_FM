@@ -84,7 +84,7 @@ impl OxydeApp {
         let owner = cx.entity().downgrade();
         let owner_window = window.window_handle();
         let drive = self
-            .state
+            .places
             .drives
             .iter()
             .find(|drive| crate::ui::paths::paths_match(&drive.path, &path))

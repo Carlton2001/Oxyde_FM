@@ -240,7 +240,7 @@ impl OxydeApp {
                         this.refresh_disk_images(cx);
                     }
                 }
-                this.state.refresh_sidebar();
+                this.refresh_sidebars();
                 this.reconcile_watchers(cx);
                 cx.notify();
             });

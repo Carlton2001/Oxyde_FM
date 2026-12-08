@@ -74,7 +74,7 @@ impl OxydeApp {
     fn tab_drive_name(&self, path: &str, cx: &Context<Self>) -> Option<String> {
         let norm_tab = path.trim_end_matches(std::path::is_separator);
         // The sidebar's drives are these, in this order, without its unfolded folders.
-        let drive = self.state.drives.iter().find(|drive| {
+        let drive = self.places.drives.iter().find(|drive| {
             let norm_drive = drive.path.trim_end_matches(std::path::is_separator);
             if cfg!(target_os = "windows") {
                 norm_drive.eq_ignore_ascii_case(norm_tab)
@@ -243,7 +243,7 @@ impl OxydeApp {
                     "trash://" => TabIcon::Svg("icons/trash-sidebar.svg"),
                     oxyde_lib::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
                     _ => {
-                        if let Some(drive) = self.state.drives.iter().find(|drive| {
+                        if let Some(drive) = self.places.drives.iter().find(|drive| {
                             crate::ui::paths::paths_match(&drive.path, &tab_data.path)
                         }) {
                             TabIcon::Svg(crate::ui::components::icons::drive_icon_path(drive))

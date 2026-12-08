@@ -428,8 +428,8 @@ impl OxydeApp {
         self.config.show_cloud_roots = !self.config.show_cloud_roots;
         self.save_preferences(cx);
         if !self.config.show_cloud_roots {
-            self.state.cloud_root_items.clear();
-            self.state.refresh_sidebar();
+            self.places.cloud_root_items.clear();
+            self.refresh_sidebars();
         }
         self.refresh_quick_access(cx);
     }

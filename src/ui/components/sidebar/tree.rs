@@ -20,11 +20,11 @@ pub(super) fn render_sidebar_tree(
     let show_hidden = view.show_hidden;
     let show_system = view.show_system;
     let expandable_drives: std::collections::HashSet<String> = view
-        .state
+        .places
         .drives
         .iter()
         .filter(|drive| {
-            view.state
+            view.places
                 .sidebar_nodes
                 .get(&drive.path)
                 .is_some_and(|nodes| {
@@ -37,7 +37,7 @@ pub(super) fn render_sidebar_tree(
         .collect();
     // Paths that are genuinely in Quick Access — only these get "Désépingler"
     let pinned_paths: std::collections::HashSet<String> = view
-        .state
+        .places
         .pinned_items
         .iter()
         .map(|i| i.path.clone())

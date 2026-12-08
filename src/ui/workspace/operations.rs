@@ -1,4 +1,18 @@
 use super::{LayoutAxis, LayoutNode, PaneState, SortColumn, TabState, WorkspaceState};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Tab identifiers count across the process, so that no two windows share one: results
+/// that arrive later find their tab by it.
+static NEXT_TAB_ID: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn new_tab_id() -> String {
+    format!("tab-{}", NEXT_TAB_ID.fetch_add(1, Ordering::Relaxed))
+}
+
+/// Keeps new identifiers past `tab-{last}`, restored from a saved layout.
+pub(super) fn reserve_tab_ids_through(last: u64) {
+    NEXT_TAB_ID.fetch_max(last.saturating_add(1), Ordering::Relaxed);
+}
 
 impl WorkspaceState {
     /// Reads nothing from the system: volumes and Quick Access arrive from the
@@ -7,31 +21,18 @@ impl WorkspaceState {
     pub fn new() -> Self {
         let initial_path = dirs::home_dir()
             .unwrap_or_else(|| std::path::PathBuf::from(std::path::MAIN_SEPARATOR.to_string()));
-        let default_tab = TabState::new(
-            "tab-0".to_string(),
-            initial_path.to_string_lossy().into_owned(),
-        );
+        let default_tab = TabState::new(new_tab_id(), initial_path.to_string_lossy().into_owned());
 
         let initial_pane = PaneState::new(default_tab);
         let pane_id = initial_pane.id.clone();
 
-        let mut state = Self {
-            pinned_items: Vec::new(),
-            favorites: Default::default(),
-            cloud_root_items: Vec::new(),
-            drives: Vec::new(),
-            unmounted_volumes: Vec::new(),
+        Self {
             layout: LayoutNode::Pane(Box::new(initial_pane)),
             active_pane_id: pane_id,
             expanded_paths: std::collections::HashSet::new(),
             sidebar_items: Vec::new(),
-            sidebar_nodes: std::collections::HashMap::new(),
-            next_tab_id: 1,
             closed_tabs: Default::default(),
-        };
-
-        state.refresh_sidebar();
-        state
+        }
     }
 
     pub fn find_pane_mut(&mut self, id: &str) -> Option<&mut PaneState> {
@@ -109,8 +110,7 @@ impl WorkspaceState {
         let Some((first, others)) = locations.split_first() else {
             return;
         };
-        let id = format!("tab-{}", self.next_tab_id);
-        self.next_tab_id = self.next_tab_id.wrapping_add(1);
+        let id = new_tab_id();
         let pane = PaneState::new(TabState::new(id, first.clone()));
         let pane_id = pane.id.clone();
         self.active_pane_id = pane_id.clone();
@@ -134,8 +134,7 @@ impl WorkspaceState {
         {
             return;
         }
-        let id = format!("tab-{}", self.next_tab_id);
-        self.next_tab_id = self.next_tab_id.wrapping_add(1);
+        let id = new_tab_id();
 
         let mut new_tab = TabState::new(id, path);
         new_tab.opened_at = Some(std::time::Instant::now());
@@ -181,8 +180,7 @@ impl WorkspaceState {
             Self::home_location()
         };
         let view_mode = current.view_mode;
-        let mut tab = TabState::new(format!("tab-{}", self.next_tab_id), path);
-        self.next_tab_id = self.next_tab_id.wrapping_add(1);
+        let mut tab = TabState::new(new_tab_id(), path);
         tab.view_mode = view_mode;
         let pane = PaneState::new(tab);
         let id = pane.id.clone();
@@ -246,8 +244,7 @@ impl WorkspaceState {
                     pane.tabs[0].path.clone()
                 };
                 let view_mode = pane.tabs[0].view_mode;
-                let id = format!("tab-{}", self.next_tab_id);
-                self.next_tab_id = self.next_tab_id.wrapping_add(1);
+                let id = new_tab_id();
                 if let Some(pane) = self.find_pane_mut(pane_id) {
                     let mut replacement = TabState::new(id, path);
                     replacement.view_mode = view_mode;

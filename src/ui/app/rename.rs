@@ -657,7 +657,7 @@ impl OxydeApp {
                                 ));
                             }
                             this.refresh_all_tabs(cx);
-                            this.state.refresh_sidebar();
+                            this.refresh_sidebars();
                             this.reconcile_watchers(cx);
                             cx.notify();
                         }

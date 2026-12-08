@@ -241,6 +241,8 @@ pub struct FileDragPreview {
 
 pub struct OxydeApp {
     pub state: WorkspaceState,
+    /// The places every window's sidebar lists.
+    pub places: crate::ui::workspace::Places,
     pub(crate) viewers: std::collections::HashMap<String, Entity<viewer::Viewer>>,
     /// Deletions running, by operation: a Viewer opened meanwhile keeps their files closed.
     pub(super) viewer_deletions: std::collections::HashMap<String, Vec<std::path::PathBuf>>,
@@ -529,19 +531,17 @@ impl OxydeApp {
             );
         let (mut state, sidebar_width) =
             restored_workspace.unwrap_or_else(|| (WorkspaceState::new(), 260.0));
-        state.pinned_items = pinned_order::apply_order(
-            std::mem::take(&mut state.pinned_items),
-            &config.pinned_order,
-        );
-        state.favorites.items = config
+        let mut places = crate::ui::workspace::Places::default();
+        places.favorites.items = config
             .favorites
             .iter()
             .map(|path| favorites::item(path))
             .collect();
-        state.favorites.expanded = !config.favorites_collapsed;
-        state.refresh_sidebar();
+        places.favorites.expanded = !config.favorites_collapsed;
+        state.refresh_sidebar(&places);
         Self {
             state,
+            places,
             viewers: Default::default(),
             viewer_deletions: Default::default(),
             handle: None,

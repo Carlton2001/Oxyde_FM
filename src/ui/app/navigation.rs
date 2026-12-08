@@ -25,7 +25,7 @@ impl OxydeApp {
     }
 
     pub(crate) fn follow_active_path(&mut self, cx: &mut Context<Self>) {
-        if !self.follows_active_path() || self.sidebar_collapsed || self.state.drives.is_empty() {
+        if !self.follows_active_path() || self.sidebar_collapsed || self.places.drives.is_empty() {
             self.sidebar_follow_task = None;
             self.sidebar_follow_path = None;
             return;
@@ -47,7 +47,7 @@ impl OxydeApp {
             .filter(|p| !p.as_os_str().is_empty())
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
-        let Some((root, root_index)) = self.state.drives.iter().find_map(|drive| {
+        let Some((root, root_index)) = self.places.drives.iter().find_map(|drive| {
             ancestors
                 .iter()
                 .position(|ancestor| paths_match(ancestor, &drive.path))
@@ -60,7 +60,7 @@ impl OxydeApp {
             .chain(targets.iter())
             .take(targets.len())
             .filter_map(|parent| {
-                self.state
+                self.places
                     .sidebar_nodes
                     .get(parent)
                     .map(|nodes| (parent.clone(), nodes.clone()))
@@ -115,9 +115,9 @@ impl OxydeApp {
                 }
                 for (parent, nodes) in loaded {
                     this.state.expanded_paths.insert(parent.clone());
-                    this.state.sidebar_nodes.insert(parent, nodes);
+                    this.places.sidebar_nodes.insert(parent, nodes);
                 }
-                this.state.refresh_sidebar();
+                this.refresh_sidebars();
                 if let Some(index) = sidebar_reveal_index(
                     &this.state.sidebar_items,
                     &path,
@@ -248,8 +248,8 @@ impl OxydeApp {
                             this.state.expanded_paths.insert(parent.clone());
                         }
                     }
-                    this.state.sidebar_nodes.extend(tree);
-                    this.state.refresh_sidebar();
+                    this.places.sidebar_nodes.extend(tree);
+                    this.refresh_sidebars();
                     this.reconcile_watchers(cx);
                     cx.notify();
                 });
@@ -282,10 +282,15 @@ impl OxydeApp {
         }
     }
 
+    /// Rebuilds the sidebar rows from the places and each window's unfolded folders.
+    pub(crate) fn refresh_sidebars(&mut self) {
+        self.state.refresh_sidebar(&self.places);
+    }
+
     pub fn toggle_sidebar_path(&mut self, path: String, cx: &mut Context<Self>) {
         // A manual tree interaction takes precedence over an in-flight reveal.
         self.sidebar_follow_task = None;
-        self.state.toggle_sidebar_path(path.clone());
+        self.state.toggle_sidebar_path(&self.places, path.clone());
         if !self.state.expanded_paths.contains(&path) {
             self.cancel_sidebar_bulk_expands(&path);
         }
@@ -300,12 +305,12 @@ impl OxydeApp {
         force: bool,
         cx: &mut Context<Self>,
     ) {
-        let is_drive = self.state.drives.iter().any(|drive| drive.path == path);
+        let is_drive = self.places.drives.iter().any(|drive| drive.path == path);
         if self.ejecting_drive {
             return;
         }
         if (!self.state.expanded_paths.contains(&path) && !is_drive)
-            || (!force && self.state.sidebar_nodes.contains_key(&path))
+            || (!force && self.places.sidebar_nodes.contains_key(&path))
             || (!force && self.pending_sidebar_requests.contains_key(&path))
         {
             return;
@@ -330,19 +335,19 @@ impl OxydeApp {
                         Ok(nodes)
                             if this.state.expanded_paths.contains(&path)
                                 || this
-                                    .state
+                                    .places
                                     .drives
                                     .iter()
                                     .any(|drive| paths_match(&drive.path, &path)) =>
                         {
-                            this.state.sidebar_nodes.insert(path, nodes);
-                            this.state.refresh_sidebar();
+                            this.places.sidebar_nodes.insert(path, nodes);
+                            this.refresh_sidebars();
                             this.reconcile_watchers(cx);
                             cx.notify();
                         }
                         Err(error) => {
-                            this.state.sidebar_nodes.remove(&path);
-                            this.state.refresh_sidebar();
+                            this.places.sidebar_nodes.remove(&path);
+                            this.refresh_sidebars();
                             cx.notify();
                             log::warn!("Cannot expand sidebar path {}: {error:?}", path);
                         }
@@ -658,7 +663,7 @@ impl OxydeApp {
             crate::ui::paths::share_left_for_server(
                 &path,
                 &pane.active_tab().path,
-                &self.state.drives,
+                &self.places.drives,
             )
         });
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
@@ -1055,7 +1060,7 @@ impl OxydeApp {
         for (pane_id, index, path) in requests {
             self.request_tab_files(&pane_id, index, path, false, cx);
         }
-        self.state.refresh_sidebar();
+        self.refresh_sidebars();
         cx.notify();
     }
 
@@ -1086,7 +1091,7 @@ impl OxydeApp {
         for (pane_id, index, path) in requests {
             self.request_tab_files(&pane_id, index, path, false, cx);
         }
-        self.state.refresh_sidebar();
+        self.refresh_sidebars();
         cx.notify();
     }
 }

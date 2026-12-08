@@ -553,7 +553,7 @@ pub fn pane_context_menu_items(
         );
         return context_menu_sections(items, i18n);
     }
-    if let Some(drive) = view.state.drives.iter().find(|drive| {
+    if let Some(drive) = view.places.drives.iter().find(|drive| {
         drive.drive_type == "remote"
             && std::path::Path::new(path).ancestors().any(|ancestor| {
                 crate::ui::paths::paths_match(&ancestor.to_string_lossy(), &drive.path)

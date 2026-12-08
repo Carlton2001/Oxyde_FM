@@ -1,33 +1,36 @@
 use super::*;
-use crate::ui::workspace::{LayoutNode, PaneState, TabState};
-fn workspace() -> WorkspaceState {
+use crate::ui::workspace::{LayoutNode, PaneState, Places, TabState};
+fn workspace() -> (WorkspaceState, Places) {
     let pane = PaneState::new(TabState::new("tab".into(), "C:\\".into()));
-    WorkspaceState {
-        active_pane_id: pane.id.clone(),
-        layout: LayoutNode::Pane(Box::new(pane)),
-        pinned_items: vec![QuickAccessItem {
-            name: "Pinned".into(),
-            path: "C:\\Pinned".into(),
-        }],
-        favorites: Default::default(),
-        cloud_root_items: Vec::new(),
-        drives: Vec::new(),
-        unmounted_volumes: Vec::new(),
-        expanded_paths: Default::default(),
-        sidebar_items: Vec::new(),
-        sidebar_nodes: Default::default(),
-        next_tab_id: 1,
-        closed_tabs: Default::default(),
-    }
+    (
+        WorkspaceState {
+            active_pane_id: pane.id.clone(),
+            layout: LayoutNode::Pane(Box::new(pane)),
+            expanded_paths: Default::default(),
+            sidebar_items: Vec::new(),
+            closed_tabs: Default::default(),
+        },
+        Places {
+            pinned_items: vec![QuickAccessItem {
+                name: "Pinned".into(),
+                path: "C:\\Pinned".into(),
+            }],
+            favorites: Default::default(),
+            cloud_root_items: Vec::new(),
+            drives: Vec::new(),
+            unmounted_volumes: Vec::new(),
+            sidebar_nodes: Default::default(),
+        },
+    )
 }
 #[test]
 fn cloud_roots_follow_pins_before_drive_separator() {
-    let mut state = workspace();
-    state.cloud_root_items.push(QuickAccessItem {
+    let (mut state, mut places) = workspace();
+    places.cloud_root_items.push(QuickAccessItem {
         name: "Cloud Drive".into(),
         path: "C:\\Cloud".into(),
     });
-    state.refresh_sidebar();
+    state.refresh_sidebar(&places);
     // Linux heads the pins with the home folder.
     let pinned = state
         .sidebar_items
@@ -41,7 +44,7 @@ fn cloud_roots_follow_pins_before_drive_separator() {
         state.sidebar_items[pinned + 2],
         SidebarItem::Header(Message::SidebarDrives)
     ));
-    state.refresh_sidebar();
+    state.refresh_sidebar(&places);
     assert_eq!(
         state
             .sidebar_items
@@ -53,19 +56,19 @@ fn cloud_roots_follow_pins_before_drive_separator() {
 }
 #[test]
 fn no_entry_without_available_roots() {
-    let mut state = workspace();
-    state.refresh_sidebar();
+    let (mut state, mut places) = workspace();
+    state.refresh_sidebar(&places);
     assert!(!state
         .sidebar_items
         .iter()
         .any(|i| matches!(i, SidebarItem::CloudRoot { .. })));
-    state.cloud_root_items.push(QuickAccessItem {
+    places.cloud_root_items.push(QuickAccessItem {
         name: "Cloud Drive".into(),
         path: "C:\\Cloud".into(),
     });
-    state.refresh_sidebar();
-    state.cloud_root_items.clear();
-    state.refresh_sidebar();
+    state.refresh_sidebar(&places);
+    places.cloud_root_items.clear();
+    state.refresh_sidebar(&places);
     assert!(!state
         .sidebar_items
         .iter()

@@ -457,7 +457,7 @@ impl OxydeApp {
                             handle.update(&mut cx, |this, cx| {
                                 this.resume_viewers_after_deletion(&op_id, false, cx);
                                 this.refresh_all_tabs(cx);
-                                this.state.refresh_sidebar();
+                                this.refresh_sidebars();
                                 this.reconcile_watchers(cx);
                                 let message = match op_type {
                                     FileOpType::Copy => Message::ToastCopyCompleted,

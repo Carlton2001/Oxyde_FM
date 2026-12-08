@@ -538,7 +538,7 @@ pub(super) fn render_sidebar_rows(
                                 let app = h.read(cx);
                                 let marks = FolderMarks {
                                     pinned: app
-                                        .state
+                                        .places
                                         .pinned_items
                                         .iter()
                                         .any(|item| paths_match(&item.path, &p)),

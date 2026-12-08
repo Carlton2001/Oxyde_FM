@@ -237,7 +237,7 @@ impl OxydeApp {
             }
         }
         let focus = cx.focus_handle();
-        let drives = self.state.drives.clone();
+        let drives = self.places.drives.clone();
         let letter = free_letter(&drives);
         let drive_focus = drives
             .iter()
@@ -419,7 +419,7 @@ impl OxydeApp {
             cx.notify();
             return;
         }
-        let Some(drive) = self.state.drives.iter().find(|drive| {
+        let Some(drive) = self.places.drives.iter().find(|drive| {
             network_drive(drive)
                 && crate::ui::paths::path_within(
                     std::path::Path::new(path),

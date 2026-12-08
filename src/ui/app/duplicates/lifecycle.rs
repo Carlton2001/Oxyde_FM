@@ -36,7 +36,7 @@ impl OxydeApp {
             }
         }
         let owner = cx.entity().downgrade();
-        let drives = self.state.drives.clone();
+        let drives = self.places.drives.clone();
         let root = self
             .state
             .find_pane(&self.state.active_pane_id)

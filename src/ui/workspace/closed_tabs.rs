@@ -89,8 +89,7 @@ impl WorkspaceState {
             });
             first?
         };
-        let id = format!("tab-{}", self.next_tab_id);
-        self.next_tab_id = self.next_tab_id.wrapping_add(1);
+        let id = super::new_tab_id();
         let mut tab = TabState::new(id, closed.path);
         tab.opened_at = Some(std::time::Instant::now());
         tab.view_mode = closed.view_mode;

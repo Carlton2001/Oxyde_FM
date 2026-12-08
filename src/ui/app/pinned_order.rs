@@ -96,8 +96,8 @@ impl OxydeApp {
     /// The folders of `list`, in their order.
     pub(crate) fn place_list(&self, list: PlaceList) -> &[QuickAccessItem] {
         match list {
-            PlaceList::Pinned => &self.state.pinned_items,
-            PlaceList::Favorites => &self.state.favorites.items,
+            PlaceList::Pinned => &self.places.pinned_items,
+            PlaceList::Favorites => &self.places.favorites.items,
         }
     }
 
@@ -174,16 +174,16 @@ impl OxydeApp {
         match reorder.list {
             PlaceList::Pinned => {
                 self.config.pinned_order = merged_order(&self.config.pinned_order, &shown);
-                self.state.pinned_items = items;
+                self.places.pinned_items = items;
                 self.refresh_system_menus(cx);
             }
             // Oxyde keeps the favorites themselves: their order is the list.
             PlaceList::Favorites => {
                 self.config.favorites = shown;
-                self.state.favorites.items = items;
+                self.places.favorites.items = items;
             }
         }
-        self.state.refresh_sidebar();
+        self.refresh_sidebars();
         self.save_preferences(cx);
     }
 }

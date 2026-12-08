@@ -6,15 +6,8 @@ fn workspace() -> WorkspaceState {
     WorkspaceState {
         active_pane_id: pane.id.clone(),
         layout: LayoutNode::Pane(Box::new(pane)),
-        pinned_items: Vec::new(),
-        favorites: Default::default(),
-        cloud_root_items: Vec::new(),
-        drives: Vec::new(),
-        unmounted_volumes: Vec::new(),
         expanded_paths: Default::default(),
         sidebar_items: Vec::new(),
-        sidebar_nodes: Default::default(),
-        next_tab_id: 1,
         closed_tabs: Default::default(),
     }
 }

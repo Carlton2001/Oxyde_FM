@@ -7,15 +7,8 @@ fn show_only_replaces_the_layout_and_keeps_the_given_order() {
     let mut state = WorkspaceState {
         active_pane_id: saved.clone(),
         layout: LayoutNode::Pane(Box::new(pane)),
-        pinned_items: Vec::new(),
-        favorites: Default::default(),
-        cloud_root_items: Vec::new(),
-        drives: Vec::new(),
-        unmounted_volumes: Vec::new(),
         expanded_paths: Default::default(),
         sidebar_items: Vec::new(),
-        sidebar_nodes: Default::default(),
-        next_tab_id: 1,
         closed_tabs: Default::default(),
     };
     state.show_only(&["/a".into(), "/b".into(), "smb://server/share".into()]);
@@ -79,11 +72,4 @@ fn closing_the_last_explorer_beside_the_viewer_keeps_an_explorer_active() {
     assert_eq!(pane.tabs.len(), 1);
     assert_eq!(pane.tabs[0].path, path);
     assert!(!state.is_viewer_pane(&state.active_pane_id));
-}
-
-#[test]
-fn a_new_workspace_reads_no_volume_or_quick_access() {
-    let state = WorkspaceState::new();
-    assert!(state.drives.is_empty());
-    assert!(state.pinned_items.is_empty());
 }
