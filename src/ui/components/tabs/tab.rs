@@ -103,12 +103,15 @@ impl TabDragPreview {
                     .truncate()
                     .child(self.label.clone()),
             );
+        // Drawn apart from the window's tree, by GPUI or in a window of its own: nothing
+        // passes the interface's font down to it.
         div()
             .bg(theme.tab_active)
             .rounded(rems(0.25))
             .border(rems(0.0625))
             .border_color(theme.menu_border)
             .text_color(theme.text)
+            .font_family("Inter")
             .text_size(rems(0.8125))
             .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
             .opacity(0.95)
