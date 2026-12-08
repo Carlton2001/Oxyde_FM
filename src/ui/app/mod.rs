@@ -416,9 +416,9 @@ pub struct OxydeApp {
     external_drop: drag::external::ExternalDropState,
     #[cfg(target_os = "windows")]
     file_drag_session: Option<drag::native::Outgoing>,
-    /// The tab being dragged, as its ghost shows it.
+    /// The tab being dragged, as its ghost shows it, with where the pointer holds it.
     #[cfg(target_os = "windows")]
-    pub(crate) tab_drag_ghost: Option<crate::ui::components::tabs::TabDragPreview>,
+    pub(crate) tab_drag_ghost: Option<(crate::ui::components::tabs::TabDragPreview, Point<Pixels>)>,
     /// What releasing the dragged tab would do, while the pointer is outside its window.
     #[cfg(target_os = "windows")]
     pub(crate) tab_drag_action: Option<main_windows::OutsideTabDrop>,

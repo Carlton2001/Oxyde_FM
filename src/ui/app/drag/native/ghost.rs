@@ -20,8 +20,11 @@ enum Content {
         paths: Vec<String>,
         is_dir: bool,
     },
-    /// A tab, in its window or out of it.
-    Tab(TabDragPreview),
+    /// A tab, held by the pointer where it took it.
+    Tab {
+        preview: TabDragPreview,
+        grip: Point<Pixels>,
+    },
 }
 
 struct Ghost {
@@ -68,7 +71,7 @@ impl Ghost {
     fn current(&self, cx: &App) -> Shown {
         let app = self.app.upgrade();
         match self.content {
-            Content::Tab(_) => Shown::Tab(app.and_then(|app| app.read(cx).tab_drag_action)),
+            Content::Tab { .. } => Shown::Tab(app.and_then(|app| app.read(cx).tab_drag_action)),
             Content::Files { .. } => app.map_or(Shown::Files(false, false, true, false), |app| {
                 shown(app.read(cx))
             }),
@@ -128,10 +131,11 @@ pub(super) fn open(
     open_with(token, None, (paths, is_dir), app, parent, cx);
 }
 
-/// Opens the ghost of the tab `preview` shows, for the whole drag: GPUI draws it in its
-/// window only, under the window's edge, then not at all outside.
+/// Opens the ghost of the tab `preview` shows, held at `grip`, off the tab strips: GPUI
+/// draws it in its window only, under the window's edge, then not at all outside.
 pub(super) fn open_tab(
     preview: TabDragPreview,
+    grip: Point<Pixels>,
     app: WeakEntity<OxydeApp>,
     parent: &Window,
     cx: &mut App,
@@ -139,13 +143,20 @@ pub(super) fn open_tab(
     let Some(token) = app.upgrade().map(|app| app.entity_id()) else {
         return;
     };
-    open_with(token, Some(preview), Default::default(), app, parent, cx);
+    open_with(
+        token,
+        Some((preview, grip)),
+        Default::default(),
+        app,
+        parent,
+        cx,
+    );
     cx.default_global::<GhostWindow>().tab = true;
 }
 
 fn open_with(
     token: EntityId,
-    tab: Option<TabDragPreview>,
+    tab: Option<(TabDragPreview, Point<Pixels>)>,
     (paths, is_dir): (Vec<String>, bool),
     app: WeakEntity<OxydeApp>,
     parent: &Window,
@@ -190,7 +201,7 @@ fn open_with(
             |window, cx| {
                 window.set_rem_size(rem);
                 let content = match tab {
-                    Some(preview) => Content::Tab(preview),
+                    Some((preview, grip)) => Content::Tab { preview, grip },
                     None => Content::Files { paths, is_dir },
                 };
                 cx.new(|cx| Ghost {
@@ -265,12 +276,17 @@ fn shadow_inset(window: &Window) -> Pixels {
 
 fn place(ghost: &Ghost, window: &Window) {
     if let (Some(measured), Ok(raw)) = (ghost.measured, HasWindowHandle::window_handle(window)) {
+        let grip = match &ghost.content {
+            Content::Tab { grip, .. } => Some([grip.x.as_f32(), grip.y.as_f32()]),
+            Content::Files { .. } => None,
+        };
         let _ = platform().place_drag_window(
             raw.as_raw(),
             [measured.width.as_f32(), measured.height.as_f32()],
             shadow_inset(window).as_f32(),
             window.scale_factor(),
             ghost.native,
+            grip,
         );
     }
 }
@@ -297,7 +313,7 @@ impl Render for Ghost {
                 .text_color(cx.theme().text)
                 .into_any_element()
             }
-            Content::Tab(preview) => {
+            Content::Tab { preview, .. } => {
                 let action = match shown {
                     Shown::Tab(action) => action,
                     Shown::Files(..) => None,
@@ -312,8 +328,8 @@ impl Render for Ghost {
     }
 }
 
-/// The tab as files show theirs: its icon and name, and outside its window, below them,
-/// what releasing it would do.
+/// The tab as it looks in its strip, held where it was taken: outside its window, what
+/// releasing it would do shows under its name, the box growing down.
 fn tab_content(preview: &TabDragPreview, action: Option<OutsideTabDrop>, cx: &App) -> AnyElement {
     let theme = *cx.theme();
     let action = action.map(|action| match action {
@@ -321,24 +337,17 @@ fn tab_content(preview: &TabDragPreview, action: Option<OutsideTabDrop>, cx: &Ap
         OutsideTabDrop::NewWindow => (Message::MoveTabToNewWindow, true),
         OutsideTabDrop::Stay => (Message::DragUnavailable, false),
     });
-    super::super::ghost_frame(
-        preview.icon.render(theme.accent, &theme),
-        preview.label.clone(),
-        &theme,
-    )
-    .when_some(action, |ghost, (message, active)| {
-        ghost.child(
-            super::super::ghost_actions().child(super::super::drag_op_pill(
+    let below = action.map(|(message, active)| {
+        super::super::ghost_actions()
+            .child(super::super::drag_op_pill(
                 "",
                 cx.i18n().text(message).as_ref(),
                 active,
                 &theme,
-            )),
-        )
-    })
-    .font_weight(FontWeight::NORMAL)
-    .text_color(theme.text)
-    .into_any_element()
+            ))
+            .into_any_element()
+    });
+    preview.element_with(below, cx).into_any_element()
 }
 
 struct MeasuredGhost {
@@ -393,7 +402,7 @@ impl Element for MeasuredGhost {
                         owner.update(cx, |ghost, _| {
                             ghost.measured = Some(measured);
                             place(ghost, window);
-                            matches!(ghost.content, Content::Tab(_)).then(|| ghost.app.clone())
+                            matches!(ghost.content, Content::Tab { .. }).then(|| ghost.app.clone())
                         })
                     })
                     .ok()
