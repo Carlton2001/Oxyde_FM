@@ -531,6 +531,11 @@ impl OxydeApp {
                                 move |(from_p, from_t): &(String, usize), _, app| {
                                     let (f_p, f_t) = (from_p.clone(), *from_t);
                                     h.update(app, |this, cx| {
+                                        let Some((f_p, f_t)) =
+                                            this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                        else {
+                                            return;
+                                        };
                                         if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
                                             return;
                                         }
@@ -611,6 +616,11 @@ impl OxydeApp {
                                 move |(from_p, from_t): &(String, usize), _, app| {
                                     let (f_p, f_t) = (from_p.clone(), *from_t);
                                     h.update(app, |this, cx| {
+                                        let Some((f_p, f_t)) =
+                                            this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                                        else {
+                                            return;
+                                        };
                                         if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
                                             return;
                                         }
@@ -736,6 +746,10 @@ impl OxydeApp {
                 move |(from_p, f_t): &(String, usize), _, app| {
                     let (f_p, f_t) = (from_p.clone(), *f_t);
                     h.update(app, |this, cx| {
+                        let Some((f_p, f_t)) = this.adopt_dropped_tab(&f_p, f_t, &p_id_cap, cx)
+                        else {
+                            return;
+                        };
                         if !this.state.can_merge_tab(&f_p, f_t, &p_id_cap) {
                             return;
                         }

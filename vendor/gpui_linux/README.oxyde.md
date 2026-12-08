@@ -128,3 +128,12 @@ compare both copies to the new upstream.
   the window around it or none; `App::window_in_update` returns that window. Nothing is called
   while the entity is itself being updated. Oxyde renders all its main windows with one
   entity and keeps the fields of the window being worked on in it (`ui/app/main_windows.rs`).
+
+- `ExternalDragPayload::Private` and `FileDropEvent::Cancelled` (`gpui/src/interactive.rs`),
+  `gpui/src/{app,window}.rs` and `gpui_linux/src/linux/wayland/client.rs`: a drag only the
+  application's own windows take. Under Wayland it leaves its window as a system drag offering
+  its type with no data; entering another of the client's windows accepts it and resumes the
+  typed drag there (`restore_platform_drag` took it back in its source window only), so drop
+  targets work from one window to the next. The source learns whether a drag was cancelled
+  (`Cancelled`) or dropped (`Ended`), and is told nothing when the drop closed it. Oxyde drags
+  its tabs between main windows this way; upstream ended the drag at the window's edge.

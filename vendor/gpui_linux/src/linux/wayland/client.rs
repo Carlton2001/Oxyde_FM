@@ -551,6 +551,8 @@ pub(crate) struct ExternalDrag {
     source: wl_data_source::WlDataSource,
     bytes: Vec<u8>,
     window: WaylandWindowStatePtr,
+    /// Oxyde: the type of a private drag, which only this client's windows take.
+    private_mime: Option<String>,
 }
 
 fn file_uri_list(paths: &FileDragPaths) -> String {
@@ -728,23 +730,40 @@ impl WaylandClientStatePtr {
             return false;
         };
 
-        let ExternalDragPayload::Files(paths) = payload;
-        let uri_list = file_uri_list(paths);
-        if uri_list.is_empty() {
-            return false;
-        }
+        // Oxyde: a private drag offers its own type, with no data, to be moved.
+        let (mime, bytes, actions, private_mime) = match payload {
+            ExternalDragPayload::Files(paths) => {
+                let uri_list = file_uri_list(paths);
+                if uri_list.is_empty() {
+                    return false;
+                }
+                (
+                    FILE_LIST_MIME_TYPE.to_string(),
+                    uri_list.into_bytes(),
+                    DndAction::Copy | DndAction::Move,
+                    None,
+                )
+            }
+            ExternalDragPayload::Private { mime } => (
+                mime.to_string(),
+                Vec::new(),
+                DndAction::Move,
+                Some(mime.to_string()),
+            ),
+        };
 
         let serial = state.serial_tracker.get(SerialKind::MousePress);
         let source =
             data_device_manager.create_data_source(&state.globals.qh, DataSourceKind::Drag);
-        source.offer(FILE_LIST_MIME_TYPE.to_string());
-        source.set_actions(DndAction::Copy | DndAction::Move);
+        source.offer(mime);
+        source.set_actions(actions);
         data_device.start_drag(Some(&source), surface, None, serial.as_raw());
 
         state.external_drag = Some(ExternalDrag {
             source,
-            bytes: uri_list.into_bytes(),
+            bytes,
             window,
+            private_mime,
         });
         true
     }
@@ -3056,6 +3075,30 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                     };
                     let uri_read_generation = state.drag.begin_uri_read();
 
+                    // Oxyde: this client's private drag enters one of its windows. There is
+                    // nothing to read: the window resumes the drag it suspended.
+                    let private_mime = state
+                        .external_drag
+                        .as_ref()
+                        .and_then(|drag| drag.private_mime.clone());
+                    if let Some(mime) = private_mime {
+                        data_offer.accept(serial, Some(mime));
+                        data_offer.set_actions(DndAction::Move, DndAction::Move);
+                        let position = Point::new(x.into(), y.into());
+                        let input = state.drag.complete_uri_read(
+                            uri_read_generation,
+                            data_offer,
+                            drag_window,
+                            position,
+                            gpui::ExternalPaths(SmallVec::new()),
+                        );
+                        drop(state);
+                        if let Some((drag_window, input)) = input {
+                            drag_window.handle_input(input);
+                        }
+                        return;
+                    }
+
                     const ACTIONS: DndAction = DndAction::Copy;
                     data_offer.set_actions(ACTIONS, ACTIONS);
 
@@ -3220,14 +3263,27 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
             }
             (
                 DataSourceKind::Drag,
-                wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled,
+                event @ (wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled),
             ) => {
+                let cancelled = matches!(event, wl_data_source::Event::Cancelled);
                 let Some(external_drag) = state.external_drag.take() else {
                     return;
                 };
                 external_drag.source.destroy();
+                // Oxyde: a source window closed by the drop (its last tab left) is told nothing.
+                if !state
+                    .windows
+                    .contains_key(&external_drag.window.surface().id())
+                {
+                    return;
+                }
 
-                let input = PlatformInput::FileDrop(FileDropEvent::Ended);
+                // Oxyde: a cancelled drag was taken nowhere.
+                let input = PlatformInput::FileDrop(if cancelled {
+                    FileDropEvent::Cancelled
+                } else {
+                    FileDropEvent::Ended
+                });
                 drop(state);
                 external_drag.window.handle_input(input);
             }

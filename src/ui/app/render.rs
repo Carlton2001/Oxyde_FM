@@ -120,6 +120,23 @@ impl Render for OxydeApp {
                     move |_, _, window, _| {
                         // Low-level capture listeners must be installed during paint.
                         let zoom_handle = zoom_handle.clone();
+                        // A tab dragged out through the system (Wayland) and taken by no
+                        // window opens in a window of its own.
+                        let drag_handle = zoom_handle.clone();
+                        window.on_mouse_event(move |event: &FileDropEvent, phase, window, cx| {
+                            if phase != DispatchPhase::Bubble {
+                                return;
+                            }
+                            drag_handle.update(cx, |this, cx| match event {
+                                FileDropEvent::Cancelled => {
+                                    this.detach_cancelled_tab_drag(window, cx)
+                                }
+                                FileDropEvent::Ended if this.dragging_tab.is_some() => {
+                                    this.finish_pointer_drag(cx)
+                                }
+                                _ => {}
+                            });
+                        });
                         // Ctrl and the wheel size the grid's cards; Ctrl + and Ctrl - zoom the interface.
                         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                             if phase == DispatchPhase::Capture
@@ -292,6 +309,7 @@ impl Render for OxydeApp {
                 let h = handle.clone();
                 move |_, _window, cx| {
                     h.update(cx, |this, cx| {
+                        this.adopt_stray_dragged_tab(cx);
                         this.finish_pointer_drag(cx);
                     });
                 }

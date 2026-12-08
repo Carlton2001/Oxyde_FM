@@ -4,6 +4,8 @@ use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 
+/// The type a tab dragged out of its window is offered under, private to Oxyde.
+const TAB_DRAG_MIME: &str = "application/x-oxyde-tab";
 /// The size of the same icons in the list and the sidebar.
 const ICON_SIZE: Rems = rems(1.0);
 /// Space between the icon, the label and the close button.
@@ -190,6 +192,13 @@ impl Tab {
     ) -> Self {
         self.drag_refinement = Some(Box::new(move |el: Stateful<Div>| {
             el.on_drag(data, move |_, _, window, cx| f(window, cx))
+                // Where the window cannot follow the pointer outside (Wayland), the drag
+                // goes on through the system, taken by Oxyde's other windows only.
+                .external_drag_payload(|_: &T, _, _| {
+                    Some(ExternalDragPayload::Private {
+                        mime: SharedString::new_static(TAB_DRAG_MIME),
+                    })
+                })
         }));
         self
     }

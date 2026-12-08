@@ -1,6 +1,6 @@
 use crate::{
     BackGestureEvent, Bounds, Capslock, Context, Empty, IntoElement, Keystroke, LongPressEvent,
-    Modifiers, Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,
+    Modifiers, Pixels, Point, Render, SharedString, TouchDragEvent, Window, point, seal::Sealed,
 };
 use smallvec::SmallVec;
 use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
@@ -727,6 +727,12 @@ impl ExternalPaths {
 pub enum ExternalDragPayload {
     /// Real on-disk paths, handed to the platform as an outbound file drag.
     Files(FileDragPaths),
+    /// Oxyde: a drag only this application's windows take, offered under `mime` with no
+    /// data. Entering another of its windows resumes the typed drag there.
+    Private {
+        /// The type offered, which other applications do not accept.
+        mime: SharedString,
+    },
 }
 
 /// Paths handed to the platform for a native file drag. Directory metadata is
@@ -777,6 +783,9 @@ pub enum FileDropEvent {
     Exited,
     /// The platform-owned drag session has ended.
     Ended,
+    /// Oxyde: the platform-owned drag session ended without a drop anywhere: released where
+    /// no application took it, or cancelled.
+    Cancelled,
 }
 
 impl Sealed for FileDropEvent {}

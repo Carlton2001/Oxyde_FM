@@ -6358,7 +6358,11 @@ impl Window {
                 FileDropEvent::Entered { position, paths } => {
                     self.mouse_position = position;
                     let source_window = self.handle.window_id();
-                    if !cx.restore_platform_drag(source_window) && cx.active_drag.is_none() {
+                    // Oxyde: a private drag enters with no paths, and only resumes.
+                    if !cx.restore_platform_drag(source_window)
+                        && cx.active_drag.is_none()
+                        && !paths.paths().is_empty()
+                    {
                         cx.active_drag = Some(AnyDrag {
                             value: Arc::new(paths.clone()),
                             view: cx.new(|_| paths).into(),
@@ -6402,6 +6406,11 @@ impl Window {
                     cx.end_platform_drag(self.handle.window_id());
                     self.refresh();
                     PlatformInput::FileDrop(FileDropEvent::Ended)
+                }
+                FileDropEvent::Cancelled => {
+                    cx.end_platform_drag(self.handle.window_id());
+                    self.refresh();
+                    PlatformInput::FileDrop(FileDropEvent::Cancelled)
                 }
             },
             PlatformInput::Touch(touch) => PlatformInput::Touch(touch),
@@ -6486,8 +6495,9 @@ impl Window {
         let Some(payload) = payload_source(self, cx) else {
             return;
         };
+        let any_window = matches!(payload, crate::ExternalDragPayload::Private { .. });
         if self.platform_window.start_external_drag(&payload)
-            && cx.hand_active_drag_to_platform(self.handle.window_id())
+            && cx.hand_active_drag_to_platform(self.handle.window_id(), any_window)
         {
             self.refresh();
         }
