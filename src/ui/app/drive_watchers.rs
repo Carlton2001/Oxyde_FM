@@ -865,6 +865,10 @@ impl OxydeApp {
             }
             this.sidebar_follow_path = None;
         });
+        // The session kept while a file chooser is alone lists its tabs once shown.
+        if let Some(fields) = self.windowless.as_mut() {
+            let _ = redirect_tabs(fields.state_mut(), removed, &fallback);
+        }
         self.save_workspace(cx);
     }
 }

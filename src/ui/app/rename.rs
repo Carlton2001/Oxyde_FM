@@ -383,8 +383,9 @@ impl OxydeApp {
                     };
                     if let Ok(Ok(())) = &result {
                         let parent = std::path::Path::new(&renamed_path).parent();
-                        this.for_each_main_window(cx, |this, _| {
-                            this.state.layout.visit_panes_mut(&mut |pane| {
+                        // The session's tabs too, kept while a file chooser is alone.
+                        for state in this.workspaces_mut() {
+                            state.layout.visit_panes_mut(&mut |pane| {
                                 let active = pane.active_tab_index;
                                 for (index, tab) in pane.tabs.iter_mut().enumerate() {
                                     if tab.follow_renamed_item(&path_for_check, &renamed_path)
@@ -395,7 +396,7 @@ impl OxydeApp {
                                     }
                                 }
                             });
-                        });
+                        }
                         this.reconcile_watchers(cx);
                     }
                     if !current_attempt {

@@ -513,6 +513,8 @@ impl OxydeApp {
 
     /// Runs `apply` in each main window in turn, its fields on `OxydeApp`, then puts the
     /// current window's back. Without a window (a file chooser alone), `apply` runs once.
+    /// The session kept while no browsing window shows it is not visited: what changes
+    /// tabs alone goes through `workspaces_mut`.
     pub(crate) fn for_each_main_window(
         &mut self,
         cx: &mut gpui::Context<Self>,

@@ -213,14 +213,14 @@ impl OxydeApp {
         self.sidebar_follow_path = None;
         self.sidebar_follow_task = None;
         self.finish_pointer_drag(cx);
-        self.for_each_main_window(cx, |this, _| {
-            this.state.layout.visit_panes_mut(&mut |pane| {
+        for state in self.workspaces_mut() {
+            state.layout.visit_panes_mut(&mut |pane| {
                 for tab in &mut pane.tabs {
                     tab.group_mode = crate::ui::date_groups::GroupMode::None;
                     tab.collapsed_groups.clear();
                 }
             });
-        });
+        }
         self.set_theme(ThemeChoice::default(), cx);
         self.set_language(Language::default(), cx);
         cx.set_global(crate::ui::format::DateFormatPreference(
