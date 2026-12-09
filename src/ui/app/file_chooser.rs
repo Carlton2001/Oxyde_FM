@@ -268,8 +268,9 @@ impl ChooserForm {
         };
         let layout = owner.read(cx).chooser_layout(window);
         if let Some((folder, view, sort, direction, sidebar)) = layout {
-            // A place listed by address would connect again as the next window opens.
-            if !network::is_network_location(&folder) {
+            // A place listed by address would connect again as the next window opens, and
+            // the trash or a server's address is no folder to choose in.
+            if !network::is_network_location(&folder) && !folder.contains("://") {
                 self.options.folder = Some(folder.clone());
             }
             self.options.view = view;

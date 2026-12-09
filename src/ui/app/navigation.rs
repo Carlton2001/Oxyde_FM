@@ -843,7 +843,7 @@ impl OxydeApp {
             previous.store(true, std::sync::atomic::Ordering::Release);
         }
         self.cancel_remote_connection(&tab_id);
-        let show_hidden = self.show_hidden;
+        let show_hidden = self.lists_hidden();
         let show_system = self.show_system;
         let pane_width = self
             .pane_sizes

@@ -104,6 +104,16 @@ impl ChooserForm {
         order
     }
 
+    /// The keyboard goes back to the entries when one of the form's controls has it.
+    pub(super) fn leave_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab_order(cx)[1..]
+            .iter()
+            .any(|focus| focus.is_focused(window))
+        {
+            window.focus(&self.entries, cx);
+        }
+    }
+
     /// Tab or Shift+Tab among the entries: the keyboard goes to the form's first stop, or
     /// back round to its last.
     pub(super) fn focus_from_entries(

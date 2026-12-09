@@ -25,6 +25,8 @@ pub(crate) struct ChooserMode {
     selection: u64,
     /// Several entries may be chosen.
     multiple: bool,
+    /// The application asks for hidden files, whatever the main windows show.
+    show_hidden: bool,
     /// The file selected alone whose name the form took last, when saving one file.
     named: Option<String>,
 }
@@ -187,6 +189,7 @@ impl OxydeApp {
                     own_by(parent, window);
                     let saving = matches!(request.purpose, FileChooserPurpose::Save { .. });
                     let multiple = request.multiple;
+                    let show_hidden = request.extras.show_hidden;
                     let admission = Admission {
                         folders_only: request.directory,
                         types: request
@@ -227,6 +230,7 @@ impl OxydeApp {
                         listed: 0,
                         selection: 0,
                         multiple,
+                        show_hidden,
                         named: None,
                     }));
                     app.update(cx, |this, cx| {
@@ -261,6 +265,16 @@ impl OxydeApp {
                 Err(error) => log::error!("Cannot open the file chooser: {error}"),
             }
         });
+    }
+
+    /// Whether the current window lists hidden files: as set, or because the file
+    /// chooser shown asks for them.
+    pub(crate) fn lists_hidden(&self) -> bool {
+        self.show_hidden
+            || self
+                .chooser
+                .as_ref()
+                .is_some_and(|chooser| chooser.show_hidden)
     }
 
     /// The form of the current window, when it is a file chooser's.
@@ -373,9 +387,13 @@ impl OxydeApp {
         }
     }
 
-    /// Something pressed among the folders and entries: the user looks around.
+    /// Something pressed among the folders and entries: the user looks around, and the
+    /// keyboard leaves the form for the entries, unless the press focused a field there.
     pub(crate) fn chooser_pressed(&self, cx: &mut Context<Self>) {
-        self.defer_form(cx, |form, _, cx| form.note_interaction(cx));
+        self.defer_form(cx, |form, window, cx| {
+            form.note_interaction(cx);
+            form.leave_form(window, cx);
+        });
     }
 
     /// The keys a chooser takes from the entries: Enter opens or chooses, Escape
@@ -418,7 +436,7 @@ impl OxydeApp {
             | ("v", false, true, false) => true,
             _ => false,
         };
-        self.chooser_pressed(cx);
+        self.defer_form(cx, |form, _, cx| form.note_interaction(cx));
         handled
     }
 
