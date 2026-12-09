@@ -53,6 +53,7 @@ impl OxydeApp {
     /// Moves the tab `index` of `pane_id`, in another main window, to the end of
     /// `target_pane` in the current one, or of its active pane; returns where it is now.
     /// A window whose only tab leaves shows a stand-in until it closes, after this update.
+    /// A file chooser's window takes no tab.
     fn bring_tab(
         &mut self,
         pane_id: &str,
@@ -60,6 +61,9 @@ impl OxydeApp {
         target_pane: &str,
         cx: &mut Context<Self>,
     ) -> Option<(String, usize)> {
+        if self.chooser.is_some() {
+            return None;
+        }
         let here = self.current_window?;
         if !self.enter_window_of_pane(pane_id) {
             return None;
