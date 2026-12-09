@@ -71,6 +71,49 @@ fn launch_viewer_application(application: &str, path: &str) -> Result<bool, Stri
         .map_err(|error| format!("{}: {error}", application.display()))
 }
 
+/// Quick previewers installed that Space could open items in, as `path_text::encode`
+/// writes them.
+pub async fn installed_viewer_applications() -> Vec<String> {
+    tokio::task::spawn_blocking(|| {
+        crate::platform::platform()
+            .installed_viewer_applications()
+            .iter()
+            .map(|path| crate::utils::path_text::encode(path))
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// The application a path typed for Space names, as `path_text::encode` writes it: the
+/// text without its surrounding spaces or quotes, as Windows' "Copy as path" puts them.
+/// None when it names no file.
+pub async fn typed_viewer_application(text: String) -> Option<String> {
+    tokio::task::spawn_blocking(move || typed_application(&text))
+        .await
+        .ok()
+        .flatten()
+}
+
+fn typed_application(text: &str) -> Option<String> {
+    let text = text.trim();
+    let text = text
+        .strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(text)
+        .trim();
+    if text.is_empty() {
+        return None;
+    }
+    let path = std::path::PathBuf::from(if cfg!(windows) {
+        text.replace('/', "\\")
+    } else {
+        text.to_owned()
+    });
+    path.is_file()
+        .then(|| crate::utils::path_text::encode(&path))
+}
+
 #[cfg(test)]
 #[path = "system/tests/viewer_application.rs"]
 mod viewer_application_tests;

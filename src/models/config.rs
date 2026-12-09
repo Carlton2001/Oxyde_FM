@@ -1,6 +1,8 @@
 use crate::models::CommandError;
 use serde::{Deserialize, Serialize};
 use std::fs;
+mod viewer_applications;
+pub use viewer_applications::viewer_application_name;
 #[cfg(test)]
 #[path = "config/tests/viewer.rs"]
 mod viewer_tests;
@@ -55,6 +57,9 @@ pub struct AppConfig {
     /// `path_text::encode`; Oxyde's own Viewer window when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewer_application: Option<String>,
+    /// The applications added for Space, in the order added, to switch between them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub viewer_applications: Vec<String>,
     #[serde(default)]
     pub zip_quality: String,
     #[serde(default = "default_archive_format")]
@@ -172,6 +177,7 @@ impl Default for AppConfig {
             viewer_media_autoplay: true,
             media_volume: default_media_volume(),
             viewer_application: None,
+            viewer_applications: Vec::new(),
             default_archive_format: default_archive_format(),
             zip_quality: "fast".to_string(),
             seven_zip_quality: "fast".to_string(),
@@ -231,12 +237,15 @@ impl AppConfig {
         let pinned_order = std::mem::take(&mut self.pinned_order);
         let favorites = std::mem::take(&mut self.favorites);
         let favorites_collapsed = self.favorites_collapsed;
+        // The applications added for Space stay offered; the Viewer takes Space back.
+        let viewer_applications = std::mem::take(&mut self.viewer_applications);
         // The system's setting outlives a reset: keep what turning it off gives back.
         let folder_handler_before = self.folder_handler_before.take();
         *self = Self {
             pinned_order,
             favorites,
             favorites_collapsed,
+            viewer_applications,
             folder_handler_before,
             custom_themes,
             color_vision,

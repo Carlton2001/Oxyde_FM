@@ -700,6 +700,9 @@ impl Platform for WindowsPlatform {
         }
         super::windows_process_launch::spawn(command).map(drop)
     }
+    fn installed_viewer_applications(&self) -> Vec<std::path::PathBuf> {
+        super::windows_viewer_applications::installed_viewer_applications()
+    }
     fn shortcut_info(&self, path: &std::path::Path) -> Option<crate::models::ShortcutInfo> {
         super::windows_shortcuts::get_shortcut_info(path)
     }

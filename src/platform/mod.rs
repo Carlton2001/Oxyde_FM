@@ -1698,6 +1698,11 @@ pub trait Platform: Send + Sync {
         let _ = (application, path);
         Err(std::io::ErrorKind::Unsupported.into())
     }
+    /// Quick previewers installed that open the file given as their argument, offered
+    /// for Space before the user looks for one.
+    fn installed_viewer_applications(&self) -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
     fn shortcut_info(&self, path: &std::path::Path) -> Option<crate::models::ShortcutInfo>;
     fn set_shortcut_info(
         &self,
@@ -2265,6 +2270,8 @@ mod windows_shell_window;
 mod windows_startup;
 #[cfg(target_os = "windows")]
 mod windows_user_token;
+#[cfg(target_os = "windows")]
+mod windows_viewer_applications;
 #[cfg(target_os = "windows")]
 mod windows_wsl;
 #[cfg(target_os = "windows")]

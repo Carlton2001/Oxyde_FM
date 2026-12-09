@@ -513,6 +513,10 @@ pub struct OxydeApp {
     pub(crate) theme_choice: crate::ui::theme::ThemeChoice,
     pub(crate) language: crate::ui::i18n::Language,
     pub(crate) settings_error: Option<Message>,
+    /// Quick previewers found installed, suggested for Space once its row unfolds.
+    pub(crate) installed_viewer_applications: Vec<String>,
+    /// Restarts the shake of the settings' application field for each path refused.
+    pub(crate) viewer_application_shake: u64,
     pub(crate) clearing_cache: bool,
     config: oxyde_lib::models::AppConfig,
     config_path: Option<std::path::PathBuf>,
@@ -847,6 +851,8 @@ impl OxydeApp {
             ),
             language: crate::ui::i18n::Language::from_id(&config.language),
             settings_error: load_failed.then_some(Message::SettingsLoadError),
+            installed_viewer_applications: Vec::new(),
+            viewer_application_shake: 0,
             clearing_cache: false,
             config,
             config_path,

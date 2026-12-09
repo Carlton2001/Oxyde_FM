@@ -141,9 +141,16 @@ pub(crate) fn field_button_icon(path: &'static str, active: bool, theme: &OxydeT
         })
 }
 
-/// Frame for an Embedded editor and its prefix/suffix controls.
+/// Frame for an Embedded editor and its prefix/suffix controls, in the error color while
+/// the editor shows refused text.
 pub(crate) fn field_frame(input: &Entity<TextInput>, window: &Window, cx: &App) -> Div {
-    control_frame(input.read(cx).focus_handle.is_focused(window), cx)
+    let input = input.read(cx);
+    surface(
+        div(),
+        input.focus_handle.is_focused(window),
+        input.is_invalid(),
+        cx.theme(),
+    )
 }
 
 /// An Embedded password editor in the standard frame, with its show/hide eye as a trailing

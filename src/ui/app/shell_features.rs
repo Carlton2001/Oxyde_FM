@@ -387,7 +387,8 @@ impl OxydeApp {
             })
     }
 
-    /// Asks for the application Space opens items in, starting beside the current choice.
+    /// Asks for an application to add for Space, starting beside the current choice or
+    /// the last one added; the one chosen gets Space.
     pub(crate) fn choose_viewer_application(&mut self, window: &Window, cx: &mut Context<Self>) {
         use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
         use oxyde_lib::utils::path_text;
@@ -396,8 +397,9 @@ impl OxydeApp {
         let start = self
             .config
             .viewer_application
-            .as_deref()
-            .map(path_text::decode)
+            .clone()
+            .or_else(|| self.config.viewer_applications.last().cloned())
+            .map(|application| path_text::decode(&application))
             .and_then(|application| application.parent().map(std::path::Path::to_path_buf))
             .unwrap_or_else(applications_folder);
         let i18n = cx.i18n();
@@ -419,13 +421,85 @@ impl OxydeApp {
             filters,
             window,
             cx,
-            |this, path, cx| this.set_viewer_application(Some(path_text::encode(&path)), cx),
+            |this, path, cx| this.add_viewer_application(path_text::encode(&path), cx),
         );
     }
 
-    /// The application Space opens items in, as `path_text::encode` wrote it.
-    pub(crate) fn viewer_application(&self) -> Option<&str> {
-        self.config.viewer_application.as_deref()
+    /// Adds the application typed in the settings once it is found on disk, clearing the
+    /// field; a path naming no file marks the field instead.
+    pub(crate) fn add_typed_viewer_application(
+        &mut self,
+        input: Entity<crate::ui::components::input::TextInput>,
+        cx: &mut Context<Self>,
+    ) {
+        let text = input.read(cx).content().to_string();
+        if text.trim().is_empty() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let found = oxyde_lib::commands::system::typed_viewer_application(text).await;
+            let _ = this.update(cx, |this, cx| {
+                input.update(cx, |input, cx| match &found {
+                    Some(_) => input.set_content(String::new(), cx),
+                    None => input.mark_invalid(cx),
+                });
+                match found {
+                    Some(application) => this.add_viewer_application(application, cx),
+                    None => {
+                        this.viewer_application_shake =
+                            this.viewer_application_shake.wrapping_add(1);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Looks again for the quick previewers installed, which may have changed since: one
+    /// uninstalled leaves the list, and Space with it.
+    pub(crate) fn find_installed_viewer_applications(&mut self, cx: &mut Context<Self>) {
+        let chosen = self.config.viewer_application.clone();
+        cx.spawn(async move |this, cx| {
+            use oxyde_lib::commands::system;
+            let installed = system::installed_viewer_applications().await;
+            let chosen_exists = match chosen {
+                Some(chosen) => system::typed_viewer_application(chosen).await.is_some(),
+                None => true,
+            };
+            let _ = this.update(cx, |this, cx| {
+                if this
+                    .config
+                    .follow_installed_viewer_applications(&installed, chosen_exists)
+                {
+                    this.save_preferences(cx);
+                }
+                this.installed_viewer_applications = installed;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The previewers found installed, offered first and never removed by hand.
+    pub(crate) fn installed_viewer_applications(&self) -> &[String] {
+        &self.installed_viewer_applications
+    }
+
+    /// The applications the user added, removable, after the previewers found.
+    pub(crate) fn added_viewer_applications(&self) -> Vec<String> {
+        self.config
+            .added_viewer_applications(&self.installed_viewer_applications)
+    }
+
+    /// Whether Space opens items in the Viewer's own window.
+    pub(crate) fn viewer_application_is_own(&self) -> bool {
+        self.config.viewer_application.is_none()
+    }
+
+    /// Whether Space opens items in `application`.
+    pub(crate) fn is_viewer_application(&self, application: &str) -> bool {
+        self.config.is_viewer_application(application)
     }
 
     /// None gives Space back to the Viewer's own window.
@@ -438,6 +512,19 @@ impl OxydeApp {
             self.config.viewer_application = application;
             self.save_preferences(cx);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn add_viewer_application(&mut self, application: String, cx: &mut Context<Self>) {
+        self.config
+            .add_viewer_application(application, &self.installed_viewer_applications);
+        self.save_preferences(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn remove_viewer_application(&mut self, application: &str, cx: &mut Context<Self>) {
+        self.config.remove_viewer_application(application);
+        self.save_preferences(cx);
         cx.notify();
     }
 

@@ -248,6 +248,11 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Whether the text shown is the one refused by `mark_invalid`.
+    pub(crate) fn is_invalid(&self) -> bool {
+        self.invalid_text.as_deref() == Some(self.content.as_str())
+    }
+
     pub fn set_content(&mut self, content: String, cx: &mut Context<Self>) {
         zeroize::Zeroize::zeroize(&mut self.content);
         self.content = content;

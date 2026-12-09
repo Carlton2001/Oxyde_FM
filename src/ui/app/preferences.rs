@@ -84,9 +84,14 @@ impl OxydeApp {
     pub(crate) fn toggle_settings_picker(
         &mut self,
         kind: crate::ui::components::settings::SettingsPicker,
+        cx: &mut Context<Self>,
     ) {
+        use crate::ui::components::settings::SettingsPicker;
         self.close_settings_list();
         self.settings_picker = (self.settings_picker != Some(kind)).then_some(kind);
+        if self.settings_picker == Some(SettingsPicker::SpaceViewer) {
+            self.find_installed_viewer_applications(cx);
+        }
     }
 
     /// Closes the list of archive formats the settings may hold open.

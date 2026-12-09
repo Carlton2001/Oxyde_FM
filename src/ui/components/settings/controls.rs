@@ -83,7 +83,7 @@ pub(super) fn picker(
     let unfolded = view.settings_picker == Some(kind);
     let toggle = Rc::new(move |cx: &mut App| {
         handle.update(cx, |view, cx| {
-            view.toggle_settings_picker(kind);
+            view.toggle_settings_picker(kind, cx);
             cx.notify();
         });
     });

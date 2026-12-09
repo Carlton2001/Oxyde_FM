@@ -11,7 +11,7 @@ impl Render for TextInput {
         }
         let clear = self.options.clearable && !self.content.is_empty();
         let trailing_button = clear || self.path_submit;
-        let invalid = self.invalid_text.as_deref() == Some(self.content.as_str());
+        let invalid = self.is_invalid();
 
         div()
             .relative()

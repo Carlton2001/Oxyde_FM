@@ -1,4 +1,21 @@
-use super::launch_viewer_application;
+use super::{launch_viewer_application, typed_application};
+
+#[test]
+fn a_typed_application_must_name_a_file_and_may_be_quoted() {
+    let root = tempfile::tempdir().unwrap();
+    let application = root.path().join("viewer.exe");
+    let text = |path: &std::path::Path| crate::utils::path_text::encode(path);
+    assert_eq!(typed_application(&text(&application)), None);
+    std::fs::write(&application, b"").unwrap();
+    let expected = Some(text(&application));
+    assert_eq!(typed_application(&text(&application)), expected);
+    assert_eq!(
+        typed_application(&format!("  \"{}\" ", application.display())),
+        expected
+    );
+    assert_eq!(typed_application(&text(root.path())), None);
+    assert_eq!(typed_application("   "), None);
+}
 
 #[test]
 fn missing_application_or_item_leaves_space_to_the_viewer() {
