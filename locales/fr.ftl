@@ -559,7 +559,7 @@ advanced-help-digit = Un chiffre
 advanced-help-one-or-more = Une fois ou plus
 advanced-help-optional = Facultatif
 advanced-help-start-end = Début / fin du nom
-advanced-help-either-or = L'un ou l'autre
+advanced-help-either-or = L’un ou l’autre
 advanced-help-one-of = Un caractère parmi
 advanced-help-none-of = Tout sauf ceux-ci
 advanced-help-count = Exactement n fois
@@ -603,8 +603,8 @@ duplicate-files = { $file_count ->
 duplicate-group = Groupe { $index }
 duplicate-failed = La recherche a échoué : { $error }
 duplicate-unreadable = { $count ->
-    [one] { $number } fichier n'a pas pu être lu et n'a pas été comparé.
-   *[other] { $number } fichiers n'ont pas pu être lus et n'ont pas été comparés.
+    [one] { $number } fichier n’a pas pu être lu et n’a pas été comparé.
+   *[other] { $number } fichiers n’ont pas pu être lus et n’ont pas été comparés.
     }
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disque #{ $disk }
@@ -1077,7 +1077,7 @@ viewer-empty = Sélectionnez un fichier dans un panneau explorateur.
 viewer-detach = Détacher la visionneuse
 viewer-detached = La visionneuse est ouverte dans une fenêtre secondaire.
 viewer-show-window = Afficher la fenêtre de la visionneuse
-viewer-open-in-application = Ouvrir dans l'application associée
+viewer-open-in-application = Ouvrir dans l’application associée
 viewer-fullscreen = Plein écran
 viewer-play = Lire
 viewer-pause = Pause

@@ -671,7 +671,7 @@ network-username = Nome utente
 
 network-password = Password
 
-network-reconnect = Riconnetti all'accesso
+network-reconnect = Riconnetti all’accesso
 
 network-finish = Fine
 
@@ -716,8 +716,8 @@ archive-password-mismatch = Le password non corrispondono.
 archive-password-too-long = La password è troppo lunga.
 open-with = Apri con
 open-with-other = Altra applicazione…
-open-with-prompt = Scegli un'applicazione per aprire «{ $name }».
-open-with-prompt-many = Scegli un'applicazione per aprire { $count } file.
+open-with-prompt = Scegli un’applicazione per aprire «{ $name }».
+open-with-prompt-many = Scegli un’applicazione per aprire { $count } file.
 open-with-always = Usa sempre per questo tipo di file
 open-with-recommended = Applicazioni consigliate
 open-with-related = Applicazioni correlate
@@ -815,7 +815,7 @@ advanced-help-optional = Facoltativo
 
 advanced-help-start-end = Inizio / fine del nome
 
-advanced-help-either-or = L'uno o l'altro
+advanced-help-either-or = L’uno o l’altro
 
 advanced-help-one-of = Uno di questi
 
@@ -864,7 +864,7 @@ duplicate-add-folder-title = Aggiungi una cartella alla ricerca
 
 duplicate-add-folder-accept = Aggiungi
 
-duplicate-remove-folder = Rimuovi dall'elenco
+duplicate-remove-folder = Rimuovi dall’elenco
 
 duplicate-warning = La selezione di più unità può rallentare notevolmente la ricerca.
 
@@ -1360,7 +1360,7 @@ viewer-tree-more = { $count ->
     }
 viewer-tree-more-at-least = + { $number } o più elementi
 viewer-tree-unsorted = Più di { $number } elementi: mostrati in ordine di lettura, senza ordinamento.
-viewer-tree-row-limit = Troppe righe visualizzate: comprimi una cartella per espanderne un'altra.
+viewer-tree-row-limit = Troppe righe visualizzate: comprimi una cartella per espanderne un’altra.
 viewer-tree-archive-ratio = compresso al { $percent } %
 viewer-tree-counting = conteggio in corso…
 viewer-tree-count-capped = conteggio interrotto a { $number } elementi
@@ -1377,7 +1377,7 @@ viewer-empty = Seleziona un file in un pannello esplora risorse.
 viewer-detach = Scollega il Visualizzatore
 viewer-detached = Il Visualizzatore è aperto in una finestra secondaria.
 viewer-show-window = Mostra la finestra del Visualizzatore
-viewer-open-in-application = Apri nell'applicazione associata
+viewer-open-in-application = Apri nell’applicazione associata
 viewer-fullscreen = Schermo intero
 viewer-play = Riproduci
 viewer-pause = Pausa
