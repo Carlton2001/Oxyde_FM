@@ -1555,6 +1555,10 @@ impl Platform for WindowsPlatform {
         super::windows_hover_window::place(window, size, scale)
     }
 
+    fn ready_hover_window(&self, window: raw_window_handle::RawWindowHandle) -> Result<(), String> {
+        super::windows_hover_window::ready(window)
+    }
+
     fn set_popup_anchor(
         &self,
         window: raw_window_handle::RawWindowHandle,

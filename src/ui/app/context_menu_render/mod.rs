@@ -63,7 +63,7 @@ impl OxydeApp {
                     } else {
                         None
                     });
-                crate::ui::components::popup::show(
+                crate::ui::components::popup::show_kept(
                     format!("context-menu-{index}"),
                     anchor,
                     handle.clone(),
@@ -153,6 +153,9 @@ impl OxydeApp {
                         cx.notify();
                     },
                 );
+            }
+            if self.context_menus.is_empty() {
+                prepare_context_menus(window_handle, handle, _window, cx);
             }
             return root;
         }
@@ -257,5 +260,38 @@ impl OxydeApp {
 
             root
         }
+    }
+}
+
+/// Makes the windows of a menu and of its first submenus ahead, hidden: they then open at
+/// once. Deeper submenus are made on their first opening, and kept.
+fn prepare_context_menus(
+    parent: AnyWindowHandle,
+    handle: Entity<OxydeApp>,
+    window: &mut Window,
+    cx: &mut Context<OxydeApp>,
+) {
+    for index in 0..2_usize {
+        let menu = match index.checked_sub(1) {
+            None => None,
+            Some(above) => match crate::ui::components::popup::created(
+                parent,
+                format!("context-menu-{above}").into(),
+                cx,
+            ) {
+                Some(menu) => Some(menu),
+                None => return,
+            },
+        };
+        crate::ui::components::popup::prepare_kept(
+            format!("context-menu-{index}"),
+            menu,
+            handle.clone(),
+            window,
+            cx,
+            |_| false,
+            |_, _, _| div().into_any_element(),
+            |_, _, _| {},
+        );
     }
 }

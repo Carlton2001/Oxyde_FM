@@ -41,6 +41,8 @@ The interactive menu takes an `xdg_popup` grab, which gives it the keyboard with
 
 `show_passive` has no grab: the keyboard stays with the field.
 
+On Windows, creating a popup window costs about 200 ms on the UI thread. `show_kept` serves the menus opened often in a row, the favorites' and pinned folders' and the context menus with their submenus (one window per depth, `context-menu-{depth}`): closed, its window is hidden rather than destroyed (`popup/window/parking.rs`), Windows' `WM_CLOSE` on a click included, and `prepare_kept` creates it hidden ahead of its first opening: the place menu, the context menu and its first submenu, one creation per frame since each holds the UI thread; deeper submenus are created on their first opening. A kept window made for another owner (a context menu opened from the place menu) is made again. Shown again, it is first made visible cloaked (`Platform::ready_hover_window`), since a hidden window paints nothing, then revealed once its new contents are measured, within a frame. Elsewhere `show_kept` is `show`.
+
 ## Fixed modal prompts
 
 Prompts are real owned windows, in the Properties template (`tool_window::header`, shared footer, fixed width, height fitted to content). `Platform::configure_fixed_dialog` disables the owner while they are visible and locks their position at its center, bounded to its work area, with no moving, resizing or minimizing. `follow_fixed_dialog_owner` recenters them when the main window moves. The owner is reenabled before hiding so Windows gives it back activation. Closing by title bar or Alt+F4 goes through `request_fixed_close`, which respects busy operations; on release, the owner's focus returns to `focus_handle` if it still pointed at the prompt.

@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const SUBCLASS: usize = 0x4f585948;
 const APPLY_PLACEMENT: u32 = WM_APP + 0x348;
 const INITIALIZE_WINDOW: u32 = APPLY_PLACEMENT + 1;
+const READY_WINDOW: u32 = APPLY_PLACEMENT + 2;
 const OWNER_SUBCLASS: usize = SUBCLASS + 1;
 
 #[derive(Clone, Copy)]
@@ -329,6 +330,32 @@ unsafe extern "system" fn subclass(
             }
             return LRESULT(0);
         }
+        READY_WINDOW => {
+            if !unsafe { IsWindowVisible(window) }.as_bool() {
+                // Visible to Windows, so that it paints, yet never composed until placed.
+                cloak(window, true);
+                CLOAKED.with(|cloaked| cloaked.borrow_mut().insert(window.0 as isize));
+                if let Err(error) = unsafe {
+                    SetWindowPos(
+                        window,
+                        None,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE
+                            | SWP_NOSIZE
+                            | SWP_NOZORDER
+                            | SWP_NOACTIVATE
+                            | SWP_NOOWNERZORDER
+                            | SWP_SHOWWINDOW,
+                    )
+                } {
+                    log::warn!("Cannot ready hover window: {error}");
+                }
+            }
+            return LRESULT(0);
+        }
         APPLY_PLACEMENT => {
             let pending = PENDING.with(|pending| pending.borrow_mut().remove(&(window.0 as isize)));
             if let Some(pending) = pending {
@@ -380,6 +407,13 @@ pub(super) fn configure(handle: RawWindowHandle) -> Result<(), String> {
             .map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+/// Readies a hidden window to paint before it is placed: see `Platform::ready_hover_window`.
+pub(super) fn ready(handle: RawWindowHandle) -> Result<(), String> {
+    let window = hwnd(handle)?;
+    unsafe { PostMessageW(Some(window), READY_WINDOW, WPARAM(0), LPARAM(0)) }
+        .map_err(|error| error.to_string())
 }
 
 pub(super) fn place(

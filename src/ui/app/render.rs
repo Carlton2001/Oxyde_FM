@@ -457,14 +457,13 @@ impl Render for OxydeApp {
 
         root = self.render_context_menus(root, handle.clone(), window_handle, win_h, _window, cx);
 
-        if self.shown_place_menu().is_some() {
-            root = root.child(crate::ui::components::sidebar::render_pinned_menu(
-                self,
-                handle.clone(),
-                _window,
-                cx,
-            ));
-        }
+        // Closed, it still prepares the menu's window.
+        root = root.child(crate::ui::components::sidebar::render_pinned_menu(
+            self,
+            handle.clone(),
+            _window,
+            cx,
+        ));
 
         self.ensure_dialog_window(dialog_windows::DialogKind::Trash, _window, cx);
         self.ensure_dialog_window(dialog_windows::DialogKind::Conflict, _window, cx);

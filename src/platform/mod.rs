@@ -1814,6 +1814,15 @@ pub trait Platform: Send + Sync {
         scale: f32,
     ) -> Result<(), String>;
 
+    /// Show a hidden hover window cloaked, so that it paints its next frame before
+    /// `place_hover_window` reveals it: a hidden window paints nothing. UI thread only.
+    fn ready_hover_window(
+        &self,
+        _window: raw_window_handle::RawWindowHandle,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Set a fixed owner-client anchor (x, y, width, height), or follow the cursor.
     /// `above` always opens a non-beside popup over the anchor top.
     fn set_popup_anchor(

@@ -1,7 +1,9 @@
 mod frame;
+mod parking;
 use super::PopupAnchor;
 use frame::FramedContent;
 use gpui::*;
+pub(crate) use parking::created;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{collections::HashMap, rc::Rc, time::Duration};
 
@@ -21,6 +23,8 @@ struct Spec {
     rem: Pixels,
     restore: Option<FocusHandle>,
     interactive: bool,
+    /// Hidden rather than destroyed once closed, to show again at once: see `parking`.
+    keep: bool,
     modifiers: Modifiers,
     factory: Factory,
     alive: Alive,
@@ -30,6 +34,8 @@ struct Spec {
 #[derive(Default)]
 struct Surfaces {
     windows: HashMap<Key, WindowHandle<MenuWindow>>,
+    /// Kept windows while closed, hidden until shown again.
+    parked: HashMap<Key, WindowHandle<MenuWindow>>,
     owners: HashMap<WindowId, (AnyWindowHandle, RawWindowHandle)>,
     pending: HashMap<Key, Spec>,
     failed: HashMap<WindowId, EntityId>,
@@ -133,6 +139,7 @@ pub(crate) fn supported_source<T: 'static>(source: &Entity<T>, cx: &App) -> bool
 }
 
 fn failed(parent: AnyWindowHandle, source: EntityId, cx: &mut App) {
+    parking::forget(parent.window_id(), cx);
     let state = cx.default_global::<Surfaces>();
     state.failed.insert(parent.window_id(), source);
     let keys: Vec<_> = state
@@ -224,6 +231,8 @@ struct MenuWindow {
     ready: bool,
     #[cfg(not(target_os = "windows"))]
     placed: std::cell::Cell<Option<(Bounds<Pixels>, Size<Pixels>)>>,
+    /// Closed and hidden, waiting to show again.
+    parked: bool,
     _observer: Subscription,
     _watcher: Task<()>,
 }
@@ -337,9 +346,15 @@ fn restore(spec: &Spec, cx: &mut App) {
 pub(crate) fn close_all(cx: &mut App) {
     cx.default_global::<Surfaces>().pending.clear();
     let state = cx.default_global::<Surfaces>();
-    let mut windows: Vec<_> = state.windows.values().copied().collect();
+    let mut windows: Vec<_> = state
+        .windows
+        .values()
+        .chain(state.parked.values())
+        .copied()
+        .collect();
     sort_deepest_first(state, &mut windows);
     state.windows.clear();
+    state.parked.clear();
     for handle in windows {
         let _ = handle.update(cx, |_, window, cx| {
             crate::ui::components::tooltip::hover::close_for(window, cx);
@@ -358,7 +373,52 @@ pub(crate) fn show<T: 'static>(
     factory: impl Fn(&mut T, &mut Window, &mut Context<T>) -> AnyElement + 'static,
     close: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
 ) {
-    show_inner(id, anchor, source, parent, cx, alive, factory, close, true);
+    show_inner(
+        id, anchor, source, parent, cx, alive, factory, close, true, None,
+    );
+}
+
+/// As [`show`], for a menu opened often in a row: closed, its window stays hidden instead of
+/// being destroyed, and shows again without the delay of creating one. Windows only.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_kept<T: 'static>(
+    id: impl Into<SharedString>,
+    anchor: PopupAnchor,
+    source: Entity<T>,
+    parent: &mut Window,
+    cx: &mut App,
+    alive: impl Fn(&T) -> bool + 'static,
+    factory: impl Fn(&mut T, &mut Window, &mut Context<T>) -> AnyElement + 'static,
+    close: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+) {
+    let keep = parking::SUPPORTED.then_some(parking::Keep::Show);
+    show_inner(
+        id, anchor, source, parent, cx, alive, factory, close, true, keep,
+    );
+}
+
+/// Creates, hidden, the window that [`show_kept`] will show, so that even its first opening
+/// is at once: `menu` for a submenu, the menu it will open from. Does nothing once it exists,
+/// or outside Windows.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prepare_kept<T: 'static>(
+    id: impl Into<SharedString>,
+    menu: Option<AnyWindowHandle>,
+    source: Entity<T>,
+    parent: &mut Window,
+    cx: &mut App,
+    alive: impl Fn(&T) -> bool + 'static,
+    factory: impl Fn(&mut T, &mut Window, &mut Context<T>) -> AnyElement + 'static,
+    close: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+) {
+    if !parking::SUPPORTED {
+        return;
+    }
+    let anchor = PopupAnchor::element(Bounds::default()).parent(menu);
+    let keep = Some(parking::Keep::Prepare);
+    show_inner(
+        id, anchor, source, parent, cx, alive, factory, close, true, keep,
+    );
 }
 
 pub(crate) fn show_passive<T: 'static>(
@@ -371,7 +431,9 @@ pub(crate) fn show_passive<T: 'static>(
     factory: impl Fn(&mut T, &mut Window, &mut Context<T>) -> AnyElement + 'static,
     close: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
 ) {
-    show_inner(id, anchor, source, parent, cx, alive, factory, close, false);
+    show_inner(
+        id, anchor, source, parent, cx, alive, factory, close, false, None,
+    );
 }
 
 fn show_inner<T: 'static>(
@@ -384,10 +446,12 @@ fn show_inner<T: 'static>(
     factory: impl Fn(&mut T, &mut Window, &mut Context<T>) -> AnyElement + 'static,
     close: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
     interactive: bool,
+    keep: Option<parking::Keep>,
 ) {
     if !supported(parent, cx) {
         return;
     }
+    let prepare = keep == Some(parking::Keep::Prepare);
     let parent_handle = owner(parent, cx).unwrap_or(Window::window_handle(parent));
     let Ok(raw) = HasWindowHandle::window_handle(parent) else {
         return;
@@ -398,6 +462,9 @@ fn show_inner<T: 'static>(
         .map(|entry| entry.1)
         .unwrap_or(raw.as_raw());
     let key = (parent_handle.window_id(), id.into());
+    if prepare && parking::waits(&key, cx) {
+        return;
+    }
     let weak = source.downgrade();
     let make = weak.clone();
     let dismiss = weak.clone();
@@ -435,6 +502,7 @@ fn show_inner<T: 'static>(
         rem: parent.rem_size(),
         restore: restore_focus,
         interactive,
+        keep: keep.is_some(),
         modifiers: parent.modifiers(),
         alive: Rc::new(move |cx| weak.upgrade().is_some_and(|view| alive(view.read(cx)))),
         factory: Rc::new(move |window, cx| {
@@ -467,10 +535,23 @@ fn show_inner<T: 'static>(
             });
         }
     }
+    // Its owner is set at creation: one opened from another menu is made again.
+    #[cfg(target_os = "windows")]
+    if spec.keep && !prepare {
+        parking::release_reowned(&key, spec.raw_parent, cx);
+    }
+    // A kept window shows again as an open one is updated.
+    parking::unpark(&key, cx);
     if let Some(handle) = cx.default_global::<Surfaces>().windows.get(&key).copied() {
         cx.defer(move |cx| {
             let _ = handle.update(cx, |root, window, cx| {
-                let restore = root.spec.restore.clone();
+                // Closed meanwhile, the menu now opening owns the focus to give back.
+                let restore = if root.parked {
+                    spec.restore.clone()
+                } else {
+                    root.spec.restore.clone()
+                };
+                parking::wake(root, window, cx);
                 let mut spec = spec;
                 if spec.anchor.parent.is_some() && !spec.anchor.beside && root.spec.anchor.beside {
                     spec.anchor = root.spec.anchor;
@@ -526,6 +607,8 @@ fn show_inner<T: 'static>(
             state.raw_windows.remove(&id);
             state.rows.remove(&id);
             state.previous_rows.remove(&id);
+            parking::forget(id, cx);
+            let state = cx.default_global::<Surfaces>();
             let keys: Vec<_> = state
                 .windows
                 .iter()
@@ -548,7 +631,11 @@ fn show_inner<T: 'static>(
         let Some(spec) = cx.default_global::<Surfaces>().pending.remove(&key) else {
             return;
         };
-        if !(spec.alive)(cx) || cx.default_global::<Surfaces>().failed.contains_key(&key.0) {
+        let prepare = spec.keep && !(spec.alive)(cx);
+        if prepare && !parking::SUPPORTED
+            || !(spec.alive)(cx) && !prepare
+            || cx.default_global::<Surfaces>().failed.contains_key(&key.0)
+        {
             return;
         }
 
@@ -645,6 +732,9 @@ fn show_inner<T: 'static>(
                             .await;
                         let alive = this
                             .update(cx, |root, cx| {
+                                if root.parked {
+                                    return true;
+                                }
                                 if !family_active(&root.spec, cx) {
                                     let close = root.spec.close.clone();
                                     cx.defer(move |cx| close(cx));
@@ -670,6 +760,7 @@ fn show_inner<T: 'static>(
                         ready: false,
                         #[cfg(not(target_os = "windows"))]
                         placed: std::cell::Cell::new(None),
+                        parked: false,
                         _observer: observer,
                         _watcher: watcher,
                     }
@@ -680,6 +771,19 @@ fn show_inner<T: 'static>(
                         return true;
                     };
                     let close_spec = root.read(cx).spec.clone();
+                    // A kept menu closes into hiding: Windows closes every menu of a window,
+                    // the parked ones included, on a click in it.
+                    if close_spec.keep {
+                        if !root.read(cx).parked && (close_spec.alive)(cx) {
+                            (close_spec.close)(cx);
+                            // Its owner kept it open.
+                            if (close_spec.alive)(cx) {
+                                return false;
+                            }
+                        }
+                        parking::park(&root, window, cx);
+                        return false;
+                    }
                     crate::ui::components::tooltip::hover::close_for(window, cx);
                     if (close_spec.alive)(cx) {
                         (close_spec.close)(cx);
@@ -716,6 +820,10 @@ fn show_inner<T: 'static>(
                 cx.default_global::<Surfaces>()
                     .owners
                     .insert(handle.window_id(), (spec.parent, spec.raw_owner));
+                if prepare {
+                    parking::store(key, handle, cx);
+                    return;
+                }
                 cx.default_global::<Surfaces>().windows.insert(key, handle);
                 let _ = AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
                     // Input dispatch may draw the window. Its root is installed
@@ -791,6 +899,9 @@ fn position(root: &MenuWindow, window: &Window, _: &mut App) {
 
 impl Render for MenuWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.parked {
+            return div().into_any_element();
+        }
         if !(self.spec.alive)(cx) {
             let handle = Window::window_handle(window);
             cx.defer(move |cx| retire_if_closed(handle, cx));
@@ -919,7 +1030,9 @@ fn retire_if_closed(handle: AnyWindowHandle, cx: &mut App) {
     let _ = handle.update(cx, |view, window, cx| {
         if let Ok(view) = view.downcast::<MenuWindow>() {
             let alive = view.read(cx).spec.alive.clone();
-            if !alive(cx) {
+            if !alive(cx) && view.read(cx).spec.keep {
+                parking::park(&view, window, cx);
+            } else if !alive(cx) {
                 let spec = view.read(cx).spec.clone();
                 crate::ui::components::tooltip::hover::close_for(window, cx);
                 close_for(window, cx);

@@ -35,35 +35,65 @@ pub(crate) fn render_pinned_menu(
     window: &mut Window,
     cx: &mut Context<OxydeApp>,
 ) -> AnyElement {
+    let supported = crate::ui::components::popup::supported(window, cx);
     let Some(list) = view.shown_place_menu() else {
+        // Its window is made ahead, hidden: the menu then opens as fast as a tooltip shows.
+        if supported
+            && (!view.places.favorites.items.is_empty() || !view.places.pinned_items.is_empty())
+        {
+            crate::ui::components::popup::prepare_kept(
+                PLACE_MENU_ID,
+                None,
+                handle,
+                window,
+                cx,
+                menu_alive,
+                menu_contents,
+                menu_closed,
+            );
+        }
         return div().into_any_element();
     };
-    if crate::ui::components::popup::supported(window, cx) {
+    if supported {
         let bounds = anchor_bounds(view, list, window.rem_size());
-        crate::ui::components::popup::show(
+        crate::ui::components::popup::show_kept(
             PLACE_MENU_ID,
             crate::ui::components::popup::PopupAnchor::beside(bounds, false),
             handle.clone(),
             window,
             cx,
-            |view| view.shown_place_menu().is_some(),
-            |view, window, cx| match view.shown_place_menu() {
-                Some(list) => render_pinned_contents(view, list, cx.entity(), window, cx),
-                None => div().into_any_element(),
-            },
-            |view, _, cx| {
-                // The compositor closes a menu on any click outside it, the click on a list's
-                // button included, after the button has seen it: keep what the button decided,
-                // the other list's menu that a click on its button opened included.
-                if !std::mem::take(&mut view.pinned_rail_kept) {
-                    view.pinned_rail_open = None;
-                }
-                cx.notify();
-            },
+            menu_alive,
+            menu_contents,
+            menu_closed,
         );
         return div().into_any_element();
     }
     render_pinned_contents(view, list, handle, window, cx)
+}
+
+fn menu_alive(view: &OxydeApp) -> bool {
+    view.shown_place_menu().is_some()
+}
+
+fn menu_contents(
+    view: &mut OxydeApp,
+    window: &mut Window,
+    cx: &mut Context<OxydeApp>,
+) -> AnyElement {
+    match view.shown_place_menu() {
+        Some(list) => render_pinned_contents(view, list, cx.entity(), window, cx),
+        None => div().into_any_element(),
+    }
+}
+
+fn menu_closed(view: &mut OxydeApp, _: &mut Window, cx: &mut Context<OxydeApp>) {
+    // The compositor closes a menu on any click outside it, the click on a list's button
+    // included, after the button has seen it: keep what the button decided, the other list's
+    // menu that a click on its button opened included.
+    if !std::mem::take(&mut view.pinned_rail_kept) {
+        view.pinned_rail_open = None;
+    }
+    cx.notify();
 }
 
 /// Closes the open menu once the pointer rests outside it and its button, unless a
