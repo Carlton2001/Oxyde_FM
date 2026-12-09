@@ -79,7 +79,7 @@ pub fn render_title_bar(
     let panel_handle = handle.clone();
     let new_panel = action_button(
         "title-new-panel",
-        "icons/plus.svg",
+        "icons/columns-2.svg",
         Message::NewPanel,
         false,
     )
@@ -101,9 +101,19 @@ pub fn render_title_bar(
     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
         viewer_handle.update(cx, |view, cx| view.toggle_viewer(cx));
     });
+    let settings_handle = handle.clone();
+    let settings = action_button(
+        "title-settings",
+        "icons/settings.svg",
+        Message::SettingsTitle,
+        view.settings_open(),
+    )
+    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+        settings_handle.update(cx, |view, cx| view.toggle_settings(window, cx));
+    });
     let tools_handle = handle.clone();
     let tools_measure_handle = handle.clone();
-    let tools = action_button("title-tools", "icons/search.svg", Message::Tools, false)
+    let tools = action_button("title-tools", "icons/wrench.svg", Message::Tools, false)
         .w_auto()
         .px(rems(0.5))
         .gap(rems(0.125))
@@ -180,65 +190,40 @@ pub fn render_title_bar(
             });
         });
 
-    // ── Oxyde app button (left) → opens Settings directly ───────────────────
-    let h_menu = handle.clone();
-    let app_bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()));
-    let app_measured = app_bounds.clone();
-    let app_button = div()
-        .id("oxyde-app-btn")
-        .relative()
-        .native_tooltip(Tooltip::anchored(
-            Tooltip::text(cx.i18n().text(Message::SettingsTitle)),
-            app_bounds.clone(),
-        ))
-        .h_full()
-        .px_3()
-        .flex()
-        .items_center()
-        .gap_2()
-        .rounded_none()
-        .rounded_tl(crate::ui::components::client_decorations::inner_corners(window).top_left)
-        .flex_none()
-        .hover(move |s| s.bg(btn_hover_bg))
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            h_menu.update(cx, |this, cx| this.toggle_settings(window, cx));
-        })
-        .child(
-            canvas(
-                |bounds, _, _| bounds,
-                move |_, bounds, _, _| app_measured.set(bounds),
-            )
-            // Without insets the canvas starts after the padding, and the tooltip watcher took
-            // the button's left edge for outside it: the tooltip blinked there.
-            .absolute()
-            .left_0()
-            .top_0()
-            .size_full(),
-        )
-        .child(
-            img("icons/logo_title.png")
-                .w(rems(1.25))
-                .h(rems(1.25))
-                .flex_none(),
-        )
-        .child(
-            div()
-                .text_size(rems(0.8125))
-                .font_weight(FontWeight::BOLD)
-                .text_color(if muted { theme.text_muted } else { theme.text })
-                .child("Oxyde"),
-        );
-
-    // ── Draggable center area ────────────────────────────────────────────────
+    // ── Draggable area, led by the logo, which is not a button ─────────────
     let drag_area = div()
         .id("titlebar-drag-area")
         .flex_1()
         .h_full()
+        .flex()
+        .items_center()
         .window_control_area(WindowControlArea::Drag)
         .client_drag_area()
         .on_mouse_down(MouseButton::Middle, |_, window, _| {
             window.minimize_window();
-        });
+        })
+        .child(
+            div()
+                .h_full()
+                .px_3()
+                .flex()
+                .items_center()
+                .gap_2()
+                .flex_none()
+                .child(
+                    img("icons/logo_title.png")
+                        .w(rems(1.25))
+                        .h(rems(1.25))
+                        .flex_none(),
+                )
+                .child(
+                    div()
+                        .text_size(rems(0.8125))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(if muted { theme.text_muted } else { theme.text })
+                        .child("Oxyde"),
+                ),
+        );
 
     // ── Assemble ─────────────────────────────────────────────────────────────
     let corners = crate::ui::components::client_decorations::inner_corners(window);
@@ -254,6 +239,7 @@ pub fn render_title_bar(
             );
         });
     use crate::ui::components::window_controls::{render as window_controls, Side};
+    use crate::ui::elements::separator::vertical as separator;
     crate::ui::components::client_decorations::round(
         div(),
         corners,
@@ -283,11 +269,13 @@ pub fn render_title_bar(
                 cx,
                 on_close.clone(),
             ))
-            .child(app_button)
             .child(drag_area)
             .child(refresh)
+            .child(separator(theme.border))
             .child(new_panel)
             .child(viewer)
+            .child(settings)
+            .child(separator(theme.border))
             .child(tools)
             .child(crate::ui::components::operations::render_operations_footer(
                 view,

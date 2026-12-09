@@ -23,7 +23,8 @@ Where nothing can be written, write actions disappear rather than fail: a volume
 ## Window buttons
 
 - `components/window_controls.rs` draws minimize, maximize and close for every Oxyde title bar, in the style `Platform::window_control_style` picks: Windows captions, Adwaita discs under GNOME and other Linux desktops, bare Breeze glyphs (Lucide chevrons and diamond) under KDE.
-- The desktop's button layout (`cx.button_layout()`) decides which buttons show, their order and their side. Buttons on the left come before the logo and settings button, which keep their place.
+- The desktop's button layout (`cx.button_layout()`) decides which buttons show, their order and their side. Buttons on the left come before the logo, which keeps its place.
+- The main title bar's logo is not a button: it belongs to the drag area. Its actions form three groups divided by `separator::vertical`: Refresh; New panel, Viewer and Settings, the last two as toggles; Tools and Operations.
 
 ## Languages and formats
 
