@@ -287,8 +287,9 @@ impl OxydeApp {
                     // Closed by the desktop rather than its buttons: the user cancels.
                     let closing = form.downgrade();
                     window.on_window_should_close(cx, move |window, cx| {
-                        let _ = closing.update(cx, |form, cx| form.dismissed(window, cx));
-                        true
+                        closing
+                            .update(cx, |form, cx| form.dismissed(window, cx))
+                            .unwrap_or(true)
                     });
                     #[cfg(target_os = "windows")]
                     let drag_owner = app.clone();

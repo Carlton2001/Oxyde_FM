@@ -287,13 +287,16 @@ impl ChooserForm {
         });
     }
 
-    /// Answers and closes.
+    /// Answers and closes, unless the window must stay (`may_close`).
     fn finish(
         &mut self,
         chosen: Option<Vec<PathBuf>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.may_close(cx) {
+            return;
+        }
         self.close_overwrite(cx);
         // An application naming itself finds the folder it last chose in, as on Windows.
         if let (Some(client), Some(_)) = (self.extras.client.clone(), &chosen) {
@@ -306,13 +309,27 @@ impl ChooserForm {
         self.close_window(window, cx);
     }
 
-    /// Closed by the desktop rather than its buttons: the user cancels.
-    fn dismissed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Closed by the desktop rather than its buttons: the user cancels. False when the
+    /// window must stay (`may_close`).
+    fn dismissed(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.may_close(cx) {
+            return false;
+        }
         self.close_overwrite(cx);
         self.send(None, cx);
         self.remember(cx);
         self.return_foreground();
         self.forget_window(window, cx);
+        true
+    }
+
+    /// Whether the window may close now, as a browsing window may: a prompt it owns
+    /// comes forward instead, and so do Properties applying permissions, which the
+    /// system would destroy with their owner half-way.
+    fn may_close(&self, cx: &mut App) -> bool {
+        let id = self.window_handle.window_id();
+        !super::dialog_windows::activate_owned_dialog(id, cx)
+            && super::properties::close_properties_windows_of(id, cx)
     }
 
     /// The window goes, and with it its fields.
@@ -324,6 +341,8 @@ impl ChooserForm {
     fn forget_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         crate::ui::components::tool_window::close_transients(window, cx);
         let id = self.window_handle.window_id();
+        // Withdrawn by the application, it goes whatever it owns.
+        let _ = super::properties::close_properties_windows_of(id, cx);
         let _ = self.owner.update(cx, |owner, cx| {
             owner.forget_main_window(id);
             owner.reconcile_watchers(cx);
