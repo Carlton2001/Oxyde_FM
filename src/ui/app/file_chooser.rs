@@ -328,6 +328,10 @@ impl ChooserForm {
             owner.forget_main_window(id);
             owner.reconcile_watchers(cx);
         });
+        // Before the window goes, which would end an Oxyde left without another one.
+        if let Some(owner) = self.owner.upgrade() {
+            crate::ui::components::operations::keep_operations_shown(&owner, cx);
+        }
     }
 
     /// Before the window hides, which would otherwise leave the foreground to whatever

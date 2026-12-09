@@ -43,6 +43,20 @@ impl OxydeApp {
         false
     }
 
+    /// Whether `window`, the last Oxyde has without a main window (the operations one
+    /// a file chooser left), may close now; otherwise the same prompt asks over it.
+    pub(crate) fn may_close_last_window(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.may_quit(window, cx) {
+            return true;
+        }
+        self.ensure_dialog_window(dialog_windows::DialogKind::QuitConfirmation, window, cx);
+        false
+    }
+
     /// Keeps Oxyde open, or cancels the operations and closes once they have ended.
     pub(crate) fn resolve_quit_confirmation(
         &mut self,
@@ -92,11 +106,14 @@ impl OxydeApp {
                     return;
                 };
                 cx.defer(move |cx| {
-                    super::main_windows::lifecycle::close_all(
-                        &handle,
-                        "quit after cancelling operations",
-                        cx,
-                    );
+                    const REASON: &str = "quit after cancelling operations";
+                    if handle.read(cx).browsing_window_count() > 0 {
+                        super::main_windows::lifecycle::close_all(&handle, REASON, cx);
+                    } else {
+                        // Asked by the operations window a file chooser left, Oxyde's last.
+                        crate::trace_shutdown_request(REASON);
+                        crate::ui::components::operations::close_operations_windows(cx);
+                    }
                 });
             });
         })
