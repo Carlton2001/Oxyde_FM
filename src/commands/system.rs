@@ -59,12 +59,24 @@ pub async fn open_in_viewer_application(application: String, path: String) -> Re
         .map_err(|error| error.to_string())?
 }
 
+/// Whether the application chosen for Space, as `path_text::encode` writes it, is still
+/// there.
+pub async fn viewer_application_exists(application: String) -> bool {
+    tokio::task::spawn_blocking(move || application_exists(&application))
+        .await
+        .unwrap_or(false)
+}
+
+fn application_exists(application: &str) -> bool {
+    crate::utils::path_text::decode(application).is_file()
+}
+
 fn launch_viewer_application(application: &str, path: &str) -> Result<bool, String> {
-    let application = crate::utils::path_text::decode(application);
     let path = crate::utils::path_text::decode(path);
-    if !application.is_file() || !path.exists() {
+    if !application_exists(application) || !path.exists() {
         return Ok(false);
     }
+    let application = crate::utils::path_text::decode(application);
     crate::platform::platform()
         .launch_viewer_application(&application, &path)
         .map(|()| true)

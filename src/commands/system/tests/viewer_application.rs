@@ -1,4 +1,4 @@
-use super::{launch_viewer_application, typed_application};
+use super::{application_exists, launch_viewer_application, typed_application};
 
 #[test]
 fn a_typed_application_must_name_a_file_and_may_be_quoted() {
@@ -38,4 +38,17 @@ fn missing_application_or_item_leaves_space_to_the_viewer() {
         launch_viewer_application(&text(&application), &text(&root.path().join("gone.png"))),
         Ok(false)
     );
+}
+
+#[test]
+fn a_chosen_application_exists_as_it_was_saved() {
+    let root = tempfile::tempdir().unwrap();
+    let application = root.path().join("viewer.exe");
+    let saved = crate::utils::path_text::encode(&application);
+    assert!(!application_exists(&saved));
+    std::fs::write(&application, b"").unwrap();
+    assert!(application_exists(&saved));
+    assert!(!application_exists(&crate::utils::path_text::encode(
+        root.path()
+    )));
 }

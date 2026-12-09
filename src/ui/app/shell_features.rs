@@ -475,7 +475,7 @@ impl OxydeApp {
             use oxyde_lib::commands::system;
             let installed = system::installed_viewer_applications().await;
             let chosen_exists = match chosen {
-                Some(chosen) => system::typed_viewer_application(chosen).await.is_some(),
+                Some(chosen) => system::viewer_application_exists(chosen).await,
                 None => true,
             };
             let _ = this.update(cx, |this, cx| {
