@@ -176,12 +176,25 @@ impl OxydeApp {
         if !kind.active(self) || self.dialog_windows_open[kind.index()] {
             return;
         }
-        // A prompt opens over the main window the user works in, or the one it names.
-        if kind
-            .fixed_owner(self)
-            .or_else(|| self.active_main_window())
-            .is_some_and(|over| over != window.window_handle())
-        {
+        // A prompt opens over the main window the user works in, or the one it names; an
+        // operation's notice or conflicts over the file chooser it was asked in, else
+        // over a browsing window, waiting for one if need be.
+        let origin = match kind {
+            DialogKind::Notice => Some(self.notice_window),
+            DialogKind::Conflict => self
+                .pending_file_operations
+                .front()
+                .map(|pending| pending.window),
+            _ => None,
+        };
+        let over = match origin {
+            Some(origin) => match self.report_window(origin) {
+                Some(over) => Some(over),
+                None => return,
+            },
+            None => kind.fixed_owner(self).or_else(|| self.active_main_window()),
+        };
+        if over.is_some_and(|over| over != window.window_handle()) {
             return;
         }
         self.dialog_windows_open[kind.index()] = true;

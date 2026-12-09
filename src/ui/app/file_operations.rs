@@ -53,6 +53,7 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        let origin = self.reporting_window();
         self.history_operation_in_progress = true;
         cx.notify();
         cx.spawn(move |_, cx: &mut AsyncApp| {
@@ -63,7 +64,7 @@ impl OxydeApp {
                     runtime.block_on(oxyde_lib::commands::ops::undo_last_action_report(&history))
                 })
                 .await;
-                handle.update(&mut cx, |this, cx| {
+                handle.update(&mut cx, |this, cx| this.reporting_from(origin, |this| {
                     this.history_operation_in_progress = false;
                     if let Ok(Err(error)) = &result {
                         log::warn!("Undo failed: {error:?}");
@@ -87,7 +88,7 @@ impl OxydeApp {
                         || matches!(&result, Ok(Err(oxyde_lib::models::CommandError::TrashError(_))) | Err(_));
                     if refresh_files { this.refresh_all_tabs(cx); }
                     cx.notify();
-                });
+                }));
             }
         })
         .detach();
@@ -101,6 +102,7 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        let origin = self.reporting_window();
         self.history_operation_in_progress = true;
         cx.notify();
         let operations = self.file_ops.clone();
@@ -126,7 +128,9 @@ impl OxydeApp {
                 let copy = shown.await.ok();
                 if let Some(id) = &copy {
                     handle.update(&mut cx, |this, cx| {
-                        this.watch_operation(id.clone(), true, cx)
+                        this.reporting_from(origin, |this| {
+                            this.watch_operation(id.clone(), true, cx)
+                        })
                     });
                 }
                 let result = redo.await;
@@ -137,33 +141,41 @@ impl OxydeApp {
                     })
                 });
                 handle.update(&mut cx, |this, cx| {
-                    this.history_operation_in_progress = false;
-                    if stopped {
-                        log::info!("Redo copy cancelled");
-                    } else if let Ok(Err(error)) = &result {
-                        log::warn!("Redo failed: {error:?}");
-                        let (message, detail) = crate::ui::errors::redo_failure(error);
-                        this.toast(ToastKind::Error, message, detail, 0, cx);
-                    } else if let Err(error) = &result {
-                        this.toast(
-                            ToastKind::Error,
-                            Message::RedoFailed,
-                            format!("{error}"),
-                            0,
-                            cx,
-                        );
-                    } else if matches!(result, Ok(Ok(Some(_)))) {
-                        this.toast(ToastKind::Success, Message::ToastRedo, String::new(), 0, cx);
-                    }
-                    let refresh_files = matches!(&result, Ok(Ok(Some(_))))
-                        || matches!(
-                            &result,
-                            Ok(Err(oxyde_lib::models::CommandError::TrashError(_))) | Err(_)
-                        );
-                    if refresh_files {
-                        this.refresh_all_tabs(cx);
-                    }
-                    cx.notify();
+                    this.reporting_from(origin, |this| {
+                        this.history_operation_in_progress = false;
+                        if stopped {
+                            log::info!("Redo copy cancelled");
+                        } else if let Ok(Err(error)) = &result {
+                            log::warn!("Redo failed: {error:?}");
+                            let (message, detail) = crate::ui::errors::redo_failure(error);
+                            this.toast(ToastKind::Error, message, detail, 0, cx);
+                        } else if let Err(error) = &result {
+                            this.toast(
+                                ToastKind::Error,
+                                Message::RedoFailed,
+                                format!("{error}"),
+                                0,
+                                cx,
+                            );
+                        } else if matches!(result, Ok(Ok(Some(_)))) {
+                            this.toast(
+                                ToastKind::Success,
+                                Message::ToastRedo,
+                                String::new(),
+                                0,
+                                cx,
+                            );
+                        }
+                        let refresh_files = matches!(&result, Ok(Ok(Some(_))))
+                            || matches!(
+                                &result,
+                                Ok(Err(oxyde_lib::models::CommandError::TrashError(_))) | Err(_)
+                            );
+                        if refresh_files {
+                            this.refresh_all_tabs(cx);
+                        }
+                        cx.notify();
+                    })
                 });
             }
         })
@@ -207,27 +219,30 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        let origin = self.reporting_window();
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
                 let extracted = tokio::task::spawn_blocking(move || files.extract()).await;
-                handle.update(&mut cx, |this, cx| match extracted {
-                    Ok(Ok((paths, staging))) => this.prepare_file_operation(
-                        paths,
-                        target_dir,
-                        false,
-                        Some(std::rc::Rc::new(staging)),
-                        cx,
-                    ),
-                    Ok(Err(error)) => {
-                        log::warn!("Streamed drop failed: {error}");
-                        this.report_notice((Message::PrepareFailed, error), None);
-                        cx.notify();
-                    }
-                    Err(error) => {
-                        this.report_notice((Message::PrepareFailed, format!("{error}")), None);
-                        cx.notify();
-                    }
+                handle.update(&mut cx, |this, cx| {
+                    this.reporting_from(origin, |this| match extracted {
+                        Ok(Ok((paths, staging))) => this.prepare_file_operation(
+                            paths,
+                            target_dir,
+                            false,
+                            Some(std::rc::Rc::new(staging)),
+                            cx,
+                        ),
+                        Ok(Err(error)) => {
+                            log::warn!("Streamed drop failed: {error}");
+                            this.report_notice((Message::PrepareFailed, error), None);
+                            cx.notify();
+                        }
+                        Err(error) => {
+                            this.report_notice((Message::PrepareFailed, format!("{error}")), None);
+                            cx.notify();
+                        }
+                    })
                 });
             }
         })
@@ -256,6 +271,7 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        let origin = self.reporting_window();
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
@@ -282,38 +298,41 @@ impl OxydeApp {
                     Ok::<_, oxyde_lib::models::CommandError>((check_paths, response))
                 })
                 .await;
-                handle.update(&mut cx, |this, cx| match checked {
-                    Ok(Ok((paths, _))) if paths.is_empty() => {}
-                    Ok(Ok((paths, response))) if !response.is_empty() => {
-                        this.pending_file_operations
-                            .push_back(PendingFileOperation {
-                                paths,
-                                target_dir,
-                                is_move,
-                                conflicts: response,
-                                dialog: Default::default(),
-                                runtime,
-                                staging,
-                            });
-                        cx.notify();
-                    }
-                    Ok(Ok((paths, _))) => this.queue_file_operation(
-                        paths, target_dir, is_move, None, runtime, staging, cx,
-                    ),
-                    Ok(Err(error)) => {
-                        let error = format!("{error}");
-                        // Looking for conflicts opens the archive: a refused password is asked here.
-                        if !this.retry_preparation_with_password(
-                            requested, target_dir, is_move, staging, &error, cx,
-                        ) {
-                            this.report_notice((Message::PrepareFailed, error), None);
+                handle.update(&mut cx, |this, cx| {
+                    this.reporting_from(origin, |this| match checked {
+                        Ok(Ok((paths, _))) if paths.is_empty() => {}
+                        Ok(Ok((paths, response))) if !response.is_empty() => {
+                            this.pending_file_operations
+                                .push_back(PendingFileOperation {
+                                    paths,
+                                    target_dir,
+                                    is_move,
+                                    conflicts: response,
+                                    dialog: Default::default(),
+                                    runtime,
+                                    staging,
+                                    window: origin,
+                                });
+                            cx.notify();
                         }
-                        cx.notify();
-                    }
-                    Err(error) => {
-                        this.report_notice((Message::PrepareFailed, format!("{error}")), None);
-                        cx.notify();
-                    }
+                        Ok(Ok((paths, _))) => this.queue_file_operation(
+                            paths, target_dir, is_move, None, runtime, staging, cx,
+                        ),
+                        Ok(Err(error)) => {
+                            let error = format!("{error}");
+                            // Looking for conflicts opens the archive: a refused password is asked here.
+                            if !this.retry_preparation_with_password(
+                                requested, target_dir, is_move, staging, &error, cx,
+                            ) {
+                                this.report_notice((Message::PrepareFailed, error), None);
+                            }
+                            cx.notify();
+                        }
+                        Err(error) => {
+                            this.report_notice((Message::PrepareFailed, format!("{error}")), None);
+                            cx.notify();
+                        }
+                    })
                 });
             }
         })
@@ -367,7 +386,8 @@ impl OxydeApp {
         };
         // Started in a file chooser, which shows no progress: the operations window
         // opens once it lasts, as the Windows dialogs show the copy's.
-        let mut shown = self.chooser.is_none();
+        let origin = self.reporting_window();
+        let mut shown = !self.is_open_chooser(origin);
         let started = std::time::Instant::now();
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
@@ -444,55 +464,59 @@ impl OxydeApp {
                                 .flatten()
                             };
                             handle.update(&mut cx, |this, cx| {
-                                this.resume_viewers_after_deletion(&op_id, true, cx);
-                                log::warn!("File operation failed: {error}");
-                                if this.archive_folder_failed(&op_id, &error, cx) {
+                                this.reporting_from(origin, |this| {
+                                    this.resume_viewers_after_deletion(&op_id, true, cx);
+                                    log::warn!("File operation failed: {error}");
+                                    if this.archive_folder_failed(&op_id, &error, cx) {
+                                        cx.notify();
+                                        return;
+                                    }
+                                    if this.retry_operation_with_password(&op_id, &error, cx) {
+                                        return;
+                                    }
+                                    // The alert below reports the kept files; a toast would repeat it.
+                                    let recovery =
+                                        this.refresh_after_archive_recovery(&error, cx).is_some();
+                                    this.report_notice(
+                                        (
+                                            if recovery {
+                                                Message::ArchiveRecoveryNotice
+                                            } else {
+                                                Message::TransferFailed
+                                            },
+                                            error,
+                                        ),
+                                        retry,
+                                    );
                                     cx.notify();
-                                    return;
-                                }
-                                if this.retry_operation_with_password(&op_id, &error, cx) {
-                                    return;
-                                }
-                                // The alert below reports the kept files; a toast would repeat it.
-                                let recovery =
-                                    this.refresh_after_archive_recovery(&error, cx).is_some();
-                                this.report_notice(
-                                    (
-                                        if recovery {
-                                            Message::ArchiveRecoveryNotice
-                                        } else {
-                                            Message::TransferFailed
-                                        },
-                                        error,
-                                    ),
-                                    retry,
-                                );
-                                cx.notify();
+                                })
                             });
                             break;
                         }
                         OpStatus::Completed => {
                             handle.update(&mut cx, |this, cx| {
-                                this.resume_viewers_after_deletion(&op_id, false, cx);
-                                this.refresh_all_tabs(cx);
-                                this.refresh_sidebars();
-                                this.reconcile_watchers(cx);
-                                let message = match op_type {
-                                    FileOpType::Copy => Message::ToastCopyCompleted,
-                                    FileOpType::Move => Message::ToastMoveCompleted,
-                                    FileOpType::Trash => Message::ToastTrashCompleted,
-                                    FileOpType::Delete => Message::ToastDeleteCompleted,
-                                    FileOpType::Compress => Message::ToastCompressCompleted,
-                                    FileOpType::Extract => Message::ToastExtractCompleted,
-                                    // A new folder is renamed at once, without a notification.
-                                    FileOpType::NewFolder => {
-                                        this.archive_folder_created(&op_id, cx);
-                                        cx.notify();
-                                        return;
-                                    }
-                                };
-                                this.toast(ToastKind::Success, message, String::new(), 0, cx);
-                                cx.notify();
+                                this.reporting_from(origin, |this| {
+                                    this.resume_viewers_after_deletion(&op_id, false, cx);
+                                    this.refresh_all_tabs(cx);
+                                    this.refresh_sidebars();
+                                    this.reconcile_watchers(cx);
+                                    let message = match op_type {
+                                        FileOpType::Copy => Message::ToastCopyCompleted,
+                                        FileOpType::Move => Message::ToastMoveCompleted,
+                                        FileOpType::Trash => Message::ToastTrashCompleted,
+                                        FileOpType::Delete => Message::ToastDeleteCompleted,
+                                        FileOpType::Compress => Message::ToastCompressCompleted,
+                                        FileOpType::Extract => Message::ToastExtractCompleted,
+                                        // A new folder is renamed at once, without a notification.
+                                        FileOpType::NewFolder => {
+                                            this.archive_folder_created(&op_id, cx);
+                                            cx.notify();
+                                            return;
+                                        }
+                                    };
+                                    this.toast(ToastKind::Success, message, String::new(), 0, cx);
+                                    cx.notify();
+                                })
                             });
                             break;
                         }
@@ -525,6 +549,10 @@ impl OxydeApp {
         let Some(pending) = self.pending_file_operations.pop_front() else {
             return;
         };
+        self.reporting_from(pending.window, |this| this.apply_pending(pending, cx));
+    }
+
+    fn apply_pending(&mut self, pending: PendingFileOperation, cx: &mut Context<Self>) {
         let resolutions = pending.dialog.completed_resolutions(&pending.conflicts);
         let paths = actionable_transfer_paths(pending.paths, &resolutions);
         if paths.is_empty() {
@@ -590,11 +618,13 @@ impl OxydeApp {
     /// Shows a failure's notice, or queues it behind the one shown so that neither it
     /// nor the shown one's retry is lost.
     pub(crate) fn report_notice(&mut self, notice: (Message, String), retry: Option<DeleteRetry>) {
+        let window = self.reporting_window();
         if self.file_operation_notice.is_none() {
             self.file_operation_notice = Some(notice);
             self.delete_retry = retry;
+            self.notice_window = window;
         } else if self.queued_notices.len() < MAX_QUEUED_NOTICES {
-            self.queued_notices.push_back((notice, retry));
+            self.queued_notices.push_back((notice, retry, window));
         } else {
             log::warn!(
                 "Operation notice dropped, {MAX_QUEUED_NOTICES} already wait: {}",

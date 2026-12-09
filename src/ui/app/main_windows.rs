@@ -87,6 +87,57 @@ impl OxydeApp {
         self.main_windows.iter().any(|main| main.chooser)
     }
 
+    /// Whether `window` is a file chooser's, still open.
+    pub(crate) fn is_open_chooser(&self, window: Option<WindowId>) -> bool {
+        window.is_some_and(|window| {
+            self.main_windows
+                .iter()
+                .any(|main| main.chooser && main.handle.window_id() == window)
+        })
+    }
+
+    /// The main window what is reported now comes from: the one an operation started
+    /// in while its outcome is handled, else the current one.
+    pub(crate) fn reporting_window(&self) -> Option<WindowId> {
+        self.reporting.or(self.current_window)
+    }
+
+    /// Runs `report` with what it reports coming from `window`, the one an operation
+    /// started in, rather than from the window the user is in now.
+    pub(crate) fn reporting_from<R>(
+        &mut self,
+        window: Option<WindowId>,
+        report: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous = std::mem::replace(&mut self.reporting, window);
+        let result = report(self);
+        self.reporting = previous;
+        result
+    }
+
+    /// Whether `window`, the current one, shows what `origin` reported: a file chooser
+    /// only its own reports, a browsing window all but those of a chooser still open.
+    pub(crate) fn shows_report_of(&self, origin: Option<WindowId>) -> bool {
+        if self.chooser.is_some() {
+            origin.is_some() && origin == self.current_window
+        } else {
+            !self.is_open_chooser(origin)
+        }
+    }
+
+    /// The window a prompt reported from `origin` opens over: that file chooser while
+    /// it is open, else the active browsing window; None while there is none.
+    pub(crate) fn report_window(&self, origin: Option<WindowId>) -> Option<AnyWindowHandle> {
+        if self.is_open_chooser(origin) {
+            return self
+                .main_windows
+                .iter()
+                .find(|main| Some(main.handle.window_id()) == origin)
+                .map(MainWindow::handle);
+        }
+        self.active_browsing_window()
+    }
+
     /// The workspace of `window`, wherever its fields are.
     pub(crate) fn window_state(&self, window: WindowId) -> Option<&WorkspaceState> {
         if self.current_window == Some(window) {

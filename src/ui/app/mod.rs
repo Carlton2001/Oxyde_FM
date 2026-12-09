@@ -219,6 +219,8 @@ pub(crate) struct PendingFileOperation {
     runtime: tokio::runtime::Handle,
     /// Removed with the pending operation unless the operation takes it over.
     staging: Option<std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+    /// The main window it was asked in (`reporting_window`).
+    window: Option<WindowId>,
 }
 
 #[derive(Clone)]
@@ -481,11 +483,17 @@ pub struct OxydeApp {
     /// Folders being created in archives, by operation: the tab that renames each and its parent.
     archive_folders: std::collections::HashMap<String, (String, String)>,
     file_operation_notice: Option<(Message, String)>,
+    /// The main window the notice shown comes from (`reporting_window`).
+    notice_window: Option<WindowId>,
     /// Items a failed deletion left behind, offered for retry with the matching notice.
     delete_retry: Option<file_operations::DeleteRetry>,
-    /// Failure notices reported while another is shown, with their retries.
-    queued_notices:
-        std::collections::VecDeque<((Message, String), Option<file_operations::DeleteRetry>)>,
+    /// Failure notices reported while another is shown, with their retries and the
+    /// window each comes from.
+    queued_notices: std::collections::VecDeque<(
+        (Message, String),
+        Option<file_operations::DeleteRetry>,
+        Option<WindowId>,
+    )>,
     toasts: Vec<Toast>,
     next_toast_id: u64,
     pub(crate) update_status: UpdateStatus,
@@ -494,6 +502,9 @@ pub struct OxydeApp {
     /// The main window whose fields `OxydeApp` holds, None before the first opens.
     current_window: Option<WindowId>,
     last_active_window: Option<WindowId>,
+    /// The main window what is reported now comes from, set while an operation's
+    /// outcome is handled (`reporting_from`); else the current one.
+    reporting: Option<WindowId>,
     /// The fields of no window (the session's, before a browsing window shows them or
     /// after the last one closed) while a file chooser's window has its own on.
     windowless: Option<main_windows::WindowFields>,
@@ -837,6 +848,7 @@ impl OxydeApp {
             drop_stagings: Default::default(),
             archive_folders: Default::default(),
             file_operation_notice: None,
+            notice_window: None,
             delete_retry: None,
             queued_notices: std::collections::VecDeque::new(),
             toasts: Vec::new(),
@@ -845,6 +857,7 @@ impl OxydeApp {
             main_windows: Vec::new(),
             current_window: None,
             last_active_window: None,
+            reporting: None,
             windowless: None,
             operations_panel_view: None,
             archive_creation: None,
