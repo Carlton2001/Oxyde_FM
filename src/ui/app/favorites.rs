@@ -88,6 +88,7 @@ impl OxydeApp {
         }
         self.refresh_sidebars();
         self.save_preferences(cx);
+        self.refresh_taskbar_menu(cx);
         if !remove {
             self.check_favorites(cx);
         }
@@ -164,6 +165,7 @@ impl OxydeApp {
                 if missing != this.places.favorites.missing {
                     this.places.favorites.missing = missing;
                     this.refresh_sidebars();
+                    this.refresh_taskbar_menu(cx);
                     cx.notify();
                 }
             });

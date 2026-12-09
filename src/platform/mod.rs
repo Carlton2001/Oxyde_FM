@@ -182,9 +182,13 @@ impl ShellDeleteOutcome {
 /// What Oxyde lists in the menu of its taskbar button, in the user's language.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TaskbarMenu {
+    /// The title above Oxyde's favorite folders.
+    pub favorites_category: String,
+    /// Name and path of each favorite folder, listed first.
+    pub favorites: Vec<(String, String)>,
     /// The title above the pinned folders.
-    pub category: String,
-    /// Name and path of each pinned folder.
+    pub pinned_category: String,
+    /// Name and path of each pinned folder that is not a favorite.
     pub pinned: Vec<(String, String)>,
     /// The task that opens another main window.
     pub new_window: String,

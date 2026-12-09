@@ -386,7 +386,6 @@ redo-operation = Rehacer: { $operation }
 
 
 
-sidebar-quick-access = Acceso rápido
 sidebar-pinned = Anclados
 sidebar-favorites = Favoritos
 sidebar-favorite-missing = Carpeta no encontrada: se movió o eliminó, o su unidad no está conectada.

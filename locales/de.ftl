@@ -386,7 +386,6 @@ redo-operation = Wiederholen: { $operation }
 
 
 
-sidebar-quick-access = Schnellzugriff
 sidebar-pinned = Angeheftet
 sidebar-favorites = Favoriten
 sidebar-favorite-missing = Ordner nicht gefunden: Er wurde verschoben oder gelöscht, oder sein Laufwerk ist nicht verbunden.

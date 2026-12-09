@@ -273,7 +273,6 @@ undo-operation = Annuler : { $operation }
 redo-operation = Rétablir : { $operation }
 
 ## Sidebar, filters and navigation errors
-sidebar-quick-access = Accès rapide
 sidebar-pinned = Épinglés
 sidebar-favorites = Favoris
 sidebar-favorite-missing = Dossier introuvable : il a été déplacé ou supprimé, ou son disque n’est pas connecté.

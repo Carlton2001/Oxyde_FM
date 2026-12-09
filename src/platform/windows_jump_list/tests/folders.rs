@@ -41,7 +41,9 @@ fn the_shell_accepts_the_menu() {
     use windows::Win32::UI::Shell::{DestinationList, ICustomDestinationList};
     let identity = "Oxyde.Test.JumpList";
     let menu = super::TaskbarMenu {
-        category: "Quick access".into(),
+        favorites_category: "Favorites".into(),
+        favorites: vec![("Work".into(), r"C:\Work".into())],
+        pinned_category: "Pinned".into(),
         pinned: pinned(),
         new_window: "New window".into(),
     };
