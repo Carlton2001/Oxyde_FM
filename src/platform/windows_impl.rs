@@ -241,6 +241,49 @@ impl Platform for WindowsPlatform {
     fn withdraw_from_folder_menus(&self) {
         super::windows_folder_handler::withdraw_menu()
     }
+    fn offers_open_with(&self) -> bool {
+        true
+    }
+    fn open_with_choices(
+        &self,
+        paths: &[String],
+    ) -> Result<Vec<crate::models::ApplicationChoice>, String> {
+        let paths = paths.to_vec();
+        super::windows_open_with::on_own_thread(move || super::windows_open_with::choices(&paths))
+    }
+    /// Windows makes an application the default from its own chooser only.
+    fn open_with(&self, id: &str, paths: &[String], _remember: bool) -> Result<(), String> {
+        let (id, paths) = (id.to_owned(), paths.to_vec());
+        super::windows_open_with::on_own_thread(move || {
+            super::windows_open_with::launch(&id, &paths)
+        })
+    }
+    fn open_with_applies(&self, paths: &[String]) -> bool {
+        super::windows_open_with::shared_extension(paths).is_some()
+    }
+    fn choose_open_with_application(
+        &self,
+        paths: &[String],
+        owner: Option<raw_window_handle::RawWindowHandle>,
+    ) -> bool {
+        let owner = match owner {
+            Some(raw_window_handle::RawWindowHandle::Win32(handle)) => handle.hwnd.get(),
+            _ => 0,
+        };
+        let paths = paths.to_vec();
+        let started = std::thread::Builder::new()
+            .name("oxyde-open-with".into())
+            .spawn(move || {
+                let owner = windows::Win32::Foundation::HWND(owner as *mut std::ffi::c_void);
+                if let Err(error) = super::windows_open_with::choose(&paths, owner) {
+                    log::warn!("Cannot show the Open With chooser: {error}");
+                }
+            });
+        if let Err(error) = started {
+            log::warn!("Cannot start the Open With chooser: {error}");
+        }
+        true
+    }
     fn opens_folders_by_default(&self) -> Option<bool> {
         super::windows_folder_handler::enabled()
     }

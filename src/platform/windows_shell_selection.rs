@@ -55,7 +55,7 @@ pub(super) fn shell_wide(path: &str) -> Result<Vec<u16>, CommandError> {
         .collect())
 }
 
-fn shell_selection(paths: &[String]) -> Result<IShellItemArray, CommandError> {
+pub(super) fn shell_selection(paths: &[String]) -> Result<IShellItemArray, CommandError> {
     unsafe {
         let mut allocations = Vec::with_capacity(paths.len());
         let mut pidls = Vec::with_capacity(paths.len());

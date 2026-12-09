@@ -9,7 +9,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::{ApplicationChoice, ApplicationFit};
+use oxyde_lib::models::{ApplicationChoice, ApplicationFit, ApplicationIcon};
 
 const REMEMBER: usize = 0;
 const CANCEL: usize = 1;
@@ -51,8 +51,15 @@ fn row(
     cx: &App,
 ) -> AnyElement {
     let theme = *cx.theme();
-    let icon = match &choice.icon {
-        Some(path) => img(path.clone())
+    let image: Option<ImageSource> = match &choice.icon {
+        Some(ApplicationIcon::File(path)) => Some(path.clone().into()),
+        Some(ApplicationIcon::Pixels(pixels)) => pixels
+            .rendered(|pixels| RenderImage::new(vec![image::Frame::new(pixels.clone())]))
+            .map(Into::into),
+        None => None,
+    };
+    let icon = match image {
+        Some(image) => img(image)
             .size(rems(1.5))
             .object_fit(ObjectFit::Contain)
             .into_any_element(),

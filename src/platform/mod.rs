@@ -1646,6 +1646,19 @@ pub trait Platform: Send + Sync {
     fn open_with(&self, _id: &str, _paths: &[String], _remember: bool) -> Result<(), String> {
         Err("Open With is not available on this system".into())
     }
+    /// Whether « Open With » takes these files together.
+    fn open_with_applies(&self, _paths: &[String]) -> bool {
+        true
+    }
+    /// Shows the system's own application chooser for `paths` over `owner`, on a thread
+    /// of its own; false when the system has none, leaving the choice to Oxyde's prompt.
+    fn choose_open_with_application(
+        &self,
+        _paths: &[String],
+        _owner: Option<raw_window_handle::RawWindowHandle>,
+    ) -> bool {
+        false
+    }
     /// Whether other applications open folders with Oxyde; None when the system offers
     /// no such choice, or names no installed Oxyde to choose. Reads files: off the UI thread.
     fn opens_folders_by_default(&self) -> Option<bool> {
@@ -2110,6 +2123,8 @@ pub use windows_shell::new_menu::{ShellNewCommand, ShellNewEntry};
 mod windows_new_registrations;
 #[cfg(target_os = "windows")]
 pub use windows_new_registrations::ShellNewTemplate;
+#[cfg(target_os = "windows")]
+mod windows_open_with;
 #[cfg(target_os = "windows")]
 mod windows_shell_properties;
 #[cfg(target_os = "windows")]

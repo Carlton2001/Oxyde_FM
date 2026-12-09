@@ -230,3 +230,29 @@ fn system_bitmap_values_are_not_read_as_bitmaps() {
         assert!(bitmap_icon(HBITMAP(value as _)).is_none());
     }
 }
+
+#[test]
+fn quick_access_pins_and_favorite_files_are_left_out() {
+    let top = Menu(unsafe { CreatePopupMenu() }.unwrap());
+    add(top.0, 3, "Épingler à l’accès rapide");
+    add(top.0, 4, "Désépingler de l’accès rapide");
+    add(top.0, 5, "Ajouter aux Favoris");
+    add(top.0, 6, "Retirer des Favoris");
+    add(top.0, 7, "Épingler au menu Démarrer");
+    let extension: IContextMenu2 = Extension {
+        fills: Vec::new(),
+        verbs: vec![
+            (3, "pintohome"),
+            (4, "unpinfromhome"),
+            (5, "pintohomefile"),
+            (6, "unpinfromhomefile"),
+            (7, "PinToStartScreen"),
+        ],
+        asked: Cell::new(0),
+    }
+    .into();
+    let extension: IContextMenu = extension.cast().unwrap();
+    let items = Reader::new(&extension, Options::EAGER, 0).read_menu(top.0, 0);
+    let shown: Vec<_> = items.iter().map(|item| item.label.as_str()).collect();
+    assert_eq!(shown, ["Épingler au menu Démarrer"]);
+}

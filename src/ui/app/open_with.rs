@@ -1,11 +1,12 @@
-//! « Open With », as Nautilus offers it on Linux: the recommended applications in a
-//! submenu, and a prompt listing every application, which may become the default.
+//! « Open With »: the recommended applications in a submenu, then any other through a
+//! prompt listing every application, which may become the default, as Nautilus offers it
+//! on Linux; Windows shows its own chooser instead.
 use super::{ContextMenuContent, ContextMenuInstance, OxydeApp};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
-use oxyde_lib::models::{ApplicationChoice, ApplicationFit};
+use oxyde_lib::models::{ApplicationChoice, ApplicationFit, ApplicationIcon};
 
 pub(crate) struct OpenWithPrompt {
     pub paths: Vec<String>,
@@ -56,6 +57,20 @@ pub(crate) fn offers(path: &str, is_dir: bool) -> bool {
         && oxyde_lib::platform::platform().offers_open_with()
         && !path.contains("://")
         && oxyde_lib::utils::archive::split_virtual_path(path).is_none()
+}
+
+/// The menu's icon for an application, the window icon when it has none.
+pub(crate) fn application_icon(icon: Option<&ApplicationIcon>) -> IconName {
+    match icon {
+        Some(ApplicationIcon::File(path)) => IconName::Image(Some(path.clone())),
+        #[cfg(target_os = "windows")]
+        Some(ApplicationIcon::Pixels(pixels)) => pixels
+            .rendered(|pixels| RenderImage::new(vec![image::Frame::new(pixels.clone())]))
+            .map_or(IconName::Image(None), IconName::ShellIcon),
+        #[cfg(not(target_os = "windows"))]
+        Some(ApplicationIcon::Pixels(_)) => IconName::Image(None),
+        None => IconName::Image(None),
+    }
 }
 
 async fn load(paths: Vec<String>) -> Result<Vec<ApplicationChoice>, String> {
@@ -135,7 +150,7 @@ impl OxydeApp {
                                 this.open_with_application(id.clone(), paths.clone(), false, cx);
                             });
                         })
-                        .icon(IconName::Image(choice.icon));
+                        .icon(application_icon(choice.icon.as_ref()));
                         DropdownItem {
                             badge: is_default.then(|| default.clone()),
                             ..item
@@ -201,12 +216,24 @@ impl OxydeApp {
         if paths.is_empty() || self.open_with.is_some() {
             return;
         }
-        // The field needs the main window, not the menu's.
+        // The field needs the main window, not the menu's; the system's chooser sits over it.
         let Some(window) = self.current_main_window() else {
             return;
         };
         cx.spawn(async move |this, cx| {
             let _ = window.update(cx, |_, window, cx| {
+                use raw_window_handle::HasWindowHandle;
+                let owner = HasWindowHandle::window_handle(window)
+                    .ok()
+                    .map(|handle| handle.as_raw());
+                if oxyde_lib::platform::platform().choose_open_with_application(&paths, owner) {
+                    let _ = this.update(cx, |this, cx| {
+                        for path in &paths {
+                            this.pause_viewer_media_for_external_open(path, cx);
+                        }
+                    });
+                    return;
+                }
                 let _ = this.update(cx, |this, cx| this.open_open_with_prompt(paths, window, cx));
             });
         })

@@ -7,7 +7,7 @@ pub mod permissions;
 pub mod preferences;
 pub mod transaction;
 
-pub use application::{ApplicationChoice, ApplicationFit};
+pub use application::{ApplicationChoice, ApplicationFit, ApplicationIcon};
 pub use error::CommandError;
 
 pub use config::{AppConfig, ConfigManager};

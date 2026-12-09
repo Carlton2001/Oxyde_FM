@@ -1,4 +1,4 @@
-struct PopupMenuGuard(windows::Win32::UI::WindowsAndMessaging::HMENU);
+pub(super) struct PopupMenuGuard(windows::Win32::UI::WindowsAndMessaging::HMENU);
 impl Drop for PopupMenuGuard {
     fn drop(&mut self) {
         unsafe {
@@ -86,7 +86,7 @@ fn query_menu_with(
     Ok(menu)
 }
 
-fn query_menu(
+pub(super) fn query_menu(
     context_menu: &windows::Win32::UI::Shell::IContextMenu,
     flags: u32,
 ) -> Result<PopupMenuGuard, CommandError> {
@@ -205,7 +205,7 @@ fn with_context_menu<T>(
 
 /// The Shell menu of `paths`, or of the empty space of the one folder for
 /// `is_background`, on a thread whose STA is set up. Extensions may use `owner`.
-fn context_menu_for(
+pub(super) fn context_menu_for(
     paths: &[String],
     is_background: bool,
     owner: windows::Win32::Foundation::HWND,
@@ -677,8 +677,8 @@ function New-Object {{ param($ComObject) return $global:shell }}
     }
 
     #[test]
-    #[ignore = "needs a desktop where .txt has several handlers: a CI runner shows no Open with popup"]
-    fn open_with_popup_carries_its_canonical_verb_in_any_language() {
+    #[ignore = "needs a desktop session, where .txt has several handlers"]
+    fn open_with_is_left_to_oxyde_menu_in_any_language() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("sample.txt");
         std::fs::write(&file, b"sample").unwrap();
@@ -686,9 +686,10 @@ function New-Object {{ param($ComObject) return $global:shell }}
             .unwrap()
             .items;
         assert!(
-            items
-                .iter()
-                .any(|item| item.has_submenu && item.verb.as_deref() == Some("openas")),
+            !items.iter().any(|item| item
+                .verb
+                .as_deref()
+                .is_some_and(|verb| verb.eq_ignore_ascii_case("openas"))),
             "{:?}",
             items
                 .iter()

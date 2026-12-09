@@ -2,7 +2,7 @@
 //! Nautilus's application chooser reads and writes them.
 use super::library::{gio, GList, Gio, Object};
 use super::{borrowed, failure, taken, text, Owned};
-use crate::models::{ApplicationChoice, ApplicationFit};
+use crate::models::{ApplicationChoice, ApplicationFit, ApplicationIcon};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -170,7 +170,9 @@ fn choice(
     } else {
         name
     };
-    let icon = icon.and_then(|icon| icon_file(&String::from_utf8_lossy(&icon), icons));
+    let icon = icon
+        .and_then(|icon| icon_file(&String::from_utf8_lossy(&icon), icons))
+        .map(ApplicationIcon::File);
     ApplicationChoice {
         id,
         name,

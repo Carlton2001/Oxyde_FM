@@ -160,7 +160,7 @@ Tests: `linux_templates/tests` cover the folder's validity, order, hidden entrie
 
 ## More options (Windows)
 
-More options shows the Shell's own menu of the selection or of a folder's empty space, drawn by Oxyde. With system icons, an entry shows the bitmap Windows gives it, which names the application behind it; otherwise, or without a bitmap, Oxyde's icon for a command it recognizes in the first level (`ui/app/context_menu_render/native.rs`). Commands Oxyde's menu already offers are left out (`platform/windows_shell/menu_read.rs`).
+More options shows the Shell's own menu of the selection or of a folder's empty space, drawn by Oxyde. With system icons, an entry shows the bitmap Windows gives it, which names the application behind it; otherwise, or without a bitmap, Oxyde's icon for a command it recognizes in the first level (`ui/app/context_menu_render/native.rs`). Commands Oxyde's menu already offers are left out, Open With's submenu and the Quick access pins included, and so are Windows 11's favorite files (`pintohomefile`), which only Explorer's Home shows (`platform/windows_shell/menu_read.rs`).
 
 **One menu thread** (`platform/windows_shell/menu_thread.rs`). The menu is read on a long-lived STA thread that keeps the extensions it loaded, owns a hidden window for their messages and pumps them. The menu stays there until one of its commands runs: the command runs on the same `IContextMenu` with the IDs it was read with, and with the folder of the items as its directory, which commands registered for a folder's background need. Once Oxyde's menus have all closed, the menu is let go two seconds later (`release_closed_shell_menu`), so its extensions hold the items no longer, and a prefetch not started yet is dropped; the delay leaves a command picked as they closed the time to reach it. A menu left open and untouched for five minutes is let go too. The thread that runs a command serves no further menu, since a command may hold it with a dialog or go on through its messages; it ends once the command returns, its windows are closed, no Shell handler holds it (`SHSetThreadRef`) and ten seconds have passed. A Shell call cannot be cancelled: a thread busy with one job for eight seconds is left to it and the next menu gets a new thread, four at most.
 
@@ -171,6 +171,16 @@ More options shows the Shell's own menu of the selection or of a folder's empty 
 If the menu was let go or replaced before its command runs, it is read again with every submenu, and the command found by its label and verb, refused when that is ambiguous.
 
 Tests: `windows_shell/tests/menu_read.rs` reads menus filled by a fake extension, `menu_thread.rs` the order of jobs and the stuck thread, `menu_session.rs` snapshots and commands found again; `a_prefetched_menu_answers_at_once` times this machine's menu cold, on a warm thread and prefetched, and is ignored by default, as it needs a desktop session.
+
+## Open With
+
+A file's menu offers **Open With** under Open, for local files outside archives (`ui/app/open_with.rs`). Hovering it shows the recommended applications, the default first with its badge, then **Other application…**; clicking the entry itself goes straight to that choice.
+
+On Linux the applications come from GIO's desktop entries, and the choice is Oxyde's prompt listing every application, which may make one the default (`platform/linux_gio/applications.rs`, `components/open_with_dialog.rs`).
+
+On Windows the applications are those the Shell recommends for the extension (`SHAssocEnumHandlers`), one entry per program, as Explorer's submenu lists them (`platform/windows_open_with.rs`). The default is the one whose program, packaged identity or display name matches the extension's association. The chosen handler opens the whole selection, which must share one extension: the entry is not offered otherwise. Other application… runs the Shell's own `openas` command on the selection over the main window, so Windows's chooser, with its « Always » choice, does the rest. Shell calls run on a thread of their own, in a single-threaded apartment.
+
+Tests: `windows_open_with/tests/extensions.rs` covers the shared extension and the matching of the default; `probe_handlers` prints what this machine lists and is ignored by default.
 
 ## Sharing on a folder background (Windows)
 

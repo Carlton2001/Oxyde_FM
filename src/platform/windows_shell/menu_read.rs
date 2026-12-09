@@ -25,8 +25,9 @@ const MAX_ITEMS: usize = 400;
 /// A submenu that took this long to fill when asked is noted (`Reader::slow`).
 const SLOW_SUBMENU: Duration = Duration::from_millis(100);
 
-/// Commands Oxyde's own menu already offers.
-const OWN_VERBS: [&str; 9] = [
+/// Commands Oxyde's own menu already offers, and Windows 11's favorite files
+/// (`pintohomefile`), which Explorer's Home shows and Oxyde does not.
+const OWN_VERBS: [&str; 11] = [
     "cut",
     "copy",
     "paste",
@@ -36,6 +37,8 @@ const OWN_VERBS: [&str; 9] = [
     "link",
     "shortcut",
     "open",
+    "pintohome",
+    "unpinfromhome",
 ];
 
 pub(super) struct Options<'a> {
@@ -163,11 +166,11 @@ impl<'a> Reader<'a> {
         {
             return None;
         }
-        // "Open in Oxyde" (`windows_folder_handler/menu.rs`) means nothing inside Oxyde.
-        if verb
-            .as_deref()
-            .is_some_and(|verb| verb.eq_ignore_ascii_case("Oxyde"))
-        {
+        // "Open in Oxyde" (`windows_folder_handler/menu.rs`) means nothing inside Oxyde,
+        // and Oxyde's menu has its own Open With, submenu included.
+        if verb.as_deref().is_some_and(|verb| {
+            verb.eq_ignore_ascii_case("Oxyde") || verb.eq_ignore_ascii_case("openas")
+        }) {
             return None;
         }
         let is_new_menu = has_submenu && new_menu::new_label(label.trim());

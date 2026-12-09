@@ -13,12 +13,21 @@ pub enum ApplicationFit {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ApplicationIcon {
+    /// An image file of the theme (Linux).
+    File(PathBuf),
+    /// Pixels read from the application (Windows).
+    Pixels(super::MenuIcon),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ApplicationChoice {
-    /// The desktop entry identifier, such as `org.gnome.TextEditor.desktop`.
+    /// What names the application to the system again: the desktop entry identifier,
+    /// such as `org.gnome.TextEditor.desktop`, or the handler's name on Windows.
     pub id: String,
     pub name: String,
-    /// An image file of the theme, when one is found.
-    pub icon: Option<PathBuf>,
+    /// Missing when none is found.
+    pub icon: Option<ApplicationIcon>,
     /// Opens these files when they are opened normally.
     pub is_default: bool,
     pub fit: ApplicationFit,

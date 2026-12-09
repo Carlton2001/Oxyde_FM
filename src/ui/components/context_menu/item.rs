@@ -81,7 +81,10 @@ pub(super) fn oxyde_context_menu_items_raw(
         on_hover: None,
     });
 
-    if crate::ui::app::open_with::offers(&path, is_dir) && !entry.is_navigable_archive() {
+    if crate::ui::app::open_with::offers(&path, is_dir)
+        && !entry.is_navigable_archive()
+        && oxyde_lib::platform::platform().open_with_applies(&view.open_with_paths(&path))
+    {
         let (menu, prompt) = (h_app.clone(), h_app.clone());
         let (hovered, clicked) = (path.clone(), path.clone());
         items.push(crate::ui::components::dropdown::DropdownItem {
