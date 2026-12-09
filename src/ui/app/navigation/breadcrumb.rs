@@ -73,6 +73,29 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.edit_breadcrumb(pane_id, None, window, cx);
+    }
+
+    /// `/` or `~` typed among the entries starts a path there, as other file managers do.
+    pub(crate) fn begin_breadcrumb_typing(
+        &mut self,
+        pane_id: String,
+        typed: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit_breadcrumb(pane_id, Some(typed), window, cx);
+    }
+
+    /// The path of `pane_id` made editable, selected, or `typed` in its place with the
+    /// caret after it.
+    fn edit_breadcrumb(
+        &mut self,
+        pane_id: String,
+        typed: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.inline_rename || self.editing_path.is_some() {
             return;
         }
@@ -93,9 +116,15 @@ impl OxydeApp {
         self.invalidate_breadcrumb_validation();
         self.breadcrumb_editing = true;
         // A name that is not UTF-8 is edited with U+FFFD.
-        let path = crate::ui::components::input::native_path_text(
-            &oxyde_lib::utils::path_text::display(&path),
-        );
+        let path = typed.clone().unwrap_or_else(|| {
+            crate::ui::components::input::native_path_text(&oxyde_lib::utils::path_text::display(
+                &path,
+            ))
+        });
+        let selection = match typed {
+            Some(_) => path.len()..path.len(),
+            None => 0..path.len(),
+        };
         self.breadcrumb_text = path.clone();
         self.breadcrumb_invalid = false;
         self.breadcrumb_pane_id = Some(pane_id);
@@ -134,7 +163,7 @@ impl OxydeApp {
                 TextInputOptions {
                     appearance: InputAppearance::Inline,
                     submit_on_outside: true,
-                    initial_selection: Some(0..path.len()),
+                    initial_selection: Some(selection),
                     ..Default::default()
                 },
                 window,
@@ -168,6 +197,10 @@ impl OxydeApp {
             return;
         };
         let typed = crate::ui::components::input::navigation_path_text(&owner.text);
+        // A file chooser's form decides what a typed path does, a file being chosen.
+        if self.chooser_typed(&typed, &owner.location, cx) {
+            return;
+        }
         // A name relative to the folder shown, not to Oxyde's own working folder.
         let path = resolved_path(&typed, &owner.location);
         let timer = cx.background_executor().timer(VALIDATION_TIMEOUT);
@@ -217,7 +250,7 @@ impl OxydeApp {
         }));
     }
 
-    fn reject_breadcrumb_text(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reject_breadcrumb_text(&mut self, cx: &mut Context<Self>) {
         self.breadcrumb_shake_id = self.breadcrumb_shake_id.wrapping_add(1);
         self.breadcrumb_invalid = true;
         if let Some(input) = self.editing_view.clone() {

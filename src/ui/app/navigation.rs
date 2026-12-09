@@ -516,6 +516,10 @@ impl OxydeApp {
 
     pub fn add_tab(&mut self, pane_id: &str, path: String, activate: bool, cx: &mut Context<Self>) {
         self.enter_window_of_pane(pane_id);
+        // A file chooser shows one tab, and no Viewer panel.
+        if self.chooser.is_some() {
+            return;
+        }
         if crate::ui::workspace::is_tool_path(&path) {
             if path == "viewer://" {
                 self.open_viewer(cx);
@@ -608,7 +612,7 @@ impl OxydeApp {
         self.enter_window_of_pane(pane_id);
         // The window's last tab: the window goes, as its close button does, while
         // another main window stays.
-        if !self.state.can_close_tabs_of(pane_id) && self.main_windows().len() > 1 {
+        if !self.state.can_close_tabs_of(pane_id) && self.browsing_window_count() > 1 {
             if let Some(window) = self.current_main_window() {
                 let app = cx.entity();
                 cx.defer(move |cx| {
@@ -843,7 +847,7 @@ impl OxydeApp {
             previous.store(true, std::sync::atomic::Ordering::Release);
         }
         self.cancel_remote_connection(&tab_id);
-        let show_hidden = self.show_hidden;
+        let show_hidden = self.lists_hidden();
         let show_system = self.show_system;
         let pane_width = self
             .pane_sizes

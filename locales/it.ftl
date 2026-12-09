@@ -1115,6 +1115,7 @@ quit-operations-stay = Non uscire
 quit-operations-confirm = Annulla ed esci
 quit-operations-cancelling = Annullamento delle operazioni…
 update-waits-for-operations = Completa o annulla le operazioni in corso prima di installare l’aggiornamento.
+update-waits-for-chooser = Chiudi le finestre Apri e Salva prima di installare l’aggiornamento.
 open-many-title = Aprire questi elementi?
 open-many-prompt = Aprire { $number } elementi insieme? Ognuno avvia la propria applicazione.
 open-many-confirm = Apri

@@ -3,7 +3,7 @@
 //! what the name leads to decides: a folder opens, a file is replaced once confirmed, a
 //! free name in an existing folder is chosen. Several files: the folder chosen holds
 //! them under the application's names, those already there replaced once confirmed.
-use super::FileChooserWindow;
+use super::ChooserForm;
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::logical;
@@ -12,7 +12,7 @@ use gpui::prelude::*;
 use gpui::*;
 use oxyde_lib::platform::{FileChooserPurpose, FileTypeFilter, FileTypePattern};
 use oxyde_lib::utils::path_text;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Default)]
 pub(super) struct Name {
@@ -54,6 +54,42 @@ pub(super) fn target(path: &Path) -> Target {
         }
         Err(_) => Target::Unreachable,
     }
+}
+
+/// The path `text` names, typed in `folder`: `~` is home, `.` and `..` are resolved
+/// without following links, as the list would reach them.
+pub(super) fn typed_path(text: &str, folder: &Path, home: Option<&Path>) -> PathBuf {
+    let text = text.trim();
+    let path = match (text.strip_prefix('~'), home) {
+        (Some(rest), Some(home))
+            if rest.is_empty() || rest.starts_with(std::path::is_separator) =>
+        {
+            home.join(rest.trim_start_matches(std::path::is_separator))
+        }
+        _ => folder.join(text),
+    };
+    // A Windows path starts at its drive or its share, which `..` does not leave.
+    let mut resolved = if cfg!(target_os = "windows") {
+        PathBuf::new()
+    } else {
+        PathBuf::from("/")
+    };
+    for component in path.components() {
+        match component {
+            Component::Normal(name) => resolved.push(name),
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            // `D:` alone names the drive's root, not its process-wide current folder.
+            Component::Prefix(_) if cfg!(target_os = "windows") => {
+                resolved.push(component);
+                resolved.push(Component::RootDir);
+            }
+            Component::RootDir if cfg!(target_os = "windows") => resolved.push(component),
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
+        }
+    }
+    resolved
 }
 
 /// Where a name's stem ends, which the field selects first: before its last
@@ -162,7 +198,7 @@ fn resolved_from(path: PathBuf, found: Target, extension: Option<&str>) -> (Path
     }
 }
 
-impl FileChooserWindow {
+impl ChooserForm {
     /// The extension a name typed without one takes, when the application leaves it
     /// to the dialog: the shown filter's, else the application's default.
     pub(super) fn save_extension(&self) -> Option<String> {
@@ -238,14 +274,11 @@ impl FileChooserWindow {
     }
 
     /// A file reached in the list while saving one file gives its name, as in GTK.
-    pub(super) fn take_name_of(&mut self, position: usize, cx: &mut Context<Self>) {
+    pub(super) fn take_name(&mut self, path: &str, cx: &mut Context<Self>) {
         if !matches!(self.purpose, FileChooserPurpose::Save { .. }) {
             return;
         }
-        let Some(entry) = self.shown_entry(position).filter(|entry| !entry.is_dir) else {
-            return;
-        };
-        let name = path_text::decode(&entry.path)
+        let name = path_text::decode(path)
             .file_name()
             .map(|name| name.to_string_lossy().into_owned());
         if let Some(name) = name {
@@ -253,35 +286,26 @@ impl FileChooserWindow {
         }
     }
 
-    /// The folder selected alone, which the button opens instead of saving.
-    pub(super) fn selected_folder(&self) -> Option<String> {
-        self.selection
-            .single()
-            .and_then(|position| self.shown_entry(position))
-            .filter(|entry| entry.is_dir)
-            .map(|entry| entry.path.clone())
-    }
-
     /// The button, or Enter in the name: saves under the name typed, relative to the
     /// folder open; without a name, opens the folder selected.
     pub(super) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.typed_name(cx);
+        let browsed = self.browsed(cx);
         if text.is_empty() {
-            if let Some(folder) = self.selected_folder() {
+            if let Some(folder) = browsed.selected_folder() {
                 self.show_folder(folder, cx);
             }
             return;
         }
         // Nothing is saved among servers and shares listed by address.
-        if self.in_network() {
+        if browsed.in_network() {
             self.name.invalid = true;
             self.name.shake = self.name.shake.wrapping_add(1);
             cx.notify();
             return;
         }
         let home = dirs::home_dir();
-        let path =
-            super::location::typed_path(&text, &path_text::decode(&self.folder), home.as_deref());
+        let path = typed_path(&text, &path_text::decode(&browsed.folder), home.as_deref());
         let extension = self.save_extension();
         // What the application asks of the file: the shown filter's type, a writable one.
         let strict = self
@@ -290,7 +314,7 @@ impl FileChooserWindow {
             .filter(|_| self.extras.strict_types)
             .cloned();
         let refuse_read_only = self.extras.refuse_read_only;
-        let folder = self.folder.clone();
+        let folder = browsed.folder;
         self.name.task = Some(cx.spawn_in(window, async move |this, cx| {
             let (path, found, refused) = cx
                 .background_spawn(async move {
@@ -316,7 +340,7 @@ impl FileChooserWindow {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.name.task = None;
                 // Left meanwhile: the name was meant for the folder then open.
-                if this.folder != folder {
+                if this.browsed(cx).folder != folder {
                     return;
                 }
                 if refused || !this.save_at(path, found, window, cx) {
@@ -384,11 +408,58 @@ impl FileChooserWindow {
         }));
     }
 
+    /// A path typed in the navigation bar, relative to the folder open, `~` and `..`
+    /// understood: a folder opens, a file is chosen, unless folders are, or saved over
+    /// once confirmed, and saving one file, a free name is chosen; anything else makes
+    /// the bar refuse it.
+    pub(super) fn submit_typed(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let home = dirs::home_dir();
+        let folder = path_text::decode(&self.browsed(cx).folder);
+        let path = typed_path(&text, &folder, home.as_deref());
+        // Saving one file, a free name without extension takes one, as in the name field.
+        let saving = matches!(self.purpose, FileChooserPurpose::Save { .. });
+        let extension = saving.then(|| self.save_extension()).flatten();
+        self.name.task = Some(cx.spawn_in(window, async move |this, cx| {
+            let (path, found) = cx
+                .background_spawn(async move { resolved(path, extension.as_deref()) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.name.task = None;
+                let window_id = this.window_handle.window_id();
+                let typed = |this: &Self, cx: &mut App, accepted: bool| {
+                    let _ = this.owner.update(cx, |owner, cx| {
+                        owner.end_chooser_typing(window_id, accepted, cx)
+                    });
+                };
+                match found {
+                    Target::Folder => {
+                        typed(this, cx, true);
+                        this.show_folder(path_text::encode(&path), cx);
+                    }
+                    Target::File | Target::Free if saving => {
+                        typed(this, cx, true);
+                        this.save_at(path, found, window, cx);
+                    }
+                    Target::File if !this.directory => {
+                        typed(this, cx, true);
+                        this.finish(Some(vec![path]), window, cx);
+                    }
+                    _ => typed(this, cx, false),
+                }
+            });
+        }));
+    }
+
     /// Back in the name once a replacement is declined.
     pub(super) fn refocus_name(&self, window: &mut Window, cx: &mut Context<Self>) {
         match &self.name.input {
             Some(input) => window.focus(&input.read(cx).focus_handle.clone(), cx),
-            None => window.focus(&self.focus, cx),
+            None => window.focus(&self.entries, cx),
         }
     }
 
@@ -430,3 +501,7 @@ impl FileChooserWindow {
 #[cfg(test)]
 #[path = "tests/save.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/location.rs"]
+mod location_tests;

@@ -2,7 +2,7 @@
 //! windows where available): the application's type filters, each of its choices
 //! that offers a list of answers, and the ways to accept beside the button. One is
 //! open at a time.
-use super::FileChooserWindow;
+use super::ChooserForm;
 use crate::ui::components::dropdown::{DropdownItem, GenericDropdown, IconName};
 use crate::ui::scale::logical;
 use gpui::prelude::*;
@@ -31,7 +31,7 @@ impl FooterMenu {
     }
 }
 
-impl FileChooserWindow {
+impl ChooserForm {
     /// The menu's labels, and the one answered.
     fn menu_entries(&self, menu: FooterMenu) -> (Vec<String>, Option<usize>) {
         match menu {

@@ -76,6 +76,7 @@ impl SizeCategory {
 impl FileFilters {
     pub(super) fn from_tab(tab: &TabState) -> Self {
         Self {
+            admission: tab.admission.clone(),
             filter_types: tab.filter_types.clone(),
             filter_name: tab.filter_name.clone(),
             filter_name_regex: tab.filter_name_regex,
@@ -118,7 +119,8 @@ impl FileFilters {
         }
     }
     fn is_empty(&self) -> bool {
-        self.filter_types.is_empty()
+        self.admission.is_none()
+            && self.filter_types.is_empty()
             && self.filter_name.is_empty()
             && self.trash_search.is_empty()
             && self.filter_original_location.is_empty()
@@ -159,6 +161,10 @@ impl FileFilters {
     fn compile(&self, today: chrono::NaiveDate) -> CompiledFilters<'_> {
         CompiledFilters {
             filters: self,
+            admission: self
+                .admission
+                .as_deref()
+                .map(|admission| admission.matcher(&super::admission::system_mime_matches)),
             name: NameMatcher::new(&self.filter_name, self.filter_name_regex),
             search: self
                 .trash_search
@@ -173,6 +179,8 @@ impl FileFilters {
 /// Filters ready to test entries, their patterns compiled once.
 struct CompiledFilters<'a> {
     filters: &'a FileFilters,
+    /// A chooser's request, which applies whatever column is being counted.
+    admission: Option<super::admission::Matcher<'a>>,
     name: NameMatcher,
     search: Option<Result<glob::Pattern, glob::PatternError>>,
     location: String,
@@ -183,6 +191,13 @@ impl CompiledFilters<'_> {
     /// Whether `f` passes every filter but the one of `except`, whose values are being counted.
     fn matches(&self, f: &FileEntry, except: Option<FilterColumn>) -> bool {
         let filters = self.filters;
+        if self
+            .admission
+            .as_ref()
+            .is_some_and(|admission| !admission.admits(f))
+        {
+            return false;
+        }
         let kept = |column| except != Some(column);
         let matches_type = !kept(FilterColumn::Type)
             || filters.filter_types.is_empty()

@@ -29,6 +29,13 @@ impl OxydeApp {
         }
     }
 
+    /// Shows or hides hidden files everywhere, as the setting does.
+    pub(crate) fn toggle_hidden_files(&mut self, cx: &mut Context<Self>) {
+        self.show_hidden = !self.show_hidden;
+        self.refresh_all_tabs(cx);
+        self.save_preferences(cx);
+    }
+
     pub(super) fn handle_file_key(
         &mut self,
         event: &KeyDownEvent,
@@ -53,7 +60,7 @@ impl OxydeApp {
                 false,
                 _
             ) | ("enter" | "f2" | "backspace" | "f5", false, false, false)
-                | ("enter" | "up" | "v", false, true, false)
+                | ("enter" | "up" | "left" | "right" | "v", false, true, false)
                 | (
                     "c" | "z" | "n" | "tab" | "pageup" | "pagedown" | "+" | "=" | "add" | ".",
                     true,
@@ -61,7 +68,7 @@ impl OxydeApp {
                     _
                 )
                 | (
-                    "a" | "i" | "x" | "v" | "y" | "r" | "f" | "l" | "-" | "subtract" | "0",
+                    "a" | "i" | "x" | "v" | "y" | "r" | "f" | "l" | "h" | "-" | "subtract" | "0",
                     true,
                     false,
                     false
@@ -73,13 +80,20 @@ impl OxydeApp {
                 | ("f10", false, false, true)
         );
         if !recognized {
-            if m.control || m.alt {
+            // AltGr, which Windows reports as Ctrl+Alt, types `~` on some layouts.
+            let alt_gr = m.control && m.alt;
+            if (m.control || m.alt) && !alt_gr {
                 return false;
             }
             let Some(text) = key.key_char.as_deref() else {
                 return false;
             };
-            return self.type_select(text, cx);
+            if self.starts_path(text) {
+                let pane_id = self.state.active_pane_id.clone();
+                self.begin_breadcrumb_typing(pane_id, text.to_owned(), window, cx);
+                return true;
+            }
+            return !alt_gr && self.type_select(text, cx);
         }
         if !self.context_menus.is_empty() {
             self.context_menus.clear();
@@ -134,6 +148,9 @@ impl OxydeApp {
                     self.navigate_to(&pane_id, parent, cx);
                 }
             }
+            ("left", false, true, false) => self.go_back(&pane_id, cx),
+            ("right", false, true, false) => self.go_forward(&pane_id, cx),
+            ("h", true, false, false) => self.toggle_hidden_files(cx),
             // AZERTY layouts type the full stop with Shift.
             (".", true, false, _) => self.open_terminal_for_selection(cx),
             ("f", true, false, false) => self.open_quick_search(&pane_id, window, cx),

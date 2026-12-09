@@ -3,7 +3,7 @@
 //! shown but disabled, a menu of ways to accept beside the button, and the button held
 //! until the user has looked around.
 use super::menus::FooterMenu;
-use super::FileChooserWindow;
+use super::ChooserForm;
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::elements::button::{action, button_style, menu_chevron, ButtonVariant};
 use crate::ui::elements::focus_ring::{focus_ring, keyboard_focused};
@@ -24,7 +24,7 @@ impl Field {
     pub(super) fn new(
         field: &FileChooserField,
         window: &mut Window,
-        cx: &mut Context<FileChooserWindow>,
+        cx: &mut Context<ChooserForm>,
     ) -> Self {
         let this = cx.weak_entity();
         let (entered, escaped) = (this.clone(), this);
@@ -68,7 +68,7 @@ pub(super) fn one_line(text: &str) -> String {
     text.replace(['\t', '\r', '\n'], " ")
 }
 
-impl FileChooserWindow {
+impl ChooserForm {
     /// Whether the application shows the question or field `id` without letting it change.
     pub(super) fn disabled(&self, id: &str) -> bool {
         self.extras.disabled.iter().any(|disabled| disabled == id)

@@ -27,6 +27,9 @@ pub(crate) struct Toast {
     action: Option<ToastAction>,
     /// Set while the card fades out before removal.
     leaving: bool,
+    /// The main window it comes from (`reporting_window`); a file chooser shows only
+    /// its own cards.
+    window: Option<WindowId>,
 }
 
 impl Toast {
@@ -137,6 +140,7 @@ impl OxydeApp {
             created: std::time::Instant::now(),
             action: None,
             leaving: false,
+            window: self.reporting_window(),
         });
         // Bound the overlay when many independent actions finish together.
         // A toast that waits to be read (archive recovery or limit) goes last.
@@ -203,8 +207,10 @@ impl OxydeApp {
             0,
             cx,
         );
+        // Oxyde's own news, for the browsing windows whichever is active.
         if let Some(toast) = self.toasts.last_mut() {
             toast.action = Some(ToastAction::InstallUpdate);
+            toast.window = None;
         }
     }
 
@@ -315,9 +321,19 @@ impl OxydeApp {
     ) -> impl IntoElement {
         let theme = *cx.theme();
         let handle = cx.entity();
-        let mut cards = crate::ui::components::operations::render_operation_progress(self, cx);
+        // A file chooser shows only its own cards; the operations window shows the
+        // progress of the operations started there.
+        let mut cards = if self.chooser.is_some() {
+            Vec::new()
+        } else {
+            crate::ui::components::operations::render_operation_progress(self, cx)
+        };
         let mut stack_width = 24.0_f32;
-        cards.extend(self.toasts.iter().map(|toast| {
+        let shown = self
+            .toasts
+            .iter()
+            .filter(|toast| self.shows_report_of(toast.window));
+        cards.extend(shown.map(|toast| {
             let id = toast.id;
             let close = handle.clone();
             let act = handle.clone();

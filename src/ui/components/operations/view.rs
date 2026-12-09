@@ -151,9 +151,9 @@ impl OperationsPanelView {
                     true,
                     cx,
                 )
-                .on_click(|_, window, cx| {
-                    crate::ui::components::tool_window::close_transients(window, cx);
-                    window.remove_window();
+                .on_click({
+                    let app = self.app.clone();
+                    move |_, window, cx| super::lifecycle::close(&app, window, cx)
                 }),
             )
     }
@@ -240,11 +240,11 @@ impl Render for OperationsPanelView {
             .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
             .text_size(rems(0.8125))
             .line_height(relative(1.25))
-            .capture_key_down(|event: &KeyDownEvent, window, cx| {
-                match event.keystroke.key.as_str() {
+            .capture_key_down({
+                let app = self.app.clone();
+                move |event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
                     "escape" => {
-                        crate::ui::components::tool_window::close_transients(window, cx);
-                        window.remove_window();
+                        super::lifecycle::close(&app, window, cx);
                         cx.stop_propagation();
                     }
                     "tab" => {
@@ -264,9 +264,9 @@ impl Render for OperationsPanelView {
                 window,
                 true,
                 cx,
-                |window, cx| {
-                    crate::ui::components::tool_window::close_transients(window, cx);
-                    window.remove_window();
+                {
+                    let app = self.app.clone();
+                    move |window, cx| super::lifecycle::close(&app, window, cx)
                 },
             ))
             .child(

@@ -67,6 +67,8 @@ pub(super) struct SidebarRowPresentation {
     pub(super) guide_levels: Vec<std::ops::Range<usize>>,
     /// Those of the open folder's branch, by row.
     pub(super) branch_guides: std::collections::HashMap<usize, std::ops::Range<usize>>,
+    /// A file chooser's places, whose application's folders show as folders.
+    pub(super) chooser_places: Option<std::sync::Arc<crate::ui::workspace::sidebar::ChooserPlaces>>,
 }
 
 pub(super) fn render_sidebar_rows(
@@ -87,6 +89,7 @@ pub(super) fn render_sidebar_rows(
         pinned_shifts,
         guide_levels,
         branch_guides,
+        chooser_places,
     } = presentation;
     let (show_tooltips, use_system_icons) = (*show_tooltips, *use_system_icons);
     let items = items_for_list;
@@ -249,6 +252,12 @@ pub(super) fn render_sidebar_rows(
                                             "__network_vincinity__" => "icons/globe.svg",
                                             "trash://" => "icons/trash-sidebar.svg",
                                             _ if is_home => "icons/house.svg",
+                                            _ if chooser_places
+                                                .as_ref()
+                                                .is_some_and(|places| places.added(&path)) =>
+                                            {
+                                                "icons/folder.svg"
+                                            }
                                             _ => "icons/pin.svg",
                                         }
                                     };

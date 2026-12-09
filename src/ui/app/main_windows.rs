@@ -18,6 +18,7 @@ pub(crate) use tab_drag::OutsideTabDrop;
 
 use super::OxydeApp;
 use crate::ui::workspace::WorkspaceState;
+use oxyde_lib::models::config::WindowPlacement;
 
 /// A main window. Its fields wait in `parked` while another window's are on `OxydeApp`.
 pub(crate) struct MainWindow {
@@ -27,6 +28,9 @@ pub(crate) struct MainWindow {
     subscriptions: Vec<Subscription>,
     /// When it was last activated, in activations since start: the most recent is in front.
     activated: u64,
+    /// A file chooser's window, which browses for an application rather than the
+    /// session: it saves nothing, takes no tab and receives no folder.
+    chooser: bool,
 }
 
 /// Counts main window activations (`MainWindow::activated`).
@@ -48,9 +52,103 @@ pub(crate) fn follow_window_scope(app: &Entity<OxydeApp>, cx: &mut App) {
 }
 
 impl OxydeApp {
-    /// The main windows, in the order they opened.
-    pub(crate) fn main_windows(&self) -> &[MainWindow] {
-        &self.main_windows
+    /// The main windows that browse for the user, in the order they opened.
+    pub(crate) fn browsing_windows(&self) -> impl Iterator<Item = &MainWindow> {
+        self.main_windows.iter().filter(|main| !main.chooser)
+    }
+
+    pub(crate) fn browsing_window_count(&self) -> usize {
+        self.browsing_windows().count()
+    }
+
+    /// The browsing window activated last, which takes the folders another launch hands
+    /// over.
+    pub(crate) fn active_browsing_window(&self) -> Option<AnyWindowHandle> {
+        self.browsing_windows()
+            .max_by_key(|main| main.activated)
+            .map(MainWindow::handle)
+    }
+
+    /// The sidebar's width in `window`, wherever its fields are.
+    pub(crate) fn window_sidebar_width(&self, window: WindowId) -> Option<f32> {
+        if self.current_window == Some(window) {
+            return Some(self.sidebar_width);
+        }
+        self.main_windows
+            .iter()
+            .find(|main| main.handle.window_id() == window)?
+            .parked
+            .as_ref()
+            .map(|fields| fields.sidebar_width)
+    }
+
+    /// Whether a file chooser waits for the user, which keeps Oxyde running.
+    pub(crate) fn chooser_open(&self) -> bool {
+        self.main_windows.iter().any(|main| main.chooser)
+    }
+
+    /// Whether `window` is a file chooser's, still open.
+    pub(crate) fn is_open_chooser(&self, window: Option<WindowId>) -> bool {
+        window.is_some_and(|window| {
+            self.main_windows
+                .iter()
+                .any(|main| main.chooser && main.handle.window_id() == window)
+        })
+    }
+
+    /// The main window what is reported now comes from: the one an operation started
+    /// in while its outcome is handled, else the current one.
+    pub(crate) fn reporting_window(&self) -> Option<WindowId> {
+        self.reporting.or(self.current_window)
+    }
+
+    /// Runs `report` with what it reports coming from `window`, the one an operation
+    /// started in, rather than from the window the user is in now.
+    pub(crate) fn reporting_from<R>(
+        &mut self,
+        window: Option<WindowId>,
+        report: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous = std::mem::replace(&mut self.reporting, window);
+        let result = report(self);
+        self.reporting = previous;
+        result
+    }
+
+    /// Whether `window`, the current one, shows what `origin` reported: a file chooser
+    /// only its own reports, a browsing window all but those of a chooser still open.
+    pub(crate) fn shows_report_of(&self, origin: Option<WindowId>) -> bool {
+        if self.chooser.is_some() {
+            origin.is_some() && origin == self.current_window
+        } else {
+            !self.is_open_chooser(origin)
+        }
+    }
+
+    /// The window a prompt reported from `origin` opens over: that file chooser while
+    /// it is open, else the active browsing window; None while there is none.
+    pub(crate) fn report_window(&self, origin: Option<WindowId>) -> Option<AnyWindowHandle> {
+        if self.is_open_chooser(origin) {
+            return self
+                .main_windows
+                .iter()
+                .find(|main| Some(main.handle.window_id()) == origin)
+                .map(MainWindow::handle);
+        }
+        self.active_browsing_window()
+    }
+
+    /// The workspace of `window`, wherever its fields are.
+    pub(crate) fn window_state(&self, window: WindowId) -> Option<&WorkspaceState> {
+        if self.current_window == Some(window) {
+            return Some(&self.state);
+        }
+        self.main_windows
+            .iter()
+            .find(|main| main.handle.window_id() == window)?
+            .parked
+            .as_ref()
+            .map(WindowFields::state)
     }
 
     /// The main window last activated, which takes what no window asks for: folders
@@ -79,25 +177,86 @@ impl OxydeApp {
             .map(MainWindow::handle)
     }
 
-    /// Records `window` as a main window. The first one takes the fields `OxydeApp`
-    /// holds; another starts from `fields`.
+    /// Records `window` as a main window, showing `fields`; without them, it takes the
+    /// fields of no window (`windowless`), the session's.
     pub(crate) fn add_main_window(
         &mut self,
         window: AnyWindowHandle,
         fields: Option<WindowFields>,
+        chooser: bool,
+        cx: &mut gpui::App,
     ) {
-        let first = self.current_window.is_none();
+        let fields = match fields {
+            Some(fields) => Some(fields),
+            None if self.enter_windowless() => None,
+            None => {
+                log::warn!("No fields left for a new main window: it opens on a new tab");
+                Some(WindowFields::new(
+                    WorkspaceState::new(),
+                    self.sidebar_width,
+                    false,
+                    None,
+                    cx,
+                ))
+            }
+        };
+        let taken = fields.is_none();
         self.main_windows.push(MainWindow {
             handle: window,
-            parked: if first { None } else { fields },
+            parked: fields,
             subscriptions: Vec::new(),
             activated: next_activation(),
+            chooser,
         });
-        if first {
+        if taken {
             self.current_window = Some(window.window_id());
         }
         self.last_active_window = Some(window.window_id());
         self.enter_window(window.window_id());
+    }
+
+    /// Puts the fields of no window on `OxydeApp`, the current window's parked: false
+    /// when there are none, a browsing window showing the session.
+    pub(crate) fn enter_windowless(&mut self) -> bool {
+        let Some(current) = self.current_window else {
+            return true;
+        };
+        let Some(mut fields) = self.windowless.take() else {
+            return false;
+        };
+        fields.swap(self);
+        if let Some(main) = self
+            .main_windows
+            .iter_mut()
+            .find(|main| main.handle.window_id() == current)
+        {
+            main.parked = Some(fields);
+        }
+        self.current_window = None;
+        true
+    }
+
+    /// Puts on `OxydeApp` the fields of the browsing window activated last, else those
+    /// of no window: where folders handed over by another launch go, never into a file
+    /// chooser's window.
+    pub(crate) fn enter_browsing(&mut self) {
+        match self.active_browsing_window() {
+            Some(window) => {
+                self.enter_window(window.window_id());
+            }
+            None => {
+                self.enter_windowless();
+            }
+        }
+    }
+
+    /// The fields a browsing window opened now would show: those of no window.
+    pub(crate) fn windowless_placement(&self) -> Option<WindowPlacement> {
+        match (&self.windowless, self.current_window) {
+            (Some(fields), _) => fields.window_placement,
+            (None, None) => self.window_placement,
+            (None, Some(_)) => None,
+        }
     }
 
     /// The saved windows still to open after the first, and which of all was active.
@@ -124,30 +283,53 @@ impl OxydeApp {
         }
     }
 
-    /// Forgets a closed main window and returns its fields, unless it is the last one:
-    /// Oxyde then keeps them, which a main window opened later shows again.
+    /// Forgets a closed main window and returns its fields, unless it is the last
+    /// browsing one: Oxyde then keeps them as those of no window, which a main window
+    /// opened later shows again. A file chooser's fields go with it.
     pub(crate) fn forget_main_window(&mut self, window: WindowId) -> Option<WindowFields> {
         let index = self
             .main_windows
             .iter()
             .position(|main| main.handle.window_id() == window)?;
-        if self.main_windows.len() > 1 && self.current_window == Some(window) {
+        let chooser = self.main_windows[index].chooser;
+        if self.current_window == Some(window) {
+            // Another window takes over, a browsing one first; alone, a chooser gives
+            // way to the fields of no window.
             let other = self
                 .main_windows
                 .iter()
-                .map(|main| main.handle.window_id())
-                .find(|id| *id != window);
-            if let Some(other) = other {
-                self.enter_window(other);
+                .filter(|main| main.handle.window_id() != window)
+                .min_by_key(|main| main.chooser)
+                .map(|main| main.handle.window_id());
+            match other {
+                Some(other) => {
+                    self.enter_window(other);
+                }
+                None => {
+                    self.enter_windowless();
+                }
             }
         }
         let removed = self.main_windows.remove(index);
-        if removed.parked.is_none() {
-            // The last window: its fields stay on `OxydeApp`, without a window.
+        if self.current_window == Some(window) {
+            // The last window, a browsing one: its fields stay on `OxydeApp`.
             self.current_window = None;
         }
         if self.last_active_window == Some(window) {
-            self.last_active_window = self.current_window;
+            self.last_active_window = self
+                .main_windows
+                .iter()
+                .max_by_key(|main| main.activated)
+                .map(|main| main.handle.window_id());
+        }
+        if chooser {
+            return None;
+        }
+        if self.browsing_window_count() == 0 {
+            if let Some(fields) = removed.parked {
+                self.windowless = Some(fields);
+            }
+            return None;
         }
         removed.parked
     }
@@ -181,7 +363,7 @@ impl OxydeApp {
     /// The main windows, the one activated or raised last first: front to back, as far
     /// as Oxyde knows.
     pub(crate) fn main_windows_front_to_back(&self) -> Vec<AnyWindowHandle> {
-        let mut windows: Vec<_> = self.main_windows.iter().collect();
+        let mut windows: Vec<_> = self.browsing_windows().collect();
         windows.sort_by_key(|main| std::cmp::Reverse(main.activated));
         windows.into_iter().map(MainWindow::handle).collect()
     }
@@ -234,8 +416,11 @@ impl OxydeApp {
                 .iter()
                 .position(|main| main.handle.window_id() == current)
         });
-        if let Some(current) = current {
-            self.main_windows[current].parked = Some(fields);
+        match current {
+            Some(current) => self.main_windows[current].parked = Some(fields),
+            // The fields of no window wait aside.
+            None if self.current_window.is_none() => self.windowless = Some(fields),
+            None => {}
         }
         self.current_window = Some(window);
         true
@@ -311,31 +496,38 @@ impl OxydeApp {
         }
     }
 
-    /// Every main window's workspace, the current one first.
+    /// Every main window's workspace, the current one first, then that of no window.
     pub(crate) fn workspaces(&self) -> impl Iterator<Item = &WorkspaceState> {
-        std::iter::once(&self.state).chain(
-            self.main_windows
-                .iter()
-                .filter_map(|main| main.parked.as_ref().map(WindowFields::state)),
-        )
+        std::iter::once(&self.state)
+            .chain(
+                self.main_windows
+                    .iter()
+                    .filter_map(|main| main.parked.as_ref().map(WindowFields::state)),
+            )
+            .chain(self.windowless.iter().map(WindowFields::state))
     }
 
-    /// Every main window's workspace, the current one first.
+    /// Every main window's workspace, the current one first, then that of no window.
     pub(crate) fn workspaces_mut(&mut self) -> impl Iterator<Item = &mut WorkspaceState> {
-        std::iter::once(&mut self.state).chain(
-            self.main_windows
-                .iter_mut()
-                .filter_map(|main| main.parked.as_mut().map(WindowFields::state_mut)),
-        )
+        std::iter::once(&mut self.state)
+            .chain(
+                self.main_windows
+                    .iter_mut()
+                    .filter_map(|main| main.parked.as_mut().map(WindowFields::state_mut)),
+            )
+            .chain(self.windowless.iter_mut().map(WindowFields::state_mut))
     }
 
     /// Rebuilds every window's sidebar rows from the places and its unfolded folders.
     pub(crate) fn refresh_sidebars(&mut self) {
         self.state.refresh_sidebar(&self.places);
-        for main in &mut self.main_windows {
-            if let Some(fields) = main.parked.as_mut() {
-                fields.state_mut().refresh_sidebar(&self.places);
-            }
+        let parked = self
+            .main_windows
+            .iter_mut()
+            .filter_map(|main| main.parked.as_mut())
+            .chain(self.windowless.as_mut());
+        for fields in parked {
+            fields.state_mut().refresh_sidebar(&self.places);
         }
     }
 }

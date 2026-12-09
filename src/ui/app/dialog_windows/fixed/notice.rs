@@ -15,8 +15,9 @@ impl OxydeApp {
     /// Closes the notice shown; the next one queued takes its place.
     pub(crate) fn dismiss_notice(&mut self) {
         let next = self.queued_notices.pop_front();
-        self.delete_retry = next.as_ref().and_then(|(_, retry)| retry.clone());
-        self.file_operation_notice = next.map(|(notice, _)| notice);
+        self.delete_retry = next.as_ref().and_then(|(_, retry, _)| retry.clone());
+        self.notice_window = next.as_ref().and_then(|(_, _, window)| *window);
+        self.file_operation_notice = next.map(|(notice, _, _)| notice);
     }
 }
 

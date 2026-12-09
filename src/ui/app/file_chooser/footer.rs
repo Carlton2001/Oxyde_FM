@@ -5,7 +5,7 @@
 //! third of the window, past which it scrolls; with several menus, they sit side by side where the width allows. Tab and Shift+Tab move the keyboard from the
 //! entries through its controls in reading order and back, as GTK's file chooser
 //! does; Enter or Space presses the control that has it, and Escape cancels.
-use super::FileChooserWindow;
+use super::ChooserForm;
 use crate::ui::elements::button::ButtonVariant;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
@@ -78,10 +78,10 @@ fn label(text: SharedString, width: f32) -> Div {
         .child(text)
 }
 
-impl FileChooserWindow {
+impl ChooserForm {
     /// The keyboard's stops in order: the entries, then the footer's controls shown.
     fn tab_order(&self, cx: &App) -> Vec<FocusHandle> {
-        let mut order = vec![self.focus.clone()];
+        let mut order = vec![self.entries.clone()];
         order.extend(
             self.name
                 .input
@@ -102,6 +102,37 @@ impl FileChooserWindow {
             }
         }
         order
+    }
+
+    /// The keyboard goes back to the entries when one of the form's controls has it.
+    pub(super) fn leave_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab_order(cx)[1..]
+            .iter()
+            .any(|focus| focus.is_focused(window))
+        {
+            window.focus(&self.entries, cx);
+        }
+    }
+
+    /// Tab or Shift+Tab among the entries: the keyboard goes to the form's first stop, or
+    /// back round to its last.
+    pub(super) fn focus_from_entries(
+        &mut self,
+        back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let order = self.tab_order(cx);
+        let next = if back {
+            order.len() - 1
+        } else {
+            1 % order.len()
+        };
+        window.focus(&order[next], cx);
+        if let Some(row) = self.form_row(&order[next], cx) {
+            self.footer.scroll.scroll_to_item(row);
+        }
+        cx.notify();
     }
 
     /// The form's row holding `focus`, as `render_footer` lays the rows out.
@@ -372,5 +403,48 @@ impl FileChooserWindow {
             .py(rems(0.625))
             .child(scrolled);
         zone.child(form).child(footer)
+    }
+}
+
+impl Render for ChooserForm {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.theme();
+        div()
+            .id("file-chooser-form-zone")
+            .flex_none()
+            .child(crate::ui::components::tool_window::pointer_drag(
+                cx.entity(),
+                |this, event, cx| this.move_scrollbar(event, cx),
+                |this, cx| {
+                    if this.scroll_drag.take().is_some() {
+                        cx.notify();
+                    }
+                },
+            ))
+            // A menu's thumb dragged over the window: nothing there reacts to the pointer.
+            .when(self.dragging_menu(), |zone| {
+                zone.child(
+                    deferred(
+                        canvas(
+                            |_, window, _| {
+                                window.insert_hitbox(
+                                    Bounds::new(Point::default(), window.viewport_size()),
+                                    HitboxBehavior::BlockMouse,
+                                )
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_0(),
+                    )
+                    .with_priority(100),
+                )
+            })
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.footer_key(&event.keystroke, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .child(self.render_footer(theme, window, cx))
     }
 }

@@ -32,6 +32,16 @@ impl TypeSelect {
 
 impl OxydeApp {
     /// Handles a printable key without Control or Alt. Returns whether it was used.
+    /// Whether `text` starts a path rather than a name: `/` or `~` typed first.
+    pub(super) fn starts_path(&self, text: &str) -> bool {
+        matches!(text, "/" | "~")
+            && (self.type_select.prefix.is_empty()
+                || self
+                    .type_select
+                    .last
+                    .is_none_or(|last| last.elapsed() > RESET_DELAY))
+    }
+
     pub(super) fn type_select(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
         use crate::ui::date_groups::{display_rows, DisplayRow};
         if text.is_empty() || text.chars().any(char::is_control) {

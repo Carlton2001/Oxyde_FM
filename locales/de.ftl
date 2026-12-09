@@ -1115,6 +1115,7 @@ quit-operations-stay = Nicht beenden
 quit-operations-confirm = Abbrechen und beenden
 quit-operations-cancelling = Vorgänge werden abgebrochen…
 update-waits-for-operations = Schließen Sie laufende Vorgänge ab oder brechen Sie sie ab, bevor Sie das Update installieren.
+update-waits-for-chooser = Schließen Sie alle Dialoge zum Öffnen und Speichern, bevor Sie das Update installieren.
 open-many-title = Diese Elemente öffnen?
 open-many-prompt = { $number } Elemente auf einmal öffnen? Jedes startet seine Anwendung.
 open-many-confirm = Öffnen
