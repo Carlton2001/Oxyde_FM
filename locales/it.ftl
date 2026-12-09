@@ -838,9 +838,21 @@ duplicate-size = Dimensione
 
 duplicate-content = Contenuto (lento)
 
-duplicate-current = Cartella corrente
+duplicate-folders = Cartelle
 
-duplicate-warning = La selezione di più posizioni può rallentare notevolmente la ricerca.
+duplicate-drives = Unità
+
+duplicate-open-tab = Scheda aperta
+
+duplicate-add-folder = Aggiungi una cartella…
+
+duplicate-add-folder-title = Aggiungi una cartella alla ricerca
+
+duplicate-add-folder-accept = Aggiungi
+
+duplicate-remove-folder = Rimuovi dall'elenco
+
+duplicate-warning = La selezione di più unità può rallentare notevolmente la ricerca.
 
 duplicate-filter = Filtra risultati...
 

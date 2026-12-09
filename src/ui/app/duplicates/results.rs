@@ -10,6 +10,8 @@ use oxyde_lib::commands::duplicates::DuplicateStage;
 const CARD_GAP: Rems = rems(0.5);
 /// Corner radius of a group card.
 const CARD_RADIUS: Rems = rems(0.5625);
+/// The uniform list's slot: a file row, or a group header under its gap.
+const ROW_HEIGHT: f32 = 2.75;
 
 impl DuplicateWindow {
     pub(super) fn render_results(
@@ -174,7 +176,7 @@ impl DuplicateWindow {
             .unwrap_or_default();
         let card = div()
             .id(("group", index))
-            .h(rems(3.5))
+            .h(rems(ROW_HEIGHT) - CARD_GAP)
             .w_full()
             .flex_none()
             .tab_index(0)
@@ -255,12 +257,12 @@ impl DuplicateWindow {
                     .tabular_figures()
                     .child(size),
             );
-        // Every row keeps the uniform 4rem slot; the card fills its lower part, folded
-        // or not, so the space above it stays the same and an expanded header stays
+        // Every row keeps the uniform slot; the card fills its lower part, folded or
+        // not, so the space above it stays the same and an expanded header stays
         // attached to its files.
         div()
             .id(("group-row", index))
-            .h(rems(4.0))
+            .h(rems(ROW_HEIGHT))
             .w_full()
             .flex_none()
             .flex()
@@ -295,7 +297,7 @@ impl DuplicateWindow {
             .map(|(_, view)| view.clone());
 
         div()
-            .h(rems(4.0))
+            .h(rems(ROW_HEIGHT))
             .flex_none()
             .w_full()
             .bg(theme.surface)
@@ -363,7 +365,6 @@ impl DuplicateWindow {
             .tab_index(0)
             .focus_visible(move |s| s.border(rems(0.0625)).border_color(theme.accent))
             .px(rems(1.0))
-            .py(rems(0.75))
             // Rows of a group join without notches; the last one closes the card.
             .when(last, |row| row.rounded_b(CARD_RADIUS))
             .flex()
@@ -383,7 +384,7 @@ impl DuplicateWindow {
             .child(crate::ui::components::icons::render_file_icon(
                 file.path.clone(),
                 crate::ui::components::icons::entry_icon(file),
-                rems(1.75),
+                rems(1.5),
                 &theme,
                 system_icons,
                 true,

@@ -118,6 +118,9 @@ pub struct AppConfig {
     pub duplicate_search_options: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duplicate_search_window_size: Option<serde_json::Value>,
+    /// Width of the Duplicates window's locations, in rems, once the user set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicate_search_sidebar_width: Option<f32>,
     /// View, sort and last folder of the file chooser other applications open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_chooser_options: Option<serde_json::Value>,
@@ -191,6 +194,7 @@ impl Default for AppConfig {
             folder_handler_before: None,
             duplicate_search_options: None,
             duplicate_search_window_size: None,
+            duplicate_search_sidebar_width: None,
             file_chooser_options: None,
         }
     }
@@ -212,6 +216,7 @@ impl AppConfig {
         let session = self.session.take();
         let duplicate_search_options = self.duplicate_search_options.take();
         let duplicate_search_window_size = self.duplicate_search_window_size.take();
+        let duplicate_search_sidebar_width = self.duplicate_search_sidebar_width;
         let file_chooser_options = self.file_chooser_options.take();
         let operations_list_width = self.operations_list_width;
         let window_placement = self.window_placement;
@@ -234,6 +239,7 @@ impl AppConfig {
             session,
             duplicate_search_options,
             duplicate_search_window_size,
+            duplicate_search_sidebar_width,
             file_chooser_options,
             operations_list_width,
             window_placement,
@@ -261,6 +267,7 @@ mod reset_tests {
             session: Some(serde_json::json!({"windows": []})),
             duplicate_search_options: Some(serde_json::json!([true, false, true])),
             duplicate_search_window_size: Some(serde_json::json!([900.0, 650.0])),
+            duplicate_search_sidebar_width: Some(21.0),
             operations_list_width: Some(20.0),
             window_placement: Some(super::WindowPlacement {
                 x: -800.0,
@@ -290,6 +297,7 @@ mod reset_tests {
             config.duplicate_search_window_size,
             previous.duplicate_search_window_size
         );
+        assert_eq!(config.duplicate_search_sidebar_width, Some(21.0));
         assert_eq!(config.operations_list_width, Some(20.0));
         assert_eq!(config.window_placement, previous.window_placement);
     }

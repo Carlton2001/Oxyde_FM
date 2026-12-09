@@ -1,3 +1,4 @@
+use super::locations::{Location, LocationKind};
 use super::DuplicateWindow;
 use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::i18n::{I18nContext, Message};
@@ -30,155 +31,139 @@ impl DuplicateWindow {
             .py(rems(0.8))
             .flex()
             .flex_col()
-            .border_r(rems(0.0625))
-            .border_color(theme.border)
             .child(section_title(
                 "icons/database.svg",
                 Message::DuplicateLocations,
                 cx,
             ));
-        let mut locations = div()
-            .flex_none()
-            .rounded(PANEL_RADIUS)
-            .border(rems(0.0625))
-            .border_color(theme.border)
-            .overflow_hidden();
-        for (index, (path, label, disk)) in self.locations.iter().enumerate() {
-            let selected = self.selected.contains(path);
-            let current = label.is_empty();
-            let target = path.clone();
-            let label = if current {
-                cx.i18n().text(Message::DuplicateCurrent)
-            } else {
-                label.clone().into()
-            };
-            let (media, physical) = disk.split_once("  ").unwrap_or((disk.as_str(), ""));
-            let media_name = if media.contains("SSD") {
-                "SSD"
-            } else if media.contains("HDD") {
-                "HDD"
-            } else {
-                media
-            };
-            let badge_bg = if media.contains("SSD") {
-                theme.media_ssd
-            } else if media.contains("HDD") {
-                theme.media_hdd
-            } else if self.location_icons[index] == "icons/usb.svg" {
-                theme.media_removable
-            } else if self.location_icons[index] == "icons/network.svg" {
-                theme.media_network
-            } else {
-                theme.badge_surface
-            };
-            let mut badges = div().flex().items_center().gap(rems(0.375));
-            if !media_name.is_empty() {
-                badges = badges.child(
-                    div()
-                        .rounded(rems(0.2))
-                        .px(rems(0.35))
-                        .py(rems(0.0625))
-                        .text_size(rems(0.625))
-                        .font_weight(FontWeight::MEDIUM)
-                        .bg(badge_bg)
-                        .text_color(theme.text_on_badge)
-                        .child(media_name.to_string()),
-                );
-            }
-            if !physical.is_empty() {
-                badges = badges.child(
-                    div()
-                        .rounded(rems(0.2))
-                        .px(rems(0.35))
-                        .py(rems(0.0625))
-                        .text_size(rems(0.625))
-                        .bg(theme.badge_surface)
-                        .text_color(theme.text_muted)
-                        .child(physical.to_uppercase()),
-                );
-            }
-            let mut content = div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(rems(0.2))
-                .child(
-                    div()
-                        .truncate()
-                        .text_color(if selected { theme.accent } else { theme.text })
-                        .child(label),
-                )
-                .child(badges);
-            if current {
-                content = content.child(
-                    div()
-                        .id(("duplicate-source-path", index))
-                        .truncate()
-                        .text_size(rems(0.75))
-                        .text_color(theme.text_muted)
-                        .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(path.clone()))
-                        .child(path.clone()),
-                );
-            }
-            locations = locations.child(
+        let folders: Vec<_> = self.locations.folders().collect();
+        let mut folder_list = Self::panel(theme);
+        for (index, location) in folders.iter().enumerate() {
+            let path = location.path.clone();
+            let removed = path.clone();
+            let shown = oxyde_lib::utils::path_text::display(&path);
+            let content = Self::location_text(location, theme).child(
                 div()
-                    .id(("location", index))
-                    .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
-                    .when(index + 1 == self.locations.len(), |row| {
-                        row.rounded_b(PANEL_INNER_RADIUS)
-                    })
+                    .id(("duplicate-folder-path", index))
+                    .truncate()
+                    .text_size(rems(0.75))
+                    .text_color(theme.text_muted)
+                    .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(shown.clone()))
+                    .child(shown),
+            );
+            let remove =
+                div()
+                    .id(("duplicate-remove", index))
                     .flex_none()
-                    .tab_index(0)
-                    .focus_visible(move |s| s.bg(theme.selected))
-                    .px(rems(0.75))
-                    .py(rems(0.625))
+                    .size(rems(1.5))
+                    .rounded(rems(0.25))
                     .flex()
                     .items_center()
-                    .gap(rems(0.75))
-                    .bg(if selected {
-                        theme.selected
-                    } else {
-                        theme.active_background
+                    .justify_center()
+                    .when(!self.running, |button| {
+                        button.hover(move |s| s.bg(theme.control_hover))
                     })
-                    .border_b(if index + 1 < self.locations.len() {
-                        rems(0.0625)
-                    } else {
-                        rems(0.0)
-                    })
-                    .border_color(theme.border)
-                    .hover(move |s| {
-                        s.bg(if selected {
-                            theme.selected
-                        } else {
-                            theme.hover
-                        })
-                    })
+                    .native_tooltip(crate::ui::components::tooltip::Tooltip::text(
+                        cx.i18n().text(Message::DuplicateRemoveFolder),
+                    ))
+                    // The press stays on the button: it does not check the row.
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
                         if !this.running {
-                            if !this.selected.remove(&target) {
-                                this.selected.insert(target.clone());
-                            }
+                            this.locations.remove(&removed);
                             cx.notify();
                         }
                     }))
-                    .child(
-                        svg()
-                            .path(self.location_icons[index])
-                            .size(rems(0.875))
-                            .flex_none()
-                            .text_color(theme.text),
-                    )
-                    .child(content),
+                    .child(svg().path("icons/x.svg").size(rems(0.875)).text_color(
+                        if self.running {
+                            theme.icon_disabled
+                        } else {
+                            theme.text_muted
+                        },
+                    ));
+            let key_target = path.clone();
+            folder_list = folder_list.child(
+                self.location_row(("duplicate-folder", index), location, theme, cx)
+                    .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
+                    .border_b(rems(0.0625))
+                    .border_color(theme.border)
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                        if event.keystroke.key == "delete" && !this.running {
+                            this.locations.remove(&key_target);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
+                    .child(content)
+                    .child(remove),
             );
         }
-        sidebar = sidebar.child(locations);
-        if self.selected.len() > 1 {
+        let can_add = !self.running;
+        folder_list = folder_list.child(
+            div()
+                .id("duplicate-add-folder")
+                .when(folders.is_empty(), |row| row.rounded_t(PANEL_INNER_RADIUS))
+                .rounded_b(PANEL_INNER_RADIUS)
+                .flex_none()
+                .tab_index(0)
+                .focus_visible(move |s| s.bg(theme.selected))
+                .px(rems(0.75))
+                .py(rems(0.5))
+                .flex()
+                .items_center()
+                .gap(rems(0.75))
+                .bg(theme.active_background)
+                .text_color(if can_add {
+                    theme.text
+                } else {
+                    theme.text_muted
+                })
+                .when(can_add, |row| row.hover(move |s| s.bg(theme.hover)))
+                .on_click(cx.listener(|this, _, window, cx| this.choose_folder(window, cx)))
+                .child(
+                    svg()
+                        .path("icons/folder-plus.svg")
+                        .size(rems(0.875))
+                        .flex_none()
+                        .text_color(if can_add {
+                            theme.text
+                        } else {
+                            theme.icon_disabled
+                        }),
+                )
+                .child(cx.i18n().text(Message::DuplicateAddFolder)),
+        );
+        sidebar = sidebar
+            .child(Self::list_label(Message::DuplicateFolders, theme, cx))
+            .child(folder_list);
+
+        let drives: Vec<_> = self.locations.drives().collect();
+        if !drives.is_empty() {
+            let mut drive_list = Self::panel(theme);
+            for (index, location) in drives.iter().enumerate() {
+                drive_list = drive_list.child(
+                    self.location_row(("duplicate-drive", index), location, theme, cx)
+                        .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
+                        .when(index + 1 == drives.len(), |row| {
+                            row.rounded_b(PANEL_INNER_RADIUS)
+                        })
+                        .when(index + 1 < drives.len(), |row| {
+                            row.border_b(rems(0.0625)).border_color(theme.border)
+                        })
+                        .child(Self::location_text(location, theme)),
+                );
+            }
+            sidebar = sidebar
+                .child(Self::list_label(Message::DuplicateDrives, theme, cx).mt(rems(1.0)))
+                .child(drive_list);
+        }
+        if self.locations.selected_drives() > 1 {
             sidebar = sidebar.child(
                 div()
                     .flex_none()
                     .p(rems(0.75))
-                    .mt(rems(0.125))
+                    .mt(rems(0.5))
                     .rounded(PANEL_RADIUS)
                     .border(rems(0.0625))
                     .border_color(theme.warning_border)
@@ -244,5 +229,135 @@ impl DuplicateWindow {
             );
         }
         sidebar.child(options)
+    }
+
+    /// The frame holding a list of locations.
+    fn panel(theme: OxydeTheme) -> Div {
+        div()
+            .flex_none()
+            .rounded(PANEL_RADIUS)
+            .border(rems(0.0625))
+            .border_color(theme.border)
+            .overflow_hidden()
+    }
+
+    /// The name above a list of locations.
+    fn list_label(message: Message, theme: OxydeTheme, cx: &App) -> Div {
+        div()
+            .mb(rems(0.375))
+            .text_size(rems(0.75))
+            .text_color(theme.text_muted)
+            .child(cx.i18n().text(message))
+    }
+
+    /// A location's row, checked by a click: its box and icon, before what the caller adds.
+    fn location_row(
+        &self,
+        id: impl Into<ElementId>,
+        location: &Location,
+        theme: OxydeTheme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let checked = self.locations.is_selected(&location.path);
+        let target = location.path.clone();
+        let icon = match location.kind {
+            LocationKind::Drive => location.drive_icon,
+            LocationKind::Tab => "icons/app-window.svg",
+            LocationKind::Added => "icons/folder.svg",
+        };
+        div()
+            .id(id)
+            .flex_none()
+            .tab_index(0)
+            .focus_visible(move |s| s.bg(theme.selected))
+            .px(rems(0.75))
+            .py(rems(0.5))
+            .flex()
+            .items_center()
+            .gap(rems(0.625))
+            .bg(theme.active_background)
+            .when(!self.running, |row| row.hover(move |s| s.bg(theme.hover)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.running {
+                    this.locations.toggle(&target);
+                    cx.notify();
+                }
+            }))
+            .child(crate::ui::elements::checkbox::checkbox(
+                theme, checked, false,
+            ))
+            .child(
+                div()
+                    .id("duplicate-location-icon")
+                    .flex_none()
+                    .when(location.kind == LocationKind::Tab, |icon| {
+                        icon.native_tooltip(crate::ui::components::tooltip::Tooltip::text(
+                            cx.i18n().text(Message::DuplicateOpenTab),
+                        ))
+                    })
+                    .child(svg().path(icon).size(rems(0.875)).text_color(theme.text)),
+            )
+    }
+
+    /// A location's name over its media and disk badges.
+    fn location_text(location: &Location, theme: OxydeTheme) -> Div {
+        let badge = |text: SharedString, background: Hsla, color: Hsla| {
+            div()
+                .rounded(rems(0.2))
+                .px(rems(0.35))
+                .py(rems(0.0625))
+                .text_size(rems(0.625))
+                .bg(background)
+                .text_color(color)
+                .child(text)
+        };
+        let (media, physical) = location
+            .disk
+            .split_once("  ")
+            .unwrap_or((location.disk.as_str(), ""));
+        let media_name = if media.contains("SSD") {
+            "SSD"
+        } else if media.contains("HDD") {
+            "HDD"
+        } else {
+            media
+        };
+        let media_background = if media.contains("SSD") {
+            theme.media_ssd
+        } else if media.contains("HDD") {
+            theme.media_hdd
+        } else if location.drive_icon == "icons/usb.svg" {
+            theme.media_removable
+        } else if location.drive_icon == "icons/network.svg" {
+            theme.media_network
+        } else {
+            theme.badge_surface
+        };
+        let mut badges = div().flex().items_center().gap(rems(0.375));
+        if !media_name.is_empty() {
+            badges = badges.child(
+                badge(
+                    media_name.to_string().into(),
+                    media_background,
+                    theme.text_on_badge,
+                )
+                .font_weight(FontWeight::MEDIUM),
+            );
+        }
+        if !physical.is_empty() {
+            badges = badges.child(badge(
+                physical.to_uppercase().into(),
+                theme.badge_surface,
+                theme.text_muted,
+            ));
+        }
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(rems(0.2))
+            .child(div().truncate().child(location.name()))
+            .child(badges)
     }
 }

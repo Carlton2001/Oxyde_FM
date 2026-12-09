@@ -40,7 +40,7 @@ Each result checks tab identity, path, mode generation and folder revision befor
 | Quick search | Recursive names, case-insensitive, `*`/`?` patterns, starts after 350 ms or Enter; neither content nor archives |
 | Advanced search | Criteria kept in its window; runs in the originating panel without closing the form |
 | Archive search | Names/metadata via a dedicated worker; unsupported criteria flagged, without publishing misleading matches |
-| Duplicates | Name, size and content combinable, name and size by default; comparing content requires equal size; overlapping roots deduplicated; `$Recycle.Bin` folders excluded case-insensitively, roots inside a trash included |
+| Duplicates | Name, size and content combinable, name and size by default; comparing content requires equal size; overlapping roots deduplicated; `$Recycle.Bin` folders excluded case-insensitively, roots inside a trash included. Locations list the folders of open tabs in every main window, checked, then folders added with Oxyde's chooser, both removable; a drive's root checks its drive, which can only be unchecked. Calling the tool again adds tabs opened since. A warning shows once two drives are checked. The results' filter stays disabled until a search finds some |
 
 Results arrive in bounded batches; Stop keeps those received. The virtual view offers neither folder creation nor paste. Open location selects and reveals the file in its folder.
 

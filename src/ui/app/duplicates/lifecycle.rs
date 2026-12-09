@@ -5,7 +5,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use gpui::*;
 use oxyde_lib::commands::duplicates::{cancel_find_duplicates, DuplicateSearchState};
 use oxyde_lib::models::DriveInfo;
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 /// Secondary searches must not keep Oxyde alive after its main window closes.
 pub(crate) fn close_duplicate_windows(cx: &mut App) -> bool {
@@ -26,10 +26,14 @@ pub(crate) fn close_duplicate_windows(cx: &mut App) -> bool {
 impl OxydeApp {
     pub(crate) fn open_duplicates(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
+        let folders = self.tab_folders();
         for handle in cx.windows() {
             if let Some(handle) = handle.downcast::<DuplicateWindow>() {
                 cx.defer(move |cx| {
-                    let _ = handle.update(cx, |_, window, _| window.activate_window());
+                    let _ = handle.update(cx, |this, window, cx| {
+                        this.add_tab_folders(folders, cx);
+                        window.activate_window();
+                    });
                 });
                 cx.notify();
                 return;
@@ -37,11 +41,6 @@ impl OxydeApp {
         }
         let owner = cx.entity().downgrade();
         let drives = self.places.drives.clone();
-        let root = self
-            .state
-            .find_pane(&self.state.active_pane_id)
-            .map(|p| p.active_tab().path.clone())
-            .unwrap_or_default();
         let options = self
             .config
             .duplicate_search_options
@@ -55,6 +54,7 @@ impl OxydeApp {
             .and_then(|v| serde_json::from_value::<[f32; 2]>(v.clone()).ok())
             .filter(|v| v.iter().all(|x| x.is_finite() && *x > 0.0))
             .unwrap_or([960.0, 700.0]);
+        let sources_width = self.config.duplicate_search_sidebar_width;
         let title = cx.i18n().text(Message::ToolDuplicates);
         // GPUI draws a newly opened window before open_window returns. Its render
         // reads the owner, so creation must wait until this OxydeApp update ends.
@@ -101,7 +101,17 @@ impl OxydeApp {
                     ..Default::default()
                 },
                 move |window, cx| {
-                    cx.new(|cx| DuplicateWindow::new(owner, drives, root, options, window, cx))
+                    cx.new(|cx| {
+                        DuplicateWindow::new(
+                            owner,
+                            drives,
+                            folders,
+                            options,
+                            sources_width,
+                            window,
+                            cx,
+                        )
+                    })
                 },
             );
             if let Err(error) = result {
@@ -110,64 +120,62 @@ impl OxydeApp {
         });
         cx.notify();
     }
+
+    /// The folders of the open tabs, in every main window, the active one first.
+    fn tab_folders(&self) -> Vec<String> {
+        let active = self
+            .state
+            .find_pane(&self.state.active_pane_id)
+            .map(|pane| pane.active_tab());
+        let mut folders: Vec<String> = Vec::new();
+        let mut add = |tab: &crate::ui::workspace::TabState| {
+            if tab.archive_root.is_none()
+                && super::locations::searchable_folder(&tab.path)
+                && !folders
+                    .iter()
+                    .any(|folder| crate::ui::paths::paths_match(folder, &tab.path))
+            {
+                folders.push(tab.path.clone());
+            }
+        };
+        if let Some(tab) = active {
+            add(tab);
+        }
+        for state in self.workspaces() {
+            state
+                .layout
+                .visit_panes(&mut |pane| pane.tabs.iter().for_each(&mut add));
+        }
+        folders
+    }
 }
 
 impl DuplicateWindow {
     fn new(
         owner: WeakEntity<OxydeApp>,
         drives: Vec<DriveInfo>,
-        root: String,
+        folders: Vec<String>,
         options: [bool; 3],
+        sources_width: Option<f32>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut locations: Vec<_> = drives
-            .iter()
-            .map(|d| {
-                (
-                    d.path.clone(),
-                    crate::ui::format::drive_name(d, cx.i18n()),
-                    Self::disk_label(d, cx),
-                )
-            })
-            .collect();
-        let mut location_icons: Vec<_> = drives
-            .iter()
-            .map(crate::ui::components::icons::drive_icon_path)
-            .collect();
-        let valid_root = !root.is_empty()
-            && !root.contains("://")
-            && !root.starts_with("::{")
-            && root != "__network_vincinity__";
-        let mut selected = HashSet::new();
-        if let Some(drive) = valid_root
-            .then(|| {
-                drives
-                    .iter()
-                    .find(|d| crate::ui::paths::paths_match(&d.path, &root))
-            })
-            .flatten()
-        {
-            // The current folder is a drive root already listed.
-            selected.insert(drive.path.clone());
-        } else if valid_root {
-            selected.insert(root.clone());
-            // The deepest drive holding the folder: `/mnt/usb/x` is not on `/`.
-            let disk = drives
-                .iter()
-                .filter(|d| {
-                    crate::ui::paths::path_within(
-                        std::path::Path::new(&root),
-                        std::path::Path::new(&d.path),
-                    )
-                })
-                .max_by_key(|d| d.path.len())
-                .map(|d| Self::disk_label(d, cx))
-                .unwrap_or_default();
-            locations.push((root, String::new(), disk));
-            location_icons.push("icons/download.svg");
-        } else if let Some(d) = drives.first() {
-            selected.insert(d.path.clone());
+        let mut locations = super::locations::Locations::default();
+        for drive in &drives {
+            locations.add_drive(
+                drive.path.clone(),
+                crate::ui::format::drive_name(drive, cx.i18n()),
+                Self::disk_label(drive, cx),
+                crate::ui::components::icons::drive_icon_path(drive),
+            );
+        }
+        for folder in folders {
+            locations.add_folder(folder, super::locations::LocationKind::Tab);
+        }
+        if !locations.has_selection() {
+            if let Some(drive) = drives.first() {
+                locations.select(&drive.path);
+            }
         }
         let weak = cx.entity().downgrade();
         let filter = cx.new(|cx| {
@@ -225,8 +233,6 @@ impl DuplicateWindow {
         Self {
             owner,
             locations,
-            location_icons,
-            selected,
             options,
             option_focus: [(); 3].map(|_| cx.focus_handle()),
             groups: Arc::new(vec![]),
@@ -242,6 +248,11 @@ impl DuplicateWindow {
             scroll_drag: None,
             results_scroll,
             sources_scroll: ScrollHandle::new(),
+            sources_width: sources_width.filter(|width| width.is_finite() && *width > 0.0),
+            resizing_sources: false,
+            sources_grab: 0.0,
+            rem_px: window.rem_size().as_f32(),
+            viewport_width: window.viewport_size().width.as_f32(),
             running: false,
             searched: false,
             error: None,

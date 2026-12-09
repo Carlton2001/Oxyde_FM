@@ -1,9 +1,11 @@
 mod lifecycle;
+mod locations;
 mod presentation;
 mod results;
 mod scroll;
 mod search;
 mod sources;
+mod sources_edge;
 mod title_actions;
 mod window;
 
@@ -22,9 +24,7 @@ use std::{collections::HashSet, sync::Arc};
 
 pub struct DuplicateWindow {
     owner: WeakEntity<OxydeApp>,
-    locations: Vec<(String, String, String)>,
-    location_icons: Vec<&'static str>,
-    selected: HashSet<String>,
+    locations: locations::Locations,
     options: [bool; 3],
     /// Keyboard stops of the three criteria checkboxes.
     option_focus: [FocusHandle; 3],
@@ -39,6 +39,13 @@ pub struct DuplicateWindow {
     result_list: UniformListScrollHandle,
     results_scroll: ScrollHandle,
     sources_scroll: ScrollHandle,
+    /// The locations' width in rems, once set by a drag or a double click.
+    sources_width: Option<f32>,
+    resizing_sources: bool,
+    sources_grab: f32,
+    /// The window's rem and width at the last frame, for the edge's drag.
+    rem_px: f32,
+    viewport_width: f32,
     scrollbar_origins: std::collections::HashMap<String, gpui::Point<f32>>,
     grab_offset: f32,
     scroll_drag: Option<(String, f32, f32, ScrollHandle)>,

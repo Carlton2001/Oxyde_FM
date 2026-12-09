@@ -1,12 +1,49 @@
 use super::DuplicateWindow;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
+use gpui::prelude::FluentBuilder;
 use gpui::*;
 use oxyde_lib::commands::duplicates::cancel_find_duplicates;
 
 impl DuplicateWindow {
     pub(super) fn button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Stateful<Div> {
         crate::ui::components::tool_window::action_button(id, label, false, cx)
+    }
+}
+
+impl DuplicateWindow {
+    /// The results' filter, disabled while there are none to filter.
+    fn render_filter(&self, window: &Window, cx: &App) -> Div {
+        use crate::ui::components::input::{
+            control_frame, field_frame, field_icon, FieldEdge, FIELD_PADDING,
+        };
+        let theme = *cx.theme();
+        let icon = field_icon("icons/search.svg", FieldEdge::Leading, &theme);
+        if self.groups.is_empty() {
+            let shown = self.filter.read(cx).content().to_string();
+            let placeholder = shown.is_empty();
+            return control_frame(false, cx)
+                .flex_1()
+                .opacity(0.5)
+                .child(icon)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .px(FIELD_PADDING)
+                        .truncate()
+                        .when(placeholder, |text| text.text_color(theme.text_muted))
+                        .child(if placeholder {
+                            cx.i18n().text(Message::DuplicateFilter).to_string()
+                        } else {
+                            shown
+                        }),
+                );
+        }
+        field_frame(&self.filter, window, cx)
+            .flex_1()
+            .child(icon)
+            .child(div().flex_1().min_w_0().h_full().child(self.filter.clone()))
     }
 }
 
@@ -21,6 +58,8 @@ impl Render for DuplicateWindow {
         if let Some(owner) = self.owner.upgrade() {
             window.set_rem_size(px(owner.read(cx).ui_rem_size() as f32));
         }
+        self.rem_px = window.rem_size().as_f32();
+        self.viewport_width = window.viewport_size().width.as_f32();
         let placeholder = cx.i18n().text(Message::DuplicateFilter);
         self.filter
             .update(cx, |input, cx| input.set_placeholder(placeholder, cx));
@@ -41,15 +80,19 @@ impl Render for DuplicateWindow {
         );
         let results = self.render_results(theme, system_icons, cx);
         let can_search =
-            !self.running && !self.selected.is_empty() && self.options.iter().any(|v| *v);
+            !self.running && self.locations.has_selection() && self.options.iter().any(|v| *v);
         let root =
             div()
                 .id("duplicate-window")
                 .child(crate::ui::components::tool_window::pointer_drag(
                     cx.entity(),
-                    |this, event, cx| this.move_scrollbar(event, cx),
+                    |this, event, cx| {
+                        this.move_scrollbar(event, cx);
+                        this.resize_sources(event, cx);
+                    },
                     |this, cx| {
                         this.scroll_drag = None;
+                        this.finish_sources_resize(cx);
                         cx.notify();
                     },
                 ))
@@ -116,7 +159,7 @@ impl Render for DuplicateWindow {
                         .child(
                             div()
                                 .relative()
-                                .w(rems(17.5))
+                                .w(px(self.sources_display_width()))
                                 .flex_none()
                                 .min_h_0()
                                 .child(sidebar)
@@ -126,6 +169,7 @@ impl Render for DuplicateWindow {
                                     cx,
                                 )),
                         )
+                        .child(self.render_sources_edge(cx))
                         .child(
                             div()
                                 .flex_1()
@@ -140,26 +184,7 @@ impl Render for DuplicateWindow {
                                         .flex()
                                         .items_center()
                                         .gap(rems(1.0))
-                                        .child(
-                                            crate::ui::components::input::field_frame(
-                                                &self.filter,
-                                                window,
-                                                cx,
-                                            )
-                                            .flex_1()
-                                            .child(crate::ui::components::input::field_icon(
-                                                "icons/search.svg",
-                                                crate::ui::components::input::FieldEdge::Leading,
-                                                &theme,
-                                            ))
-                                            .child(
-                                                div()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .h_full()
-                                                    .child(self.filter.clone()),
-                                            ),
-                                        )
+                                        .child(self.render_filter(window, cx))
                                         .child(
                                             div()
                                                 .flex_none()

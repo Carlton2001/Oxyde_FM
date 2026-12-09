@@ -838,9 +838,21 @@ duplicate-size = Größe
 
 duplicate-content = Inhalt (langsam)
 
-duplicate-current = Aktueller Ordner
+duplicate-folders = Ordner
 
-duplicate-warning = Die Auswahl mehrerer Orte kann die Suche erheblich verlangsamen.
+duplicate-drives = Laufwerke
+
+duplicate-open-tab = Geöffneter Tab
+
+duplicate-add-folder = Ordner hinzufügen…
+
+duplicate-add-folder-title = Ordner zur Suche hinzufügen
+
+duplicate-add-folder-accept = Hinzufügen
+
+duplicate-remove-folder = Aus der Liste entfernen
+
+duplicate-warning = Die Auswahl mehrerer Laufwerke kann die Suche erheblich verlangsamen.
 
 duplicate-filter = Ergebnisse filtern...
 

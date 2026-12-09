@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 impl DuplicateWindow {
     pub(super) fn search(&mut self, cx: &mut Context<Self>) {
-        if self.running || self.selected.is_empty() || !self.options.iter().any(|v| *v) {
+        if self.running || !self.locations.has_selection() || !self.options.iter().any(|v| *v) {
             return;
         }
         self.running = true;
@@ -42,7 +42,7 @@ impl DuplicateWindow {
         })
         .detach();
         let cancellation = self.cancellation.clone();
-        let paths = self.selected.iter().cloned().collect();
+        let paths = self.locations.selected_paths();
         let options = DuplicateSearchOptions {
             by_name: self.options[0],
             by_size: self.options[1],
