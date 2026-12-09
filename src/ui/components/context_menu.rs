@@ -49,7 +49,7 @@ const GROUPS: &[&[Message]] = &[
         Message::PasteIntoFolder,
     ],
     &[Message::NewItem, Message::NewFolder, Message::NewFile],
-    &[Message::SelectAll],
+    &[Message::SelectAll, Message::InvertSelection],
     &[
         Message::Compress,
         Message::OpExtractHere,
@@ -240,105 +240,115 @@ fn pane_creation_items(
     ]
 }
 
+/// Invert selection only where something is selected.
 fn pane_context_menu_items_raw(
     i18n: &I18n,
     h_app: Entity<crate::ui::app::OxydeApp>,
     pane_id: String,
+    has_selection: bool,
 ) -> Vec<dropdown::DropdownItem> {
     use crate::ui::components::dropdown::IconName;
 
-    without_unavailable_shell_menu(
-        vec![
-            crate::ui::components::dropdown::DropdownItem {
-                label: i18n.text(Message::SelectAll).to_string(),
-                icon: Some(IconName::SquareDashedMousePointer),
-                badge: None,
-                stay_open: false,
-                has_submenu: false,
-                is_dimmed: false,
-                is_faded: false,
-                on_click: std::rc::Rc::new({
-                    let h = h_app.clone();
-                    let p_id = pane_id.clone();
-                    move |_, app| h.update(app, |this, cx| this.select_all(&p_id, cx))
-                }),
-                on_hover: None,
-            },
-            crate::ui::components::dropdown::DropdownItem {
-                label: i18n.text(Message::Paste).to_string(),
-                icon: Some(IconName::ClipboardPaste),
-                badge: None,
-                stay_open: false,
-                has_submenu: false,
-                is_dimmed: false,
-                is_faded: false,
-                on_click: std::rc::Rc::new({
-                    let h = h_app.clone();
-                    move |_, app| {
-                        h.update(app, |this, cx| {
-                            this.context_menus.clear();
-                            this.execute_coller(cx);
-                        });
-                    }
-                }),
-                on_hover: None,
-            },
-            crate::ui::components::dropdown::DropdownItem {
-                label: i18n.text(Message::Properties).to_string(),
-                icon: Some(IconName::Settings),
-                badge: None,
-                stay_open: false,
-                has_submenu: false,
-                is_dimmed: false,
-                is_faded: false,
-                on_click: std::rc::Rc::new({
-                    let h = h_app.clone();
-                    let p_id = pane_id.clone();
-                    move |window, app| {
-                        h.update(app, |this, cx| {
-                            this.context_menus.clear();
-                            if let Some(pane) = this.state.layout.find_pane(&p_id) {
-                                let path = pane.active_tab().path.clone();
-                                this.open_file_properties(path, window, cx);
-                            }
-                            cx.notify();
-                        });
-                    }
-                }),
-                on_hover: None,
-            },
-            crate::ui::components::dropdown::DropdownItem {
-                label: i18n.text(Message::MoreOptions).to_string(),
-                icon: Some(IconName::Ellipsis),
-                badge: None,
-                stay_open: true,
-                has_submenu: true,
-                is_dimmed: false,
-                is_faded: false,
-                on_click: std::rc::Rc::new(|_, _| {}),
-                on_hover: Some(std::rc::Rc::new({
-                    let h = h_app.clone();
-                    let p_id = pane_id.clone();
-                    move |sub_pos, open_left, app| {
-                        h.update(app, |this, cx| {
-                            if let Some(pane) = this.state.layout.find_pane(&p_id) {
-                                let path = pane.active_tab().path.clone();
-                                this.request_native_context_menu(
-                                    0,
-                                    vec![path],
-                                    true,
-                                    sub_pos,
-                                    open_left,
-                                    cx,
-                                );
-                            }
-                        });
-                    }
-                })),
-            },
-        ],
-        i18n,
-    )
+    let invert = has_selection.then(|| {
+        let h = h_app.clone();
+        let p_id = pane_id.clone();
+        dropdown::DropdownItem::new(
+            i18n.text(Message::InvertSelection).to_string(),
+            move |_, app| h.update(app, |this, cx| this.invert_selection(&p_id, cx)),
+        )
+        .icon(IconName::Contrast)
+    });
+    let mut items = vec![
+        crate::ui::components::dropdown::DropdownItem {
+            label: i18n.text(Message::SelectAll).to_string(),
+            icon: Some(IconName::SquareDashedMousePointer),
+            badge: None,
+            stay_open: false,
+            has_submenu: false,
+            is_dimmed: false,
+            is_faded: false,
+            on_click: std::rc::Rc::new({
+                let h = h_app.clone();
+                let p_id = pane_id.clone();
+                move |_, app| h.update(app, |this, cx| this.select_all(&p_id, cx))
+            }),
+            on_hover: None,
+        },
+        crate::ui::components::dropdown::DropdownItem {
+            label: i18n.text(Message::Paste).to_string(),
+            icon: Some(IconName::ClipboardPaste),
+            badge: None,
+            stay_open: false,
+            has_submenu: false,
+            is_dimmed: false,
+            is_faded: false,
+            on_click: std::rc::Rc::new({
+                let h = h_app.clone();
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.execute_coller(cx);
+                    });
+                }
+            }),
+            on_hover: None,
+        },
+        crate::ui::components::dropdown::DropdownItem {
+            label: i18n.text(Message::Properties).to_string(),
+            icon: Some(IconName::Settings),
+            badge: None,
+            stay_open: false,
+            has_submenu: false,
+            is_dimmed: false,
+            is_faded: false,
+            on_click: std::rc::Rc::new({
+                let h = h_app.clone();
+                let p_id = pane_id.clone();
+                move |window, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        if let Some(pane) = this.state.layout.find_pane(&p_id) {
+                            let path = pane.active_tab().path.clone();
+                            this.open_file_properties(path, window, cx);
+                        }
+                        cx.notify();
+                    });
+                }
+            }),
+            on_hover: None,
+        },
+        crate::ui::components::dropdown::DropdownItem {
+            label: i18n.text(Message::MoreOptions).to_string(),
+            icon: Some(IconName::Ellipsis),
+            badge: None,
+            stay_open: true,
+            has_submenu: true,
+            is_dimmed: false,
+            is_faded: false,
+            on_click: std::rc::Rc::new(|_, _| {}),
+            on_hover: Some(std::rc::Rc::new({
+                let h = h_app.clone();
+                let p_id = pane_id.clone();
+                move |sub_pos, open_left, app| {
+                    h.update(app, |this, cx| {
+                        if let Some(pane) = this.state.layout.find_pane(&p_id) {
+                            let path = pane.active_tab().path.clone();
+                            this.request_native_context_menu(
+                                0,
+                                vec![path],
+                                true,
+                                sub_pos,
+                                open_left,
+                                cx,
+                            );
+                        }
+                    });
+                }
+            })),
+        },
+    ];
+    items.splice(1..1, invert);
+    without_unavailable_shell_menu(items, i18n)
 }
 
 pub fn tab_context_menu_items(
@@ -595,7 +605,16 @@ pub fn pane_context_menu_items(
             items.extend(pane_creation_items(i18n, h.clone(), pane_id.clone()));
         }
     }
-    items.extend(pane_context_menu_items_raw(i18n, h.clone(), pane_id));
+    let has_selection = view
+        .state
+        .find_pane(&pane_id)
+        .is_some_and(|pane| !pane.active_tab().selected_paths.is_empty());
+    items.extend(pane_context_menu_items_raw(
+        i18n,
+        h.clone(),
+        pane_id,
+        has_selection,
+    ));
     let mut items = with_terminal_action(items, h.clone(), path, i18n);
     history_actions::insert_menu_items(&mut items, i18n, h, view);
     if path.starts_with("search://") {

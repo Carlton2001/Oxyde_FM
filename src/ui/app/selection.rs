@@ -495,6 +495,24 @@ impl OxydeApp {
             cx.notify();
         }
     }
+
+    /// Selects the entries shown that were not selected, and only them: like Select
+    /// all, entries hidden by a filter leave the selection.
+    pub(crate) fn invert_selection(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        if let Some(pane) = self.state.find_pane_mut(pane_id) {
+            let tab = pane.active_tab_mut();
+            let inverted = tab
+                .filtered_files()
+                .iter()
+                .filter(|file| !tab.selected_paths.contains(&file.path))
+                .map(|file| file.path.clone())
+                .collect();
+            tab.selected_paths = inverted;
+            tab.selection_anchor = None;
+            tab.keyboard_cursor = None;
+            cx.notify();
+        }
+    }
 }
 
 /// What a selection rectangle selects: what it covers, added to the selection before

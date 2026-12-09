@@ -24,8 +24,9 @@ pub(super) fn render(
         .h(crate::ui::style::COLUMN_HEADER_HEIGHT)
         .hover(|style| style.bg(theme.control_hover))
         .when(view.context_menus.is_empty(), |button| {
-            button.fixed_tooltip(Tooltip::with_shortcut(
-                cx.i18n().text(if all_selected {
+            let i18n = cx.i18n();
+            button.fixed_tooltip(Tooltip::with_shortcut_and_secondary_action(
+                i18n.text(if all_selected {
                     Message::DeselectAll
                 } else {
                     Message::SelectAll
@@ -38,15 +39,19 @@ pub(super) fn render(
                     }
                     .into(),
                 ),
+                i18n.text(Message::InvertSelection),
+                format!("{} · Ctrl+I", i18n.text(Message::MouseCtrlClick)).into(),
             ))
         })
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
             cx.stop_propagation();
             handle.update(cx, |view, cx| {
                 view.finish_pointer_drag(cx);
                 view.activate_pane(&pane_id, cx);
                 view.focus_handle.focus(window, cx);
-                if view.all_files_selected(&pane_id) {
+                if event.modifiers.control {
+                    view.invert_selection(&pane_id, cx);
+                } else if view.all_files_selected(&pane_id) {
                     view.deselect_all(&pane_id, cx);
                 } else {
                     view.select_all(&pane_id, cx);

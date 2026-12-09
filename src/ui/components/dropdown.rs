@@ -45,6 +45,7 @@ pub enum IconName {
     ListOrdered,
     Funnel,
     SquareDashedMousePointer,
+    Contrast,
     Disc,
     Eject,
     Unplug,
@@ -633,6 +634,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                                                     IconName::SquareDashedMousePointer => {
                                                                         "icons/square-dashed-mouse-pointer.svg"
                                                                     }
+                                                                    IconName::Contrast => "icons/contrast.svg",
                                                                     IconName::Disc => "icons/disc.svg",
                                                                     IconName::Eject => "icons/eject.svg",
                                                                     IconName::Unplug => "icons/unplug.svg",

@@ -216,6 +216,7 @@ menu-close-tab = Tab schließen
 
 menu-select-all = Alle auswählen
 menu-deselect-all = Auswahl aufheben
+menu-invert-selection = Auswahl umkehren
 
 
 
@@ -1318,6 +1319,7 @@ group-other = Sonstige
 group-disk-images = Datenträgerabbilder
 mouse-right-click = Rechtsklick
 mouse-ctrl-wheel = Ctrl+Mausrad
+mouse-ctrl-click = Ctrl+Klick
 grouping-current = Gruppiert nach: { $mode }
 group-size = Größe
 group-extension = Erweiterung

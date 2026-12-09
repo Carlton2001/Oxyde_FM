@@ -61,7 +61,7 @@ impl OxydeApp {
                     _
                 )
                 | (
-                    "a" | "x" | "v" | "y" | "r" | "f" | "l" | "-" | "subtract" | "0",
+                    "a" | "i" | "x" | "v" | "y" | "r" | "f" | "l" | "-" | "subtract" | "0",
                     true,
                     false,
                     false
@@ -98,6 +98,7 @@ impl OxydeApp {
             ("menu" | "f10", false, false, _) => self.open_keyboard_context_menu(cx),
             ("a", true, false, false) => self.execute_tout_selectionner(cx),
             ("a", true, false, true) => self.deselect_all(&pane_id, cx),
+            ("i", true, false, false) => self.invert_selection(&pane_id, cx),
             ("c", true, false, false) => self.execute_copier(cx),
             ("c", true, false, true) => self.execute_copy_text(false, cx),
             ("c", true, true, false) => self.execute_copy_text(true, cx),

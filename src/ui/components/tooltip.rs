@@ -341,13 +341,23 @@ impl Tooltip {
         label: SharedString,
         shortcut: SharedString,
     ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+        Self::with_shortcut_and_secondary_action(title, None, label, shortcut)
+    }
+
+    /// The same, the primary label keeping its own shortcut beside it.
+    pub fn with_shortcut_and_secondary_action(
+        title: SharedString,
+        title_shortcut: Option<SharedString>,
+        label: SharedString,
+        shortcut: SharedString,
+    ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
         move |_, cx| {
             cx.new(|_| Self {
                 native_presentation: false,
                 title: title.clone(),
                 wrap_title: false,
                 meta: None,
-                shortcut: None,
+                shortcut: title_shortcut.clone(),
                 secondary_action: Some((label.clone(), shortcut.clone())),
                 file_info: None,
                 preview_view: None,

@@ -625,7 +625,11 @@ impl Render for Tooltip {
             let width = |text: &SharedString, size: Rems, weight: FontWeight| {
                 shape(window, text, size, weight).width
             };
-            let title = width(&self.title, TITLE_SIZE, title_weight);
+            let title = width(&self.title, TITLE_SIZE, title_weight)
+                + self.shortcut.as_ref().map_or(px(0.0), |shortcut| {
+                    rem_pixels(shortcut_gap)
+                        + width(shortcut, DETAIL_SIZE, crate::ui::style::DEFAULT_FONT_WEIGHT)
+                });
             let action = width(label, TITLE_SIZE, crate::ui::style::DEFAULT_FONT_WEIGHT)
                 + rem_pixels(rems(0.75))
                 + width(shortcut, DETAIL_SIZE, crate::ui::style::DEFAULT_FONT_WEIGHT);
@@ -696,14 +700,16 @@ impl Render for Tooltip {
                 );
                 label_height + (label.ascent - label.descent) - (shortcut.ascent - shortcut.descent)
             };
-        let shortcut_height = self
-            .shortcut
+        let secondary_height = self
+            .secondary_action
             .as_ref()
-            .map(|shortcut| shortcut_height(&self.title, title_weight, shortcut))
-            .or(self.secondary_action.as_ref().map(|(label, shortcut)| {
+            .map(|(label, shortcut)| {
                 shortcut_height(label, crate::ui::style::DEFAULT_FONT_WEIGHT, shortcut)
-            }))
+            })
             .unwrap_or(label_height);
+        let shortcut_height = self.shortcut.as_ref().map_or(secondary_height, |shortcut| {
+            shortcut_height(&self.title, title_weight, shortcut)
+        });
 
         let box_div = div()
             .max_w(tooltip_width)
@@ -786,7 +792,7 @@ impl Render for Tooltip {
                             .child(
                                 div()
                                     .h(label_height)
-                                    .line_height(shortcut_height)
+                                    .line_height(secondary_height)
                                     .whitespace_nowrap()
                                     .text_size(DETAIL_SIZE)
                                     .text_color(theme.text_muted)
