@@ -315,9 +315,19 @@ impl OxydeApp {
     ) -> impl IntoElement {
         let theme = *cx.theme();
         let handle = cx.entity();
-        let mut cards = crate::ui::components::operations::render_operation_progress(self, cx);
+        // A file chooser leaves the update and the operations to the browsing windows.
+        let chooser = self.chooser.is_some();
+        let mut cards = if chooser {
+            Vec::new()
+        } else {
+            crate::ui::components::operations::render_operation_progress(self, cx)
+        };
         let mut stack_width = 24.0_f32;
-        cards.extend(self.toasts.iter().map(|toast| {
+        let shown = self
+            .toasts
+            .iter()
+            .filter(|toast| !(chooser && matches!(toast.action, Some(ToastAction::InstallUpdate))));
+        cards.extend(shown.map(|toast| {
             let id = toast.id;
             let close = handle.clone();
             let act = handle.clone();
