@@ -4,6 +4,7 @@ mod field;
 mod options;
 mod render;
 mod selection;
+mod variables;
 use crate::ui::scale::rem_pixels;
 use crate::ui::theme::ThemeContext;
 pub(crate) use field::{
@@ -159,7 +160,7 @@ fn expand_home(text: &str, home: Option<&std::path::Path>) -> String {
 
 pub(crate) fn navigation_path_text(text: &str) -> String {
     let path = native_path_text(&expand_home(
-        trim_path_text(text),
+        &variables::expand_variables(trim_path_text(text)),
         dirs::home_dir().as_deref(),
     ));
     if path == NETWORK_TEXT {
@@ -756,7 +757,11 @@ impl TextInput {
                 cx.background_executor()
                     .timer(std::time::Duration::from_millis(150))
                     .await;
-                let listed = expand_home(&parent, dirs::home_dir().as_deref());
+                // Listed at the variables' values, suggested with them as typed.
+                let listed = expand_home(
+                    &variables::expand_variables(&parent),
+                    dirs::home_dir().as_deref(),
+                );
                 // Unsorted: only the few matching folders are sorted, below.
                 let result = oxyde_lib::commands::io::list_dir_unsorted_until(
                     listed,
