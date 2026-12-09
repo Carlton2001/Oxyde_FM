@@ -279,10 +279,11 @@ impl Platform for WindowsPlatform {
                     log::warn!("Cannot show the Open With chooser: {error}");
                 }
             });
-        if let Err(error) = started {
+        // Without its thread, Oxyde's prompt offers the choice instead.
+        if let Err(error) = &started {
             log::warn!("Cannot start the Open With chooser: {error}");
         }
-        true
+        started.is_ok()
     }
     fn opens_folders_by_default(&self) -> Option<bool> {
         super::windows_folder_handler::enabled()
