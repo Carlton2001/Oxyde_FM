@@ -122,11 +122,7 @@ pub(super) fn display_groups(
                 hint: None,
                 value: view.show_hidden,
             },
-            |view, cx| {
-                view.show_hidden = !view.show_hidden;
-                view.refresh_all_tabs(cx);
-                view.save_preferences(cx);
-            },
+            |view, cx| view.toggle_hidden_files(cx),
         ))
         .when(
             oxyde_lib::platform::platform().has_system_file_attribute(),
