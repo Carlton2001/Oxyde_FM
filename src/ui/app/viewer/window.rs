@@ -1,6 +1,10 @@
 use super::Viewer;
 use crate::ui::{
-    components::tool_window,
+    components::{
+        tool_window,
+        tooltip::{NativeTooltipExt, Tooltip},
+    },
+    elements::bar_button,
     i18n::{I18nContext, Message},
     theme::ThemeContext,
 };
@@ -30,7 +34,119 @@ pub(crate) fn close_viewer_windows(cx: &mut App) -> bool {
     closed
 }
 
+/// Closes the Viewer's window; one opened from a tab gives the Viewer back to its pane.
+fn close(window: &mut Window, cx: &mut App) {
+    super::media_overlay::release_surface_overlays(window);
+    tool_window::close_transients(window, cx);
+    window.remove_window();
+}
+
+/// A title bar button whose tooltip names its key.
+fn title_button(
+    id: &'static str,
+    icon: &'static str,
+    label: Message,
+    shortcut: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = *cx.theme();
+    bar_button::fill(
+        bar_button::cell(id, crate::ui::style::NAV_BAR_HEIGHT),
+        true,
+        false,
+        theme,
+    )
+    .fixed_tooltip(Tooltip::with_shortcut(
+        cx.i18n().text(label),
+        Some(shortcut.into()),
+    ))
+    .child(bar_button::icon(
+        icon,
+        bar_button::icon_color(true, false, theme),
+    ))
+}
+
 impl Viewer {
+    /// Keys of the Viewer's own window: Esc closes it, Enter hands the file to its
+    /// application and F11 switches fullscreen.
+    pub(super) fn window_key(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if keystroke.modifiers.modified() {
+            return false;
+        }
+        match keystroke.key.as_str() {
+            "escape" => close(window, cx),
+            "enter" if self.openable() => self.open_in_default_application(window, cx),
+            "f11" => self.toggle_preview_fullscreen(window, cx),
+            _ => return false,
+        }
+        true
+    }
+
+    /// A folder has no application to open it besides Oxyde.
+    fn openable(&self) -> bool {
+        self.file.as_ref().is_some_and(|file| !file.is_dir)
+    }
+
+    /// Opens the shown file in its system application, an archive included, and
+    /// closes the window: the application takes over.
+    fn open_in_default_application(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self
+            .file
+            .as_ref()
+            .filter(|file| !file.is_dir)
+            .map(|file| file.path.clone())
+        else {
+            return;
+        };
+        let source_tab = self.source.tab.clone();
+        let owner = self.owner.clone();
+        // Opening pauses every Viewer's player, this one included: it must not be
+        // borrowed by the event that asks for it.
+        cx.defer(move |cx| {
+            let _ = owner.update(cx, |owner, cx| {
+                owner.enter_window_of_tab(&source_tab);
+                owner.open_external_item(path, cx);
+            });
+        });
+        close(window, cx);
+    }
+
+    /// The display options, then opening in the application and fullscreen.
+    fn render_window_actions(&self, cx: &mut Context<Self>) -> Div {
+        self.render_display_options(cx)
+            .when(self.openable(), |bar| {
+                bar.child(
+                    title_button(
+                        "viewer-open-application",
+                        "icons/external-link.svg",
+                        Message::ViewerOpenInApplication,
+                        "Enter",
+                        cx,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_in_default_application(window, cx)
+                    })),
+                )
+            })
+            .child(
+                title_button(
+                    "viewer-fullscreen",
+                    "icons/maximize-2.svg",
+                    Message::ViewerFullscreen,
+                    "F11",
+                    cx,
+                )
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.toggle_preview_fullscreen(window, cx)),
+                ),
+            )
+    }
+
     pub(super) fn detach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.detached {
             if let Some(handle) = self.detached_window {
@@ -175,10 +291,10 @@ impl Render for ViewerWindow {
             window.set_window_title(title.as_ref());
             self.title = title.clone();
         }
-        // The title bar carries the display options; no action bar remains.
+        // The title bar carries the Viewer's actions; no action bar remains.
         let options = self
             .viewer
-            .update(cx, |viewer, cx| viewer.render_display_options(cx));
+            .update(cx, |viewer, cx| viewer.render_window_actions(cx));
         let root = div()
             .size_full()
             .flex()
@@ -198,11 +314,7 @@ impl Render for ViewerWindow {
                     true,
                     cx,
                     Some(options.into_any_element()),
-                    |window, cx| {
-                        super::media_overlay::release_surface_overlays(window);
-                        tool_window::close_transients(window, cx);
-                        window.remove_window();
-                    },
+                    close,
                 ))
             })
             // An absolute box gives the Viewer a definite size: percentage

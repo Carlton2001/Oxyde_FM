@@ -133,17 +133,22 @@ impl Viewer {
             return;
         };
         let source_tab = self.source.tab.clone();
-        let _ = self.owner.update(cx, |owner, cx| {
-            owner.enter_window_of_tab(&source_tab);
-            let mut pane_id = None;
-            owner.state.layout.visit_panes(&mut |pane| {
-                if pane.active_tab().id == source_tab {
-                    pane_id = Some(pane.id.clone());
+        let owner = self.owner.clone();
+        // Opening pauses every Viewer's player, this one included: it must not be
+        // borrowed by the event that asks for it.
+        cx.defer(move |cx| {
+            let _ = owner.update(cx, |owner, cx| {
+                owner.enter_window_of_tab(&source_tab);
+                let mut pane_id = None;
+                owner.state.layout.visit_panes(&mut |pane| {
+                    if pane.active_tab().id == source_tab {
+                        pane_id = Some(pane.id.clone());
+                    }
+                });
+                if let Some(pane_id) = pane_id {
+                    owner.open_file_item(&pane_id, file.path.clone(), file.is_dir, cx);
                 }
             });
-            if let Some(pane_id) = pane_id {
-                owner.open_file_item(&pane_id, file.path.clone(), file.is_dir, cx);
-            }
         });
     }
 

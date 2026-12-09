@@ -131,6 +131,10 @@ impl Render for Viewer {
         let current = self.file.as_ref();
         let title = current.map(|file| file.name.clone()).unwrap_or_default();
         let (corner_left, corner_right) = self.bottom_corners(window, cx);
+        // Pictures go on black in fullscreen; text keeps the theme's colors.
+        let black = window.is_fullscreen()
+            && (matches!(self.content, super::content::Content::Image(..))
+                || (self.native_media && !self.audio));
         let surface = div()
             .id("viewer-surface")
             .rounded_bl(corner_left)
@@ -142,7 +146,7 @@ impl Render for Viewer {
             .flex()
             .flex_col()
             .bg(theme.darkest_background())
-            .when(window.is_fullscreen(), |surface| surface.bg(rgb(0x000000)))
+            .when(black, |surface| surface.bg(rgb(0x000000)))
             .text_color(theme.text)
             .text_size(rems(0.8125))
             .track_focus(&self.focus)
@@ -163,6 +167,11 @@ impl Render for Viewer {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" && window.is_fullscreen() {
                     this.exit_fullscreen(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                // Only the Viewer's own window draws this surface while detached.
+                if this.detached && this.window_key(&event.keystroke, window, cx) {
                     cx.stop_propagation();
                     return;
                 }
