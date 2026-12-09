@@ -1,3 +1,4 @@
+pub(crate) mod admission;
 mod closed_tabs;
 mod filters;
 mod folder_sizes;
@@ -224,6 +225,8 @@ pub struct TabState {
         std::rc::Rc<std::cell::Cell<Option<(std::time::Instant, f32, Option<f32>)>>>,
     pub sort_column: SortColumn,
     pub sort_direction: SortDirection,
+    /// What a file chooser's request lets the list show; `None` outside a chooser.
+    pub admission: Option<std::sync::Arc<admission::Admission>>,
     pub filter_types: std::collections::HashSet<String>,
     pub filter_name: String,
     /// The name filter is a regular expression rather than a text or a `*` pattern.
@@ -288,6 +291,7 @@ pub enum TabLoadStatus {
 
 #[derive(Clone, PartialEq)]
 struct FileFilters {
+    admission: Option<std::sync::Arc<admission::Admission>>,
     filter_types: std::collections::HashSet<String>,
     filter_name: String,
     filter_name_regex: bool,

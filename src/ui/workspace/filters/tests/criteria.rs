@@ -221,3 +221,37 @@ fn location_filters_search_results_by_their_folder() {
     tab.filter_original_location = "work".into();
     assert_eq!(kept(&mut tab), ["a.txt", "c.txt"]);
 }
+
+#[test]
+fn a_chooser_admission_applies_before_every_column_filter() {
+    use crate::ui::workspace::admission::Admission;
+    use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
+    let entry = |name: &str, is_dir: bool| FileEntry {
+        name: name.into(),
+        path: format!("/f/{name}"),
+        is_dir,
+        ..Default::default()
+    };
+    let mut tab = tab(vec![
+        entry("photo.png", false),
+        entry("notes.txt", false),
+        entry("Albums", true),
+    ]);
+    tab.admission = Some(std::sync::Arc::new(Admission {
+        types: Some(FileTypeFilter {
+            name: "Images".into(),
+            patterns: vec![FileTypePattern::Glob("*.png".into())],
+        }),
+        ..Default::default()
+    }));
+    assert_eq!(kept(&mut tab), ["photo.png", "Albums"]);
+
+    tab.admission = Some(std::sync::Arc::new(Admission {
+        folders_only: true,
+        ..Default::default()
+    }));
+    assert_eq!(kept(&mut tab), ["Albums"]);
+
+    tab.admission = None;
+    assert_eq!(kept(&mut tab), ["photo.png", "notes.txt", "Albums"]);
+}

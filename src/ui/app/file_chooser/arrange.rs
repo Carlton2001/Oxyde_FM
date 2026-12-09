@@ -5,9 +5,7 @@
 //! choosing folders, else those of the type filter shown, as GTK's filters match them.
 use crate::ui::workspace::{SortColumn, SortDirection, ViewMode};
 use oxyde_lib::models::FileEntry;
-use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::collections::HashSet;
 
 /// Kept in the preferences as `file_chooser_options`.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -88,68 +86,7 @@ pub(super) fn sidebar_width(requested: f32, window: f32) -> f32 {
         .clamp(SIDEBAR_MIN, SIDEBAR_MAX)
 }
 
-/// Which files the request lets the list show; folders always appear, to browse.
-#[derive(Clone, Default)]
-pub(super) struct Admission {
-    pub(super) folders_only: bool,
-    pub(super) types: Option<FileTypeFilter>,
-    /// The files' MIME types by path, read when a filter names MIME types.
-    pub(super) content_types: Arc<HashMap<String, &'static str>>,
-}
-
-/// Whether a filter needs the files' MIME types.
-pub(super) fn names_mime_types(filter: &FileTypeFilter) -> bool {
-    filter
-        .patterns
-        .iter()
-        .any(|pattern| matches!(pattern, FileTypePattern::MimeType(_)))
-}
-
-/// A type filter ready to test names: GTK's shell patterns keep case, those of Windows
-/// do not, and a filter without rules lets no file through.
-struct Types<'a> {
-    globs: Vec<glob::Pattern>,
-    mime_types: Vec<&'a str>,
-}
-
-impl<'a> Types<'a> {
-    fn of(filter: &'a FileTypeFilter) -> Self {
-        let mut types = Types {
-            globs: Vec::new(),
-            mime_types: Vec::new(),
-        };
-        for pattern in &filter.patterns {
-            match pattern {
-                FileTypePattern::Glob(glob) => types.globs.extend(glob::Pattern::new(glob).ok()),
-                FileTypePattern::MimeType(mime) => types.mime_types.push(mime),
-            }
-        }
-        types
-    }
-
-    fn admit(
-        &self,
-        entry: &FileEntry,
-        admission: &Admission,
-        mime_matches: &dyn Fn(&str, &str) -> bool,
-    ) -> bool {
-        let options = glob::MatchOptions {
-            case_sensitive: !cfg!(target_os = "windows"),
-            ..Default::default()
-        };
-        self.globs
-            .iter()
-            .any(|glob| glob.matches_with(&entry.name, options))
-            || admission
-                .content_types
-                .get(&entry.path)
-                .is_some_and(|mime| {
-                    self.mime_types
-                        .iter()
-                        .any(|pattern| mime_matches(mime, pattern))
-                })
-    }
-}
+pub(super) use crate::ui::workspace::admission::{names_mime_types, Admission};
 
 /// What the list shows, and what its metadata columns are measured from.
 #[derive(Default)]
@@ -174,17 +111,10 @@ pub(super) fn arrange(
     measure: bool,
 ) -> Arranged {
     let filter = filter.to_lowercase();
-    let types = admission.types.as_ref().map(Types::of);
-    let admitted = |entry: &FileEntry| {
-        entry.is_dir
-            || (!admission.folders_only
-                && types
-                    .as_ref()
-                    .is_none_or(|types| types.admit(entry, admission, mime_matches)))
-    };
+    let admission = admission.matcher(mime_matches);
     let mut shown: Vec<FileEntry> = entries
         .iter()
-        .filter(|entry| admitted(entry))
+        .filter(|entry| admission.admits(entry))
         .filter(|entry| filter.is_empty() || entry.name.to_lowercase().contains(&filter))
         .cloned()
         .collect();
