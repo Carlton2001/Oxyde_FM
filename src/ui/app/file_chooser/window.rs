@@ -8,6 +8,7 @@ use super::options::Options;
 use super::{default_title, ChooserForm, ICON};
 use crate::ui::app::main_windows::WindowFields;
 use crate::ui::app::OxydeApp;
+use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::workspace::admission::Admission;
 use crate::ui::workspace::sidebar::ChooserPlaces;
 use crate::ui::workspace::{SortColumn, SortDirection, TabState, ViewMode, WorkspaceState};
@@ -97,6 +98,26 @@ fn chooser_places(extras: &FileChooserExtras) -> ChooserPlaces {
         hide_pinned: extras.hide_pinned,
         first: added(true),
         last: added(false),
+    }
+}
+
+/// Takes the items labeled `denied` out of a menu, and the separators that would then
+/// open it, close it or follow another; a menu without them stays as it is.
+fn without_labels(items: &mut Vec<DropdownItem>, denied: &[impl AsRef<str>]) {
+    let denied_item = |item: &DropdownItem| denied.iter().any(|label| item.label == label.as_ref());
+    if !items.iter().any(denied_item) {
+        return;
+    }
+    items.retain(|item| !denied_item(item));
+    let separator = |item: &DropdownItem| matches!(item.icon, Some(IconName::Separator));
+    let mut previous_separator = true;
+    items.retain(|item| {
+        let keep = !(separator(item) && previous_separator);
+        previous_separator = separator(item);
+        keep
+    });
+    if items.last().is_some_and(separator) {
+        items.pop();
     }
 }
 
@@ -298,7 +319,6 @@ impl OxydeApp {
     /// show, selecting several entries where one is chosen, and the separators left
     /// around them; run before the menus render.
     pub(crate) fn prune_chooser_menus(&mut self, cx: &App) {
-        use crate::ui::components::dropdown::IconName;
         use crate::ui::i18n::{I18nContext, Message};
         let Some(chooser) = self.chooser.as_ref() else {
             return;
@@ -327,25 +347,7 @@ impl OxydeApp {
             let crate::ui::app::ContextMenuContent::Items(items) = &mut menu.content else {
                 continue;
             };
-            if !items
-                .iter()
-                .any(|item| denied.iter().any(|label| item.label == label.as_ref()))
-            {
-                continue;
-            }
-            items.retain(|item| !denied.iter().any(|label| item.label == label.as_ref()));
-            let separator = |item: &crate::ui::components::dropdown::DropdownItem| {
-                matches!(item.icon, Some(IconName::Separator))
-            };
-            let mut previous_separator = true;
-            items.retain(|item| {
-                let keep = !(separator(item) && previous_separator);
-                previous_separator = separator(item);
-                keep
-            });
-            if items.last().is_some_and(separator) {
-                items.pop();
-            }
+            without_labels(items, &denied);
         }
     }
 
@@ -620,3 +622,7 @@ impl OxydeApp {
         self.return_to_window(previous);
     }
 }
+
+#[cfg(test)]
+#[path = "tests/window.rs"]
+mod tests;

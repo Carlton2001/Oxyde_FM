@@ -26,7 +26,8 @@ pub(crate) struct RemoteLogin {
     reply: Option<oneshot::Sender<RemoteAnswer>>,
     /// The connection asking: leaving its address closes the prompt.
     connection: Arc<AtomicBool>,
-    /// The window the prompt opens over when it is not the main one: a file chooser's.
+    /// The window the prompt opens over: the one whose tab connects, a file chooser's
+    /// included.
     pub(super) over: Option<AnyWindowHandle>,
 }
 
@@ -50,8 +51,9 @@ impl OxydeApp {
         let cancel = Arc::new(AtomicBool::new(false));
         self.remote_connections
             .insert(tab_id.clone(), (request_id, cancel.clone()));
+        let over = self.current_main_window();
         cx.spawn(async move |_, cx| {
-            let result = connect(&handle, cx, uri.clone(), cancel, None).await;
+            let result = connect(&handle, cx, uri.clone(), cancel, over).await;
             handle.update(cx, |this, cx| {
                 if this
                     .remote_connections

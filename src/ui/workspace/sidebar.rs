@@ -188,3 +188,7 @@ mod linux_tests;
 #[cfg(test)]
 #[path = "tests/favorites.rs"]
 mod favorite_tests;
+
+#[cfg(test)]
+#[path = "tests/chooser_places.rs"]
+mod chooser_place_tests;
