@@ -17,6 +17,7 @@ pub(super) fn left_rows(cx: &App) -> Vec<(Message, Trailing)> {
     let mut rows = vec![
         (Message::SettingsTheme, Trailing::Icon),
         (Message::SettingsScale, Trailing::Stepper(scale)),
+        (Message::SettingsSpaceViewer, Trailing::Icon),
     ];
     rows.extend(
         [
@@ -168,6 +169,15 @@ pub(super) fn left_column(
                 view.show_media_previews = !view.show_media_previews;
                 view.save_preferences(cx);
             },
+        ))
+        .child(picker(
+            view,
+            handle.clone(),
+            SettingsPicker::SpaceViewer,
+            "settings-space-viewer-picker",
+            "icons/eye.svg",
+            i18n.text(Message::SettingsSpaceViewer),
+            theme,
         ))
         .child(toggle(
             Toggle {

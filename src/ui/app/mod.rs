@@ -361,7 +361,6 @@ pub struct OxydeApp {
     pub(super) system_setting_revision: u64,
     /// Folder watching and listings started, which a file chooser alone does not need.
     browsing: bool,
-    pub(crate) peek_status: oxyde_lib::platform::PeekStatus,
     pub _drive_refresh_task: Option<Task<()>>,
     pub(super) drive_details_task: Option<Task<()>>,
     pub(crate) ejecting_drive: bool,
@@ -758,7 +757,6 @@ impl OxydeApp {
             changing_file_chooser: false,
             system_setting_revision: 0,
             browsing: false,
-            peek_status: Default::default(),
             _drive_refresh_task: None,
             drive_details_task: None,
             ejecting_drive: false,

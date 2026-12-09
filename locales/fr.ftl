@@ -71,6 +71,13 @@ settings-system = Fichiers système
 settings-system-description = Afficher les fichiers et dossiers marqués comme système par l’OS
 settings-previews = Aperçus médias
 settings-previews-description = Afficher les aperçus des fichiers dans les info-bulles de la liste
+settings-space-viewer = Visionneuse (Espace)
+settings-space-viewer-own = Visionneuse d’Oxyde
+settings-space-viewer-choose = Choisir une application…
+settings-space-viewer-description = La barre d’espace ouvre l’élément sélectionné dans une fenêtre de la visionneuse, ou dans l’application choisie, qui reçoit son chemin. Ce que l’application ne peut pas ouvrir, comme le contenu d’une archive, reste à la visionneuse.
+settings-space-viewer-title = Choisir une application pour la barre d’espace
+settings-space-viewer-accept = Choisir
+settings-space-viewer-filter = Applications
 settings-grid-thumbnails = Miniatures dans la vue grille
 settings-grid-thumbnails-description = Afficher les miniatures des images directement dans les cartes
 settings-about = À propos
@@ -772,7 +779,7 @@ conflict-apply-summary = Appliquer : { $replace_count ->
        *[other] { $skip_number } ignorés
     }
 
-peek-failed = Impossible d’ouvrir Peek
+viewer-application-failed = Impossible d’ouvrir l’application choisie pour la barre d’espace
 properties-general = Général
 properties-shortcut = Raccourci
 shortcut-target = Cible

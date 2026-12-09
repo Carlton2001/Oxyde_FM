@@ -72,6 +72,7 @@ fn contents(
             super::compression::compression_table(view, handle, window, cx)
         }
         SettingsPicker::Integration => super::integration::integration_choices(view, handle, cx),
+        SettingsPicker::SpaceViewer => super::space_viewer::space_viewer_choices(view, handle, cx),
         SettingsPicker::About => vec![super::about::about(view, handle, cx)],
     }
 }

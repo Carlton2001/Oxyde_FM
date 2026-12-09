@@ -81,7 +81,8 @@ impl Viewer {
                         subscriptions.push(cx.on_release(move |_, cx| {
                             // The tab and its pane remain the owner of this Viewer.
                             // Stop the secondary surface before restoring inline rendering.
-                            let _ = weak_viewer.update(cx, |viewer, cx| {
+                            // The Viewer opened by Space has no tab: it goes with the window.
+                            let window_viewer = weak_viewer.update(cx, |viewer, cx| {
                                 viewer.fullscreen_pending = false;
                                 viewer.close_fullscreen_controls(cx);
                                 viewer.close_overlay(cx);
@@ -95,7 +96,15 @@ impl Viewer {
                                     app.settings_open || app.dragging_tab.is_some()
                                 });
                                 cx.notify();
+                                (viewer.tab_id == super::WINDOW_VIEWER)
+                                    .then(|| viewer.owner.clone())
                             });
+                            if let Ok(Some(owner)) = window_viewer {
+                                cx.defer(move |cx| {
+                                    let _ =
+                                        owner.update(cx, |app, cx| app.forget_viewer_window(cx));
+                                });
+                            }
                         }));
                         if let Some(owner) = owner.upgrade() {
                             subscriptions.push(cx.observe_release_in(

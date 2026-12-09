@@ -94,6 +94,13 @@ settings-system-description = Mostrar archivos y carpetas marcados como elemento
 settings-previews = Vistas previas de medios
 
 settings-previews-description = Mostrar vistas previas de archivos en la información emergente de la lista
+settings-space-viewer = Visor (Espacio)
+settings-space-viewer-own = Visor de Oxyde
+settings-space-viewer-choose = Elegir una aplicación…
+settings-space-viewer-description = La barra espaciadora abre el elemento seleccionado en una ventana del Visor, o en la aplicación elegida, que recibe su ruta. Lo que la aplicación no puede abrir, como el contenido de un archivo comprimido, sigue en el Visor.
+settings-space-viewer-title = Elegir una aplicación para la barra espaciadora
+settings-space-viewer-accept = Elegir
+settings-space-viewer-filter = Aplicaciones
 
 settings-grid-thumbnails = Miniaturas de imágenes en la cuadrícula
 
@@ -1069,7 +1076,7 @@ conflict-apply-summary = Aplicar: { $replace_count ->
        *[other] { $skip_number } omitidos
     }
 
-peek-failed = No se pudo abrir Peek
+viewer-application-failed = No se pudo abrir la aplicación elegida para la barra espaciadora
 properties-general = General
 properties-shortcut = Acceso directo
 shortcut-target = Destino

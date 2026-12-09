@@ -902,11 +902,27 @@ impl Platform for LinuxPlatform {
         super::linux_trash::transfer::detach(entry)
     }
 
-    fn peek_status(&self) -> Result<super::PeekStatus, String> {
-        Ok(super::PeekStatus::default())
-    }
-    fn open_peek(&self, _path: &str) -> Result<(), String> {
-        Err("Peek is only available on Windows".into())
+    fn launch_viewer_application(
+        &self,
+        application: &std::path::Path,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
+        use std::process::{Command, Stdio};
+        let mut command = Command::new(application);
+        super::linux_gpu::leave_out_of(&mut command);
+        super::linux_open_files::leave_out_of(&mut command);
+        command
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Some(parent) = path.parent() {
+            command.current_dir(parent);
+        }
+        let mut child = command.spawn()?;
+        // Waited for in the background, so that it does not stay a zombie.
+        std::thread::spawn(move || child.wait());
+        Ok(())
     }
     fn shortcut_info(&self, _path: &std::path::Path) -> Option<crate::models::ShortcutInfo> {
         None

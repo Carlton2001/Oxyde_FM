@@ -33,6 +33,7 @@ const CHOICE_CHROME: f32 = 2.5 + 0.625;
 /// Submenus whose explanations wrap at a readable width.
 const COMPRESSION_WIDTH: f32 = 22.0;
 const INTEGRATION_WIDTH: f32 = 24.0;
+const SPACE_VIEWER_WIDTH: f32 = 20.0;
 const ABOUT_WIDTH: f32 = 17.0;
 /// Settings text: 0.8125 rem.
 const TEXT_SIZE: f32 = 0.8125;
@@ -131,6 +132,7 @@ impl<'a> Measure<'a> {
             ),
             SettingsPicker::Compression => COMPRESSION_WIDTH,
             SettingsPicker::Integration => INTEGRATION_WIDTH,
+            SettingsPicker::SpaceViewer => SPACE_VIEWER_WIDTH,
             SettingsPicker::About => ABOUT_WIDTH,
         };
         width.max(crate::ui::components::select_menu::LIST_MIN_WIDTH.0)

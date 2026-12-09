@@ -309,23 +309,6 @@ impl OxydeApp {
                     {
                         break;
                     }
-                    let status = tokio::task::spawn_blocking(|| {
-                        oxyde_lib::platform::platform().peek_status()
-                    })
-                    .await;
-                    if let Ok(Ok(status)) = status {
-                        if this
-                            .update(cx, |this, cx| {
-                                if this.peek_status != status {
-                                    this.peek_status = status;
-                                    cx.notify();
-                                }
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
                 }
                 // Woken by a change, or when the debounce or the periodic refresh is due.
                 let now = Instant::now();
@@ -342,7 +325,9 @@ impl OxydeApp {
         }));
     }
 
-    pub(crate) fn peek_file(&mut self, path: String, cx: &mut Context<Self>) {
+    /// Space opens the selected item in the application chosen for it, or in the
+    /// Viewer's own window when none is chosen or it cannot show the item.
+    pub(super) fn view_with_space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.network_dialog.is_some()
             || self.remote_login.is_some()
             || self.editing_view.is_some()
@@ -355,84 +340,129 @@ impl OxydeApp {
         {
             return;
         }
-        cx.spawn(async move |this, cx| {
-            let result = oxyde_lib::commands::system::open_peek(path).await;
-            if let Err(error) = result {
-                let _ = this.update(cx, |this, cx| {
-                    this.toast(ToastKind::Error, Message::PeekFailed, error, 0, cx)
-                });
-            }
+        let application = self.config.viewer_application.clone();
+        let (Some(application), Some(path)) = (application, self.space_item()) else {
+            self.open_viewer_window(window, cx);
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let result =
+                oxyde_lib::commands::system::open_in_viewer_application(application, path).await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(true) => {}
+                Ok(false) => this.open_viewer_window(window, cx),
+                Err(error) => this.toast(
+                    ToastKind::Error,
+                    Message::ViewerApplicationFailed,
+                    error,
+                    0,
+                    cx,
+                ),
+            });
         })
         .detach();
     }
 
-    pub(super) fn peek_selected(&mut self, cx: &mut Context<Self>) {
-        let path = self
+    /// The item an application chosen for Space receives: the selected one under the
+    /// keyboard cursor, else the selection's anchor or first item, as the Viewer shows.
+    /// None in the trash, whose items only the Viewer opens.
+    fn space_item(&self) -> Option<String> {
+        let tab = self
             .state
-            .find_pane(&self.state.active_pane_id)
-            .and_then(|pane| {
-                let tab = pane.active_tab();
-                if tab.selected_paths.len() != 1 || tab.path == "trash://" {
-                    return None;
-                }
-                tab.files
-                    .iter()
-                    .find(|file| tab.selected_paths.contains(&file.path) && !file.is_dir)
-                    .map(|file| file.path.clone())
-            });
-        if let Some(path) = path {
-            self.peek_file(path, cx);
+            .find_pane(&self.state.active_pane_id)?
+            .active_tab();
+        if tab.path == "trash://" {
+            return None;
         }
+        tab.keyboard_cursor
+            .iter()
+            .chain(&tab.selection_anchor)
+            .find(|path| tab.selected_paths.contains(*path))
+            .cloned()
+            .or_else(|| {
+                tab.cached_filtered_files
+                    .iter()
+                    .find(|file| tab.selected_paths.contains(&file.path))
+                    .map(|file| file.path.clone())
+            })
     }
 
-    pub(super) fn peek_shortcut_matches(&self, key: &Keystroke) -> bool {
+    /// Asks for the application Space opens items in. The settings close behind the
+    /// chooser, which starts beside the current choice.
+    pub(crate) fn choose_viewer_application(&mut self, window: &Window, cx: &mut Context<Self>) {
+        use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
+        use oxyde_lib::utils::path_text;
+        self.close_settings();
+        cx.notify();
+        let start = self
+            .config
+            .viewer_application
+            .as_deref()
+            .map(path_text::decode)
+            .and_then(|application| application.parent().map(std::path::Path::to_path_buf))
+            .unwrap_or_else(applications_folder);
+        let i18n = cx.i18n();
+        let title = i18n.text(Message::SettingsSpaceViewerTitle).to_string();
+        let accept = i18n.text(Message::SettingsSpaceViewerAccept).to_string();
+        // Linux programs carry no extension to filter on.
+        let filters = if cfg!(target_os = "windows") {
+            vec![FileTypeFilter {
+                name: i18n.text(Message::SettingsSpaceViewerFilter).to_string(),
+                patterns: vec![FileTypePattern::Glob("*.exe".into())],
+            }]
+        } else {
+            Vec::new()
+        };
+        self.choose_file(
+            title,
+            accept,
+            start,
+            filters,
+            window,
+            cx,
+            |this, path, cx| this.set_viewer_application(Some(path_text::encode(&path)), cx),
+        );
+    }
+
+    /// The application Space opens items in, as `path_text::encode` wrote it.
+    pub(crate) fn viewer_application(&self) -> Option<&str> {
+        self.config.viewer_application.as_deref()
+    }
+
+    /// None gives Space back to the Viewer's own window.
+    pub(crate) fn set_viewer_application(
+        &mut self,
+        application: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.config.viewer_application != application {
+            self.config.viewer_application = application;
+            self.save_preferences(cx);
+        }
+        cx.notify();
+    }
+
+    /// Space, unmodified, on a selection of the file list.
+    pub(super) fn space_views(&self, key: &Keystroke) -> bool {
         if self.settings_open || !self.context_menus.is_empty() {
             return false;
         }
-        let status = &self.peek_status;
-        if !status.installed || !status.enabled {
-            return false;
-        }
-        if status.space_enabled && key.key == "space" && !key.modifiers.modified() {
-            return true;
-        }
-        status
-            .activation_shortcut
-            .as_deref()
-            .is_some_and(|shortcut| shortcut_matches(shortcut, key))
+        key.key == "space"
+            && !key.modifiers.modified()
+            && self
+                .state
+                .find_pane(&self.state.active_pane_id)
+                .is_some_and(|pane| !pane.active_tab().selected_paths.is_empty())
     }
 }
 
-fn shortcut_matches(shortcut: &str, key: &Keystroke) -> bool {
-    let parts: Vec<_> = shortcut.split('+').collect();
-    let has = |name: &str| parts.iter().any(|part| part.eq_ignore_ascii_case(name));
-    key.modifiers.control == has("Ctrl")
-        && key.modifiers.alt == has("Alt")
-        && key.modifiers.shift == has("Shift")
-        && key.modifiers.platform == has("Win")
-        && !key.modifiers.function
-        && parts
-            .last()
-            .is_some_and(|part| part.eq_ignore_ascii_case(&key.key))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::shortcut_matches;
-    use gpui::Keystroke;
-    #[test]
-    fn peek_shortcuts_require_exact_modifiers() {
-        assert!(shortcut_matches(
-            "Ctrl+Space",
-            &Keystroke::parse("ctrl-space").unwrap()
-        ));
-        assert!(!shortcut_matches(
-            "Ctrl+Space",
-            &Keystroke::parse("ctrl-shift-space").unwrap()
-        ));
-        assert!(shortcut_matches(
-            "Ctrl+Shift+P",
-            &Keystroke::parse("ctrl-shift-p").unwrap()
-        ));
+/// Where the chooser for Space's application starts without a choice yet.
+fn applications_folder() -> std::path::PathBuf {
+    if cfg!(target_os = "windows") {
+        std::env::var_os("ProgramFiles")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| "C:\\".into())
+    } else {
+        "/usr/bin".into()
     }
 }

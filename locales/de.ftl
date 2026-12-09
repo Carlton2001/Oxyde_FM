@@ -94,6 +94,13 @@ settings-system-description = Dateien und Ordner anzeigen, die das Betriebssyste
 settings-previews = Medienvorschau
 
 settings-previews-description = Dateivorschauen in den Tooltips der Liste anzeigen
+settings-space-viewer = Dateibetrachter (Leertaste)
+settings-space-viewer-own = Dateibetrachter von Oxyde
+settings-space-viewer-choose = Anwendung auswählen…
+settings-space-viewer-description = Die Leertaste öffnet das ausgewählte Element in einem Fenster des Dateibetrachters oder in der gewählten Anwendung, die seinen Pfad erhält. Was die Anwendung nicht öffnen kann, etwa den Inhalt eines Archivs, zeigt weiterhin der Dateibetrachter.
+settings-space-viewer-title = Anwendung für die Leertaste auswählen
+settings-space-viewer-accept = Auswählen
+settings-space-viewer-filter = Anwendungen
 
 settings-grid-thumbnails = Bildminiaturen im Raster
 
@@ -1069,7 +1076,7 @@ conflict-apply-summary = Anwenden: { $replace_count ->
        *[other] { $skip_number } übersprungen
     }
 
-peek-failed = Peek konnte nicht geöffnet werden
+viewer-application-failed = Die für die Leertaste gewählte Anwendung konnte nicht geöffnet werden
 properties-general = Allgemein
 properties-shortcut = Verknüpfung
 shortcut-target = Ziel

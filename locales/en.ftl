@@ -66,6 +66,13 @@ settings-system = System files
 settings-system-description = Show files and folders marked as system items by the OS
 settings-previews = Media previews
 settings-previews-description = Show file previews in the list’s tooltips
+settings-space-viewer = Viewer (Space)
+settings-space-viewer-own = Oxyde’s Viewer
+settings-space-viewer-choose = Choose an application…
+settings-space-viewer-description = Space opens the selected item in a Viewer window, or in the chosen application, which receives its path. What the application cannot open, such as an archive’s content, stays with the Viewer.
+settings-space-viewer-title = Choose an application for Space
+settings-space-viewer-accept = Choose
+settings-space-viewer-filter = Applications
 settings-grid-thumbnails = Grid image thumbnails
 settings-grid-thumbnails-description = Show image thumbnails directly on grid cards
 settings-about = About
@@ -766,7 +773,7 @@ conflict-apply-summary = Apply: { $replace_count ->
        *[other] { $skip_number } skipped
     }
 
-peek-failed = Could not open Peek
+viewer-application-failed = Could not open the application chosen for Space
 properties-general = General
 properties-shortcut = Shortcut
 shortcut-target = Target

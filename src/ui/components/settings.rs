@@ -10,6 +10,7 @@ mod fallback;
 mod integration;
 mod measure;
 mod panel;
+mod space_viewer;
 mod submenu;
 
 pub(crate) use data_actions::render_settings_confirmation;
@@ -24,6 +25,7 @@ pub(crate) enum SettingsPicker {
     Date,
     Compression,
     Integration,
+    SpaceViewer,
     About,
 }
 

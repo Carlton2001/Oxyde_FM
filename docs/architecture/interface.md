@@ -14,7 +14,7 @@ Business state and actions belong to `src/ui/app/`. Components receive data and 
 ## Shell shortcuts
 
 - **Terminal** (Linux, Ctrl + . or the folder menu): opens the folder selected alone, else the folder shown, in `xdg-terminal-exec` when present, then the desktop's own terminal (Konsole on KDE, Xfce or MATE's), then Ptyxis, GNOME Console, GNOME Terminal and other common terminals (`platform/linux_terminal.rs`). Not offered in the trash or inside archives.
-- **PowerToys Peek** (Windows): when Peek is installed and enabled, its own shortcut (Ctrl + Space by default, or Space when Peek allows it) read from PowerToys' settings opens the selected file in Peek (`platform/windows_peek.rs`, `app/shell_features.rs`). Oxyde's own previews do not need it.
+- **Space** (file list, selection not empty): opens the Viewer in its own window (see [previews](previews.md#viewer)), or the application chosen in the settings' Viewer (Space) submenu, such as PowerToys Peek or QuickLook. That application, stored in `AppConfig::viewer_application`, receives the item's path as its only argument (`commands::system::open_in_viewer_application`, `Platform::launch_viewer_application`): the cursor's item if selected, else the anchor's or the first selected. An application that no longer exists, an item that is not on disk (archive content, remote location) and the trash fall back to the Viewer's window (`app/shell_features.rs`).
 
 ## Read-only locations
 

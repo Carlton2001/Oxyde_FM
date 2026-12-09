@@ -45,12 +45,12 @@ The exact guarantees and their known limits (network volumes without file identi
 
 ### Viewer and previews
 
-- **Integrated Viewer**: follows the selection in a pane, or opens as a separate, resizable window.
+- **Integrated Viewer**: follows the selection in a pane, or opens as a separate, resizable window. Space opens it in its own window, or in another viewer chosen in the settings, such as PowerToys Peek or QuickLook.
 - **Documents**: full-resolution images with their technical labels and wheel zoom, animated GIF and WebP, multipage PDFs, and text and source code with syntax highlighting and selection.
 - **Markdown and Office**: Markdown rendered GitHub-style (task lists, tables, alerts, footnotes), and text from Office Open XML and OpenDocument files.
 - **Folders and archives as a tree**: a read-only tree in the Viewer, with content size, archive size and compression ratio.
 - **Audio and video player**: album artwork, track skipping, one volume for audio and video, and technical labels (resolution, codecs, frame rate, sample rate, channels). When a codec is missing, the Viewer says which one.
-- **Hover previews**: images, animations, documents and media straight from file tooltips. PowerToys Peek remains available as an optional Windows integration.
+- **Hover previews**: images, animations, documents and media straight from file tooltips.
 
 ### Search
 
@@ -161,8 +161,9 @@ These shortcuts apply while the file pane has keyboard focus.
 | Refresh | F5 or Ctrl + R |
 | Increase / Decrease UI scale | Ctrl + Plus / Minus |
 | Reset UI scale | Ctrl + 0 |
+| View the selected item | Space |
 
-In the media Viewer, Space toggles playback, and Left / Right navigate images or videos of the same type. PowerToys Peek uses its configured activation shortcut; Space is available when enabled in Peek.
+In the media Viewer, Space toggles playback, and Left / Right navigate images or videos of the same type.
 
 ## Installation
 
@@ -280,7 +281,7 @@ When a codec is missing, the Viewer names it.
 | Network drive mapping | Yes | GVfs shares instead |
 | Open and Save dialogs | Experimental, installer only | Through the desktop portal |
 | Open in Oxyde menu, taskbar menu | Yes | No |
-| PowerToys Peek, Shell "More options" menu | Yes | No |
+| Shell "More options" menu | Yes | No |
 | New submenu | Windows' New menu | User and KDE templates |
 | Cloud sync status | OneDrive and registered cloud drives | No |
 | Taskbar progress | Yes | No |

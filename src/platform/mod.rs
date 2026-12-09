@@ -59,14 +59,6 @@ pub struct MountedDiskImage {
     pub aliases: Vec<String>,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct PeekStatus {
-    pub installed: bool,
-    pub enabled: bool,
-    pub space_enabled: bool,
-    pub activation_shortcut: Option<String>,
-}
-
 /// Native identity of a selected trash payload, resolved on a background worker.
 #[derive(Debug, Clone)]
 pub struct TrashTransferEntry {
@@ -1696,8 +1688,16 @@ pub trait Platform: Send + Sync {
         let _ = path;
         Ok(None)
     }
-    fn peek_status(&self) -> Result<PeekStatus, String>;
-    fn open_peek(&self, path: &str) -> Result<(), String>;
+    /// Starts `application` with `path` as its only argument: the viewer the user
+    /// chose for Space, both known to exist.
+    fn launch_viewer_application(
+        &self,
+        application: &std::path::Path,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
+        let _ = (application, path);
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
     fn shortcut_info(&self, path: &std::path::Path) -> Option<crate::models::ShortcutInfo>;
     fn set_shortcut_info(
         &self,
@@ -2163,8 +2163,6 @@ pub fn local_video_preview_worker(
     platform().decode_video_worker(path, &mut on_frame)
 }
 
-#[cfg(target_os = "windows")]
-mod windows_peek;
 #[cfg(target_os = "windows")]
 mod windows_shortcuts;
 

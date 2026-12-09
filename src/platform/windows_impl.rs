@@ -688,11 +688,17 @@ impl Platform for WindowsPlatform {
         super::windows_trash::detach_metadata(entry)
     }
 
-    fn peek_status(&self) -> Result<super::PeekStatus, String> {
-        super::windows_peek::peek_status()
-    }
-    fn open_peek(&self, path: &str) -> Result<(), String> {
-        super::windows_peek::open_peek(path)
+    fn launch_viewer_application(
+        &self,
+        application: &std::path::Path,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
+        let mut command = std::process::Command::new(application);
+        command.arg(path);
+        if let Some(parent) = path.parent() {
+            command.current_dir(parent);
+        }
+        super::windows_process_launch::spawn(command).map(drop)
     }
     fn shortcut_info(&self, path: &std::path::Path) -> Option<crate::models::ShortcutInfo> {
         super::windows_shortcuts::get_shortcut_info(path)

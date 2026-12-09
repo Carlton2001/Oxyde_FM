@@ -94,6 +94,13 @@ settings-system-description = Mostra file e cartelle contrassegnati come element
 settings-previews = Anteprime multimediali
 
 settings-previews-description = Mostra le anteprime dei file nei suggerimenti dell’elenco
+settings-space-viewer = Visualizzatore (Spazio)
+settings-space-viewer-own = Visualizzatore di Oxyde
+settings-space-viewer-choose = Scegli un’applicazione…
+settings-space-viewer-description = La barra spaziatrice apre l’elemento selezionato in una finestra del Visualizzatore, o nell’applicazione scelta, che ne riceve il percorso. Ciò che l’applicazione non può aprire, come il contenuto di un archivio, resta al Visualizzatore.
+settings-space-viewer-title = Scegli un’applicazione per la barra spaziatrice
+settings-space-viewer-accept = Scegli
+settings-space-viewer-filter = Applicazioni
 
 settings-grid-thumbnails = Miniature delle immagini nella griglia
 
@@ -1069,7 +1076,7 @@ conflict-apply-summary = Applica: { $replace_count ->
        *[other] { $skip_number } ignorati
     }
 
-peek-failed = Impossibile aprire Peek
+viewer-application-failed = Impossibile aprire l’applicazione scelta per la barra spaziatrice
 properties-general = Generale
 properties-shortcut = Collegamento
 shortcut-target = Destinazione

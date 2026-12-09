@@ -26,6 +26,10 @@ use gpui::*;
 use oxyde_lib::models::FileEntry;
 use std::{collections::HashSet, sync::Arc};
 
+/// Key of the Viewer that Space opens in a window of its own: no tab holds it, so no
+/// pane shows it.
+const WINDOW_VIEWER: &str = "viewer-window";
+
 #[derive(Clone, Default)]
 struct Source {
     tab: String,
@@ -47,8 +51,7 @@ struct Resolved {
 
 pub(crate) struct Viewer {
     owner: WeakEntity<OxydeApp>,
-    /// The owning tab; the Viewer never activates its pane.
-    #[cfg_attr(not(all(test, target_os = "windows")), allow(dead_code))]
+    /// The owning tab, or [`WINDOW_VIEWER`]; the Viewer never activates its pane.
     tab_id: String,
     source: Source,
     file: Option<FileEntry>,
@@ -144,6 +147,8 @@ impl OxydeApp {
         }
         self.context_menus.clear();
         self.close_settings();
+        // A single Viewer: the one in a window of its own gives way to the docked one.
+        self.close_viewer_window(cx);
         let source = self
             .state
             .find_pane(&self.state.active_pane_id)
@@ -173,7 +178,7 @@ impl OxydeApp {
             });
         }
         self.viewers.retain(|id, viewer| {
-            if ids.contains(id) {
+            if ids.contains(id) || id == WINDOW_VIEWER {
                 true
             } else {
                 viewer.update(cx, |viewer, cx| {
@@ -204,20 +209,80 @@ impl OxydeApp {
             if self.viewers.contains_key(&id) {
                 continue;
             }
-            let owner = cx.entity();
-            let initial = source.clone();
-            let options = (
-                self.config.viewer_markdown_rendered,
-                self.config.viewer_syntax_highlighting,
-                self.config.viewer_media_autoplay,
-            );
-            let deletions = self.viewer_deletions.clone();
-            let viewer = cx.new(|cx| {
-                Viewer::with_deletions(owner, id.clone(), initial, options, deletions, cx)
-            });
-            let volume = self.config.media_volume;
-            viewer.update(cx, |viewer, cx| viewer.sync_volume(volume, cx));
+            let viewer = self.new_viewer(id.clone(), source.clone(), cx);
             self.viewers.insert(id, viewer);
+        }
+    }
+
+    fn new_viewer(&self, id: String, source: Source, cx: &mut Context<Self>) -> Entity<Viewer> {
+        let owner = cx.entity();
+        let options = (
+            self.config.viewer_markdown_rendered,
+            self.config.viewer_syntax_highlighting,
+            self.config.viewer_media_autoplay,
+        );
+        let deletions = self.viewer_deletions.clone();
+        let viewer = cx.new(|cx| Viewer::with_deletions(owner, id, source, options, deletions, cx));
+        let volume = self.config.media_volume;
+        viewer.update(cx, |viewer, cx| viewer.sync_volume(volume, cx));
+        viewer
+    }
+
+    /// Shows the Viewer in a window of its own, which follows the selection as the
+    /// docked one does, without taking a pane. An open docked Viewer moves to that
+    /// window instead; an open window comes forward.
+    pub(crate) fn open_viewer_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let docked = self
+            .state
+            .viewer_tab_id()
+            .and_then(|id| self.viewers.get(&id).cloned());
+        let viewer = match docked.or_else(|| self.viewers.get(WINDOW_VIEWER).cloned()) {
+            Some(viewer) => viewer,
+            None => {
+                let source = Source::capture(self, &Source::default());
+                let viewer = self.new_viewer(WINDOW_VIEWER.into(), source, cx);
+                self.viewers.insert(WINDOW_VIEWER.into(), viewer.clone());
+                viewer
+            }
+        };
+        viewer.update(cx, |viewer, cx| viewer.detach(window, cx));
+    }
+
+    fn close_viewer_window(&mut self, cx: &mut Context<Self>) {
+        let Some(handle) = self
+            .viewers
+            .get(WINDOW_VIEWER)
+            .and_then(|viewer| viewer.read(cx).detached_window)
+        else {
+            return;
+        };
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                media_overlay::release_surface_overlays(window);
+                crate::ui::components::tool_window::close_transients(window, cx);
+                window.remove_window();
+            });
+        });
+    }
+
+    /// The Viewer's own window closed: the Viewer goes with it, unless it opened again.
+    fn forget_viewer_window(&mut self, cx: &mut Context<Self>) {
+        if self
+            .viewers
+            .get(WINDOW_VIEWER)
+            .is_none_or(|viewer| viewer.read(cx).detached)
+        {
+            return;
+        }
+        if let Some(viewer) = self.viewers.remove(WINDOW_VIEWER) {
+            viewer.update(cx, |viewer, cx| {
+                viewer.close_fullscreen_controls(cx);
+                viewer.close_overlay(cx);
+                viewer.media = None;
+                viewer.loading = None;
+                viewer.replace_content(content::Content::None, cx);
+            });
+            release_image_decoder(cx);
         }
     }
 }

@@ -51,6 +51,10 @@ pub struct AppConfig {
     /// Percent, 0 to 100, for every sound Oxyde plays (the Viewer's audio and video).
     #[serde(default = "default_media_volume")]
     pub media_volume: u8,
+    /// The application Space opens the selected item in, its path as written by
+    /// `path_text::encode`; Oxyde's own Viewer window when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer_application: Option<String>,
     #[serde(default)]
     pub zip_quality: String,
     #[serde(default = "default_archive_format")]
@@ -167,6 +171,7 @@ impl Default for AppConfig {
             viewer_syntax_highlighting: true,
             viewer_media_autoplay: true,
             media_volume: default_media_volume(),
+            viewer_application: None,
             default_archive_format: default_archive_format(),
             zip_quality: "fast".to_string(),
             seven_zip_quality: "fast".to_string(),

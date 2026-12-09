@@ -65,17 +65,15 @@ impl Render for OxydeApp {
                     cx.stop_propagation();
                     return;
                 }
-                let peek = settings_keyboard.update(cx, |this, cx| {
-                    if this.focus_handle.is_focused(window)
-                        && this.peek_shortcut_matches(&event.keystroke)
-                    {
-                        this.peek_selected(cx);
+                let viewed = settings_keyboard.update(cx, |this, cx| {
+                    if this.focus_handle.is_focused(window) && this.space_views(&event.keystroke) {
+                        this.view_with_space(window, cx);
                         true
                     } else {
                         false
                     }
                 });
-                if peek {
+                if viewed {
                     cx.stop_propagation();
                     return;
                 }

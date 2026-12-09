@@ -50,11 +50,30 @@ fn clear_generated_cache(root: &std::path::Path) -> Result<(), CommandError> {
     first_error.map_or(Ok(()), Err)
 }
 
-pub async fn open_peek(path: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || crate::platform::platform().open_peek(&path))
+/// Opens `path` in the application chosen for Space. False, launching nothing, when the
+/// application or the item is not there, as for an archive's content: Oxyde's own
+/// Viewer shows it instead.
+pub async fn open_in_viewer_application(application: String, path: String) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || launch_viewer_application(&application, &path))
         .await
         .map_err(|error| error.to_string())?
 }
+
+fn launch_viewer_application(application: &str, path: &str) -> Result<bool, String> {
+    let application = crate::utils::path_text::decode(application);
+    let path = crate::utils::path_text::decode(path);
+    if !application.is_file() || !path.exists() {
+        return Ok(false);
+    }
+    crate::platform::platform()
+        .launch_viewer_application(&application, &path)
+        .map(|()| true)
+        .map_err(|error| format!("{}: {error}", application.display()))
+}
+
+#[cfg(test)]
+#[path = "system/tests/viewer_application.rs"]
+mod viewer_application_tests;
 
 #[cfg(test)]
 mod cache_tests {
