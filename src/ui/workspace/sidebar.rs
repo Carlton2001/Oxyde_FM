@@ -2,12 +2,45 @@ use super::{Places, SidebarItem, WorkspaceState};
 use crate::ui::i18n::Message;
 use oxyde_lib::models::QuickAccessItem;
 
+/// What a file chooser's sidebar shows of the places, as its application asks: its
+/// folders a file can be in, without the trash, and without the user's pinned ones,
+/// favorites and network when it hides them.
+#[derive(Debug, Default)]
+pub(crate) struct ChooserPlaces {
+    pub(crate) hide_pinned: bool,
+    /// The application's folders, before the home folder or after the pinned ones.
+    pub(crate) first: Vec<QuickAccessItem>,
+    pub(crate) last: Vec<QuickAccessItem>,
+}
+
+impl ChooserPlaces {
+    /// Whether `path` is one of the application's folders.
+    pub(crate) fn added(&self, path: &str) -> bool {
+        self.first
+            .iter()
+            .chain(&self.last)
+            .any(|item| item.path == path)
+    }
+}
+
 impl WorkspaceState {
     pub fn refresh_sidebar(&mut self, places: &Places) {
         let mut new_items = Vec::new();
+        let chooser = self.chooser_places.clone();
+        let pinned_shown = chooser.as_ref().is_none_or(|chooser| !chooser.hide_pinned);
+        let (first, last) = match &chooser {
+            Some(chooser) => (chooser.first.as_slice(), chooser.last.as_slice()),
+            None => (&[][..], &[][..]),
+        };
+        // A file chooser lists the pinned places a file can be in.
+        let pinned = places
+            .pinned_items
+            .iter()
+            .filter(|_| pinned_shown)
+            .filter(|item| chooser.is_none() || std::path::Path::new(&item.path).is_absolute());
 
         // Oxyde's favorites head the places, above the home folder.
-        if !places.favorites.items.is_empty() {
+        if pinned_shown && !places.favorites.items.is_empty() {
             new_items.push(SidebarItem::Favorites {
                 is_expanded: places.favorites.expanded,
             });
@@ -27,9 +60,15 @@ impl WorkspaceState {
             name: String::new(),
             path: home.to_string_lossy().into_owned(),
         });
-        if home.is_some() || !places.pinned_items.is_empty() {
+        let quick: Vec<_> = first
+            .iter()
+            .chain(home.iter())
+            .chain(pinned)
+            .chain(last)
+            .collect();
+        if !quick.is_empty() {
             new_items.push(SidebarItem::Header(Message::SidebarQuickAccess));
-            for item in home.iter().chain(&places.pinned_items) {
+            for item in quick {
                 new_items.push(SidebarItem::Pinned { item: item.clone() });
             }
         }
@@ -69,18 +108,23 @@ impl WorkspaceState {
                 self.populate_subdir(places, wsl_root, 1, &mut new_items);
             }
         }
-        new_items.push(SidebarItem::Pinned {
-            item: QuickAccessItem {
-                name: "Réseau".to_string(),
-                path: "__network_vincinity__".to_string(),
-            },
-        });
-        new_items.push(SidebarItem::Pinned {
-            item: QuickAccessItem {
-                name: "Corbeille".to_string(),
-                path: "trash://".to_string(),
-            },
-        });
+        if pinned_shown {
+            new_items.push(SidebarItem::Pinned {
+                item: QuickAccessItem {
+                    name: "Réseau".to_string(),
+                    path: "__network_vincinity__".to_string(),
+                },
+            });
+        }
+        // The trash holds nothing to open or save.
+        if chooser.is_none() {
+            new_items.push(SidebarItem::Pinned {
+                item: QuickAccessItem {
+                    name: "Corbeille".to_string(),
+                    path: "trash://".to_string(),
+                },
+            });
+        }
 
         self.sidebar_items = new_items;
     }

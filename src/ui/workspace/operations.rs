@@ -32,6 +32,7 @@ impl WorkspaceState {
             expanded_paths: std::collections::HashSet::new(),
             sidebar_items: Vec::new(),
             closed_tabs: Default::default(),
+            chooser_places: None,
         }
     }
 

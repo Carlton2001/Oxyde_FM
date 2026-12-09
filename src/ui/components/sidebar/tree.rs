@@ -285,6 +285,7 @@ pub(super) fn render_sidebar_tree(
                                             .unwrap_or_default(),
                                         guide_levels,
                                         branch_guides,
+                                        chooser_places: view.state.chooser_places.clone(),
                                     };
                                     let render_rows =
                                         move |range: std::ops::Range<usize>, cx: &mut App| {

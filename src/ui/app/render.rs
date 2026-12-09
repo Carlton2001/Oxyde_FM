@@ -56,6 +56,7 @@ impl Render for OxydeApp {
         self.clamp_scrolls();
         self.follow_active_path(cx);
         self.follow_chooser(cx);
+        self.prune_chooser_menus(cx);
 
         let settings_keyboard = handle.clone();
         let mut root = div()

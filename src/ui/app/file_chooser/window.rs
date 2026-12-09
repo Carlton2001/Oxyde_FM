@@ -9,9 +9,13 @@ use super::{default_title, ChooserForm, ICON};
 use crate::ui::app::main_windows::WindowFields;
 use crate::ui::app::OxydeApp;
 use crate::ui::workspace::admission::Admission;
+use crate::ui::workspace::sidebar::ChooserPlaces;
 use crate::ui::workspace::{SortColumn, SortDirection, TabState, ViewMode, WorkspaceState};
 use gpui::*;
-use oxyde_lib::platform::{FileChooserParent, FileChooserPurpose, FileChooserRequest};
+use oxyde_lib::models::QuickAccessItem;
+use oxyde_lib::platform::{
+    FileChooserExtras, FileChooserParent, FileChooserPurpose, FileChooserRequest,
+};
 use std::sync::Arc;
 
 /// What a file chooser's window holds beside its workspace (`WindowFields::chooser`).
@@ -68,6 +72,32 @@ fn initial_folder(request: &FileChooserRequest, options: &Options) -> String {
             "/".into()
         }
     })
+}
+
+/// The places the sidebar shows as the application asks: its own folders, named by
+/// their folder, before the home folder or after the pinned ones, and the user's pinned
+/// places unless it hides them.
+fn chooser_places(extras: &FileChooserExtras) -> ChooserPlaces {
+    let added = |first: bool| {
+        extras
+            .places
+            .iter()
+            .filter(|place| place.first == first)
+            .map(|place| QuickAccessItem {
+                name: place
+                    .path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| place.path.to_string_lossy().into_owned()),
+                path: place.path.to_string_lossy().into_owned(),
+            })
+            .collect()
+    };
+    ChooserPlaces {
+        hide_pinned: extras.hide_pinned,
+        first: added(true),
+        last: added(false),
+    }
 }
 
 /// The application's window, as GPUI parents a window to another process's.
@@ -190,6 +220,7 @@ impl OxydeApp {
                     let saving = matches!(request.purpose, FileChooserPurpose::Save { .. });
                     let multiple = request.multiple;
                     let show_hidden = request.extras.show_hidden;
+                    let places = chooser_places(&request.extras);
                     let admission = Admission {
                         folders_only: request.directory,
                         types: request
@@ -204,13 +235,9 @@ impl OxydeApp {
                     tab.sort_column = options.sort;
                     tab.sort_direction = options.direction;
                     tab.admission = Some(Arc::new(admission.clone()));
-                    let mut fields = WindowFields::new(
-                        WorkspaceState::with_tab(tab),
-                        sidebar_width,
-                        false,
-                        None,
-                        cx,
-                    );
+                    let mut state = WorkspaceState::with_tab(tab);
+                    state.chooser_places = Some(Arc::new(places));
+                    let mut fields = WindowFields::new(state, sidebar_width, false, None, cx);
                     let entries = fields.focus_handle.clone();
                     let form = cx.new(|cx| {
                         ChooserForm::new(
@@ -265,6 +292,61 @@ impl OxydeApp {
                 Err(error) => log::error!("Cannot open the file chooser: {error}"),
             }
         });
+    }
+
+    /// Takes out of the menus open in a file chooser what opens tabs, which it does not
+    /// show, selecting several entries where one is chosen, and the separators left
+    /// around them; run before the menus render.
+    pub(crate) fn prune_chooser_menus(&mut self, cx: &App) {
+        use crate::ui::components::dropdown::IconName;
+        use crate::ui::i18n::{I18nContext, Message};
+        let Some(chooser) = self.chooser.as_ref() else {
+            return;
+        };
+        if self.context_menus.is_empty() {
+            return;
+        }
+        let i18n = cx.i18n();
+        let single = (!chooser.multiple)
+            .then_some([Message::SelectAll, Message::InvertSelection])
+            .into_iter()
+            .flatten();
+        let denied: Vec<_> = [
+            Message::OpenNewTab,
+            Message::NewTab,
+            Message::DuplicateTab,
+            Message::MoveTabToNewWindow,
+            Message::CloseTab,
+            Message::ReopenClosedTab,
+        ]
+        .into_iter()
+        .chain(single)
+        .map(|message| i18n.text(message))
+        .collect();
+        for menu in &mut self.context_menus {
+            let crate::ui::app::ContextMenuContent::Items(items) = &mut menu.content else {
+                continue;
+            };
+            if !items
+                .iter()
+                .any(|item| denied.iter().any(|label| item.label == label.as_ref()))
+            {
+                continue;
+            }
+            items.retain(|item| !denied.iter().any(|label| item.label == label.as_ref()));
+            let separator = |item: &crate::ui::components::dropdown::DropdownItem| {
+                matches!(item.icon, Some(IconName::Separator))
+            };
+            let mut previous_separator = true;
+            items.retain(|item| {
+                let keep = !(separator(item) && previous_separator);
+                previous_separator = separator(item);
+                keep
+            });
+            if items.last().is_some_and(separator) {
+                items.pop();
+            }
+        }
     }
 
     /// Whether the current window lists hidden files: as set, or because the file

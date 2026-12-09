@@ -8,7 +8,7 @@ mod preparation;
 mod presentation;
 mod selected_paths;
 mod settings;
-mod sidebar;
+pub(crate) mod sidebar;
 mod snapshots;
 mod sorting;
 mod tab;
@@ -379,4 +379,6 @@ pub struct WorkspaceState {
     pub expanded_paths: std::collections::HashSet<String>,
     pub sidebar_items: Vec<SidebarItem>,
     pub(crate) closed_tabs: closed_tabs::ClosedTabs,
+    /// A file chooser's: the places its application leaves out or adds.
+    pub(crate) chooser_places: Option<std::sync::Arc<sidebar::ChooserPlaces>>,
 }

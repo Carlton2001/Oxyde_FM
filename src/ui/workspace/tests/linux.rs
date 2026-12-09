@@ -12,6 +12,7 @@ fn workspace() -> (WorkspaceState, Places) {
             expanded_paths: Default::default(),
             sidebar_items: Vec::new(),
             closed_tabs: Default::default(),
+            chooser_places: None,
         },
         Places {
             pinned_items: Vec::new(),

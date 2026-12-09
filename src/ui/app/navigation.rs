@@ -516,6 +516,10 @@ impl OxydeApp {
 
     pub fn add_tab(&mut self, pane_id: &str, path: String, activate: bool, cx: &mut Context<Self>) {
         self.enter_window_of_pane(pane_id);
+        // A file chooser shows one tab, and no Viewer panel.
+        if self.chooser.is_some() {
+            return;
+        }
         if crate::ui::workspace::is_tool_path(&path) {
             if path == "viewer://" {
                 self.open_viewer(cx);
