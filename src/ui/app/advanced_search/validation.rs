@@ -21,6 +21,10 @@ fn folder_text(text: &str) -> String {
     }
 }
 
+/// How long the folder typed may take to be found before the field refuses it, as the
+/// path bar's.
+const FOLDER_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 impl AdvancedSearchWindow {
     /// Searches once the folder is found, as Enter in the folder field checks it first.
     pub(super) fn submit_advanced_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -41,10 +45,16 @@ impl AdvancedSearchWindow {
         };
         let typed = d.values[1].clone();
         let folder = folder_text(&crate::ui::components::input::navigation_path_text(&typed));
+        let timer = cx.background_executor().timer(FOLDER_CHECK_TIMEOUT);
         d.folder_check = Some(cx.spawn_in(window, async move |this, cx| {
             let path = oxyde_lib::utils::path_text::decode(&folder);
-            let found =
-                !folder.is_empty() && cx.background_spawn(async move { path.is_dir() }).await;
+            let check = cx.background_spawn(async move { path.is_dir() });
+            // A share that does not answer: the field says no rather than waiting.
+            let found = !folder.is_empty()
+                && match futures::future::select(check, timer).await {
+                    futures::future::Either::Left((found, _)) => found,
+                    futures::future::Either::Right(_) => false,
+                };
             let _ = this.update_in(cx, |this, window, cx| {
                 let Some(d) = &mut this.advanced_search else {
                     return;
