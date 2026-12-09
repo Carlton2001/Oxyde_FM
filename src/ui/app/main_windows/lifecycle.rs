@@ -110,13 +110,14 @@ pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandl
     let placement = app.read(cx).windowless_placement();
     let first = open_with(app.clone(), None, placement, cx)?;
     let (pending, active) = app.update(cx, |app, _| app.take_pending_windows());
-    let mut windows = vec![first];
+    // One slot per saved window, so `active` names the same one when another fails.
+    let mut windows = vec![Some(first)];
     for fields in pending {
         let placement = fields.window_placement;
-        windows.extend(open_with(app.clone(), Some(fields), placement, cx));
+        windows.push(open_with(app.clone(), Some(fields), placement, cx));
     }
-    let active = windows.get(active).copied().unwrap_or(first);
-    if windows.len() > 1 {
+    let active = windows.get(active).copied().flatten().unwrap_or(first);
+    if windows.iter().flatten().count() > 1 {
         let _ = active.update(cx, |_, window, _| window.activate_window());
     }
     Some(active)
