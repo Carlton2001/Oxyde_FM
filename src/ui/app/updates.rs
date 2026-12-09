@@ -88,16 +88,11 @@ impl OxydeApp {
         let UpdateStatus::Available(update) = self.update_status.clone() else {
             return;
         };
-        // The installer closes Oxyde, which would cut unfinished operations short.
-        if !updates_by_hand() && self.file_ops.operation_counts().1 > 0 {
-            self.toast(
-                ToastKind::Error,
-                Message::UpdateWaitsForOperations,
-                String::new(),
-                0,
-                cx,
-            );
-            return;
+        if !updates_by_hand() {
+            if let Some(waits) = self.update_waits_for() {
+                self.toast(ToastKind::Error, waits, String::new(), 0, cx);
+                return;
+            }
         }
         if updates_by_hand() {
             self.open_external_item(update.manual_download().into(), cx);
@@ -111,25 +106,22 @@ impl OxydeApp {
             let downloaded = tokio::task::spawn_blocking(move || updates::download(&update))
                 .await
                 .unwrap_or_else(|error| Err(error.to_string()));
-            // An operation started during the download would be cut short at the close.
-            let busy = downloaded.is_ok()
-                && this
-                    .read_with(cx, |this, _| this.file_ops.operation_counts().1 > 0)
-                    .unwrap_or(true);
-            if busy {
+            // An operation started, or a dialog opened, during the download.
+            let busy = downloaded
+                .is_ok()
+                .then(|| {
+                    this.read_with(cx, |this, _| this.update_waits_for())
+                        .unwrap_or(Some(Message::UpdateWaitsForOperations))
+                })
+                .flatten();
+            if let Some(waits) = busy {
                 if let Ok(setup) = &downloaded {
                     let setup = setup.clone();
                     tokio::task::spawn_blocking(move || updates::discard(&setup));
                 }
                 let _ = this.update(cx, |this, cx| {
                     this.update_status = UpdateStatus::Available(update_again);
-                    this.toast(
-                        ToastKind::Error,
-                        Message::UpdateWaitsForOperations,
-                        String::new(),
-                        0,
-                        cx,
-                    );
+                    this.toast(ToastKind::Error, waits, String::new(), 0, cx);
                     cx.notify();
                 });
                 return;
@@ -151,6 +143,19 @@ impl OxydeApp {
             });
         })
         .detach();
+    }
+
+    /// What the installer, which closes Oxyde, must wait for: unfinished operations,
+    /// which the close would cut short, or a file chooser, which keeps Oxyde running
+    /// while the application asking waits for its answer.
+    fn update_waits_for(&self) -> Option<Message> {
+        if self.file_ops.operation_counts().1 > 0 {
+            Some(Message::UpdateWaitsForOperations)
+        } else if self.chooser_open() {
+            Some(Message::UpdateWaitsForChooser)
+        } else {
+            None
+        }
     }
 
     /// Setup waits for nothing: close normally so preferences and session are saved. When the

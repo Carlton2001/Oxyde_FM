@@ -809,6 +809,7 @@ quit-operations-stay = Don’t quit
 quit-operations-confirm = Cancel and quit
 quit-operations-cancelling = Cancelling operations…
 update-waits-for-operations = Finish or cancel the running operations before installing the update.
+update-waits-for-chooser = Close any Open or Save dialog before installing the update.
 open-many-title = Open these items?
 open-many-prompt = Open { $number } items at once? Each one starts its application.
 open-many-confirm = Open
