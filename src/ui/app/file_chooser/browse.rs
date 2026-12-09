@@ -14,6 +14,13 @@ impl Browsed {
         is_network_location(&self.folder)
     }
 
+    /// Whether the folder open is one to choose, or save in: not a search's results,
+    /// the trash or a location of the Shell, whose entries may still be chosen, nor
+    /// the network listed by address.
+    pub(super) fn folder_choosable(&self) -> bool {
+        !self.in_network() && !self.folder.contains("://") && !self.folder.starts_with("::{")
+    }
+
     /// The folder selected alone, which the button opens instead of saving.
     pub(super) fn selected_folder(&self) -> Option<String> {
         match &self.selected[..] {
@@ -62,12 +69,15 @@ impl ChooserForm {
             FileChooserPurpose::Save { .. } => {
                 !self.typed_name(cx).is_empty() || browsed.selected_folder().is_some()
             }
-            _ => self.directory || !browsed.selected.is_empty(),
+            // Folders: those selected, else the one open, when it is one.
+            _ if self.directory => !browsed.selected.is_empty() || browsed.folder_choosable(),
+            _ => !browsed.selected.is_empty(),
         }
     }
 
-    /// The button that accepts. Folders: those selected, else the one open; saving
-    /// several files, the one folder that holds them. Files: the files selected; a
+    /// The button that accepts. Folders: those selected, else the one open unless it is
+    /// a search's results or another place that is no folder; saving several files, the
+    /// one folder that holds them. Files: the files selected; a
     /// single folder selected opens instead, as in GTK. Saving one file: the name typed.
     pub(super) fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let browsed = self.browsed(cx);
@@ -81,6 +91,9 @@ impl ChooserForm {
         let decode = |entry: &FileEntry| oxyde_lib::utils::path_text::decode(&entry.path);
         if self.directory {
             let chosen: Vec<PathBuf> = if browsed.selected.is_empty() {
+                if !browsed.folder_choosable() {
+                    return;
+                }
                 vec![oxyde_lib::utils::path_text::decode(&browsed.folder)]
             } else {
                 browsed.selected.iter().map(decode).collect()
@@ -107,3 +120,7 @@ impl ChooserForm {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/browse.rs"]
+mod tests;
