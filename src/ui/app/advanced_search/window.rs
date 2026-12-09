@@ -148,6 +148,10 @@ impl AdvancedSearchWindow {
             date(options.min_date),
             date(options.max_date),
         ];
+        let (show_hidden, show_system) = owner.upgrade().map_or((false, false), |owner| {
+            let owner = owner.read(cx);
+            (owner.show_hidden, owner.show_system)
+        });
         let mut inputs = Vec::new();
         for (index, value) in values.iter().enumerate() {
             let change = cx.entity().downgrade();
@@ -155,7 +159,7 @@ impl AdvancedSearchWindow {
             let escape = cx.entity().downgrade();
             let menu = cx.entity().downgrade();
             inputs.push(cx.new(|cx| {
-                TextInput::new(
+                let input = TextInput::new(
                     cx,
                     "",
                     value.clone(),
@@ -169,8 +173,18 @@ impl AdvancedSearchWindow {
                         });
                     },
                     move |window, cx| {
-                        let _ =
-                            enter.update(cx, |this, cx| this.submit_advanced_search(window, cx));
+                        if index != 1 {
+                            let _ = enter
+                                .update(cx, |this, cx| this.submit_advanced_search(window, cx));
+                            return;
+                        }
+                        // Enter checks the folder, after the field's own update, which
+                        // writing the checked path back would collide with.
+                        let enter = enter.clone();
+                        window.defer(cx, move |window, cx| {
+                            let _ = enter
+                                .update(cx, |this, cx| this.check_search_folder(false, window, cx));
+                        });
                     },
                     move |window, cx| {
                         let _ =
@@ -188,7 +202,13 @@ impl AdvancedSearchWindow {
                         ..Default::default()
                     },
                     window,
-                )
+                );
+                // The folder completes and is checked as the path bar's is.
+                if index == 1 {
+                    input.with_path_submit(show_hidden, show_system)
+                } else {
+                    input
+                }
             }));
         }
         let focus = inputs[0].read(cx).focus_handle.clone();
@@ -213,10 +233,12 @@ impl AdvancedSearchWindow {
             calendar: None,
             calendar_focus: cx.focus_handle(),
             calendar_anchors: [None; 2],
-            controls: (0..14).map(|_| cx.focus_handle()).collect(),
+            controls: (0..15).map(|_| cx.focus_handle()).collect(),
             help_scroll: ScrollHandle::new(),
             help_metrics: (0.0, 0.0),
             help_drag: None,
+            folder_check: None,
+            folder_shake: 0,
         });
         window.on_window_should_close(cx, |window, cx| {
             crate::ui::components::tool_window::close_transients(window, cx);
@@ -330,5 +352,41 @@ impl AdvancedSearchWindow {
             };
         }
         cx.notify();
+    }
+
+    /// Asks for the folder to search in Oxyde's chooser above this window, starting
+    /// from the one typed; the chooser falls back to another when it cannot list it.
+    pub(super) fn choose_search_folder(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(d) = &self.advanced_search else {
+            return;
+        };
+        let typed = d.values[1].trim();
+        let start = if typed.is_empty() {
+            crate::ui::workspace::WorkspaceState::home_location().into()
+        } else {
+            oxyde_lib::utils::path_text::decode(typed)
+        };
+        let title = cx
+            .i18n()
+            .text(Message::AdvancedChooseFolderTitle)
+            .to_string();
+        let accept = cx
+            .i18n()
+            .text(Message::AdvancedChooseFolderAccept)
+            .to_string();
+        let this = cx.entity().downgrade();
+        let _ = self.owner.update(cx, |owner, cx| {
+            owner.choose_folder(title, accept, start, window, cx, move |_, folder, cx| {
+                let folder = oxyde_lib::utils::path_text::encode(&folder);
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(d) = &mut this.advanced_search {
+                        d.values[1] = folder.clone();
+                        d.error = false;
+                        d.inputs[1].update(cx, |input, cx| input.set_content(folder, cx));
+                    }
+                    cx.notify();
+                });
+            });
+        });
     }
 }

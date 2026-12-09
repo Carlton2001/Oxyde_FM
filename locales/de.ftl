@@ -773,6 +773,12 @@ advanced-search-for-placeholder = *.pdf oder bericht
 
 advanced-search-in = Ordner
 
+advanced-choose-folder = Ordner auswählen…
+
+advanced-choose-folder-title = Ordner für die Suche auswählen
+
+advanced-choose-folder-accept = Auswählen
+
 advanced-search-subfolders = Unterordner
 
 advanced-search-in-archives = Archive

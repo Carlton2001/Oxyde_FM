@@ -33,6 +33,10 @@ pub struct AdvancedSearchDialog {
     help_scroll: ScrollHandle,
     help_metrics: (f32, f32),
     help_drag: Option<(String, f32, f32)>,
+    /// The folder being checked, before Enter goes back to the search.
+    folder_check: Option<Task<()>>,
+    /// Restarts the folder field's shake for each refusal.
+    folder_shake: u64,
 }
 
 pub struct AdvancedSearchWindow {

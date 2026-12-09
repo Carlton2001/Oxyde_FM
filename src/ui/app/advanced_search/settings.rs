@@ -70,6 +70,22 @@ impl AdvancedSearchWindow {
         ));
         let folder =
             self.advanced_text_field(1, Message::PathPlaceholder, handle.clone(), window, cx);
+        // A folder not found shakes the field, as the path bar does.
+        let folder = if d.inputs[1].read(cx).is_invalid() {
+            folder
+                .with_animation(
+                    SharedString::from(format!("advanced-folder-shake-{}", d.folder_shake)),
+                    Animation::new(std::time::Duration::from_millis(300)),
+                    |field, delta| {
+                        let amplitude = (1.0 - delta) * crate::ui::scale::logical(8.0);
+                        let offset = (delta * std::f32::consts::PI * 6.0).sin() * amplitude;
+                        field.relative().left(px(offset))
+                    },
+                )
+                .into_any_element()
+        } else {
+            folder.into_any_element()
+        };
         body = body.child(form_row(
             cx.i18n().text(Message::AdvancedSearchIn),
             folder,
@@ -329,11 +345,32 @@ impl AdvancedSearchWindow {
                 window,
                 cx,
             )),
-            None => field.child(input::field_icon(
-                "icons/folder.svg",
-                FieldEdge::Leading,
-                &theme,
-            )),
+            // The folder is browsed for from the button at its start, as the Space
+            // application in the settings.
+            None => field.child(
+                input::field_option("advanced-choose-folder", FieldEdge::Leading, false, &theme)
+                    .track_focus(&d.controls[14])
+                    .child(input::field_button_icon(
+                        "icons/folder-open.svg",
+                        false,
+                        &theme,
+                    ))
+                    .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
+                        cx.i18n().text(Message::AdvancedChooseFolder),
+                    ))
+                    .on_click(move |event, window, cx| {
+                        handle.update(cx, |this, cx| {
+                            // A chosen folder exists: after a click, Enter goes back to the
+                            // search rather than to the button, whose Enter asks again.
+                            if !event.is_keyboard() {
+                                if let Some(d) = &this.advanced_search {
+                                    window.focus(&d.focus, cx);
+                                }
+                            }
+                            this.choose_search_folder(window, cx)
+                        });
+                    }),
+            ),
         };
         let mono = regex.is_some_and(|flag| d.flags[flag]);
         field.child(

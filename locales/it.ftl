@@ -773,6 +773,12 @@ advanced-search-for-placeholder = *.pdf o rapporto
 
 advanced-search-in = Cartella
 
+advanced-choose-folder = Scegli una cartella…
+
+advanced-choose-folder-title = Scegli la cartella in cui cercare
+
+advanced-choose-folder-accept = Scegli
+
 advanced-search-subfolders = Sottocartelle
 
 advanced-search-in-archives = Archivi

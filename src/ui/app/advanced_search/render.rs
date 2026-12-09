@@ -280,6 +280,7 @@ impl AdvancedSearchWindow {
                                 }
                                 12 => this.close_advanced_search(window, cx),
                                 13 => this.submit_advanced_search(window, cx),
+                                14 => this.choose_search_folder(window, cx),
                                 _ => {}
                             }
                             cx.notify();
@@ -296,6 +297,7 @@ impl AdvancedSearchWindow {
                                         d.inputs[2].read(cx).focus_handle.clone(),
                                         d.controls[4].clone(),
                                         d.controls[5].clone(),
+                                        d.controls[14].clone(),
                                         d.inputs[1].read(cx).focus_handle.clone(),
                                         d.controls[2].clone(),
                                         d.controls[3].clone(),
@@ -308,7 +310,7 @@ impl AdvancedSearchWindow {
                                         d.controls[10].clone(),
                                     ]);
                                 }
-                                order.extend(d.controls[11..].iter().cloned());
+                                order.extend(d.controls[11..14].iter().cloned());
                                 let current = order.iter().position(|f| f.is_focused(window));
                                 let next = if event.keystroke.modifiers.shift {
                                     current.map_or(order.len() - 1, |i| {

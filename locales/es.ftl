@@ -773,6 +773,12 @@ advanced-search-for-placeholder = *.pdf o informe
 
 advanced-search-in = Carpeta
 
+advanced-choose-folder = Elegir una carpeta…
+
+advanced-choose-folder-title = Elegir la carpeta donde buscar
+
+advanced-choose-folder-accept = Elegir
+
 advanced-search-subfolders = Subcarpetas
 
 advanced-search-in-archives = Archivos comprimidos

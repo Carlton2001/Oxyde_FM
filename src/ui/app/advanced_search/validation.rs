@@ -9,8 +9,77 @@ pub fn parse_advanced_path(path: &str) -> Option<(String, AdvancedSearchOptions)
     (kind == "advanced").then_some((root, options))
 }
 
+/// The folder typed, without the separator a completed path ends with, unless it names
+/// a drive or the root.
+fn folder_text(text: &str) -> String {
+    let text = text.trim();
+    let trimmed = text.trim_end_matches(std::path::is_separator);
+    if trimmed.len() < text.len() && std::path::Path::new(text).parent().is_some() {
+        trimmed.to_string()
+    } else {
+        text.to_string()
+    }
+}
+
 impl AdvancedSearchWindow {
-    pub(super) fn submit_advanced_search(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    /// Searches once the folder is found, as Enter in the folder field checks it first.
+    pub(super) fn submit_advanced_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.check_search_folder(true, window, cx);
+    }
+
+    /// Checks off the UI thread that the folder typed exists, as the path bar does. Found,
+    /// it is written back as searched and Enter goes back to the search, or the search
+    /// starts; missing, the field shakes in red and keeps the focus.
+    pub(super) fn check_search_folder(
+        &mut self,
+        search: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(d) = &mut self.advanced_search else {
+            return;
+        };
+        let typed = d.values[1].clone();
+        let folder = folder_text(&crate::ui::components::input::navigation_path_text(&typed));
+        d.folder_check = Some(cx.spawn_in(window, async move |this, cx| {
+            let path = oxyde_lib::utils::path_text::decode(&folder);
+            let found =
+                !folder.is_empty() && cx.background_spawn(async move { path.is_dir() }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(d) = &mut this.advanced_search else {
+                    return;
+                };
+                d.folder_check = None;
+                // Typed over during the check: the new text waits for its own Enter.
+                if d.values[1] != typed {
+                    return;
+                }
+                let input = d.inputs[1].clone();
+                if found {
+                    d.values[1] = folder.clone();
+                    let focus = d.focus.clone();
+                    input.update(cx, |input, cx| {
+                        if input.content() != folder {
+                            input.set_content(folder, cx);
+                        }
+                    });
+                    if search {
+                        this.launch_search(cx);
+                    } else {
+                        window.focus(&focus, cx);
+                    }
+                } else {
+                    d.folder_shake = d.folder_shake.wrapping_add(1);
+                    input.update(cx, |input, cx| input.mark_invalid(cx));
+                    let focus = input.read(cx).focus_handle.clone();
+                    window.focus(&focus, cx);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn launch_search(&mut self, cx: &mut Context<Self>) {
         let Some(d) = &self.advanced_search else {
             return;
         };
@@ -63,9 +132,6 @@ impl AdvancedSearchWindow {
                 max_date: date(6)?,
             };
             o.validate().map_err(|_| ())?;
-            if d.values[1].trim().is_empty() {
-                return Err(());
-            }
             Ok(o)
         };
         let Ok(options) = parse() else {
@@ -74,7 +140,7 @@ impl AdvancedSearchWindow {
             return;
         };
         let pane = d.pane.clone();
-        let root = d.values[1].trim().to_string();
+        let root = folder_text(&d.values[1]);
         let path = format!(
             "search://{}",
             serde_json::to_string(&("advanced", root, options)).expect("search options")
@@ -114,7 +180,20 @@ impl AdvancedSearchWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::size_in_bytes;
+    use super::{folder_text, size_in_bytes};
+
+    #[test]
+    fn folder_text_drops_a_completion_separator_but_keeps_roots() {
+        let sep = std::path::MAIN_SEPARATOR;
+        assert_eq!(
+            folder_text(&format!(" {sep}a{sep}b{sep} ")),
+            format!("{sep}a{sep}b")
+        );
+        #[cfg(windows)]
+        assert_eq!(folder_text("C:\\"), "C:\\");
+        #[cfg(unix)]
+        assert_eq!(folder_text("/"), "/");
+    }
 
     #[test]
     fn size_bounds_accept_decimal_units_and_reject_overflow() {
