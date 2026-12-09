@@ -22,6 +22,7 @@ mod setting;
 mod types;
 mod window;
 
+pub(crate) use own_request::{keeps_open_for_chooser, keeps_open_for_own_chooser};
 pub(crate) use window::ChooserMode;
 
 use super::OxydeApp;
@@ -324,12 +325,21 @@ impl ChooserForm {
     }
 
     /// Whether the window may close now, as a browsing window may: a prompt it owns
-    /// comes forward instead, and so do Properties applying permissions, which the
-    /// system would destroy with their owner half-way.
+    /// comes forward instead, and so do a chooser it asked for and Properties applying
+    /// permissions, which the system would destroy with their owner half-way.
     fn may_close(&self, cx: &mut App) -> bool {
         let id = self.window_handle.window_id();
         !super::dialog_windows::activate_owned_dialog(id, cx)
+            && !keeps_open_for_chooser(&self.owner, id, cx)
             && super::properties::close_properties_windows_of(id, cx)
+    }
+
+    /// The window went without Oxyde closing it, destroyed with the window that owned
+    /// it: the application gets no answer, as on a cancel.
+    pub(crate) fn abandon(&mut self, cx: &mut App) {
+        self.close_overwrite(cx);
+        self.send(None, cx);
+        self.remember(cx);
     }
 
     /// The window goes, and with it its fields.

@@ -23,6 +23,22 @@ pub(crate) fn close_advanced_search_windows(cx: &mut App) -> bool {
     closed
 }
 
+/// Whether the window stays open for the folder chooser it asked for, which then comes
+/// forward: Windows would destroy the chooser with it.
+fn keeps_open(owner: &WeakEntity<OxydeApp>, window: &Window, cx: &mut App) -> bool {
+    let id = window.window_handle().window_id();
+    crate::ui::app::file_chooser::keeps_open_for_chooser(owner, id, cx)
+}
+
+/// Closes the window as its close button does; see `keeps_open`.
+pub(super) fn close(owner: &WeakEntity<OxydeApp>, window: &mut Window, cx: &mut App) {
+    if keeps_open(owner, window, cx) {
+        return;
+    }
+    crate::ui::components::tool_window::close_transients(window, cx);
+    window.remove_window()
+}
+
 impl OxydeApp {
     pub(crate) fn open_advanced_search(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
@@ -240,7 +256,11 @@ impl AdvancedSearchWindow {
             folder_check: None,
             folder_shake: 0,
         });
-        window.on_window_should_close(cx, |window, cx| {
+        let closing = owner.clone();
+        window.on_window_should_close(cx, move |window, cx| {
+            if keeps_open(&closing, window, cx) {
+                return false;
+            }
             crate::ui::components::tool_window::close_transients(window, cx);
             true
         });
@@ -346,10 +366,7 @@ impl AdvancedSearchWindow {
         {
             // Escape dismisses the date picker before closing the tool window.
         } else {
-            {
-                crate::ui::components::tool_window::close_transients(window, cx);
-                window.remove_window()
-            };
+            close(&self.owner, window, cx);
         }
         cx.notify();
     }

@@ -143,9 +143,9 @@ impl AdvancedSearchWindow {
                 window,
                 false,
                 cx,
-                |window, cx| {
-                    crate::ui::components::tool_window::close_transients(window, cx);
-                    window.remove_window()
+                {
+                    let owner = self.owner.clone();
+                    move |window, cx| super::window::close(&owner, window, cx)
                 },
             ))
             .child(tabs)

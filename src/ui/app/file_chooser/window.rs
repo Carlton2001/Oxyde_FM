@@ -34,6 +34,19 @@ pub(crate) struct ChooserMode {
     show_hidden: bool,
     /// The file selected alone whose name the form took last, when saving one file.
     named: Option<String>,
+    /// The window of Oxyde whose action asked for this chooser, which stays open until
+    /// it answers (`OxydeApp::chooser_asked_by`); None for another application.
+    asked_by: Option<WindowId>,
+}
+
+impl ChooserMode {
+    pub(crate) fn form(&self) -> Entity<ChooserForm> {
+        self.form.clone()
+    }
+
+    pub(crate) fn asked_by(&self) -> Option<WindowId> {
+        self.asked_by
+    }
 }
 
 /// The narrowest window that keeps the sidebar, its edge and the pane's columns, at the
@@ -162,14 +175,14 @@ impl OxydeApp {
         request: FileChooserRequest,
         cx: &mut Context<Self>,
     ) {
-        self.open_chooser_window(request, false, cx);
+        self.open_chooser_window(request, None, cx);
     }
 
-    /// `own`: Oxyde asks for itself, and the window stays above its main one.
+    /// `asked_by`: the window of Oxyde asking for itself, which the chooser stays above.
     pub(super) fn open_chooser_window(
         &mut self,
         mut request: FileChooserRequest,
-        own: bool,
+        asked_by: Option<WindowId>,
         cx: &mut Context<Self>,
     ) {
         // Started for the chooser, Oxyde has not surveyed its places yet: the sidebar
@@ -185,13 +198,11 @@ impl OxydeApp {
         let parent = request.parent.clone();
         // Wayland and X11 parent the window at creation; Windows owns it by `parent`.
         #[cfg(target_os = "linux")]
-        let kind = if own {
+        let kind = if asked_by.is_some() {
             WindowKind::Floating
         } else {
             WindowKind::Normal
         };
-        #[cfg(not(target_os = "linux"))]
-        let _ = own;
         // GPUI draws a new window before open_window returns, and its render reads the
         // app: the window opens once this update of the app has ended.
         cx.defer(move |cx| {
@@ -280,6 +291,7 @@ impl OxydeApp {
                         multiple,
                         show_hidden,
                         named: None,
+                        asked_by,
                     }));
                     app.update(cx, |this, cx| {
                         this.observe_main_window(window, Some(fields), true, cx)

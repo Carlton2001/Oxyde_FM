@@ -31,6 +31,8 @@ pub(crate) struct MainWindow {
     /// A file chooser's window, which browses for an application rather than the
     /// session: it saves nothing, takes no tab and receives no folder.
     chooser: bool,
+    /// The window whose action asked for this file chooser, when Oxyde asked.
+    asked_by: Option<WindowId>,
 }
 
 /// Counts main window activations (`MainWindow::activated`).
@@ -85,6 +87,41 @@ impl OxydeApp {
     /// Whether a file chooser waits for the user, which keeps Oxyde running.
     pub(crate) fn chooser_open(&self) -> bool {
         self.main_windows.iter().any(|main| main.chooser)
+    }
+
+    /// The file chooser Oxyde opened for an action of `window`, still open: it keeps
+    /// `window` open, as Windows destroys an owned window with its owner.
+    pub(crate) fn chooser_asked_by(&self, window: WindowId) -> Option<AnyWindowHandle> {
+        self.main_windows
+            .iter()
+            .find(|main| main.asked_by == Some(window))
+            .map(MainWindow::handle)
+    }
+
+    /// A file chooser Oxyde opened for one of its own actions, still open.
+    pub(crate) fn own_chooser(&self) -> Option<AnyWindowHandle> {
+        self.main_windows
+            .iter()
+            .find(|main| main.asked_by.is_some())
+            .map(MainWindow::handle)
+    }
+
+    /// The form of `window`, when it is a file chooser's, wherever its fields are.
+    pub(crate) fn window_chooser_form(
+        &self,
+        window: WindowId,
+    ) -> Option<Entity<crate::ui::app::file_chooser::ChooserForm>> {
+        if self.current_window == Some(window) {
+            return self.chooser_form();
+        }
+        self.main_windows
+            .iter()
+            .find(|main| main.handle.window_id() == window)?
+            .parked
+            .as_ref()?
+            .chooser
+            .as_ref()
+            .map(|mode| mode.form())
     }
 
     /// Whether `window` is a file chooser's, still open.
@@ -201,12 +238,17 @@ impl OxydeApp {
             }
         };
         let taken = fields.is_none();
+        let asked_by = fields
+            .as_ref()
+            .and_then(|fields| fields.chooser.as_ref())
+            .and_then(|mode| mode.asked_by());
         self.main_windows.push(MainWindow {
             handle: window,
             parked: fields,
             subscriptions: Vec::new(),
             activated: next_activation(),
             chooser,
+            asked_by,
         });
         if taken {
             self.current_window = Some(window.window_id());

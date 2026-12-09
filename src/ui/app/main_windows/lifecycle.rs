@@ -253,7 +253,8 @@ fn open_with(
 /// window left, it goes alone; the last one first asks about unfinished operations,
 /// then ends Oxyde once the secondary windows have faded out behind it. A file chooser
 /// left open keeps Oxyde, and the operations, running: the last browsing window then
-/// goes alone too, with the tools only a browsing window opens.
+/// goes alone too, with the tools only a browsing window opens. One Oxyde asked for
+/// keeps the last browsing window instead, as those tools may have asked for it.
 fn close_requested(
     app: &Entity<OxydeApp>,
     reason: &'static str,
@@ -262,6 +263,9 @@ fn close_requested(
 ) -> bool {
     if app.read(cx).browsing_window_count() > 1 {
         return leave_others(app, window, false, cx);
+    }
+    if crate::ui::app::file_chooser::keeps_open_for_own_chooser(app, cx) {
+        return false;
     }
     if app.read(cx).chooser_open() {
         if !leave_others(app, window, false, cx) {
@@ -327,11 +331,12 @@ pub(crate) fn close_emptied(app: &Entity<OxydeApp>, window: AnyWindowHandle, cx:
 
 /// `window` closes while other main windows stay; operations go on. Unless `emptied`,
 /// its tabs join the recently closed ones of the window that takes over, which comes
-/// forward. Its Properties windows close. A prompt it shows, or permissions being
-/// applied, keep it open.
+/// forward. Its Properties windows close. A prompt it shows, a file chooser it asked
+/// for, or permissions being applied, keep it open.
 fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, emptied: bool, cx: &mut App) -> bool {
     let id = window.window_handle().window_id();
     if super::super::dialog_windows::activate_owned_dialog(id, cx)
+        || crate::ui::app::file_chooser::keeps_open_for_chooser(&app.downgrade(), id, cx)
         || !super::super::properties::close_properties_windows_of(id, cx)
     {
         return false;
@@ -353,6 +358,27 @@ fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, emptied: bool, cx: 
         let _ = heir.update(cx, |_, window, _| window.activate_window());
     }
     true
+}
+
+/// `window`, a main window, went without Oxyde closing it: Windows destroys a file
+/// chooser with the window that owns it, an application's window that went away. Its
+/// application gets no answer, and Oxyde goes on without it, its operations shown
+/// when it was the last window.
+pub(crate) fn lost(app: &Entity<OxydeApp>, window: WindowId, cx: &mut App) {
+    log::warn!("main window {window:?} went without being closed");
+    if let Some(form) = app.read(cx).window_chooser_form(window) {
+        form.update(cx, |form, cx| form.abandon(cx));
+    }
+    app.update(cx, |app, cx| {
+        if let Some(closed) = app.forget_main_window(window) {
+            app.state.remember_tabs_of(closed.state());
+        }
+        app.sync_viewers(cx);
+        app.reconcile_watchers(cx);
+        app.save_workspace(cx);
+        cx.notify();
+    });
+    crate::ui::components::operations::keep_operations_shown(app, cx);
 }
 
 /// Closes every main window, the last one as its close button does without asking:

@@ -3,7 +3,33 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use oxyde_lib::commands::duplicates::cancel_find_duplicates;
+use oxyde_lib::commands::duplicates::{cancel_find_duplicates, DuplicateSearchState};
+use std::sync::Arc;
+
+/// Whether the window stays open for the folder chooser it asked for, which then comes
+/// forward: Windows would destroy the chooser with it.
+pub(super) fn keeps_open(
+    owner: &WeakEntity<crate::ui::app::OxydeApp>,
+    window: &Window,
+    cx: &mut App,
+) -> bool {
+    let id = window.window_handle().window_id();
+    crate::ui::app::file_chooser::keeps_open_for_chooser(owner, id, cx)
+}
+
+/// Closes the window, its search cancelled, as its close button does; see `keeps_open`.
+fn close(
+    owner: &WeakEntity<crate::ui::app::OxydeApp>,
+    cancellation: &Arc<DuplicateSearchState>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if keeps_open(owner, window, cx) {
+        return;
+    }
+    cancel_find_duplicates(cancellation);
+    window.remove_window();
+}
 
 impl DuplicateWindow {
     pub(super) fn button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Stateful<Div> {
@@ -114,7 +140,7 @@ impl Render for DuplicateWindow {
                                 cancel_find_duplicates(&this.cancellation);
                                 cx.notify();
                             } else {
-                                window.remove_window();
+                                close(&this.owner, &this.cancellation, window, cx);
                             }
                             cx.stop_propagation();
                         }
@@ -144,11 +170,8 @@ impl Render for DuplicateWindow {
                     cx,
                     self.render_title_actions(cx),
                     {
-                        let cancellation = self.cancellation.clone();
-                        move |window, _| {
-                            cancel_find_duplicates(&cancellation);
-                            window.remove_window();
-                        }
+                        let (owner, cancellation) = (self.owner.clone(), self.cancellation.clone());
+                        move |window, cx| close(&owner, &cancellation, window, cx)
                     },
                 ))
                 .child(
@@ -238,7 +261,7 @@ impl Render for DuplicateWindow {
                                     cancel_find_duplicates(&this.cancellation);
                                     cx.notify();
                                 } else {
-                                    w.remove_window();
+                                    close(&this.owner, &this.cancellation, w, cx);
                                 }
                             })),
                         )

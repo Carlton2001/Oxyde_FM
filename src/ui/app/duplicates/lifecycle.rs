@@ -203,6 +203,10 @@ impl DuplicateWindow {
             )
         });
         crate::ui::components::tool_window::install_icon("icons/copy.svg", window);
+        let closing = owner.clone();
+        window.on_window_should_close(cx, move |window, cx| {
+            !super::window::keeps_open(&closing, window, cx)
+        });
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let bounds_subscription = cx.observe_window_bounds(window, |this, window, cx| {

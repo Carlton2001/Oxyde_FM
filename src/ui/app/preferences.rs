@@ -634,6 +634,15 @@ impl OxydeApp {
             }
         });
         self.follow_main_window(id, activation);
+        // Removed while still listed, the window went without Oxyde closing it, which
+        // forgets a window first: Windows destroys a file chooser with its owner.
+        let app = cx.entity().downgrade();
+        let lost = cx.on_window_closed(move |cx, closed| {
+            if let Some(app) = app.upgrade().filter(|_| closed == id) {
+                super::main_windows::lifecycle::lost(&app, id, cx);
+            }
+        });
+        self.follow_main_window(id, lost);
         #[cfg(target_os = "windows")]
         {
             let activation = cx.observe_window_activation(window, |app, window, cx| {
