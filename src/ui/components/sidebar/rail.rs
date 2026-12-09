@@ -321,6 +321,11 @@ fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<Oxyde
                 } else if this.pinned_rail_open == Some(list) {
                     this.pinned_rail_open = None;
                 } else {
+                    // Switching from the other list's menu: the compositor's dismissal of
+                    // that click must not close the menu now showing this one. Windows
+                    // sends none for a click in the main window.
+                    this.pinned_rail_kept =
+                        cfg!(not(target_os = "windows")) && this.pinned_rail_open.is_some();
                     this.pinned_rail_open = Some(list);
                 }
                 cx.notify();

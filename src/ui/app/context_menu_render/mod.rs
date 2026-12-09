@@ -54,10 +54,10 @@ impl OxydeApp {
                             format!("context-menu-{parent_index}"),
                             cx,
                         )
-                    } else if let Some(list) = self.shown_place_menu() {
+                    } else if self.shown_place_menu().is_some() {
                         crate::ui::components::popup::surface(
                             window_handle,
-                            crate::ui::components::sidebar::rail_menu_id(list),
+                            crate::ui::components::sidebar::PLACE_MENU_ID,
                             cx,
                         )
                     } else {

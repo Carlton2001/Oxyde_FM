@@ -8,8 +8,13 @@ use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 
-/// The popup of the menu of `list`, which context menus opened from it attach to.
-pub(crate) fn rail_menu_id(list: PlaceList) -> &'static str {
+/// The popup that shows the menu of either list, which context menus opened from it
+/// attach to: moving from one list's button to the other's swaps its contents in place
+/// instead of closing one window and opening another.
+pub(crate) const PLACE_MENU_ID: &str = "place-menu";
+
+/// What keys the elements of the menu of `list`.
+fn menu_key(list: PlaceList) -> &'static str {
     match list {
         PlaceList::Pinned => "pinned-rail",
         PlaceList::Favorites => "favorites-rail",
@@ -36,19 +41,21 @@ pub(crate) fn render_pinned_menu(
     if crate::ui::components::popup::supported(window, cx) {
         let bounds = anchor_bounds(view, list, window.rem_size());
         crate::ui::components::popup::show(
-            rail_menu_id(list),
+            PLACE_MENU_ID,
             crate::ui::components::popup::PopupAnchor::beside(bounds, false),
             handle.clone(),
             window,
             cx,
-            move |view| view.shown_place_menu() == Some(list),
-            move |view, window, cx| render_pinned_contents(view, list, cx.entity(), window, cx),
-            move |view, _, cx| {
-                // The compositor closes a menu on any click outside it, the click on its own
+            |view| view.shown_place_menu().is_some(),
+            |view, window, cx| match view.shown_place_menu() {
+                Some(list) => render_pinned_contents(view, list, cx.entity(), window, cx),
+                None => div().into_any_element(),
+            },
+            |view, _, cx| {
+                // The compositor closes a menu on any click outside it, the click on a list's
                 // button included, after the button has seen it: keep what the button decided,
-                // and the other list's menu that a click on its button opened.
-                let kept = std::mem::take(&mut view.pinned_rail_kept);
-                if !kept && view.pinned_rail_open == Some(list) {
+                // the other list's menu that a click on its button opened included.
+                if !std::mem::take(&mut view.pinned_rail_kept) {
                     view.pinned_rail_open = None;
                 }
                 cx.notify();
@@ -113,9 +120,19 @@ pub(super) fn rest_to_open(
     cx: &mut App,
 ) {
     use crate::ui::components::popup::hover;
-    if handle.read(cx).pinned_rail_open == Some(list) {
-        hover::cancel(cx);
-        return;
+    match handle.read(cx).pinned_rail_open {
+        Some(open) if open == list => {
+            hover::cancel(cx);
+            return;
+        }
+        // The other list's menu is open: the pointer moves on to this one at once, as
+        // across a menu bar.
+        Some(_) => {
+            hover::cancel(cx);
+            open_under_pointer(handle, list, window, cx);
+            return;
+        }
+        None => {}
     }
     let open = handle.clone();
     hover::intend(
@@ -134,8 +151,9 @@ pub(super) fn enter_to_open(
     window: &mut Window,
     cx: &mut App,
 ) {
-    if handle.read(cx).pinned_rail_open == Some(list)
-        || !crate::ui::components::tooltip::hover::warm(window, cx)
+    let open = handle.read(cx).pinned_rail_open;
+    if open == Some(list)
+        || open.is_none() && !crate::ui::components::tooltip::hover::warm(window, cx)
     {
         return;
     }
@@ -228,7 +246,7 @@ fn render_pinned_contents(
     // A press on what opened the menu is its own: its toggle or its unfolding.
     let button_bounds = anchor_bounds(view, list, window.rem_size());
     let menu = crate::ui::components::select_menu::surface(theme)
-        .id(SharedString::from(format!("{}-menu", rail_menu_id(list))))
+        .id(SharedString::from(format!("{}-menu", menu_key(list))))
         .w(rems(17.0))
         .max_h(rems(30.0))
         // Reaching the menu keeps it, whatever entries the pointer crossed on the way;
@@ -264,7 +282,7 @@ fn render_pinned_contents(
             .child(label.to_uppercase())
     });
     let mut contents = div()
-        .id(SharedString::from(format!("{}-scroll", rail_menu_id(list))))
+        .id(SharedString::from(format!("{}-scroll", menu_key(list))))
         // The header takes its height from the list's, within the menu's 30 rem.
         .max_h(rems(if header.is_some() { 27.25 } else { 29.0 }))
         .overflow_y_scroll();
@@ -296,7 +314,7 @@ fn render_pinned_contents(
         let name = pinned_display_name(item, cx.i18n());
         contents = contents.child(crate::ui::components::popup::keyboard::item(
             crate::ui::components::select_menu::row(
-                div().id((rail_menu_id(list), index)),
+                div().id((menu_key(list), index)),
                 theme,
                 false,
             )

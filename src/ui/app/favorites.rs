@@ -119,8 +119,9 @@ impl OxydeApp {
         list: super::PlaceList,
         cx: &mut Context<Self>,
     ) {
-        // Unfolded, the folders list themselves: their menu has no place left.
-        if self.pinned_rail_open == Some(list) {
+        // Unfolded, the folders list themselves: their menu has no place left, and the
+        // other list's would stay beside an entry that moved.
+        if self.pinned_rail_open.is_some() {
             self.pinned_rail_open = None;
             self.pinned_rail_by_hover = false;
         }
