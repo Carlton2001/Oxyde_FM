@@ -120,7 +120,14 @@ impl DuplicateWindow {
                     theme.text_muted
                 })
                 .when(can_add, |row| row.hover(move |s| s.bg(theme.hover)))
-                .on_click(cx.listener(|this, _, window, cx| this.choose_folder(window, cx)))
+                .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                    // A click leaves no focus on the row, whose Enter would ask again once
+                    // the chooser closes: Enter searches, as before the click.
+                    if !event.is_keyboard() {
+                        window.focus(&this.focus, cx);
+                    }
+                    this.choose_folder(window, cx)
+                }))
                 .child(
                     svg()
                         .path("icons/folder-plus.svg")
