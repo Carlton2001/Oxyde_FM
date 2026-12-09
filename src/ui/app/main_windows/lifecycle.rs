@@ -251,7 +251,9 @@ fn open_with(
 
 /// Whether `window`, asked to close (Alt+F4, the compositor), may go now. Another main
 /// window left, it goes alone; the last one first asks about unfinished operations,
-/// then ends Oxyde once the secondary windows have faded out behind it.
+/// then ends Oxyde once the secondary windows have faded out behind it. A file chooser
+/// left open keeps Oxyde, and the operations, running: the last browsing window then
+/// goes alone too, with the tools only a browsing window opens.
 fn close_requested(
     app: &Entity<OxydeApp>,
     reason: &'static str,
@@ -260,6 +262,15 @@ fn close_requested(
 ) -> bool {
     if app.read(cx).browsing_window_count() > 1 {
         return leave_others(app, window, false, cx);
+    }
+    if app.read(cx).chooser_open() {
+        if !leave_others(app, window, false, cx) {
+            return false;
+        }
+        let _ = crate::ui::app::duplicates::close_duplicate_windows(cx)
+            | crate::ui::app::advanced_search::close_advanced_search_windows(cx)
+            | crate::ui::app::theme_window::close_theme_windows(cx);
+        return true;
     }
     if !app.update(cx, |app, cx| app.may_quit(window, cx)) {
         return false;
