@@ -104,3 +104,7 @@ impl<'a> Types<'a> {
                 })
     }
 }
+
+#[cfg(test)]
+#[path = "admission/tests/admission.rs"]
+mod tests;

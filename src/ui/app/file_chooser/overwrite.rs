@@ -2,7 +2,7 @@
 //! that blocks it, as the main window's confirmations look (`confirmation::body`,
 //! `Modal`): Cancel has the keyboard first, Tab moves it, Enter or Space presses it,
 //! Escape and the title bar's button cancel.
-use super::FileChooserWindow;
+use super::ChooserForm;
 use crate::ui::components::confirmation::{self, Tone};
 use crate::ui::components::modal::Modal;
 use crate::ui::elements::button::ButtonVariant;
@@ -16,14 +16,21 @@ const ICON: &str = "icons/copy-x.svg";
 /// The first names listed when several files are replaced.
 const SHOWN: usize = 3;
 
+/// The form asking, and its window.
+#[derive(Clone)]
+struct Asker {
+    window: AnyWindowHandle,
+    form: WeakEntity<ChooserForm>,
+}
+
 pub(super) struct OverwritePrompt {
-    chooser: WindowHandle<FileChooserWindow>,
+    chooser: Asker,
     existing: Vec<PathBuf>,
     cancel: FocusHandle,
     replace: FocusHandle,
 }
 
-impl FileChooserWindow {
+impl ChooserForm {
     /// Asks before `existing` are replaced; Replace answers `targets`.
     pub(super) fn confirm_overwrite(
         &mut self,
@@ -33,8 +40,9 @@ impl FileChooserWindow {
         cx: &mut Context<Self>,
     ) {
         self.close_overwrite(cx);
-        let Some(chooser) = window.window_handle().downcast::<Self>() else {
-            return;
+        let chooser = Asker {
+            window: window.window_handle(),
+            form: cx.weak_entity(),
         };
         let rem = window.rem_size();
         let size = size(rem * 27.5, rem * 10.0);
@@ -45,6 +53,7 @@ impl FileChooserWindow {
         // The prompt opens once this update has ended, parented to the chooser, which
         // has the keyboard.
         cx.defer(move |cx| {
+            let asker = chooser.clone();
             let opened = cx.open_window(
                 WindowOptions {
                     app_id: Some(crate::ui::APP_ID.into()),
@@ -62,15 +71,16 @@ impl FileChooserWindow {
                 },
                 move |window, cx| {
                     window.set_rem_size(rem);
+                    let asking = asker.clone();
                     window.on_window_should_close(cx, move |_, cx| {
-                        answered(chooser, false, cx);
+                        answered(asking.clone(), false, cx);
                         true
                     });
                     cx.new(|cx| {
                         let cancel = cx.focus_handle();
                         window.focus(&cancel, cx);
                         OverwritePrompt {
-                            chooser,
+                            chooser: asker,
                             existing,
                             cancel,
                             replace: cx.focus_handle(),
@@ -81,7 +91,7 @@ impl FileChooserWindow {
             match opened {
                 Ok(prompt) => {
                     // A prompt asked meanwhile goes; the chooser closed meanwhile takes this one along.
-                    let adopted = chooser.update(cx, |this, _, cx| {
+                    let adopted = chooser.form.update(cx, |this, cx| {
                         this.close_overwrite(cx);
                         this.overwrite = Some((prompt, targets));
                     });
@@ -118,17 +128,19 @@ impl FileChooserWindow {
 }
 
 /// Hands the answer to the chooser once the prompt's own update has ended.
-fn answered(chooser: WindowHandle<FileChooserWindow>, replace: bool, cx: &mut App) {
+fn answered(chooser: Asker, replace: bool, cx: &mut App) {
     cx.defer(move |cx| {
-        let _ = chooser.update(cx, |this, window, cx| {
-            this.overwrite_answered(replace, window, cx)
+        let _ = chooser.window.update(cx, |_, window, cx| {
+            chooser
+                .form
+                .update(cx, |this, cx| this.overwrite_answered(replace, window, cx))
         });
     });
 }
 
 impl OverwritePrompt {
     fn answer(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
-        answered(self.chooser, replace, cx);
+        answered(self.chooser.clone(), replace, cx);
         window.remove_window();
     }
 

@@ -23,7 +23,7 @@ pub(crate) use filters::{
 pub(crate) use presentation::{
     file_type_display, file_type_label, network_category, network_entry,
 };
-pub(crate) use thumbnails::{clear_grid_thumbnails, render_grid_thumbnail, supports_thumbnail};
+pub(crate) use thumbnails::clear_grid_thumbnails;
 
 use crate::ui::app::OxydeApp;
 use crate::ui::i18n::I18nContext;

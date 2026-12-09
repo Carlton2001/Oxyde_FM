@@ -125,32 +125,46 @@ fn saved_window(
 }
 
 impl OxydeApp {
-    /// Every main window as it is now, in the order they opened; without one, the
-    /// window the last one left.
+    /// Every browsing window as it is now, in the order they opened; without one, the
+    /// window the last one left. File choosers' windows are not the session's.
     pub(crate) fn saved_session(&self) -> SavedSession {
-        let mut current = Some(saved_window(
-            &self.state,
-            self.sidebar_width,
-            self.sidebar_collapsed,
-            self.window_placement,
-        ));
+        let current = || {
+            saved_window(
+                &self.state,
+                self.sidebar_width,
+                self.sidebar_collapsed,
+                self.window_placement,
+            )
+        };
+        let parked = |fields: &super::WindowFields| {
+            saved_window(
+                &fields.state,
+                fields.sidebar_width,
+                fields.sidebar_collapsed,
+                fields.window_placement,
+            )
+        };
+        let front = self
+            .browsing_windows()
+            .max_by_key(|main| main.activated)
+            .map(|main| main.handle.window_id());
         let mut windows = Vec::new();
         let mut active = 0;
-        for main in &self.main_windows {
-            if Some(main.handle.window_id()) == self.last_active_window {
+        for main in self.browsing_windows() {
+            if Some(main.handle.window_id()) == front {
                 active = windows.len();
             }
-            match &main.parked {
-                Some(fields) => windows.push(saved_window(
-                    &fields.state,
-                    fields.sidebar_width,
-                    fields.sidebar_collapsed,
-                    fields.window_placement,
-                )),
-                None => windows.extend(current.take()),
-            }
+            windows.push(match &main.parked {
+                Some(fields) => parked(fields),
+                None => current(),
+            });
         }
-        windows.extend(current);
+        if windows.is_empty() {
+            windows.push(match &self.windowless {
+                Some(fields) => parked(fields),
+                None => current(),
+            });
+        }
         SavedSession { windows, active }
     }
 }

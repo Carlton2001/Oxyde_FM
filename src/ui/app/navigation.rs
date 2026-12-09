@@ -608,7 +608,7 @@ impl OxydeApp {
         self.enter_window_of_pane(pane_id);
         // The window's last tab: the window goes, as its close button does, while
         // another main window stays.
-        if !self.state.can_close_tabs_of(pane_id) && self.main_windows().len() > 1 {
+        if !self.state.can_close_tabs_of(pane_id) && self.browsing_window_count() > 1 {
             if let Some(window) = self.current_main_window() {
                 let app = cx.entity();
                 cx.defer(move |cx| {

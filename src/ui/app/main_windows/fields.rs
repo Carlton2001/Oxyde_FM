@@ -75,6 +75,8 @@ pub(crate) struct WindowFields {
     pub(in crate::ui::app) settings_picker: Option<crate::ui::components::settings::SettingsPicker>,
     /// Where the window was last seen, saved with the session.
     pub(in crate::ui::app) window_placement: Option<WindowPlacement>,
+    /// What a file chooser's window answers; None in a browsing window.
+    pub(in crate::ui::app) chooser: Option<Box<crate::ui::app::file_chooser::ChooserMode>>,
 }
 
 impl WindowFields {
@@ -147,6 +149,7 @@ impl WindowFields {
             archive_format_bounds: None,
             settings_picker: None,
             window_placement,
+            chooser: None,
         }
     }
 
@@ -223,6 +226,7 @@ impl WindowFields {
             archive_format_bounds,
             settings_picker,
             window_placement,
+            chooser,
         } = self;
         swap(state, &mut app.state);
         swap(focus_handle, &mut app.focus_handle);
@@ -296,5 +300,6 @@ impl WindowFields {
         swap(archive_format_bounds, &mut app.archive_format_bounds);
         swap(settings_picker, &mut app.settings_picker);
         swap(window_placement, &mut app.window_placement);
+        swap(chooser, &mut app.chooser);
     }
 }

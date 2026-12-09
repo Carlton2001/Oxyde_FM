@@ -55,12 +55,14 @@ impl Render for OxydeApp {
         self.measure_metadata_columns(_window, cx);
         self.clamp_scrolls();
         self.follow_active_path(cx);
+        self.follow_chooser(cx);
 
         let settings_keyboard = handle.clone();
         let mut root = div()
             .on_key_down(move |event, window, cx| {
-                let handled = settings_keyboard
-                    .update(cx, |this, cx| this.handle_file_key(event, window, cx));
+                let handled = settings_keyboard.update(cx, |this, cx| {
+                    this.chooser_key(event, window, cx) || this.handle_file_key(event, window, cx)
+                });
                 if handled {
                     cx.stop_propagation();
                     return;
@@ -396,9 +398,12 @@ impl Render for OxydeApp {
                 }
             })
             .child({
-                // ── Custom title bar ──────────────────────────────────────
+                // ── Custom title bar, or a file chooser's header ─────────
                 use crate::ui::components::title_bar::render_title_bar;
-                render_title_bar(self, handle.clone(), _window, cx)
+                match self.render_chooser_header(_window, cx) {
+                    Some(header) => header,
+                    None => render_title_bar(self, handle.clone(), _window, cx).into_any_element(),
+                }
             })
             .child({
                 // ── Horizontal content area (sidebar + panes) ─────────────
@@ -438,7 +443,16 @@ impl Render for OxydeApp {
                             self.render_layout_node(layout_tree, handle.clone(), _window, cx),
                         ),
                     )
-            });
+                    // Anything pressed among a chooser's folders and entries is looking around.
+                    .when(self.chooser.is_some(), |content| {
+                        let h = handle.clone();
+                        content.capture_any_mouse_down(move |_, _, cx| {
+                            h.update(cx, |this, cx| this.chooser_pressed(cx))
+                        })
+                    })
+            })
+            // ── A file chooser's form, below the entries ─────────────────
+            .when_some(self.chooser_form(), |root, form| root.child(form));
 
         root = self.render_context_menus(root, handle.clone(), window_handle, win_h, _window, cx);
 

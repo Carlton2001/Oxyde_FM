@@ -3,7 +3,7 @@
 //! form, menus first, and their answers go back with the choice, as GTK's file
 //! chooser offers them.
 use super::menus::FooterMenu;
-use super::FileChooserWindow;
+use super::ChooserForm;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -40,7 +40,7 @@ impl Choice {
     }
 }
 
-impl FileChooserWindow {
+impl ChooserForm {
     pub(super) fn answer_choice(&mut self, choice: usize, position: usize) {
         if let Some(choice) = self.choices.get_mut(choice) {
             if let Some((id, _)) = choice.choice.options.get(position) {

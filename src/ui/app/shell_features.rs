@@ -100,6 +100,10 @@ impl OxydeApp {
     ) {
         self.enter_window_of_pane(pane_id);
         let entry = self.file_for_action(&path, is_dir);
+        // A file chooser chooses what it does not enter, archives and disk images included.
+        if self.chooser_opens(&path, entry.is_dir, cx) {
+            return;
+        }
         let navigable_archive = entry.is_navigable_archive();
         if entry.needs_mount_for_browsing() {
             self.open_disk_image(pane_id.to_string(), path, false, cx);

@@ -1,12 +1,19 @@
 use super::OxydeApp;
 use gpui::*;
 
+/// The application, which keeps the windows' places. Found by a global rather than
+/// through a main window: a file chooser's window is one, and reading it while it
+/// updates itself would panic.
+struct Owner(WeakEntity<OxydeApp>);
+
+impl Global for Owner {}
+
+pub(crate) fn set_owner(owner: WeakEntity<OxydeApp>, cx: &mut App) {
+    cx.set_global(Owner(owner));
+}
+
 fn owner(cx: &App) -> Option<Entity<OxydeApp>> {
-    cx.windows().into_iter().find_map(|handle| {
-        handle
-            .downcast::<OxydeApp>()
-            .and_then(|handle| handle.entity(cx).ok())
-    })
+    cx.try_global::<Owner>()?.0.upgrade()
 }
 
 /// Restore position by surface kind; content-sized forms keep their current size.

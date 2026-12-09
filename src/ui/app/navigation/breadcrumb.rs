@@ -168,6 +168,10 @@ impl OxydeApp {
             return;
         };
         let typed = crate::ui::components::input::navigation_path_text(&owner.text);
+        // A file chooser's form decides what a typed path does, a file being chosen.
+        if self.chooser_typed(&typed, &owner.location, cx) {
+            return;
+        }
         // A name relative to the folder shown, not to Oxyde's own working folder.
         let path = resolved_path(&typed, &owner.location);
         let timer = cx.background_executor().timer(VALIDATION_TIMEOUT);
@@ -217,7 +221,7 @@ impl OxydeApp {
         }));
     }
 
-    fn reject_breadcrumb_text(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reject_breadcrumb_text(&mut self, cx: &mut Context<Self>) {
         self.breadcrumb_shake_id = self.breadcrumb_shake_id.wrapping_add(1);
         self.breadcrumb_invalid = true;
         if let Some(input) = self.editing_view.clone() {

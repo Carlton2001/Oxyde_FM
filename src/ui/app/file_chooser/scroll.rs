@@ -1,8 +1,7 @@
-//! The file chooser's scrollbars, as the main window drives its own (`drag.rs`,
-//! `drag/popup.rs`, `file_list/scroll_top.rs`): a thumb dragged in the list, the grid,
-//! the places, the footer's form or a menu, the menus' thumbs followed from their own windows, and the
-//! button that brings the entries back to their start.
-use super::FileChooserWindow;
+//! The form's scrollbars, as the main window drives its own (`drag.rs`,
+//! `drag/popup.rs`): a thumb dragged in the form or in a menu, the menus' thumbs
+//! followed from their own windows.
+use super::ChooserForm;
 use crate::ui::components::scrollbar::{
     drag_scrolled, render_scrollbar_with_pointer, ScrollbarAxis,
 };
@@ -18,10 +17,7 @@ pub(super) struct ScrollDrag {
     scroll: ScrollHandle,
 }
 
-/// The tracks' names, which tell what a drag scrolls.
-pub(super) const DETAILS: &str = "file-chooser-details";
-pub(super) const GRID: &str = "file-chooser-grid";
-pub(super) const SIDEBAR: &str = "file-chooser-sidebar";
+/// The form's track, which tells what a drag scrolls.
 pub(super) const FORM: &str = "file-chooser-form";
 
 /// The thumb of a menu's list: a crumb's or the footer's, one open at a time.
@@ -29,7 +25,7 @@ fn is_menu_track(track: &str) -> bool {
     track.contains("context-menu-scrollbar")
 }
 
-impl FileChooserWindow {
+impl ChooserForm {
     /// Whether the thumb of the track named `name` is held.
     pub(super) fn dragging_track(&self, name: &str) -> bool {
         self.scroll_drag
@@ -131,48 +127,5 @@ impl FileChooserWindow {
             self.scroll_drag = None;
             cx.notify();
         }
-    }
-
-    /// The zone beside the entries' scrollbar, where the button back to the start shows.
-    pub(super) fn scroll_zone(&self, zone: Div, cx: &mut Context<Self>) -> Stateful<Div> {
-        let this = cx.entity().downgrade();
-        crate::ui::components::scrollbar::scroll_top::hover_zone(
-            zone,
-            format!("file-chooser-scroll-zone-{}", cx.entity().entity_id()),
-            move |hovered, _, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    if this.scroll_zone_hover != *hovered {
-                        this.scroll_zone_hover = *hovered;
-                        cx.notify();
-                    }
-                });
-            },
-        )
-    }
-
-    /// The main window's button back to the entries' start, over `scroll`'s rail.
-    pub(super) fn scroll_top_button(
-        &self,
-        theme: OxydeTheme,
-        scroll: ScrollHandle,
-        viewport: f32,
-        content: f32,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let this = cx.entity().downgrade();
-        let offset = -scroll.offset().y.as_f32();
-        crate::ui::components::scrollbar::scroll_top::button(
-            theme,
-            format!("file-chooser-{}", cx.entity().entity_id()),
-            self.scroll_zone_hover,
-            &self.scroll_top_anchor,
-            offset,
-            viewport,
-            content,
-            move |_, _, cx| {
-                scroll.set_offset(point(px(0.0), px(0.0)));
-                let _ = this.update(cx, |_, cx| cx.notify());
-            },
-        )
     }
 }

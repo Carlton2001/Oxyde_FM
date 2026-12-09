@@ -617,11 +617,12 @@ impl OxydeApp {
         &mut self,
         window: &mut Window,
         fields: Option<super::main_windows::WindowFields>,
+        chooser: bool,
         cx: &mut Context<Self>,
     ) {
         let id = window.window_handle().window_id();
         let opened = fields.is_some();
-        self.add_main_window(window.window_handle(), fields);
+        self.add_main_window(window.window_handle(), fields, chooser, cx);
         if opened {
             self.state.refresh_sidebar(&self.places);
             self.request_shown_tabs(cx);
@@ -647,6 +648,10 @@ impl OxydeApp {
                 {
                     log::debug!("Cannot recenter fixed dialogs: {error}");
                 }
+            }
+            // A file chooser's place is kept when it closes, not with the session.
+            if this.chooser.is_some() {
+                return;
             }
             let Some(placement) = crate::ui::window_geometry::capture(window) else {
                 return;

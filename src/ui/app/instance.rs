@@ -62,7 +62,7 @@ impl OxydeApp {
                     let Some(app) = this.upgrade() else { break };
                     log::info!("received from another process: a new window");
                     let window = cx.update(|cx| {
-                        if app.read(cx).main_windows().is_empty() {
+                        if app.read(cx).browsing_window_count() == 0 {
                             super::main_windows::lifecycle::open(app, cx)
                         } else {
                             let state = crate::ui::workspace::WorkspaceState::new();
@@ -122,6 +122,9 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) -> Option<(Option<gpui::AnyWindowHandle>, Vec<String>)> {
         log::info!("received from another process: {request:?}");
+        if !matches!(request, InstanceRequest::ChooseFile(_)) {
+            self.enter_browsing();
+        }
         let pane = self.state.active_pane_id.clone();
         let properties = match request {
             InstanceRequest::Folders(folders) => {
@@ -165,6 +168,7 @@ impl OxydeApp {
         item: Option<String>,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyWindowHandle> {
+        self.enter_browsing();
         let pane = self.state.active_pane_id.clone();
         let shown = self
             .state

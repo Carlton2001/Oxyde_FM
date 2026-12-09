@@ -28,7 +28,10 @@ impl OxydeApp {
             .h_full()
             .flex()
             .flex_col()
-            .child(self.render_pane_tabs(pane, handle.clone(), cx))
+            // A file chooser's single tab has no strip.
+            .when(self.chooser.is_none(), |container| {
+                container.child(self.render_pane_tabs(pane, handle.clone(), cx))
+            })
             .child({
                 let content = div()
                     .id(SharedString::from(format!("pane-content-{}", p_id.clone())))
@@ -61,7 +64,11 @@ impl OxydeApp {
                             content.child(render_file_list(self, p_id.clone(), handle.clone(), cx))
                         }
                     });
-                self.append_pane_split_drop_zones(content, p_id.clone(), handle.clone(), theme)
+                if self.chooser.is_some() {
+                    content
+                } else {
+                    self.append_pane_split_drop_zones(content, p_id.clone(), handle.clone(), theme)
+                }
             })
             .into_any_element()
     }

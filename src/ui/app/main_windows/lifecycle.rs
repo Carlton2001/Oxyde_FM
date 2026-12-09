@@ -107,7 +107,7 @@ impl OxydeApp {
 /// returns the one active last, brought forward. GPUI draws each before returning: call
 /// it outside any update of `app`.
 pub(crate) fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandle> {
-    let placement = app.read(cx).window_placement;
+    let placement = app.read(cx).windowless_placement();
     let first = open_with(app.clone(), None, placement, cx)?;
     let (pending, active) = app.update(cx, |app, _| app.take_pending_windows());
     let mut windows = vec![first];
@@ -132,7 +132,7 @@ pub(crate) fn open_new(
 ) -> Option<AnyWindowHandle> {
     let (active, sidebar_width) = {
         let app = app.read(cx);
-        (app.active_main_window(), app.sidebar_width)
+        (app.active_browsing_window(), app.sidebar_width)
     };
     let placement = placement.or_else(|| {
         active
@@ -198,7 +198,9 @@ fn open_with(
             ..Default::default()
         },
         move |window, cx| {
-            app.update(cx, |this, cx| this.observe_main_window(window, fields, cx));
+            app.update(cx, |this, cx| {
+                this.observe_main_window(window, fields, false, cx)
+            });
             let closing = app.clone();
             window.on_window_should_close(cx, move |window, cx| {
                 // Alt+F4 or the compositor's close.
@@ -256,7 +258,7 @@ fn close_requested(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    if app.read(cx).main_windows().len() > 1 {
+    if app.read(cx).browsing_window_count() > 1 {
         return leave_others(app, window, false, cx);
     }
     if !app.update(cx, |app, cx| app.may_quit(window, cx)) {
@@ -292,9 +294,7 @@ fn end_last(
     });
     // Oxyde ends with its last window, and a file chooser waiting for the user is one:
     // the shutdown starts when it closes.
-    if !super::super::file_chooser::is_open(cx)
-        && !oxyde_lib::platform::platform().answering_file_chooser()
-    {
+    if !app.read(cx).chooser_open() && !oxyde_lib::platform::platform().answering_file_chooser() {
         crate::trace_shutdown_request(reason);
     }
     // Closed here, after the secondary windows have faded out behind it.
@@ -352,8 +352,7 @@ pub(crate) fn close_all(app: &Entity<OxydeApp>, reason: &'static str, cx: &mut A
         app.flush_window_geometry(cx);
         app.save_workspace(cx);
         app.end_session();
-        app.main_windows()
-            .iter()
+        app.browsing_windows()
             .map(super::MainWindow::handle)
             .collect()
     });

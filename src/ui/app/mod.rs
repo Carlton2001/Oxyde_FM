@@ -494,6 +494,11 @@ pub struct OxydeApp {
     /// The main window whose fields `OxydeApp` holds, None before the first opens.
     current_window: Option<WindowId>,
     last_active_window: Option<WindowId>,
+    /// The fields of no window (the session's, before a browsing window shows them or
+    /// after the last one closed) while a file chooser's window has its own on.
+    windowless: Option<main_windows::WindowFields>,
+    /// The current window's file chooser, when it is one (`WindowFields::chooser`).
+    pub(crate) chooser: Option<Box<file_chooser::ChooserMode>>,
     pub(crate) operations_panel_view:
         Option<Entity<crate::ui::components::operations::OperationsPanelView>>,
     pub(crate) archive_creation: Option<(Vec<std::path::PathBuf>, String)>,
@@ -535,6 +540,7 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) -> Self {
         oxyde_lib::commands::io::set_folder_size_turbo(config.default_turbo_mode);
+        tool_geometry::set_owner(cx.weak_entity(), cx);
         let (mut restored, pending_active) = main_windows::session::restore(&config);
         let first = restored.remove(0);
         let mut places = crate::ui::workspace::Places::default();
@@ -622,6 +628,7 @@ impl OxydeApp {
             archive_format_bounds,
             settings_picker,
             window_placement,
+            chooser,
         } = main_windows::WindowFields::new(
             state,
             first.sidebar_width,
@@ -691,6 +698,7 @@ impl OxydeApp {
             archive_format_bounds,
             settings_picker,
             window_placement,
+            chooser,
             window_geometry_save_task: None,
             pending_windows,
             pending_active,
@@ -837,6 +845,7 @@ impl OxydeApp {
             main_windows: Vec::new(),
             current_window: None,
             last_active_window: None,
+            windowless: None,
             operations_panel_view: None,
             archive_creation: None,
             archive_protection: None,
