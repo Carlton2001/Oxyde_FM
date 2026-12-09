@@ -387,12 +387,11 @@ impl OxydeApp {
             })
     }
 
-    /// Asks for the application Space opens items in. The settings close behind the
-    /// chooser, which starts beside the current choice.
+    /// Asks for the application Space opens items in, starting beside the current choice.
     pub(crate) fn choose_viewer_application(&mut self, window: &Window, cx: &mut Context<Self>) {
         use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
         use oxyde_lib::utils::path_text;
-        self.close_settings();
+        self.close_settings_list();
         cx.notify();
         let start = self
             .config
@@ -444,7 +443,7 @@ impl OxydeApp {
 
     /// Space, unmodified, on a selection of the file list.
     pub(super) fn space_views(&self, key: &Keystroke) -> bool {
-        if self.settings_open || !self.context_menus.is_empty() {
+        if !self.context_menus.is_empty() {
             return false;
         }
         key.key == "space"

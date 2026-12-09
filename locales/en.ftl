@@ -619,7 +619,6 @@ settings-search-limit-description = Maximum results for new quick and advanced s
 navigation-up = Up
 
 about-repository = GitHub repository
-about-main-tools = Main tools
 update-available-toast = Oxyde { $detail } is available.
 update-failed-toast = Update failed: { $detail }
 update-check = Check for updates

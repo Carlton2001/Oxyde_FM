@@ -64,8 +64,8 @@ impl WorkspaceState {
             // Find another pane to activate
             let mut other_id = None;
             self.layout.visit_panes(&mut |p| {
-                // Prefer an explorer: a Viewer pane is never the active pane.
-                if p.id != id && (other_id.is_none() || !p.active_tab().is_viewer()) {
+                // Prefer an explorer: a tool's pane is never the active pane.
+                if p.id != id && (other_id.is_none() || !p.active_tab().is_tool()) {
                     other_id = Some(p.id.clone());
                 }
             });
@@ -124,14 +124,14 @@ impl WorkspaceState {
     }
 
     pub fn add_tab(&mut self, pane_id: &str, path: String, activate: bool) {
-        if path == super::viewer::VIEWER_PATH {
-            self.add_viewer();
+        // The settings open beside the panes from the application, which measures them.
+        if super::is_tool_path(&path) {
+            if path == super::viewer::VIEWER_PATH {
+                self.add_viewer();
+            }
             return;
         }
-        if self
-            .find_pane(pane_id)
-            .is_some_and(|pane| pane.active_tab().is_viewer())
-        {
+        if self.is_tool_pane(pane_id) {
             return;
         }
         let id = new_tab_id();
@@ -218,10 +218,10 @@ impl WorkspaceState {
         let mut explorers = 0;
         self.layout.visit_panes(&mut |pane| {
             pane_count += 1;
-            explorers += usize::from(!pane.active_tab().is_viewer());
+            explorers += usize::from(!pane.active_tab().is_tool());
         });
-        // The last explorer stays beside a Viewer, which is never the active pane.
-        let last_explorer = explorers == 1 && !self.is_viewer_pane(pane_id);
+        // The last explorer stays beside a tool, whose pane is never the active one.
+        let last_explorer = explorers == 1 && !self.is_tool_pane(pane_id);
         if pane_count == 1 || last_explorer {
             let Some(pane) = self.find_pane(pane_id) else {
                 return;
@@ -234,7 +234,7 @@ impl WorkspaceState {
                 let Some(pane) = self.find_pane(pane_id) else {
                     return;
                 };
-                let path = if pane.tabs[0].is_viewer() {
+                let path = if pane.tabs[0].is_tool() {
                     if cfg!(target_os = "windows") {
                         "C:/".into()
                     } else {
@@ -280,12 +280,14 @@ impl WorkspaceState {
     }
 
     pub fn duplicate_tab(&mut self, pane_id: &str, tab_idx: usize) -> Option<usize> {
-        if self
+        if let Some(tab) = self
             .find_pane(pane_id)
             .and_then(|pane| pane.tabs.get(tab_idx))
-            .is_some_and(TabState::is_viewer)
+            .filter(|tab| tab.is_tool())
         {
-            self.add_viewer()?;
+            if tab.is_viewer() {
+                self.add_viewer()?;
+            }
             return None;
         }
         let duplicate = if let Some(pane) = self.find_pane(pane_id) {
@@ -342,7 +344,7 @@ impl WorkspaceState {
         {
             return;
         }
-        let previous = if self.is_viewer_pane(from_pane_id) {
+        let previous = if self.is_tool_pane(from_pane_id) {
             self.active_pane_id.clone()
         } else {
             from_pane_id.to_string()

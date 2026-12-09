@@ -12,7 +12,7 @@ impl WorkspaceState {
         else {
             return false;
         };
-        if tab.is_viewer() {
+        if tab.is_tool() {
             return false;
         }
         let mut others = 0;
@@ -20,7 +20,7 @@ impl WorkspaceState {
             others += pane
                 .tabs
                 .iter()
-                .filter(|other| !other.is_viewer() && other.id != tab.id)
+                .filter(|other| !other.is_tool() && other.id != tab.id)
                 .count();
         });
         others > 0
@@ -59,7 +59,7 @@ impl WorkspaceState {
     /// with its folder stands in, so that nothing renders an empty pane meanwhile.
     pub(crate) fn take_last_tab(&mut self, pane_id: &str, index: usize) -> Option<TabState> {
         let pane = self.find_pane_mut(pane_id)?;
-        let tab = pane.tabs.get_mut(index).filter(|tab| !tab.is_viewer())?;
+        let tab = pane.tabs.get_mut(index).filter(|tab| !tab.is_tool())?;
         let stand_in = TabState::new(super::new_tab_id(), tab.path.clone());
         Some(std::mem::replace(tab, stand_in))
     }
@@ -69,7 +69,7 @@ impl WorkspaceState {
     pub(crate) fn attach_tab(&mut self, pane_id: &str, tab: TabState) -> String {
         let pane_id = if self
             .find_pane(pane_id)
-            .is_some_and(|pane| !pane.tabs.iter().any(TabState::is_viewer))
+            .is_some_and(|pane| !pane.tabs.iter().any(TabState::is_tool))
         {
             pane_id.to_string()
         } else {

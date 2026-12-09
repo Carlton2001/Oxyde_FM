@@ -30,7 +30,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     // In-app copies sized for 2x displays: GPUI downsamples images in a single
     // GPU pass, so a 600 px source aliases badly at title-bar size.
     rasterize(&renderer, &svg, 40)?.save(icons.join("logo_title.png"))?;
-    rasterize(&renderer, &svg, 144)?.save(icons.join("logo_about.png"))?;
 
     let mut frames = Vec::new();
     for dimension in [16, 20, 24, 32, 40, 48, 64, 128, 256] {

@@ -144,16 +144,10 @@ pub(super) fn data_action_row(
         .items_center()
         .gap(rems(0.5))
         .rounded(rems(0.3125))
-        .when(enabled, |row| row.hover(|s| s.bg(theme.menu_hover)))
+        .when(enabled, |row| row.hover(|s| s.bg(theme.hover)))
         .when(!enabled, |row| row.opacity(0.5))
         .child(icon(icon_path, theme))
-        .child(
-            div()
-                .flex_1()
-                .flex_shrink_0()
-                .whitespace_nowrap()
-                .child(label),
-        )
+        .child(div().flex_1().min_w_0().truncate().child(label))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| pointer(window, cx));
     if enabled {
         crate::ui::components::popup::keyboard::item(row, action, None, None).into_any_element()

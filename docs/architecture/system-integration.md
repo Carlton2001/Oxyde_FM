@@ -4,7 +4,7 @@ What lets Oxyde stand in for the system's file manager and for the Open and Save
 
 ## Settings
 
-Both options are off by default and sit in the **System integration** submenu of Preferences (`ui/components/settings/integration.rs`): a checkbox each, its explanation shown below, and only the options the system allows; the submenu's row is hidden when it allows none. `ui/app/folder_handler.rs` drives the default file manager, `ui/app/file_chooser/setting.rs` (`Platform::chooses_files`) the dialogs.
+Both options are off by default and sit under the **System integration** row of Preferences, which unfolds them (`ui/components/settings/integration.rs`): a checkbox each, its explanation shown below, and only the options the system allows; the row is hidden when it allows none. `ui/app/folder_handler.rs` drives the default file manager, `ui/app/file_chooser/setting.rs` (`Platform::chooses_files`) the dialogs.
 
 ## One instance per session
 

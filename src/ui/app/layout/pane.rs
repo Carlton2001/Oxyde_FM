@@ -8,6 +8,7 @@ impl OxydeApp {
         &self,
         pane: &crate::ui::workspace::PaneState,
         handle: Entity<Self>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use crate::ui::components::file_list::render_file_list;
@@ -37,7 +38,7 @@ impl OxydeApp {
                     .flex()
                     .flex_col()
                     .relative()
-                    .when(!pane.active_tab().is_viewer(), |content| {
+                    .when(!pane.active_tab().is_tool(), |content| {
                         content.child(render_top_bar(self, p_id.clone(), handle.clone(), cx))
                     })
                     .when(pane.active_tab().quick_search_query().is_some(), |pane| {
@@ -49,6 +50,13 @@ impl OxydeApp {
                                 self.viewers.get(&pane.active_tab().id).cloned(),
                                 |content, viewer| content.child(viewer),
                             )
+                        } else if pane.active_tab().is_settings() {
+                            content.child(crate::ui::components::settings::render_settings_pane(
+                                self,
+                                handle.clone(),
+                                window,
+                                cx,
+                            ))
                         } else {
                             content.child(render_file_list(self, p_id.clone(), handle.clone(), cx))
                         }

@@ -71,5 +71,5 @@ fn closing_the_last_explorer_beside_the_viewer_keeps_an_explorer_active() {
     assert_eq!(state.active_pane_id, explorer);
     assert_eq!(pane.tabs.len(), 1);
     assert_eq!(pane.tabs[0].path, path);
-    assert!(!state.is_viewer_pane(&state.active_pane_id));
+    assert!(!state.is_tool_pane(&state.active_pane_id));
 }

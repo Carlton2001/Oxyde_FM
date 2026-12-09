@@ -14,7 +14,8 @@ fn choices(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> AnyElement {
         .archive_format_bounds
         .map_or(px(0.0), |bounds| bounds.size.width);
     crate::ui::components::select_menu::surface(theme)
-        .w(crate::ui::components::select_menu::list_width(trigger))
+        // Its names are a few letters: the list keeps the button's width, below the usual minimum.
+        .w(trigger)
         .children(FORMATS.map(|(format, label)| {
             let handle = handle.clone();
             choice(
@@ -66,7 +67,7 @@ pub(super) fn render(
         true,
         cx,
     )
-    .w(rems(8.0))
+    .w(crate::ui::components::select_menu::TRIGGER_MIN_WIDTH)
     .child(
         canvas(
             |bounds, _, _| bounds,
@@ -99,14 +100,21 @@ pub(super) fn render(
         .gap(rems(0.5))
         .px(rems(0.375))
         .py(rems(0.5))
+        // The label wraps in a narrow pane rather than push the list out of it.
         .child(
             div()
                 .flex_1()
+                .min_w_0()
                 .child(cx.i18n().text(Message::DefaultArchiveFormat)),
         )
-        .child(popup::keyboard::item(control, action, None, None));
+        .child(popup::keyboard::item(
+            control.flex_none(),
+            action,
+            None,
+            None,
+        ));
     let mut result = div().child(row);
-    if view.settings_open && view.settings_picker == Some(SettingsPicker::Compression) {
+    if view.settings_picker == Some(SettingsPicker::Compression) {
         if let Some(bounds) = view.archive_format_bounds {
             if popup::supported(window, cx) {
                 popup::show(
@@ -116,7 +124,7 @@ pub(super) fn render(
                     window,
                     cx,
                     |view| {
-                        view.settings_open
+                        view.settings_open()
                             && view.settings_picker == Some(SettingsPicker::Compression)
                             && view.archive_format_bounds.is_some()
                     },

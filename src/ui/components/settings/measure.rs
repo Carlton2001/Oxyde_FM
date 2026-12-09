@@ -1,7 +1,6 @@
-//! Widths of the panel and its submenus, from the translated labels and the controls
-//! that follow them, so no label is cut in any language and opening a submenu never
-//! resizes the panel. Each length mirrors the geometry of `controls.rs`.
-use super::SettingsPicker;
+//! Width of the settings' pane when it opens, from the translated labels and the
+//! controls that follow them, so no label is cut in any language. Each length mirrors
+//! the geometry of `controls.rs` and `panel.rs`.
 use crate::ui::i18n::{I18n, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::*;
@@ -20,21 +19,11 @@ const STEPPER_FRAME: f32 = 1.5 * 2.0 + 0.625;
 /// The stepper's value: at least 3.25 rem, its text inside 2 × 0.375 rem margins.
 const STEPPER_VALUE_MIN: f32 = 3.25;
 const STEPPER_VALUE_MARGIN: f32 = 0.375 * 2.0;
-/// The left column's end: its 0.5 rem margin and 1/16 rem rule.
-const LEFT_COLUMN_END: f32 = 0.5 + 0.0625;
-/// Narrowest columns, so short languages keep a balanced panel.
-const LEFT_MIN: f32 = 16.5;
-const RIGHT_MIN: f32 = 17.5;
-/// Space between the columns.
-pub(super) const COLUMN_GAP: f32 = 0.5;
-/// Width a submenu adds around its longest choice: the entry's margins (2 × 0.5
-/// rem), check column and gap (1.5 rem), the surface's padding and outline.
-const CHOICE_CHROME: f32 = 2.5 + 0.625;
-/// Submenus whose explanations wrap at a readable width.
-const COMPRESSION_WIDTH: f32 = 22.0;
-const INTEGRATION_WIDTH: f32 = 24.0;
-const SPACE_VIEWER_WIDTH: f32 = 20.0;
-const ABOUT_WIDTH: f32 = 17.0;
+/// Narrowest column, so short languages keep room for the unfolded choices.
+const COLUMN_MIN: f32 = 17.5;
+/// The pane's margins around the column (`panel::PADDING` on each side) and the
+/// scrollbar's rail, which the column keeps once it overflows.
+const PANE_CHROME: f32 = super::panel::PADDING * 2.0 + 0.75;
 /// Settings text: 0.8125 rem.
 const TEXT_SIZE: f32 = 0.8125;
 
@@ -100,41 +89,11 @@ impl<'a> Measure<'a> {
         ROW_LEAD + self.text(self.i18n.text(label)) + end
     }
 
-    fn column(&self, rows: &[(Message, Trailing)], min: f32) -> f32 {
+    /// The pane's width in rems: its widest row and its margins.
+    pub(super) fn pane(&self, rows: &[(Message, Trailing)]) -> f32 {
         rows.iter()
             .map(|(label, trailing)| self.row(*label, trailing))
-            .fold(min, f32::max)
-    }
-
-    pub(super) fn left(&self, rows: &[(Message, Trailing)]) -> f32 {
-        self.column(rows, LEFT_MIN - LEFT_COLUMN_END) + LEFT_COLUMN_END
-    }
-
-    pub(super) fn right(&self, rows: &[(Message, Trailing)]) -> f32 {
-        self.column(rows, RIGHT_MIN)
-    }
-
-    /// A submenu's width, at least as wide as any list.
-    pub(super) fn submenu(&self, kind: SettingsPicker) -> f32 {
-        let choices = |labels: &mut dyn Iterator<Item = SharedString>| {
-            labels.map(|label| self.text(label)).fold(0.0_f32, f32::max) + CHOICE_CHROME
-        };
-        let width = match kind {
-            SettingsPicker::Language => choices(
-                &mut super::submenu::LANGUAGES
-                    .iter()
-                    .map(|(_, label)| SharedString::from(*label)),
-            ),
-            SettingsPicker::Date => choices(
-                &mut super::submenu::DATE_FORMATS
-                    .iter()
-                    .map(|(_, label)| self.i18n.text(*label)),
-            ),
-            SettingsPicker::Compression => COMPRESSION_WIDTH,
-            SettingsPicker::Integration => INTEGRATION_WIDTH,
-            SettingsPicker::SpaceViewer => SPACE_VIEWER_WIDTH,
-            SettingsPicker::About => ABOUT_WIDTH,
-        };
-        width.max(crate::ui::components::select_menu::LIST_MIN_WIDTH.0)
+            .fold(COLUMN_MIN, f32::max)
+            + PANE_CHROME
     }
 }

@@ -18,7 +18,7 @@ fn the_last_explorer_tab_offers_no_close_beside_the_viewer() {
     let explorer = state.active_pane_id.clone();
     assert!(!state.can_close_tabs_of(&explorer));
     let viewer = state.add_viewer().unwrap();
-    let viewer_pane = state.viewer_pane_id(&viewer).unwrap();
+    let viewer_pane = state.pane_of_tab(&viewer).unwrap();
     assert!(!state.can_close_tabs_of(&explorer));
     assert!(state.can_close_tabs_of(&viewer_pane));
     // A second explorer tab makes them closable.
@@ -32,7 +32,7 @@ fn viewer_cannot_join_explorer_and_explorer_cannot_join_viewer() {
     let explorer = state.active_pane_id.clone();
     let viewer = state.add_viewer().unwrap();
     assert_eq!(state.active_pane_id, explorer);
-    let pane = state.viewer_pane_id(&viewer).unwrap();
+    let pane = state.pane_of_tab(&viewer).unwrap();
     assert!(!state.can_merge_tab(&pane, 0, &explorer));
     assert!(!state.can_merge_tab(&explorer, 0, &pane));
     state.move_tab_to_pane_id(&pane, 0, &explorer);
@@ -46,7 +46,7 @@ fn viewer_cannot_join_explorer_and_explorer_cannot_join_viewer() {
 fn adding_or_duplicating_never_puts_another_tab_in_viewer_pane() {
     let mut state = workspace();
     let viewer = state.add_viewer().unwrap();
-    let viewer_pane = state.viewer_pane_id(&viewer).unwrap();
+    let viewer_pane = state.pane_of_tab(&viewer).unwrap();
     state.add_tab(&viewer_pane, "D:/".into(), true);
     assert_eq!(state.find_pane(&viewer_pane).unwrap().tabs.len(), 1);
     state.duplicate_tab(&viewer_pane, 0);
@@ -67,12 +67,12 @@ fn viewer_moves_as_its_own_split_and_keeps_its_tab_identity() {
     let mut state = workspace();
     let explorer = state.active_pane_id.clone();
     let viewer = state.add_viewer().unwrap();
-    let old_pane = state.viewer_pane_id(&viewer).unwrap();
+    let old_pane = state.pane_of_tab(&viewer).unwrap();
     state.split_tab_to_axis(&old_pane, 0, &explorer, LayoutAxis::Vertical, false);
     assert!(state.find_pane(&old_pane).is_none());
     assert_eq!(state.active_pane_id, explorer);
     let pane = state
-        .find_pane(&state.viewer_pane_id(&viewer).unwrap())
+        .find_pane(&state.pane_of_tab(&viewer).unwrap())
         .unwrap();
     assert_eq!(pane.tabs.len(), 1);
     assert_eq!(pane.tabs[0].id, viewer);
@@ -87,9 +87,9 @@ fn viewer_survives_session_restore_without_becoming_a_directory_load() {
     let viewer = state.add_viewer().unwrap();
     let saved = state.saved_snapshot(260.0);
     let (restored, _) = WorkspaceState::from_saved_snapshot(saved).unwrap();
-    assert!(!restored.is_viewer_pane(&restored.active_pane_id));
+    assert!(!restored.is_tool_pane(&restored.active_pane_id));
     let tab = restored
-        .find_pane(&restored.viewer_pane_id(&viewer).unwrap())
+        .find_pane(&restored.pane_of_tab(&viewer).unwrap())
         .unwrap()
         .active_tab();
     assert_eq!(tab.id, viewer);

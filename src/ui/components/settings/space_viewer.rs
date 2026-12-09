@@ -43,7 +43,7 @@ pub(super) fn space_viewer_choices(
             true,
         )
         .fixed_tooltip(Tooltip::text(path.display().to_string()))
-        .child(div().flex_1().whitespace_nowrap().child(name));
+        .child(div().flex_1().min_w_0().truncate().child(name));
         rows.push(keyboard::item(row, Rc::new(|_, _| {}), None, None).into_any_element());
     }
     let choose: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
@@ -57,7 +57,8 @@ pub(super) fn space_viewer_choices(
         .child(
             div()
                 .flex_1()
-                .whitespace_nowrap()
+                .min_w_0()
+                .truncate()
                 .child(i18n.text(Message::SettingsSpaceViewerChoose)),
         )
         .on_mouse_down(MouseButton::Left, move |_, window, cx| click(window, cx));

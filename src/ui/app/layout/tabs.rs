@@ -146,8 +146,8 @@ impl OxydeApp {
             )
             .new_tab_shift(new_tab_shift)
             .hold_overflow(dragged.is_some())
-            // The viewer's bar offers neither a new tab nor a menu.
-            .when(!pane.active_tab().is_viewer(), |bar| {
+            // A tool's bar offers neither a new tab nor a menu.
+            .when(!pane.active_tab().is_tool(), |bar| {
                 bar.on_new_tab({
                     let h = h.clone();
                     let p_id_cap = p_id.clone();
@@ -189,7 +189,7 @@ impl OxydeApp {
             let h = h.clone();
 
             let is_root = tab_data.path.len() <= 3 && tab_data.path.chars().nth(1) == Some(':');
-            let is_virtual = tab_data.is_viewer()
+            let is_virtual = tab_data.is_tool()
                 || matches!(tab_data.path.as_str(), "__network_vincinity__" | "trash://")
                 || crate::ui::app::search::search_label(&tab_data.path, cx.i18n()).is_some();
             // Linux names a mount point as its volume in the sidebar, `/` included.
@@ -198,6 +198,8 @@ impl OxydeApp {
                 .flatten();
             let label = if tab_data.is_viewer() {
                 cx.i18n().text(Message::ViewerTitle).to_string()
+            } else if tab_data.is_settings() {
+                cx.i18n().text(Message::SettingsTitle).to_string()
             } else if let Some(label) =
                 crate::ui::app::search::search_label(&tab_data.path, cx.i18n())
             {
@@ -241,6 +243,7 @@ impl OxydeApp {
             let tab_icon =
                 match tab_data.path.as_str() {
                     "viewer://" => TabIcon::Svg("icons/eye.svg"),
+                    "settings://" => TabIcon::Svg("icons/settings.svg"),
                     "__network_vincinity__" => TabIcon::Svg("icons/globe.svg"),
                     "trash://" => TabIcon::Svg("icons/trash-sidebar.svg"),
                     oxyde_lib::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
@@ -301,8 +304,8 @@ impl OxydeApp {
                     });
                 }
             })
-            // The viewer tab has no tab-level actions worth a menu.
-            .when(!tab_data.is_viewer(), |tab| {
+            // A tool's tab has no tab-level actions worth a menu.
+            .when(!tab_data.is_tool(), |tab| {
                 tab.on_right_click({
                     let h = h.clone();
                     let p_id_cap = p_id.clone();
@@ -477,7 +480,7 @@ impl OxydeApp {
                                 let h = h.clone();
                                 let target = tab_path.clone();
                                 move |data: &FileDragData, _, cx| {
-                                    if target == "viewer://" {
+                                    if crate::ui::workspace::is_tool_path(&target) {
                                         return;
                                     }
                                     let paths = data.paths.clone();
@@ -788,7 +791,7 @@ impl OxydeApp {
                     if h.read(cx)
                         .state
                         .find_pane(&pane_id)
-                        .is_some_and(|pane| pane.active_tab().is_viewer())
+                        .is_some_and(|pane| pane.active_tab().is_tool())
                     {
                         return;
                     }

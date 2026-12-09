@@ -200,7 +200,7 @@ impl TabState {
             column_type_labels: Default::default(),
             column_size_values: Default::default(),
             column_measurement_key: None,
-            load_status: if path == super::viewer::VIEWER_PATH {
+            load_status: if super::tool_panes::is_tool_path(&path) {
                 TabLoadStatus::Ready
             } else {
                 TabLoadStatus::Loading

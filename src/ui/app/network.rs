@@ -153,7 +153,7 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         self.context_menus.clear();
-        self.close_settings();
+        self.close_settings_list();
         if self.ejecting_drive || self.network_dialog.is_some() {
             cx.notify();
             return;

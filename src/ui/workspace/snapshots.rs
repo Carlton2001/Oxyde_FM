@@ -18,11 +18,12 @@ fn recent(stack: &[String]) -> Vec<String> {
     stack[stack.len().saturating_sub(MAX_SAVED_HISTORY)..].to_vec()
 }
 
-/// What restoring a layout checks across its panes: one Viewer at most, alone in
-/// its pane, and tab identifiers that name one tab each.
+/// What restoring a layout checks across its panes: one Viewer and one settings tab
+/// at most, each alone in its pane, and tab identifiers that name one tab each.
 #[derive(Default)]
 struct Restore {
     viewer: bool,
+    settings: bool,
     ids: std::collections::HashSet<String>,
 }
 
@@ -77,10 +78,14 @@ impl SavedLayoutNode {
                 let tabs: Vec<TabState> = tabs
                     .into_iter()
                     .filter(|tab| !tab.path.is_empty())
-                    // The Viewer has a pane of its own, and there is one at most.
+                    // A tool has a pane of its own, and there is one of each at most.
                     .filter(|tab| {
-                        tab.path != super::viewer::VIEWER_PATH
-                            || (!shared && !std::mem::replace(&mut restore.viewer, true))
+                        let seen = match tab.path.as_str() {
+                            super::viewer::VIEWER_PATH => &mut restore.viewer,
+                            super::settings::SETTINGS_PATH => &mut restore.settings,
+                            _ => return true,
+                        };
+                        !shared && !std::mem::replace(seen, true)
                     })
                     .map(|tab| {
                         let id = if restore.ids.insert(tab.id.clone()) {
@@ -194,11 +199,11 @@ impl WorkspaceState {
                 }
             }
         });
-        // A layout holding only the Viewer has nothing to browse: start afresh.
+        // A layout holding only tools has nothing to browse: start afresh.
         let mut explorer = false;
         state
             .layout
-            .visit_panes(&mut |pane| explorer |= !pane.active_tab().is_viewer());
+            .visit_panes(&mut |pane| explorer |= !pane.active_tab().is_tool());
         if !explorer {
             return None;
         }

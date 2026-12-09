@@ -13,8 +13,6 @@ struct Intent {
     /// The target waiting, and since when: a window closed during the delay never
     /// runs its intent, which then only stands for its delay.
     target: Option<(SharedString, std::time::Instant)>,
-    /// The pointer's last position in the menu, for the direction of its next move.
-    last: Option<Point<Pixels>>,
 }
 impl Global for Intent {}
 
@@ -58,10 +56,4 @@ pub(crate) fn cancel(cx: &mut App) {
     if intent.target.take().is_some() {
         intent.generation += 1;
     }
-}
-
-/// Records the pointer at `position` and returns where it was on the previous move,
-/// so a menu can tell a move toward its submenu from a rest on another row.
-pub(crate) fn moved(position: Point<Pixels>, cx: &mut App) -> Option<Point<Pixels>> {
-    cx.default_global::<Intent>().last.replace(position)
 }

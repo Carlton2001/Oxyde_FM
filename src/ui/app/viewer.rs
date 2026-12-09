@@ -130,7 +130,7 @@ impl OxydeApp {
         let pane = self
             .state
             .viewer_tab_id()
-            .and_then(|tab| self.state.viewer_pane_id(&tab));
+            .and_then(|tab| self.state.pane_of_tab(&tab));
         match pane {
             Some(pane) => {
                 self.close_tab(&pane, 0, cx);
@@ -146,7 +146,6 @@ impl OxydeApp {
             return;
         }
         self.context_menus.clear();
-        self.close_settings();
         // A single Viewer: the one in a window of its own gives way to the docked one.
         self.close_viewer_window(cx);
         let source = self
@@ -353,14 +352,14 @@ impl Source {
             .state
             .find_pane(&owner.state.active_pane_id)
             .map(|pane| pane.active_tab())
-            .filter(|tab| !tab.is_viewer())
+            .filter(|tab| !tab.is_tool())
             .map(from_tab);
         if tab.is_none() {
             owner.state.layout.visit_panes(&mut |pane| {
                 if let Some(candidate) = pane
                     .tabs
                     .iter()
-                    .find(|tab| tab.id == previous.tab && !tab.is_viewer())
+                    .find(|tab| tab.id == previous.tab && !tab.is_tool())
                 {
                     tab = Some(from_tab(candidate));
                 }
@@ -368,7 +367,7 @@ impl Source {
         }
         if tab.is_none() {
             owner.state.layout.visit_panes(&mut |pane| {
-                if tab.is_none() && !pane.active_tab().is_viewer() {
+                if tab.is_none() && !pane.active_tab().is_tool() {
                     tab = Some(from_tab(pane.active_tab()));
                 }
             });
@@ -408,7 +407,7 @@ impl Viewer {
                 app.config.viewer_media_autoplay,
             );
             let volume = app.config.media_volume;
-            this.blocked = !this.detached && (app.settings_open || app.dragging_tab.is_some());
+            this.blocked = !this.detached && app.dragging_tab.is_some();
             this.set_source(source, cx);
             this.sync_tree_listing(cx);
             this.sync_display_options(options.0, options.1, cx);

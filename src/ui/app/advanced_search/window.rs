@@ -26,7 +26,7 @@ pub(crate) fn close_advanced_search_windows(cx: &mut App) -> bool {
 impl OxydeApp {
     pub(crate) fn open_advanced_search(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
-        self.close_settings();
+        self.close_settings_list();
         let active_pane = self.state.active_pane_id.clone();
         for handle in cx.windows() {
             if let Some(handle) = handle.downcast::<AdvancedSearchWindow>() {

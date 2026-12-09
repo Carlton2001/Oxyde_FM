@@ -33,7 +33,7 @@ impl OxydeApp {
     }
 
     /// Whether the tab `index` of `source`, dragged from this window or another, may
-    /// join `target` here: no Viewer leaves its pane or enters one holding a Viewer.
+    /// join `target` here: no tool leaves its pane or enters one holding a tool.
     pub(crate) fn can_take_dragged_tab(&self, source: &str, index: usize, target: &str) -> bool {
         if self.state.find_pane(source).is_some() {
             return self.state.can_merge_tab(source, index, target);
@@ -46,7 +46,7 @@ impl OxydeApp {
         };
         self.state
             .find_pane(target)
-            .is_some_and(|pane| !tab.is_viewer() && !pane.tabs.iter().any(|tab| tab.is_viewer()))
+            .is_some_and(|pane| !tab.is_tool() && !pane.tabs.iter().any(|tab| tab.is_tool()))
     }
 
     /// The main window in front under `position`, `window` included, with that position

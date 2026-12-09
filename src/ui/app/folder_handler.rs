@@ -1,5 +1,5 @@
 //! Oxyde as the application other programs open folders with: a choice of the system,
-//! read each time the settings open, never stored as a preference.
+//! read at start and each time the settings open, never stored as a preference.
 use super::OxydeApp;
 use crate::ui::i18n::Message;
 use gpui::Context;

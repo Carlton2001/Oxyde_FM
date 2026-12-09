@@ -10,8 +10,6 @@ pub(crate) use seed::ThemeSeed;
 
 #[derive(Debug, Clone, Copy)]
 pub struct OxydeTheme {
-    /// Light background: picks status colors and light-variant assets.
-    pub light: bool,
     pub background: Hsla,        // Fond des panneaux de fichiers inactifs
     pub active_background: Hsla, // Fond du panneau actif
     pub sidebar: Hsla,           // Sidebar et panneaux latéraux

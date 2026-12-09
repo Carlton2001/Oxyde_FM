@@ -1,4 +1,4 @@
-use super::controls::{icon, section, separator};
+use super::controls::icon;
 use crate::ui::app::OxydeApp;
 use crate::ui::i18n::FluentArgs;
 use crate::ui::i18n::{I18nContext, Message};
@@ -6,8 +6,8 @@ use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
 
-/// About's submenu: the application, its updates and the tools it is built with.
-pub(super) fn about(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> AnyElement {
+/// About's section: the version, its updates and the repository.
+pub(super) fn about(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> impl IntoElement {
     let theme = *cx.theme();
     let i18n = cx.i18n();
     let mut version = FluentArgs::new();
@@ -19,23 +19,9 @@ pub(super) fn about(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> AnyE
         .gap(rems(0.5))
         .child(
             div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(rems(0.5))
-                .py(rems(0.75))
-                .child(img("icons/logo_about.png").size(rems(4.5)).flex_none())
-                .child(
-                    div()
-                        .text_size(rems(1.5))
-                        .font_weight(FontWeight::BOLD)
-                        .child("Oxyde"),
-                )
-                .child(
-                    div()
-                        .text_color(theme.text_muted)
-                        .child(i18n.text_with_args(Message::SettingsVersion, &version)),
-                ),
+                .px(rems(0.375))
+                .text_color(theme.text_muted)
+                .child(i18n.text_with_args(Message::SettingsVersion, &version)),
         )
         .when(crate::ui::app::receives_updates(), |column| {
             column.child(update_row(view, handle.clone(), theme, cx))
@@ -45,43 +31,9 @@ pub(super) fn about(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> AnyE
             i18n.text(Message::AboutRepository),
             "icons/github.svg",
             "https://github.com/Carlton2001/Oxyde_FM",
-            handle.clone(),
+            handle,
             theme,
         ))
-        .child(separator(theme))
-        .child(section(i18n.text(Message::AboutMainTools), theme))
-        .child(about_tool(
-            "about-rust",
-            "Rust",
-            "icons/rust.svg",
-            "https://www.rust-lang.org",
-            false,
-            handle.clone(),
-            theme,
-        ))
-        .child(about_tool(
-            "about-gpui",
-            "GPUI",
-            "icons/zed.svg",
-            "https://www.gpui.rs",
-            false,
-            handle.clone(),
-            theme,
-        ))
-        .child(about_tool(
-            "about-lucide",
-            "Lucide",
-            if theme.light {
-                "icons/lucide-light.svg"
-            } else {
-                "icons/lucide-dark.svg"
-            },
-            "https://lucide.dev",
-            true,
-            handle.clone(),
-            theme,
-        ))
-        .into_any_element()
 }
 
 /// Reflects the update check; each state offers its natural next action.
@@ -144,13 +96,7 @@ fn update_row(
         .rounded_md()
         .bg(theme.control_hover)
         .child(icon(icon_path, theme))
-        .child(
-            div()
-                .flex_1()
-                .flex_shrink_0()
-                .whitespace_nowrap()
-                .child(label),
-        );
+        .child(div().flex_1().min_w_0().truncate().child(label));
     // Busy states have no callback, not only a different look.
     let Some(install) = install else {
         return row.text_color(theme.text_muted).into_any_element();
@@ -166,7 +112,7 @@ fn update_row(
     });
     let pointer = action.clone();
     let row = row
-        .hover(|s| s.bg(theme.menu_hover))
+        .hover(|s| s.bg(theme.hover))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| pointer(window, cx));
     crate::ui::components::popup::keyboard::item(row, action, None, None).into_any_element()
 }
@@ -193,55 +139,10 @@ fn about_link(
         .py(rems(0.5))
         .rounded_md()
         .bg(theme.control_hover)
-        .hover(|s| s.bg(theme.menu_hover))
+        .hover(|s| s.bg(theme.hover))
         .child(icon(icon_path, theme))
-        .child(
-            div()
-                .flex_1()
-                .flex_shrink_0()
-                .whitespace_nowrap()
-                .child(label),
-        )
+        .child(div().flex_1().min_w_0().truncate().child(label))
         .child(icon("icons/external-link.svg", theme))
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| pointer(window, cx));
-    crate::ui::components::popup::keyboard::item(row, action, None, None)
-}
-
-fn about_tool(
-    id: &'static str,
-    name: &'static str,
-    logo: &'static str,
-    url: &'static str,
-    color_logo: bool,
-    handle: Entity<OxydeApp>,
-    theme: OxydeTheme,
-) -> impl IntoElement {
-    let action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
-        handle.update(cx, |this, cx| this.open_external_item(url.into(), cx));
-    });
-    let pointer = action.clone();
-    let row = div()
-        .id(id)
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(rems(0.75))
-        .py(rems(0.625))
-        .px(rems(0.75))
-        .rounded_md()
-        .border(rems(0.0625))
-        .border_color(theme.border)
-        .hover(|s| s.bg(theme.menu_hover))
-        .child(if color_logo {
-            img(logo).size(rems(1.75)).into_any_element()
-        } else {
-            svg()
-                .path(logo)
-                .size(rems(1.75))
-                .text_color(theme.text)
-                .into_any_element()
-        })
-        .child(div().text_size(rems(1.125)).child(name))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| pointer(window, cx));
     crate::ui::components::popup::keyboard::item(row, action, None, None)
 }

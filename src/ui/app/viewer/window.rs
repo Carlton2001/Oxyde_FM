@@ -91,10 +91,10 @@ impl Viewer {
                                 viewer.detached_window = None;
                                 viewer.suspend_media();
                                 viewer.focus_pending = true;
-                                viewer.blocked = viewer.owner.upgrade().is_some_and(|owner| {
-                                    let app = owner.read(cx);
-                                    app.settings_open || app.dragging_tab.is_some()
-                                });
+                                viewer.blocked = viewer
+                                    .owner
+                                    .upgrade()
+                                    .is_some_and(|owner| owner.read(cx).dragging_tab.is_some());
                                 cx.notify();
                                 (viewer.tab_id == super::WINDOW_VIEWER)
                                     .then(|| viewer.owner.clone())

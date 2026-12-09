@@ -30,6 +30,7 @@ impl OxydeApp {
         &self,
         node: &crate::ui::workspace::LayoutNode,
         handle: Entity<Self>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match node {
@@ -39,7 +40,7 @@ impl OxydeApp {
                 .size_full()
                 .flex()
                 .relative()
-                .child(self.render_pane(pane, handle, cx))
+                .child(self.render_pane(pane, handle, window, cx))
                 .into_any_element(),
             crate::ui::workspace::LayoutNode::Split {
                 id,
@@ -112,7 +113,7 @@ impl OxydeApp {
                             .min_w_0()
                             .size_full()
                             .overflow_hidden()
-                            .child(self.render_layout_node(child, handle.clone(), cx)),
+                            .child(self.render_layout_node(child, handle.clone(), window, cx)),
                     );
                 }
                 container.into_any_element()

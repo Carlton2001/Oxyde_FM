@@ -70,10 +70,7 @@ pub(crate) struct WindowFields {
     pub(in crate::ui::app) pinned_rail_kept: bool,
     pub(in crate::ui::app) pinned_press: Option<(PlaceList, String, Point<Pixels>)>,
     pub(in crate::ui::app) pinned_reorder: Option<PinnedReorder>,
-    pub(in crate::ui::app) settings_open: bool,
-    pub(in crate::ui::app) settings_button_bounds: Option<Bounds<Pixels>>,
     pub(in crate::ui::app) tools_button_bounds: Option<Bounds<Pixels>>,
-    pub(in crate::ui::app) settings_submenu_bounds: Option<Bounds<Pixels>>,
     pub(in crate::ui::app) archive_format_bounds: Option<Bounds<Pixels>>,
     pub(in crate::ui::app) settings_picker: Option<crate::ui::components::settings::SettingsPicker>,
     /// Where the window was last seen, saved with the session.
@@ -146,10 +143,7 @@ impl WindowFields {
             pinned_rail_kept: false,
             pinned_press: None,
             pinned_reorder: None,
-            settings_open: false,
-            settings_button_bounds: None,
             tools_button_bounds: None,
-            settings_submenu_bounds: None,
             archive_format_bounds: None,
             settings_picker: None,
             window_placement,
@@ -225,10 +219,7 @@ impl WindowFields {
             pinned_rail_kept,
             pinned_press,
             pinned_reorder,
-            settings_open,
-            settings_button_bounds,
             tools_button_bounds,
-            settings_submenu_bounds,
             archive_format_bounds,
             settings_picker,
             window_placement,
@@ -301,10 +292,7 @@ impl WindowFields {
         swap(pinned_rail_kept, &mut app.pinned_rail_kept);
         swap(pinned_press, &mut app.pinned_press);
         swap(pinned_reorder, &mut app.pinned_reorder);
-        swap(settings_open, &mut app.settings_open);
-        swap(settings_button_bounds, &mut app.settings_button_bounds);
         swap(tools_button_bounds, &mut app.tools_button_bounds);
-        swap(settings_submenu_bounds, &mut app.settings_submenu_bounds);
         swap(archive_format_bounds, &mut app.archive_format_bounds);
         swap(settings_picker, &mut app.settings_picker);
         swap(window_placement, &mut app.window_placement);

@@ -128,7 +128,6 @@ pub(super) fn derive(
         };
     let pick = |l: u32, d: u32| c(if light { l } else { d });
     OxydeTheme {
-        light,
         background,
         active_background,
         sidebar,

@@ -162,7 +162,7 @@ pub fn render_title_bar(
                         item
                     })
                     .collect();
-                view.close_settings();
+                view.close_settings_list();
                 view.context_menus.clear();
                 view.context_menus.push(ContextMenuInstance {
                     native_bounds: None,
@@ -182,7 +182,6 @@ pub fn render_title_bar(
 
     // ── Oxyde app button (left) → opens Settings directly ───────────────────
     let h_menu = handle.clone();
-    let measure_handle = handle.clone();
     let app_bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()));
     let app_measured = app_bounds.clone();
     let app_button = div()
@@ -201,26 +200,13 @@ pub fn render_title_bar(
         .rounded_tl(crate::ui::components::client_decorations::inner_corners(window).top_left)
         .flex_none()
         .hover(move |s| s.bg(btn_hover_bg))
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-            h_menu.update(cx, |this, cx| {
-                this.context_menus.clear();
-                let open = !this.settings_open;
-                this.close_settings();
-                this.settings_open = open;
-                if open {
-                    this.refresh_folder_handler(cx);
-                    this.refresh_file_chooser_setting(cx);
-                }
-                cx.notify();
-            });
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            h_menu.update(cx, |this, cx| this.toggle_settings(window, cx));
         })
         .child(
             canvas(
                 |bounds, _, _| bounds,
-                move |_, bounds, _, cx| {
-                    app_measured.set(bounds);
-                    measure_handle.update(cx, |this, _| this.settings_button_bounds = Some(bounds));
-                },
+                move |_, bounds, _, _| app_measured.set(bounds),
             )
             // Without insets the canvas starts after the padding, and the tooltip watcher took
             // the button's left edge for outside it: the tooltip blinked there.

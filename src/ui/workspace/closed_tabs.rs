@@ -44,7 +44,7 @@ impl ClosedTabs {
 }
 
 impl WorkspaceState {
-    /// Remember a tab of `pane_id` at `index` before it closes. The viewer is not a location.
+    /// Remember a tab of `pane_id` at `index` before it closes. A tool is not a location.
     pub(super) fn remember_closed_tab(&mut self, pane_id: &str, index: usize) {
         let Some(closed) = self.closed_tab(pane_id, index) else {
             return;
@@ -56,7 +56,7 @@ impl WorkspaceState {
 
     fn closed_tab(&self, pane_id: &str, index: usize) -> Option<ClosedTab> {
         let tab = self.find_pane(pane_id)?.tabs.get(index)?;
-        if tab.is_viewer() {
+        if tab.is_tool() {
             return None;
         }
         Some(ClosedTab {
@@ -92,7 +92,7 @@ impl WorkspaceState {
     /// and return that pane with the tab's index.
     pub fn reopen_closed_tab(&mut self) -> Option<(String, usize)> {
         let closed = self.closed_tabs.0.pop_front()?;
-        let usable = |pane: &PaneState| !pane.active_tab().is_viewer();
+        let usable = |pane: &PaneState| !pane.active_tab().is_tool();
         let pane_id = if self.find_pane(&closed.pane_id).is_some_and(usable) {
             closed.pane_id.clone()
         } else if self.find_pane(&self.active_pane_id).is_some_and(usable) {

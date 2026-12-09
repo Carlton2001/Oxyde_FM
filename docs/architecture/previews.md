@@ -89,7 +89,7 @@ Audio and video use system codecs via IMFMediaEngine (HWND mode) in the self-wor
 
 Opening the file outside Oxyde pauses its player without changing position, also in the detached Viewer or during loading. Native "Open with" and playback commands follow the same rule when identified by their Shell verb; the "Open with" submenu without a verb is recognized by its system label in all five languages. Resuming in Oxyde stays manual.
 
-The worker sends 25-byte reports (state, position, duration in ms and video dimensions); the bar allows clicking or dragging to seek (`seek_id`/`seek_ms`). Opening settings only hides the native video surface; playback keeps its state, and a black frame at the video's computed dimensions shows the display is paused. End of playback stays stopped until a Play action.
+The worker sends 25-byte reports (state, position, duration in ms and video dimensions); the bar allows clicking or dragging to seek (`seek_id`/`seek_ms`). Dragging a tab only hides the native video surface; playback keeps its state, and a black frame at the video's computed dimensions shows the display is paused. End of playback stays stopped until a Play action.
 
 Video and its bar form a centered block: the bar follows the image's bottom, in the panel and the secondary window. Native dimensions come from the worker; the block adapts proportions to available room in the current frame.
 

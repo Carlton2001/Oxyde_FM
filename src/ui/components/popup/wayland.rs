@@ -157,8 +157,6 @@ pub(super) fn options(
 fn adjustment(anchor: &PopupAnchor) -> Adjust {
     if anchor.beside {
         Adjust::FLIP_X | Adjust::SLIDE_Y
-    } else if anchor.at_window_edge {
-        Adjust::FLIP_Y | Adjust::SLIDE_Y
     } else {
         Adjust::SLIDE_X | Adjust::FLIP_Y | Adjust::SLIDE_Y
     }

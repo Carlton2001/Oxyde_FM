@@ -703,7 +703,7 @@ impl OxydeApp {
                     .filter(|tab| {
                         // Virtual locations have no directory to watch: the attempt would
                         // fail and be logged again at every reconciliation.
-                        !tab.is_viewer()
+                        !tab.is_tool()
                             && !tab.path.is_empty()
                             && !tab.path.contains("://")
                             && tab.path != "__network_vincinity__"

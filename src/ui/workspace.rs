@@ -6,11 +6,13 @@ mod places;
 mod preparation;
 mod presentation;
 mod selected_paths;
+mod settings;
 mod sidebar;
 mod snapshots;
 mod sorting;
 mod tab;
 mod tab_transfer;
+mod tool_panes;
 #[cfg(test)]
 pub(crate) use filters::ColumnFilterFlags;
 pub(crate) use filters::{deleted_ms, FacetKey, NameMatcher};
@@ -21,6 +23,7 @@ pub use places::Places;
 pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
 pub(crate) use selected_paths::SelectedPaths;
 pub(crate) use sorting::sort_files;
+pub(crate) use tool_panes::is_tool_path;
 mod tree;
 mod viewer;
 

@@ -6,10 +6,12 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use std::{cell::Cell, rc::Rc};
+use std::rc::Rc;
 
 /// Corner of every row, as the menus' entries.
 const ROW_RADIUS: Rems = rems(0.3125);
+/// Unfolded choices start under their row's label: its margin, icon and gap.
+const CHOICES_INDENT: Rems = rems(0.375 + 0.875 + 0.5);
 
 pub(super) fn icon(path: &'static str, theme: OxydeTheme) -> impl IntoElement {
     svg()
@@ -40,7 +42,7 @@ fn label(label: SharedString, hint: Option<SharedString>, theme: OxydeTheme) -> 
         .flex()
         .flex_col()
         .when(hint.is_some(), |column| column.py(rems(0.375)))
-        .child(div().whitespace_nowrap().child(label))
+        .child(div().truncate().child(label))
         .when_some(hint, |column, hint| {
             column.child(
                 div()
@@ -66,8 +68,8 @@ pub(super) fn section(label: SharedString, theme: OxydeTheme) -> impl IntoElemen
         .child(label.to_uppercase())
 }
 
-/// A row opening a submenu beside the panel. It opens on a click or once the pointer
-/// rests on the row ([`hover`]); a click never closes it, as GTK's.
+/// A row unfolding its choices under it, or folding them back; one row is unfolded
+/// at a time. `choices` are the row's when it is the one unfolded.
 pub(super) fn picker(
     view: &OxydeApp,
     handle: Entity<OxydeApp>,
@@ -75,77 +77,51 @@ pub(super) fn picker(
     id: &'static str,
     icon_path: &'static str,
     text: SharedString,
+    choices: Option<Vec<AnyElement>>,
     theme: OxydeTheme,
 ) -> impl IntoElement {
-    use crate::ui::components::popup::hover;
-    let active = view.settings_picker == Some(kind);
-    let row_bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
-    let paint_bounds = row_bounds.clone();
-    let paint_handle = handle.clone();
-    let hover_handle = handle.clone();
-    let open = Rc::new(move |cx: &mut App| {
+    let unfolded = view.settings_picker == Some(kind);
+    let toggle = Rc::new(move |cx: &mut App| {
         handle.update(cx, |view, cx| {
-            if view.settings_picker != Some(kind) {
-                view.close_settings_submenu();
-                view.settings_picker = Some(kind);
-                view.settings_submenu_bounds = row_bounds.get();
-                cx.notify();
-            }
+            view.toggle_settings_picker(kind);
+            cx.notify();
         });
     });
-    let (key_open, submenu_open, hover_open) = (open.clone(), open.clone(), open.clone());
+    let key_toggle = toggle.clone();
     let row = row(id, icon_path, theme)
-        .relative()
-        .when(active, |row| row.bg(theme.selected))
-        .hover(|s| s.bg(theme.menu_hover))
-        .child(
-            canvas(
-                |bounds, _, _| bounds,
-                move |_, bounds, window, cx| {
-                    let bounds = crate::ui::components::popup::owner_bounds(window, cx, bounds);
-                    paint_bounds.set(Some(bounds));
-                    if active {
-                        paint_handle.update(cx, |view, cx| {
-                            if view.settings_submenu_bounds != Some(bounds) {
-                                view.settings_submenu_bounds = Some(bounds);
-                                cx.notify();
-                            }
-                        });
-                    }
-                },
-            )
-            .absolute()
-            .left_0()
-            .top_0()
-            .size_full(),
-        )
+        .hover(|s| s.bg(theme.hover))
         .child(label(text, None, theme))
-        .child(icon("icons/chevron-right.svg", theme))
-        .on_mouse_move(move |event, window, cx| {
-            cx.stop_propagation();
-            hover::moved(event.position, cx);
-            if hover_handle.read(cx).settings_picker == Some(kind) {
-                hover::cancel(cx);
+        .child(icon(
+            if unfolded {
+                "icons/chevron-down.svg"
             } else {
-                let open = hover_open.clone();
-                hover::intend(format!("settings-open-{id}"), window, cx, move |_, cx| {
-                    open(cx)
-                });
-            }
+                "icons/chevron-right.svg"
+            },
+            theme,
+        ))
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| toggle(cx));
+    div()
+        .flex()
+        .flex_col()
+        .child(keyboard::item(
+            row,
+            Rc::new(move |_, cx| key_toggle(cx)),
+            None,
+            None,
+        ))
+        .when_some(choices.filter(|_| unfolded), |column, choices| {
+            column.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .pl(CHOICES_INDENT)
+                    .pb(rems(0.25))
+                    .children(choices),
+            )
         })
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-            hover::cancel(cx);
-            open(cx);
-        });
-    keyboard::item(
-        row,
-        Rc::new(move |_, cx| key_open(cx)),
-        Some(Rc::new(move |_, cx| submenu_open(cx))),
-        None,
-    )
 }
 
-/// Row opening a separate window; the settings menu closes behind it.
+/// Row opening a separate window.
 pub(super) fn window_row(
     id: &'static str,
     icon_path: &'static str,
@@ -156,7 +132,7 @@ pub(super) fn window_row(
     let open = Rc::new(on_open);
     let key_open = open.clone();
     let row = row(id, icon_path, theme)
-        .hover(|s| s.bg(theme.menu_hover))
+        .hover(|s| s.bg(theme.hover))
         .child(label(text, None, theme))
         .child(icon("icons/external-link.svg", theme))
         .on_mouse_down(MouseButton::Left, move |_, window, cx| open(window, cx));
@@ -301,7 +277,7 @@ pub(super) fn choice(
     let select = Rc::new(on_select);
     let key_select = select.clone();
     let row = crate::ui::components::select_menu::choice(div().id(id), theme, selected, true)
-        .child(div().flex_1().whitespace_nowrap().child(text))
+        .child(div().flex_1().min_w_0().truncate().child(text))
         .on_mouse_down(MouseButton::Left, move |_, _, cx| select(cx));
     keyboard::item(row, Rc::new(move |_, cx| key_select(cx)), None, None)
 }
@@ -330,7 +306,7 @@ pub(super) fn toggle_row(
     });
     let key_action = action.clone();
     let row = row(toggle.id, toggle.icon, theme)
-        .hover(|s| s.bg(theme.menu_hover))
+        .hover(|s| s.bg(theme.hover))
         .fixed_tooltip(Tooltip::text(i18n.text(toggle.description)))
         .child(label(
             i18n.text(toggle.label),

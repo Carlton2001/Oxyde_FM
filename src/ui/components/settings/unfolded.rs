@@ -1,5 +1,5 @@
-//! The submenu a picker row opens beside the panel.
-use super::{controls::choice, measure::Measure, SettingsPicker};
+//! The choices a row unfolds under it.
+use super::{controls::choice, SettingsPicker};
 use crate::ui::app::OxydeApp;
 use crate::ui::format::{date_format, DateFormat};
 use crate::ui::i18n::{I18nContext, Language, Message};
@@ -7,8 +7,22 @@ use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 
+/// The row unfolded, with its choices, until that row takes them.
+pub(super) type Unfolded = Option<(SettingsPicker, Vec<AnyElement>)>;
+
+/// The choices of `kind`'s row, when it is the one unfolded.
+pub(super) fn take(unfolded: &mut Unfolded, kind: SettingsPicker) -> Option<Vec<AnyElement>> {
+    match unfolded.take() {
+        Some((open, choices)) if open == kind => Some(choices),
+        other => {
+            *unfolded = other;
+            None
+        }
+    }
+}
+
 /// Each language named in itself, so it can be found from any other.
-pub(super) const LANGUAGES: [(Language, &str); 5] = [
+const LANGUAGES: [(Language, &str); 5] = [
     (Language::French, "Français"),
     (Language::English, "English"),
     (Language::German, "Deutsch"),
@@ -16,13 +30,13 @@ pub(super) const LANGUAGES: [(Language, &str); 5] = [
     (Language::Italian, "Italiano"),
 ];
 
-pub(super) const DATE_FORMATS: [(DateFormat, Message); 3] = [
+const DATE_FORMATS: [(DateFormat, Message); 3] = [
     (DateFormat::Us, Message::DateFormatUs),
     (DateFormat::European, Message::DateFormatEuropean),
     (DateFormat::Iso, Message::DateFormatIso),
 ];
 
-fn contents(
+pub(super) fn choices(
     view: &OxydeApp,
     handle: Entity<OxydeApp>,
     kind: SettingsPicker,
@@ -67,45 +81,11 @@ fn contents(
                 })
                 .into()
         }
-        // Its format list opens from here, as a surface of this submenu.
+        // Its format list opens from here, as a surface of its own.
         SettingsPicker::Compression => {
             super::compression::compression_table(view, handle, window, cx)
         }
         SettingsPicker::Integration => super::integration::integration_choices(view, handle, cx),
         SettingsPicker::SpaceViewer => super::space_viewer::space_viewer_choices(view, handle, cx),
-        SettingsPicker::About => vec![super::about::about(view, handle, cx)],
     }
-}
-
-/// The submenu's surface, as wide as its content needs and scrolling only past the
-/// height available.
-pub(super) fn render(
-    view: &OxydeApp,
-    handle: Entity<OxydeApp>,
-    kind: SettingsPicker,
-    window: &mut Window,
-    cx: &mut Context<OxydeApp>,
-) -> Stateful<Div> {
-    let theme = *cx.theme();
-    let width = Measure::new(window, cx.i18n(), theme).submenu(kind);
-    let choices = contents(view, handle, kind, window, cx);
-    let available = crate::ui::components::popup::available_size(window, cx);
-    let margin = crate::ui::scale::rem_pixels(rems(0.375)) * 2.0;
-    let height = (available.height - margin).max(px(1.0));
-    crate::ui::components::select_menu::surface(theme)
-        .id("settings-submenu")
-        .w(crate::ui::scale::rem_pixels(rems(width)).min(available.width - margin))
-        .max_h(height)
-        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-        .on_scroll(|_, _, cx| cx.stop_propagation())
-        // Reaching the submenu keeps it, whatever rows the pointer crossed on the way.
-        .on_mouse_move(|_, _, cx| crate::ui::components::popup::hover::cancel(cx))
-        .child(crate::ui::components::scroll_area::scroll_area(
-            "settings-submenu-scroll-state",
-            div().max_h((height - window.rem_size()).max(px(1.0))),
-            div().id("settings-submenu-scroll").children(choices),
-            false,
-            window,
-            cx,
-        ))
 }

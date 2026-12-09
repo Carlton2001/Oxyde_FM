@@ -625,7 +625,6 @@ settings-search-limit-description = Nombre maximal de résultats des nouvelles r
 navigation-up = Haut
 
 about-repository = Dépôt GitHub
-about-main-tools = Outils principaux
 update-available-toast = Oxyde { $detail } est disponible.
 update-failed-toast = Mise à jour impossible : { $detail }
 update-check = Rechercher des mises à jour

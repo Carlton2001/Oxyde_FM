@@ -4,9 +4,8 @@ impl OxydeApp {
     pub(super) fn file_keyboard_enabled(&self, window: &Window) -> bool {
         self.state
             .find_pane(&self.state.active_pane_id)
-            .is_some_and(|pane| !pane.active_tab().is_viewer())
+            .is_some_and(|pane| !pane.active_tab().is_tool())
             && self.focus_handle.is_focused(window)
-            && !self.settings_open
             && self.network_dialog.is_none()
             && self.remote_login.is_none()
             && self.editing_path.is_none()
@@ -152,7 +151,7 @@ impl OxydeApp {
             ("tab", false, false, previous) => {
                 let mut ids = Vec::new();
                 self.state.layout.visit_panes(&mut |pane| {
-                    if !pane.active_tab().is_viewer() {
+                    if !pane.active_tab().is_tool() {
                         ids.push(pane.id.clone());
                     }
                 });

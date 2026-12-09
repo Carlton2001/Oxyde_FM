@@ -70,7 +70,7 @@ pub struct ThemeWindow {
 impl OxydeApp {
     pub(crate) fn open_theme_window(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
-        self.close_settings();
+        self.close_settings_list();
         cx.notify();
         if let Some(handle) = cx
             .windows()

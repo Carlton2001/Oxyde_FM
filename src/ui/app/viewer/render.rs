@@ -80,7 +80,7 @@ impl Viewer {
         let corner = self.owner.upgrade().map_or(px(0.0), |owner| {
             let app = owner.read(cx);
             app.state
-                .viewer_pane_id(&self.tab_id)
+                .pane_of_tab(&self.tab_id)
                 .map_or(px(0.0), |pane| app.pane_corner(&pane))
         });
         (px(0.0), corner)

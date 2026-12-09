@@ -83,20 +83,8 @@ impl Render for OxydeApp {
                             this.pinned_rail_open = None;
                             cx.stop_propagation();
                             cx.notify();
-                            return;
-                        }
-                        if !this.context_menus.is_empty() {
+                        } else if !this.context_menus.is_empty() {
                             this.context_menus.clear();
-                            cx.stop_propagation();
-                            cx.notify();
-                            return;
-                        }
-                        if this.settings_open {
-                            if this.settings_picker.is_some() {
-                                this.close_settings_submenu();
-                            } else {
-                                this.close_settings();
-                            }
                             cx.stop_propagation();
                             cx.notify();
                         }
@@ -446,18 +434,13 @@ impl Render for OxydeApp {
                             }),
                     )
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .overflow_hidden()
-                            .child(self.render_layout_node(layout_tree, handle.clone(), cx)),
+                        div().flex_1().min_w_0().h_full().overflow_hidden().child(
+                            self.render_layout_node(layout_tree, handle.clone(), _window, cx),
+                        ),
                     )
             });
 
         root = self.render_context_menus(root, handle.clone(), window_handle, win_h, _window, cx);
-
-        // SETTINGS OVERLAY
 
         if self.shown_place_menu().is_some() {
             root = root.child(crate::ui::components::sidebar::render_pinned_menu(
@@ -466,15 +449,6 @@ impl Render for OxydeApp {
                 _window,
                 cx,
             ));
-        }
-        if self.settings_open {
-            use crate::ui::components::settings::render_settings_panel;
-            root = root.child(deferred(render_settings_panel(
-                self,
-                handle.clone(),
-                _window,
-                cx,
-            )));
         }
 
         self.ensure_dialog_window(dialog_windows::DialogKind::Trash, _window, cx);

@@ -4,7 +4,7 @@ To build and run for development: [development guide](development.md). Linux: [L
 
 ## Logo, icons and cursors
 
-The source logo is `assets/icons/logo_oxyde.svg`. About and the title bar show `logo_about.png` (144 px) and `logo_title.png` (40 px), rendered for 2x screens: GPUI downscales in a single pass and aliases oversized sources. After changing the SVG, regenerate before rebuilding:
+The source logo is `assets/icons/logo_oxyde.svg`. The title bar shows `logo_title.png` (40 px), rendered for 2x screens: GPUI downscales in a single pass and aliases oversized sources. After changing the SVG, regenerate before rebuilding:
 
 ```powershell
 ./scripts/distribution-icon.ps1

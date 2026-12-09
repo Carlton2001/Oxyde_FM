@@ -1,9 +1,10 @@
-//! The panel's two columns: what Oxyde shows on the left, how it works on the right.
+//! The pane's column: what Oxyde shows, then how it works.
 use super::controls::{
     picker, scale_row, search_limit_row, section, separator, toggle_row, window_row, Toggle,
 };
 use super::data_actions::data_action_row;
 use super::measure::Trailing;
+use super::unfolded::{take, Unfolded};
 use super::SettingsPicker;
 use crate::ui::app::{OxydeApp, SettingsDataAction};
 use crate::ui::i18n::{I18nContext, Message};
@@ -11,8 +12,8 @@ use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 
-/// The left column's rows, for its width: every row any system may show.
-pub(super) fn left_rows(cx: &App) -> Vec<(Message, Trailing)> {
+/// The column's rows, for its width: every row any system may show.
+pub(super) fn rows(cx: &App) -> Vec<(Message, Trailing)> {
     let scale = super::controls::scale_value(crate::ui::scale::MAX_REM_SIZE, cx);
     let mut rows = vec![
         (Message::SettingsTheme, Trailing::Icon),
@@ -34,13 +35,8 @@ pub(super) fn left_rows(cx: &App) -> Vec<(Message, Trailing)> {
         ]
         .map(|label| (label, Trailing::Toggle)),
     );
-    rows
-}
-
-/// The right column's rows, for its width.
-pub(super) fn right_rows() -> Vec<(Message, Trailing)> {
     let limit = oxyde_lib::models::preferences::MAX_SEARCH_LIMIT.to_string();
-    vec![
+    rows.extend([
         (Message::SettingsLanguage, Trailing::Icon),
         (Message::SettingsDateFormat, Trailing::Icon),
         (Message::Compression, Trailing::Icon),
@@ -53,14 +49,15 @@ pub(super) fn right_rows() -> Vec<(Message, Trailing)> {
         (Message::SettingsClearCache, Trailing::Nothing),
         (Message::SettingsCacheClearing, Trailing::Nothing),
         (Message::SettingsResetPreferences, Trailing::Nothing),
-        (Message::SettingsAbout, Trailing::Icon),
-    ]
+    ]);
+    rows
 }
 
-pub(super) fn left_column(
+/// Appearance, files and sidebar.
+pub(super) fn display_groups(
     view: &OxydeApp,
     handle: Entity<OxydeApp>,
-    width: f32,
+    unfolded: &mut Unfolded,
     cx: &App,
 ) -> impl IntoElement {
     let theme = *cx.theme();
@@ -69,13 +66,8 @@ pub(super) fn left_column(
         toggle_row(toggle, handle.clone(), cx, on_toggle)
     };
     div()
-        .w(rems(width))
-        .flex_none()
         .flex()
         .flex_col()
-        .pr(rems(0.5))
-        .border_r(rems(0.0625))
-        .border_color(theme.border)
         .child(section(i18n.text(Message::SettingsAppearance), theme))
         .child({
             let handle = handle.clone();
@@ -177,6 +169,7 @@ pub(super) fn left_column(
             "settings-space-viewer-picker",
             "icons/eye.svg",
             i18n.text(Message::SettingsSpaceViewer),
+            take(unfolded, SettingsPicker::SpaceViewer),
             theme,
         ))
         .child(toggle(
@@ -242,15 +235,16 @@ pub(super) fn left_column(
         ))
 }
 
-pub(super) fn right_column(
+/// Region and language, performance, system, data and about.
+pub(super) fn working_groups(
     view: &OxydeApp,
     handle: Entity<OxydeApp>,
-    width: f32,
+    unfolded: &mut Unfolded,
     cx: &App,
 ) -> impl IntoElement {
     let theme = *cx.theme();
     let i18n = cx.i18n();
-    let submenu_row = |kind, id, icon, label| {
+    let mut picker_row = |kind, id, icon, label| {
         picker(
             view,
             handle.clone(),
@@ -258,22 +252,21 @@ pub(super) fn right_column(
             id,
             icon,
             i18n.text(label),
+            take(unfolded, kind),
             theme,
         )
     };
     div()
-        .w(rems(width))
-        .flex_none()
         .flex()
         .flex_col()
         .child(section(i18n.text(Message::SettingsRegionLanguage), theme))
-        .child(submenu_row(
+        .child(picker_row(
             SettingsPicker::Language,
             "settings-language-picker",
             "icons/languages.svg",
             Message::SettingsLanguage,
         ))
-        .child(submenu_row(
+        .child(picker_row(
             SettingsPicker::Date,
             "settings-date-picker",
             "icons/calendar-days.svg",
@@ -281,7 +274,7 @@ pub(super) fn right_column(
         ))
         .child(separator(theme))
         .child(section(i18n.text(Message::SettingsPerformance), theme))
-        .child(submenu_row(
+        .child(picker_row(
             SettingsPicker::Compression,
             "settings-compression-picker",
             "icons/archive.svg",
@@ -305,7 +298,7 @@ pub(super) fn right_column(
             column
                 .child(separator(theme))
                 .child(section(i18n.text(Message::SettingsSystemSection), theme))
-                .child(submenu_row(
+                .child(picker_row(
                     SettingsPicker::Integration,
                     "settings-integration-picker",
                     "icons/monitor.svg",
@@ -336,12 +329,7 @@ pub(super) fn right_column(
             true,
             theme,
         ))
-        .child(div().flex_1().min_h(rems(0.75)))
         .child(separator(theme))
-        .child(submenu_row(
-            SettingsPicker::About,
-            "settings-about-picker",
-            "icons/info.svg",
-            Message::SettingsAbout,
-        ))
+        .child(section(i18n.text(Message::SettingsAbout), theme))
+        .child(super::about::about(view, handle.clone(), cx))
 }

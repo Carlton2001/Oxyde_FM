@@ -53,15 +53,44 @@ impl OxydeApp {
         self.save_preferences(cx);
     }
 
-    /// Closes the settings panel with its submenu and the list it may hold open.
-    pub(crate) fn close_settings(&mut self) {
-        self.settings_open = false;
-        self.close_settings_submenu();
+    /// Whether this window shows its settings' pane.
+    pub(crate) fn settings_open(&self) -> bool {
+        self.state.settings_tab_id().is_some()
     }
 
-    pub(crate) fn close_settings_submenu(&mut self) {
-        self.settings_picker = None;
-        self.settings_submenu_bounds = None;
+    /// The title bar's button opens the settings in a pane at the left of the panes,
+    /// as wide as their widest row, or closes it.
+    pub(crate) fn toggle_settings(&mut self, window: &gpui::Window, cx: &mut Context<Self>) {
+        self.context_menus.clear();
+        self.close_settings_list();
+        let pane = self
+            .state
+            .settings_tab_id()
+            .and_then(|tab| self.state.pane_of_tab(&tab));
+        if let Some(pane) = pane {
+            self.close_tab(&pane, 0, cx);
+            return;
+        }
+        let width = crate::ui::components::settings::settings_width(window, cx);
+        self.state
+            .add_settings(width.as_f32() / self.list_width.max(1.0));
+        self.refresh_folder_handler(cx);
+        self.refresh_file_chooser_setting(cx);
+        self.save_workspace(cx);
+        cx.notify();
+    }
+
+    /// Unfolds a settings row's choices, folding the row unfolded before, or folds it.
+    pub(crate) fn toggle_settings_picker(
+        &mut self,
+        kind: crate::ui::components::settings::SettingsPicker,
+    ) {
+        self.close_settings_list();
+        self.settings_picker = (self.settings_picker != Some(kind)).then_some(kind);
+    }
+
+    /// Closes the list of archive formats the settings may hold open.
+    pub(crate) fn close_settings_list(&mut self) {
         self.archive_format_bounds = None;
     }
 
@@ -75,7 +104,7 @@ impl OxydeApp {
             return;
         }
         self.finish_pointer_drag(cx);
-        self.close_settings();
+        self.close_settings_list();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.settings_confirmation = Some(super::SettingsDataConfirmation {
@@ -95,7 +124,6 @@ impl OxydeApp {
         let Some(confirmation) = self.settings_confirmation.take() else {
             return;
         };
-        self.settings_open = true;
         window.focus(&self.focus_handle, cx);
         if confirm {
             match confirmation.action {

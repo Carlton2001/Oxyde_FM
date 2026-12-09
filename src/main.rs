@@ -326,6 +326,8 @@ fn main() {
                 // Also removes a dialog registration whose library is gone, which would
                 // leave other applications without Open and Save dialogs.
                 this.refresh_file_chooser_setting(cx);
+                // Settings restored with the session show this choice too.
+                this.refresh_folder_handler(cx);
                 match instance_requests {
                     // The only Oxyde: its session stays, with the received locations added.
                     Some(requests) => {

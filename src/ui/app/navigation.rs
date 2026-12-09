@@ -281,7 +281,7 @@ impl OxydeApp {
         self.enter_window_of_pane(pane_id);
         if self.state.find_pane(pane_id).is_some()
             && self.state.active_pane_id != pane_id
-            && !self.state.is_viewer_pane(pane_id)
+            && !self.state.is_tool_pane(pane_id)
         {
             self.state.active_pane_id = pane_id.to_string();
             self.save_workspace(cx);
@@ -365,15 +365,13 @@ impl OxydeApp {
     pub fn navigate_to(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {
         // Called for another window's pane, its fields go on `OxydeApp`.
         self.enter_window_of_pane(pane_id);
-        if path == "viewer://" {
-            self.open_viewer(cx);
+        if crate::ui::workspace::is_tool_path(&path) {
+            if path == "viewer://" {
+                self.open_viewer(cx);
+            }
             return;
         }
-        if self
-            .state
-            .find_pane(pane_id)
-            .is_some_and(|pane| pane.active_tab().is_viewer())
-        {
+        if self.state.is_tool_pane(pane_id) {
             self.add_panel_right(cx);
             let target = self.state.active_pane_id.clone();
             self.load_path(&target, path, cx);
@@ -498,15 +496,13 @@ impl OxydeApp {
 
     pub fn add_tab(&mut self, pane_id: &str, path: String, activate: bool, cx: &mut Context<Self>) {
         self.enter_window_of_pane(pane_id);
-        if path == "viewer://" {
-            self.open_viewer(cx);
+        if crate::ui::workspace::is_tool_path(&path) {
+            if path == "viewer://" {
+                self.open_viewer(cx);
+            }
             return;
         }
-        if self
-            .state
-            .find_pane(pane_id)
-            .is_some_and(|pane| pane.active_tab().is_viewer())
-        {
+        if self.state.is_tool_pane(pane_id) {
             self.navigate_to(pane_id, path, cx);
             return;
         }
@@ -529,13 +525,16 @@ impl OxydeApp {
     /// `WorkspaceState::duplicate_tab` only updates the synchronous UI state;
     /// directory contents are loaded through `request_tab_files`.
     pub fn duplicate_tab(&mut self, pane_id: &str, tab_idx: usize, cx: &mut Context<Self>) {
-        if self
+        if let Some(viewer) = self
             .state
             .find_pane(pane_id)
             .and_then(|pane| pane.tabs.get(tab_idx))
-            .is_some_and(|tab| tab.is_viewer())
+            .filter(|tab| tab.is_tool())
+            .map(|tab| tab.is_viewer())
         {
-            self.open_viewer(cx);
+            if viewer {
+                self.open_viewer(cx);
+            }
             return;
         }
         if let Some(new_tab_idx) = self.state.duplicate_tab(pane_id, tab_idx) {
@@ -574,7 +573,7 @@ impl OxydeApp {
             {
                 load_path = Some(pane.active_tab().path.clone());
             }
-            if !pane.active_tab().is_viewer() {
+            if !pane.active_tab().is_tool() {
                 self.state.active_pane_id = pane_id.to_string();
             }
         }
@@ -678,14 +677,7 @@ impl OxydeApp {
 
     pub fn load_path(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {
         self.enter_window_of_pane(pane_id);
-        if path == "viewer://" {
-            return;
-        }
-        if self
-            .state
-            .find_pane(pane_id)
-            .is_some_and(|pane| pane.active_tab().is_viewer())
-        {
+        if crate::ui::workspace::is_tool_path(&path) || self.state.is_tool_pane(pane_id) {
             return;
         }
         if self.breadcrumb_pane_id.as_deref() == Some(pane_id) {
@@ -799,7 +791,7 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         self.enter_window_of_pane(pane_id);
-        if path == "viewer://" {
+        if crate::ui::workspace::is_tool_path(&path) {
             return;
         }
         if path.starts_with("search://") {
