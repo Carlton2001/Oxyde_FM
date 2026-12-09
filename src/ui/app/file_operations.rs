@@ -2,6 +2,9 @@ use super::{Annuler, OxydeApp, PendingFileOperation, Refaire, ToastKind};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
 
+/// How long an operation started in a file chooser runs before its progress shows.
+const CHOOSER_PROGRESS_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Notices waiting behind the one shown.
 const MAX_QUEUED_NOTICES: usize = 8;
 
@@ -362,6 +365,10 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        // Started in a file chooser, which shows no progress: the operations window
+        // opens once it lasts, as the Windows dialogs show the copy's.
+        let mut shown = self.chooser.is_none();
+        let started = std::time::Instant::now();
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
@@ -402,6 +409,17 @@ impl OxydeApp {
                         | OpStatus::Calculating
                         | OpStatus::Running
                         | OpStatus::Paused => {
+                            if !shown && started.elapsed() >= CHOOSER_PROGRESS_DELAY {
+                                shown = true;
+                                let (app, id) = (handle.clone(), op_id.clone());
+                                cx.update(|cx| {
+                                    crate::ui::components::operations::open_operations_window(
+                                        app,
+                                        Some(id),
+                                        cx,
+                                    )
+                                });
+                            }
                             handle.update(&mut cx, |app, cx| {
                                 if changed {
                                     cx.notify();
