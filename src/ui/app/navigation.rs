@@ -1186,7 +1186,7 @@ mod sidebar_tests {
 
     #[test]
     fn reveal_uses_visible_rows_instead_of_unfiltered_tree_indices() {
-        use crate::ui::{i18n::Message, workspace::SidebarItem};
+        use crate::ui::workspace::SidebarItem;
         let directory = |path: &str, hidden, system| SidebarItem::Directory {
             node: oxyde_lib::models::SidebarNode {
                 name: path.into(),
@@ -1199,8 +1199,7 @@ mod sidebar_tests {
             is_expanded: false,
         };
         let items = vec![
-            SidebarItem::Header(Message::SidebarQuickAccess),
-            SidebarItem::Header(Message::SidebarDrives),
+            SidebarItem::Header,
             directory("/hidden", true, false),
             directory("/system", false, true),
             directory("/current", false, false),

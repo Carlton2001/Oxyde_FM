@@ -561,6 +561,7 @@ impl OxydeApp {
             .map(|path| favorites::item(path))
             .collect();
         places.favorites.expanded = !config.favorites_collapsed;
+        places.pinned_expanded = !config.pinned_collapsed;
         // The other windows open after the first, on their own fields.
         let pending_windows = restored
             .into_iter()

@@ -63,9 +63,15 @@ pub(super) fn render_sidebar_tree(
     let natural_row_w = sidebar_items
         .iter()
         .map(|item| match item {
-            SidebarItem::Header(_) => 0.0,
+            SidebarItem::Header => 0.0,
             SidebarItem::Pinned { item } | SidebarItem::CloudRoot { item } => {
-                labels.width(&pinned_display_name(item, _cx.i18n())) + rem(PLACE_CHROME)
+                // The pinned folders sit one chevron's width in, under their entry.
+                let indent = if !item.name.is_empty() && pinned_paths.contains(&item.path) {
+                    super::favorite_row::INDENT
+                } else {
+                    rems(0.0)
+                };
+                labels.width(&pinned_display_name(item, _cx.i18n())) + rem(PLACE_CHROME + indent)
             }
             SidebarItem::Linux { .. } => {
                 labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarLinux))
@@ -73,6 +79,10 @@ pub(super) fn render_sidebar_tree(
             }
             SidebarItem::Favorites { .. } => {
                 labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarFavorites))
+                    + rem(DEVICE_CHROME)
+            }
+            SidebarItem::PinnedGroup { .. } => {
+                labels.width(&_cx.i18n().text(crate::ui::i18n::Message::SidebarPinned))
                     + rem(DEVICE_CHROME)
             }
             SidebarItem::Favorite { item, .. } => {

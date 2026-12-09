@@ -1,5 +1,5 @@
 //! The menus of pinned and favorite folders, one open at a time: the collapsed rail's,
-//! and the favorites' beside their folded entry in the expanded sidebar.
+//! and each list's beside its folded entry in the expanded sidebar.
 use super::{menus, pinned_display_name};
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp, PlaceList};
 use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
@@ -186,8 +186,8 @@ pub(super) fn record_anchor(handle: Entity<OxydeApp>, list: PlaceList) -> impl I
     .size_full()
 }
 
-/// What the menu of `list` opens beside: its button's cell in the rail, or the folded
-/// Favorites entry in the expanded sidebar.
+/// What the menu of `list` opens beside: its button's cell in the rail, or its folded
+/// entry in the expanded sidebar.
 fn anchor_bounds(view: &OxydeApp, list: PlaceList, rem: Pixels) -> Bounds<Pixels> {
     let origin = view
         .context_anchor_points
@@ -250,7 +250,7 @@ fn render_pinned_contents(
     // as the settings head their sections. Beside the folded entry, that entry names it.
     let header = view.sidebar_collapsed.then(|| {
         let label = cx.i18n().text(match list {
-            PlaceList::Pinned => Message::SidebarQuickAccess,
+            PlaceList::Pinned => Message::SidebarPinned,
             PlaceList::Favorites => Message::SidebarFavorites,
         });
         div()

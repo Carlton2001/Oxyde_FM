@@ -1,6 +1,7 @@
 //! Oxyde's favorites in the expanded sidebar: the Favorites entry that folds them and,
-//! folded, opens their menu as the rail's button does once the pointer rests on it;
-//! then each favorite drawn as a pinned folder's row, one chevron's width in. A
+//! folded, opens their menu as the rail's button does once the pointer rests on it, as
+//! the Pinned entry does for the pinned folders; then each favorite drawn as a pinned
+//! folder's row, one chevron's width in. A
 //! favorite found missing is unavailable: dimmed, its tooltip says why and it opens
 //! nothing, while its menu still removes it and it still reorders.
 use super::menus::favorite_context_menu;
@@ -21,18 +22,33 @@ pub(crate) const INDENT: Rems = rems(1.0 + 0.25);
 /// The disabled look, as the settings' unavailable rows.
 pub(crate) const UNAVAILABLE_OPACITY: f32 = 0.5;
 
-/// The Favorites entry: a click anywhere on it folds or unfolds the favorites; folded,
+/// The entry of `list`: a click anywhere on it folds or unfolds its folders; folded,
 /// resting on it opens their menu. Its label says all a tooltip would.
 pub(super) fn render_header(
+    list: PlaceList,
     is_expanded: bool,
     h: Entity<OxydeApp>,
     theme: OxydeTheme,
     cx: &mut App,
 ) -> AnyElement {
-    let name = cx.i18n().text(Message::SidebarFavorites).to_string();
+    let (id, menu_id, label, icon) = match list {
+        PlaceList::Favorites => (
+            "sb-favorites",
+            "sb-favorites-menu",
+            Message::SidebarFavorites,
+            "icons/star.svg",
+        ),
+        PlaceList::Pinned => (
+            "sb-pinned",
+            "sb-pinned-menu",
+            Message::SidebarPinned,
+            "icons/pin.svg",
+        ),
+    };
+    let name = cx.i18n().text(label).to_string();
     let menu = h.clone();
     let row = div()
-        .id("sb-favorites")
+        .id(id)
         .w_full()
         .h(px(super::sidebar_entry_h()))
         .px_3()
@@ -41,7 +57,7 @@ pub(super) fn render_header(
         .hover(move |s| s.bg(theme.hover))
         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
             crate::ui::components::popup::hover::cancel(cx);
-            h.update(cx, |this, cx| this.toggle_favorites_expanded(cx))
+            h.update(cx, |this, cx| this.toggle_place_list_expanded(list, cx))
         })
         .child(
             div()
@@ -72,7 +88,7 @@ pub(super) fn render_header(
                 .items_center()
                 .justify_center()
                 .flex_shrink_0()
-                .child(svg().path("icons/star.svg").size_4().text_color(theme.text)),
+                .child(svg().path(icon).size_4().text_color(theme.text)),
         )
         .child(
             div()
@@ -89,20 +105,18 @@ pub(super) fn render_header(
     let rest = menu.clone();
     let leave = menu.clone();
     div()
-        .id("sb-favorites-menu")
+        .id(menu_id)
         .relative()
-        .on_mouse_move(move |_, window, cx| {
-            super::pinned::rest_to_open(&rest, PlaceList::Favorites, window, cx)
-        })
+        .on_mouse_move(move |_, window, cx| super::pinned::rest_to_open(&rest, list, window, cx))
         .on_hover(move |hovered, window, cx| {
             if *hovered {
-                super::pinned::enter_to_open(&leave, PlaceList::Favorites, window, cx);
+                super::pinned::enter_to_open(&leave, list, window, cx);
             } else {
                 super::pinned::close_soon(&leave, window, cx);
             }
         })
         .child(row)
-        .child(super::pinned::record_anchor(menu, PlaceList::Favorites))
+        .child(super::pinned::record_anchor(menu, list))
         .into_any_element()
 }
 

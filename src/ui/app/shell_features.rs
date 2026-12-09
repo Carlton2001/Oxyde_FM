@@ -248,6 +248,13 @@ impl OxydeApp {
                             this.places.pinned_items = items;
                             // A folder unpinned during a press or a reorder ends it.
                             this.drop_vanished_press(super::pinned_order::PlaceList::Pinned);
+                            // Without pinned folders, their entry and its menu go.
+                            if this.places.pinned_items.is_empty()
+                                && this.pinned_rail_open
+                                    == Some(super::pinned_order::PlaceList::Pinned)
+                            {
+                                this.pinned_rail_open = None;
+                            }
                             this.refresh_sidebars();
                             this.refresh_system_menus(cx);
                             cx.notify();

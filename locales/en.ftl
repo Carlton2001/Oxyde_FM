@@ -268,10 +268,9 @@ redo-operation = Redo: { $operation }
 
 ## Sidebar, filters and navigation errors
 sidebar-quick-access = Quick access
+sidebar-pinned = Pinned
 sidebar-favorites = Favorites
 sidebar-favorite-missing = Folder not found: it was moved or deleted, or its drive is not connected.
-sidebar-drives = DRIVES
-sidebar-locations = LOCATIONS
 sidebar-network = Network
 sidebar-linux = Linux
 # Platform name of the trash; `-trash` is aliased at load time.

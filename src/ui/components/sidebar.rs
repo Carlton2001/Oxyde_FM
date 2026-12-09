@@ -49,11 +49,12 @@ pub(crate) fn sidebar_item_height(item: &SidebarItem) -> f32 {
     match item {
         SidebarItem::Directory { .. } => sidebar_row_h(),
         // A section is a separator between groups, as in menus.
-        SidebarItem::Header(_) => crate::ui::style::menu_separator_height(),
+        SidebarItem::Header => crate::ui::style::menu_separator_height(),
         SidebarItem::Pinned { .. }
         | SidebarItem::CloudRoot { .. }
         | SidebarItem::Linux { .. }
         | SidebarItem::Favorites { .. }
+        | SidebarItem::PinnedGroup { .. }
         | SidebarItem::Favorite { .. }
         | SidebarItem::Drive { .. }
         | SidebarItem::Volume { .. } => sidebar_entry_h(),
@@ -74,7 +75,6 @@ pub(crate) fn sidebar_item_visible(
             (show_network || item.path != "__network_vincinity__")
                 && (show_hidden || !item.name.starts_with('.'))
         }
-        SidebarItem::Header(Message::SidebarQuickAccess) => false,
         _ => true,
     }
 }

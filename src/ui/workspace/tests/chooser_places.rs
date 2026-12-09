@@ -37,6 +37,7 @@ fn workspace(chooser: Option<ChooserPlaces>) -> (WorkspaceState, Places) {
                 missing: Default::default(),
                 expanded: true,
             },
+            pinned_expanded: true,
             cloud_root_items: Vec::new(),
             drives: Vec::new(),
             unmounted_volumes: Vec::new(),

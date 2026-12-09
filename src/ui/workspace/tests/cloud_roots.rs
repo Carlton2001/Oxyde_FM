@@ -17,6 +17,7 @@ fn workspace() -> (WorkspaceState, Places) {
                 path: "C:\\Pinned".into(),
             }],
             favorites: Default::default(),
+            pinned_expanded: true,
             cloud_root_items: Vec::new(),
             drives: Vec::new(),
             unmounted_volumes: Vec::new(),
@@ -43,7 +44,7 @@ fn cloud_roots_follow_pins_before_drive_separator() {
     );
     assert!(matches!(
         state.sidebar_items[pinned + 2],
-        SidebarItem::Header(Message::SidebarDrives)
+        SidebarItem::Header
     ));
     state.refresh_sidebar(&places);
     assert_eq!(

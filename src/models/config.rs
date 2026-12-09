@@ -107,6 +107,9 @@ pub struct AppConfig {
     /// The sidebar's Favorites entry is folded.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub favorites_collapsed: bool,
+    /// The sidebar's Pinned entry is folded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned_collapsed: bool,
     /// Width of the operations window's list, in rems, as last dragged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operations_list_width: Option<f32>,
@@ -198,6 +201,7 @@ impl Default for AppConfig {
             pinned_order: Vec::new(),
             favorites: Vec::new(),
             favorites_collapsed: false,
+            pinned_collapsed: false,
             operations_list_width: None,
             confirm_delete: true,
             workspace_state: None,
@@ -237,6 +241,7 @@ impl AppConfig {
         let pinned_order = std::mem::take(&mut self.pinned_order);
         let favorites = std::mem::take(&mut self.favorites);
         let favorites_collapsed = self.favorites_collapsed;
+        let pinned_collapsed = self.pinned_collapsed;
         // The applications added for Space stay offered; the Viewer takes Space back.
         let viewer_applications = std::mem::take(&mut self.viewer_applications);
         // The system's setting outlives a reset: keep what turning it off gives back.
@@ -245,6 +250,7 @@ impl AppConfig {
             pinned_order,
             favorites,
             favorites_collapsed,
+            pinned_collapsed,
             viewer_applications,
             folder_handler_before,
             custom_themes,

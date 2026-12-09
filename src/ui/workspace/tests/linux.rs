@@ -17,6 +17,7 @@ fn workspace() -> (WorkspaceState, Places) {
         Places {
             pinned_items: Vec::new(),
             favorites: Default::default(),
+            pinned_expanded: true,
             cloud_root_items: Vec::new(),
             drives: Vec::new(),
             unmounted_volumes: Vec::new(),
@@ -64,10 +65,7 @@ fn distributions_appear_under_the_expanded_row_before_the_network() {
         .iter()
         .position(|item| matches!(item, SidebarItem::Linux { is_expanded: false }))
         .unwrap();
-    assert!(matches!(
-        state.sidebar_items[row - 1],
-        SidebarItem::Header(Message::SidebarLocations)
-    ));
+    assert!(matches!(state.sidebar_items[row - 1], SidebarItem::Header));
     assert!(
         matches!(&state.sidebar_items[row + 1], SidebarItem::Pinned { item } if item.path == "__network_vincinity__")
     );

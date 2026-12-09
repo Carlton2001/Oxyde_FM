@@ -274,10 +274,9 @@ redo-operation = Rétablir : { $operation }
 
 ## Sidebar, filters and navigation errors
 sidebar-quick-access = Accès rapide
+sidebar-pinned = Épinglés
 sidebar-favorites = Favoris
 sidebar-favorite-missing = Dossier introuvable : il a été déplacé ou supprimé, ou son disque n’est pas connecté.
-sidebar-drives = LECTEURS
-sidebar-locations = EMPLACEMENTS
 sidebar-network = Réseau
 sidebar-linux = Linux
 # Platform name of the trash; `-trash` is aliased at load time.

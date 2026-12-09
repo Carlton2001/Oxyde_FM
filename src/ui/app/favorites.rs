@@ -94,11 +94,18 @@ impl OxydeApp {
         cx.notify();
     }
 
-    /// Whether the menu of `list` can show: from the rail, or for the favorites
-    /// beside their folded entry in the expanded sidebar.
+    /// Whether the menu of `list` can show: from the rail, or beside its folded entry
+    /// in the expanded sidebar.
     pub(crate) fn place_menu_available(&self, list: super::PlaceList) -> bool {
-        self.sidebar_collapsed
-            || (list == super::PlaceList::Favorites && !self.places.favorites.expanded)
+        self.sidebar_collapsed || !self.place_list_expanded(list)
+    }
+
+    /// Whether the expanded sidebar lists the folders of `list` beneath its entry.
+    pub(crate) fn place_list_expanded(&self, list: super::PlaceList) -> bool {
+        match list {
+            super::PlaceList::Favorites => self.places.favorites.expanded,
+            super::PlaceList::Pinned => self.places.pinned_expanded,
+        }
     }
 
     /// The menu of pinned or favorite folders on screen.
@@ -107,14 +114,26 @@ impl OxydeApp {
             .filter(|list| self.place_menu_available(*list))
     }
 
-    pub(crate) fn toggle_favorites_expanded(&mut self, cx: &mut Context<Self>) {
-        // Unfolded, the favorites list themselves: their menu has no place left.
-        if self.pinned_rail_open == Some(super::PlaceList::Favorites) {
+    pub(crate) fn toggle_place_list_expanded(
+        &mut self,
+        list: super::PlaceList,
+        cx: &mut Context<Self>,
+    ) {
+        // Unfolded, the folders list themselves: their menu has no place left.
+        if self.pinned_rail_open == Some(list) {
             self.pinned_rail_open = None;
             self.pinned_rail_by_hover = false;
         }
-        self.places.favorites.expanded = !self.places.favorites.expanded;
-        self.config.favorites_collapsed = !self.places.favorites.expanded;
+        match list {
+            super::PlaceList::Favorites => {
+                self.places.favorites.expanded = !self.places.favorites.expanded;
+                self.config.favorites_collapsed = !self.places.favorites.expanded;
+            }
+            super::PlaceList::Pinned => {
+                self.places.pinned_expanded = !self.places.pinned_expanded;
+                self.config.pinned_collapsed = !self.places.pinned_expanded;
+            }
+        }
         self.refresh_sidebars();
         self.save_preferences(cx);
         cx.notify();

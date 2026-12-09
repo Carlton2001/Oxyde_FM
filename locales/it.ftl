@@ -387,12 +387,11 @@ redo-operation = Ripeti: { $operation }
 
 
 sidebar-quick-access = Accesso rapido
+sidebar-pinned = Fissati
 sidebar-favorites = Preferiti
 sidebar-favorite-missing = Cartella non trovata: è stata spostata o eliminata, oppure la sua unità non è collegata.
 
-sidebar-drives = Unità
 
-sidebar-locations = POSIZIONI
 
 sidebar-network = Rete
 sidebar-linux = Linux

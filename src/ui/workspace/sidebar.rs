@@ -1,5 +1,4 @@
 use super::{Places, SidebarItem, WorkspaceState};
-use crate::ui::i18n::Message;
 use oxyde_lib::models::QuickAccessItem;
 
 /// What a file chooser's sidebar shows of the places, as its application asks: its
@@ -39,7 +38,16 @@ impl WorkspaceState {
             .filter(|_| pinned_shown)
             .filter(|item| chooser.is_none() || std::path::Path::new(&item.path).is_absolute());
 
-        // Oxyde's favorites head the places, above the home folder.
+        // As in Nautilus, the home folder heads the places, after the application's own.
+        let home = dirs::home_dir().map(|home| QuickAccessItem {
+            name: String::new(),
+            path: home.to_string_lossy().into_owned(),
+        });
+        for item in first.iter().chain(home.iter()) {
+            new_items.push(SidebarItem::Pinned { item: item.clone() });
+        }
+
+        // Then Oxyde's favorites and the system's pinned folders, each folding beneath its entry.
         if pinned_shown && !places.favorites.items.is_empty() {
             new_items.push(SidebarItem::Favorites {
                 is_expanded: places.favorites.expanded,
@@ -55,28 +63,25 @@ impl WorkspaceState {
             }
         }
 
-        // As in Nautilus, the home folder heads the bookmarks without being one of them.
-        let home = dirs::home_dir().map(|home| QuickAccessItem {
-            name: String::new(),
-            path: home.to_string_lossy().into_owned(),
-        });
-        let quick: Vec<_> = first
-            .iter()
-            .chain(home.iter())
-            .chain(pinned)
-            .chain(last)
-            .collect();
-        if !quick.is_empty() {
-            new_items.push(SidebarItem::Header(Message::SidebarQuickAccess));
-            for item in quick {
-                new_items.push(SidebarItem::Pinned { item: item.clone() });
+        let pinned: Vec<_> = pinned.collect();
+        if !pinned.is_empty() {
+            new_items.push(SidebarItem::PinnedGroup {
+                is_expanded: places.pinned_expanded,
+            });
+            if places.pinned_expanded {
+                for item in pinned {
+                    new_items.push(SidebarItem::Pinned { item: item.clone() });
+                }
             }
+        }
+        for item in last {
+            new_items.push(SidebarItem::Pinned { item: item.clone() });
         }
 
         for item in &places.cloud_root_items {
             new_items.push(SidebarItem::CloudRoot { item: item.clone() });
         }
-        new_items.push(SidebarItem::Header(Message::SidebarDrives));
+        new_items.push(SidebarItem::Header);
 
         for drive in &places.drives {
             let is_expanded = self.expanded_paths.contains(&drive.path);
@@ -95,7 +100,7 @@ impl WorkspaceState {
             });
         }
 
-        new_items.push(SidebarItem::Header(Message::SidebarLocations));
+        new_items.push(SidebarItem::Header);
         let wsl_root = oxyde_lib::platform::WSL_ROOT;
         if places
             .sidebar_nodes

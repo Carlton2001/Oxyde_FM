@@ -29,7 +29,6 @@ pub(super) fn render_sidebar_rail(
         // Resting on another entry closes the pinned menu; its button stops the move.
         .on_mouse_move(move |_, window, cx| super::pinned::close_soon(&rail_hover, window, cx))
         .child(sidebar_toolbar(view, handle.clone(), false, cx));
-    let mut pinned = Some(list_button(handle.clone(), PlaceList::Pinned, cx));
     let mut entries = div()
         .id("sidebar-rail-scroll")
         .track_scroll(&view.sidebar_rail_scroll)
@@ -67,19 +66,21 @@ pub(super) fn render_sidebar_rail(
         view.show_system,
         view.show_network(),
     ) {
-        // Sections part as in the expanded tree; the places, pinned menu included, end first.
-        if let SidebarItem::Header(_) = item {
-            if let Some(pinned) = pinned.take() {
-                entries = entries.child(pinned);
-            }
+        // Sections part as in the expanded tree.
+        if let SidebarItem::Header = item {
             entries =
                 entries.child(crate::ui::elements::separator::horizontal(theme.border).px_2());
             continue;
         }
-        // The favorites open their menu from a button of their own, above the home folder.
+        // The favorites and the pinned folders open their menu from a button of their own,
+        // where their entry stands in the expanded tree.
         match item {
             SidebarItem::Favorites { .. } => {
                 entries = entries.child(list_button(handle.clone(), PlaceList::Favorites, cx));
+                continue;
+            }
+            SidebarItem::PinnedGroup { .. } => {
+                entries = entries.child(list_button(handle.clone(), PlaceList::Pinned, cx));
                 continue;
             }
             SidebarItem::Favorite { .. } => continue,
@@ -153,12 +154,6 @@ pub(super) fn render_sidebar_rail(
             _ => continue,
         };
         let is_home = matches!(item, SidebarItem::Pinned { item } if item.name.is_empty());
-        // Places come first, as in the expanded tree: Home, then the pinned folders.
-        if !is_home {
-            if let Some(pinned) = pinned.take() {
-                entries = entries.child(pinned);
-            }
-        }
         let h = handle.clone();
         let middle = handle.clone();
         let middle_path = path.clone();
@@ -259,9 +254,6 @@ pub(super) fn render_sidebar_rail(
                 d.font_weight(FontWeight::BOLD).text_size(rems(0.75))
             }),
         );
-    }
-    if let Some(pinned) = pinned {
-        entries = entries.child(pinned);
     }
     // Mark the fixed header edge only once entries have scrolled beneath it.
     let scrolled = crate::ui::components::scrollbar::scrolled_from_top(&view.sidebar_rail_scroll);

@@ -145,12 +145,17 @@ pub enum SidebarItem {
     Linux {
         is_expanded: bool,
     },
-    Header(Message),
+    /// A separator between groups, as in menus.
+    Header,
     Pinned {
         item: QuickAccessItem,
     },
     /// Heads Oxyde's own favorite folders, which it folds and unfolds.
     Favorites {
+        is_expanded: bool,
+    },
+    /// Heads the folders pinned in the system file manager, which it folds and unfolds.
+    PinnedGroup {
         is_expanded: bool,
     },
     /// A favorite folder; `missing` when it could not be found at the last check.

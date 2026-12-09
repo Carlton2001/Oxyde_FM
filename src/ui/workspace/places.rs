@@ -8,6 +8,8 @@ use oxyde_lib::models::{DriveInfo, QuickAccessItem, SidebarNode};
 pub struct Places {
     pub pinned_items: Vec<QuickAccessItem>,
     pub favorites: Favorites,
+    /// The sidebar's Pinned entry lists its folders beneath it.
+    pub pinned_expanded: bool,
     pub cloud_root_items: Vec<QuickAccessItem>,
     pub drives: Vec<DriveInfo>,
     pub unmounted_volumes: Vec<oxyde_lib::platform::UnmountedVolume>,

@@ -103,7 +103,7 @@ pub(super) fn render_sidebar_rows(
 
             match item {
                 // ── Section header ─────────────────────────────
-                SidebarItem::Header(_) => crate::ui::elements::separator::horizontal(theme.border)
+                SidebarItem::Header => crate::ui::elements::separator::horizontal(theme.border)
                     .w_full()
                     .h(px(sidebar_item_height(item)))
                     .px_3()
@@ -138,11 +138,15 @@ pub(super) fn render_sidebar_rows(
                     };
                     let is_dimmed = item.name.starts_with('.');
 
+                    // The pinned folders sit one chevron's width in, under their entry.
                     let row = div()
                         .id(SharedString::from(format!("sb-pin-{}", path)))
                         .w_full()
                         .h(px(super::sidebar_entry_h()))
                         .px_3()
+                        .when(reorderable, |d| {
+                            d.pl(rems(0.75) + super::favorite_row::INDENT)
+                        })
                         .flex()
                         .items_center()
                         .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
@@ -479,9 +483,20 @@ pub(super) fn render_sidebar_rows(
                     super::volume_row::render(item, volume, show_tooltips, mounting, h, theme, cx)
                 }
 
-                SidebarItem::Favorites { is_expanded } => {
-                    super::favorite_row::render_header(*is_expanded, h, theme, cx)
-                }
+                SidebarItem::Favorites { is_expanded } => super::favorite_row::render_header(
+                    PlaceList::Favorites,
+                    *is_expanded,
+                    h,
+                    theme,
+                    cx,
+                ),
+                SidebarItem::PinnedGroup { is_expanded } => super::favorite_row::render_header(
+                    PlaceList::Pinned,
+                    *is_expanded,
+                    h,
+                    theme,
+                    cx,
+                ),
 
                 SidebarItem::Favorite { item, missing } => {
                     let favorites = pinned_reorder
