@@ -50,6 +50,24 @@ fn up_climbs_folders_and_stops_at_a_root() {
 }
 
 #[test]
+fn up_stays_in_locations_without_a_folder_above() {
+    for path in [
+        "trash://",
+        r"trash:\\C:\$Recycle.Bin",
+        "__network_vincinity__",
+        "search://query",
+    ] {
+        assert_eq!(super::up_location(path, &[]), None, "{path}");
+    }
+    let folder = if cfg!(target_os = "windows") {
+        (r"C:\Users\me", r"C:\Users")
+    } else {
+        ("/home/me", "/home")
+    };
+    assert_eq!(super::up_location(folder.0, &[]).as_deref(), Some(folder.1));
+}
+
+#[test]
 fn up_leads_from_a_gvfs_mount_to_its_server_or_the_neighborhood() {
     let root = if cfg!(target_os = "windows") {
         r"C:\gvfs"

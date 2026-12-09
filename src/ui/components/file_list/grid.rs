@@ -152,6 +152,9 @@ pub(super) fn render_grid_file_list(
                     h.update(cx, |this, cx| {
                         this.activate_pane(&pid, cx);
                         this.focus_handle.focus(window, cx);
+                        if this.go_up_on_double_click(&pid, event, cx) {
+                            return;
+                        }
                         if !event.modifiers.control && !event.modifiers.shift {
                             if let Some(pane) = this.state.find_pane_mut(&pid) {
                                 pane.active_tab_mut().selected_paths.clear();
@@ -505,6 +508,9 @@ pub(super) fn render_grid_file_list(
                     let modifiers = e.modifiers;
                     h.update(cx, |this, cx| {
                         this.activate_pane(&pid, cx);
+                        if this.go_up_on_double_click(&pid, e, cx) {
+                            return;
+                        }
                         if !modifiers.control && !modifiers.shift {
                             if let Some(pane) = this.state.find_pane_mut(&pid) {
                                 pane.active_tab_mut().selected_paths.clear();

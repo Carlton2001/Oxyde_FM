@@ -404,6 +404,9 @@ pub(super) fn render_details_file_list(
                                 let modifiers = e.modifiers;
                                 h.update(cx, |this, cx| {
                                     this.activate_pane(&p_id_cap, cx);
+                                    if this.go_up_on_double_click(&p_id_cap, e, cx) {
+                                        return;
+                                    }
                                     if !modifiers.control && !modifiers.shift {
                                         if let Some(pane) = this.state.find_pane_mut(&p_id_cap) {
                                             let tab = pane.active_tab_mut();
@@ -511,6 +514,9 @@ pub(super) fn render_details_file_list(
                         let modifiers = e.modifiers;
                         h.update(cx, |this, cx| {
                             this.activate_pane(&p_id_cap, cx);
+                            if this.go_up_on_double_click(&p_id_cap, e, cx) {
+                                return;
+                            }
                             if !modifiers.control && !modifiers.shift {
                                 if let Some(pane) = this.state.find_pane_mut(&p_id_cap) {
                                     let tab = pane.active_tab_mut();
@@ -552,6 +558,9 @@ pub(super) fn render_details_file_list(
                         let modifiers = e.modifiers;
                         h.update(cx, |this, cx| {
                             this.activate_pane(&p_id_cap, cx);
+                            if this.go_up_on_double_click(&p_id_cap, e, cx) {
+                                return;
+                            }
                             if !modifiers.control && !modifiers.shift {
                                 if let Some(pane) = this.state.find_pane_mut(&p_id_cap) {
                                     let tab = pane.active_tab_mut();

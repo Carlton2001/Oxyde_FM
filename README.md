@@ -127,7 +127,7 @@ These shortcuts apply while the file pane has keyboard focus.
 | --- | --- |
 | Switch between panes | Tab / Shift + Tab |
 | Go back, or up if there is no history | Backspace |
-| Go to the parent directory | Alt + Up |
+| Go to the parent directory | Alt + Up, or double-click the pane's background |
 | Open the selected folder or file | Enter |
 | Select the file starting with a letter | Type its first letters |
 | Open quick search | Ctrl + F |

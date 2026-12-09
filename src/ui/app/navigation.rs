@@ -455,6 +455,26 @@ impl OxydeApp {
         }
     }
 
+    /// A plain double click on a pane's background goes up one level. False when it
+    /// is no such click or the location has nothing above it.
+    pub(crate) fn go_up_on_double_click(
+        &mut self,
+        pane_id: &str,
+        event: &MouseDownEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if event.click_count != 2 || event.modifiers.control || event.modifiers.shift {
+            return false;
+        }
+        let Some(parent) = self.state.find_pane(pane_id).and_then(|pane| {
+            crate::ui::paths::up_location(&pane.active_tab().path, &self.places.drives)
+        }) else {
+            return false;
+        };
+        self.navigate_to(pane_id, parent, cx);
+        true
+    }
+
     pub fn go_forward(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let active_tab = pane.active_tab_mut();

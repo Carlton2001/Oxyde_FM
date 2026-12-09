@@ -69,6 +69,20 @@ pub(crate) fn parent_location(path: &str, drives: &[DriveInfo]) -> Option<String
         .map(|parent| parent.to_string_lossy().into_owned())
 }
 
+/// Where Up leads from `path`, as the top bar's button: none from the trash, the
+/// network neighborhood or search results, which have no folder above them.
+pub(crate) fn up_location(path: &str, drives: &[DriveInfo]) -> Option<String> {
+    let special = path == "trash://"
+        || path.starts_with("trash:\\\\")
+        || path == NETWORK_NEIGHBORHOOD
+        || path.starts_with("search://");
+    if special {
+        None
+    } else {
+        parent_location(path, drives)
+    }
+}
+
 /// The entry that stands for `previous` in `parent` when Up led there from the root of
 /// a share GVfs mounted: its server lists the share by URI, not by its local folder.
 pub(crate) fn share_left_for_server(
