@@ -2,7 +2,8 @@ use super::super::{Coller, Copier, Couper, Ouvrir, Renommer, Supprimer};
 use super::{
     general, permissions, property_presentation, shortcut, tabs, PropertiesTab, PropertiesWindow,
 };
-use crate::ui::components::tool_window::action_button;
+use crate::ui::components::dialog;
+use crate::ui::elements::button::ButtonVariant;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::FluentBuilder;
@@ -166,45 +167,17 @@ pub(crate) fn render(
                         cx.notify();
                     }
                 }
-                "enter" | "space"
-                    if this
-                        .properties_dialog
-                        .as_ref()
-                        .is_some_and(|dialog| dialog.focus.is_focused(window)) =>
-                {
-                    this.close_file_properties(window, cx)
-                }
+                // A focused footer button handles its own keys; elsewhere Enter applies.
                 "enter" => this.accept_properties(window, cx),
-                "space"
-                    if this.properties_dialog.as_ref().is_some_and(|dialog| {
-                        dialog.focus.is_focused(window) || dialog.ok_focus.is_focused(window)
-                    }) =>
-                {
-                    this.accept_properties(window, cx)
-                }
                 "tab" => {
                     if let Some(dialog) = &this.properties_dialog {
-                        let mut focuses = vec![dialog.focus.clone()];
-                        if dialog.tab == PropertiesTab::Shortcut {
-                            focuses.extend(
-                                dialog
-                                    .shortcut_inputs
-                                    .iter()
-                                    .map(|input| input.read(cx).focus_handle.clone()),
-                            );
-                            focuses.push(dialog.run_focus.clone());
-                        }
-                        focuses.push(dialog.ok_focus.clone());
-                        let current = focuses
-                            .iter()
-                            .position(|focus| focus.is_focused(window))
-                            .unwrap_or(0);
-                        let next = if event.keystroke.modifiers.shift {
-                            (current + focuses.len() - 1) % focuses.len()
-                        } else {
-                            (current + 1) % focuses.len()
-                        };
-                        window.focus(&focuses[next], cx);
+                        let order = focus_order(dialog, cx);
+                        crate::ui::components::dialog::cycle(
+                            &order,
+                            event.keystroke.modifiers.shift,
+                            window,
+                            cx,
+                        );
                     }
                 }
                 _ => {}
@@ -240,53 +213,42 @@ pub(crate) fn render(
                         // Linux has no system Properties dialog; xdg-open would just open the item.
                         .when(cfg!(target_os = "windows"), |footer| {
                             footer.child(
-                                action_button("properties-system", "".into(), false, cx)
-                                    .child(
-                                        svg()
-                                            .path("icons/wrench.svg")
-                                            .size(rems(0.875))
-                                            .flex_none()
-                                            .text_color(theme.text),
-                                    )
-                                    .child(cx.i18n().text(Message::PropertiesSystem))
-                                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                                        system.update(cx, |this, cx| {
-                                            this.system_file_properties(window, cx)
-                                        });
-                                    }),
+                                dialog::button(
+                                    "properties-system",
+                                    cx.i18n().text(Message::PropertiesSystem),
+                                    ButtonVariant::Secondary,
+                                )
+                                .icon("icons/wrench.svg")
+                                .focus(&dialog.system_focus)
+                                .on_press(move |window, cx| {
+                                    system.update(cx, |this, cx| {
+                                        this.system_file_properties(window, cx)
+                                    });
+                                }),
                             )
                         })
                         .child(
-                            action_button(
+                            dialog::button(
                                 "properties-cancel",
                                 cx.i18n().text(Message::Cancel),
-                                false,
-                                cx,
+                                ButtonVariant::Secondary,
                             )
-                            .track_focus(&dialog.focus)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                move |_, window, cx| {
-                                    cancel.update(cx, |this, cx| {
-                                        this.close_file_properties(window, cx)
-                                    });
-                                },
-                            ),
+                            .focus(&dialog.cancel_focus)
+                            .on_press(move |window, cx| {
+                                cancel
+                                    .update(cx, |this, cx| this.close_file_properties(window, cx));
+                            }),
                         )
                         .child(
-                            action_button(
+                            dialog::button(
                                 "properties-ok",
                                 cx.i18n().text(Message::TrashSettingsOk),
-                                true,
-                                cx,
+                                ButtonVariant::Primary,
                             )
-                            .track_focus(&dialog.ok_focus)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                move |_, window, cx| {
-                                    ok.update(cx, |this, cx| this.accept_properties(window, cx));
-                                },
-                            ),
+                            .focus(&dialog.ok_focus)
+                            .on_press(move |window, cx| {
+                                ok.update(cx, |this, cx| this.accept_properties(window, cx));
+                            }),
                         ),
                 )
                 .child(
@@ -312,4 +274,24 @@ pub(crate) fn render(
                     .on_any_mouse_down(|_, _, cx| cx.stop_propagation()),
             )
         })
+}
+
+/// The Tab order: the tab's fields, then the footer's buttons from left to right.
+fn focus_order(dialog: &super::PropertiesDialog, cx: &App) -> Vec<FocusHandle> {
+    let mut order = Vec::new();
+    if dialog.tab == PropertiesTab::Shortcut {
+        order.extend(
+            dialog
+                .shortcut_inputs
+                .iter()
+                .map(|input| input.read(cx).focus_handle.clone()),
+        );
+        order.push(dialog.run_focus.clone());
+    }
+    if cfg!(target_os = "windows") {
+        order.push(dialog.system_focus.clone());
+    }
+    order.push(dialog.cancel_focus.clone());
+    order.push(dialog.ok_focus.clone());
+    order
 }

@@ -178,6 +178,7 @@ impl DuplicateWindow {
             }
         }
         let weak = cx.entity().downgrade();
+        let escape = weak.clone();
         let filter = cx.new(|cx| {
             TextInput::new(
                 cx,
@@ -192,11 +193,14 @@ impl DuplicateWindow {
                     });
                 },
                 |_, _| {},
-                |_, _| {},
+                move |window, cx| {
+                    let _ = escape.update(cx, |this, cx| this.escape(window, cx));
+                },
                 |_, _, _, _, _| {},
                 TextInputOptions {
                     appearance: InputAppearance::Embedded,
                     clearable: true,
+                    search: true,
                     ..Default::default()
                 },
                 window,

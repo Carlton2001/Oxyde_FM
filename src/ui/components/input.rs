@@ -713,7 +713,25 @@ impl TextInput {
             self.dismiss_completions(cx);
             return;
         }
+        // A search field empties first, as GTK's and Windows' do; Escape again then
+        // does what the field's owner asks.
+        if self.options.search && !self.content.is_empty() {
+            self.clear(window, cx);
+            return;
+        }
         (self.on_escape)(window, cx);
+    }
+
+    /// Empties the field, as its clear button does, and tells its owner.
+    pub(crate) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        zeroize::Zeroize::zeroize(&mut self.content);
+        self.marked_range = None;
+        self.selected_range = 0..0;
+        self.selection_anchor = 0;
+        self.selection_reversed = false;
+        self.last_layout = None;
+        (self.on_change)("", window, cx);
+        cx.notify();
     }
 
     fn dismiss_completions(&mut self, cx: &mut Context<Self>) {

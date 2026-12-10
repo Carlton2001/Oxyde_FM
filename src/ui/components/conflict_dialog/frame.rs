@@ -186,9 +186,18 @@ pub(super) fn render_frame(
         .absolute()
         .inset_0()
         .track_focus(pending.dialog.focus.as_ref().unwrap())
+        // Tab walks the buttons, which are the window's tab stops, in reading order.
+        .tab_group()
+        .tab_stop(false)
         .on_key_down(move |event, window, cx| {
-            if event.keystroke.key != "tab" {
-                cx.stop_propagation();
+            cx.stop_propagation();
+            if event.keystroke.key == "tab" {
+                if event.keystroke.modifiers.shift {
+                    window.focus_prev(cx);
+                } else {
+                    window.focus_next(cx);
+                }
+                return;
             }
             if event.keystroke.key == "escape" {
                 handle.update(cx, |a, cx| a.cancel_pending_file_operation(cx));

@@ -53,3 +53,17 @@ pub(crate) fn ring(theme: OxydeTheme) -> Div {
 pub(crate) fn around(radius: Rems) -> Rems {
     rems(radius.0 + OFFSET + WIDTH)
 }
+
+/// The ring as shadows, for a control whose focus GPUI tracks (`tab_index`) and that
+/// cannot draw a child for it: the accent ring, then a gap in `gap`, the surface the
+/// control stands on, so it reads as [`ring`] does.
+pub(crate) fn shadows(theme: &OxydeTheme, gap: Hsla) -> Vec<BoxShadow> {
+    let shadow = |color, spread: f32| BoxShadow {
+        color,
+        offset: point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: crate::ui::scale::rem_pixels(rems(spread)),
+        inset: false,
+    };
+    vec![shadow(theme.accent, OFFSET + WIDTH), shadow(gap, OFFSET)]
+}

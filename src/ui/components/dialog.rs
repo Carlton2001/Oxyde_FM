@@ -18,6 +18,7 @@ pub(crate) struct DialogButton {
     variant: ButtonVariant,
     focus: Option<FocusHandle>,
     enabled: bool,
+    icon: Option<&'static str>,
     on_press: Option<Press>,
 }
 
@@ -34,6 +35,7 @@ pub(crate) fn button(
         variant,
         focus: None,
         enabled: true,
+        icon: None,
         on_press: None,
     }
 }
@@ -48,6 +50,12 @@ impl DialogButton {
     /// A disabled button keeps its place and its focus stop, and does nothing.
     pub(crate) fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    /// An icon before the label, in the label's color.
+    pub(crate) fn icon(mut self, path: &'static str) -> Self {
+        self.icon = Some(path);
         self
     }
 
@@ -98,6 +106,19 @@ impl RenderOnce for DialogButton {
                     press(window, cx);
                 }
             })
+        })
+        .when_some(self.icon, |button, path| {
+            let color = match self.variant {
+                ButtonVariant::Secondary => theme.text,
+                ButtonVariant::Primary | ButtonVariant::Danger => theme.text_on_accent,
+            };
+            button.child(
+                svg()
+                    .path(path)
+                    .size(rems(0.875))
+                    .flex_none()
+                    .text_color(color),
+            )
         })
         .child(self.label);
         focus_ring(button, ring, false, theme)

@@ -50,35 +50,49 @@ impl OxydeApp {
         if m.platform || m.function {
             return false;
         }
+        // AltGr, which Windows reports as Ctrl+Alt, types a character on some layouts
+        // (AltGr+C is « ć » in Polish): that key is typing, never a shortcut.
+        let alt_gr_text = m.control && m.alt && key.key_char.is_some();
         // Menus retain the selected files and active pane. Dismiss them when a
         // file shortcut is used, while leaving unrelated keys to the menu.
-        let recognized = matches!(
-            (key.key.as_str(), m.control, m.alt, m.shift),
-            (
-                "up" | "down" | "left" | "right" | "delete" | "tab",
-                false,
-                false,
-                _
-            ) | ("enter" | "f2" | "backspace" | "f5", false, false, false)
-                | ("enter" | "up" | "left" | "right" | "v", false, true, false)
-                | (
-                    "c" | "z" | "n" | "tab" | "pageup" | "pagedown" | "+" | "=" | "add" | ".",
-                    true,
+        let recognized = !alt_gr_text
+            && matches!(
+                (key.key.as_str(), m.control, m.alt, m.shift),
+                (
+                    "up" | "down" | "left" | "right" | "delete" | "tab",
+                    false,
                     false,
                     _
-                )
-                | (
-                    "a" | "i" | "x" | "v" | "y" | "r" | "f" | "l" | "h" | "-" | "subtract" | "0",
-                    true,
-                    false,
-                    false
-                )
-                | ("a" | "t", true, false, true)
-                | ("c", true, true, false)
-                | ("s", false, true, true)
-                | ("menu", false, false, _)
-                | ("f10", false, false, true)
-        );
+                ) | ("enter" | "f2" | "backspace" | "f5", false, false, false)
+                    | ("enter" | "up" | "left" | "right" | "v", false, true, false)
+                    | (
+                        "c" | "z" | "n" | "tab" | "pageup" | "pagedown" | "+" | "=" | "add" | ".",
+                        true,
+                        false,
+                        _
+                    )
+                    | (
+                        "a" | "i"
+                            | "x"
+                            | "v"
+                            | "y"
+                            | "r"
+                            | "f"
+                            | "l"
+                            | "h"
+                            | "-"
+                            | "subtract"
+                            | "0",
+                        true,
+                        false,
+                        false
+                    )
+                    | ("a" | "t", true, false, true)
+                    | ("c", true, true, false)
+                    | ("s", false, true, true)
+                    | ("menu", false, false, _)
+                    | ("f10", false, false, true)
+            );
         if !recognized {
             // AltGr, which Windows reports as Ctrl+Alt, types `~` on some layouts.
             let alt_gr = m.control && m.alt;

@@ -280,6 +280,7 @@ impl OperationsPanelView {
                 TextInputOptions {
                     appearance: InputAppearance::Embedded,
                     clearable: true,
+                    search: true,
                     ..Default::default()
                 },
                 window,

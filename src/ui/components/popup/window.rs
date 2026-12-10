@@ -26,6 +26,8 @@ struct Spec {
     /// Hidden rather than destroyed once closed, to show again at once: see `parking`.
     keep: bool,
     modifiers: Modifiers,
+    /// Opened by a key: its first row shows selected, as Enter would run it.
+    keyboard: bool,
     factory: Factory,
     alive: Alive,
     close: Rc<dyn Fn(&mut App)>,
@@ -504,6 +506,7 @@ fn show_inner<T: 'static>(
         interactive,
         keep: keep.is_some(),
         modifiers: parent.modifiers(),
+        keyboard: parent.last_input_was_keyboard(),
         alive: Rc::new(move |cx| weak.upgrade().is_some_and(|view| alive(view.read(cx)))),
         factory: Rc::new(move |window, cx| {
             make.upgrade()
@@ -918,7 +921,7 @@ impl Render for MenuWindow {
             });
             return div().into_any_element();
         }
-        super::keyboard::begin(window, cx);
+        super::keyboard::begin(window, self.spec.interactive && self.spec.keyboard, cx);
         cx.default_global::<Surfaces>()
             .rows
             .remove(&Window::window_handle(window).window_id());

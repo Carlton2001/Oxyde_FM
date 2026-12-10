@@ -81,16 +81,7 @@ impl Render for TextInput {
                         .cursor(CursorStyle::Arrow)
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             cx.stop_propagation();
-                            h_clear.update(cx, |this, cx| {
-                                zeroize::Zeroize::zeroize(&mut this.content);
-                                this.marked_range = None;
-                                this.selected_range = 0..0;
-                                this.selection_anchor = 0;
-                                this.selection_reversed = false;
-                                this.last_layout = None;
-                                (this.on_change)("", window, cx);
-                                cx.notify();
-                            });
+                            h_clear.update(cx, |this, cx| this.clear(window, cx));
                         })
                         .child(field::field_button_icon("icons/x.svg", false, &theme)),
                 )

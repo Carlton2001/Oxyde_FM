@@ -107,7 +107,6 @@ pub(super) fn button_with_label(
     .rounded(crate::ui::elements::button::ACTION_BUTTON_RADIUS)
     .border(rems(0.0625))
     .when(primary, |d| d.border_color(gpui::transparent_black()))
-    .focus(|d| d.border_color(t.accent))
     .flex()
     .items_center()
     .gap(rems(0.375))

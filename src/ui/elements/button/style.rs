@@ -71,8 +71,14 @@ pub fn button_style(
                     s
                 }
             })
-            // Focus styling is shared; callers retain their existing focus routing.
-            .focus_visible(move |s| s.border_color(theme.accent))
+            // Focus styling is shared; callers retain their existing focus routing. The
+            // ring is the prompts' own, outside the border, so it shows on a filled button.
+            .focus_visible(move |s| {
+                s.shadow(crate::ui::elements::focus_ring::shadows(
+                    &theme,
+                    theme.active_background,
+                ))
+            })
         })
 }
 

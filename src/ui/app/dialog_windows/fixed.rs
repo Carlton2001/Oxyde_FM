@@ -83,7 +83,8 @@ impl DialogKind {
                 app.settings_confirmation.as_ref().map(|c| c.focus.clone())
             }
             Self::QuitConfirmation => app.quit_confirmation.as_ref().map(|c| c.focus.clone()),
-            Self::OpenMany => app.open_many.as_ref().map(|c| c.focus.clone()),
+            // Opening is not destructive: Enter does what was asked, as in GNOME and Windows.
+            Self::OpenMany => app.open_many.as_ref().map(|c| c.confirm_focus.clone()),
             _ => None,
         }
     }

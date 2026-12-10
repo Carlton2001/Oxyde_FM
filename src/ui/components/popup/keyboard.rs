@@ -25,11 +25,16 @@ struct Navigation {
 struct Navigations(HashMap<WindowId, Navigation>);
 impl Global for Navigations {}
 
-pub(super) fn begin(window: &Window, cx: &mut App) {
+/// Starts a menu's rows for this frame. A menu the keyboard opened starts on its first
+/// row, shown selected, since Enter runs it; one the pointer opened starts on none.
+pub(super) fn begin(window: &Window, keyboard: bool, cx: &mut App) {
     cx.default_global::<Navigations>()
         .0
         .entry(window.window_handle().window_id())
-        .or_default()
+        .or_insert_with(|| Navigation {
+            selected: keyboard.then_some(0),
+            ..Default::default()
+        })
         .rows
         .clear();
 }

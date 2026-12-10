@@ -270,22 +270,33 @@ pub(super) fn render_comparison(
             .border(rems(0.0625))
             .border_color(t.border)
             .bg(t.surface)
-            .child(button(
-                "conflict-skip",
-                Message::ConflictSkip,
-                false,
-                handle.clone(),
-                |h, cx| choose(h, ConflictAction::Skip, false, cx),
-                cx,
+            .child(on_surface(
+                button(
+                    "conflict-skip",
+                    Message::ConflictSkip,
+                    false,
+                    handle.clone(),
+                    |h, cx| choose(h, ConflictAction::Skip, false, cx),
+                    cx,
+                ),
+                t,
             ))
-            .child(button(
-                "conflict-replace",
-                Message::ConflictReplace,
-                true,
-                handle.clone(),
-                |h, cx| choose(h, ConflictAction::Replace, false, cx),
-                cx,
+            .child(on_surface(
+                button(
+                    "conflict-replace",
+                    Message::ConflictReplace,
+                    true,
+                    handle.clone(),
+                    |h, cx| choose(h, ConflictAction::Replace, false, cx),
+                    cx,
+                ),
+                t,
             )),
     );
     comparison
+}
+
+/// A button on the panel's surface: its focus ring's gap takes that surface.
+fn on_surface(button: Stateful<Div>, t: crate::ui::theme::OxydeTheme) -> Stateful<Div> {
+    button.focus_visible(move |s| s.shadow(crate::ui::elements::focus_ring::shadows(&t, t.surface)))
 }

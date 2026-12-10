@@ -16,6 +16,8 @@ pub(crate) enum InputAppearance {
 pub(crate) struct TextInputOptions {
     pub appearance: InputAppearance,
     pub clearable: bool,
+    /// A search or filter field: Escape empties it before reaching its owner.
+    pub search: bool,
     pub submit_on_outside: bool,
     pub initial_selection: Option<std::ops::Range<usize>>,
 }

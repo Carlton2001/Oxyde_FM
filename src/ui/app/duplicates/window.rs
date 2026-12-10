@@ -32,6 +32,17 @@ fn close(
 }
 
 impl DuplicateWindow {
+    /// Escape stops a running search, else closes the window. The filter empties
+    /// itself first while it holds text.
+    pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.running {
+            cancel_find_duplicates(&self.cancellation);
+            cx.notify();
+        } else {
+            close(&self.owner, &self.cancellation, window, cx);
+        }
+    }
+
     pub(super) fn button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Stateful<Div> {
         crate::ui::components::tool_window::action_button(id, label, false, cx)
     }
@@ -136,12 +147,7 @@ impl Render for DuplicateWindow {
                             cx.stop_propagation();
                         }
                         "escape" => {
-                            if this.running {
-                                cancel_find_duplicates(&this.cancellation);
-                                cx.notify();
-                            } else {
-                                close(&this.owner, &this.cancellation, window, cx);
-                            }
+                            this.escape(window, cx);
                             cx.stop_propagation();
                         }
                         _ => {}

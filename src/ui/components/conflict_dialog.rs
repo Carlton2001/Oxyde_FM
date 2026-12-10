@@ -113,6 +113,7 @@ pub(crate) fn render_conflict_dialog(
                 TextInputOptions {
                     appearance: InputAppearance::Embedded,
                     clearable: true,
+                    search: true,
                     ..Default::default()
                 },
                 window,

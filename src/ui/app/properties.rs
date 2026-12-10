@@ -50,8 +50,12 @@ pub(crate) struct PropertiesDialog {
     drive: Option<DriveInfo>,
     calculating: bool,
     error: Option<String>,
+    /// The window's own stop: Enter there applies, as the default button.
     focus: FocusHandle,
+    cancel_focus: FocusHandle,
     ok_focus: FocusHandle,
+    /// The system's Properties button, on Windows.
+    system_focus: FocusHandle,
     tab: PropertiesTab,
     permissions: Option<permissions::PermissionsEdit>,
     shortcut_inputs: Vec<Entity<TextInput>>,
