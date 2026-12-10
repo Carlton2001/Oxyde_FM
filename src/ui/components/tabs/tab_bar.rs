@@ -118,7 +118,14 @@ impl RenderOnce for TabBar {
             .bg(theme.header)
             .border_b(rems(0.0625))
             .border_color(theme.border)
-            .fixed_tooltip(Tooltip::text(cx.i18n().text(Message::NewTab)))
+            .fixed_tooltip(Tooltip::with_shortcut(
+                cx.i18n().text(Message::NewTab),
+                Some(
+                    crate::ui::shortcuts::Command::NewTab
+                        .label(cx.i18n())
+                        .into(),
+                ),
+            ))
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 on_new_tab(window, cx);
             })

@@ -35,6 +35,16 @@ impl OxydeApp {
         cx.notify();
     }
 
+    /// Shows the active tab of `pane_id` in `mode`, as the status bar's switch does.
+    pub(crate) fn set_view_mode(&mut self, pane_id: &str, mode: ViewMode, cx: &mut Context<Self>) {
+        if let Some(pane) = self.state.find_pane_mut(pane_id) {
+            pane.active_tab_mut().view_mode = mode;
+        }
+        self.hovered_card = None;
+        self.save_workspace(cx);
+        cx.notify();
+    }
+
     /// A size chosen from that menu, which closes it. Choosing one also shows the pane as a grid.
     pub(crate) fn choose_grid_size(
         &mut self,

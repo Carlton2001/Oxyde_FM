@@ -48,6 +48,7 @@ pub fn render_title_bar(
                     match label {
                         Message::Refresh => Some(Command::Refresh.labels(cx.i18n()).into()),
                         Message::NewPanel => Some(Command::SplitPanel.label(cx.i18n()).into()),
+                        Message::SettingsTitle => Some(Command::Settings.label(cx.i18n()).into()),
                         Message::ViewerOpen | Message::ViewerClose => {
                             Some(Command::Viewer.label(cx.i18n()).into())
                         }

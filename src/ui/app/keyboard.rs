@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::shortcuts::Command;
+use crate::ui::workspace::ViewMode;
 
 impl OxydeApp {
     pub(super) fn file_keyboard_enabled(&self, window: &Window) -> bool {
@@ -205,6 +206,44 @@ impl OxydeApp {
                 self.set_ui_rem_size(self.ui_rem_size().saturating_sub(1), window, cx)
             }
             Command::ZoomReset => self.set_ui_rem_size(16, window, cx),
+            Command::NewTab => self.add_home_tab(&pane_id, cx),
+            Command::CloseTab => {
+                let index = pane.active_tab_index;
+                self.close_tab(&pane_id, index, cx);
+            }
+            Command::GoToTab => {
+                let place = key.key.parse::<usize>().unwrap_or(1).saturating_sub(1);
+                if place < pane.tabs.len() {
+                    self.switch_tab(&pane_id, place, cx);
+                }
+            }
+            Command::MoveTabLeft | Command::MoveTabRight => {
+                let from = pane.active_tab_index;
+                // `reorder_tabs_id` takes the place before which the tab goes.
+                let to = if command == Command::MoveTabLeft {
+                    from.checked_sub(1)
+                } else {
+                    (from + 1 < pane.tabs.len()).then_some(from + 2)
+                };
+                if let Some(to) = to {
+                    self.state.reorder_tabs_id(&pane_id, from, to);
+                    self.save_workspace(cx);
+                    cx.notify();
+                }
+            }
+            Command::NewWindow => self.open_new_window(cx),
+            Command::Settings => self.toggle_settings(window, cx),
+            Command::ViewDetails => self.set_view_mode(&pane_id, ViewMode::Details, cx),
+            Command::ViewTiles => self.set_view_mode(&pane_id, ViewMode::Tiles, cx),
+            Command::ViewGrid => self.set_view_mode(&pane_id, ViewMode::Grid, cx),
+            Command::GridLarger | Command::GridSmaller => {
+                if pane.active_tab().view_mode == ViewMode::Grid {
+                    let size = self.grid_size().step(command == Command::GridLarger);
+                    self.set_grid_size(size, cx);
+                } else {
+                    self.set_view_mode(&pane_id, ViewMode::Grid, cx);
+                }
+            }
         }
         true
     }

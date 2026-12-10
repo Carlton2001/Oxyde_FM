@@ -30,7 +30,12 @@ fn labels_follow_the_language() {
     let french = I18n::for_language(Language::French);
     assert_eq!(Command::NewFolder.label(&french), "Ctrl+Maj+N");
     assert_eq!(Command::Delete.label(&french), "Suppr");
-    assert_eq!(Command::Properties.label(&french), "Alt+Entrée");
+    let properties = if cfg!(target_os = "windows") {
+        "Alt+Entrée"
+    } else {
+        "Ctrl+I"
+    };
+    assert_eq!(Command::Properties.label(&french), properties);
     let german = I18n::for_language(Language::German);
     assert_eq!(Command::NewFolder.label(&german), "Strg+Umschalt+N");
     let english = I18n::for_language(Language::English);

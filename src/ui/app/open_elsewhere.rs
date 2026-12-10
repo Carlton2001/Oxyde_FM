@@ -1,5 +1,6 @@
-//! Opening selected folders beside the current view: in new tabs (Ctrl+Enter, the
-//! menu's Open in new tab) or new windows (Shift+Enter), as Nautilus does.
+//! Opening beside the current view: the selected folders in new tabs (Ctrl+Enter, the
+//! menu's Open in new tab) or new windows (Shift+Enter), as Nautilus does, and the
+//! folder shown in a new window (Ctrl+N).
 use super::OxydeApp;
 use gpui::Context;
 
@@ -28,6 +29,30 @@ impl OxydeApp {
         for (path, _) in self.browsable_among(paths) {
             self.open_directory_item(&pane_id, path, true, cx);
         }
+    }
+
+    /// Ctrl+N: a main window on the folder shown, as Explorer and Nautilus open it;
+    /// on the home folder from a search, the trash or a tool.
+    pub(super) fn open_new_window(&mut self, cx: &mut Context<Self>) {
+        let shown = self
+            .state
+            .find_pane(&self.state.active_pane_id)
+            .map(|pane| pane.active_tab().path.clone())
+            .filter(|path| {
+                !crate::ui::workspace::is_tool_path(path)
+                    && super::search::parse_search_path(path).is_none()
+            });
+        let state = match shown {
+            Some(path) => crate::ui::workspace::WorkspaceState::with_tab(
+                crate::ui::workspace::TabState::new(crate::ui::workspace::new_tab_id(), path),
+            ),
+            None => crate::ui::workspace::WorkspaceState::new(),
+        };
+        let app = cx.entity();
+        cx.defer(move |cx| {
+            super::main_windows::lifecycle::open_new(app.clone(), state, None, cx);
+            app.update(cx, |app, cx| app.save_workspace(cx));
+        });
     }
 
     /// The selection of the active tab, as Ctrl+Enter and Shift+Enter take it.

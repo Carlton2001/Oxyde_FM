@@ -143,11 +143,24 @@ pub(crate) enum Command {
     ToggleCursor,
     /// Escape on a quick search's results: back to the folder searched.
     EndSearch,
+    NewTab,
+    CloseTab,
+    /// Alt and a digit: the tab at that place.
+    GoToTab,
+    MoveTabLeft,
+    MoveTabRight,
+    NewWindow,
+    Settings,
+    ViewDetails,
+    ViewTiles,
+    ViewGrid,
+    GridLarger,
+    GridSmaller,
 }
 
 impl Command {
     /// Every command, in the order the file views look for them.
-    pub(crate) const ALL: [Self; 41] = [
+    pub(crate) const ALL: [Self; 53] = [
         Self::Open,
         Self::OpenInNewTab,
         Self::OpenInNewWindow,
@@ -189,6 +202,18 @@ impl Command {
         Self::ContextMenu,
         Self::ToggleCursor,
         Self::EndSearch,
+        Self::NewTab,
+        Self::CloseTab,
+        Self::GoToTab,
+        Self::MoveTabLeft,
+        Self::MoveTabRight,
+        Self::NewWindow,
+        Self::Settings,
+        Self::ViewDetails,
+        Self::ViewTiles,
+        Self::ViewGrid,
+        Self::GridLarger,
+        Self::GridSmaller,
     ];
 
     /// The ways to type it, the one labels show first.
@@ -197,7 +222,11 @@ impl Command {
             Self::Open => const { &[key("enter")] },
             Self::OpenInNewTab => const { &[key("enter").ctrl()] },
             Self::OpenInNewWindow => const { &[key("enter").shift()] },
-            Self::Properties => const { &[key("enter").alt()] },
+            // Nautilus writes Ctrl+I, Explorer Alt+Enter: both work everywhere.
+            Self::Properties if cfg!(target_os = "windows") => {
+                const { &[key("enter").alt(), key("i").ctrl()] }
+            }
+            Self::Properties => const { &[key("i").ctrl(), key("enter").alt()] },
             Self::Rename => const { &[key("f2")] },
             Self::Delete => const { &[key("delete")] },
             Self::DeletePermanently => const { &[key("delete").shift()] },
@@ -214,9 +243,10 @@ impl Command {
             Self::Redo => const { &[key("z").ctrl().shift(), key("y").ctrl()] },
             Self::SelectAll => const { &[key("a").ctrl()] },
             Self::SelectNone => const { &[key("a").ctrl().shift()] },
-            Self::InvertSelection => const { &[key("i").ctrl()] },
+            Self::InvertSelection => const { &[key("i").ctrl().shift()] },
             Self::NewFolder => const { &[key("n").ctrl().shift()] },
-            Self::SplitPanel => const { &[key("n").ctrl()] },
+            // Dolphin's split key, Ctrl+N opening a window as everywhere.
+            Self::SplitPanel => const { &[key("f3")] },
             Self::ReopenClosedTab => const { &[key("t").ctrl().shift()] },
             Self::NextTab => const { &[key("tab").ctrl(), key("pagedown").ctrl()] },
             Self::PreviousTab => const { &[key("tab").ctrl().shift(), key("pageup").ctrl()] },
@@ -227,7 +257,14 @@ impl Command {
             Self::Forward => const { &[key("right").alt()] },
             Self::Up => const { &[key("up").alt()] },
             Self::BackOrUp => const { &[key("backspace")] },
+            // Explorer's own keys for its address bar.
+            Self::Location if cfg!(target_os = "windows") => {
+                const { &[key("l").ctrl(), key("d").alt(), key("f4")] }
+            }
             Self::Location => const { &[key("l").ctrl()] },
+            Self::QuickSearch if cfg!(target_os = "windows") => {
+                const { &[key("f").ctrl(), key("e").ctrl()] }
+            }
             Self::QuickSearch => const { &[key("f").ctrl()] },
             Self::ToggleHidden => const { &[key("h").ctrl()] },
             // AZERTY types the full stop with Shift.
@@ -248,6 +285,41 @@ impl Command {
             Self::ContextMenu => const { &[key("menu").any_shift(), key("f10").shift()] },
             Self::ToggleCursor => const { &[key("space").ctrl()] },
             Self::EndSearch => const { &[key("escape")] },
+            Self::NewTab => const { &[key("t").ctrl()] },
+            Self::CloseTab => const { &[key("w").ctrl()] },
+            Self::GoToTab => {
+                const {
+                    &[
+                        key("1").alt(),
+                        key("2").alt(),
+                        key("3").alt(),
+                        key("4").alt(),
+                        key("5").alt(),
+                        key("6").alt(),
+                        key("7").alt(),
+                        key("8").alt(),
+                        key("9").alt(),
+                    ]
+                }
+            }
+            Self::MoveTabLeft => const { &[key("pageup").ctrl().shift()] },
+            Self::MoveTabRight => const { &[key("pagedown").ctrl().shift()] },
+            Self::NewWindow => const { &[key("n").ctrl()] },
+            Self::Settings => const { &[key(",").ctrl()] },
+            Self::ViewDetails => const { &[key("1").ctrl()] },
+            Self::ViewTiles => const { &[key("2").ctrl()] },
+            Self::ViewGrid => const { &[key("3").ctrl()] },
+            // Ctrl with + and - zooms the interface: Alt sizes the grid's cards.
+            Self::GridLarger => {
+                const {
+                    &[
+                        key("+").alt().any_shift(),
+                        key("=").alt().any_shift(),
+                        key("add").alt().any_shift(),
+                    ]
+                }
+            }
+            Self::GridSmaller => const { &[key("-").alt(), key("subtract").alt()] },
         }
     }
 

@@ -529,11 +529,13 @@ impl OxydeApp {
                 });
                 true
             }
-            // No tab, pane, window or Viewer panel here.
-            ("n", true, false, false)
+            // No tab, pane, window, settings or Viewer panel here.
+            ("n" | "t" | "w" | ",", true, false, false)
+            | ("f3", false, false, false)
             | ("enter", true, false, false)
             | ("enter", false, false, true)
             | ("t", true, false, true)
+            | ("pageup" | "pagedown", true, false, true)
             | ("tab" | "pageup" | "pagedown", true, false, _)
             | ("v", false, true, false) => true,
             _ => false,

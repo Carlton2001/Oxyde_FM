@@ -324,26 +324,31 @@ fn view_mode_switch(
     cx: &mut Context<OxydeApp>,
 ) -> impl IntoElement {
     let mut switch = div().h_full().flex().flex_none();
-    for (mode, name, icon, tooltip) in [
+    use crate::ui::shortcuts::Command;
+    for (mode, name, icon, tooltip, command) in [
         (
             ViewMode::Details,
             "details",
             "icons/list.svg",
             Message::ViewDetails,
+            Command::ViewDetails,
         ),
         (
             ViewMode::Tiles,
             "tiles",
             "icons/layout-list.svg",
             Message::ViewTiles,
+            Command::ViewTiles,
         ),
         (
             ViewMode::Grid,
             "grid",
             "icons/layout-grid.svg",
             Message::ViewGrid,
+            Command::ViewGrid,
         ),
     ] {
+        let shortcut = SharedString::from(command.label(cx.i18n()));
         let selected = mode == active_mode;
         let pane_id = pane_id.to_string();
         let handle = handle.clone();
@@ -357,17 +362,23 @@ fn view_mode_switch(
                 .when(mode == ViewMode::Grid, |cell| cell.rounded_br(corner))
                 .map(|cell| {
                     if mode == ViewMode::Grid {
-                        cell.fixed_tooltip(Tooltip::with_secondary_action(
+                        cell.fixed_tooltip(Tooltip::with_shortcut_and_secondary_action(
                             cx.i18n().text(tooltip),
+                            Some(shortcut),
                             cx.i18n().text(Message::GridCardSize),
                             SharedString::from(format!(
-                                "{} · {}",
+                                "{} · {} · {} / {}",
                                 cx.i18n().text(Message::MouseCtrlWheel),
-                                cx.i18n().text(Message::MouseRightClick)
+                                cx.i18n().text(Message::MouseRightClick),
+                                Command::GridLarger.label(cx.i18n()),
+                                Command::GridSmaller.label(cx.i18n()),
                             )),
                         ))
                     } else {
-                        cell.fixed_tooltip(Tooltip::text(cx.i18n().text(tooltip)))
+                        cell.fixed_tooltip(Tooltip::with_shortcut(
+                            cx.i18n().text(tooltip),
+                            Some(shortcut),
+                        ))
                     }
                 })
                 .when(mode == ViewMode::Grid, |cell| {
@@ -413,14 +424,7 @@ fn view_mode_switch(
                 })
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     cx.stop_propagation();
-                    handle.update(cx, |this, cx| {
-                        if let Some(pane) = this.state.find_pane_mut(&pane_id) {
-                            pane.active_tab_mut().view_mode = mode;
-                        }
-                        this.hovered_card = None;
-                        this.save_workspace(cx);
-                        cx.notify();
-                    });
+                    handle.update(cx, |this, cx| this.set_view_mode(&pane_id, mode, cx));
                 })
                 .child(bar_button::icon(
                     icon,
