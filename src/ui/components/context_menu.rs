@@ -357,6 +357,7 @@ pub fn tab_context_menu_items(
     pane_id: String,
     tab_idx: usize,
     tabs_count: usize,
+    has_duplicate_tabs: bool,
     can_close_tab: bool,
     can_reopen_closed_tab: bool,
     can_move_to_new_window: bool,
@@ -480,6 +481,28 @@ pub fn tab_context_menu_items(
     ];
     items.extend(close_right);
     items.extend(close_left);
+    if has_duplicate_tabs {
+        items.push(crate::ui::components::dropdown::DropdownItem {
+            label: i18n.text(Message::CloseDuplicateTabs).to_string(),
+            icon: Some(IconName::CopyMinus),
+            badge: None,
+            stay_open: false,
+            has_submenu: false,
+            is_dimmed: false,
+            is_faded: false,
+            on_click: std::rc::Rc::new({
+                let h = h_app.clone();
+                let p_id = pane_id.clone();
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.close_duplicate_tabs(&p_id, tab_idx, cx);
+                    });
+                }
+            }),
+            on_hover: None,
+        });
+    }
     items.push(reopen_closed_tab_item(i18n, h_app, can_reopen_closed_tab));
     items
 }

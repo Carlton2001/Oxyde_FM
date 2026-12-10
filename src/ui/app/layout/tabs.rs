@@ -321,6 +321,8 @@ impl OxydeApp {
                             this.context_menus.clear();
                             let can_move_to_new_window =
                                 this.can_move_tab_to_new_window(&p_id_cap, t_ix);
+                            let has_duplicate_tabs =
+                                !this.state.duplicate_tabs(&p_id_cap, t_ix).is_empty();
                             this.context_menus.push(ContextMenuInstance {
                                 native_bounds: None,
                                 position,
@@ -331,6 +333,7 @@ impl OxydeApp {
                                         p_id_cap.clone(),
                                         t_ix,
                                         tabs_count,
+                                        has_duplicate_tabs,
                                         can_close_tab,
                                         can_reopen_closed_tab,
                                         can_move_to_new_window,

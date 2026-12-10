@@ -154,6 +154,7 @@ menu-new-window = New window
 menu-close-other-tabs = Close other tabs
 menu-close-tabs-to-right = Close tabs to the right
 menu-close-tabs-to-left = Close tabs to the left
+menu-close-duplicate-tabs = Close duplicate tabs
 menu-reopen-closed-tab = Reopen closed tab
 menu-close-tab = Close tab
 menu-select-all = Select all

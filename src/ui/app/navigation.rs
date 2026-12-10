@@ -687,6 +687,12 @@ impl OxydeApp {
         });
     }
 
+    pub fn close_duplicate_tabs(&mut self, pane_id: &str, tab_idx: usize, cx: &mut Context<Self>) {
+        self.close_tabs_with(pane_id, cx, |state| {
+            state.close_duplicate_tabs(pane_id, tab_idx)
+        });
+    }
+
     /// Closes several tabs of `pane_id` at once; the tab left active may never have been listed.
     fn close_tabs_with(
         &mut self,

@@ -87,6 +87,31 @@ fn closing_tabs_beside_an_edge_tab_closes_nothing() {
 }
 
 #[test]
+fn closing_duplicate_tabs_keeps_the_active_then_the_clicked_tab() {
+    let mut state = WorkspaceState::new();
+    let pane_id = state.active_pane_id.clone();
+    state.find_pane_mut(&pane_id).unwrap().active_tab_mut().path = "/a".into();
+    for path in ["/b", "/a/", "/c", "/b", "/a"] {
+        state.add_tab(&pane_id, path.into(), true);
+    }
+    // The active tab is the last "/a"; the clicked one the second "/b".
+    let active_id = state.find_pane(&pane_id).unwrap().active_tab().id.clone();
+    assert_eq!(state.duplicate_tabs(&pane_id, 4), [0, 1, 2]);
+    state.close_duplicate_tabs(&pane_id, 4);
+    assert_eq!(paths(&state, &pane_id), ["/c", "/b", "/a"]);
+    assert_eq!(
+        state.find_pane(&pane_id).unwrap().active_tab().id,
+        active_id
+    );
+    assert!(state.duplicate_tabs(&pane_id, 0).is_empty());
+    while state.reopen_closed_tab().is_some() {}
+    assert_eq!(
+        paths(&state, &pane_id),
+        ["/a", "/b", "/a/", "/c", "/b", "/a"]
+    );
+}
+
+#[test]
 fn a_tab_of_a_vanished_pane_reopens_in_the_active_pane() {
     let mut state = WorkspaceState::new();
     let first = state.active_pane_id.clone();

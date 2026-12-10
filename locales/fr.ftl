@@ -160,6 +160,7 @@ menu-new-window = Nouvelle fenêtre
 menu-close-other-tabs = Fermer les autres onglets
 menu-close-tabs-to-right = Fermer les onglets à droite
 menu-close-tabs-to-left = Fermer les onglets à gauche
+menu-close-duplicate-tabs = Fermer les onglets en double
 menu-reopen-closed-tab = Rouvrir l’onglet fermé
 menu-close-tab = Fermer l’onglet
 menu-select-all = Tout sélectionner

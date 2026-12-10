@@ -332,6 +332,54 @@ impl WorkspaceState {
         self.keep_tabs(pane_id, keep, tab_idx);
     }
 
+    /// The tabs of `pane_id` showing a location another of its tabs keeps: each location
+    /// keeps the active tab, else `tab_idx`, else its leftmost tab.
+    pub fn duplicate_tabs(&self, pane_id: &str, tab_idx: usize) -> Vec<usize> {
+        let Some(pane) = self.find_pane(pane_id) else {
+            return Vec::new();
+        };
+        let same = |a: usize, b: usize| {
+            crate::ui::paths::paths_match(&pane.tabs[a].path, &pane.tabs[b].path)
+        };
+        let mut kept: Vec<usize> = Vec::new();
+        for index in [pane.active_tab_index, tab_idx]
+            .into_iter()
+            .chain(0..pane.tabs.len())
+        {
+            if index < pane.tabs.len()
+                && !pane.tabs[index].is_tool()
+                && !kept.iter().any(|&other| same(other, index))
+            {
+                kept.push(index);
+            }
+        }
+        (0..pane.tabs.len())
+            .filter(|index| !pane.tabs[*index].is_tool() && !kept.contains(index))
+            .collect()
+    }
+
+    pub fn close_duplicate_tabs(&mut self, pane_id: &str, tab_idx: usize) {
+        let duplicates = self.duplicate_tabs(pane_id, tab_idx);
+        // Remembered right to left, so reopening restores them left to right at their places.
+        for &index in duplicates.iter().rev() {
+            self.remember_closed_tab(pane_id, index);
+        }
+        if let Some(pane) = self.find_pane_mut(pane_id) {
+            let active_id = pane.active_tab().id.clone();
+            let mut index = 0;
+            pane.tabs.retain(|_| {
+                let keep = !duplicates.contains(&index);
+                index += 1;
+                keep
+            });
+            pane.active_tab_index = pane
+                .tabs
+                .iter()
+                .position(|tab| tab.id == active_id)
+                .unwrap_or(0);
+        }
+    }
+
     /// Closes every tab outside `keep`; the active tab stays active when kept, else `tab_idx`.
     fn keep_tabs(&mut self, pane_id: &str, keep: std::ops::Range<usize>, tab_idx: usize) {
         let count = self.find_pane(pane_id).map_or(0, |pane| pane.tabs.len());
