@@ -56,6 +56,8 @@ pub(crate) struct PropertiesDialog {
     ok_focus: FocusHandle,
     /// The system's Properties button, on Windows.
     system_focus: FocusHandle,
+    /// The tabs' segmented control, one stop the arrows go through.
+    tabs_focus: FocusHandle,
     tab: PropertiesTab,
     permissions: Option<permissions::PermissionsEdit>,
     shortcut_inputs: Vec<Entity<TextInput>>,

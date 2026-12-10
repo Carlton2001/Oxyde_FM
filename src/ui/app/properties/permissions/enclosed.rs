@@ -6,6 +6,7 @@ use crate::ui::app::properties::section::{card, rule, section, toggle_row};
 use crate::ui::app::properties::PropertiesWindow;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
+use gpui::prelude::FluentBuilder;
 use gpui::*;
 use oxyde_lib::models::permissions::PermissionClass;
 
@@ -28,6 +29,10 @@ pub(super) fn render(
             true,
             theme,
         )
+        .map(|row| {
+            let focus = edit.stops.track(super::Stop::EnclosedApply, cx);
+            super::switch_stop(row, &focus, theme)
+        })
         .on_click(move |_, _, cx| {
             update(&toggle, cx, move |edit| {
                 edit.menu = None;
@@ -49,6 +54,8 @@ pub(super) fn render(
             .child(kind_switch(
                 "permissions-enclosed-kind",
                 folders,
+                edit,
+                true,
                 handle,
                 theme,
                 cx,

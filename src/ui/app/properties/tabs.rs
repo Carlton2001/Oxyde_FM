@@ -18,7 +18,9 @@ pub(super) fn render(
     if !has_shortcut && !has_permissions {
         return None;
     }
-    let mut control = segmented("properties-tabs", None, theme);
+    let mut control = segmented("properties-tabs", None, theme)
+        .track_focus(&dialog.tabs_focus)
+        .focus_visible(move |style| style.border_color(theme.accent));
     let count = 1 + usize::from(has_shortcut) + usize::from(has_permissions);
     let mut index = 0;
     for (tab, id, message, icon, shown) in [
@@ -79,4 +81,48 @@ pub(super) fn render(
             .pt(rems(0.75))
             .child(control),
     )
+}
+
+impl PropertiesWindow {
+    /// The tabs the item has, in their order.
+    fn properties_tabs(dialog: &PropertiesDialog) -> Vec<PropertiesTab> {
+        let mut tabs = vec![PropertiesTab::General];
+        if dialog
+            .properties
+            .as_ref()
+            .is_some_and(|properties| properties.shortcut.is_some())
+        {
+            tabs.push(PropertiesTab::Shortcut);
+        }
+        if dialog.permissions.is_some() {
+            tabs.push(PropertiesTab::Permissions);
+        }
+        tabs
+    }
+
+    /// Ctrl+Tab, Ctrl+Page Down, or an arrow on the tabs: the next tab, or the previous.
+    pub(super) fn step_properties_tab(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dialog) = &self.properties_dialog else {
+            return;
+        };
+        let tabs = Self::properties_tabs(dialog);
+        let Some(index) = tabs.iter().position(|tab| *tab == dialog.tab) else {
+            return;
+        };
+        if tabs.len() < 2 {
+            return;
+        }
+        let next = (index + if forward { 1 } else { tabs.len() - 1 }) % tabs.len();
+        // The control holding the keyboard may leave with its tab.
+        let refocus = (!dialog.tabs_focus.is_focused(window)).then(|| dialog.focus.clone());
+        self.select_properties_tab(tabs[next], window, cx);
+        if let Some(focus) = refocus {
+            window.focus(&focus, cx);
+        }
+    }
 }

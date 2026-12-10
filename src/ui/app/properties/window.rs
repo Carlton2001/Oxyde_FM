@@ -217,6 +217,7 @@ impl OxydeApp {
                                 cancel_focus: cx.focus_handle(),
                                 ok_focus: cx.focus_handle(),
                                 system_focus: cx.focus_handle(),
+                                tabs_focus: cx.focus_handle(),
                                 tab: super::PropertiesTab::General,
                                 permissions: None,
                                 shortcut_inputs: Vec::new(),

@@ -28,6 +28,7 @@ impl OperationsPanelView {
             app: app.downgrade(),
             _app_subscription: subscription,
             focus: cx.focus_handle(),
+            list_focus: cx.focus_handle().tab_stop(true),
             selected: None,
             list_scroll: ScrollHandle::new(),
             list_width,
@@ -53,7 +54,8 @@ impl OperationsPanelView {
         self.attach_items_input(window, cx);
         // The rows are listed again for the new window's filter.
         self.items.operation = None;
-        window.focus(&self.focus, cx);
+        // The list takes the keyboard, its arrows going through the operations.
+        window.focus(&self.list_focus, cx);
     }
 
     /// Shows `operation` in a window already open.
@@ -276,7 +278,11 @@ impl Render for OperationsPanelView {
                     .flex()
                     .when(!summaries.is_empty(), |body| {
                         let width = self.list_display_width(window);
-                        body.child(self.render_list(&summaries, width, cx))
+                        let keyboard = crate::ui::elements::focus_ring::keyboard_focused(
+                            &self.list_focus,
+                            window,
+                        );
+                        body.child(self.render_list(&summaries, width, keyboard, cx))
                             .child(self.render_list_edge(window, cx))
                     })
                     .child(detail),

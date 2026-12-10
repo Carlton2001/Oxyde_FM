@@ -85,6 +85,7 @@ impl OperationsPanelView {
         summary: &OperationSummary,
         first: bool,
         last: bool,
+        keyboard: bool,
         theme: OxydeTheme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -140,6 +141,19 @@ impl OperationsPanelView {
             } else {
                 theme.active_background
             })
+            .relative()
+            // The keyboard's row, outlined while the keyboard holds the list.
+            .when(selected && keyboard, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .when(first, |outline| outline.rounded_t(BOX_RADIUS))
+                        .when(last, |outline| outline.rounded_b(BOX_RADIUS))
+                        .border(rems(0.0625))
+                        .border_color(theme.accent),
+                )
+            })
             .hover(move |style| {
                 style.bg(if selected {
                     theme.selected
@@ -150,7 +164,7 @@ impl OperationsPanelView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
-                    window.focus(&this.focus, cx);
+                    window.focus(&this.list_focus, cx);
                     this.selected = Some(chosen.clone());
                     cx.notify();
                 }),
@@ -217,6 +231,7 @@ impl OperationsPanelView {
         &self,
         summaries: &[OperationSummary],
         width: f32,
+        keyboard: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = *cx.theme();
@@ -229,6 +244,19 @@ impl OperationsPanelView {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.list_scroll)
+            .track_focus(&self.list_focus)
+            .on_key_down({
+                let order: Vec<String> = running
+                    .iter()
+                    .chain(finished.iter())
+                    .map(|summary| summary.progress.id.clone())
+                    .collect();
+                cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                    if this.list_key(&event.keystroke, &order, cx) {
+                        cx.stop_propagation();
+                    }
+                })
+            })
             .px(rems(1.25))
             .py(rems(0.8))
             .flex()
@@ -253,7 +281,14 @@ impl OperationsPanelView {
                 .iter()
                 .enumerate()
                 .map(|(index, summary)| {
-                    self.render_operation_row(summary, index == 0, index + 1 == count, theme, cx)
+                    self.render_operation_row(
+                        summary,
+                        index == 0,
+                        index + 1 == count,
+                        keyboard,
+                        theme,
+                        cx,
+                    )
                 })
                 .collect::<Vec<_>>();
             list = list.child(
@@ -376,5 +411,35 @@ impl OperationsPanelView {
             self.list_width = Some(width);
             cx.notify();
         }
+    }
+}
+
+impl OperationsPanelView {
+    /// Up, Down, Home and End on the list choose the operation shown, in the list's
+    /// order `order`; true when the list took the key.
+    fn list_key(
+        &mut self,
+        keystroke: &Keystroke,
+        order: &[String],
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if order.is_empty() || keystroke.modifiers.modified() {
+            return false;
+        }
+        let current = self
+            .selected
+            .as_ref()
+            .and_then(|selected| order.iter().position(|id| id == selected))
+            .unwrap_or(0);
+        let target = match keystroke.key.as_str() {
+            "up" => current.saturating_sub(1),
+            "down" => (current + 1).min(order.len() - 1),
+            "home" => 0,
+            "end" => order.len() - 1,
+            _ => return false,
+        };
+        self.selected = Some(order[target].clone());
+        cx.notify();
+        true
     }
 }

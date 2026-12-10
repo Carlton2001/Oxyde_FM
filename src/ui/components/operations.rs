@@ -26,6 +26,8 @@ pub struct OperationsPanelView {
     app: WeakEntity<OxydeApp>,
     _app_subscription: Subscription,
     focus: FocusHandle,
+    /// The list's one Tab stop, whose arrows choose the operation shown.
+    list_focus: FocusHandle,
     /// The operation shown on the right; the newest running one when none was chosen.
     selected: Option<String>,
     list_scroll: ScrollHandle,

@@ -1,6 +1,7 @@
 mod lifecycle;
 mod locations;
 mod presentation;
+mod result_keys;
 mod results;
 mod scroll;
 mod search;
@@ -37,6 +38,9 @@ pub struct DuplicateWindow {
     result_rows: Arc<presentation::Results>,
     result_revision: u64,
     result_list: UniformListScrollHandle,
+    /// The results' one Tab stop, and the row its arrows reached.
+    results_focus: FocusHandle,
+    result_cursor: usize,
     results_scroll: ScrollHandle,
     sources_scroll: ScrollHandle,
     /// The locations' width in rems, once set by a drag or a double click.

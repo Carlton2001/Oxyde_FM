@@ -115,6 +115,41 @@ pub(crate) fn render(
         .inset_0()
         .track_focus(&dialog.focus)
         .on_key_down(move |event, window, cx| {
+            let keystroke = &event.keystroke;
+            let m = keystroke.modifiers;
+            let tab_key = matches!(keystroke.key.as_str(), "tab" | "pageup" | "pagedown");
+            let handled = keyboard.update(cx, |this, cx| {
+                let Some(dialog) = this.properties_dialog.as_mut() else {
+                    return false;
+                };
+                // Ctrl+Tab and Ctrl+Page Up/Down change tabs from anywhere, as in GTK.
+                if m.control && !m.alt && tab_key {
+                    let forward =
+                        keystroke.key == "pagedown" || (keystroke.key == "tab" && !m.shift);
+                    this.step_properties_tab(forward, window, cx);
+                    return true;
+                }
+                if dialog.tabs_focus.is_focused(window)
+                    && !m.modified()
+                    && matches!(keystroke.key.as_str(), "left" | "right")
+                {
+                    this.step_properties_tab(keystroke.key == "right", window, cx);
+                    return true;
+                }
+                if dialog.tab == PropertiesTab::Permissions && !dialog.saving {
+                    if let Some(edit) = dialog.permissions.as_mut() {
+                        if edit.key(keystroke, window, cx) {
+                            cx.notify();
+                            return true;
+                        }
+                    }
+                }
+                false
+            });
+            if handled {
+                cx.stop_propagation();
+                return;
+            }
             keyboard.update(cx, |this, cx| match event.keystroke.key.as_str() {
                 "escape" => {
                     if !this.context_menus.is_empty() {
@@ -276,9 +311,24 @@ pub(crate) fn render(
         })
 }
 
-/// The Tab order: the tab's fields, then the footer's buttons from left to right.
+/// The Tab order: the tabs, the tab's controls, then the footer's buttons from left to right.
 fn focus_order(dialog: &super::PropertiesDialog, cx: &App) -> Vec<FocusHandle> {
     let mut order = Vec::new();
+    let has_tabs = dialog.permissions.is_some()
+        || dialog
+            .properties
+            .as_ref()
+            .is_some_and(|properties| properties.shortcut.is_some());
+    if has_tabs {
+        order.push(dialog.tabs_focus.clone());
+    }
+    if let Some(edit) = dialog
+        .permissions
+        .as_ref()
+        .filter(|_| dialog.tab == PropertiesTab::Permissions)
+    {
+        order.extend(edit.focus_order());
+    }
     if dialog.tab == PropertiesTab::Shortcut {
         order.extend(
             dialog

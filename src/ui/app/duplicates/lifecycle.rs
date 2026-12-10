@@ -251,6 +251,8 @@ impl DuplicateWindow {
             result_rows: Arc::default(),
             result_revision: 0,
             result_list,
+            results_focus: cx.focus_handle().tab_stop(true),
+            result_cursor: 0,
             scrollbar_origins: Default::default(),
             grab_offset: 0.0,
             scroll_drag: None,

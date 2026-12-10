@@ -109,37 +109,65 @@ impl DuplicateWindow {
             return results;
         }
         let source = cx.entity();
+        let keys = cx.entity();
         results.child(
-            uniform_list(
-                "duplicate-result-rows",
-                self.result_rows.len,
-                move |range, _, cx| {
-                    source.update(cx, |view, cx| {
-                        range
-                            .filter_map(|index| view.result_rows.row(index))
-                            .map(|row| match row {
-                                Row::Header {
-                                    group,
-                                    min_size,
-                                    max_size,
-                                    expanded,
-                                } => view.render_group_header(
-                                    group, min_size, max_size, expanded, theme, cx,
-                                ),
-                                Row::File { group, file } => {
-                                    view.render_file_row(group, file, theme, system_icons, cx)
-                                }
+            div()
+                .id("duplicate-result-list")
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .flex()
+                .flex_col()
+                .track_focus(&self.results_focus)
+                .on_key_down(move |event, _, cx| {
+                    if keys.update(cx, |view, cx| view.result_key(&event.keystroke, cx)) {
+                        cx.stop_propagation();
+                    }
+                })
+                .child(
+                    uniform_list(
+                        "duplicate-result-rows",
+                        self.result_rows.len,
+                        move |range, window, cx| {
+                            source.update(cx, |view, cx| {
+                                let cursor = view.keyboard_row(window);
+                                range
+                                    .filter_map(|index| {
+                                        view.result_rows.row(index).map(|row| (index, row))
+                                    })
+                                    .map(|(index, row)| {
+                                        let outlined = cursor == Some(index);
+                                        match row {
+                                            Row::Header {
+                                                group,
+                                                min_size,
+                                                max_size,
+                                                expanded,
+                                            } => view.render_group_header(
+                                                group, min_size, max_size, expanded, outlined,
+                                                theme, cx,
+                                            ),
+                                            Row::File { group, file } => view.render_file_row(
+                                                group,
+                                                file,
+                                                outlined,
+                                                theme,
+                                                system_icons,
+                                                cx,
+                                            ),
+                                        }
+                                    })
+                                    .collect::<Vec<_>>()
                             })
-                            .collect::<Vec<_>>()
-                    })
-                },
-            )
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            // The last row keeps the space each card leaves above it.
-            .pb(CARD_GAP)
-            .track_scroll(&self.result_list),
+                        },
+                    )
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    // The last row keeps the space each card leaves above it.
+                    .pb(CARD_GAP)
+                    .track_scroll(&self.result_list),
+                ),
         )
     }
 
@@ -149,6 +177,7 @@ impl DuplicateWindow {
         min_size: u64,
         max_size: u64,
         expanded: bool,
+        outlined: bool,
         theme: OxydeTheme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -179,27 +208,18 @@ impl DuplicateWindow {
             .h(rems(ROW_HEIGHT) - CARD_GAP)
             .w_full()
             .flex_none()
-            .tab_index(0)
-            .focus_visible(move |s| s.border(rems(0.0625)).border_color(theme.accent))
             .px(rems(0.75))
             .bg(theme.header)
             .rounded_t(CARD_RADIUS)
             .when(!expanded, |header| header.rounded_b(CARD_RADIUS))
             .border(rems(0.0625))
-            .border_color(theme.border)
+            .border_color(if outlined { theme.accent } else { theme.border })
             .hover(move |s| s.bg(theme.hover))
             .flex()
             .items_center()
             .gap(rems(0.75))
             .overflow_hidden()
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let collapsed = std::sync::Arc::make_mut(&mut this.collapsed);
-                if !collapsed.remove(&index) {
-                    collapsed.insert(index);
-                }
-                this.prepare_results(false, cx);
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(index, cx)))
             .child(
                 svg()
                     .path(if expanded {
@@ -275,6 +295,7 @@ impl DuplicateWindow {
         &self,
         index: usize,
         file_index: usize,
+        outlined: bool,
         theme: OxydeTheme,
         system_icons: bool,
         cx: &mut Context<Self>,
@@ -362,25 +383,25 @@ impl DuplicateWindow {
                 .absolute()
                 .size_full(),
             )
-            .tab_index(0)
-            .focus_visible(move |s| s.border(rems(0.0625)).border_color(theme.accent))
             .px(rems(1.0))
             // Rows of a group join without notches; the last one closes the card.
             .when(last, |row| row.rounded_b(CARD_RADIUS))
+            // The keyboard's row, outlined over the card's sides.
+            .when(outlined, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .when(last, |outline| outline.rounded_b(CARD_RADIUS))
+                        .border(rems(0.0625))
+                        .border_color(theme.accent),
+                )
+            })
             .flex()
             .items_center()
             .gap(rems(0.75))
             .hover(move |s| s.bg(theme.hover))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.tooltip_task = None;
-                this.hovered_result = None;
-                this.result_tooltip = None;
-                cx.notify();
-                let _ = this.owner.update(cx, |owner, cx| {
-                    let pane = owner.state.active_pane_id.clone();
-                    owner.reveal_item(&pane, target.clone(), cx);
-                });
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.reveal_result(target.clone(), cx)))
             .child(crate::ui::components::icons::render_file_icon(
                 file.path.clone(),
                 crate::ui::components::icons::entry_icon(file),

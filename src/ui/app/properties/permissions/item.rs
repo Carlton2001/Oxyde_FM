@@ -83,7 +83,7 @@ pub(super) fn render(
                 PermissionMenu::Owner,
                 "permissions-owner-choice".into(),
                 name,
-                true,
+                edit,
                 handle,
                 cx,
             )
@@ -98,7 +98,7 @@ pub(super) fn render(
                 PermissionMenu::Group,
                 "permissions-group".into(),
                 name,
-                true,
+                edit,
                 handle,
                 cx,
             )
@@ -132,6 +132,8 @@ pub(super) fn render(
             .child(kind_switch(
                 "permissions-kind",
                 folders,
+                edit,
+                false,
                 handle,
                 theme,
                 cx,
@@ -185,7 +187,8 @@ pub(super) fn render(
                 theme,
             )
             .when(editable, |row| {
-                row.on_click(move |_, _, cx| {
+                let focus = edit.stops.track(super::Stop::Executable, cx);
+                super::switch_stop(row, &focus, theme).on_click(move |_, _, cx| {
                     update(&toggle, cx, move |edit| edit.executable = Some(!checked))
                 })
             }),

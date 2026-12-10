@@ -251,6 +251,18 @@ impl AdvancedSearchWindow {
                     }
                     match event.keystroke.key.as_str() {
                         "escape" => this.close_advanced_search(window, cx),
+                        // The two tabs are one choice: the arrows go from one to the other.
+                        "left" | "right"
+                            if this.advanced_search.as_ref().is_some_and(|d| {
+                                d.controls[6].is_focused(window) || d.controls[7].is_focused(window)
+                            }) =>
+                        {
+                            let d = this.advanced_search.as_mut().unwrap();
+                            d.help = event.keystroke.key == "right";
+                            let focus = d.controls[if d.help { 7 } else { 6 }].clone();
+                            window.focus(&focus, cx);
+                            cx.notify();
+                        }
                         "space" | "enter"
                             if this.advanced_search.as_ref().is_some_and(|d| {
                                 d.controls.iter().any(|f| f.is_focused(window))

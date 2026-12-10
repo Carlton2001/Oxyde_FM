@@ -5,7 +5,10 @@
 //! applied by OK.
 mod enclosed;
 mod item;
+mod keyboard;
 mod save;
+
+pub(super) use keyboard::Stop;
 
 use super::{PropertiesDialog, PropertiesWindow};
 use crate::ui::app::OxydeApp;
@@ -18,7 +21,7 @@ use oxyde_lib::models::permissions::{
 };
 use std::collections::HashMap;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum PermissionMenu {
     Access {
         folders: bool,
@@ -63,9 +66,15 @@ pub(super) struct PermissionsEdit {
     enclosed_folders_shown: bool,
     pub(super) menu: Option<PermissionMenu>,
     bounds: HashMap<PermissionMenu, Bounds<Pixels>>,
+    stops: keyboard::Stops,
 }
 
 impl PermissionsEdit {
+    /// The tab's controls in reading order, for Tab.
+    pub(super) fn focus_order(&self) -> Vec<FocusHandle> {
+        self.stops.order()
+    }
+
     pub(super) fn new(items: Vec<Item>, enclosed_defaults: Levels) -> Option<Self> {
         let first = items.first()?;
         Some(Self {
@@ -80,6 +89,7 @@ impl PermissionsEdit {
             enclosed_folders_shown: false,
             menu: None,
             bounds: HashMap::new(),
+            stops: Default::default(),
         })
     }
 
@@ -362,6 +372,12 @@ fn levels(
     use crate::ui::elements::segmented::{segment, segmented, SegmentPlace};
     use gpui::prelude::FluentBuilder;
     let mut control = segmented(SharedString::from(id.clone()), None, theme);
+    if editable {
+        let focus = edit.stops.track(Stop::Menu(menu), cx);
+        control = control
+            .track_focus(&focus)
+            .focus_visible(move |style| style.border_color(theme.accent));
+    }
     let entries = edit.entries(menu, cx);
     let count = entries.len();
     for (index, (label, selected, pick)) in entries.into_iter().enumerate() {
@@ -405,14 +421,19 @@ fn levels(
 fn kind_switch(
     id: &'static str,
     folders: bool,
+    edit: &PermissionsEdit,
+    enclosed: bool,
     handle: &Entity<PropertiesWindow>,
     theme: OxydeTheme,
-    cx: &App,
+    cx: &mut App,
     set: fn(&mut PermissionsEdit, bool),
 ) -> AnyElement {
     use crate::ui::elements::segmented::{segment, segmented, SegmentPlace};
     use gpui::prelude::FluentBuilder;
-    let mut control = segmented(id, None, theme);
+    let focus = edit.stops.track(Stop::Kind { enclosed }, cx);
+    let mut control = segmented(id, None, theme)
+        .track_focus(&focus)
+        .focus_visible(move |style| style.border_color(theme.accent));
     for (shown, label, icon) in [
         (false, Message::PermissionsFiles, "icons/file-text.svg"),
         (true, Message::PermissionsFolders, "icons/folder.svg"),
@@ -446,6 +467,18 @@ fn kind_switch(
     hugged(control)
 }
 
+/// A switch's row as a Tab stop, ringed when the keyboard reached it.
+fn switch_stop(row: Stateful<Div>, focus: &FocusHandle, theme: OxydeTheme) -> Stateful<Div> {
+    row.track_focus(focus).focus_visible(move |style| {
+        style
+            .rounded(rems(0.25))
+            .shadow(crate::ui::elements::focus_ring::shadows(
+                &theme,
+                theme.header,
+            ))
+    })
+}
+
 /// A value that cannot be changed, its text where a menu's would be.
 fn plain(label: String) -> AnyElement {
     div()
@@ -466,16 +499,17 @@ fn choice(
     menu: PermissionMenu,
     id: ElementId,
     label: String,
-    editable: bool,
+    edit: &PermissionsEdit,
     handle: &Entity<PropertiesWindow>,
-    cx: &App,
+    cx: &mut App,
 ) -> AnyElement {
-    if !editable {
-        return plain(label);
-    }
+    let theme = *crate::ui::theme::ThemeContext::theme(cx);
+    let focus = edit.stops.track(Stop::Menu(menu), cx);
     let measure = handle.clone();
     let open = handle.clone();
     crate::ui::components::select_menu::trigger(id, label, false, true, cx)
+        .track_focus(&focus)
+        .focus_visible(move |style| style.border_color(theme.accent))
         .flex_1()
         .child(
             canvas(
@@ -516,6 +550,7 @@ pub(super) fn render(
     theme: OxydeTheme,
     cx: &mut Context<PropertiesWindow>,
 ) -> Div {
+    edit.stops.begin();
     let mut body = item::render(
         body.gap(rems(1.25)).relative(),
         dialog,
