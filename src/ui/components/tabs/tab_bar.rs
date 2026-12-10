@@ -11,7 +11,7 @@ pub struct TabBar {
     id: ElementId,
     children: Vec<AnyElement>,
     scroll_state: crate::ui::workspace::TabStripState,
-    on_new_tab: Option<Box<dyn Fn(&mut Window, &mut App) + 'static>>,
+    on_new_tab: Option<std::rc::Rc<dyn Fn(&mut Window, &mut App) + 'static>>,
     on_blank_right_click: Option<Box<dyn Fn(Point<Pixels>, &mut Window, &mut App) + 'static>>,
     /// Offset of the + button following the tabs, while a dragged tab opens or leaves room.
     new_tab_shift: f32,
@@ -44,7 +44,7 @@ impl TabBar {
     }
 
     pub fn on_new_tab(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_new_tab = Some(Box::new(f));
+        self.on_new_tab = Some(std::rc::Rc::new(f));
         self
     }
 
@@ -104,6 +104,7 @@ impl RenderOnce for TabBar {
         let overflow_state = self.scroll_state.overflow;
         let active_index = self.scroll_state.active_index.get();
         let hold_overflow = self.hold_overflow;
+        let on_blank_middle_click = self.on_new_tab.clone();
         let new_tab_button = self.on_new_tab.map(|on_new_tab| {
             bar_button::fill(
                 bar_button::cell(
@@ -188,6 +189,14 @@ impl RenderOnce for TabBar {
             .when_some(self.on_blank_right_click, |bar, on_click| {
                 bar.on_mouse_down(MouseButton::Right, move |event, window, cx| {
                     on_click(event.position, window, cx)
+                })
+            })
+            // A middle click outside the tabs, which keep theirs, opens one.
+            .when_some(on_blank_middle_click, |bar, on_new_tab| {
+                bar.on_aux_click(move |event, window, cx| {
+                    if event.is_middle_click() {
+                        on_new_tab(window, cx);
+                    }
                 })
             })
             // Paint behind the tabs so the active surface covers the separator.

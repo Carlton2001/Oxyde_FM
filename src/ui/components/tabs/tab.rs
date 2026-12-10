@@ -312,6 +312,10 @@ impl RenderOnce for Tab {
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| on_click(window, cx));
         }
 
+        // The press stays on the tab, even one that cannot close: the bar's middle
+        // click opens a tab, and a press here released beside it must not.
+        container = container.on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation());
+
         // Closing waits for the release on the same tab, so dragging away cancels it.
         if let Some(on_middle_click) = self.on_middle_click {
             container = container.on_aux_click(move |event, window, cx| {
