@@ -118,7 +118,18 @@ impl Viewer {
         cx.notify();
     }
 
-    fn toggle_mute(&mut self, cx: &mut Context<Self>) {
+    /// One step up or down, the keyboard's way to the slider.
+    pub(super) fn step_volume(&mut self, up: bool, cx: &mut Context<Self>) {
+        let level = self.volume.muted_from.unwrap_or(self.volume.level);
+        let level = if up {
+            level.saturating_add(STEP)
+        } else {
+            level.saturating_sub(STEP)
+        };
+        self.set_volume(level, true, cx);
+    }
+
+    pub(super) fn toggle_mute(&mut self, cx: &mut Context<Self>) {
         match self.volume.muted_from.take() {
             Some(level) => self.set_volume(level, true, cx),
             None if self.volume.level > 0 => {

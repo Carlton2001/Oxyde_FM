@@ -67,8 +67,9 @@ fn title_button(
 }
 
 impl Viewer {
-    /// Keys of the Viewer's own window: Esc closes it, Enter hands the file to its
-    /// application and F11 switches fullscreen.
+    /// Keys of the Viewer's own window: Esc closes it, Space too unless it plays a
+    /// sound or a video, Enter hands the file to its application and F11 switches
+    /// fullscreen.
     pub(super) fn window_key(
         &mut self,
         keystroke: &Keystroke,
@@ -80,6 +81,8 @@ impl Viewer {
         }
         match keystroke.key.as_str() {
             "escape" => close(window, cx),
+            // Space opened the window and closes it, as it pauses a sound or a video.
+            "space" if !self.plays_media() => close(window, cx),
             "enter" if self.openable() => self.open_in_default_application(window, cx),
             "f11" => self.toggle_preview_fullscreen(window, cx),
             _ => return false,

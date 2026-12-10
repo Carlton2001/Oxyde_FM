@@ -6,6 +6,7 @@ mod deletion;
 mod display_options;
 mod fullscreen_controls;
 mod image_interaction;
+mod keys;
 mod markdown;
 mod media;
 mod media_bar;

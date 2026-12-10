@@ -18,6 +18,8 @@ pub(super) struct ImageView {
     labels_top: Pixels,
     /// Clock of the animation shown, restarted when the image changes.
     animation: Option<(ImageId, std::time::Instant)>,
+    /// The image's width in pixels, which the zoom's percentage counts against.
+    natural_width: f32,
 }
 const ZOOM_LABEL_TIME: std::time::Duration = std::time::Duration::from_millis(1200);
 impl Default for ImageView {
@@ -32,6 +34,7 @@ impl Default for ImageView {
             presentation: (false, false),
             labels_top: Pixels::ZERO,
             animation: None,
+            natural_width: 1.0,
         }
     }
 }
@@ -102,6 +105,7 @@ impl Viewer {
         }
         let handle = cx.entity().downgrade();
         let natural_width = image.size(0).width.0.max(1) as f32;
+        self.image_view.natural_width = natural_width;
         let zoom_label = self
             .image_view
             .zoom_label
@@ -143,51 +147,8 @@ impl Viewer {
                     return;
                 }
                 let next = (view.scale * (delta * 0.002).exp()).clamp(1.0, 32.0);
-                let ratio = next / view.scale;
-                let percent = (view.target.size.width.as_f32() * ratio / natural_width * 100.0)
-                    .round()
-                    .max(1.0) as u32;
-                view.zoom_label = Some((percent, std::time::Instant::now() + ZOOM_LABEL_TIME));
-                let center = view.target.center();
-                view.offset = anchored_offset(view.offset, event.position, center, ratio);
-                view.scale = next;
-                view.zooming_until =
-                    Some(std::time::Instant::now() + std::time::Duration::from_millis(180));
-                if next == 1.0 {
-                    view.offset = Point::default();
-                }
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(ZOOM_LABEL_TIME).await;
-                    let _ = this.update(cx, |this, cx| {
-                        if this
-                            .image_view
-                            .zoom_label
-                            .is_some_and(|(_, until)| until <= std::time::Instant::now())
-                        {
-                            this.image_view.zoom_label = None;
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .timer(std::time::Duration::from_millis(180))
-                        .await;
-                    let _ = this.update(cx, |this, cx| {
-                        if this
-                            .image_view
-                            .zooming_until
-                            .is_some_and(|until| until <= std::time::Instant::now())
-                        {
-                            this.image_view.zooming_until = None;
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
+                this.zoom_image(next, event.position, cx);
                 cx.stop_propagation();
-                cx.notify();
             }))
             .on_mouse_down(
                 MouseButton::Left,
@@ -390,4 +351,71 @@ fn animation_frame(image: &RenderImage, elapsed: std::time::Duration) -> usize {
         remaining -= delay;
     }
     0
+}
+
+impl Viewer {
+    /// Zooms the image to `next` times its fitted size, keeping `anchor` in place,
+    /// and shows the zoom's percentage for a moment.
+    pub(super) fn zoom_image(&mut self, next: f32, anchor: Point<Pixels>, cx: &mut Context<Self>) {
+        let view = &mut self.image_view;
+        let natural_width = view.natural_width;
+        let ratio = next / view.scale;
+        let percent = (view.target.size.width.as_f32() * ratio / natural_width * 100.0)
+            .round()
+            .max(1.0) as u32;
+        view.zoom_label = Some((percent, std::time::Instant::now() + ZOOM_LABEL_TIME));
+        let center = view.target.center();
+        view.offset = anchored_offset(view.offset, anchor, center, ratio);
+        view.scale = next;
+        view.zooming_until =
+            Some(std::time::Instant::now() + std::time::Duration::from_millis(180));
+        if next == 1.0 {
+            view.offset = Point::default();
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ZOOM_LABEL_TIME).await;
+            let _ = this.update(cx, |this, cx| {
+                if this
+                    .image_view
+                    .zoom_label
+                    .is_some_and(|(_, until)| until <= std::time::Instant::now())
+                {
+                    this.image_view.zoom_label = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(180))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this
+                    .image_view
+                    .zooming_until
+                    .is_some_and(|until| until <= std::time::Instant::now())
+                {
+                    this.image_view.zooming_until = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Ctrl-free + and - zoom the shown image by steps, 0 fits it again.
+    pub(super) fn zoom_image_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let scale = self.image_view.scale;
+        let next = match key {
+            "+" | "=" | "add" => scale * 1.25,
+            "-" | "subtract" => scale / 1.25,
+            "0" => 1.0,
+            _ => return false,
+        };
+        let center = self.image_view.target.center();
+        self.zoom_image(next.clamp(1.0, 32.0), center, cx);
+        true
+    }
 }

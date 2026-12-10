@@ -186,6 +186,13 @@ impl Render for Viewer {
                 if event.keystroke.modifiers.control || event.keystroke.modifiers.alt {
                     return;
                 }
+                if this.content_key(&event.keystroke, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
+                if event.keystroke.modifiers.shift {
+                    return;
+                }
                 match event.keystroke.key.as_str() {
                     "left" => this.step(false, cx),
                     "right" => this.step(true, cx),
