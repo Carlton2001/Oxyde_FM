@@ -43,7 +43,15 @@ impl OxydeApp {
         self.select_all(&pane_id, cx);
     }
 
-    pub(super) fn move_file_selection(&mut self, key: &str, shift: bool, cx: &mut Context<Self>) {
+    /// Moves the keyboard cursor with an arrow, Home, End, Page Up or Page Down: it
+    /// selects the entry reached, Shift extends the selection to it, Ctrl moves the
+    /// cursor alone and keeps the selection, Ctrl and Shift add the range to it.
+    pub(super) fn move_file_selection(
+        &mut self,
+        key: &str,
+        modifiers: Modifiers,
+        cx: &mut Context<Self>,
+    ) {
         use crate::ui::date_groups::{display_rows, DisplayRow};
         let pane_id = self.state.active_pane_id.clone();
         let width = self
@@ -74,7 +82,7 @@ impl OxydeApp {
         let current = tab
             .keyboard_cursor
             .as_ref()
-            .filter(|path| tab.selected_paths.contains(*path))
+            .filter(|path| tab.cursor_detached || tab.selected_paths.contains(*path))
             .or(tab
                 .selection_anchor
                 .as_ref()
@@ -118,18 +126,51 @@ impl OxydeApp {
                     .flat_map(|row| row.iter())
                     .copied()
                     .collect();
-                nearest_shown(&order, &shown, hidden, matches!(key, "down" | "right"))
-                    .or_else(|| arrow_target(&file_rows, None, key))
+                let forward = matches!(key, "down" | "right" | "end" | "pagedown");
+                let nearest = nearest_shown(&order, &shown, hidden, forward);
+                if is_jump(key) {
+                    jump_target(&file_rows, nearest, key, page_rows(tab))
+                } else {
+                    nearest.or_else(|| arrow_target(&file_rows, None, key))
+                }
             }
+            None if is_jump(key) => jump_target(&file_rows, current, key, page_rows(tab)),
             None => arrow_target(&file_rows, current, key),
         };
         let Some(index) = target else {
             return;
         };
         let path = tab.filtered_files()[index].path.clone();
-        self.toggle_selection(&pane_id, path.clone(), false, shift, cx);
+        if modifiers.control && !modifiers.shift {
+            if let Some(pane) = self.state.find_pane_mut(&pane_id) {
+                let tab = pane.active_tab_mut();
+                tab.keyboard_cursor = Some(path);
+                tab.cursor_detached = true;
+            }
+            cx.notify();
+        } else {
+            self.toggle_selection(&pane_id, path, modifiers.control, modifiers.shift, cx);
+        }
         if let Some(pane) = self.state.find_pane(&pane_id) {
             scroll_row_into_view(pane.active_tab(), &rows, index);
+        }
+    }
+
+    /// Ctrl+Space: selects the cursor's entry, or takes it out of the selection, and
+    /// keeps the cursor there.
+    pub(super) fn toggle_cursor_selection(&mut self, cx: &mut Context<Self>) {
+        let pane_id = self.state.active_pane_id.clone();
+        let Some(cursor) = self.state.find_pane(&pane_id).and_then(|pane| {
+            let tab = pane.active_tab();
+            tab.keyboard_cursor
+                .clone()
+                .filter(|cursor| tab.filtered_files().iter().any(|file| &file.path == cursor))
+        }) else {
+            return;
+        };
+        self.toggle_selection(&pane_id, cursor, true, false, cx);
+        if let Some(pane) = self.state.find_pane_mut(&pane_id) {
+            pane.active_tab_mut().cursor_detached = true;
         }
     }
 
@@ -386,6 +427,7 @@ impl OxydeApp {
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let tab = pane.active_tab_mut();
             tab.keyboard_cursor = Some(path.clone());
+            tab.cursor_detached = false;
             if shift {
                 let rows = crate::ui::date_groups::display_rows(
                     tab.filtered_files(),
@@ -610,15 +652,68 @@ fn nearest_shown(
 #[path = "selection/tests/arrows.rs"]
 mod arrow_tests;
 
+/// The row and column of `index` among the rows of files shown.
+fn grid_position(rows: &[&[usize]], index: usize) -> Option<(usize, usize)> {
+    rows.iter().enumerate().find_map(|(row, indices)| {
+        indices
+            .iter()
+            .position(|i| *i == index)
+            .map(|column| (row, column))
+    })
+}
+
+fn is_jump(key: &str) -> bool {
+    matches!(key, "home" | "end" | "pageup" | "pagedown")
+}
+
+/// How many rows of files Page Up and Page Down move: those the list shows, less
+/// one kept in view, as GTK and Explorer page.
+fn page_rows(tab: &crate::ui::workspace::TabState) -> usize {
+    let row = crate::ui::date_groups::row_height(
+        &crate::ui::date_groups::DisplayRow::Files(Vec::new()),
+        tab.view_mode.cards(),
+    );
+    let viewport = tab
+        .list_scroll
+        .0
+        .borrow()
+        .base_handle
+        .bounds()
+        .size
+        .height
+        .as_f32();
+    ((viewport / row.max(1.0)) as usize)
+        .saturating_sub(1)
+        .max(1)
+}
+
+/// Where Home and End go, the first and last entries shown, or Page Up and Page
+/// Down, `page` rows of files up or down in the same column.
+pub(super) fn jump_target(
+    rows: &[&[usize]],
+    current: Option<usize>,
+    key: &str,
+    page: usize,
+) -> Option<usize> {
+    let last = rows.len().checked_sub(1)?;
+    match key {
+        "home" => return rows[0].first().copied(),
+        "end" => return rows[last].last().copied(),
+        _ => {}
+    }
+    let (row, column) = current
+        .and_then(|index| grid_position(rows, index))
+        .unwrap_or((0, 0));
+    let target = if key == "pageup" {
+        row.saturating_sub(page)
+    } else {
+        (row + page).min(last)
+    };
+    Some(rows[target][column.min(rows[target].len() - 1)])
+}
+
 pub(super) fn arrow_target(rows: &[&[usize]], current: Option<usize>, key: &str) -> Option<usize> {
-    let Some((row, column)) = current.and_then(|index| {
-        rows.iter().enumerate().find_map(|(row, indices)| {
-            indices
-                .iter()
-                .position(|i| *i == index)
-                .map(|column| (row, column))
-        })
-    }) else {
+    let Some((row, column)) = current.and_then(|index| grid_position(rows, index)) else {
         return rows.first().and_then(|row| row.first()).copied();
     };
     let target_row = match key {

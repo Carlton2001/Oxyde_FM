@@ -183,6 +183,7 @@ impl TabState {
             selected_paths: Default::default(),
             selection_anchor: None,
             keyboard_cursor: None,
+            cursor_detached: false,
             view_mode: ViewMode::Grid,
             group_mode: crate::ui::date_groups::GroupMode::None,
             collapsed_groups: Default::default(),

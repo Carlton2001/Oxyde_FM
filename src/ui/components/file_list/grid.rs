@@ -71,7 +71,7 @@ pub(super) fn render_grid_file_list(
     let columns = grid.columns;
     let card_width = grid.cell_width - logical(4.0);
     let presentation = tab.presentation(Some(layout), columns);
-    let action_target = tab.displayed_action_target(&presentation.rows);
+    let action_target = tab.displayed_outline(&presentation.rows);
     // A single selection shows its whole name, as the card under the pointer does,
     // except while a rectangle selects.
     let selecting = matches!(

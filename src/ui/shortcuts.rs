@@ -100,6 +100,8 @@ pub(crate) fn key_label(key: &str, i18n: &I18n) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Command {
     Open,
+    OpenInNewTab,
+    OpenInNewWindow,
     Properties,
     Rename,
     Delete,
@@ -137,12 +139,18 @@ pub(crate) enum Command {
     ZoomOut,
     ZoomReset,
     ContextMenu,
+    /// Ctrl+Space: selects the cursor's entry or takes it out of the selection.
+    ToggleCursor,
+    /// Escape on a quick search's results: back to the folder searched.
+    EndSearch,
 }
 
 impl Command {
     /// Every command, in the order the file views look for them.
-    pub(crate) const ALL: [Self; 37] = [
+    pub(crate) const ALL: [Self; 41] = [
         Self::Open,
+        Self::OpenInNewTab,
+        Self::OpenInNewWindow,
         Self::Properties,
         Self::Rename,
         Self::Delete,
@@ -179,12 +187,16 @@ impl Command {
         Self::ZoomOut,
         Self::ZoomReset,
         Self::ContextMenu,
+        Self::ToggleCursor,
+        Self::EndSearch,
     ];
 
     /// The ways to type it, the one labels show first.
     pub(crate) fn chords(self) -> &'static [Chord] {
         match self {
             Self::Open => const { &[key("enter")] },
+            Self::OpenInNewTab => const { &[key("enter").ctrl()] },
+            Self::OpenInNewWindow => const { &[key("enter").shift()] },
             Self::Properties => const { &[key("enter").alt()] },
             Self::Rename => const { &[key("f2")] },
             Self::Delete => const { &[key("delete")] },
@@ -234,6 +246,8 @@ impl Command {
             Self::ZoomOut => const { &[key("-").ctrl(), key("subtract").ctrl()] },
             Self::ZoomReset => const { &[key("0").ctrl()] },
             Self::ContextMenu => const { &[key("menu").any_shift(), key("f10").shift()] },
+            Self::ToggleCursor => const { &[key("space").ctrl()] },
+            Self::EndSearch => const { &[key("escape")] },
         }
     }
 
@@ -266,6 +280,7 @@ impl Command {
     pub(crate) fn of_menu_label(label: &str, i18n: &I18n) -> Option<Self> {
         [
             (Message::Open, Self::Open),
+            (Message::OpenNewTab, Self::OpenInNewTab),
             (Message::OpenTerminal, Self::Terminal),
             (Message::Cut, Self::Cut),
             (Message::Copy, Self::Copy),

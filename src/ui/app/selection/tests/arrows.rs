@@ -14,3 +14,17 @@ fn an_arrow_from_a_folded_group_reaches_the_nearest_file_shown() {
     );
     assert_eq!(nearest_shown(&order, &shown, 9, true), None);
 }
+
+#[test]
+fn home_end_and_pages_jump_within_the_rows_shown() {
+    use super::jump_target;
+    let rows: Vec<&[usize]> = vec![&[0, 1, 2], &[3, 4, 5], &[6, 7, 8], &[9]];
+    assert_eq!(jump_target(&rows, Some(4), "home", 2), Some(0));
+    assert_eq!(jump_target(&rows, Some(4), "end", 2), Some(9));
+    assert_eq!(jump_target(&rows, Some(1), "pagedown", 2), Some(7));
+    // The last row is shorter: the column clamps to it.
+    assert_eq!(jump_target(&rows, Some(5), "pagedown", 5), Some(9));
+    assert_eq!(jump_target(&rows, Some(8), "pageup", 2), Some(2));
+    assert_eq!(jump_target(&rows, None, "pagedown", 1), Some(3));
+    assert_eq!(jump_target(&[], None, "end", 1), None);
+}

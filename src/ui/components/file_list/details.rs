@@ -148,7 +148,7 @@ pub(super) fn render_details_file_list(
 
     let selection = active_tab.selection_snapshot();
     let selected_paths = selection.paths.clone();
-    let action_target = active_tab.displayed_action_target(&presentation.rows);
+    let action_target = active_tab.displayed_outline(&presentation.rows);
     let displayed_folders = presentation.folders;
     let displayed_files = files.len().saturating_sub(displayed_folders);
     // A drag carries only what the filters show, never a hidden or vanished entry.

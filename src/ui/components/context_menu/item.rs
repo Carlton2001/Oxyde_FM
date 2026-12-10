@@ -126,26 +126,8 @@ pub(super) fn oxyde_context_menu_items_raw(
                 move |_, app| {
                     h.update(app, |this, cx| {
                         this.context_menus.clear();
-                        let p_id = this.state.active_pane_id.clone();
                         let paths = this.context_action_paths(&p);
-                        let paths: std::collections::HashSet<&str> =
-                            paths.iter().map(String::as_str).collect();
-                        let directories: Vec<_> = this
-                            .state
-                            .find_pane(&p_id)
-                            .into_iter()
-                            .flat_map(|pane| pane.active_tab().files.iter())
-                            .filter(|file| {
-                                paths.contains(file.path.as_str())
-                                    && (file.is_dir
-                                        || file.is_navigable_archive()
-                                        || file.needs_mount_for_browsing())
-                            })
-                            .map(|file| file.path.clone())
-                            .collect();
-                        for path in directories {
-                            this.open_directory_item(&p_id, path, true, cx);
-                        }
+                        this.open_in_new_tabs(&paths, cx);
                     });
                 }
             }),

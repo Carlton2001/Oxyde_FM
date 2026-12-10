@@ -514,8 +514,11 @@ impl OxydeApp {
                 self.defer_form(cx, |form, window, cx| form.activate(window, cx));
                 true
             }
+            // Escape ends a quick search before the chooser.
             ("escape", false, false, false)
-                if self.context_menus.is_empty() && self.pinned_rail_open.is_none() =>
+                if self.context_menus.is_empty()
+                    && self.pinned_rail_open.is_none()
+                    && !self.shows_quick_search() =>
             {
                 self.defer_form(cx, |form, window, cx| form.finish(None, window, cx));
                 true
@@ -526,8 +529,10 @@ impl OxydeApp {
                 });
                 true
             }
-            // No tab, pane or Viewer panel here.
+            // No tab, pane, window or Viewer panel here.
             ("n", true, false, false)
+            | ("enter", true, false, false)
+            | ("enter", false, false, true)
             | ("t", true, false, true)
             | ("tab" | "pageup" | "pagedown", true, false, _)
             | ("v", false, true, false) => true,

@@ -18,6 +18,17 @@ impl OxydeApp {
             && self.open_many.is_none()
     }
 
+    /// Whether the active tab shows a quick search, which Escape ends.
+    pub(super) fn shows_quick_search(&self) -> bool {
+        self.state
+            .find_pane(&self.state.active_pane_id)
+            .is_some_and(|pane| {
+                let tab = pane.active_tab();
+                !tab.search_text.is_empty()
+                    || crate::ui::app::search::parse_search_path(&tab.path).is_some()
+            })
+    }
+
     pub(super) fn refresh_active_view(&mut self, window: &Window, cx: &mut Context<Self>) {
         if !self.file_keyboard_enabled(window) {
             return;
@@ -54,8 +65,14 @@ impl OxydeApp {
         // AltGr, which Windows reports as Ctrl+Alt, types a character on some layouts
         // (AltGr+C is « ć » in Polish): that key is typing, never a shortcut.
         let alt_gr_text = m.control && m.alt && key.key_char.is_some();
-        let arrow =
-            matches!(key.key.as_str(), "up" | "down" | "left" | "right") && !m.control && !m.alt;
+        // Arrows, Home, End and the pages move the cursor, Ctrl keeping the selection;
+        // Ctrl with the pages changes tabs instead.
+        let arrow = !m.alt
+            && match key.key.as_str() {
+                "up" | "down" | "left" | "right" | "home" | "end" => true,
+                "pageup" | "pagedown" => !m.control,
+                _ => false,
+            };
         let command = (!alt_gr_text && !arrow)
             .then(|| Command::find(key))
             .flatten();
@@ -77,7 +94,8 @@ impl OxydeApp {
         }
         // Menus retain the selected files and active pane. Dismiss them when a
         // file shortcut is used, while leaving unrelated keys to the menu.
-        if !self.context_menus.is_empty() {
+        let had_menus = !self.context_menus.is_empty();
+        if had_menus {
             self.context_menus.clear();
             cx.notify();
         }
@@ -88,7 +106,7 @@ impl OxydeApp {
         let path = pane.active_tab().path.clone();
         let parent = crate::ui::paths::parent_location(&path, &self.places.drives);
         let Some(command) = command else {
-            self.move_file_selection(key.key.as_str(), m.shift, cx);
+            self.move_file_selection(key.key.as_str(), m, cx);
             return true;
         };
         match command {
@@ -111,6 +129,17 @@ impl OxydeApp {
             Command::CalculateSizes => self.calculate_sizes(cx),
             Command::Viewer => self.toggle_viewer(cx),
             Command::Open => self.execute_ouvrir(cx),
+            Command::OpenInNewTab => self.open_selection_in_new_tabs(cx),
+            Command::OpenInNewWindow => self.open_selection_in_new_windows(cx),
+            Command::ToggleCursor => self.toggle_cursor_selection(cx),
+            Command::EndSearch => {
+                // Escape closes a menu first, then the rail's pinned folders.
+                if had_menus || self.pinned_rail_open.is_some() || !self.shows_quick_search() {
+                    return had_menus;
+                }
+                let tab_id = pane.active_tab().id.clone();
+                self.clear_quick_search(&tab_id, cx);
+            }
             Command::Rename => self.execute_renommer(window, cx),
             Command::Properties => {
                 let tab = pane.active_tab();

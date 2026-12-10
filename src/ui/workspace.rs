@@ -254,6 +254,9 @@ pub struct TabState {
     pub selected_paths: SelectedPaths,
     pub selection_anchor: Option<String>,
     pub keyboard_cursor: Option<String>,
+    /// The cursor left the selection (Ctrl with the arrows): the list outlines it
+    /// although it is not selected, until the selection follows it again.
+    pub cursor_detached: bool,
     pub view_mode: ViewMode,
     pub group_mode: crate::ui::date_groups::GroupMode,
     pub collapsed_groups: std::collections::HashSet<crate::ui::date_groups::GroupKey>,

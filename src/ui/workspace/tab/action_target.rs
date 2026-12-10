@@ -35,6 +35,15 @@ impl TabState {
         target
     }
 
+    /// The entry the list outlines: the cursor Ctrl and the arrows moved, selected or
+    /// not, else [`Self::displayed_action_target`].
+    pub(crate) fn displayed_outline(&self, rows: &Arc<Vec<DisplayRow>>) -> Option<String> {
+        if self.cursor_detached {
+            return self.keyboard_cursor.clone();
+        }
+        self.displayed_action_target(rows)
+    }
+
     fn selected_cursor(&self) -> Option<&String> {
         self.keyboard_cursor
             .as_ref()

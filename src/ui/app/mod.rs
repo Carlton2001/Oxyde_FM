@@ -24,6 +24,7 @@ mod write_access;
 pub(crate) use group_selection::GroupSelection;
 mod keyboard;
 mod keyboard_menu;
+mod open_elsewhere;
 mod toasts;
 mod type_select;
 mod updates;
