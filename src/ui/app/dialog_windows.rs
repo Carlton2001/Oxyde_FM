@@ -151,6 +151,7 @@ pub(super) fn show_text_menu(
     };
     view.update(cx, |view, cx| {
         view.context_menus = vec![super::ContextMenuInstance {
+            shortcuts: true,
             native_bounds: None,
             position,
             content: super::ContextMenuContent::Items(items),
@@ -650,6 +651,7 @@ impl Render for DialogWindow {
                             items: items.clone(),
                             reserve_icon_space: true,
                             is_context_menu: true,
+                            shortcuts: menu.shortcuts,
                             scroll_handle: menu.scroll_handle.clone(),
                             h_app: owner.clone(),
                             on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),

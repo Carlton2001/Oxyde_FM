@@ -44,6 +44,10 @@ impl OxydeApp {
             items: dropdown_items,
             reserve_icon_space: true,
             is_context_menu: true,
+            shortcuts: self
+                .context_menus
+                .get(m_idx)
+                .is_some_and(|menu| menu.shortcuts),
             scroll_handle,
             width: None,
             min_width: None,

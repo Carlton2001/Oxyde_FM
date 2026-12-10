@@ -207,6 +207,9 @@ pub struct ContextMenuInstance {
     pub hovered_item: Option<usize>,
     /// Request token for an in-flight native submenu; stale replies are discarded.
     pub native_request_id: Option<u64>,
+    /// The keyboard acts on this menu's target, so its entries show their shortcuts:
+    /// the file list's items and folder, a text field. Submenus follow their parent.
+    pub shortcuts: bool,
 }
 
 #[derive(Clone)]

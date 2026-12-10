@@ -50,6 +50,7 @@ impl OxydeApp {
         let items = crate::ui::components::grid_menu_items(kind, self, handle, pane_id, cx.i18n());
         self.context_menus.truncate(1);
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: false,
             native_bounds: None,
             position,
             content: ContextMenuContent::Grid(GridMenu {
@@ -125,6 +126,7 @@ impl OxydeApp {
                 let Some(panel) = this.column_filter_panel(&pane_id, column, window, cx) else { return };
                 this.context_menus.truncate(parent + 1);
                 this.context_menus.push(ContextMenuInstance {
+                    shortcuts: false,
                     native_bounds: None,
                     position,
                     content: ContextMenuContent::ColumnFilter(Box::new(panel)),

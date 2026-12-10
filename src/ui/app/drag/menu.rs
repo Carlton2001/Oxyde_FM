@@ -101,6 +101,7 @@ impl OxydeApp {
         items.push(entry(Message::Cancel, Some(IconName::X), None));
         self.context_menus.clear();
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: false,
             native_bounds: None,
             position: self.last_release,
             content: ContextMenuContent::Items(items),

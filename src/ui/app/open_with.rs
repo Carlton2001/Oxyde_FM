@@ -170,6 +170,7 @@ impl OxydeApp {
                     .icon(IconName::Image(None)),
                 );
                 this.context_menus.push(ContextMenuInstance {
+                    shortcuts: this.context_menus.last().is_some_and(|menu| menu.shortcuts),
                     native_bounds: None,
                     position,
                     content: ContextMenuContent::Items(items),

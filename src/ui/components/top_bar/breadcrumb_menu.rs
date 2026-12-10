@@ -54,6 +54,7 @@ pub(super) fn render(
         items,
         reserve_icon_space: true,
         is_context_menu: false,
+        shortcuts: false,
         scroll_handle: view.breadcrumb_scroll.clone(),
         width: None,
         min_width: None,

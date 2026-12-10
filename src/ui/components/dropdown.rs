@@ -252,6 +252,9 @@ pub struct GenericDropdown<T: crate::ui::components::scrollbar::ScrollbarState +
     /// Keep labels aligned when some rows have no icon.
     pub reserve_icon_space: bool,
     pub is_context_menu: bool,
+    /// Shows the entries' keyboard shortcuts, only where the keyboard acts on the
+    /// menu's target: the file list's items and folder, or a text field.
+    pub shortcuts: bool,
     pub scroll_handle: UniformListScrollHandle,
     pub h_app: Entity<T>,
     pub on_drag: Rc<dyn Fn(&mut T, String, f32, f32, &mut App)>,
@@ -340,7 +343,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
             } else {
                 0.0
             };
-            let shortcut_width = if self.is_context_menu {
+            let shortcut_width = if self.shortcuts {
                 context_shortcut(item, cx.i18n(), window.modifiers().shift).map_or(
                     0.0,
                     |shortcut| {
@@ -479,6 +482,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
         };
 
         let self_is_context_menu = self.is_context_menu;
+        let shows_shortcuts = self.shortcuts;
         let on_item_hover = self.on_item_hover.clone();
         let reserve_icon_space = self.reserve_icon_space;
 
@@ -550,7 +554,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                     let row_bounds = Rc::new(std::cell::Cell::new(None::<Bounds<Pixels>>));
                                     let measured_row = row_bounds.clone();
                                     let hovered_row = row_bounds.clone();
-                                    let shortcut = if self_is_context_menu { context_shortcut(item, cx.i18n(), window.modifiers().shift) } else { None };
+                                    let shortcut = if shows_shortcuts { context_shortcut(item, cx.i18n(), window.modifiers().shift) } else { None };
                                     let split_copy = self_is_context_menu && item.has_submenu
                                         && item.label == cx.i18n().text(Message::Copy).as_ref();
 

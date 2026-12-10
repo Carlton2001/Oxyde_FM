@@ -591,6 +591,7 @@ pub fn render_top_bar(
                                     h.update(cx, |this, cx| {
                                         this.context_menus.clear();
                                         this.context_menus.push(crate::ui::app::ContextMenuInstance {
+            shortcuts: false,
             native_bounds: None,
                                             position: point(bounds.get().left(), bounds.get().bottom() + crate::ui::scale::rem_pixels(rems(0.25))),
                                             content: crate::ui::app::ContextMenuContent::Items(items),

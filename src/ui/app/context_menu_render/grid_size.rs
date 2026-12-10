@@ -76,6 +76,7 @@ impl OxydeApp {
             items: Vec::new(),
             reserve_icon_space: false,
             is_context_menu: true,
+            shortcuts: false,
             scroll_handle,
             width: None,
             min_width: Some(width),

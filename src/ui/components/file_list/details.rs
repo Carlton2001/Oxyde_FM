@@ -829,6 +829,7 @@ fn background_menu(
             );
             this.context_menus.clear();
             this.context_menus.push(ContextMenuInstance {
+                shortcuts: true,
                 native_bounds: None,
                 position,
                 content: ContextMenuContent::Items(items),

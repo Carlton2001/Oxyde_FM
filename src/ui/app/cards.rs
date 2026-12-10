@@ -21,6 +21,7 @@ impl OxydeApp {
     ) {
         self.context_menus.clear();
         self.context_menus.push(super::ContextMenuInstance {
+            shortcuts: false,
             native_bounds: None,
             position,
             content: super::ContextMenuContent::GridSize(pane_id.to_string()),

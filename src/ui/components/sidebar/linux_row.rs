@@ -85,6 +85,7 @@ pub(super) fn render(
                     this.sidebar_selected_path = Some(WSL_ROOT.to_string());
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
+                        shortcuts: false,
                         native_bounds: None,
                         position: event.position,
                         content: ContextMenuContent::Items(items),

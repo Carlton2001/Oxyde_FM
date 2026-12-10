@@ -237,6 +237,7 @@ pub(super) fn render_sidebar_rail(
                     this.pinned_rail_open = None;
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
+                        shortcuts: false,
                         native_bounds: None,
                         position: event.position,
                         content: ContextMenuContent::Items(items),

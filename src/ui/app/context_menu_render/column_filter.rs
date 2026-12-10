@@ -192,6 +192,7 @@ impl OxydeApp {
             items,
             reserve_icon_space: true,
             is_context_menu: true,
+            shortcuts: false,
             scroll_handle,
             width: None,
             min_width: Some(panel_min_width(panel.column, tab, window, cx)),

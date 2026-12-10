@@ -337,6 +337,7 @@ impl OxydeApp {
         let request_id = self.next_native_menu_request;
         self.context_menus.truncate(parent_menu_idx + 1);
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: false,
             native_bounds: None,
             position,
             content: ContextMenuContent::NativeItems {
@@ -665,6 +666,7 @@ impl OxydeApp {
             self.context_menus.clear();
         }
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: true,
             native_bounds: None,
             position,
             content: ContextMenuContent::Items(items),

@@ -175,6 +175,7 @@ impl AdvancedSearchWindow {
                                 )
                             });
                     this.context_menus.push(ContextMenuInstance {
+                        shortcuts: false,
                         native_bounds: None,
                         position,
                         content: ContextMenuContent::Items(items),

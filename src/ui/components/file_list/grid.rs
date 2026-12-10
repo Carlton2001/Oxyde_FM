@@ -180,6 +180,7 @@ pub(super) fn render_grid_file_list(
                         );
                         this.context_menus.clear();
                         this.context_menus.push(ContextMenuInstance {
+                            shortcuts: true,
                             native_bounds: None,
                             position: event.position,
                             content: ContextMenuContent::Items(items),
@@ -539,6 +540,7 @@ pub(super) fn render_grid_file_list(
                         this.activate_pane(&pid, cx);
                         this.context_menus.clear();
                         this.context_menus.push(ContextMenuInstance {
+                            shortcuts: true,
                             native_bounds: None,
                             position,
                             content: ContextMenuContent::Items(with_grid_sort(

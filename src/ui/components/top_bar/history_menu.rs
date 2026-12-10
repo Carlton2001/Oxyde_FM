@@ -57,6 +57,7 @@ pub(super) fn open(
         .collect();
     view.context_menus.clear();
     view.context_menus.push(ContextMenuInstance {
+        shortcuts: true,
         native_bounds: None,
         position,
         content: ContextMenuContent::Items(items),

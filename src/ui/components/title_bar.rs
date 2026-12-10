@@ -175,6 +175,7 @@ pub fn render_title_bar(
                 view.close_settings_list();
                 view.context_menus.clear();
                 view.context_menus.push(ContextMenuInstance {
+                    shortcuts: false,
                     native_bounds: None,
                     position: point(bounds.right(), bounds.bottom()),
                     content: ContextMenuContent::Items(items),

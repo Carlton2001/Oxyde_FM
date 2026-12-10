@@ -70,6 +70,7 @@ fn grouping_menu(
     items: Vec<DropdownItem>,
 ) -> ContextMenuInstance {
     ContextMenuInstance {
+        shortcuts: false,
         native_bounds: None,
         position,
         content: ContextMenuContent::Items(items),

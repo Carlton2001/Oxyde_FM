@@ -406,6 +406,7 @@ fn render_pinned_contents(
                 context.update(cx, |this, cx| {
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
+                        shortcuts: false,
                         native_bounds: None,
                         position,
                         content: ContextMenuContent::Items(items),

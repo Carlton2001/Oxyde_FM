@@ -106,6 +106,7 @@ impl ChooserForm {
             items,
             reserve_icon_space: true,
             is_context_menu: false,
+            shortcuts: false,
             scroll_handle: self.menu_scroll.clone(),
             width: None,
             min_width: Some(

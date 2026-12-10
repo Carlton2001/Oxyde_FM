@@ -343,6 +343,7 @@ impl AdvancedSearchWindow {
 
         self.context_menus.clear();
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: true,
             native_bounds: None,
             position,
             content: ContextMenuContent::Items(items),

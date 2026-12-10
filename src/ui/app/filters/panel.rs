@@ -177,6 +177,7 @@ impl OxydeApp {
         };
         self.context_menus.clear();
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: false,
             native_bounds: None,
             position: anchor,
             content: ContextMenuContent::ColumnFilter(Box::new(panel)),

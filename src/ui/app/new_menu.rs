@@ -373,6 +373,7 @@ impl OxydeApp {
     ) {
         self.context_menus.truncate(depth);
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: self.context_menus.last().is_some_and(|menu| menu.shortcuts),
             native_bounds: None,
             position,
             content: ContextMenuContent::Items(items),

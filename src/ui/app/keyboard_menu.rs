@@ -108,6 +108,7 @@ impl OxydeApp {
         let items = with_grid_sort(items, self, handle, &pane_id, cx.i18n());
         self.context_menus.clear();
         self.context_menus.push(ContextMenuInstance {
+            shortcuts: true,
             native_bounds: None,
             position,
             content: ContextMenuContent::Items(items),

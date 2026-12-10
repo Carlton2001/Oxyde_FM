@@ -134,6 +134,7 @@ impl OxydeApp {
             items: dropdown_items,
             reserve_icon_space,
             is_context_menu: true,
+            shortcuts: false,
             scroll_handle,
             width: None,
             min_width: None,
@@ -272,6 +273,7 @@ impl OxydeApp {
                                                         if !is_already_open {
                                                             this.context_menus.truncate(m_idx + 1);
                                                             this.context_menus.push(ContextMenuInstance {
+                                                                shortcuts: false,
                                                                 native_bounds: None,
                                                                 position: new_pos,
                                                                 open_left,

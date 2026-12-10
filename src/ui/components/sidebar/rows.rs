@@ -225,6 +225,7 @@ pub(super) fn render_sidebar_rows(
                                     this.sidebar_selected_path = Some(p.clone());
                                     this.context_menus.clear();
                                     this.context_menus.push(ContextMenuInstance {
+                                        shortcuts: false,
                                         native_bounds: None,
                                         position: pos,
                                         content: ContextMenuContent::Items(items),
@@ -404,6 +405,7 @@ pub(super) fn render_sidebar_rows(
                                     this.sidebar_selected_path = Some(p.clone());
                                     this.context_menus.clear();
                                     this.context_menus.push(ContextMenuInstance {
+                                        shortcuts: false,
                                         native_bounds: None,
                                         position: pos,
                                         content: ContextMenuContent::Items(items),
@@ -560,6 +562,7 @@ pub(super) fn render_sidebar_rows(
                                     this.sidebar_selected_path = Some(p.clone());
                                     this.context_menus.clear();
                                     this.context_menus.push(ContextMenuInstance {
+                                        shortcuts: false,
                                         native_bounds: None,
                                         position: pos,
                                         content: ContextMenuContent::Items(items),

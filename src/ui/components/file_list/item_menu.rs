@@ -35,6 +35,7 @@ fn open(
         this.select_for_context_menu(pane_id, path, cx);
         this.context_menus.clear();
         this.context_menus.push(ContextMenuInstance {
+            shortcuts: true,
             native_bounds: None,
             position,
             content: ContextMenuContent::Items(with_grid_sort(

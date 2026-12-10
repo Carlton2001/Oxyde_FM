@@ -161,6 +161,7 @@ impl OxydeApp {
                             use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
                             this.context_menus.clear();
                             this.context_menus.push(ContextMenuInstance {
+                                shortcuts: false,
                                 native_bounds: None,
                                 position,
                                 content: ContextMenuContent::Items(
@@ -324,6 +325,7 @@ impl OxydeApp {
                             let has_duplicate_tabs =
                                 !this.state.duplicate_tabs(&p_id_cap, t_ix).is_empty();
                             this.context_menus.push(ContextMenuInstance {
+                                shortcuts: false,
                                 native_bounds: None,
                                 position,
                                 content: ContextMenuContent::Items(

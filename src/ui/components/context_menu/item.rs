@@ -349,6 +349,7 @@ pub(super) fn oxyde_context_menu_items_raw(
                         .collect();
                     this.context_menus.truncate(1);
                     this.context_menus.push(ContextMenuInstance {
+                        shortcuts: this.context_menus.last().is_some_and(|menu| menu.shortcuts),
                         native_bounds: None,
                         position,
                         content: ContextMenuContent::Items(choices),

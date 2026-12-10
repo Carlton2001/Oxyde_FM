@@ -132,8 +132,17 @@ impl OxydeApp {
             ("enter", false, false, false) => self.execute_ouvrir(cx),
             ("f2", false, false, false) => self.execute_renommer(window, cx),
             ("enter", false, true, false) => {
-                if let Some(path) = pane.active_tab().selected_paths.iter().next().cloned() {
+                let tab = pane.active_tab();
+                if let Some(path) = tab.selected_paths.iter().next().cloned() {
                     self.open_properties_for_paths(self.context_action_paths(&path), window, cx);
+                } else {
+                    // Without a selection, the folder's, as its background menu offers.
+                    match tab.path.clone().as_str() {
+                        "trash://" => self.open_trash_settings(window, cx),
+                        "__network_vincinity__" => oxyde_lib::platform::platform()
+                            .show_properties_dialog("__network_vincinity__"),
+                        path => self.open_file_properties(path.to_string(), window, cx),
+                    }
                 }
             }
             ("backspace", false, false, false) => {
