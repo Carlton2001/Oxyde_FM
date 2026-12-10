@@ -351,6 +351,7 @@ fn pane_context_menu_items_raw(
     without_unavailable_shell_menu(items, i18n)
 }
 
+/// A tab's menu, which offers only what can be done.
 pub fn tab_context_menu_items(
     i18n: &I18n,
     h_app: Entity<crate::ui::app::OxydeApp>,
@@ -361,178 +362,101 @@ pub fn tab_context_menu_items(
     can_close_tab: bool,
     can_reopen_closed_tab: bool,
     can_move_to_new_window: bool,
-) -> Vec<crate::ui::components::dropdown::DropdownItem> {
-    use crate::ui::components::dropdown::IconName;
+) -> Vec<dropdown::DropdownItem> {
+    use crate::ui::app::OxydeApp;
     use crate::ui::workspace::TabSide;
+    use dropdown::{DropdownItem, IconName};
 
-    // Offered only where tabs lie on that side.
-    let close_beside = |side: TabSide| {
-        let (message, icon) = match side {
-            TabSide::Right => (Message::CloseTabsToRight, IconName::ArrowRightToLine),
-            TabSide::Left => (Message::CloseTabsToLeft, IconName::ArrowLeftToLine),
-        };
-        crate::ui::components::dropdown::DropdownItem {
-            label: i18n.text(message).to_string(),
-            icon: Some(icon),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: false,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h_app.clone();
-                let p_id = pane_id.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.close_tabs_beside(&p_id, tab_idx, side, cx);
-                    });
-                }
-            }),
-            on_hover: None,
-        }
+    let item = |message: Message,
+                icon: IconName,
+                run: fn(&mut OxydeApp, &str, usize, &mut Context<OxydeApp>)| {
+        let h = h_app.clone();
+        let p_id = pane_id.clone();
+        DropdownItem::new(i18n.text(message).to_string(), move |_, app| {
+            h.update(app, |this, cx| {
+                this.context_menus.clear();
+                run(this, &p_id, tab_idx, cx);
+            });
+        })
+        .icon(icon)
     };
-    let close_right = (tab_idx + 1 < tabs_count).then(|| close_beside(TabSide::Right));
-    let close_left = (tab_idx > 0).then(|| close_beside(TabSide::Left));
 
-    let mut items = vec![
-        crate::ui::components::dropdown::DropdownItem {
-            label: i18n.text(Message::DuplicateTab).to_string(),
-            icon: Some(IconName::CopyPlus),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: false,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h_app.clone();
-                let p_id = pane_id.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.duplicate_tab(&p_id, tab_idx, cx);
-                    });
-                }
-            }),
-            on_hover: None,
-        },
-        crate::ui::components::dropdown::DropdownItem {
-            label: i18n.text(Message::MoveTabToNewWindow).to_string(),
-            icon: Some(IconName::AppWindow),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: !can_move_to_new_window,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h_app.clone();
-                let p_id = pane_id.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.move_tab_to_new_window(&p_id, tab_idx, cx);
-                    });
-                }
-            }),
-            on_hover: None,
-        },
-        crate::ui::components::dropdown::DropdownItem::separator(),
-        crate::ui::components::dropdown::DropdownItem {
-            label: i18n.text(Message::CloseTab).to_string(),
-            icon: Some(IconName::CircleX),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: !can_close_tab,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h_app.clone();
-                let p_id = pane_id.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.close_tab(&p_id, tab_idx, cx);
-                    });
-                }
-            }),
-            on_hover: None,
-        },
-    ];
+    let mut items = vec![item(
+        Message::DuplicateTab,
+        IconName::CopyPlus,
+        |this, pane, tab, cx| this.duplicate_tab(pane, tab, cx),
+    )];
+    if can_move_to_new_window {
+        items.push(item(
+            Message::MoveTabToNewWindow,
+            IconName::AppWindow,
+            |this, pane, tab, cx| this.move_tab_to_new_window(pane, tab, cx),
+        ));
+    }
+
+    let mut closing = Vec::new();
+    if can_close_tab {
+        closing.push(item(
+            Message::CloseTab,
+            IconName::CircleX,
+            |this, pane, tab, cx| this.close_tab(pane, tab, cx),
+        ));
+    }
     if tabs_count > 1 {
-        items.push(crate::ui::components::dropdown::DropdownItem {
-            label: i18n.text(Message::CloseOtherTabs).to_string(),
-            icon: Some(IconName::CopyX),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: false,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h_app.clone();
-                let p_id = pane_id.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.close_other_tabs(&p_id, tab_idx, cx);
-                    });
-                }
-            }),
-            on_hover: None,
-        });
+        closing.push(item(
+            Message::CloseOtherTabs,
+            IconName::CopyX,
+            |this, pane, tab, cx| this.close_other_tabs(pane, tab, cx),
+        ));
     }
-    items.extend(close_right);
-    items.extend(close_left);
+    if tab_idx + 1 < tabs_count {
+        closing.push(item(
+            Message::CloseTabsToRight,
+            IconName::ArrowRightToLine,
+            |this, pane, tab, cx| this.close_tabs_beside(pane, tab, TabSide::Right, cx),
+        ));
+    }
+    if tab_idx > 0 {
+        closing.push(item(
+            Message::CloseTabsToLeft,
+            IconName::ArrowLeftToLine,
+            |this, pane, tab, cx| this.close_tabs_beside(pane, tab, TabSide::Left, cx),
+        ));
+    }
     if has_duplicate_tabs {
-        items.push(crate::ui::components::dropdown::DropdownItem {
-            label: i18n.text(Message::CloseDuplicateTabs).to_string(),
-            icon: Some(IconName::CopyMinus),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: false,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h_app.clone();
-                let p_id = pane_id.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.close_duplicate_tabs(&p_id, tab_idx, cx);
-                    });
-                }
-            }),
-            on_hover: None,
-        });
+        closing.push(item(
+            Message::CloseDuplicateTabs,
+            IconName::CopyMinus,
+            |this, pane, tab, cx| this.close_duplicate_tabs(pane, tab, cx),
+        ));
     }
-    items.push(reopen_closed_tab_item(i18n, h_app, can_reopen_closed_tab));
+    closing.extend(reopen_closed_tab_item(i18n, h_app, can_reopen_closed_tab));
+
+    if !closing.is_empty() {
+        items.push(DropdownItem::separator());
+        items.extend(closing);
+    }
     items
 }
 
+/// Offered only while a closed tab is remembered.
 fn reopen_closed_tab_item(
     i18n: &I18n,
     h_app: Entity<crate::ui::app::OxydeApp>,
     can_reopen_closed_tab: bool,
-) -> crate::ui::components::dropdown::DropdownItem {
-    use crate::ui::components::dropdown::IconName;
-    crate::ui::components::dropdown::DropdownItem {
-        label: i18n.text(Message::ReopenClosedTab).to_string(),
-        icon: Some(IconName::ReopenClosedTab),
-        badge: None,
-        stay_open: false,
-        has_submenu: false,
-        is_dimmed: !can_reopen_closed_tab,
-        is_faded: false,
-        on_click: std::rc::Rc::new({
-            let h = h_app.clone();
+) -> Option<dropdown::DropdownItem> {
+    can_reopen_closed_tab.then(|| {
+        dropdown::DropdownItem::new(
+            i18n.text(Message::ReopenClosedTab).to_string(),
             move |_, app| {
-                h.update(app, |this, cx| {
+                h_app.update(app, |this, cx| {
                     this.context_menus.clear();
                     this.reopen_closed_tab(cx);
                 });
-            }
-        }),
-        on_hover: None,
-    }
+            },
+        )
+        .icon(dropdown::IconName::ReopenClosedTab)
+    })
 }
 
 /// The menu of the tab bar's blank area.
@@ -544,28 +468,28 @@ pub fn tab_bar_context_menu_items(
 ) -> Vec<crate::ui::components::dropdown::DropdownItem> {
     use crate::ui::components::dropdown::IconName;
 
-    vec![
-        crate::ui::components::dropdown::DropdownItem {
-            label: i18n.text(Message::NewTab).to_string(),
-            icon: Some(IconName::Plus),
-            badge: None,
-            stay_open: false,
-            has_submenu: false,
-            is_dimmed: false,
-            is_faded: false,
-            on_click: std::rc::Rc::new({
-                let h = h_app.clone();
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.add_home_tab(&pane_id, cx);
-                    });
-                }
-            }),
-            on_hover: None,
-        },
-        reopen_closed_tab_item(i18n, h_app, can_reopen_closed_tab),
-    ]
+    vec![crate::ui::components::dropdown::DropdownItem {
+        label: i18n.text(Message::NewTab).to_string(),
+        icon: Some(IconName::Plus),
+        badge: None,
+        stay_open: false,
+        has_submenu: false,
+        is_dimmed: false,
+        is_faded: false,
+        on_click: std::rc::Rc::new({
+            let h = h_app.clone();
+            move |_, app| {
+                h.update(app, |this, cx| {
+                    this.context_menus.clear();
+                    this.add_home_tab(&pane_id, cx);
+                });
+            }
+        }),
+        on_hover: None,
+    }]
+    .into_iter()
+    .chain(reopen_closed_tab_item(i18n, h_app, can_reopen_closed_tab))
+    .collect()
 }
 
 pub fn oxyde_context_menu_items(
