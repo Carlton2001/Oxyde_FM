@@ -62,7 +62,9 @@ impl Render for OxydeApp {
         let mut root = div()
             .on_key_down(move |event, window, cx| {
                 let handled = settings_keyboard.update(cx, |this, cx| {
-                    this.chooser_key(event, window, cx) || this.handle_file_key(event, window, cx)
+                    this.region_key(event, window, cx)
+                        || this.chooser_key(event, window, cx)
+                        || this.handle_file_key(event, window, cx)
                 });
                 if handled {
                     cx.stop_propagation();

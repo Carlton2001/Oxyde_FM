@@ -25,6 +25,8 @@ pub(crate) use group_selection::GroupSelection;
 mod keyboard;
 mod keyboard_menu;
 mod open_elsewhere;
+pub(crate) mod regions;
+mod sidebar_keys;
 mod toasts;
 mod type_select;
 mod updates;
@@ -524,6 +526,8 @@ pub struct OxydeApp {
     windowless: Option<main_windows::WindowFields>,
     /// The current window's file chooser, when it is one (`WindowFields::chooser`).
     pub(crate) chooser: Option<Box<file_chooser::ChooserMode>>,
+    /// The sidebar's and the settings' keyboard, which F6 and Tab reach.
+    pub(crate) regions: regions::RegionFocus,
     pub(crate) operations_panel_view:
         Option<Entity<crate::ui::components::operations::OperationsPanelView>>,
     pub(crate) archive_creation: Option<(Vec<std::path::PathBuf>, String)>,
@@ -656,6 +660,7 @@ impl OxydeApp {
             settings_picker,
             window_placement,
             chooser,
+            regions,
         } = main_windows::WindowFields::new(
             state,
             first.sidebar_width,
@@ -727,6 +732,7 @@ impl OxydeApp {
             settings_picker,
             window_placement,
             chooser,
+            regions,
             window_geometry_save_task: None,
             pending_windows,
             pending_active,

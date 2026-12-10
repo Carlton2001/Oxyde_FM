@@ -121,8 +121,9 @@ pub(crate) enum Command {
     ReopenClosedTab,
     NextTab,
     PreviousTab,
-    NextPane,
-    PreviousPane,
+    /// Tab and F6: the sidebar, the settings, then each pane's path and files.
+    NextRegion,
+    PreviousRegion,
     Refresh,
     Back,
     Forward,
@@ -183,8 +184,8 @@ impl Command {
         Self::ReopenClosedTab,
         Self::NextTab,
         Self::PreviousTab,
-        Self::NextPane,
-        Self::PreviousPane,
+        Self::NextRegion,
+        Self::PreviousRegion,
         Self::Refresh,
         Self::Back,
         Self::Forward,
@@ -250,8 +251,8 @@ impl Command {
             Self::ReopenClosedTab => const { &[key("t").ctrl().shift()] },
             Self::NextTab => const { &[key("tab").ctrl(), key("pagedown").ctrl()] },
             Self::PreviousTab => const { &[key("tab").ctrl().shift(), key("pageup").ctrl()] },
-            Self::NextPane => const { &[key("tab")] },
-            Self::PreviousPane => const { &[key("tab").shift()] },
+            Self::NextRegion => const { &[key("f6"), key("tab")] },
+            Self::PreviousRegion => const { &[key("f6").shift(), key("tab").shift()] },
             Self::Refresh => const { &[key("f5"), key("r").ctrl()] },
             Self::Back => const { &[key("left").alt()] },
             Self::Forward => const { &[key("right").alt()] },
@@ -321,6 +322,41 @@ impl Command {
             }
             Self::GridSmaller => const { &[key("-").alt(), key("subtract").alt()] },
         }
+    }
+
+    /// A command of the window rather than of the files, which works from the sidebar
+    /// and the settings too.
+    pub(crate) fn of_window(self) -> bool {
+        matches!(
+            self,
+            Self::SplitPanel
+                | Self::ReopenClosedTab
+                | Self::NextTab
+                | Self::PreviousTab
+                | Self::Refresh
+                | Self::Back
+                | Self::Forward
+                | Self::Up
+                | Self::Location
+                | Self::QuickSearch
+                | Self::ToggleHidden
+                | Self::Viewer
+                | Self::ZoomIn
+                | Self::ZoomOut
+                | Self::ZoomReset
+                | Self::NewTab
+                | Self::CloseTab
+                | Self::GoToTab
+                | Self::MoveTabLeft
+                | Self::MoveTabRight
+                | Self::NewWindow
+                | Self::Settings
+                | Self::ViewDetails
+                | Self::ViewTiles
+                | Self::ViewGrid
+                | Self::GridLarger
+                | Self::GridSmaller
+        )
     }
 
     /// The command `keystroke` types, if any.

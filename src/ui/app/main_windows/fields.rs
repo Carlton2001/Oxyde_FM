@@ -78,6 +78,8 @@ pub(crate) struct WindowFields {
     pub(in crate::ui::app) window_placement: Option<WindowPlacement>,
     /// What a file chooser's window answers; None in a browsing window.
     pub(in crate::ui::app) chooser: Option<Box<crate::ui::app::file_chooser::ChooserMode>>,
+    /// The sidebar's and the settings' keyboard, which F6 and Tab reach.
+    pub(in crate::ui::app) regions: crate::ui::app::regions::RegionFocus,
 }
 
 impl WindowFields {
@@ -152,6 +154,7 @@ impl WindowFields {
             settings_picker: None,
             window_placement,
             chooser: None,
+            regions: crate::ui::app::regions::RegionFocus::new(cx),
         }
     }
 
@@ -230,6 +233,7 @@ impl WindowFields {
             settings_picker,
             window_placement,
             chooser,
+            regions,
         } = self;
         swap(state, &mut app.state);
         swap(focus_handle, &mut app.focus_handle);
@@ -305,5 +309,6 @@ impl WindowFields {
         swap(settings_picker, &mut app.settings_picker);
         swap(window_placement, &mut app.window_placement);
         swap(chooser, &mut app.chooser);
+        swap(regions, &mut app.regions);
     }
 }

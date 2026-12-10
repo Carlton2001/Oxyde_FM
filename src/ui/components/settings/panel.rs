@@ -10,6 +10,7 @@ use gpui::*;
 /// Margin around the column, in rems: with the rows' own 0.375 rem, the controls end
 /// as far from the scrollbar's rail as the icons start from the pane's left edge.
 pub(super) const PADDING: f32 = 0.5;
+const SCROLL_STATE: &str = "settings-pane-scroll-state";
 
 /// A failure, in the rows' margins, with Retry when saving failed.
 fn error_row(
@@ -50,6 +51,15 @@ pub(super) fn render(
     cx: &mut Context<OxydeApp>,
 ) -> Div {
     let theme = *cx.theme();
+    // The keyboard walks the rows as a menu's while the settings hold it.
+    let focus = view.regions.settings.clone();
+    let scroll = crate::ui::components::scroll_area::handle(SCROLL_STATE, window, cx);
+    crate::ui::components::popup::keyboard::begin_pane(
+        window,
+        crate::ui::elements::focus_ring::keyboard_focused(&focus, window),
+        scroll,
+        cx,
+    );
     let mut unfolded = view.settings_picker.map(|kind| {
         (
             kind,
@@ -82,8 +92,10 @@ pub(super) fn render(
         .flex()
         .flex_col()
         .text_size(rems(0.8125))
+        // The keyboard's stop, out of the pointer's way: a click keeps the file list's.
+        .child(div().absolute().size_0().track_focus(&focus))
         .child(crate::ui::components::scroll_area::scroll_area(
-            "settings-pane-scroll-state",
+            SCROLL_STATE,
             div().flex_1().min_h_0(),
             div().id("settings-pane-scroll").child(body),
             false,

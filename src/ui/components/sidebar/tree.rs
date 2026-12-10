@@ -176,6 +176,8 @@ pub(super) fn render_sidebar_tree(
         )
     };
     let show_tooltips = view.context_menus.is_empty() && view.pinned_reorder.is_none();
+    // The keyboard's entry while the sidebar holds it, outlined over a hover fill.
+    let keyboard_row = view.sidebar_keyboard_row(&sidebar_items, window);
     let mounting_volume = view.mounting_volume.clone();
 
     // Clamp before rendering the toolbar so its state matches the visible rows.
@@ -225,6 +227,8 @@ pub(super) fn render_sidebar_tree(
         .w_full()
         .h_full()
         .bg(theme.sidebar)
+        // The keyboard's stop, out of the pointer's way: a click keeps the file list's.
+        .child(div().absolute().size_0().track_focus(&view.regions.sidebar))
         .rounded_bl(view.window_corners.bottom_left)
         // Moving a pressed pinned or favorite folder starts the reorder; releasing first keeps the order.
         .when(view.pinned_reorder.is_none(), |d| {
@@ -340,7 +344,19 @@ pub(super) fn render_sidebar_tree(
                                         .children(
                                             render_rows(start..end, _cx)
                                                 .into_iter()
-                                                .map(|row| div().flex_none().w_full().child(row)),
+                                                .zip(start..end)
+                                                .map(|(row, index)| {
+                                                    div().flex_none().w_full().child(row).when(
+                                                        keyboard_row == Some(index),
+                                                        |row| {
+                                                            row.relative().bg(theme.hover).child(
+                                                                super::selection_outline(
+                                                                    theme.accent,
+                                                                ),
+                                                            )
+                                                        },
+                                                    )
+                                                }),
                                         )
                                         .child(
                                             div().flex_none().h(px((content_h - bottom).max(0.0))),

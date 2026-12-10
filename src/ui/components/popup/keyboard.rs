@@ -13,6 +13,8 @@ struct Row {
     scroll: Option<(ScrollHandle, usize)>,
     /// Laid out side by side with the menu's other rows: Left and Right move between them.
     horizontal: bool,
+    /// Where it was drawn, for a pane to scroll the row chosen into view.
+    bounds: Rc<std::cell::Cell<Bounds<Pixels>>>,
 }
 #[derive(Default)]
 struct Navigation {
@@ -20,6 +22,9 @@ struct Navigation {
     /// Whether the pointer has moved over this menu: Enter then means no row by default.
     pointed: bool,
     rows: Vec<Row>,
+    /// A pane of the main window walked as a menu while it holds the keyboard, and
+    /// what scrolls it.
+    pane: Option<ScrollHandle>,
 }
 #[derive(Default)]
 struct Navigations(HashMap<WindowId, Navigation>);
@@ -38,6 +43,60 @@ pub(super) fn begin(window: &Window, keyboard: bool, cx: &mut App) {
         .rows
         .clear();
 }
+/// Starts the rows of a pane that the keyboard walks as a menu's while `active`, the
+/// first row chosen at first; `scroll` brings the row chosen into view.
+pub(crate) fn begin_pane(window: &Window, active: bool, scroll: ScrollHandle, cx: &mut App) {
+    let nav = cx
+        .default_global::<Navigations>()
+        .0
+        .entry(window.window_handle().window_id())
+        .or_default();
+    nav.rows.clear();
+    nav.pane = active.then_some(scroll);
+    if !active {
+        nav.selected = None;
+    } else if nav.selected.is_none() {
+        nav.selected = Some(0);
+    }
+}
+
+/// A key on a pane begun with `begin_pane`; true when it took it.
+pub(crate) fn pane_key(key_name: &str, window: &mut Window, cx: &mut App) -> bool {
+    let id = window.window_handle().window_id();
+    if !cx
+        .default_global::<Navigations>()
+        .0
+        .get(&id)
+        .is_some_and(|nav| nav.pane.is_some())
+    {
+        return false;
+    }
+    let taken = key(key_name, window, cx);
+    if let Some(nav) = cx.default_global::<Navigations>().0.get(&id) {
+        if let (Some(scroll), Some(row)) = (&nav.pane, nav.selected.and_then(|i| nav.rows.get(i))) {
+            reveal(scroll, row.bounds.get());
+        }
+    }
+    taken
+}
+
+/// Scrolls `scroll` so that `row`, as last drawn, shows whole.
+fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>) {
+    let viewport = scroll.bounds();
+    if row.size.height <= px(0.0) || viewport.size.height <= px(0.0) {
+        return;
+    }
+    let mut offset = scroll.offset();
+    if row.bottom() > viewport.bottom() {
+        offset.y -= row.bottom() - viewport.bottom();
+    } else if row.top() < viewport.top() {
+        offset.y += viewport.top() - row.top();
+    }
+    let max = scroll.max_offset().y;
+    offset.y = offset.y.min(px(0.0)).max(-max);
+    scroll.set_offset(offset);
+}
+
 pub(super) fn remove(id: WindowId, cx: &mut App) {
     cx.default_global::<Navigations>().0.remove(&id);
 }
@@ -178,25 +237,49 @@ impl KeyboardItem {
 }
 impl RenderOnce for KeyboardItem {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if !super::is_menu(window, cx) {
-            return self.row;
-        }
+        let menu = super::is_menu(window, cx);
         let nav = cx
             .default_global::<Navigations>()
             .0
             .entry(window.window_handle().window_id())
             .or_default();
+        let pane = !menu && nav.pane.is_some();
+        if !menu && !pane {
+            return self.row;
+        }
         let index = nav.rows.len();
+        let bounds = Rc::new(std::cell::Cell::new(Bounds::default()));
         nav.rows.push(Row {
             action: self.action,
             submenu: self.submenu,
             scroll: self.scroll,
             adjust: self.adjust,
             horizontal: self.horizontal,
+            bounds: bounds.clone(),
         });
         let selected = nav.selected == Some(index);
-        let color = crate::ui::theme::OxydeTheme::global(cx).menu_hover;
-        self.row.when(selected, |row| row.bg(color))
+        let theme = *crate::ui::theme::OxydeTheme::global(cx);
+        if !pane {
+            return self.row.when(selected, |row| row.bg(theme.menu_hover));
+        }
+        // In a pane, the keyboard's row is outlined, as the lists' cursor.
+        self.row
+            .relative()
+            .child(
+                canvas(move |row, _, _| bounds.set(row), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
+            .when(selected, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(rems(0.3125))
+                        .border(rems(0.0625))
+                        .border_color(theme.accent),
+                )
+            })
     }
 }
 

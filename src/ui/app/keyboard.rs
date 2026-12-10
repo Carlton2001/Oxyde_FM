@@ -55,12 +55,17 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.file_keyboard_enabled(window) {
+        // The sidebar and the settings take the window's commands, not the files'.
+        let from_region = self.region_focused(window);
+        if !self.file_keyboard_enabled(window) && !from_region {
             return false;
         }
         let key = &event.keystroke;
         let m = key.modifiers;
         if m.platform || m.function {
+            return false;
+        }
+        if from_region && !Command::find(key).is_some_and(Command::of_window) {
             return false;
         }
         // AltGr, which Windows reports as Ctrl+Alt, types a character on some layouts
@@ -187,20 +192,8 @@ impl OxydeApp {
                 let index = (pane.active_tab_index + step) % count;
                 self.switch_tab(&pane_id, index, cx);
             }
-            Command::NextPane | Command::PreviousPane => {
-                let previous = command == Command::PreviousPane;
-                let mut ids = Vec::new();
-                self.state.layout.visit_panes(&mut |pane| {
-                    if !pane.active_tab().is_tool() {
-                        ids.push(pane.id.clone());
-                    }
-                });
-                if let Some(index) = ids.iter().position(|id| id == &pane_id) {
-                    let next = (index + if previous { ids.len() - 1 } else { 1 }) % ids.len();
-                    self.activate_pane(&ids[next], cx);
-                    cx.notify();
-                }
-            }
+            // The regions' own handler takes them first; here, a chooser's.
+            Command::NextRegion | Command::PreviousRegion => {}
             Command::ZoomIn => self.set_ui_rem_size(self.ui_rem_size() + 1, window, cx),
             Command::ZoomOut => {
                 self.set_ui_rem_size(self.ui_rem_size().saturating_sub(1), window, cx)
@@ -232,7 +225,13 @@ impl OxydeApp {
                 }
             }
             Command::NewWindow => self.open_new_window(cx),
-            Command::Settings => self.toggle_settings(window, cx),
+            Command::Settings => {
+                // Closed, the settings give the keyboard back to the files.
+                if self.regions.settings.is_focused(window) {
+                    window.focus(&self.focus_handle, cx);
+                }
+                self.toggle_settings(window, cx)
+            }
             Command::ViewDetails => self.set_view_mode(&pane_id, ViewMode::Details, cx),
             Command::ViewTiles => self.set_view_mode(&pane_id, ViewMode::Tiles, cx),
             Command::ViewGrid => self.set_view_mode(&pane_id, ViewMode::Grid, cx),

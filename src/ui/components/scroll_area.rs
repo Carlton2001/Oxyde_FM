@@ -59,6 +59,12 @@ impl ScrollAreaState {
     }
 }
 
+/// What scrolls the area `id`, for its owner to bring a part into view.
+pub(crate) fn handle(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> ScrollHandle {
+    let state = window.use_keyed_state(id.into(), cx, |_, _| ScrollAreaState::default());
+    state.read(cx).scroll.clone()
+}
+
 /// The caller retains the viewport ID, content, padding and size constraints.
 /// The outer flex frame must constrain the viewport whenever scrolling is needed.
 pub(crate) fn scroll_area(
