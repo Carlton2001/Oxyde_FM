@@ -210,6 +210,8 @@ menu-move-tab-to-new-window = In neues Fenster verschieben
 menu-new-window = Neues Fenster
 
 menu-close-other-tabs = Andere Tabs schließen
+menu-close-tabs-to-right = Tabs rechts schließen
+menu-close-tabs-to-left = Tabs links schließen
 menu-reopen-closed-tab = Geschlossenen Tab wieder öffnen
 
 menu-close-tab = Tab schließen

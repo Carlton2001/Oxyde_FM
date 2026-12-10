@@ -356,14 +356,46 @@ pub fn tab_context_menu_items(
     h_app: Entity<crate::ui::app::OxydeApp>,
     pane_id: String,
     tab_idx: usize,
+    tabs_count: usize,
     can_close_tab: bool,
-    can_close_other_tabs: bool,
     can_reopen_closed_tab: bool,
     can_move_to_new_window: bool,
 ) -> Vec<crate::ui::components::dropdown::DropdownItem> {
     use crate::ui::components::dropdown::IconName;
+    use crate::ui::workspace::TabSide;
 
-    vec![
+    let can_close_other_tabs = tabs_count > 1;
+    // Offered only where tabs lie on that side.
+    let close_beside = |side: TabSide| {
+        let (message, icon) = match side {
+            TabSide::Right => (Message::CloseTabsToRight, IconName::ArrowRightToLine),
+            TabSide::Left => (Message::CloseTabsToLeft, IconName::ArrowLeftToLine),
+        };
+        crate::ui::components::dropdown::DropdownItem {
+            label: i18n.text(message).to_string(),
+            icon: Some(icon),
+            badge: None,
+            stay_open: false,
+            has_submenu: false,
+            is_dimmed: false,
+            is_faded: false,
+            on_click: std::rc::Rc::new({
+                let h = h_app.clone();
+                let p_id = pane_id.clone();
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.close_tabs_beside(&p_id, tab_idx, side, cx);
+                    });
+                }
+            }),
+            on_hover: None,
+        }
+    };
+    let close_right = (tab_idx + 1 < tabs_count).then(|| close_beside(TabSide::Right));
+    let close_left = (tab_idx > 0).then(|| close_beside(TabSide::Left));
+
+    let mut items = vec![
         crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::DuplicateTab).to_string(),
             icon: Some(IconName::CopyPlus),
@@ -445,8 +477,11 @@ pub fn tab_context_menu_items(
             }),
             on_hover: None,
         },
-        reopen_closed_tab_item(i18n, h_app, can_reopen_closed_tab),
-    ]
+    ];
+    items.extend(close_right);
+    items.extend(close_left);
+    items.push(reopen_closed_tab_item(i18n, h_app, can_reopen_closed_tab));
+    items
 }
 
 fn reopen_closed_tab_item(

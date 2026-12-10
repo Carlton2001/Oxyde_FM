@@ -120,6 +120,8 @@ pub enum IconName {
     CopyPlus,
     AppWindow,
     CopyX,
+    ArrowRightToLine,
+    ArrowLeftToLine,
     Plus,
     X,
 }
@@ -772,6 +774,8 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                                                     IconName::CopyX => {
                                                                         "icons/copy-x.svg"
                                                                     }
+                                                                    IconName::ArrowRightToLine => "icons/arrow-right-to-line.svg",
+                                                                    IconName::ArrowLeftToLine => "icons/arrow-left-to-line.svg",
                                                                 })
                                                                 .size_full()
                                                                 .text_color(if item.is_dimmed {

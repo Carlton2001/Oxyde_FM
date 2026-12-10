@@ -210,6 +210,8 @@ menu-move-tab-to-new-window = Mover a una ventana nueva
 menu-new-window = Nueva ventana
 
 menu-close-other-tabs = Cerrar otras pestañas
+menu-close-tabs-to-right = Cerrar pestañas a la derecha
+menu-close-tabs-to-left = Cerrar pestañas a la izquierda
 menu-reopen-closed-tab = Reabrir pestaña cerrada
 
 menu-close-tab = Cerrar pestaña

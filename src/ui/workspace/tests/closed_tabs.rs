@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::workspace::TabSide;
 
 fn paths(state: &WorkspaceState, pane_id: &str) -> Vec<String> {
     state
@@ -40,6 +41,49 @@ fn closing_other_tabs_reopens_them_in_their_order() {
     state.close_other_tabs(&pane_id, 2);
     while state.reopen_closed_tab().is_some() {}
     assert_eq!(paths(&state, &pane_id), ["/a", "/b", "/c", "/d"]);
+}
+
+fn four_tabs(state: &mut WorkspaceState) -> String {
+    let pane_id = state.active_pane_id.clone();
+    state.find_pane_mut(&pane_id).unwrap().active_tab_mut().path = "/a".into();
+    for path in ["/b", "/c", "/d"] {
+        state.add_tab(&pane_id, path.into(), true);
+    }
+    pane_id
+}
+
+#[test]
+fn closing_tabs_to_the_right_activates_the_tab_when_the_active_one_closes() {
+    let mut state = WorkspaceState::new();
+    let pane_id = four_tabs(&mut state);
+    state.close_tabs_beside(&pane_id, 1, TabSide::Right);
+    assert_eq!(paths(&state, &pane_id), ["/a", "/b"]);
+    assert_eq!(state.find_pane(&pane_id).unwrap().active_tab_index, 1);
+    while state.reopen_closed_tab().is_some() {}
+    assert_eq!(paths(&state, &pane_id), ["/a", "/b", "/c", "/d"]);
+}
+
+#[test]
+fn closing_tabs_to_the_left_keeps_the_active_tab_on_the_right() {
+    let mut state = WorkspaceState::new();
+    let pane_id = four_tabs(&mut state);
+    state.close_tabs_beside(&pane_id, 2, TabSide::Left);
+    assert_eq!(paths(&state, &pane_id), ["/c", "/d"]);
+    let pane = state.find_pane(&pane_id).unwrap();
+    assert_eq!(pane.active_tab().path, "/d");
+    while state.reopen_closed_tab().is_some() {}
+    assert_eq!(paths(&state, &pane_id), ["/a", "/b", "/c", "/d"]);
+}
+
+#[test]
+fn closing_tabs_beside_an_edge_tab_closes_nothing() {
+    let mut state = WorkspaceState::new();
+    let pane_id = four_tabs(&mut state);
+    state.close_tabs_beside(&pane_id, 0, TabSide::Left);
+    state.close_tabs_beside(&pane_id, 3, TabSide::Right);
+    state.close_tabs_beside(&pane_id, 4, TabSide::Right);
+    assert_eq!(paths(&state, &pane_id), ["/a", "/b", "/c", "/d"]);
+    assert!(state.reopen_closed_tab().is_none());
 }
 
 #[test]

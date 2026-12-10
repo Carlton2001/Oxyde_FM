@@ -670,9 +670,34 @@ impl OxydeApp {
     }
 
     pub fn close_other_tabs(&mut self, pane_id: &str, tab_idx: usize, cx: &mut Context<Self>) {
+        self.close_tabs_with(pane_id, cx, |state| {
+            state.close_other_tabs(pane_id, tab_idx)
+        });
+    }
+
+    pub fn close_tabs_beside(
+        &mut self,
+        pane_id: &str,
+        tab_idx: usize,
+        side: crate::ui::workspace::TabSide,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_tabs_with(pane_id, cx, |state| {
+            state.close_tabs_beside(pane_id, tab_idx, side)
+        });
+    }
+
+    /// Closes several tabs of `pane_id` at once; the tab left active may never have been listed.
+    fn close_tabs_with(
+        &mut self,
+        pane_id: &str,
+        cx: &mut Context<Self>,
+        close: impl FnOnce(&mut crate::ui::workspace::WorkspaceState),
+    ) {
         let active = self.active_tab_id(pane_id);
-        self.state.close_other_tabs(pane_id, tab_idx);
+        close(&mut self.state);
         self.end_breadcrumb_edit_if_tab_changed(pane_id, active, cx);
+        self.load_uncovered_tab(pane_id, cx);
         self.reconcile_watchers(cx);
         self.save_workspace(cx);
         cx.notify();

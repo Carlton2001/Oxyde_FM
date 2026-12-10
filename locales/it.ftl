@@ -210,6 +210,8 @@ menu-move-tab-to-new-window = Sposta in una nuova finestra
 menu-new-window = Nuova finestra
 
 menu-close-other-tabs = Chiudi altre schede
+menu-close-tabs-to-right = Chiudi schede a destra
+menu-close-tabs-to-left = Chiudi schede a sinistra
 menu-reopen-closed-tab = Riapri scheda chiusa
 
 menu-close-tab = Chiudi scheda

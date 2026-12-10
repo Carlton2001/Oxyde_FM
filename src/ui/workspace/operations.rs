@@ -14,6 +14,13 @@ pub(super) fn reserve_tab_ids_through(last: u64) {
     NEXT_TAB_ID.fetch_max(last.saturating_add(1), Ordering::Relaxed);
 }
 
+/// The tabs on one side of a tab, which its menu closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabSide {
+    Left,
+    Right,
+}
+
 impl WorkspaceState {
     /// Reads nothing from the system: volumes and Quick Access arrive from the
     /// watcher tasks, which survey at once, so an unreachable drive never delays
@@ -312,20 +319,38 @@ impl WorkspaceState {
     }
 
     pub fn close_other_tabs(&mut self, pane_id: &str, tab_idx: usize) {
+        self.keep_tabs(pane_id, tab_idx..tab_idx + 1, tab_idx);
+    }
+
+    /// Closes the tabs on `side` of `tab_idx`, which becomes active if the active one closes.
+    pub fn close_tabs_beside(&mut self, pane_id: &str, tab_idx: usize, side: TabSide) {
         let count = self.find_pane(pane_id).map_or(0, |pane| pane.tabs.len());
-        if tab_idx >= count {
+        let keep = match side {
+            TabSide::Left => tab_idx..count,
+            TabSide::Right => 0..tab_idx + 1,
+        };
+        self.keep_tabs(pane_id, keep, tab_idx);
+    }
+
+    /// Closes every tab outside `keep`; the active tab stays active when kept, else `tab_idx`.
+    fn keep_tabs(&mut self, pane_id: &str, keep: std::ops::Range<usize>, tab_idx: usize) {
+        let count = self.find_pane(pane_id).map_or(0, |pane| pane.tabs.len());
+        if tab_idx >= count || !keep.contains(&tab_idx) || keep.end > count {
             return;
         }
         // Remembered right to left, so reopening restores them left to right at their places.
-        for index in (0..count).rev().filter(|&index| index != tab_idx) {
+        for index in (0..count).rev().filter(|index| !keep.contains(index)) {
             self.remember_closed_tab(pane_id, index);
         }
         if let Some(pane) = self.find_pane_mut(pane_id) {
-            if tab_idx < pane.tabs.len() {
-                let tab = pane.tabs[tab_idx].clone();
-                pane.tabs = vec![tab];
-                pane.active_tab_index = 0;
-            }
+            let active = if keep.contains(&pane.active_tab_index) {
+                pane.active_tab_index
+            } else {
+                tab_idx
+            };
+            pane.active_tab_index = active - keep.start;
+            pane.tabs.truncate(keep.end);
+            pane.tabs.drain(..keep.start);
         }
     }
 

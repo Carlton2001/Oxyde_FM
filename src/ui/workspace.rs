@@ -19,7 +19,7 @@ pub(crate) use filters::ColumnFilterFlags;
 pub(crate) use filters::{deleted_ms, FacetKey, NameMatcher};
 pub use filters::{DateRange, FilterColumn, FilterValue, SizeRange};
 pub(crate) use folder_sizes::{measurable as measurable_folder, SIZE_FLASH_DURATION};
-pub(crate) use operations::new_tab_id;
+pub(crate) use operations::{new_tab_id, TabSide};
 pub use places::Places;
 pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
 pub(crate) use selected_paths::SelectedPaths;

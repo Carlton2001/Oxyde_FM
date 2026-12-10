@@ -112,7 +112,6 @@ impl OxydeApp {
         // A window's last tab closes it while another main window stays.
         let can_close_tab =
             self.state.can_close_tabs_of(&pane.id) || self.browsing_window_count() > 1;
-        let can_close_other_tabs = tabs_count > 1;
         let can_reopen_closed_tab = !self.state.closed_tabs.is_empty();
         // The dragged tab, the slot it targets and the room it takes.
         let dragged = self.dragging_tab.clone();
@@ -331,8 +330,8 @@ impl OxydeApp {
                                         h.clone(),
                                         p_id_cap.clone(),
                                         t_ix,
+                                        tabs_count,
                                         can_close_tab,
-                                        can_close_other_tabs,
                                         can_reopen_closed_tab,
                                         can_move_to_new_window,
                                     ),
