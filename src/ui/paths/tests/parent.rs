@@ -14,6 +14,8 @@ fn gvfs_mount(path: &str, uri: &str) -> DriveInfo {
         file_system: None,
         volume_bytes: 0,
         volume_id: None,
+        device: None,
+        disk_model: None,
     }
 }
 

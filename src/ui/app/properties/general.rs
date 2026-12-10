@@ -33,6 +33,8 @@ pub(super) fn label_width(
         Message::ColumnModified,
         Message::PropertiesAccessed,
         Message::PropertiesLinkTarget,
+        Message::PropertiesDevice,
+        Message::PropertiesDisk,
     ]
     .into_iter()
     .chain(
@@ -289,14 +291,28 @@ pub(super) fn render(
             space_card(drive, label_width, compact, theme, cx),
             theme,
         ));
-        if !cfg!(target_os = "windows") {
+        // Where the volume is mounted (Linux), its device, then the physical disk.
+        let rows: Vec<(Message, String)> = [
+            (!cfg!(target_os = "windows")).then(|| (Message::ColumnLocation, drive.path.clone())),
+            drive
+                .device
+                .clone()
+                .map(|device| (Message::PropertiesDevice, device)),
+            crate::ui::format::disk_description(drive, cx.i18n())
+                .map(|disk| (Message::PropertiesDisk, disk)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !rows.is_empty() {
+            let mut card = section::card(theme);
+            for (label, value) in rows {
+                card = card.child(row(cx.i18n().text(label), value));
+            }
             body = body.child(section::section(
                 cx.i18n().text(Message::PropertiesSectionDetails),
                 "icons/info.svg",
-                section::card(theme).child(row(
-                    cx.i18n().text(Message::ColumnLocation),
-                    drive.path.clone(),
-                )),
+                card,
                 theme,
             ));
         }

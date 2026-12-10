@@ -8,6 +8,8 @@ fn drive(removable: bool, optical: bool, usb: bool) -> Drive {
         usb,
         ejectable: removable,
         can_power_off: usb,
+        model: String::new(),
+        rotation_rate: if usb { -1 } else { 0 },
     }
 }
 
@@ -371,6 +373,73 @@ fn volumes_carry_their_filesystem_uuid_mounted_or_not() {
         [
             ("Games".to_string(), Some("BAA0D10BA0D0CECF".to_string())),
             ("Key".to_string(), None),
+        ]
+    );
+}
+
+#[test]
+fn volumes_name_their_disk_device_and_media_as_windows_does() {
+    let mut disk = block("/dev/nvme1n1", "", false, None, internal());
+    disk.partitioned = true;
+    disk.drive.as_mut().unwrap().model = "Corsair MP600 CORE XT".into();
+    let mut windows = block(
+        "/dev/nvme1n1p3",
+        "Windows",
+        false,
+        Some(&["/run/media/user/Windows"]),
+        disk.drive.clone().unwrap(),
+    );
+    windows.partition_of = Some(disk.object.clone());
+    let key = block(
+        "/dev/sda",
+        "Key",
+        false,
+        Some(&["/run/media/user/Key"]),
+        usb_key(),
+    );
+    let mut spinning = internal();
+    spinning.rotation_rate = 7200;
+    // A filesystem filling its disk is its own disk.
+    let old = block(
+        "/dev/sdb1",
+        "Old",
+        false,
+        Some(&["/run/media/user/Old"]),
+        spinning,
+    );
+    let blocks = vec![disk, windows, key, old];
+
+    let drives = mounted(&blocks, &session());
+    let described: Vec<_> = drives[1..]
+        .iter()
+        .map(|drive| {
+            (
+                drive.label.as_str(),
+                drive.device.as_deref(),
+                drive.physical_id.as_deref(),
+                drive.media_type.as_deref(),
+                drive.disk_model.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        described,
+        [
+            (
+                "Old",
+                Some("/dev/sdb1"),
+                Some("/dev/sdb1"),
+                Some("HDD"),
+                None
+            ),
+            (
+                "Windows",
+                Some("/dev/nvme1n1p3"),
+                Some("/dev/nvme1n1"),
+                Some("SSD"),
+                Some("Corsair MP600 CORE XT")
+            ),
+            ("Key", Some("/dev/sda"), Some("/dev/sda"), Some("USB"), None),
         ]
     );
 }

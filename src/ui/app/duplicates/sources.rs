@@ -352,8 +352,14 @@ impl DuplicateWindow {
             );
         }
         if !physical.is_empty() {
+            // Linux device names are lowercase: `NVME1N1` would name nothing.
+            let physical = if cfg!(target_os = "windows") {
+                physical.to_uppercase()
+            } else {
+                physical.to_string()
+            };
             badges = badges.child(badge(
-                physical.to_uppercase().into(),
+                physical.into(),
                 theme.badge_surface,
                 theme.text_muted,
             ));

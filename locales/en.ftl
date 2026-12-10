@@ -712,6 +712,8 @@ properties-counts = { $file_count ->
    *[other] { $folders } folders
     }
 properties-drive = Drive
+properties-device = Device
+properties-disk = Disk
 properties-file-system = File system
 
 properties-copy-name-double-click = Double-click to copy the name

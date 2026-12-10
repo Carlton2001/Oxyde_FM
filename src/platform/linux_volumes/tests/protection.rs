@@ -22,6 +22,8 @@ fn drive(path: &str, drive_type: &str) -> DriveInfo {
         file_system: None,
         volume_bytes: 0,
         volume_id: None,
+        device: None,
+        disk_model: None,
     }
 }
 

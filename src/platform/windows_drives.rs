@@ -74,6 +74,76 @@ mod label_tests {
     }
 }
 
+/// Vendor and product of a `STORAGE_DEVICE_DESCRIPTOR`, whose strings sit at offsets from
+/// its start (`VendorIdOffset` at 12, `ProductIdOffset` at 16; 0 when absent), NUL-ended
+/// and often padded with spaces. NVMe disks leave the vendor empty or generic.
+fn device_descriptor_model(descriptor: &[u8]) -> Option<String> {
+    let text = |at: usize| -> Option<String> {
+        let offset = u32::from_le_bytes(descriptor.get(at..at + 4)?.try_into().ok()?) as usize;
+        if offset == 0 {
+            return None;
+        }
+        let bytes = descriptor.get(offset..)?;
+        let end = bytes
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(bytes.len());
+        let text = String::from_utf8_lossy(&bytes[..end]).trim().to_string();
+        (!text.is_empty()).then_some(text)
+    };
+    let product = text(16)?;
+    match text(12) {
+        Some(vendor)
+            if !vendor.eq_ignore_ascii_case("NVMe")
+                && !product
+                    .to_ascii_lowercase()
+                    .starts_with(&vendor.to_ascii_lowercase()) =>
+        {
+            Some(format!("{vendor} {product}"))
+        }
+        _ => Some(product),
+    }
+}
+
+#[cfg(test)]
+mod descriptor_tests {
+    use super::device_descriptor_model;
+
+    fn descriptor(vendor: &str, product: &str) -> Vec<u8> {
+        let mut bytes = vec![0u8; 40];
+        let put = |at: usize, text: &str, bytes: &mut Vec<u8>| {
+            if text.is_empty() {
+                return;
+            }
+            let offset = bytes.len() as u32;
+            bytes[at..at + 4].copy_from_slice(&offset.to_le_bytes());
+            bytes.extend_from_slice(text.as_bytes());
+            bytes.push(0);
+        };
+        put(12, vendor, &mut bytes);
+        put(16, product, &mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn disk_models_join_vendor_and_product_once() {
+        assert_eq!(
+            device_descriptor_model(&descriptor("Kingston", "DataTraveler 3.0 ")),
+            Some("Kingston DataTraveler 3.0".into())
+        );
+        assert_eq!(
+            device_descriptor_model(&descriptor("NVMe    ", "Corsair MP600 CORE XT")),
+            Some("Corsair MP600 CORE XT".into())
+        );
+        assert_eq!(
+            device_descriptor_model(&descriptor("WDC", "WDC WD40EFRX")),
+            Some("WDC WD40EFRX".into())
+        );
+        assert_eq!(device_descriptor_model(&descriptor("", "")), None);
+        assert_eq!(device_descriptor_model(&[0u8; 8]), None);
+    }
+}
+
 pub fn list_drive_roots() -> Vec<DriveInfo> {
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDriveStringsW};
@@ -108,6 +178,8 @@ pub fn list_drive_roots() -> Vec<DriveInfo> {
                 file_system: None,
                 volume_bytes: 0,
                 volume_id: None,
+                device: None,
+                disk_model: None,
             })
         })
         .collect()
@@ -445,10 +517,10 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
         OPEN_EXISTING,
     };
     use windows::Win32::System::Ioctl::{
-        PropertyStandardQuery, StorageAdapterProperty, StorageDeviceSeekPenaltyProperty,
-        DEVICE_SEEK_PENALTY_DESCRIPTOR, IOCTL_STORAGE_GET_DEVICE_NUMBER,
-        IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_ADAPTER_DESCRIPTOR, STORAGE_DEVICE_NUMBER,
-        STORAGE_PROPERTY_QUERY,
+        PropertyStandardQuery, StorageAdapterProperty, StorageDeviceProperty,
+        StorageDeviceSeekPenaltyProperty, DEVICE_SEEK_PENALTY_DESCRIPTOR,
+        IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_ADAPTER_DESCRIPTOR,
+        STORAGE_DEVICE_NUMBER, STORAGE_PROPERTY_QUERY,
     };
     use windows::Win32::System::IO::DeviceIoControl;
 
@@ -479,6 +551,7 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
 
                 let mut media_type = None;
                 let mut physical_id = None;
+                let mut disk_model = None;
                 let mut remote_path = None;
                 let mut offline = false;
 
@@ -651,6 +724,29 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                                 }
                             }
 
+                            // 4. The disk's make and model, as Device Manager names it.
+                            let mut device_query = STORAGE_PROPERTY_QUERY {
+                                PropertyId: StorageDeviceProperty,
+                                QueryType: PropertyStandardQuery,
+                                ..Default::default()
+                            };
+                            let mut descriptor = [0u8; 1024];
+                            if DeviceIoControl(
+                                h,
+                                IOCTL_STORAGE_QUERY_PROPERTY,
+                                Some(&mut device_query as *mut _ as *mut _),
+                                std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
+                                Some(descriptor.as_mut_ptr().cast()),
+                                descriptor.len() as u32,
+                                Some(&mut bytes_returned),
+                                None,
+                            )
+                            .is_ok()
+                            {
+                                let length = (bytes_returned as usize).min(descriptor.len());
+                                disk_model = device_descriptor_model(&descriptor[..length]);
+                            }
+
                             let _ = windows::Win32::Foundation::CloseHandle(h);
                         }
                     }
@@ -675,6 +771,8 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                     file_system,
                     volume_bytes: 0,
                     volume_id: None,
+                    device: None,
+                    disk_model,
                 });
             }
         }

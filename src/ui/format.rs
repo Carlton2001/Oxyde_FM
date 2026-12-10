@@ -3,12 +3,14 @@ use chrono::{DateTime, Local, NaiveDateTime};
 pub use oxyde_lib::models::preferences::DateFormat;
 use oxyde_lib::models::preferences::Language;
 pub struct DateFormatPreference(pub DateFormat);
+mod disks;
 #[cfg(test)]
 #[path = "format/tests/input.rs"]
 mod input_tests;
 pub mod permissions;
 mod system_errors;
 mod volume_names;
+pub use disks::{disk_description, physical_disk};
 pub use volume_names::{given_volume_name, VolumeNames};
 #[cfg(test)]
 #[path = "format/tests/transfer_collision.rs"]

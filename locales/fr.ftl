@@ -718,6 +718,8 @@ properties-counts = { $file_count ->
    *[other] { $folders } dossiers
     }
 properties-drive = Lecteur
+properties-device = Périphérique
+properties-disk = Disque
 properties-file-system = Système de fichiers
 
 properties-copy-name-double-click = Copier le nom sur double clic

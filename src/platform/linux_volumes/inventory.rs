@@ -90,12 +90,20 @@ pub(super) fn mounted(blocks: &[Block], session: &Session) -> Vec<DriveInfo> {
                 drive_type: drive_type(block.drive.as_ref()).to_string(),
                 total_bytes: 0,
                 free_bytes: 0,
-                media_type: None,
-                physical_id: None,
                 remote_path: None,
                 file_system: file_system(&block.id_type, &block.id_version),
                 volume_bytes: block.size,
                 volume_id: volume_id(block),
+                device: (!block.device.is_empty()).then(|| block.device.clone()),
+                disk_model: block
+                    .drive
+                    .as_ref()
+                    .map(|drive| drive.model.clone())
+                    .filter(|model| !model.is_empty()),
+                media_type: media_type(block).map(str::to_string),
+                physical_id: disk_of(block, blocks)
+                    .map(|disk| disk.device.clone())
+                    .filter(|device| !device.is_empty()),
             })
         })
         .collect();
@@ -169,6 +177,32 @@ fn label(block: &Block, point: &str) -> String {
         "Root".to_string()
     } else {
         block.label.clone()
+    }
+}
+
+/// The disk as Windows describes its own: a disc drive, a disk image, then solid state or
+/// rotating, behind USB or not. A USB key tells the kernel it rotates: only « USB » then.
+fn media_type(block: &Block) -> Option<&'static str> {
+    if block.loop_backing.is_some() {
+        return Some("IMAGE");
+    }
+    let drive = block.drive.as_ref()?;
+    let solid = drive.rotation_rate == 0;
+    Some(match (drive.optical, drive.usb, solid) {
+        (true, _, _) => "CD/DVD",
+        (false, true, true) => "USB-SSD",
+        (false, true, false) => "USB",
+        (false, false, true) => "SSD",
+        (false, false, false) => "HDD",
+    })
+}
+
+/// The whole disk holding `block`: its partition table's block, else the block itself when
+/// the filesystem fills a disk or a loop device.
+fn disk_of<'a>(block: &'a Block, blocks: &'a [Block]) -> Option<&'a Block> {
+    match &block.partition_of {
+        Some(table) => blocks.iter().find(|other| &other.object == table),
+        None => (block.drive.is_some() || block.loop_backing.is_some()).then_some(block),
     }
 }
 

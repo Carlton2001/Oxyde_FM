@@ -1,7 +1,7 @@
 use super::super::OxydeApp;
 use super::DuplicateWindow;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
-use crate::ui::i18n::{FluentArgs, I18nContext, Message};
+use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
 use oxyde_lib::commands::duplicates::{cancel_find_duplicates, DuplicateSearchState};
 use oxyde_lib::models::DriveInfo;
@@ -276,22 +276,9 @@ impl DuplicateWindow {
         if d.drive_type == "remote" {
             return cx.i18n().text(Message::SidebarNetwork).to_string();
         }
-        let physical = d
-            .physical_id
-            .as_deref()
-            .map(|id| {
-                let mut args = FluentArgs::new();
-                args.set(
-                    "disk",
-                    id.trim_start_matches("Disk")
-                        .trim_start_matches("DISK")
-                        .trim()
-                        .trim_start_matches('#'),
-                );
-                cx.i18n()
-                    .text_with_args(Message::DuplicateDisk, &args)
-                    .to_string()
-            })
+        // Linux names the disk by its device, `nvme1n1`, as `lsblk` lists it.
+        let physical = crate::ui::format::physical_disk(d, cx.i18n())
+            .map(|disk| disk.trim_start_matches("/dev/").to_string())
             .unwrap_or_default();
         format!("{}  {physical}", d.media_type.as_deref().unwrap_or(""))
             .trim()

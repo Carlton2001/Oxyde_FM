@@ -50,6 +50,10 @@ pub(super) struct Drive {
     pub usb: bool,
     pub ejectable: bool,
     pub can_power_off: bool,
+    /// `Vendor` and `Model` together, as GNOME Disks names the disk.
+    pub model: String,
+    /// 0 for solid state, the speed or -1 for a rotating disk, as the kernel tells.
+    pub rotation_rate: i32,
 }
 
 type Properties = HashMap<String, OwnedValue>;
@@ -206,6 +210,16 @@ fn drive(object: &str, properties: &Properties) -> Drive {
         usb: string(properties, "ConnectionBus") == "usb",
         ejectable: boolean(properties, "Ejectable"),
         can_power_off: boolean(properties, "CanPowerOff"),
+        model: [string(properties, "Vendor"), string(properties, "Model")]
+            .iter()
+            .map(|part| part.trim())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" "),
+        rotation_rate: properties
+            .get("RotationRate")
+            .and_then(|value| value.downcast_ref::<i32>().ok())
+            .unwrap_or(-1),
     }
 }
 

@@ -223,7 +223,9 @@ pub struct DriveInfo {
     pub drive_type: String,
     pub total_bytes: u64,
     pub free_bytes: u64,
+    /// SSD, HDD, USB-SSD, USB, CD/DVD, IMAGE or NAS, as known.
     pub media_type: Option<String>,
+    /// The physical disk: `Disk 1` on Windows, its device node (`/dev/nvme1n1`) on Linux.
     pub physical_id: Option<String>,
     pub remote_path: Option<String>,
     /// Display name of the volume format, such as NTFS, FAT32 or ext4.
@@ -233,6 +235,10 @@ pub struct DriveInfo {
     /// Filesystem UUID (Linux), which keeps the name the user gives the volume in Oxyde
     /// across mounts; `None` where the system tells none.
     pub volume_id: Option<String>,
+    /// The volume's device node (Linux `/dev/nvme1n1p3`).
+    pub device: Option<String>,
+    /// Make and model of the physical disk holding the volume.
+    pub disk_model: Option<String>,
 }
 
 impl DriveInfo {

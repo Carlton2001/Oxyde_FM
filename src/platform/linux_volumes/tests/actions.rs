@@ -9,6 +9,8 @@ fn drive(object: &str, optical: bool, ejectable: bool, can_power_off: bool) -> D
         usb: !optical,
         ejectable,
         can_power_off,
+        model: String::new(),
+        rotation_rate: -1,
     }
 }
 

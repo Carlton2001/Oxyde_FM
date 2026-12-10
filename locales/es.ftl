@@ -1018,6 +1018,8 @@ properties-counts = { $file_count ->
    *[other] { $folders } carpetas
     }
 properties-drive = Unidad
+properties-device = Dispositivo
+properties-disk = Disco
 properties-file-system = Sistema de archivos
 
 properties-copy-name-double-click = Doble clic para copiar el nombre

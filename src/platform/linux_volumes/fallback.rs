@@ -42,6 +42,8 @@ pub(super) fn root() -> DriveInfo {
         file_system: None,
         volume_bytes: 0,
         volume_id: None,
+        device: None,
+        disk_model: None,
     }
 }
 
@@ -181,6 +183,8 @@ fn drive(entry: &MountEntry) -> Option<DriveInfo> {
         file_system: super::inventory::file_system(fs_type, ""),
         volume_bytes: 0,
         volume_id: None,
+        device: None,
+        disk_model: None,
     })
 }
 
