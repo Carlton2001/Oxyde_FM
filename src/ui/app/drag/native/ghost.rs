@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::app::main_windows::OutsideTabDrop;
 use crate::ui::components::tabs::{TabDragPreview, TabDragShownElsewhere};
-use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::i18n::Message;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 
@@ -405,23 +405,12 @@ impl Render for Ghost {
 /// The tab as it looks in its strip, held where it was taken: outside its window, what
 /// releasing it would do shows under its name, the box growing down.
 fn tab_content(preview: &TabDragPreview, action: Option<OutsideTabDrop>, cx: &App) -> AnyElement {
-    let theme = *cx.theme();
     let action = action.map(|action| match action {
         OutsideTabDrop::Join(_) => (Message::DragTabJoinWindow, true),
         OutsideTabDrop::NewWindow => (Message::MoveTabToNewWindow, true),
         OutsideTabDrop::Stay => (Message::DragUnavailable, false),
     });
-    let below = action.map(|(message, active)| {
-        super::super::ghost_actions()
-            .child(super::super::drag_op_pill(
-                "",
-                cx.i18n().text(message).as_ref(),
-                active,
-                &theme,
-            ))
-            .into_any_element()
-    });
-    preview.element_with(below, cx).into_any_element()
+    super::super::tab_ghost(preview, action, cx)
 }
 
 struct MeasuredGhost {

@@ -65,9 +65,11 @@ impl Global for TabDragShownElsewhere {}
 
 impl Render for TabDragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if cx
-            .try_global::<TabDragShownElsewhere>()
-            .is_some_and(|elsewhere| elsewhere.0)
+        // Shown by a window of its own (Windows) or as the drag's icon (Wayland).
+        if cx.platform_drag_shows_icon()
+            || cx
+                .try_global::<TabDragShownElsewhere>()
+                .is_some_and(|elsewhere| elsewhere.0)
         {
             return div();
         }

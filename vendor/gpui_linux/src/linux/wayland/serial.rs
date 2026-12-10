@@ -46,6 +46,8 @@ struct Press {
 pub(crate) struct SerialTracker {
     serials: HashMap<SerialKind, Serial>,
     latest_press: Option<Press>,
+    /// Oxyde: the keyboard's entry into the surface holding it.
+    keyboard_enter: Option<Press>,
 }
 
 impl SerialTracker {
@@ -53,6 +55,7 @@ impl SerialTracker {
         Self {
             serials: HashMap::default(),
             latest_press: None,
+            keyboard_enter: None,
         }
     }
 
@@ -91,6 +94,28 @@ impl SerialTracker {
         self.latest_press
             .as_ref()
             .map(|press| SelectionSerial(press.serial))
+    }
+
+    /// Oxyde: the keyboard entered `surface`, or left it with `None`.
+    pub fn set_keyboard_enter(&mut self, enter: Option<(u32, wl_surface::WlSurface)>) {
+        self.keyboard_enter = enter.map(|(serial, surface)| Press {
+            serial: Serial(serial),
+            focused_surface: Some(surface),
+        });
+    }
+
+    /// Oxyde: the keyboard's entry into the surface still holding it, an interaction
+    /// Mutter grants a token for when it names that surface and serial.
+    pub fn keyboard_activation_context(&self) -> Option<ActivationContext> {
+        let enter = self.keyboard_enter.as_ref()?;
+        let surface = enter
+            .focused_surface
+            .as_ref()
+            .filter(|surface| surface.is_alive())?;
+        Some(ActivationContext {
+            serial: enter.serial,
+            requesting_surface: surface.clone(),
+        })
     }
 
     /// Returns the latest press if a still-alive surface had focus when it arrived.

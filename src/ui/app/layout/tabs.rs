@@ -391,7 +391,21 @@ impl OxydeApp {
                         this.tab_drag_ghost = Some((preview.clone(), _grip));
                         this.prepare_tab_ghost(_window, cx);
                     });
-                    cx.new(|_| preview)
+                    let preview = cx.new(|_| preview);
+                    // Outside the windows, the compositor shows it as the drag's icon.
+                    #[cfg(not(target_os = "windows"))]
+                    if crate::ui::components::popup::available() {
+                        let detaches = h.read(cx).state.can_detach_tab(&p_id_cap, t_ix);
+                        crate::ui::app::drag::wayland_tab_icon(
+                            &preview,
+                            _grip,
+                            detaches,
+                            h.downgrade(),
+                            _window,
+                            cx,
+                        );
+                    }
+                    preview
                 }
             })
             .with_dragging(is_dragging);

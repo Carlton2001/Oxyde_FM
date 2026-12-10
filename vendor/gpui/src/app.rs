@@ -870,6 +870,10 @@ struct PlatformOwnedDrag {
     source_window: WindowId,
     // Oxyde: a private drag resumes in any of the application's windows, not only its source.
     any_window: bool,
+    // Oxyde: the platform shows it with an icon, in the windows as outside them.
+    icon: bool,
+    // Oxyde: the application's window the pointer is over, if any.
+    over: Option<WindowId>,
     state: PlatformOwnedDragState,
 }
 
@@ -3241,6 +3245,7 @@ impl App {
         &mut self,
         source_window: WindowId,
         any_window: bool,
+        icon: bool,
     ) -> bool {
         let Some(drag) = self.active_drag.take() else {
             return false;
@@ -3248,9 +3253,57 @@ impl App {
         self.platform_owned_drag = Some(PlatformOwnedDrag {
             source_window,
             any_window,
+            icon,
+            over: None,
             state: PlatformOwnedDragState::Suspended(drag),
         });
         true
+    }
+
+    /// Oxyde: whether the platform runs the drag and shows it with an icon
+    /// ([`WindowOptions::drag_icon`](crate::WindowOptions::drag_icon)): the windows then draw
+    /// none of it.
+    pub fn platform_drag_shows_icon(&self) -> bool {
+        self.platform_owned_drag.as_ref().is_some_and(|drag| drag.icon)
+    }
+
+    /// Oxyde: the application's window the pointer is over while the platform runs the drag,
+    /// with whether it is the window the drag started in.
+    pub fn platform_drag_over(&self) -> Option<(WindowId, bool)> {
+        let drag = self.platform_owned_drag.as_ref()?;
+        drag.over.map(|over| (over, over == drag.source_window))
+    }
+
+    /// Oxyde: the pointer of the drag the platform runs is over `window`, or left it. The
+    /// windows draw again, the drag's icon with them.
+    pub(crate) fn set_platform_drag_over(&mut self, window: WindowId, over: bool) {
+        let Some(drag) = self.platform_owned_drag.as_mut() else {
+            return;
+        };
+        let next = if over {
+            Some(window)
+        } else if drag.over == Some(window) {
+            None
+        } else {
+            return;
+        };
+        if drag.over != next {
+            drag.over = next;
+            self.refresh_windows();
+        }
+    }
+
+    /// Oxyde: whether `window` holds the drag the platform runs: only the window it resumed
+    /// in does, or, while it stays suspended, the window it brings its paths to. None when
+    /// the platform runs no drag.
+    pub(crate) fn holds_platform_drag(&self, window: WindowId) -> Option<bool> {
+        let drag = self.platform_owned_drag.as_ref()?;
+        match drag.state {
+            PlatformOwnedDragState::Restored(resumed) => Some(resumed == window),
+            PlatformOwnedDragState::Suspended(_) => {
+                Some(drag.over == Some(window) && self.active_drag.is_some())
+            }
+        }
     }
 
     /// The suspended drag comes back in `window`: its source or, for a private drag, any.

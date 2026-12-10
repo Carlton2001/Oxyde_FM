@@ -412,6 +412,12 @@ pub(crate) struct WaylandClientState {
     compose_state: Option<xkb::compose::State>,
     drag: DragState,
     external_drag: Option<ExternalDrag>,
+    /// Oxyde: the window to activate once the keyboard comes back after a drag.
+    pending_activation: Option<WaylandWindowStatePtr>,
+    /// Oxyde: a release of this client's drag over its windows copies, keys aside.
+    drag_prefers_copy: bool,
+    /// Oxyde: the keys the compositor's action tells during this client's drag.
+    drag_action_modifiers: Modifiers,
     click: ClickState,
     repeat: KeyRepeat,
     pub modifiers: Modifiers,
@@ -554,6 +560,7 @@ pub(crate) struct ExternalDrag {
     /// Oxyde: the type of a private drag, which only this client's windows take.
     private_mime: Option<String>,
 }
+
 
 fn file_uri_list(paths: &FileDragPaths) -> String {
     paths
@@ -711,6 +718,53 @@ impl WaylandClientStatePtr {
             .activation_context()
     }
 
+    /// Oxyde: the action a release over this client's windows takes with no key held. The
+    /// offer prefers it, so the compositor picks the other one only for a key the user
+    /// holds (Shift moves, Ctrl copies), which the action then tells.
+    pub fn set_drag_prefers_copy(&self, copy: bool) {
+        let Some(client) = self.0.upgrade() else {
+            return;
+        };
+        let mut state = client.borrow_mut();
+        if state.drag_prefers_copy == copy {
+            return;
+        }
+        state.drag_prefers_copy = copy;
+        let own_files = state
+            .external_drag
+            .as_ref()
+            .is_some_and(|drag| drag.private_mime.is_none());
+        if own_files && let Some(offer) = state.drag.data_offer.as_ref() {
+            offer.set_actions(DndAction::Copy | DndAction::Move, preferred_action(copy));
+        }
+    }
+
+    /// Oxyde: during a drag of this client's, Mutter takes the keyboard and the pointer,
+    /// so a token references no interaction and only marks the window as demanding
+    /// attention. `window` then activates at the keyboard's return, with its entry.
+    pub fn defer_activation(&self, window: &WaylandWindowStatePtr) -> bool {
+        let Some(client) = self.0.upgrade() else {
+            return false;
+        };
+        let mut state = client.borrow_mut();
+        if state.external_drag.is_none() {
+            return false;
+        }
+        state.pending_activation = Some(window.clone());
+        true
+    }
+
+    /// Oxyde: whether a window waits to be the icon of the next drag.
+    pub fn has_drag_icon(&self) -> bool {
+        self.0.upgrade().is_some_and(|client| {
+            client
+                .borrow()
+                .windows
+                .values()
+                .any(|window| window.waits_for_drag())
+        })
+    }
+
     pub fn start_external_drag(
         &self,
         surface: &wl_surface::WlSurface,
@@ -757,14 +811,26 @@ impl WaylandClientStatePtr {
             data_device_manager.create_data_source(&state.globals.qh, DataSourceKind::Drag);
         source.offer(mime);
         source.set_actions(actions);
-        data_device.start_drag(Some(&source), surface, None, serial.as_raw());
+        // Oxyde: a window waiting for it becomes the drag's icon.
+        let icon = state
+            .windows
+            .values()
+            .find(|window| window.waits_for_drag())
+            .cloned();
+        let icon_surface = icon.as_ref().map(|icon| icon.surface());
+        data_device.start_drag(Some(&source), surface, icon_surface.as_ref(), serial.as_raw());
 
+        state.drag_action_modifiers = Modifiers::default();
         state.external_drag = Some(ExternalDrag {
             source,
             bytes,
             window,
             private_mime,
         });
+        drop(state);
+        if let Some(icon) = icon {
+            icon.begin_drag_icon();
+        }
         true
     }
 
@@ -1174,6 +1240,9 @@ impl WaylandConnection {
                 uri_read_generation: 0,
             },
             external_drag: None,
+            pending_activation: None,
+            drag_prefers_copy: false,
+            drag_action_modifiers: Modifiers::default(),
             click: ClickState {
                 last_click: Instant::now(),
                 last_mouse_button: None,
@@ -1458,7 +1527,18 @@ impl WaylandConnection {
         if window.0.toplevel().is_some() {
             state.consume_startup_activation_token(&window.0.surface());
         }
+        // Oxyde: a drag icon is drawn at the scale of the window it leaves.
+        let icon_scale = window
+            .0
+            .waits_for_drag()
+            .then(|| state.keyboard_focused_window.as_ref())
+            .flatten()
+            .map(|source| source.scale());
         state.windows.insert(surface_id, window.0.clone());
+        if let Some(scale) = icon_scale {
+            drop(state);
+            window.0.adopt_scale(scale);
+        }
 
         Ok(Box::new(window))
     }
@@ -2207,8 +2287,22 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
 
                 this.handle_keyboard_layout_change();
             }
-            wl_keyboard::Event::Enter { surface, .. } => {
+            wl_keyboard::Event::Enter {
+                serial, surface, ..
+            } => {
+                state
+                    .serial_tracker
+                    .set_keyboard_enter(Some((serial, surface.clone())));
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
+                // Oxyde: the keyboard is back after a drag: the window it asked for activates.
+                if let Some(window) = state
+                    .pending_activation
+                    .take()
+                    .filter(|window| state.windows.contains_key(&window.surface().id()))
+                {
+                    let context = state.serial_tracker.keyboard_activation_context();
+                    window.request_activation(context);
+                }
                 // Oxyde: the Enter of a popup being closed names no window: the keyboard has
                 // yet to come back to one.
                 if state.keyboard_focused_window.is_some() {
@@ -2222,6 +2316,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 }
             }
             wl_keyboard::Event::Leave { surface, .. } => {
+                state.serial_tracker.set_keyboard_enter(None);
                 let keyboard_focused_window = get_window(&mut state, &surface.id());
                 // Oxyde: a popup's leave hands the keyboard back to its window. The window that
                 // held the keyboard is the one left: the leave of a popup being closed names a
@@ -2663,6 +2758,8 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 // Record presses only. Requests referencing this serial (popup grabs,
                 // interactive moves) are declined when given a release serial.
                 if button_state == wl_pointer::ButtonState::Pressed {
+                    // Oxyde: an activation still waiting for the keyboard is stale.
+                    state.pending_activation = None;
                     let focused_surface = state
                         .mouse_focused_window
                         .as_ref()
@@ -3099,8 +3196,17 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                         return;
                     }
 
-                    const ACTIONS: DndAction = DndAction::Copy;
-                    data_offer.set_actions(ACTIONS, ACTIONS);
+                    // Oxyde: the application chooses itself what its own files dropped in
+                    // its windows do, the compositor's action telling the keys held.
+                    if state.external_drag.is_some() {
+                        data_offer.set_actions(
+                            DndAction::Copy | DndAction::Move,
+                            preferred_action(state.drag_prefers_copy),
+                        );
+                    } else {
+                        const ACTIONS: DndAction = DndAction::Copy;
+                        data_offer.set_actions(ACTIONS, ACTIONS);
+                    }
 
                     let pipe = Pipe::new().unwrap();
                     data_offer.receive(FILE_LIST_MIME_TYPE.to_string(), unsafe {
@@ -3214,6 +3320,46 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for WaylandClientStatePtr {
     ) {
         let client = this.get_client();
         let mut state = client.borrow_mut();
+
+        // Oxyde: the compositor holds the keyboard during this client's drag of files: the
+        // action it chooses, against the one the offer prefers, tells the keys held.
+        if let wl_data_offer::Event::Action {
+            dnd_action: WEnum::Value(action),
+        } = event
+        {
+            let own_files = state
+                .external_drag
+                .as_ref()
+                .is_some_and(|drag| drag.private_mime.is_none());
+            let current = state
+                .drag
+                .data_offer
+                .as_ref()
+                .is_some_and(|offer| offer.id() == data_offer.id());
+            if !own_files || !current {
+                return;
+            }
+            let copy = state.drag_prefers_copy;
+            let modifiers = Modifiers {
+                control: action.contains(DndAction::Copy) && !copy,
+                shift: action.contains(DndAction::Move) && copy,
+                ..Modifiers::default()
+            };
+            if state.drag_action_modifiers == modifiers {
+                return;
+            }
+            state.drag_action_modifiers = modifiers;
+            let window = state.drag.window.clone();
+            let capslock = state.capslock;
+            drop(state);
+            if let Some(window) = window {
+                window.handle_input(PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                    modifiers,
+                    capslock,
+                }));
+            }
+            return;
+        }
 
         if let wl_data_offer::Event::Offer { mime_type } = event {
             // Drag and drop
@@ -3691,4 +3837,9 @@ mod tests {
             &[(10, 20, 1, 18)]
         );
     }
+}
+
+/// Oxyde: the action an offer of this client's own files prefers.
+fn preferred_action(copy: bool) -> DndAction {
+    if copy { DndAction::Copy } else { DndAction::Move }
 }

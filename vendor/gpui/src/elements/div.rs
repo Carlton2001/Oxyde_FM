@@ -3608,7 +3608,10 @@ impl Interactivity {
             }
         }
 
-        if let Some(hitbox) = hitbox {
+        // Oxyde: the windows a drag is not in keep a stale pointer.
+        if let Some(hitbox) = hitbox
+            && window.draws_active_drag(cx)
+        {
             if let Some(drag) = cx.active_drag.take() {
                 let mut can_drop = true;
                 if let Some(can_drop_predicate) = &self.can_drop_predicate {

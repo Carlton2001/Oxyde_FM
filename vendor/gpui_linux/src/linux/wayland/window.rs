@@ -33,7 +33,10 @@ use wayland_protocols::{
 use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
-use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
+use crate::linux::wayland::{
+    display::WaylandDisplay,
+    serial::{ActivationContext, SerialKind},
+};
 use crate::linux::{Globals, Output, PendingActivation, WaylandClientStatePtr, get_window};
 use gpui::{
     AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
@@ -167,6 +170,16 @@ pub enum WaylandSurfaceState {
     Xdg(WaylandXdgSurfaceState),
     LayerShell(WaylandLayerSurfaceState),
     Popup(WaylandPopupSurfaceState),
+    /// Oxyde: a surface without a role until a drag makes it its icon.
+    DragIcon(WaylandDragIconState),
+}
+
+/// Oxyde: see [`WindowOptions::drag_icon`](gpui::WindowOptions::drag_icon).
+pub struct WaylandDragIconState {
+    /// The point of the icon under the pointer.
+    hotspot: Point<Pixels>,
+    /// It is the icon of the drag the compositor runs.
+    in_drag: bool,
 }
 
 impl WaylandSurfaceState {
@@ -178,6 +191,14 @@ impl WaylandSurfaceState {
         popup_grab: Option<(u32, wl_seat::WlSeat)>,
         target_output: Option<wl_output::WlOutput>,
     ) -> anyhow::Result<Self> {
+        // Oxyde: a drag icon takes its role from the drag.
+        if let Some(hotspot) = params.drag_icon {
+            return Ok(WaylandSurfaceState::DragIcon(WaylandDragIconState {
+                hotspot,
+                in_drag: false,
+            }));
+        }
+
         // For layer_shell windows, create a layer surface instead of an xdg surface
         if let WindowKind::LayerShell(options) = &params.kind {
             let Some(layer_shell) = globals.layer_shell.as_ref() else {
@@ -454,6 +475,7 @@ impl WaylandSurfaceState {
             WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
                 xdg_surface.ack_configure(serial);
             }
+            WaylandSurfaceState::DragIcon(_) => {}
         }
     }
 
@@ -481,7 +503,7 @@ impl WaylandSurfaceState {
             WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
                 Some(xdg_surface)
             }
-            WaylandSurfaceState::LayerShell(_) => None,
+            WaylandSurfaceState::LayerShell(_) | WaylandSurfaceState::DragIcon(_) => None,
         }
     }
 
@@ -507,6 +529,7 @@ impl WaylandSurfaceState {
             WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
                 xdg_surface.set_window_geometry(x, y, width, height);
             }
+            WaylandSurfaceState::DragIcon(_) => {}
         }
     }
 
@@ -626,6 +649,7 @@ impl WaylandSurfaceState {
                 xdg_popup.destroy();
                 xdg_surface.destroy();
             }
+            WaylandSurfaceState::DragIcon(_) => {}
         }
     }
 }
@@ -988,6 +1012,30 @@ impl WaylandWindow {
 }
 
 impl WaylandWindowStatePtr {
+    /// Asks the compositor to activate the window, referencing the interaction of
+    /// `context`.
+    pub fn request_activation(&self, context: Option<ActivationContext>) {
+        let state = self.state.borrow();
+        if let (Some(activation), Some(app_id)) = (&state.globals.activation, state.app_id.clone())
+        {
+            let token = activation.get_activation_token(
+                &state.globals.qh,
+                PendingActivation::Window(state.surface.id()),
+            );
+            token.set_app_id(app_id);
+            // Without a recent press the compositor won't grant focus, but still request a
+            // token: KWin and Mutter mark the window as demanding attention and end their
+            // launch feedback once the token is passed to `activate`.
+            if let Some(context) = context {
+                token.set_serial(context.serial.as_raw(), &state.globals.seat);
+                token.set_surface(&context.requesting_surface);
+            } else {
+                token.set_surface(&state.surface);
+            }
+            token.commit();
+        }
+    }
+
     pub fn handle(&self) -> AnyWindowHandle {
         self.state.borrow().handle
     }
@@ -1215,6 +1263,53 @@ impl WaylandWindowStatePtr {
 
     pub fn is_configured(&self) -> bool {
         self.frame_loop.get() != FrameLoop::Unconfigured
+    }
+
+    /// Oxyde: the scale this window draws at.
+    pub fn scale(&self) -> f32 {
+        self.state.borrow().scale
+    }
+
+    /// Oxyde: whether this window waits to be the icon of the next drag.
+    pub fn waits_for_drag(&self) -> bool {
+        matches!(
+            &self.state.borrow().surface_state,
+            WaylandSurfaceState::DragIcon(icon) if !icon.in_drag
+        )
+    }
+
+    /// Oxyde: a drag started with this surface as its icon, its hotspot at the pointer:
+    /// it draws from now on, like a window after its first configure.
+    pub fn begin_drag_icon(&self) {
+        {
+            let mut state = self.state.borrow_mut();
+            let WaylandSurfaceState::DragIcon(icon) = &mut state.surface_state else {
+                return;
+            };
+            icon.in_drag = true;
+            let hotspot = icon.hotspot;
+            // Applied with the first buffer: the icon's corner starts at the pointer.
+            if state.surface.version() >= wl_surface::REQ_OFFSET_SINCE {
+                state.surface.offset(
+                    -(f32::from(hotspot.x).round() as i32),
+                    -(f32::from(hotspot.y).round() as i32),
+                );
+            }
+        }
+        self.frame_loop.set(FrameLoop::Parked);
+        self.request_redraw();
+    }
+
+    /// Oxyde: a drag icon takes the scale of the window it starts from, as the compositor
+    /// tells it nothing before it shows.
+    pub fn adopt_scale(&self, scale: f32) {
+        {
+            let state = self.state.borrow();
+            if state.globals.fractional_scale_manager.is_none() {
+                state.surface.set_buffer_scale(scale.round().max(1.0) as i32);
+            }
+        }
+        self.rescale(scale);
     }
 
     pub fn schedule_frame(&self) {
@@ -2102,25 +2197,13 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn activate(&self) {
-        let state = self.borrow();
-        if let (Some(activation), Some(app_id)) = (&state.globals.activation, state.app_id.clone())
-        {
-            let token = activation.get_activation_token(
-                &state.globals.qh,
-                PendingActivation::Window(state.surface.id()),
-            );
-            token.set_app_id(app_id);
-            // Without a recent press the compositor won't grant focus, but still request a
-            // token: KWin and Mutter mark the window as demanding attention and end their
-            // launch feedback once the token is passed to `activate`.
-            if let Some(context) = state.client.activation_context() {
-                token.set_serial(context.serial.as_raw(), &state.globals.seat);
-                token.set_surface(&context.requesting_surface);
-            } else {
-                token.set_surface(&state.surface);
-            }
-            token.commit();
+        // Oxyde: a drag holds the pointer and the keyboard, so no interaction is left to
+        // reference: the window activates once the keyboard comes back.
+        let client = self.borrow().client.clone();
+        if client.defer_activation(&self.0) {
+            return;
         }
+        self.0.request_activation(client.activation_context());
     }
 
     fn request_attention(&self) {}
@@ -2279,6 +2362,14 @@ impl PlatformWindow for WaylandWindow {
             return;
         }
 
+        // Oxyde: a drag icon shows only during its drag. Its start asks for a draw.
+        if let WaylandSurfaceState::DragIcon(icon) = &state.surface_state
+            && !icon.in_drag
+        {
+            state.redraw_requested = false;
+            return;
+        }
+
         if renderer.device_lost() {
             let raw_window = RawWindow {
                 window: state.surface.id().as_ptr().cast::<std::ffi::c_void>(),
@@ -2357,6 +2448,16 @@ impl PlatformWindow for WaylandWindow {
 
     fn can_start_external_drag(&self) -> bool {
         true
+    }
+
+    fn set_drag_prefers_copy(&self, copy: bool) {
+        let client = self.borrow().client.clone();
+        client.set_drag_prefers_copy(copy);
+    }
+
+    fn has_drag_icon(&self) -> bool {
+        let client = self.borrow().client.clone();
+        client.has_drag_icon()
     }
 
     fn start_external_drag(&self, payload: &ExternalDragPayload) -> bool {

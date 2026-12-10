@@ -5,7 +5,11 @@ use crate::ui::scale::rem_pixels;
 use gpui::prelude::*;
 use gpui::*;
 pub(super) mod external;
+#[cfg(not(target_os = "windows"))]
+mod icon;
 mod menu;
+#[cfg(not(target_os = "windows"))]
+pub(super) use icon::open_tab as wayland_tab_icon;
 #[cfg(target_os = "windows")]
 pub(super) mod native;
 pub(crate) mod outgoing;
@@ -123,7 +127,15 @@ impl FileDragPreview {
             cx,
         );
         #[cfg(not(target_os = "windows"))]
-        let _ = from_trash;
+        {
+            let _ = from_trash;
+            if crate::ui::components::popup::available() {
+                let token = cx.entity_id();
+                icon::open_files(token, paths.clone(), single_is_dir, &app_handle, window, cx);
+                cx.on_release(move |_, cx| icon::close_for(token, cx))
+                    .detach();
+            }
+        }
         Self {
             paths,
             single_is_dir,
@@ -180,6 +192,10 @@ impl Render for FileDragPreview {
         let secondary = self.app_handle.read(cx).drag_secondary;
         #[cfg(target_os = "windows")]
         if native::has_ghost(cx) {
+            return div().into_any_element();
+        }
+        // Wayland: the compositor shows it as the drag's icon.
+        if cx.platform_drag_shows_icon() {
             return div().into_any_element();
         }
         let offset = self.cursor_offset;
@@ -241,22 +257,9 @@ fn ghost_actions() -> Div {
     div().flex().gap(rems(0.25)).ml(rems(-0.375))
 }
 
-fn ghost_content(
-    paths: &[String],
-    single_is_dir: bool,
-    is_copy: bool,
-    new_tab: bool,
-    unavailable: bool,
-    link: bool,
-    secondary: bool,
-    cx: &mut App,
-) -> Div {
-    // A target linking to the items (Explorer with Alt, the taskbar pinning a program)
-    // shows that alone: the keys choose between copy and move only.
-    let link = link && !unavailable;
-    let choice = !unavailable && !link;
+/// A files ghost without its actions: their icon, and the name of one or their count.
+fn files_ghost(paths: &[String], single_is_dir: bool, cx: &App) -> Div {
     let theme = *cx.theme();
-
     let (icon_path, name_label) = if paths.len() == 1 {
         let p = std::path::Path::new(&paths[0]);
         let is_dir = single_is_dir;
@@ -286,7 +289,6 @@ fn ghost_content(
                 .to_string()
         })
     };
-
     ghost_frame(
         svg()
             .path(icon_path)
@@ -296,7 +298,46 @@ fn ghost_content(
         name_label,
         &theme,
     )
-    .child(
+}
+
+/// The lifted tab as it looks in its strip, with what releasing it would do under its
+/// name when told: a message, the action's own or a refusal.
+fn tab_ghost(
+    preview: &crate::ui::components::tabs::TabDragPreview,
+    action: Option<(Message, bool)>,
+    cx: &App,
+) -> AnyElement {
+    let theme = *cx.theme();
+    let below = action.map(|(message, active)| {
+        ghost_actions()
+            .child(drag_op_pill(
+                "",
+                cx.i18n().text(message).as_ref(),
+                active,
+                &theme,
+            ))
+            .into_any_element()
+    });
+    preview.element_with(below, cx).into_any_element()
+}
+
+fn ghost_content(
+    paths: &[String],
+    single_is_dir: bool,
+    is_copy: bool,
+    new_tab: bool,
+    unavailable: bool,
+    link: bool,
+    secondary: bool,
+    cx: &mut App,
+) -> Div {
+    // A target linking to the items (Explorer with Alt, the taskbar pinning a program)
+    // shows that alone: the keys choose between copy and move only.
+    let link = link && !unavailable;
+    let choice = !unavailable && !link;
+    let theme = *cx.theme();
+
+    files_ghost(paths, single_is_dir, cx).child(
         ghost_actions()
             .when(link, |row| {
                 row.child(drag_op_pill(
@@ -465,6 +506,16 @@ impl OxydeApp {
     /// Recompute `drag_copy_mode` from modifier override and drive-based default.
     /// Notifies if the value changed.
     pub fn update_drag_copy_mode(&mut self, cx: &mut Context<Self>) {
+        // Wayland: the compositor holds the keyboard while it runs the drag, and tells the
+        // keys held by the action it picks against this default.
+        let default_copy = self.drag_source_read_only || self.drag_target_default_copy;
+        if let Some(window) = self.current_main_window() {
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, _| {
+                    window.set_platform_drag_prefers_copy(default_copy)
+                });
+            });
+        }
         // The drop turns a move from a read-only location into a copy: so does the ghost.
         let new_mode = self.drag_source_read_only
             || self

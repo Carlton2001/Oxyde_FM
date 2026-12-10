@@ -168,6 +168,30 @@ impl OxydeApp {
         over
     }
 
+    /// The dragged tab left this window through the system (Wayland): the zones it opened
+    /// here give it up, as they do when the pointer leaves a window under X11.
+    pub(crate) fn tab_drag_left_window(&mut self, cx: &mut Context<Self>) {
+        if self.dragging_tab.is_none() {
+            return;
+        }
+        let here = |this: &Self, pane: Option<&str>| {
+            pane.is_some_and(|pane| this.state.find_pane(pane).is_some())
+        };
+        let mut changed = false;
+        if here(self, self.drop_target_pane.as_deref()) {
+            self.drop_target_pane = None;
+            self.drop_target_idx = None;
+            changed = true;
+        }
+        if here(self, self.highlight_split_pane.as_deref()) {
+            self.highlight_split_pane = None;
+            changed = true;
+        }
+        if changed {
+            cx.notify();
+        }
+    }
+
     /// Brings `target` to the front without activating it, unless it already is.
     #[cfg(target_os = "windows")]
     fn raise_main_window(&mut self, target: AnyWindowHandle, cx: &mut Context<Self>) {

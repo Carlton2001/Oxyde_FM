@@ -104,7 +104,21 @@ impl OxydeApp {
         if self.state.find_pane(pane_id).is_some() {
             return Some((pane_id.to_string(), index));
         }
-        self.bring_tab(pane_id, index, target_pane, cx)
+        let moved = self.bring_tab(pane_id, index, target_pane, cx);
+        if moved.is_some() {
+            self.activate_current_window_later(cx);
+        }
+        moved
+    }
+
+    /// The window that took a tab from another comes to the front, as it would under
+    /// Windows. GPUI waits for the drag to give the keyboard back.
+    fn activate_current_window_later(&self, cx: &mut Context<Self>) {
+        if let Some(target) = self.current_main_window() {
+            cx.defer(move |cx| {
+                let _ = target.update(cx, |_, window, _| window.activate_window());
+            });
+        }
     }
 
     /// A tab dragged from another main window and dropped in this one outside its tab
@@ -118,6 +132,7 @@ impl OxydeApp {
         }
         let pane = self.state.active_pane_id.clone();
         if self.bring_tab(&pane_id, index, &pane, cx).is_some() {
+            self.activate_current_window_later(cx);
             self.reconcile_watchers(cx);
             self.save_workspace(cx);
             cx.notify();

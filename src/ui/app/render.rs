@@ -123,6 +123,7 @@ impl Render for OxydeApp {
                                 FileDropEvent::Ended if this.dragging_tab.is_some() => {
                                     this.finish_pointer_drag(cx)
                                 }
+                                FileDropEvent::Exited => this.tab_drag_left_window(cx),
                                 _ => {}
                             });
                         });

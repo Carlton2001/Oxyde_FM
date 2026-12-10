@@ -137,3 +137,27 @@ compare both copies to the new upstream.
   targets work from one window to the next. The source learns whether a drag was cancelled
   (`Cancelled`) or dropped (`Ended`), and is told nothing when the drop closed it. Oxyde drags
   its tabs between main windows this way; upstream ended the drag at the window's edge.
+- `WindowOptions::drag_icon` and `WindowParams::drag_icon` (`gpui/src/platform.rs`,
+  `gpui/src/window.rs`) and their Wayland version (`gpui_linux/src/linux/wayland/{client,window}.rs`,
+  `WaylandSurfaceState::DragIcon`): a window that waits, with no role and unseen, to be the
+  icon of the next drag GPUI hands to the compositor (`wl_data_device.start_drag`), the given
+  point of it under the pointer (`wl_surface.offset`, version 5). It draws from then on, at the
+  scale of the window holding the keyboard when it opened. With such a window waiting
+  (`PlatformWindow::has_drag_icon`), the drag goes to the compositor as it starts, not as it
+  leaves its window, so its ghost is the same in the windows and outside, never cut at their
+  edge; `App::platform_drag_shows_icon` tells the windows to draw none of it, and
+  `App::platform_drag_over` which of the application's windows the pointer is over. The
+  pointer events of such a drag carry the keys held. Over the client's own windows the drop
+  offer prefers a move, the application choosing itself what its files do there. Upstream
+  starts every drag without an icon, so nothing followed the pointer outside the windows.
+- `gpui/src/{app,window}.rs` and `gpui/src/elements/div.rs`: a window draws the active drag,
+  and the drop styles under it, only while it holds the drag: the window a drag run by the
+  platform resumed in, or the window it brings its paths to, or, where the platform can run
+  drags (Wayland), the window under the pointer. Every window drew it at its own mouse
+  position, which a window the pointer left during a drag keeps, so another window that
+  redrew showed a stale copy of the drag there.
+- `gpui_linux/src/linux/wayland/{client,window,serial}.rs`: a window asked to activate during
+  a drag of the client's own activates once the keyboard comes back, its token naming the
+  surface holding the keyboard and the serial of its entry, which Mutter accepts. Mutter takes
+  the keyboard and the pointer for a drag, so a token asked then references nothing and only
+  marks the window as demanding attention ("is ready"). A new press drops the request.

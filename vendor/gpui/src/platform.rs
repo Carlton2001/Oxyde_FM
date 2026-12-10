@@ -1486,6 +1486,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn start_external_drag(&self, _payload: &ExternalDragPayload) -> bool {
         false
     }
+    /// Oxyde: whether a window waits to be the icon of the next drag
+    /// ([`WindowOptions::drag_icon`]).
+    fn has_drag_icon(&self) -> bool {
+        false
+    }
+    /// Oxyde: whether a release of the drag the platform runs over the application's own
+    /// windows copies, keys aside, so the platform reads the keys held against it.
+    fn set_drag_prefers_copy(&self, _copy: bool) {}
     fn start_window_resize(&self, _edge: ResizeEdge) {}
     fn set_exclusive_zone(&self, _zone: Pixels) {}
     #[cfg(all(target_os = "linux", feature = "wayland"))]
@@ -2813,6 +2821,11 @@ pub struct WindowOptions {
     pub use_display_p3: bool,
     /// Oxyde: another process's window this one opens over, modal to it (X11 and Wayland).
     pub foreign_parent: Option<ForeignWindow>,
+
+    /// Oxyde: the window is the icon of the next drag handed to the platform, which shows
+    /// it under the pointer, this point of it at the pointer, for as long as that drag lasts
+    /// (Wayland). Until then, and on other platforms, it shows nowhere.
+    pub drag_icon: Option<Point<Pixels>>,
 }
 
 /// Oxyde: a window of another process, as the desktop portal names it. A platform that
@@ -2895,6 +2908,10 @@ pub struct WindowParams {
     /// Oxyde: see [`WindowOptions::foreign_parent`].
     #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
     pub foreign_parent: Option<ForeignWindow>,
+
+    /// Oxyde: see [`WindowOptions::drag_icon`].
+    #[cfg_attr(not(feature = "wayland"), allow(dead_code))]
+    pub drag_icon: Option<Point<Pixels>>,
 }
 
 /// Represents the status of how a window should be opened.
@@ -2961,6 +2978,7 @@ impl Default for WindowOptions {
             tabbing_identifier: None,
             use_display_p3: false,
             foreign_parent: None,
+            drag_icon: None,
         }
     }
 }

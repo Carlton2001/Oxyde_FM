@@ -1673,6 +1673,7 @@ impl Window {
             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
             use_display_p3,
             foreign_parent,
+            drag_icon,
         } = options;
 
         let initial_window_title = titlebar
@@ -1719,6 +1720,7 @@ impl Window {
                 #[cfg(target_os = "macos")]
                 use_display_p3,
                 foreign_parent,
+                drag_icon,
             },
         )?;
 
@@ -3450,6 +3452,24 @@ impl Window {
         self.platform_window.is_activated().unwrap_or_else(|| self.active.get())
     }
 
+    /// Oxyde: whether releasing the drag the platform runs here copies when no key is
+    /// held. Under Wayland the compositor holds the keyboard during such a drag: the keys
+    /// come back as the action it chooses against this default.
+    pub fn set_platform_drag_prefers_copy(&self, copy: bool) {
+        self.platform_window.set_drag_prefers_copy(copy);
+    }
+
+    /// Oxyde: whether this window draws the active drag and the drop targets under it. Where
+    /// the platform runs drags outside the windows (Wayland), the windows the pointer is not
+    /// over would draw them where it last left them: a drag the platform runs shows in the
+    /// window it resumed in, another in the window under the pointer.
+    pub(crate) fn draws_active_drag(&self, cx: &App) -> bool {
+        cx.holds_platform_drag(self.handle.window_id())
+            .unwrap_or_else(|| {
+                !self.platform_window.can_start_external_drag() || self.is_window_hovered()
+            })
+    }
+
     /// Returns whether this window is considered to be the window
     /// that currently owns the mouse cursor.
     /// On mac, this is equivalent to `is_window_active`.
@@ -4237,10 +4257,12 @@ impl Window {
             prompt_element = Some(element);
             self.prompt = Some(prompt);
         } else if let Some(active_drag) = cx.active_drag.take() {
-            let mut element = active_drag.view.clone().into_any_element();
-            let offset = self.mouse_position() - active_drag.cursor_offset;
-            element.prepaint_as_root(offset, AvailableSpace::min_size(), self, cx);
-            active_drag_element = Some(element);
+            if self.draws_active_drag(cx) {
+                let mut element = active_drag.view.clone().into_any_element();
+                let offset = self.mouse_position() - active_drag.cursor_offset;
+                element.prepaint_as_root(offset, AvailableSpace::min_size(), self, cx);
+                active_drag_element = Some(element);
+            }
             cx.active_drag = Some(active_drag);
         } else {
             tooltip_element = self.prepaint_tooltip(cx);
@@ -6358,6 +6380,7 @@ impl Window {
                 FileDropEvent::Entered { position, paths } => {
                     self.mouse_position = position;
                     let source_window = self.handle.window_id();
+                    cx.set_platform_drag_over(source_window, true);
                     // Oxyde: a private drag enters with no paths, and only resumes.
                     if !cx.restore_platform_drag(source_window)
                         && cx.active_drag.is_none()
@@ -6371,10 +6394,11 @@ impl Window {
                             external_payload_source: None,
                         });
                     }
+                    // Oxyde: the keys held, which a drag of the application's own reads.
                     PlatformInput::MouseMove(MouseMoveEvent {
                         position,
                         pressed_button: Some(MouseButton::Left),
-                        modifiers: Modifiers::default(),
+                        modifiers: self.modifiers,
                     })
                 }
                 FileDropEvent::Pending { position } => {
@@ -6382,7 +6406,7 @@ impl Window {
                     PlatformInput::MouseMove(MouseMoveEvent {
                         position,
                         pressed_button: Some(MouseButton::Left),
-                        modifiers: Modifiers::default(),
+                        modifiers: self.modifiers,
                     })
                 }
                 FileDropEvent::Submit { position } => {
@@ -6391,11 +6415,12 @@ impl Window {
                     PlatformInput::MouseUp(MouseUpEvent {
                         button: MouseButton::Left,
                         position,
-                        modifiers: Modifiers::default(),
+                        modifiers: self.modifiers,
                         click_count: 1,
                     })
                 }
                 FileDropEvent::Exited => {
+                    cx.set_platform_drag_over(self.handle.window_id(), false);
                     if !cx.hand_restored_drag_to_platform(self.handle.window_id()) {
                         cx.active_drag.take();
                     }
@@ -6479,7 +6504,12 @@ impl Window {
         if mouse_move.pressed_button != Some(MouseButton::Left) {
             return;
         }
-        if Bounds::new(Point::default(), self.viewport_size).contains(&mouse_move.position) {
+        // Oxyde: with an icon waiting, the platform runs the drag from its start, so its
+        // ghost is the same in the windows and outside them, never cut at their edge.
+        let icon = self.platform_window.has_drag_icon();
+        if !icon
+            && Bounds::new(Point::default(), self.viewport_size).contains(&mouse_move.position)
+        {
             return;
         }
         if !self.platform_window.can_start_external_drag() {
@@ -6497,7 +6527,7 @@ impl Window {
         };
         let any_window = matches!(payload, crate::ExternalDragPayload::Private { .. });
         if self.platform_window.start_external_drag(&payload)
-            && cx.hand_active_drag_to_platform(self.handle.window_id(), any_window)
+            && cx.hand_active_drag_to_platform(self.handle.window_id(), any_window, icon)
         {
             self.refresh();
         }
