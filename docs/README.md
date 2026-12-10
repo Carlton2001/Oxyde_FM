@@ -4,6 +4,7 @@ Code paths in backticks start at `src/` or the repository root.
 
 ## Guides
 
+- [Installation](guides/install.md): editions, install script, signatures, dependencies, platform differences
 - [Development](guides/development.md): build, test, split modules
 - [Linux development](guides/linux-development.md): setup, checking Windows from Linux, open points
 - [Windows distribution](guides/distribution.md): portable, installer, updates, CI and release
