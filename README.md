@@ -6,10 +6,6 @@
 
 Oxyde is a native file manager for **Windows 10 and 11** and **Linux**, built in **Rust** with a **GPUI** interface and **Tokio** for background work. It combines multipane browsing, an integrated viewer, advanced search, archives and tracked file operations, built around one rule: a file operation must never cost you your data.
 
-<p align="center">
-  <img src="screenshots/linux-light-1920.webp" alt="Oxyde on Linux" width="100%" />
-</p>
-
 ## Data safety
 
 Oxyde does not consider an operation done because the system accepted it: each step is checked before the next one may destroy anything.
