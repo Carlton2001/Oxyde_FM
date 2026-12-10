@@ -489,7 +489,9 @@ impl OxydeApp {
         cx.set_global(I18n::for_language(language));
         // The taskbar menu speaks the new language too.
         self.refresh_system_menus(cx);
-        if self.editing_path.is_some() || self.breadcrumb_editing {
+        // A volume's field shows the system's name for it, not a generic placeholder.
+        if (self.editing_path.is_some() && self.volume_rename.is_none()) || self.breadcrumb_editing
+        {
             if let Some(input) = self.editing_view.clone() {
                 let placeholder = cx.i18n().text(if self.breadcrumb_editing {
                     Message::PathPlaceholder

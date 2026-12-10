@@ -95,6 +95,7 @@ pub(super) fn mounted(blocks: &[Block], session: &Session) -> Vec<DriveInfo> {
                 remote_path: None,
                 file_system: file_system(&block.id_type, &block.id_version),
                 volume_bytes: block.size,
+                volume_id: volume_id(block),
             })
         })
         .collect();
@@ -134,6 +135,7 @@ pub(super) fn unmounted(blocks: &[Block], session: &Session) -> Vec<UnmountedVol
                 .as_ref()
                 .is_some_and(|drive| drive.removable || drive.usb),
             file_system: file_system(&block.id_type, &block.id_version),
+            volume_id: volume_id(block),
         })
         .collect::<Vec<_>>();
     // Internal volumes first, then removable ones, each group by name, as mounted drives.
@@ -168,6 +170,12 @@ fn label(block: &Block, point: &str) -> String {
     } else {
         block.label.clone()
     }
+}
+
+/// The filesystem's UUID, which outlives mounts and device renumbering; reformatting
+/// changes it.
+fn volume_id(block: &Block) -> Option<String> {
+    (!block.uuid.is_empty()).then(|| block.uuid.clone())
 }
 
 /// Names as file managers show them; FUSE mounts do not tell their real format.

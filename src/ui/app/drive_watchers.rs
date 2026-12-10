@@ -963,6 +963,7 @@ mod tests {
             remote_path: None,
             file_system: None,
             volume_bytes: 0,
+            volume_id: None,
         };
         let mut root = known.clone();
         root.total_bytes = 0;

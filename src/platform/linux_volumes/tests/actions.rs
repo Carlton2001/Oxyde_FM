@@ -17,6 +17,7 @@ fn block(object: &str, mounts: Option<&[&str]>, drive: Option<Drive>) -> Block {
         object: object.into(),
         device: String::new(),
         label: String::new(),
+        uuid: String::new(),
         id_type: String::new(),
         id_version: String::new(),
         id_usage: "filesystem".into(),

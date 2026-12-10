@@ -85,7 +85,7 @@ impl OxydeApp {
         let norm_drive = drive.path.trim_end_matches(std::path::is_separator);
         Some(if !cfg!(target_os = "windows") {
             // Linux names a volume alone, as the sidebar.
-            crate::ui::format::drive_name(drive, cx.i18n())
+            crate::ui::format::drive_name(drive, cx)
         } else if drive.label.is_empty() {
             let mut args = FluentArgs::new();
             args.set("drive", norm_drive);

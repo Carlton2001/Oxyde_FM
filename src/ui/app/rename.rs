@@ -147,10 +147,6 @@ impl OxydeApp {
         {
             return;
         }
-        // Rename and breadcrumb editing share the same input entity.
-        if self.breadcrumb_editing {
-            self.cancel_breadcrumb_edit(cx);
-        }
         // A name that is not UTF-8 is edited with U+FFFD, as GLib offers it.
         let initial_name = std::path::Path::new(&path)
             .file_name()
@@ -158,12 +154,44 @@ impl OxydeApp {
             .map(oxyde_lib::utils::path_text::display)
             .unwrap_or_default();
         let selected_len = initial_selection_len(&initial_name, is_dir, extension);
-        let initial_selection = Some(0..selected_len);
+        let placeholder = cx.i18n().text(Message::RenameNamePlaceholder);
+        self.open_name_field(
+            path,
+            is_dir,
+            initial_name,
+            0..selected_len,
+            inline,
+            placeholder,
+            window,
+            cx,
+        );
+    }
+
+    /// Edits `initial_name`, `selection` selected, in the rename dialog or in place:
+    /// the field files and volumes are renamed with.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn open_name_field(
+        &mut self,
+        path: String,
+        is_dir: bool,
+        initial_name: String,
+        selection: std::ops::Range<usize>,
+        inline: bool,
+        placeholder: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Rename and breadcrumb editing share the same input entity.
+        if self.breadcrumb_editing {
+            self.cancel_breadcrumb_edit(cx);
+        }
+        let initial_selection = Some(selection);
 
         let Some(handle) = self.handle.clone() else {
             return;
         };
 
+        self.volume_rename = None;
         self.archive_creation = None;
         self.archive_protection = None;
         self.rename_cancel
@@ -181,7 +209,7 @@ impl OxydeApp {
         let view = cx.new(|cx| {
             TextInput::new(
                 cx,
-                cx.i18n().text(Message::RenameNamePlaceholder),
+                placeholder,
                 initial_name,
                 {
                     let handle = handle.clone();
@@ -243,6 +271,10 @@ impl OxydeApp {
         let Some(path) = self.editing_path.clone() else {
             return;
         };
+        if let Some(volume) = self.volume_rename.clone() {
+            self.submit_volume_rename(volume, cx);
+            return;
+        }
         if let Some((sources, extension)) = self.archive_creation.clone() {
             let name = self.editing_text.trim();
             if name.is_empty() {
@@ -320,6 +352,7 @@ impl OxydeApp {
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.archive_creation = None;
         self.archive_protection = None;
+        self.volume_rename = None;
         self.rename_generation = self.rename_generation.wrapping_add(1);
         self.editing_path = None;
         self.editing_view = None;

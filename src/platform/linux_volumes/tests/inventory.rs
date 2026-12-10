@@ -33,6 +33,7 @@ fn block(
         ),
         device: device.into(),
         label: label.into(),
+        uuid: String::new(),
         id_type: String::new(),
         id_version: String::new(),
         id_usage: "filesystem".into(),
@@ -341,4 +342,35 @@ fn fstab_mounts_outside_the_user_places_follow_their_gvfs_options() {
         .map(|drive| drive.path)
         .collect();
     assert_eq!(paths, ["/", "/srv/both", "/mnt/games"]);
+}
+
+#[test]
+fn volumes_carry_their_filesystem_uuid_mounted_or_not() {
+    let mut windows = block(
+        "/dev/nvme1n1p3",
+        "",
+        false,
+        Some(&["/run/media/user/4E723CC1723CAF97"]),
+        internal(),
+    );
+    windows.uuid = "4E723CC1723CAF97".into();
+    let mut games = block("/dev/nvme0n1p1", "Games", false, Some(&[]), internal());
+    games.uuid = "BAA0D10BA0D0CECF".into();
+    let blank = block("/dev/sda1", "Key", false, Some(&[]), usb_key());
+    let blocks = vec![windows, games, blank];
+
+    let mounted = mounted(&blocks, &session());
+    let windows = mounted.iter().find(|drive| drive.label.is_empty()).unwrap();
+    assert_eq!(windows.volume_id.as_deref(), Some("4E723CC1723CAF97"));
+    let ids: Vec<_> = unmounted(&blocks, &session())
+        .into_iter()
+        .map(|volume| (volume.label, volume.volume_id))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("Games".to_string(), Some("BAA0D10BA0D0CECF".to_string())),
+            ("Key".to_string(), None),
+        ]
+    );
 }

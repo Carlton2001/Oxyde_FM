@@ -29,6 +29,10 @@ pub struct AppConfig {
     /// deleting `config.json` keeps them. Older versions stored them here.
     #[serde(default, skip_serializing)]
     pub custom_themes: Vec<crate::models::custom_theme::CustomTheme>,
+    /// Names the user gave volumes in Oxyde, by filesystem UUID. Saved in `volumes.json`,
+    /// beside the themes and for the same reason; the disks themselves are not touched.
+    #[serde(default, skip_serializing)]
+    pub volume_names: std::collections::BTreeMap<String, String>,
     /// `ColorVision` identifier; kept by a preferences reset.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub color_vision: String,
@@ -168,6 +172,7 @@ impl Default for AppConfig {
             tool_window_placements: Default::default(),
             theme: default_theme(),
             custom_themes: Vec::new(),
+            volume_names: Default::default(),
             color_vision: String::new(),
             language: default_language(),
             show_hidden: false,
@@ -237,6 +242,7 @@ impl AppConfig {
         let window_placement = self.window_placement;
         let tool_window_placements = std::mem::take(&mut self.tool_window_placements);
         let custom_themes = std::mem::take(&mut self.custom_themes);
+        let volume_names = std::mem::take(&mut self.volume_names);
         let color_vision = std::mem::take(&mut self.color_vision);
         let pinned_order = std::mem::take(&mut self.pinned_order);
         let favorites = std::mem::take(&mut self.favorites);
@@ -254,6 +260,7 @@ impl AppConfig {
             viewer_applications,
             folder_handler_before,
             custom_themes,
+            volume_names,
             color_vision,
             workspace_state,
             session,
@@ -338,6 +345,11 @@ impl ConfigManager {
         config_path.with_file_name("themes.json")
     }
 
+    /// The names given to volumes, also kept outside the configuration.
+    pub fn volumes_path(config_path: &std::path::Path) -> std::path::PathBuf {
+        config_path.with_file_name("volumes.json")
+    }
+
     pub fn read_from_path(path: &std::path::Path) -> Result<AppConfig, CommandError> {
         let mut config: AppConfig = match fs::read_to_string(path) {
             // Editors may save a byte order mark, which JSON does not allow.
@@ -353,30 +365,52 @@ impl ConfigManager {
         };
         // Without `themes.json`, themes stored by older versions in `config.json` are kept
         // and move to `themes.json` at the next write.
-        match fs::read_to_string(Self::themes_path(path)) {
-            Ok(content) => match serde_json::from_str::<ThemesFile>(&content) {
-                Ok(file) => config.custom_themes = file.themes,
-                // The settings do not depend on the themes: set the unreadable file aside, as
-                // the next write would replace it, and go on without those themes.
-                Err(error) => {
-                    log::warn!("themes.json is unreadable and set aside: {error}");
-                    let themes = Self::themes_path(path);
-                    let _ = fs::rename(&themes, themes.with_file_name("themes.json.invalid"));
-                }
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(CommandError::IoError(error.to_string())),
+        if let Some(file) = read_side_file::<ThemesFile>(&Self::themes_path(path))? {
+            config.custom_themes = file.themes;
+        }
+        if let Some(file) = read_side_file::<VolumesFile>(&Self::volumes_path(path))? {
+            config.volume_names = file.names;
         }
         Ok(config)
     }
 
-    /// Themes are written first, so the configuration never drops them before they are saved.
+    /// Themes and volume names are written first, so the configuration never drops them
+    /// before they are saved.
     pub fn write_to_path(path: &std::path::Path, config: &AppConfig) -> Result<(), CommandError> {
         let themes = ThemesFile {
             themes: config.custom_themes.clone(),
         };
         write_json(&Self::themes_path(path), &themes)?;
+        // No file until a volume is named; once there, it records removals too.
+        let volumes = Self::volumes_path(path);
+        if !config.volume_names.is_empty() || volumes.exists() {
+            let names = VolumesFile {
+                names: config.volume_names.clone(),
+            };
+            write_json(&volumes, &names)?;
+        }
         write_json(path, config)
+    }
+}
+
+/// A file kept beside the configuration, `None` when absent. The settings do not depend
+/// on it: an unreadable one is set aside, as the next write would replace it, and the
+/// settings load without its content.
+fn read_side_file<T: serde::de::DeserializeOwned>(
+    path: &std::path::Path,
+) -> Result<Option<T>, CommandError> {
+    match fs::read_to_string(path) {
+        Ok(content) => match serde_json::from_str::<T>(&content) {
+            Ok(file) => Ok(Some(file)),
+            Err(error) => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                log::warn!("{name} is unreadable and set aside: {error}");
+                let _ = fs::rename(path, path.with_file_name(format!("{name}.invalid")));
+                Ok(None)
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(CommandError::IoError(error.to_string())),
     }
 }
 
@@ -413,6 +447,12 @@ fn parse_config(content: &str, path: &std::path::Path) -> Result<AppConfig, Comm
 struct ThemesFile {
     #[serde(default)]
     themes: Vec<crate::models::custom_theme::CustomTheme>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct VolumesFile {
+    #[serde(default)]
+    names: std::collections::BTreeMap<String, String>,
 }
 
 /// Replace only after the complete file has been written successfully.
@@ -617,6 +657,10 @@ mod tool_placement_tests;
 #[cfg(test)]
 #[path = "config/tests/themes.rs"]
 mod theme_tests;
+
+#[cfg(test)]
+#[path = "config/tests/volume_names.rs"]
+mod volume_name_tests;
 
 #[cfg(test)]
 #[path = "config/tests/archive_format.rs"]

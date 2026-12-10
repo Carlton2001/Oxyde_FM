@@ -335,7 +335,7 @@ pub(super) fn render_sidebar_rows(
                     } else {
                         theme.hover
                     };
-                    let label = crate::ui::format::drive_name(drive, cx.i18n());
+                    let label = crate::ui::format::drive_name(drive, cx);
 
                     div()
                         .id(SharedString::from(format!("sb-drv-{}", path)))

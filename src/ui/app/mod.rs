@@ -45,6 +45,7 @@ mod context_menus;
 mod drag;
 mod new_menu;
 mod rename;
+pub(crate) mod volume_names;
 pub(crate) use drag::external::FileDropTargetExt;
 #[cfg(target_os = "windows")]
 pub(crate) use drag::native::close as close_file_drag;
@@ -458,6 +459,8 @@ pub struct OxydeApp {
     pub editing_view: Option<Entity<TextInput>>,
     pub inline_rename: bool,
     created_item_rename: Option<(String, String, bool)>,
+    /// The volume the rename dialog names instead of a file, only in Oxyde.
+    pub(crate) volume_rename: Option<volume_names::VolumeRename>,
     pub(crate) trash_busy: bool,
     /// The whole Trash empties from its Properties, which may close and reopen meanwhile.
     trash_emptying: bool,
@@ -631,6 +634,7 @@ impl OxydeApp {
             editing_view,
             inline_rename,
             created_item_rename,
+            volume_rename,
             rename_click_candidate,
             rename_error,
             rename_shake_id,
@@ -701,6 +705,7 @@ impl OxydeApp {
             editing_view,
             inline_rename,
             created_item_rename,
+            volume_rename,
             rename_click_candidate,
             rename_error,
             rename_shake_id,

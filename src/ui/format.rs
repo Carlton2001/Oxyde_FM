@@ -8,6 +8,8 @@ pub struct DateFormatPreference(pub DateFormat);
 mod input_tests;
 pub mod permissions;
 mod system_errors;
+mod volume_names;
+pub use volume_names::{given_volume_name, VolumeNames};
 #[cfg(test)]
 #[path = "format/tests/transfer_collision.rs"]
 mod transfer_collision_tests;
@@ -30,8 +32,21 @@ pub fn drive_label(label: &str, path: &str, i18n: &crate::ui::i18n::I18n) -> Str
         label.to_string()
     }
 }
-/// A drive's display name. Linux names a volume without label by its size, as Nautilus.
-pub fn drive_name(drive: &oxyde_lib::models::DriveInfo, i18n: &crate::ui::i18n::I18n) -> String {
+/// A drive's display name: the one the user gave it in Oxyde, else the system's.
+pub fn drive_name(drive: &oxyde_lib::models::DriveInfo, cx: &gpui::App) -> String {
+    use crate::ui::i18n::I18nContext;
+    match given_volume_name(drive.volume_id.as_deref(), cx) {
+        Some(name) => name.to_string(),
+        None => system_drive_name(drive, cx.i18n()),
+    }
+}
+
+/// The name the system gives a drive. Linux names a volume without label by its size, as
+/// Nautilus.
+pub fn system_drive_name(
+    drive: &oxyde_lib::models::DriveInfo,
+    i18n: &crate::ui::i18n::I18n,
+) -> String {
     if cfg!(target_os = "windows") || !drive.label.is_empty() || drive.volume_bytes == 0 {
         drive_label(&drive.label, &drive.path, i18n)
     } else {

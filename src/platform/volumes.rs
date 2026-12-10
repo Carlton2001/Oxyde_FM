@@ -17,6 +17,8 @@ pub struct UnmountedVolume {
     pub size: u64,
     pub removable: bool,
     pub file_system: Option<String>,
+    /// Filesystem UUID, as `DriveInfo::volume_id`.
+    pub volume_id: Option<String>,
 }
 
 /// Where writes are refused, read in the background and consulted while rendering.

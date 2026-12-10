@@ -203,7 +203,7 @@ fn render_body(
                             format!("{} ({})", drive.label, drive.path.trim_end_matches('\\'))
                         } else {
                             // Linux file managers name volumes alone.
-                            crate::ui::format::drive_name(drive, cx.i18n())
+                            crate::ui::format::drive_name(drive, cx)
                         },
                     ))
                     .child(

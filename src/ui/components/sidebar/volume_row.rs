@@ -10,9 +10,12 @@ use gpui::prelude::*;
 use gpui::*;
 use oxyde_lib::platform::UnmountedVolume;
 
-pub(crate) fn name(volume: &UnmountedVolume, i18n: &crate::ui::i18n::I18n) -> String {
-    if volume.label.is_empty() {
-        crate::ui::format::unlabeled_volume(volume.size, i18n)
+/// As a mounted drive is named: the user's name, else the label, else the size.
+pub(crate) fn name(volume: &UnmountedVolume, cx: &App) -> String {
+    if let Some(name) = crate::ui::format::given_volume_name(volume.volume_id.as_deref(), cx) {
+        name.to_string()
+    } else if volume.label.is_empty() {
+        crate::ui::format::unlabeled_volume(volume.size, cx.i18n())
     } else {
         volume.label.clone()
     }
@@ -27,7 +30,7 @@ pub(super) fn render(
     theme: OxydeTheme,
     cx: &mut App,
 ) -> AnyElement {
-    let label = name(volume, cx.i18n());
+    let label = name(volume, cx);
     let size = crate::ui::format::format_size(volume.size, false, false, cx.i18n().language());
     let details = [volume.file_system.as_deref(), Some(size.as_str())]
         .into_iter()

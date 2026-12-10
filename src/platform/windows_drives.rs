@@ -107,6 +107,7 @@ pub fn list_drive_roots() -> Vec<DriveInfo> {
                 remote_path: None,
                 file_system: None,
                 volume_bytes: 0,
+                volume_id: None,
             })
         })
         .collect()
@@ -673,6 +674,7 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                     remote_path,
                     file_system,
                     volume_bytes: 0,
+                    volume_id: None,
                 });
             }
         }

@@ -20,6 +20,8 @@ pub(super) struct Block {
     pub object: String,
     pub device: String,
     pub label: String,
+    /// UDisks2 `IdUUID`, empty when the filesystem has none.
+    pub uuid: String,
     /// UDisks2 `IdType` and `IdVersion`, such as `vfat` and `FAT32`.
     pub id_type: String,
     pub id_version: String,
@@ -117,6 +119,7 @@ pub(super) fn blocks() -> zbus::Result<Vec<Block>> {
                 object: object.clone(),
                 device: bytes_string(block.get("PreferredDevice")).unwrap_or_default(),
                 label: string(block, "IdLabel"),
+                uuid: string(block, "IdUUID"),
                 id_type: string(block, "IdType"),
                 id_version: string(block, "IdVersion"),
                 id_usage: string(block, "IdUsage"),

@@ -977,6 +977,7 @@ pub enum Message {
     NativeMenuLoading,
     LocalDrive,
     UnlabeledVolume,
+    VolumeNameLocal,
     UnknownItem,
 }
 
@@ -1944,6 +1945,7 @@ impl Message {
             Self::NativeMenuLoading => "native-menu-loading",
             Self::LocalDrive => "local-drive",
             Self::UnlabeledVolume => "unlabeled-volume",
+            Self::VolumeNameLocal => "volume-name-local",
             Self::UnknownItem => "unknown-item",
         }
     }
@@ -3118,6 +3120,7 @@ mod tests {
                 Message::NativeMenuLoading,
                 Message::LocalDrive,
                 Message::UnlabeledVolume,
+                Message::VolumeNameLocal,
                 Message::UnknownItem,
             ];
             let mut args = FluentArgs::new();

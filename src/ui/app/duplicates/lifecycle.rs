@@ -164,7 +164,7 @@ impl DuplicateWindow {
         for drive in &drives {
             locations.add_drive(
                 drive.path.clone(),
-                crate::ui::format::drive_name(drive, cx.i18n()),
+                crate::ui::format::drive_name(drive, cx),
                 Self::disk_label(drive, cx),
                 crate::ui::components::icons::drive_icon_path(drive),
             );

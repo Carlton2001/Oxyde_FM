@@ -153,6 +153,7 @@ pub fn render_rename_dialog(
             section
         });
     let compressing = view.archive_creation.is_some();
+    let volume = view.volume_rename.as_ref();
     let path = view.editing_path.clone().unwrap_or_default();
     let original = std::path::Path::new(&path)
         .file_name()
@@ -179,6 +180,23 @@ pub fn render_rename_dialog(
                     .text_color(theme.text_muted),
             )
             .child(div().min_w_0().truncate().child(folder))
+    } else if let Some(volume) = volume {
+        // The volume as the system names it: the name it keeps elsewhere.
+        div()
+            .flex()
+            .items_center()
+            .gap(rems(0.5))
+            .min_w_0()
+            .mb(rems(0.5))
+            .text_color(theme.text_muted)
+            .child(
+                svg()
+                    .path(volume.icon)
+                    .size(rems(1.0))
+                    .flex_none()
+                    .text_color(theme.text),
+            )
+            .child(div().min_w_0().truncate().child(volume.system_name.clone()))
     } else {
         let icon = crate::ui::components::icons::get_icon_type(
             &original,
@@ -208,7 +226,7 @@ pub fn render_rename_dialog(
             )
             .child(div().min_w_0().truncate().child(original.clone()))
     };
-    let extension_notice = (!compressing)
+    let extension_notice = (!compressing && volume.is_none())
         .then(|| extension_change(&original, &view.editing_text, view.editing_is_dir))
         .flatten()
         .map(|(from, to)| {
@@ -253,6 +271,15 @@ pub fn render_rename_dialog(
             }
         })
         .children(extension_notice)
+        .when(volume.is_some(), |body| {
+            body.child(
+                div()
+                    .mt(rems(0.5))
+                    .text_size(rems(0.75))
+                    .text_color(theme.text_muted)
+                    .child(cx.i18n().text(Message::VolumeNameLocal)),
+            )
+        })
         .children(formats.map(|formats| {
             div()
                 .mt(rems(0.875))

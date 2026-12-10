@@ -89,10 +89,10 @@ pub(super) fn render_sidebar_tree(
                 labels.width(&item.name) + rem(PLACE_CHROME + super::favorite_row::INDENT)
             }
             SidebarItem::Drive { drive, .. } => {
-                labels.width(&crate::ui::format::drive_name(drive, _cx.i18n())) + rem(DEVICE_CHROME)
+                labels.width(&crate::ui::format::drive_name(drive, _cx)) + rem(DEVICE_CHROME)
             }
             SidebarItem::Volume { volume } => {
-                labels.width(&super::volume_row::name(volume, _cx.i18n())) + rem(DEVICE_CHROME)
+                labels.width(&super::volume_row::name(volume, _cx)) + rem(DEVICE_CHROME)
             }
             SidebarItem::Directory { node, depth, .. } => {
                 super::folder_row::chrome(*depth) + labels.width(&node.name)

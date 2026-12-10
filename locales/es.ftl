@@ -479,6 +479,7 @@ native-menu-loading = Cargando menú…
 
 local-drive = Disco local ({ $drive })
 unlabeled-volume = Volumen de { $size }
+volume-name-local = Este nombre solo se usa en Oxyde: el disco no se modifica, y los demás sistemas y aplicaciones lo siguen llamando como antes. Vacíe el campo para recuperar el nombre original.
 
 unknown-item = Desconocido
 

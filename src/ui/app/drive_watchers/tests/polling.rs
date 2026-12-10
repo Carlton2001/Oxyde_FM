@@ -13,6 +13,7 @@ fn drive(path: &str, drive_type: &str) -> DriveInfo {
         remote_path: None,
         file_system: None,
         volume_bytes: 0,
+        volume_id: None,
     }
 }
 

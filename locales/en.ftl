@@ -332,6 +332,7 @@ drag-items = { $count ->
 native-menu-loading = Loading menu…
 local-drive = Local Disk ({ $drive })
 unlabeled-volume = { $size } Volume
+volume-name-local = This name is used only in Oxyde: the disk is not changed, and other systems and applications go on naming it as before. Empty the field to restore the original name.
 unknown-item = Unknown
 menu-expand-all = Expand all
 menu-collapse-all = Collapse all

@@ -55,6 +55,7 @@ pub(crate) struct WindowFields {
     pub(in crate::ui::app) editing_view: Option<Entity<TextInput>>,
     pub(in crate::ui::app) inline_rename: bool,
     pub(in crate::ui::app) created_item_rename: Option<(String, String, bool)>,
+    pub(in crate::ui::app) volume_rename: Option<crate::ui::app::volume_names::VolumeRename>,
     pub(in crate::ui::app) rename_click_candidate: Option<(String, Instant)>,
     pub(in crate::ui::app) rename_error: Option<Message>,
     pub(in crate::ui::app) rename_shake_id: u64,
@@ -130,6 +131,7 @@ impl WindowFields {
             editing_view: None,
             inline_rename: false,
             created_item_rename: None,
+            volume_rename: None,
             rename_click_candidate: None,
             rename_error: None,
             rename_shake_id: 0,
@@ -207,6 +209,7 @@ impl WindowFields {
             editing_view,
             inline_rename,
             created_item_rename,
+            volume_rename,
             rename_click_candidate,
             rename_error,
             rename_shake_id,
@@ -275,6 +278,7 @@ impl WindowFields {
         swap(editing_view, &mut app.editing_view);
         swap(inline_rename, &mut app.inline_rename);
         swap(created_item_rename, &mut app.created_item_rename);
+        swap(volume_rename, &mut app.volume_rename);
         swap(rename_click_candidate, &mut app.rename_click_candidate);
         swap(rename_error, &mut app.rename_error);
         swap(rename_shake_id, &mut app.rename_shake_id);

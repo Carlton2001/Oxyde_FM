@@ -31,16 +31,25 @@ fn drive_display(part: &str, view: &OxydeApp, i18n: &crate::ui::i18n::I18n) -> S
     part.to_string()
 }
 
-/// The mounted network share holding `path`, whose local root means nothing to users.
-fn remote_share<'a>(path: &str, view: &'a OxydeApp) -> Option<&'a oxyde_lib::models::DriveInfo> {
+/// The mounted volume or network share holding `path` (Linux), whose mount folder
+/// (`/run/media/user/4E72…`, a GVfs socket) means nothing to users: the breadcrumb starts
+/// there, under the volume's name, as Nautilus's. `/` keeps its folders.
+fn mount_root<'a>(path: &str, view: &'a OxydeApp) -> Option<&'a oxyde_lib::models::DriveInfo> {
     if cfg!(target_os = "windows") {
         return None;
     }
-    view.places.drives.iter().find(|drive| {
-        drive.drive_type == "remote"
-            && drive.remote_path.is_some()
-            && std::path::Path::new(path).starts_with(&drive.path)
-    })
+    view.places
+        .drives
+        .iter()
+        .filter(|drive| {
+            let named = if drive.drive_type == "remote" {
+                drive.remote_path.is_some()
+            } else {
+                drive.path != "/"
+            };
+            named && std::path::Path::new(path).starts_with(&drive.path)
+        })
+        .max_by_key(|drive| drive.path.len())
 }
 
 fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
@@ -98,8 +107,9 @@ pub fn render_top_bar(
     let special_path_label = special_location_label(&current_path, _cx.i18n());
     let theme = *_cx.theme();
 
-    // A GVfs share starts at its mount, named as in the sidebar, as Nautilus shows it.
-    let share = remote_share(&current_path, view);
+    // A volume or a GVfs share starts at its mount, named as in the sidebar, as Nautilus
+    // shows it; the field shows the whole path while editing.
+    let share = mount_root(&current_path, view);
     let path_parts: Vec<&str> = if special_path_label.is_some() {
         vec![current_path.as_str()]
     } else if let Some(share) = share {
@@ -467,7 +477,7 @@ pub fn render_top_bar(
                             if let Some(label) = special_path_label.as_ref() {
                                 label.clone()
                             } else if let Some(share) = share {
-                                share.label.clone()
+                                crate::ui::format::drive_name(share, _cx)
                             } else if part.ends_with(':') {
                                 drive_display(part, view, _cx.i18n())
                             } else {

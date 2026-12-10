@@ -88,7 +88,7 @@ pub(super) fn render_sidebar_rail(
         }
         // An unmounted volume mounts on a click, as its row in the tree.
         if let SidebarItem::Volume { volume } = item {
-            let label = super::volume_row::name(volume, cx.i18n());
+            let label = super::volume_row::name(volume, cx);
             let id = volume.id.clone();
             let mount = handle.clone();
             entries = entries.child(
@@ -115,7 +115,7 @@ pub(super) fn render_sidebar_rail(
         let (path, label, icon, text) = match item {
             SidebarItem::Drive { drive, .. } => (
                 drive.path.clone(),
-                crate::ui::format::drive_name(drive, cx.i18n()),
+                crate::ui::format::drive_name(drive, cx),
                 drive_letter(&drive.path)
                     .is_none()
                     .then(|| crate::ui::components::icons::drive_icon_path(drive)),

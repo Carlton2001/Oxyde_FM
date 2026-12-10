@@ -11,6 +11,7 @@ fn block(
         object: object.into(),
         device: String::new(),
         label: String::new(),
+        uuid: String::new(),
         id_type: String::new(),
         id_version: String::new(),
         id_usage: usage.into(),

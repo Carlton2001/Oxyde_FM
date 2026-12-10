@@ -13,6 +13,7 @@ fn gvfs_mount(path: &str, uri: &str) -> DriveInfo {
         remote_path: Some(uri.into()),
         file_system: None,
         volume_bytes: 0,
+        volume_id: None,
     }
 }
 

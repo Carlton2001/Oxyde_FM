@@ -169,11 +169,13 @@ fn location_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> 
     ]
 }
 
+/// `nameable`: the volume can take a name of the user's in Oxyde.
 fn drive_context_menu_raw(
     i18n: &I18n,
     h: Entity<OxydeApp>,
     path: String,
     actions: DriveActions,
+    nameable: bool,
 ) -> Vec<DropdownItem> {
     let mut items = vec![
         DropdownItem {
@@ -237,7 +239,7 @@ fn drive_context_menu_raw(
             on_hover: None,
         }
     };
-    let releases: Vec<_> = [
+    let mut releases: Vec<_> = [
         actions
             .unmount
             .then(|| release(Message::UnmountDrive, IconName::Eject, false)),
@@ -248,6 +250,22 @@ fn drive_context_menu_raw(
     .into_iter()
     .flatten()
     .collect();
+    if nameable {
+        let h = h.clone();
+        let path = path.clone();
+        releases.push(
+            DropdownItem::new(
+                i18n.text(Message::Rename).to_string(),
+                move |window, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.begin_volume_rename(path.clone(), window, cx);
+                    });
+                },
+            )
+            .icon(IconName::Pencil),
+        );
+    }
     items.extend(sidebar_tree_actions(i18n, h, path, None));
     let index = items
         .iter()
@@ -499,10 +517,11 @@ pub(super) fn drive_context_menu(
     path: String,
     releases: DriveActions,
     is_remote: bool,
+    nameable: bool,
 ) -> Vec<DropdownItem> {
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, is_remote);
     let items = super::super::network::insert_after_open(
-        drive_context_menu_raw(i18n, h.clone(), path.clone(), releases),
+        drive_context_menu_raw(i18n, h.clone(), path.clone(), releases, nameable),
         actions,
         i18n,
     );
@@ -519,7 +538,15 @@ pub(super) fn drive_menu_with_image(
     is_remote: bool,
 ) -> Vec<DropdownItem> {
     use crate::ui::i18n::I18nContext;
-    let items = drive_context_menu(cx.i18n(), h.clone(), path.clone(), releases, is_remote);
+    let nameable = h.read(cx).volume_can_be_named(&path);
+    let items = drive_context_menu(
+        cx.i18n(),
+        h.clone(),
+        path.clone(),
+        releases,
+        is_remote,
+        nameable,
+    );
     // Where the drive unmounts itself (Linux), its Unmount already releases the image.
     let image = (!releases.unmount && !releases.eject)
         .then(|| h.read(cx).mounted_image_for_drive(&path))

@@ -34,6 +34,7 @@ fn gvfs_shares() -> Vec<DriveInfo> {
             physical_id: None,
             remote_path: Some(mount.uri),
             volume_bytes: 0,
+            volume_id: None,
         })
         .collect()
 }

@@ -310,6 +310,7 @@ fn main() {
                 crate::ui::i18n::Language::from_id(&config.language),
             ));
             cx.set_global(crate::ui::format::DateFormatPreference(date_format));
+            cx.set_global(crate::ui::format::VolumeNames(config.volume_names.clone()));
             // Text fields handle their own editing actions; file shortcuts are
             // handled by the explorer only while its focus handle is focused.
             crate::ui::components::input::bind_keys(cx);

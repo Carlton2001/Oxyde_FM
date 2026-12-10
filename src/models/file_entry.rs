@@ -230,6 +230,9 @@ pub struct DriveInfo {
     pub file_system: Option<String>,
     /// Partition size, which names a volume without label; 0 when unknown.
     pub volume_bytes: u64,
+    /// Filesystem UUID (Linux), which keeps the name the user gives the volume in Oxyde
+    /// across mounts; `None` where the system tells none.
+    pub volume_id: Option<String>,
 }
 
 impl DriveInfo {

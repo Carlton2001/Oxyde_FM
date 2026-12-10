@@ -41,6 +41,7 @@ pub(super) fn root() -> DriveInfo {
         remote_path: None,
         file_system: None,
         volume_bytes: 0,
+        volume_id: None,
     }
 }
 
@@ -179,6 +180,7 @@ fn drive(entry: &MountEntry) -> Option<DriveInfo> {
         remote_path: device.starts_with("//").then(|| device.to_string()),
         file_system: super::inventory::file_system(fs_type, ""),
         volume_bytes: 0,
+        volume_id: None,
     })
 }
 
