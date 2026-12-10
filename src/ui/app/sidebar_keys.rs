@@ -27,6 +27,14 @@ pub(crate) fn item_key(item: &SidebarItem) -> Option<String> {
     })
 }
 
+/// An entry of the rail's pinned or favorites list, apart from the tree's entries.
+fn place_list_key(list: PlaceList, path: &str) -> String {
+    match list {
+        PlaceList::Pinned => format!("pinned-list:{path}"),
+        PlaceList::Favorites => format!("favorites-list:{path}"),
+    }
+}
+
 /// The location an entry opens, if it opens one.
 fn location(item: &SidebarItem) -> Option<String> {
     match item {
@@ -75,6 +83,53 @@ impl OxydeApp {
         items
             .iter()
             .position(|item| item_key(item).as_deref() == Some(cursor))
+    }
+
+    /// The row among `items` whose menu is open, marked as the keyboard's entry since a
+    /// right click does not select it: selecting a sidebar entry opens it.
+    pub(crate) fn sidebar_menu_row(&self, items: &[SidebarItem]) -> Option<usize> {
+        let key = self.sidebar_menu_key()?;
+        items
+            .iter()
+            .position(|item| item_key(item).as_deref() == Some(key))
+    }
+
+    /// Whether the open menu is `item`'s, for the rail's entries.
+    pub(crate) fn sidebar_menu_on(&self, item: &SidebarItem) -> bool {
+        self.sidebar_menu_key()
+            .is_some_and(|key| item_key(item).as_deref() == Some(key))
+    }
+
+    /// Whether the open menu is that of `path` in the rail's list of `list`.
+    pub(crate) fn place_list_menu_on(&self, list: PlaceList, path: &str) -> bool {
+        self.sidebar_menu_key() == Some(place_list_key(list, path).as_str())
+    }
+
+    /// The key of the entry whose menu is the one open, by its scroll handle.
+    fn sidebar_menu_key(&self) -> Option<&str> {
+        let (key, handle) = self.regions.sidebar_menu.as_ref()?;
+        let menu = self.context_menus.first()?;
+        std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &handle.0).then_some(key.as_str())
+    }
+
+    /// Remembers `item` as the entry of the menu scrolled by `handle`.
+    pub(crate) fn mark_sidebar_menu(
+        &mut self,
+        item: &SidebarItem,
+        handle: &UniformListScrollHandle,
+    ) {
+        self.regions.sidebar_menu = item_key(item).map(|key| (key, handle.clone()));
+    }
+
+    /// Remembers `path` of the rail's list of `list` as the entry of the menu
+    /// scrolled by `handle`.
+    pub(crate) fn mark_place_list_menu(
+        &mut self,
+        list: PlaceList,
+        path: &str,
+        handle: &UniformListScrollHandle,
+    ) {
+        self.regions.sidebar_menu = Some((place_list_key(list, path), handle.clone()));
     }
 
     /// Puts the cursor on the entry of the folder shown when it has none, or lost it.

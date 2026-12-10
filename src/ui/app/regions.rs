@@ -13,6 +13,9 @@ pub(crate) struct RegionFocus {
     pub(crate) settings: FocusHandle,
     /// The sidebar entry the keyboard is on, by `sidebar_keys::item_key`.
     pub(crate) sidebar_cursor: Option<String>,
+    /// The sidebar entry a menu was opened on, by `sidebar_keys::item_key`, with that
+    /// menu's scroll handle, which tells it from any menu opened since.
+    pub(crate) sidebar_menu: Option<(String, UniformListScrollHandle)>,
     /// The settings' list of shortcuts, in its language, while shown instead of the
     /// preferences.
     pub(crate) shortcuts: Option<(crate::ui::i18n::Language, Entity<super::viewer::Viewer>)>,
@@ -24,6 +27,7 @@ impl RegionFocus {
             sidebar: cx.focus_handle(),
             settings: cx.focus_handle(),
             sidebar_cursor: None,
+            sidebar_menu: None,
             shortcuts: None,
         }
     }

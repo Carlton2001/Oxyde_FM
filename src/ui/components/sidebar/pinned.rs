@@ -342,13 +342,19 @@ fn render_pinned_contents(
         let context = handle.clone();
         let context_path = path.clone();
         let name = pinned_display_name(item, cx.i18n());
+        // Its menu is open: highlighted and outlined as the tree's entries are.
+        let menu_open = view.place_list_menu_on(list, &item.path);
         contents = contents.child(crate::ui::components::popup::keyboard::item(
             crate::ui::components::select_menu::row(
                 div().id((menu_key(list), index)),
                 theme,
-                false,
+                menu_open,
             )
             .min_w_0()
+            .when(menu_open, |row| {
+                row.relative()
+                    .child(super::selection_outline(theme.accent).rounded(rems(0.3125)))
+            })
             .child(
                 svg()
                     .path(icon)
@@ -403,14 +409,16 @@ fn render_pinned_contents(
                         missing,
                     ),
                 };
+                let scroll_handle = UniformListScrollHandle::new();
                 context.update(cx, |this, cx| {
+                    this.mark_place_list_menu(list, &context_path, &scroll_handle);
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
                         shortcuts: false,
                         native_bounds: None,
                         position,
                         content: ContextMenuContent::Items(items),
-                        scroll_handle: UniformListScrollHandle::new(),
+                        scroll_handle,
                         width: px(0.0),
                         open_left: false,
                         hovered_item: None,

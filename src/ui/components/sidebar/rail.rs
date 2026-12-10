@@ -160,6 +160,9 @@ pub(super) fn render_sidebar_rail(
         let menu = handle.clone();
         let menu_path = path.clone();
         let menu_item = item.clone();
+        // Its menu is open: marked as the tree marks the entry, since a right click
+        // does not open it.
+        let menu_open = view.sidebar_menu_on(item);
         let is_drive = matches!(item, SidebarItem::Drive { .. });
         let tooltip: Box<dyn Fn(&mut Window, &mut App) -> AnyView> = match item {
             SidebarItem::Drive { drive, .. } => Box::new(Tooltip::for_drive(label, drive.clone())),
@@ -233,15 +236,17 @@ pub(super) fn render_sidebar_rail(
                         .collect(),
                     cx.i18n(),
                 );
+                let scroll_handle = UniformListScrollHandle::new();
                 menu.update(cx, |this, cx| {
                     this.pinned_rail_open = None;
+                    this.mark_sidebar_menu(&menu_item, &scroll_handle);
                     this.context_menus.clear();
                     this.context_menus.push(ContextMenuInstance {
                         shortcuts: false,
                         native_bounds: None,
                         position: event.position,
                         content: ContextMenuContent::Items(items),
-                        scroll_handle: UniformListScrollHandle::new(),
+                        scroll_handle,
                         width: px(0.0),
                         open_left: false,
                         hovered_item: None,
@@ -253,6 +258,11 @@ pub(super) fn render_sidebar_rail(
             })
             .when(is_drive && icon.is_none(), |d| {
                 d.font_weight(FontWeight::BOLD).text_size(rems(0.75))
+            })
+            .when(menu_open, |d| {
+                d.relative()
+                    .when(!selected, |d| d.bg(theme.control_hover))
+                    .child(super::selection_outline(theme.accent))
             }),
         );
     }

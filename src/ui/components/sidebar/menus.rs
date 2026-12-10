@@ -658,17 +658,19 @@ pub(crate) fn open_item_menu(
         SidebarItem::Linux { .. } => Some(oxyde_lib::platform::WSL_ROOT.to_string()),
         _ => None,
     };
+    let scroll_handle = UniformListScrollHandle::new();
     h.update(cx, |this, cx| {
         if let Some(path) = selected {
             this.sidebar_selected_path = Some(path);
         }
+        this.mark_sidebar_menu(item, &scroll_handle);
         this.context_menus.clear();
         this.context_menus.push(ContextMenuInstance {
             shortcuts: false,
             native_bounds: None,
             position,
             content: ContextMenuContent::Items(items),
-            scroll_handle: UniformListScrollHandle::new(),
+            scroll_handle,
             width: px(0.0),
             open_left: false,
             hovered_item: None,

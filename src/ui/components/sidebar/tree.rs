@@ -178,6 +178,8 @@ pub(super) fn render_sidebar_tree(
     let show_tooltips = view.context_menus.is_empty() && view.pinned_reorder.is_none();
     // The keyboard's entry while the sidebar holds it, outlined over a hover fill.
     let keyboard_row = view.sidebar_keyboard_row(&sidebar_items, window);
+    // The entry whose menu is open, marked the same way while the menu shows.
+    let menu_row = view.sidebar_menu_row(&sidebar_items);
     let mounting_volume = view.mounting_volume.clone();
 
     // Clamp before rendering the toolbar so its state matches the visible rows.
@@ -347,7 +349,8 @@ pub(super) fn render_sidebar_tree(
                                                 .zip(start..end)
                                                 .map(|(row, index)| {
                                                     div().flex_none().w_full().child(row).when(
-                                                        keyboard_row == Some(index),
+                                                        keyboard_row == Some(index)
+                                                            || menu_row == Some(index),
                                                         |row| {
                                                             row.relative().bg(theme.hover).child(
                                                                 super::selection_outline(
