@@ -40,7 +40,7 @@ In der Seitenleiste und den Einstellungen bewegen die Pfeile, `Pos1`, `Ende` und
 | Nur den Cursor bewegen | `Strg` mit den Tasten oben |
 | Eintrag des Cursors aus- oder abwählen | `Strg+Leertaste` |
 | Zu einem Namen springen | Seine ersten Buchstaben tippen |
-| Einen Pfad tippen | `/` · `~` |
+| Einen Pfad tippen | `/` · `~` (Windows: auch `\`) |
 | Alles auswählen | `Strg+A` |
 | Nichts auswählen | `Strg+Umschalt+A` |
 | Auswahl umkehren | `Strg+Umschalt+I` |

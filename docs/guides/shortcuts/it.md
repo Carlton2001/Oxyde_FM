@@ -40,7 +40,7 @@ Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine s
 | Spostare solo il cursore | `Ctrl` con i tasti sopra |
 | Selezionare o deselezionare la voce del cursore | `Ctrl+Spazio` |
 | Andare a un nome | Digitarne le prime lettere |
-| Digitare un percorso | `/` · `~` |
+| Digitare un percorso | `/` · `~` (Windows: anche `\`) |
 | Selezionare tutto | `Ctrl+A` |
 | Non selezionare nulla | `Ctrl+Maiusc+A` |
 | Invertire la selezione | `Ctrl+Maiusc+I` |

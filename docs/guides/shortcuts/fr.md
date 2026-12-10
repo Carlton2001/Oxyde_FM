@@ -40,7 +40,7 @@ Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et l
 | Déplacer seulement le curseur | `Ctrl` avec les touches ci-dessus |
 | Sélectionner ou désélectionner l'entrée du curseur | `Ctrl+Espace` |
 | Aller à un nom | Taper ses premières lettres |
-| Taper un chemin | `/` · `~` |
+| Taper un chemin | `/` · `~` (Windows : aussi `\`) |
 | Tout sélectionner | `Ctrl+A` |
 | Ne rien sélectionner | `Ctrl+Maj+A` |
 | Inverser la sélection | `Ctrl+Maj+I` |

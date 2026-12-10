@@ -40,7 +40,7 @@ In the sidebar and the settings, the arrows, `Home`, `End` and the pages move th
 | Move the cursor only | `Ctrl` with the keys above |
 | Select or unselect the cursor's entry | `Ctrl+Space` |
 | Go to a name | Type its first letters |
-| Type a path | `/` · `~` |
+| Type a path | `/` · `~` (Windows: `\` too) |
 | Select all | `Ctrl+A` |
 | Select none | `Ctrl+Shift+A` |
 | Invert the selection | `Ctrl+Shift+I` |

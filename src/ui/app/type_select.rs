@@ -32,9 +32,9 @@ impl TypeSelect {
 
 impl OxydeApp {
     /// Handles a printable key without Control or Alt. Returns whether it was used.
-    /// Whether `text` starts a path rather than a name: `/` or `~` typed first.
+    /// Whether `text` starts a path rather than a name, typed first (`path_start`).
     pub(super) fn starts_path(&self, text: &str) -> bool {
-        matches!(text, "/" | "~")
+        path_start(text, cfg!(target_os = "windows"))
             && (self.type_select.prefix.is_empty()
                 || self
                     .type_select
@@ -159,6 +159,16 @@ pub(super) fn find_match(names: &[&str], current: Option<usize>, prefix: &str) -
     None
 }
 
+/// `/` and `~` begin a path; under Windows `\` too, the drive's root as in Explorer's
+/// address bar, which no name there can hold.
+fn path_start(text: &str, windows: bool) -> bool {
+    matches!(text, "/" | "~") || (windows && text == "\\")
+}
+
 #[cfg(test)]
 #[path = "type_select/tests/find_match.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "type_select/tests/path_start.rs"]
+mod path_start_tests;

@@ -40,7 +40,7 @@ En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las pági
 | Mover solo el cursor | `Ctrl` con las teclas anteriores |
 | Seleccionar o deseleccionar la entrada del cursor | `Ctrl+Espacio` |
 | Ir a un nombre | Escribir sus primeras letras |
-| Escribir una ruta | `/` · `~` |
+| Escribir una ruta | `/` · `~` (Windows: también `\`) |
 | Seleccionar todo | `Ctrl+A` |
 | No seleccionar nada | `Ctrl+Mayús+A` |
 | Invertir la selección | `Ctrl+Mayús+I` |
