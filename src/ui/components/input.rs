@@ -1,5 +1,6 @@
 mod completion_menu;
 mod composition;
+mod editing;
 mod field;
 mod options;
 mod render;
@@ -56,6 +57,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-v", Paste, Some("TextInput")),
     ]);
     cx.bind_keys(selection::bindings());
+    cx.bind_keys(editing::bindings());
 }
 pub struct TextInput {
     pub focus_handle: FocusHandle,
@@ -96,6 +98,7 @@ pub struct TextInput {
     completion_anchor: Option<Bounds<Pixels>>,
     completion_scroll: UniformListScrollHandle,
     completion_pointer: completion_menu::scroll::PointerState,
+    history: editing::History,
 }
 
 /// A vertically centered bullet for each character, finer than the native disc.
@@ -257,6 +260,7 @@ impl TextInput {
     pub fn set_content(&mut self, content: String, cx: &mut Context<Self>) {
         zeroize::Zeroize::zeroize(&mut self.content);
         self.content = content;
+        self.history.forget();
         self.marked_range = None;
         self.selected_range = self.content.len()..self.content.len();
         self.selection_anchor = self.content.len();
@@ -325,6 +329,7 @@ impl TextInput {
             completion_anchor: None,
             completion_scroll: UniformListScrollHandle::new(),
             completion_pointer: Default::default(),
+            history: Default::default(),
             path_submit: false,
             path_visibility: (false, false),
             invalid_text: None,
@@ -694,6 +699,7 @@ impl TextInput {
     fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
         if self.completion_chosen {
             if let Some(path) = self.completions.get(self.completion_index).cloned() {
+                self.remember_text();
                 self.content = path;
                 self.marked_range = None;
                 let end = self.content.len();
@@ -724,6 +730,7 @@ impl TextInput {
 
     /// Empties the field, as its clear button does, and tells its owner.
     pub(crate) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_text();
         zeroize::Zeroize::zeroize(&mut self.content);
         self.marked_range = None;
         self.selected_range = 0..0;
@@ -856,6 +863,7 @@ impl TextInput {
     }
 
     fn accept_completion(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_text();
         self.content = path;
         self.marked_range = None;
         let end = self.content.len();

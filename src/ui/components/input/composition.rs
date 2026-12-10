@@ -127,6 +127,7 @@ impl TextInput {
     /// Replaces `range` with `text` from the field itself (keys, clipboard): a composition
     /// elsewhere follows the text around it, one the edit reaches into ends.
     pub(super) fn splice(&mut self, range: Range<usize>, text: &str) {
+        self.remember_edit(&range, text);
         self.marked_range = self
             .marked_range
             .take()

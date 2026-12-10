@@ -69,7 +69,7 @@ pub(super) fn follow_drag(input: &Entity<TextInput>, window: &mut Window, cx: &A
 }
 
 impl TextInput {
-    fn caret(&self) -> usize {
+    pub(super) fn caret(&self) -> usize {
         if self.selection_reversed {
             self.selected_range.start
         } else {
@@ -85,7 +85,7 @@ impl TextInput {
     }
 
     /// Moves the free end of the selection, the other one staying.
-    fn extend_to(&mut self, caret: usize, cx: &mut Context<Self>) {
+    pub(super) fn extend_to(&mut self, caret: usize, cx: &mut Context<Self>) {
         let anchor = if self.selection_reversed {
             self.selected_range.end
         } else {
