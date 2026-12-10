@@ -15,7 +15,7 @@ struct Known {
     folders: &'static [(&'static str, &'static str)],
 }
 
-const KNOWN: [Known; 2] = [
+const KNOWN: [Known; 3] = [
     Known {
         display_name: "QuickLook",
         program: "QuickLook.exe",
@@ -30,6 +30,12 @@ const KNOWN: [Known; 2] = [
         display_name: "PowerToys",
         program: r"WinUI3Apps\PowerToys.Peek.UI.exe",
         folders: &[("ProgramFiles", "PowerToys"), ("LOCALAPPDATA", "PowerToys")],
+    },
+    // Its uninstall entry carries the version: « Seer 4.9.0 ».
+    Known {
+        display_name: "Seer",
+        program: "Seer.exe",
+        folders: &[("ProgramFiles", "Seer"), ("ProgramFiles(x86)", "Seer")],
     },
 ];
 
