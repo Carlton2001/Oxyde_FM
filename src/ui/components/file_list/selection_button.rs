@@ -1,6 +1,7 @@
 use crate::ui::app::OxydeApp;
 use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::shortcuts::Command;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
@@ -33,14 +34,20 @@ pub(super) fn render(
                 }),
                 Some(
                     if all_selected {
-                        "Ctrl+Shift+A"
+                        Command::SelectNone
                     } else {
-                        "Ctrl+A"
+                        Command::SelectAll
                     }
+                    .label(i18n)
                     .into(),
                 ),
                 i18n.text(Message::InvertSelection),
-                format!("{} · Ctrl+I", i18n.text(Message::MouseCtrlClick)).into(),
+                format!(
+                    "{} · {}",
+                    i18n.text(Message::MouseCtrlClick),
+                    Command::InvertSelection.label(i18n)
+                )
+                .into(),
             ))
         })
         .on_mouse_down(MouseButton::Left, move |event, window, cx| {

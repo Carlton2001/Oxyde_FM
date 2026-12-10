@@ -374,7 +374,7 @@ fn ghost_content(
             })
             .when(!secondary && !new_tab && choice, |row| {
                 row.child(drag_op_pill(
-                    "Ctrl",
+                    &cx.i18n().text(Message::KeyCtrl),
                     cx.i18n().text(Message::DragCopy).as_ref(),
                     is_copy,
                     &theme,
@@ -382,7 +382,7 @@ fn ghost_content(
             })
             .when(!secondary && choice, |row| {
                 row.child(drag_op_pill(
-                    "Shift",
+                    &cx.i18n().text(Message::KeyShift),
                     cx.i18n().text(Message::DragMove).as_ref(),
                     !is_copy,
                     &theme,

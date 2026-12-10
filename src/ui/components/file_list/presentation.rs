@@ -126,7 +126,11 @@ fn sizes_button(
     )
     .fixed_tooltip(Tooltip::with_shortcut(
         cx.i18n().text(Message::ToolSizes),
-        Some("Alt+Shift+S".into()),
+        Some(
+            crate::ui::shortcuts::Command::CalculateSizes
+                .label(cx.i18n())
+                .into(),
+        ),
     ))
     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
         cx.stop_propagation();

@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::shortcuts::Command;
 
 impl OxydeApp {
     pub(super) fn file_keyboard_enabled(&self, window: &Window) -> bool {
@@ -53,47 +54,12 @@ impl OxydeApp {
         // AltGr, which Windows reports as Ctrl+Alt, types a character on some layouts
         // (AltGr+C is « ć » in Polish): that key is typing, never a shortcut.
         let alt_gr_text = m.control && m.alt && key.key_char.is_some();
-        // Menus retain the selected files and active pane. Dismiss them when a
-        // file shortcut is used, while leaving unrelated keys to the menu.
-        let recognized = !alt_gr_text
-            && matches!(
-                (key.key.as_str(), m.control, m.alt, m.shift),
-                (
-                    "up" | "down" | "left" | "right" | "delete" | "tab",
-                    false,
-                    false,
-                    _
-                ) | ("enter" | "f2" | "backspace" | "f5", false, false, false)
-                    | ("enter" | "up" | "left" | "right" | "v", false, true, false)
-                    | (
-                        "c" | "z" | "n" | "tab" | "pageup" | "pagedown" | "+" | "=" | "add" | ".",
-                        true,
-                        false,
-                        _
-                    )
-                    | (
-                        "a" | "i"
-                            | "x"
-                            | "v"
-                            | "y"
-                            | "r"
-                            | "f"
-                            | "l"
-                            | "h"
-                            | "-"
-                            | "subtract"
-                            | "0",
-                        true,
-                        false,
-                        false
-                    )
-                    | ("a" | "t", true, false, true)
-                    | ("c", true, true, false)
-                    | ("s", false, true, true)
-                    | ("menu", false, false, _)
-                    | ("f10", false, false, true)
-            );
-        if !recognized {
+        let arrow =
+            matches!(key.key.as_str(), "up" | "down" | "left" | "right") && !m.control && !m.alt;
+        let command = (!alt_gr_text && !arrow)
+            .then(|| Command::find(key))
+            .flatten();
+        if command.is_none() && !arrow {
             // AltGr, which Windows reports as Ctrl+Alt, types `~` on some layouts.
             let alt_gr = m.control && m.alt;
             if (m.control || m.alt) && !alt_gr {
@@ -109,6 +75,8 @@ impl OxydeApp {
             }
             return !alt_gr && self.type_select(text, cx);
         }
+        // Menus retain the selected files and active pane. Dismiss them when a
+        // file shortcut is used, while leaving unrelated keys to the menu.
         if !self.context_menus.is_empty() {
             self.context_menus.clear();
             cx.notify();
@@ -119,33 +87,32 @@ impl OxydeApp {
         };
         let path = pane.active_tab().path.clone();
         let parent = crate::ui::paths::parent_location(&path, &self.places.drives);
-        match (key.key.as_str(), m.control, m.alt, m.shift) {
-            ("up" | "down" | "left" | "right", false, false, shift) => {
-                self.move_file_selection(key.key.as_str(), shift, cx)
-            }
-            ("menu" | "f10", false, false, _) => self.open_keyboard_context_menu(cx),
-            ("a", true, false, false) => self.execute_tout_selectionner(cx),
-            ("a", true, false, true) => self.deselect_all(&pane_id, cx),
-            ("i", true, false, false) => self.invert_selection(&pane_id, cx),
-            ("c", true, false, false) => self.execute_copier(cx),
-            ("c", true, false, true) => self.execute_copy_text(false, cx),
-            ("c", true, true, false) => self.execute_copy_text(true, cx),
-            ("x", true, false, false) => self.execute_couper(cx),
-            ("v", true, false, false) => self.execute_coller(cx),
-            ("z", true, false, false) => self.execute_undo(cx),
-            ("y", true, false, false) | ("z", true, false, true) => self.execute_redo(cx),
-            ("delete", false, false, shift) => {
-                self.shift_delete = shift;
+        let Some(command) = command else {
+            self.move_file_selection(key.key.as_str(), m.shift, cx);
+            return true;
+        };
+        match command {
+            Command::ContextMenu => self.open_keyboard_context_menu(cx),
+            Command::SelectAll => self.execute_tout_selectionner(cx),
+            Command::SelectNone => self.deselect_all(&pane_id, cx),
+            Command::InvertSelection => self.invert_selection(&pane_id, cx),
+            Command::Copy => self.execute_copier(cx),
+            Command::CopyPath => self.execute_copy_text(false, cx),
+            Command::CopyName => self.execute_copy_text(true, cx),
+            Command::Cut => self.execute_couper(cx),
+            Command::Paste => self.execute_coller(cx),
+            Command::Undo => self.execute_undo(cx),
+            Command::Redo => self.execute_redo(cx),
+            Command::Delete | Command::DeletePermanently => {
+                self.shift_delete = command == Command::DeletePermanently;
                 self.on_action_supprimer(&Supprimer, window, cx);
             }
-            ("f5", false, false, false) | ("r", true, false, false) => {
-                self.refresh_active_view(window, cx)
-            }
-            ("s", false, true, true) => self.calculate_sizes(cx),
-            ("v", false, true, false) => self.toggle_viewer(cx),
-            ("enter", false, false, false) => self.execute_ouvrir(cx),
-            ("f2", false, false, false) => self.execute_renommer(window, cx),
-            ("enter", false, true, false) => {
+            Command::Refresh => self.refresh_active_view(window, cx),
+            Command::CalculateSizes => self.calculate_sizes(cx),
+            Command::Viewer => self.toggle_viewer(cx),
+            Command::Open => self.execute_ouvrir(cx),
+            Command::Rename => self.execute_renommer(window, cx),
+            Command::Properties => {
                 let tab = pane.active_tab();
                 if let Some(path) = tab.selected_paths.iter().next().cloned() {
                     self.open_properties_for_paths(self.context_action_paths(&path), window, cx);
@@ -159,37 +126,39 @@ impl OxydeApp {
                     }
                 }
             }
-            ("backspace", false, false, false) => {
+            Command::BackOrUp => {
                 if !pane.active_tab().back_stack.is_empty() {
                     self.go_back(&pane_id, cx);
                 } else if let Some(parent) = parent {
                     self.navigate_to(&pane_id, parent, cx);
                 }
             }
-            ("up", false, true, false) => {
+            Command::Up => {
                 if let Some(parent) = parent {
                     self.navigate_to(&pane_id, parent, cx);
                 }
             }
-            ("left", false, true, false) => self.go_back(&pane_id, cx),
-            ("right", false, true, false) => self.go_forward(&pane_id, cx),
-            ("h", true, false, false) => self.toggle_hidden_files(cx),
-            // AZERTY layouts type the full stop with Shift.
-            (".", true, false, _) => self.open_terminal_for_selection(cx),
-            ("f", true, false, false) => self.open_quick_search(&pane_id, window, cx),
-            ("l", true, false, false) => self.begin_breadcrumb_edit(pane_id.clone(), window, cx),
-            ("n", true, false, false) => self.add_panel_right(cx),
-            ("n", true, false, true) => self.create_new_folder(&pane_id, cx),
-            ("t", true, false, true) => self.reopen_closed_tab(cx),
-            ("tab", true, false, previous)
-            | ("pageup", true, false, previous)
-            | ("pagedown", true, false, previous) => {
-                let previous = previous || key.key == "pageup";
+            Command::Back => self.go_back(&pane_id, cx),
+            Command::Forward => self.go_forward(&pane_id, cx),
+            Command::ToggleHidden => self.toggle_hidden_files(cx),
+            Command::Terminal => self.open_terminal_for_selection(cx),
+            Command::QuickSearch => self.open_quick_search(&pane_id, window, cx),
+            Command::Location => self.begin_breadcrumb_edit(pane_id.clone(), window, cx),
+            Command::SplitPanel => self.add_panel_right(cx),
+            Command::NewFolder => self.create_new_folder(&pane_id, cx),
+            Command::ReopenClosedTab => self.reopen_closed_tab(cx),
+            Command::NextTab | Command::PreviousTab => {
                 let count = pane.tabs.len();
-                let index = (pane.active_tab_index + if previous { count - 1 } else { 1 }) % count;
+                let step = if command == Command::PreviousTab {
+                    count - 1
+                } else {
+                    1
+                };
+                let index = (pane.active_tab_index + step) % count;
                 self.switch_tab(&pane_id, index, cx);
             }
-            ("tab", false, false, previous) => {
+            Command::NextPane | Command::PreviousPane => {
+                let previous = command == Command::PreviousPane;
                 let mut ids = Vec::new();
                 self.state.layout.visit_panes(&mut |pane| {
                     if !pane.active_tab().is_tool() {
@@ -202,14 +171,11 @@ impl OxydeApp {
                     cx.notify();
                 }
             }
-            ("+" | "=" | "add", true, false, _) => {
-                self.set_ui_rem_size(self.ui_rem_size() + 1, window, cx)
-            }
-            ("-" | "subtract", true, false, false) => {
+            Command::ZoomIn => self.set_ui_rem_size(self.ui_rem_size() + 1, window, cx),
+            Command::ZoomOut => {
                 self.set_ui_rem_size(self.ui_rem_size().saturating_sub(1), window, cx)
             }
-            ("0", true, false, false) => self.set_ui_rem_size(16, window, cx),
-            _ => return false,
+            Command::ZoomReset => self.set_ui_rem_size(16, window, cx),
         }
         true
     }

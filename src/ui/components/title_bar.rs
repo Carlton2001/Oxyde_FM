@@ -4,6 +4,7 @@ use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::rem_pixels;
+use crate::ui::shortcuts::Command;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
@@ -45,9 +46,11 @@ pub fn render_title_bar(
                 Tooltip::with_shortcut(
                     cx.i18n().text(label),
                     match label {
-                        Message::Refresh => Some("F5 / Ctrl+R".into()),
-                        Message::NewPanel => Some("Ctrl+N".into()),
-                        Message::ViewerOpen | Message::ViewerClose => Some("Alt+V".into()),
+                        Message::Refresh => Some(Command::Refresh.labels(cx.i18n()).into()),
+                        Message::NewPanel => Some(Command::SplitPanel.label(cx.i18n()).into()),
+                        Message::ViewerOpen | Message::ViewerClose => {
+                            Some(Command::Viewer.label(cx.i18n()).into())
+                        }
                         _ => None,
                     },
                 ),

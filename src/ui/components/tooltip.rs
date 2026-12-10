@@ -169,8 +169,7 @@ impl Tooltip {
                     } else {
                         Message::Delete
                     });
-                    tooltip.shortcut =
-                        Some(if app.shift_delete { "Shift+Del" } else { "Del" }.into());
+                    tooltip.shortcut = Some(delete_label(app.shift_delete, cx.i18n()).into());
                     cx.notify();
                 })
                 .detach();
@@ -180,14 +179,7 @@ impl Tooltip {
                     title,
                     wrap_title: false,
                     meta: None,
-                    shortcut: Some(
-                        if window.modifiers().shift {
-                            "Shift+Del"
-                        } else {
-                            "Del"
-                        }
-                        .into(),
-                    ),
+                    shortcut: Some(delete_label(window.modifiers().shift, cx.i18n()).into()),
                     file_info: None,
                     fixed_bounds: None,
                     preview_view: None,
@@ -494,4 +486,15 @@ pub struct PreviewTask {
     loading_delay_elapsed: bool,
     _video_cancellation: Option<Arc<CancelVideoPreview>>,
     _load_task: Option<Arc<Task<()>>>,
+}
+
+/// Delete's keys, with Shift while it is held.
+fn delete_label(shift: bool, i18n: &crate::ui::i18n::I18n) -> String {
+    use crate::ui::shortcuts::Command;
+    if shift {
+        Command::DeletePermanently
+    } else {
+        Command::Delete
+    }
+    .label(i18n)
 }

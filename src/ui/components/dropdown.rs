@@ -8,31 +8,21 @@ use gpui::prelude::*;
 use gpui::*;
 use std::rc::Rc;
 
-fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) -> Option<&'static str> {
-    match item.icon {
-        Some(IconName::Undo) => return Some(super::history_actions::UNDO_SHORTCUT),
-        Some(IconName::Redo) => return Some(super::history_actions::REDO_SHORTCUT),
-        _ => {}
-    }
-    [
-        (Message::Open, "Enter"),
-        (Message::OpenTerminal, "Ctrl+."),
-        (Message::Cut, "Ctrl+X"),
-        (Message::Rename, "F2"),
-        (Message::Delete, "Del"),
-        (Message::Properties, "Alt+Enter"),
-        (Message::Paste, "Ctrl+V"),
-        (Message::NewFolder, "Ctrl+Shift+N"),
-        (Message::Copy, "Ctrl+C"),
-        (Message::CopyName, "Ctrl+Alt+C"),
-        (Message::CopyPath, "Ctrl+Shift+C"),
-        (
-            Message::TrashDeletePermanent,
-            if shift { "Shift+Del" } else { "Del" },
-        ),
-    ]
-    .into_iter()
-    .find_map(|(message, shortcut)| (item.label == i18n.text(message).as_ref()).then_some(shortcut))
+/// The keys of an entry whose command the keyboard reaches on the menu's target.
+/// Delete in the trash deletes for good, so it shows the plain key there.
+fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) -> Option<String> {
+    use crate::ui::shortcuts::Command;
+    let command = match item.icon {
+        Some(IconName::Undo) => Some(Command::Undo),
+        Some(IconName::Redo) => Some(Command::Redo),
+        _ if item.label == i18n.text(Message::TrashDeletePermanent).as_ref() => Some(if shift {
+            Command::DeletePermanently
+        } else {
+            Command::Delete
+        }),
+        _ => Command::of_menu_label(&item.label, i18n),
+    };
+    command.map(|command| command.label(i18n))
 }
 
 #[cfg(test)]
@@ -349,7 +339,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                     |shortcut| {
                         text_system
                             .shape_line(
-                                shortcut.into(),
+                                shortcut.clone().into(),
                                 rem_pixels(rems(0.75)),
                                 &[TextRun {
                                     len: shortcut.len(),

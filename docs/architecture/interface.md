@@ -11,6 +11,10 @@ Business state and actions belong to `src/ui/app/`. Components receive data and 
 - The default weight is Regular (400), from `ui/style.rs`. Separately rendered roots apply it too. Another weight must be an intentional variation. On Linux, GPUI ignores the variable font's weight axis, so Inter Medium, SemiBold and Bold are embedded as static fonts (`assets_linux/fonts`, `ui/assets.rs`).
 - Figures are proportional by default, as in names, paths and prose. Tabular figures (`TabularFigures::tabular_figures`, `ui/style.rs`) go only on numbers that line up in a column or change in place: metadata columns and their measurement, status bars, count badges, progress, clocks, zoom, steppers. Inter's tabular 1 has a foot, which reads as a monospaced 1 inside a word.
 
+## Keyboard shortcuts
+
+`ui/shortcuts.rs` lists every shortcut of the main window once (`Command`, with its chords per platform). The file views' key handler finds its command there, and menus, tooltips and the drag ghost show the keys from there, named in the interface's language (`key-*` in the catalogs: « Ctrl+Maj+N », « Strg+Umschalt+N », « Suppr »). A new shortcut goes into the registry first; a label never spells a key by hand. Where two platforms write a command differently, the first chord follows the platform (Redo: Ctrl+Shift+Z on Linux, Ctrl+Y on Windows) and both keys work.
+
 ## Shell shortcuts
 
 - **Terminal** (Linux, Ctrl + . or the folder menu): opens the folder selected alone, else the folder shown, in `xdg-terminal-exec` when present, then the desktop's own terminal (Konsole on KDE, Xfce or MATE's), then Ptyxis, GNOME Console, GNOME Terminal and other common terminals (`platform/linux_terminal.rs`). Not offered in the trash or inside archives.

@@ -432,7 +432,11 @@ impl OxydeApp {
                 )
                 .fixed_tooltip(crate::ui::components::tooltip::Tooltip::with_shortcut(
                     cx.i18n().text(Message::QuickSearchTooltip),
-                    Some("Ctrl+F".into()),
+                    Some(
+                        crate::ui::shortcuts::Command::QuickSearch
+                            .label(cx.i18n())
+                            .into(),
+                    ),
                 ))
                 .child(crate::ui::elements::bar_button::icon(
                     "icons/search.svg",

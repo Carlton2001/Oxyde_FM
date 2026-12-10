@@ -41,7 +41,7 @@ fn close(window: &mut Window, cx: &mut App) {
     window.remove_window();
 }
 
-/// A title bar button whose tooltip names its key.
+/// A title bar button whose tooltip names its key, as GPUI names it.
 fn title_button(
     id: &'static str,
     icon: &'static str,
@@ -58,7 +58,7 @@ fn title_button(
     )
     .fixed_tooltip(Tooltip::with_shortcut(
         cx.i18n().text(label),
-        Some(shortcut.into()),
+        Some(crate::ui::shortcuts::key_label(shortcut, cx.i18n()).into()),
     ))
     .child(bar_button::icon(
         icon,
@@ -125,7 +125,7 @@ impl Viewer {
                         "viewer-open-application",
                         "icons/external-link.svg",
                         Message::ViewerOpenInApplication,
-                        "Enter",
+                        "enter",
                         cx,
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -138,7 +138,7 @@ impl Viewer {
                     "viewer-fullscreen",
                     "icons/maximize-2.svg",
                     Message::ViewerFullscreen,
-                    "F11",
+                    "f11",
                     cx,
                 )
                 .on_click(

@@ -2,7 +2,6 @@ pub(crate) mod breadcrumb_fades;
 pub(crate) mod breadcrumb_glide;
 mod breadcrumb_menu;
 mod history_menu;
-use super::history_actions::{REDO_SHORTCUT, UNDO_SHORTCUT};
 use crate::ui::app::{FileDragData, OxydeApp};
 use crate::ui::components::dropdown::IconName;
 use crate::ui::components::tooltip::NativeTooltipExt;
@@ -10,6 +9,7 @@ use crate::ui::components::tooltip::Tooltip;
 use crate::ui::elements::bar_button;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::logical;
+use crate::ui::shortcuts::Command;
 
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
@@ -213,7 +213,7 @@ pub fn render_top_bar(
                     if can_go_back {
                         let p_id = pane_id.clone();
                         btn = btn
-                            .when(show_tooltips, |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Back), Some("Alt+←".into()))))
+                            .when(show_tooltips, |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Back), Some(Command::Back.label(_cx.i18n()).into()))))
                             .on_mouse_down(MouseButton::Left, {
                                 let h = handle.clone();
                                 move |_, _, cx| { h.update(cx, |v: &mut OxydeApp, cx| v.go_back(&p_id, cx)); }
@@ -237,7 +237,7 @@ pub fn render_top_bar(
                     if can_go_forward {
                         let p_id = pane_id.clone();
                         btn = btn
-                            .when(show_tooltips, |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Forward), Some("Alt+→".into()))))
+                            .when(show_tooltips, |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Forward), Some(Command::Forward.label(_cx.i18n()).into()))))
                             .on_mouse_down(MouseButton::Left, {
                                 let h = handle.clone();
                                 move |_, _, cx| { h.update(cx, |v: &mut OxydeApp, cx| v.go_forward(&p_id, cx)); }
@@ -261,8 +261,8 @@ pub fn render_top_bar(
             let permanent_delete = view.shift_delete || view.pane_delete_is_permanent(&pane_id);
             let mut has_previous = false;
             for (visible, id, icon, label, tip, action) in [
-                (true, "up-btn", "icons/arrow-up.svg", Message::Up, "Alt+↑".into(), 0u8),
-                (ordinary, "new-folder-btn", "icons/folder-plus.svg", Message::NewFolder, "Ctrl+Shift+N".into(), 11),
+                (true, "up-btn", "icons/arrow-up.svg", Message::Up, Command::Up.label(_cx.i18n()), 0u8),
+                (ordinary, "new-folder-btn", "icons/folder-plus.svg", Message::NewFolder, Command::NewFolder.label(_cx.i18n()), 11),
                 (!is_trash_path && has_undo_entry, "undo-btn", "icons/undo-2.svg", Message::Undo,
                     match undo_blocked {
                         Some(oxyde_lib::models::transaction::UndoBlock::Overwrite) => _cx.i18n().text(Message::UndoOverwriteUnavailable).to_string(),
@@ -270,9 +270,9 @@ pub fn render_top_bar(
                         None => undo_tooltip.clone().unwrap_or_default(),
                     }, 1),
                 (!is_trash_path && can_redo, "redo-btn", "icons/redo-2.svg", Message::Redo, redo_tooltip.clone().unwrap_or_default(), 2),
-                (selected && (ordinary || is_trash_path) && !view.trash_busy && !read_only && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, "Ctrl+X".into(), 3),
-                (selected && !is_trash_path && !is_network_neighborhood, "copy-btn", "icons/copy.svg", Message::Copy, "Ctrl+C".into(), 4),
-                (ordinary && view.clipboard_has_files && !read_only, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, "Ctrl+V".into(), 5),
+                (selected && (ordinary || is_trash_path) && !view.trash_busy && !read_only && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, Command::Cut.label(_cx.i18n()), 3),
+                (selected && !is_trash_path && !is_network_neighborhood, "copy-btn", "icons/copy.svg", Message::Copy, Command::Copy.label(_cx.i18n()), 4),
+                (ordinary && view.clipboard_has_files && !read_only, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
                 (selected && !is_trash_path && !is_network_neighborhood && active_tab.archive_root.is_none() && !read_only && !selection_locked,
                     "delete-btn", if permanent_delete { "icons/trash-2.svg" } else { "icons/trash.svg" },
                     if permanent_delete { Message::TrashDeletePermanent } else { Message::Delete }, String::new(), 6),
@@ -289,9 +289,9 @@ pub fn render_top_bar(
                     && (!(7..=10).contains(&action) || (!view.trash_busy && (action < 9 || !active_tab.files.is_empty())));
                 let mut button = bar_button::cell(id, crate::ui::style::NAV_BAR_HEIGHT)
                     .when(show_tooltips && action == 1, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
-                        _cx.i18n().text(label), UNDO_SHORTCUT, tip.clone())))
+                        _cx.i18n().text(label), Command::Undo.label(_cx.i18n()), tip.clone())))
                     .when(show_tooltips && action == 2, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
-                        _cx.i18n().text(label), REDO_SHORTCUT, tip.clone())))
+                        _cx.i18n().text(label), Command::Redo.label(_cx.i18n()), tip.clone())))
                     .when(show_tooltips && action == 6, |d| d.fixed_tooltip(Tooltip::for_delete(handle.clone(), pane_id.clone())))
                     .when(show_tooltips && !matches!(action, 1 | 2 | 6 | 9 | 10), |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(label),
                         (!tip.is_empty()).then(|| SharedString::from(tip)))));
