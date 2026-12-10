@@ -18,12 +18,14 @@ pub(super) fn completed_share(op: &oxyde_lib::systems::file_ops::OperationProgre
     }
 }
 
-/// One nonblocking notification per active operation, sharing the completion stack.
+/// One nonblocking notification per active operation, in the window it started in
+/// (`OxydeApp::shows_progress_of`), sharing the completion stack.
 pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) -> Vec<AnyElement> {
     let theme = *cx.theme();
     app.file_ops
         .list_active_progress()
         .into_iter()
+        .filter(|op| app.shows_progress_of(&op.id))
         .map(|op| {
             let owner = cx.entity();
             let operation = op.id.clone();

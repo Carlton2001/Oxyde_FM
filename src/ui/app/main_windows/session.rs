@@ -2,12 +2,20 @@
 //! and the one active last. Before several windows, Oxyde saved one workspace
 //! (`workspace_state`) and one placement (`window_placement`): read when no session
 //! is saved yet, and no longer written.
+//!
+//! A window closed while others stay leaves the session, unless they all close
+//! together: the desktop's Quit (GNOME's, Windows' Close all windows) closes them one
+//! by one, each soon after the one before, and the last one's close keeps them all.
 
 use super::super::OxydeApp;
 use crate::ui::workspace::{SavedWorkspace, WorkspaceState};
 use oxyde_lib::models::{config::WindowPlacement, AppConfig};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+/// How soon after the one before a browsing window closes to close with it.
+const CLOSING_TOGETHER: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct SavedSession {
@@ -17,11 +25,43 @@ pub(crate) struct SavedSession {
     pub(crate) active: usize,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct SavedWindow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) placement: Option<WindowPlacement>,
     pub(crate) workspace: SavedWorkspace,
+}
+
+/// The browsing windows closed last while others stayed, each soon after the one before.
+#[derive(Default)]
+pub(crate) struct ClosingWindows(Vec<(Instant, SavedWindow)>);
+
+impl ClosingWindows {
+    /// `saved` closed at `at`: it follows the others unless they closed too long before.
+    fn note(&mut self, at: Instant, saved: SavedWindow) {
+        if self
+            .0
+            .last()
+            .is_some_and(|(last, _)| at.saturating_duration_since(*last) > CLOSING_TOGETHER)
+        {
+            self.0.clear();
+        }
+        self.0.push((at, saved));
+    }
+
+    /// The windows that close together with one closing at `now`, in the order they
+    /// closed; none when the last of them closed too long before.
+    fn take_together(&mut self, now: Instant) -> Vec<SavedWindow> {
+        let closing = std::mem::take(&mut self.0);
+        if closing
+            .last()
+            .is_some_and(|(last, _)| now.saturating_duration_since(*last) <= CLOSING_TOGETHER)
+        {
+            closing.into_iter().map(|(_, saved)| saved).collect()
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// A main window to open as it was saved.
@@ -160,12 +200,39 @@ impl OxydeApp {
             });
         }
         if windows.is_empty() {
+            windows.extend(self.closed_with_last.iter().cloned());
+            active = windows.len();
             windows.push(match &self.windowless {
                 Some(fields) => parked(fields),
                 None => current(),
             });
         }
         SavedSession { windows, active }
+    }
+
+    /// Notes `closed`, a browsing window that closed while others stay, in case they
+    /// all close together.
+    pub(crate) fn note_closing_window(&mut self, closed: &super::WindowFields) {
+        let saved = saved_window(
+            &closed.state,
+            closed.sidebar_width,
+            closed.sidebar_collapsed,
+            closed.window_placement,
+        );
+        self.closing_windows.note(Instant::now(), saved);
+    }
+
+    /// The last browsing window closes: the windows that closed just before it, each
+    /// soon after the one before, stay in the session with it. True when there are.
+    pub(crate) fn keep_windows_closed_together(&mut self) -> bool {
+        self.closed_with_last = self.closing_windows.take_together(Instant::now());
+        !self.closed_with_last.is_empty()
+    }
+
+    /// A browsing window opens again: the session is the windows open from now on.
+    pub(crate) fn forget_windows_closed_together(&mut self) {
+        self.closing_windows = ClosingWindows::default();
+        self.closed_with_last.clear();
     }
 }
 

@@ -387,6 +387,7 @@ impl OxydeApp {
         // Started in a file chooser, which shows no progress: the operations window
         // opens once it lasts, as the Windows dialogs show the copy's.
         let origin = self.reporting_window();
+        self.operation_windows.insert(op_id.clone(), origin);
         let mut shown = !self.is_open_chooser(origin);
         let started = std::time::Instant::now();
         cx.spawn(move |_, cx: &mut AsyncApp| {
@@ -531,7 +532,10 @@ impl OxydeApp {
                     }
                 }
                 // Copied, failed or cancelled: the staged streamed files go.
-                handle.update(&mut cx, |this, _| this.drop_stagings.remove(&op_id));
+                handle.update(&mut cx, |this, _| {
+                    this.drop_stagings.remove(&op_id);
+                    this.operation_windows.remove(&op_id);
+                });
                 cx.update(|cx| {
                     crate::ui::components::operations::sync_taskbar_progress(&operations, cx)
                 });

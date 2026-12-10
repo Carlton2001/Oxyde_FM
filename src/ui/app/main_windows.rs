@@ -152,27 +152,36 @@ impl OxydeApp {
         result
     }
 
-    /// Whether `window`, the current one, shows what `origin` reported: a file chooser
-    /// only its own reports, a browsing window all but those of a chooser still open.
+    /// Whether the current window shows what `origin` reported: the window it comes
+    /// from, or the active browsing window once that one has closed. A file chooser
+    /// shows only its own reports.
     pub(crate) fn shows_report_of(&self, origin: Option<WindowId>) -> bool {
         if self.chooser.is_some() {
             origin.is_some() && origin == self.current_window
         } else {
-            !self.is_open_chooser(origin)
+            self.current_window.is_some()
+                && self.report_window(origin).map(|window| window.window_id())
+                    == self.current_window
         }
     }
 
-    /// The window a prompt reported from `origin` opens over: that file chooser while
-    /// it is open, else the active browsing window; None while there is none.
+    /// Whether the current window shows the progress of `operation`: see
+    /// `shows_report_of`, for the window it started in.
+    pub(crate) fn shows_progress_of(&self, operation: &str) -> bool {
+        self.shows_report_of(self.operation_windows.get(operation).copied().flatten())
+    }
+
+    /// The window what `origin` reported shows in, and a prompt opens over: that main
+    /// window while it is open, else the active browsing window; None while there is none.
     pub(crate) fn report_window(&self, origin: Option<WindowId>) -> Option<AnyWindowHandle> {
-        if self.is_open_chooser(origin) {
-            return self
-                .main_windows
-                .iter()
-                .find(|main| Some(main.handle.window_id()) == origin)
-                .map(MainWindow::handle);
-        }
-        self.active_browsing_window()
+        origin
+            .and_then(|origin| {
+                self.main_windows
+                    .iter()
+                    .find(|main| main.handle.window_id() == origin)
+            })
+            .map(MainWindow::handle)
+            .or_else(|| self.active_browsing_window())
     }
 
     /// The workspace of `window`, wherever its fields are.
@@ -237,6 +246,9 @@ impl OxydeApp {
                 ))
             }
         };
+        if !chooser {
+            self.forget_windows_closed_together();
+        }
         let taken = fields.is_none();
         let asked_by = fields
             .as_ref()

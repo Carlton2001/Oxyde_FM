@@ -408,6 +408,11 @@ pub struct OxydeApp {
     pending_active: usize,
     /// Every main window closes to quit: the session keeps them.
     session_final: bool,
+    /// The browsing windows closed last, each soon after the one before, as the desktop's
+    /// Quit closes them one by one (`main_windows::session`).
+    closing_windows: main_windows::session::ClosingWindows,
+    /// Those closed with the last browsing window, saved before it while it has none.
+    closed_with_last: Vec<main_windows::session::SavedWindow>,
     /// Effective drag operation: true = copy, false = move.
     /// Derived from `drag_modifier_copy` (if Some) or `drag_target_default_copy` otherwise,
     /// and always a copy from a read-only location.
@@ -505,6 +510,8 @@ pub struct OxydeApp {
     /// The main window what is reported now comes from, set while an operation's
     /// outcome is handled (`reporting_from`); else the current one.
     reporting: Option<WindowId>,
+    /// The main window each watched operation started in, where its progress shows.
+    operation_windows: std::collections::HashMap<String, Option<WindowId>>,
     /// The fields of no window (the session's, before a browsing window shows them or
     /// after the last one closed) while a file chooser's window has its own on.
     windowless: Option<main_windows::WindowFields>,
@@ -859,6 +866,7 @@ impl OxydeApp {
             current_window: None,
             last_active_window: None,
             reporting: None,
+            operation_windows: Default::default(),
             windowless: None,
             operations_panel_view: None,
             archive_creation: None,
@@ -882,6 +890,8 @@ impl OxydeApp {
             preferences_load_failed: load_failed,
             keeps_saved_workspace: false,
             session_final: false,
+            closing_windows: Default::default(),
+            closed_with_last: Vec::new(),
             preferences_save_generation: 0,
             preferences_save_task: None,
         }

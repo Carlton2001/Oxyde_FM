@@ -306,7 +306,11 @@ fn end_last(
 ) -> bool {
     app.update(cx, |app, cx| {
         app.stop_viewers(cx);
+        let together = app.keep_windows_closed_together();
         app.forget_main_window(window.window_handle().window_id());
+        if together {
+            app.save_workspace(cx);
+        }
     });
     // Oxyde ends with its last window, and a file chooser waiting for the user is one:
     // the shutdown starts when it closes.
@@ -332,8 +336,9 @@ pub(crate) fn close_emptied(app: &Entity<OxydeApp>, window: AnyWindowHandle, cx:
 
 /// `window` closes while other main windows stay; operations go on. Unless `emptied`,
 /// its tabs join the recently closed ones of the window that takes over, which comes
-/// forward. Its Properties windows close. A prompt it shows, a file chooser it asked
-/// for, or permissions being applied, keep it open.
+/// forward on Windows (the desktop brings it on Linux), and it may stay in the session
+/// (`note_closing_window`). Its Properties windows close. A prompt it shows, a file
+/// chooser it asked for, or permissions being applied, keep it open.
 fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, emptied: bool, cx: &mut App) -> bool {
     let id = window.window_handle().window_id();
     if super::super::dialog_windows::activate_owned_dialog(id, cx)
@@ -347,6 +352,7 @@ fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, emptied: bool, cx: 
     let heir = app.update(cx, |app, cx| {
         let closed = app.forget_main_window(id);
         if let Some(closed) = closed.filter(|_| !emptied) {
+            app.note_closing_window(&closed);
             app.state.remember_tabs_of(closed.state());
         }
         app.sync_viewers(cx);
@@ -355,8 +361,13 @@ fn leave_others(app: &Entity<OxydeApp>, window: &mut Window, emptied: bool, cx: 
         cx.notify();
         app.current_main_window()
     });
-    if let Some(heir) = heir.filter(|_| !emptied) {
-        let _ = heir.update(cx, |_, window, _| window.activate_window());
+    // Linux desktops focus the next window themselves. Asked here, an activation token
+    // whose window closes next, as the desktop's Quit closes them all, leaves Mutter's
+    // launch feedback, a busy pointer, for 15 seconds.
+    if cfg!(target_os = "windows") {
+        if let Some(heir) = heir.filter(|_| !emptied) {
+            let _ = heir.update(cx, |_, window, _| window.activate_window());
+        }
     }
     true
 }

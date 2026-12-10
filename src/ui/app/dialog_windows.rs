@@ -177,8 +177,9 @@ impl OxydeApp {
             return;
         }
         // A prompt opens over the main window the user works in, or the one it names; an
-        // operation's notice or conflicts over the file chooser it was asked in, else
-        // over a browsing window, waiting for one if need be.
+        // operation's notice or conflicts over the main window it was asked in while
+        // that one is open, else over the active browsing window, waiting for one if
+        // need be.
         let origin = match kind {
             DialogKind::Notice => Some(self.notice_window),
             DialogKind::Conflict => self

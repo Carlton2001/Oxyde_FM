@@ -106,3 +106,45 @@ fn an_unreadable_session_falls_back_to_the_older_fields_or_a_new_window() {
     assert_eq!(windows[0].placement, Some(placement(10.0)));
     assert_eq!(windows[0].sidebar_width, 260.0);
 }
+
+fn saved(x: f32) -> SavedWindow {
+    SavedWindow {
+        placement: Some(placement(x)),
+        workspace: workspace(),
+    }
+}
+
+fn placements(windows: &[SavedWindow]) -> Vec<Option<WindowPlacement>> {
+    windows.iter().map(|window| window.placement).collect()
+}
+
+#[test]
+fn windows_closed_one_soon_after_the_other_close_with_the_last() {
+    let start = Instant::now();
+    let mut closing = ClosingWindows::default();
+    closing.note(start, saved(10.0));
+    closing.note(start + Duration::from_millis(400), saved(20.0));
+    let together = closing.take_together(start + Duration::from_millis(1300));
+    assert_eq!(
+        placements(&together),
+        vec![Some(placement(10.0)), Some(placement(20.0))]
+    );
+    assert!(closing
+        .take_together(start + Duration::from_millis(1300))
+        .is_empty());
+}
+
+#[test]
+fn a_window_closed_long_before_leaves_the_session() {
+    let start = Instant::now();
+    let mut closing = ClosingWindows::default();
+    closing.note(start, saved(10.0));
+    closing.note(start + Duration::from_secs(5), saved(20.0));
+    let together = closing.take_together(start + Duration::from_millis(5200));
+    assert_eq!(placements(&together), vec![Some(placement(20.0))]);
+
+    closing.note(start, saved(30.0));
+    assert!(closing
+        .take_together(start + Duration::from_secs(3))
+        .is_empty());
+}
