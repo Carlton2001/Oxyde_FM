@@ -15,7 +15,7 @@ Oxyde reprend les touches des gestionnaires de fichiers habituels : Nautilus sou
 | Partager les panneaux | `F3` |
 | Panneau de la visionneuse | `Alt+V` |
 
-Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et les pages déplacent le curseur, `Entrée` ou `Espace` ouvre ou bascule l'entrée. Dans la barre latérale, `→` déplie et `←` replie ou remonte.
+Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et les pages déplacent le curseur, `Entrée` ou `Espace` ouvre ou bascule l'entrée. Dans la barre latérale, `→` déplie, `←` replie ou remonte, et `Menu` ou `Maj+F10` ouvre le menu de l'entrée.
 
 ## Onglets
 

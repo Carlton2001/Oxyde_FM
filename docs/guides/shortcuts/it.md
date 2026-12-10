@@ -15,7 +15,7 @@ Oxyde usa i tasti dei file manager abituali: Nautilus su Linux, Esplora file su 
 | Dividere i pannelli | `F3` |
 | Pannello del visualizzatore | `Alt+V` |
 
-Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine spostano il cursore, `Invio` o `Spazio` apre o commuta la voce. Nella barra laterale, `→` espande e `←` comprime o risale.
+Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine spostano il cursore, `Invio` o `Spazio` apre o commuta la voce. Nella barra laterale, `→` espande, `←` comprime o risale, e `Menu` o `Maiusc+F10` apre il menu della voce.
 
 ## Schede
 

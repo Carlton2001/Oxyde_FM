@@ -29,6 +29,11 @@ Local source changes, all marked `Oxyde:`:
 - `gpui_linux/src/linux/wayland/client.rs`: a press closes the grabbing popups that do not
   contain its target, after the press is delivered. A grab leaves the client's own surfaces
   clickable without dismissing the popup.
+- `gpui_linux/src/linux/wayland/{client,serial}.rs`: a popup's keyboard grab names the press
+  of the key held longest (`SerialTracker::popup_key_serial`), not the latest press. Mutter
+  checks the serial at the popup's first commit, against the presses of the keys still down
+  and the latest release: once F10 and then Shift were released, the press of F10 no longer
+  counted and Shift+F10's menu closed at once.
 - `gpui_linux/src/linux/wayland/{client,window}.rs`: a window opened while a popup holds the
   keyboard takes the popup's toplevel as parent. Upstream parents it to nothing, so Properties
   opened from a menu could fall behind the main window. From a popup's leave or closing until

@@ -15,7 +15,7 @@ Oxyde uses the keys of the usual file managers: Nautilus on Linux, Explorer on W
 | Split the panes | `F3` |
 | Viewer panel | `Alt+V` |
 
-In the sidebar and the settings, the arrows, `Home`, `End` and the pages move the cursor, `Enter` or `Space` opens or switches the entry. In the sidebar, `→` unfolds and `←` folds or goes up.
+In the sidebar and the settings, the arrows, `Home`, `End` and the pages move the cursor, `Enter` or `Space` opens or switches the entry. In the sidebar, `→` unfolds, `←` folds or goes up, and `Menu` or `Shift+F10` opens the entry's menu.
 
 ## Tabs
 

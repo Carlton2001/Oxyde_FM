@@ -1,8 +1,9 @@
 //! The sidebar from the keyboard, as Nautilus's: the arrows move an outlined cursor
 //! over its entries, Enter or Space opens one, Right unfolds and Left folds or goes up
-//! to the entry holding it.
+//! to the entry holding it, Menu or Shift+F10 opens its menu.
 use super::{OxydeApp, PlaceList};
 use crate::ui::components::sidebar::{sidebar_item_height, visible_sidebar_items, LIST_PADDING};
+use crate::ui::shortcuts::Command;
 use crate::ui::workspace::SidebarItem;
 use gpui::*;
 
@@ -102,7 +103,16 @@ impl OxydeApp {
     }
 
     /// A key on the sidebar; true when it took it.
-    pub(super) fn sidebar_key(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) -> bool {
+    pub(super) fn sidebar_key(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if Command::find(keystroke) == Some(Command::ContextMenu) {
+            self.open_sidebar_menu(window, cx);
+            return true;
+        }
         if keystroke.modifiers.modified() {
             return false;
         }
@@ -252,6 +262,35 @@ impl OxydeApp {
                 (self.show_hidden || !node.is_hidden) && (self.show_system || !node.is_system)
             })
         })
+    }
+
+    /// Menu and Shift+F10 open the menu of the cursor's entry under it, as a right click
+    /// does over it.
+    fn open_sidebar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_sidebar_cursor();
+        let items = self.shown_sidebar_items();
+        let Some(index) = self.regions.sidebar_cursor.as_deref().and_then(|cursor| {
+            items
+                .iter()
+                .position(|item| item_key(item).as_deref() == Some(cursor))
+        }) else {
+            return;
+        };
+        self.reveal_sidebar_row(&items, index);
+        let scroll = self.sidebar_scroll.0.borrow().base_handle.clone();
+        let bounds = scroll.bounds();
+        let padding = crate::ui::scale::rem_pixels(LIST_PADDING).as_f32();
+        let bottom = padding + items[..=index].iter().map(sidebar_item_height).sum::<f32>();
+        let position = point(
+            bounds.left() + px(crate::ui::scale::logical(32.0)),
+            (bounds.top() + scroll.offset().y + px(bottom)).min(bounds.bottom()),
+        );
+        let item = items[index].clone();
+        let handle = cx.entity();
+        // The menu reads this view, which is being updated now.
+        window.defer(cx, move |_, cx| {
+            crate::ui::components::sidebar::open_item_menu(&item, handle, position, cx)
+        });
     }
 
     /// Scrolls the sidebar so that row `index` of `items` shows whole.

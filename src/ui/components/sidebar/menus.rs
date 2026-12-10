@@ -1,6 +1,7 @@
 use crate::ui::app::{OxydeApp, PlaceList};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, Message};
+use crate::ui::workspace::SidebarItem;
 use gpui::*;
 use oxyde_lib::platform::DriveActions;
 
@@ -589,4 +590,91 @@ pub(super) fn directory_context_menu(
     );
     let items = super::super::with_terminal_action(items, h, &path, i18n);
     super::super::context_menu_sections(items, i18n)
+}
+
+/// The menu a right click opens on `item`, which Menu and Shift+F10 open from the
+/// keyboard too; None for the entries that have none.
+fn item_menu(item: &SidebarItem, h: Entity<OxydeApp>, cx: &App) -> Option<Vec<DropdownItem>> {
+    use crate::ui::i18n::I18nContext;
+    use crate::ui::paths::paths_match;
+    let i18n = cx.i18n();
+    Some(match item {
+        SidebarItem::Pinned { item } | SidebarItem::CloudRoot { item } => {
+            let pinned = h
+                .read(cx)
+                .places
+                .pinned_items
+                .iter()
+                .any(|pinned| paths_match(&pinned.path, &item.path));
+            if pinned {
+                pinned_context_menu(i18n, h, item.path.clone())
+            } else {
+                location_context_menu(i18n, h, item.path.clone())
+            }
+        }
+        SidebarItem::Favorite { item, missing } => {
+            favorite_context_menu(i18n, h, item.path.clone(), *missing)
+        }
+        SidebarItem::Drive { drive, .. } => drive_menu_with_image(
+            cx,
+            h,
+            drive.path.clone(),
+            oxyde_lib::platform::platform().volumes().actions(drive),
+            drive.drive_type == "remote",
+        ),
+        SidebarItem::Directory { node, .. } => {
+            let app = h.read(cx);
+            let marks = FolderMarks {
+                pinned: app
+                    .places
+                    .pinned_items
+                    .iter()
+                    .any(|item| paths_match(&item.path, &node.path)),
+                favorite: app.is_favorite(&node.path),
+            };
+            directory_context_menu(i18n, h, node.path.clone(), marks)
+        }
+        SidebarItem::Linux { .. } => linux_context_menu(i18n, h),
+        _ => return None,
+    })
+}
+
+/// Opens `item`'s menu at `position`; the entry becomes the sidebar's selected one,
+/// except a favorite, which the folder shown keeps.
+pub(crate) fn open_item_menu(
+    item: &SidebarItem,
+    h: Entity<OxydeApp>,
+    position: Point<Pixels>,
+    cx: &mut App,
+) {
+    use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
+    let Some(items) = item_menu(item, h.clone(), cx) else {
+        return;
+    };
+    let selected = match item {
+        SidebarItem::Pinned { item } | SidebarItem::CloudRoot { item } => Some(item.path.clone()),
+        SidebarItem::Drive { drive, .. } => Some(drive.path.clone()),
+        SidebarItem::Directory { node, .. } => Some(node.path.clone()),
+        SidebarItem::Linux { .. } => Some(oxyde_lib::platform::WSL_ROOT.to_string()),
+        _ => None,
+    };
+    h.update(cx, |this, cx| {
+        if let Some(path) = selected {
+            this.sidebar_selected_path = Some(path);
+        }
+        this.context_menus.clear();
+        this.context_menus.push(ContextMenuInstance {
+            shortcuts: false,
+            native_bounds: None,
+            position,
+            content: ContextMenuContent::Items(items),
+            scroll_handle: UniformListScrollHandle::new(),
+            width: px(0.0),
+            open_left: false,
+            hovered_item: None,
+            native_request_id: None,
+            open_up: false,
+        });
+        cx.notify();
+    });
 }

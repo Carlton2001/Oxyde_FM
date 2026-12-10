@@ -1474,13 +1474,14 @@ impl WaylandConnection {
                     .ok_or_else(|| anyhow::anyhow!("popup parent window not found"))?;
                 // A popup grab must reference a press event or the compositor declines it and
                 // immediately dismisses the popup, so use the most recent press serial, or no
-                // grab before any press.
+                // grab before any press. Oxyde: for the keyboard, the press of the key held
+                // longest (`SerialTracker::popup_key_serial`).
                 let popup_grab = options.grab.then(|| {
                     let serial = state
                         .serial_tracker
                         .get(SerialKind::MousePress)
                         .as_raw()
-                        .max(state.serial_tracker.get(SerialKind::KeyPress).as_raw());
+                        .max(state.serial_tracker.popup_key_serial().as_raw());
                     (serial != 0).then(|| (serial, state.wl_seat.clone()))
                 });
                 (Some(parent), popup_grab.flatten())
@@ -2288,11 +2289,18 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 this.handle_keyboard_layout_change();
             }
             wl_keyboard::Event::Enter {
-                serial, surface, ..
+                serial,
+                surface,
+                keys,
             } => {
                 state
                     .serial_tracker
                     .set_keyboard_enter(Some((serial, surface.clone())));
+                let down: Vec<u32> = keys
+                    .chunks_exact(4)
+                    .map(|key| u32::from_ne_bytes([key[0], key[1], key[2], key[3]]))
+                    .collect();
+                state.serial_tracker.keep_keys(&down);
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
                 // Oxyde: the keyboard is back after a drag: the window it asked for activates.
                 if let Some(window) = state
@@ -2376,6 +2384,10 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 state: WEnum::Value(key_state),
                 ..
             } => {
+                state.serial_tracker.set_key(
+                    key,
+                    (key_state == wl_keyboard::KeyState::Pressed).then_some(serial),
+                );
                 if key_state == wl_keyboard::KeyState::Pressed {
                     let focused_surface = state
                         .keyboard_focused_window

@@ -119,7 +119,7 @@ impl OxydeApp {
                 self.enter_files(window, cx);
                 true
             }
-            Region::Sidebar => self.sidebar_key(keystroke, cx),
+            Region::Sidebar => self.sidebar_key(keystroke, window, cx),
             Region::Settings if self.shortcuts_key(keystroke, cx) => true,
             Region::Settings => {
                 let walks = matches!(

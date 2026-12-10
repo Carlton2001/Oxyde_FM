@@ -1,12 +1,6 @@
-use super::menus::{
-    directory_context_menu, location_context_menu, pinned_context_menu, FolderMarks,
-};
 use super::{pinned_display_name, sidebar_item_height};
 use crate::ui::app::FileDropTargetExt;
-use crate::ui::app::{
-    ContextMenuContent, ContextMenuInstance, FileDragData, FileDragPreview, OxydeApp, PlaceList,
-    SECONDARY_DRAG,
-};
+use crate::ui::app::{FileDragData, FileDragPreview, OxydeApp, PlaceList, SECONDARY_DRAG};
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::I18nContext;
@@ -210,34 +204,9 @@ pub(super) fn render_sidebar_rows(
                         // Right click → select + context menu
                         .on_mouse_down(MouseButton::Right, {
                             let h = h.clone();
-                            let p = path.clone();
-                            let is_qa = pinned_paths_for_list
-                                .iter()
-                                .any(|pinned| crate::ui::paths::paths_match(pinned, &path));
+                            let entry = items[i].clone();
                             move |e, _, cx| {
-                                let pos = e.position;
-                                let items = if is_qa {
-                                    pinned_context_menu(cx.i18n(), h.clone(), p.clone())
-                                } else {
-                                    location_context_menu(cx.i18n(), h.clone(), p.clone())
-                                };
-                                h.update(cx, |this, cx| {
-                                    this.sidebar_selected_path = Some(p.clone());
-                                    this.context_menus.clear();
-                                    this.context_menus.push(ContextMenuInstance {
-                                        shortcuts: false,
-                                        native_bounds: None,
-                                        position: pos,
-                                        content: ContextMenuContent::Items(items),
-                                        scroll_handle: UniformListScrollHandle::new(),
-                                        width: px(0.0),
-                                        open_left: false,
-                                        hovered_item: None,
-                                        native_request_id: None,
-                                        open_up: false,
-                                    });
-                                    cx.notify();
-                                });
+                                super::menus::open_item_menu(&entry, h.clone(), e.position, cx)
                             }
                         })
                         .child(
@@ -322,8 +291,6 @@ pub(super) fn render_sidebar_rows(
                 // ── Drive item ─────────────────────────────────
                 SidebarItem::Drive { drive, is_expanded } => {
                     let path = drive.path.clone();
-                    let actions = oxyde_lib::platform::platform().volumes().actions(drive);
-                    let is_remote = drive.drive_type == "remote";
                     let has_subs = expandable_drives.contains(&path);
                     let is_sel = sel
                         .as_deref()
@@ -391,33 +358,9 @@ pub(super) fn render_sidebar_rows(
                         // Right click → select + context menu
                         .on_mouse_down(MouseButton::Right, {
                             let h = h.clone();
-                            let p = path.clone();
+                            let entry = items[i].clone();
                             move |e, _, cx| {
-                                let pos = e.position;
-                                let items = super::menus::drive_menu_with_image(
-                                    cx,
-                                    h.clone(),
-                                    p.clone(),
-                                    actions,
-                                    is_remote,
-                                );
-                                h.update(cx, |this, cx| {
-                                    this.sidebar_selected_path = Some(p.clone());
-                                    this.context_menus.clear();
-                                    this.context_menus.push(ContextMenuInstance {
-                                        shortcuts: false,
-                                        native_bounds: None,
-                                        position: pos,
-                                        content: ContextMenuContent::Items(items),
-                                        scroll_handle: UniformListScrollHandle::new(),
-                                        width: px(0.0),
-                                        open_left: false,
-                                        hovered_item: None,
-                                        native_request_id: None,
-                                        open_up: false,
-                                    });
-                                    cx.notify();
-                                });
+                                super::menus::open_item_menu(&entry, h.clone(), e.position, cx)
                             }
                         })
                         // Chevron expand toggle
@@ -545,37 +488,8 @@ pub(super) fn render_sidebar_rows(
                     let directory_menu: std::rc::Rc<dyn Fn(Point<Pixels>, &mut App)> =
                         std::rc::Rc::new({
                             let h = h.clone();
-                            let p = path.clone();
-                            move |pos, cx| {
-                                let app = h.read(cx);
-                                let marks = FolderMarks {
-                                    pinned: app
-                                        .places
-                                        .pinned_items
-                                        .iter()
-                                        .any(|item| paths_match(&item.path, &p)),
-                                    favorite: app.is_favorite(&p),
-                                };
-                                let items =
-                                    directory_context_menu(cx.i18n(), h.clone(), p.clone(), marks);
-                                h.update(cx, |this, cx| {
-                                    this.sidebar_selected_path = Some(p.clone());
-                                    this.context_menus.clear();
-                                    this.context_menus.push(ContextMenuInstance {
-                                        shortcuts: false,
-                                        native_bounds: None,
-                                        position: pos,
-                                        content: ContextMenuContent::Items(items),
-                                        scroll_handle: UniformListScrollHandle::new(),
-                                        width: px(0.0),
-                                        open_left: false,
-                                        hovered_item: None,
-                                        native_request_id: None,
-                                        open_up: false,
-                                    });
-                                    cx.notify();
-                                });
-                            }
+                            let entry = items[i].clone();
+                            move |pos, cx| super::menus::open_item_menu(&entry, h.clone(), pos, cx)
                         });
                     let is_exp = *is_expanded;
                     let row = super::folder_row::FolderRow {

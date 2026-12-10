@@ -15,7 +15,7 @@ Oxyde verwendet die Tasten der üblichen Dateimanager: Nautilus unter Linux, den
 | Ansicht teilen | `F3` |
 | Bereich des Dateibetrachters | `Alt+V` |
 
-In der Seitenleiste und den Einstellungen bewegen die Pfeile, `Pos1`, `Ende` und die Bildtasten den Cursor, `Eingabe` oder `Leertaste` öffnet oder schaltet den Eintrag. In der Seitenleiste klappt `→` auf und `←` zu oder geht nach oben.
+In der Seitenleiste und den Einstellungen bewegen die Pfeile, `Pos1`, `Ende` und die Bildtasten den Cursor, `Eingabe` oder `Leertaste` öffnet oder schaltet den Eintrag. In der Seitenleiste klappt `→` auf, `←` zu oder geht nach oben, und `Menü` oder `Umschalt+F10` öffnet das Menü des Eintrags.
 
 ## Tabs
 

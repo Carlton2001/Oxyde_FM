@@ -15,7 +15,7 @@ Oxyde usa las teclas de los gestores de archivos habituales: Nautilus en Linux, 
 | Dividir los paneles | `F3` |
 | Panel del visor | `Alt+V` |
 
-En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las páginas mueven el cursor, `Intro` o `Espacio` abre o cambia la entrada. En la barra lateral, `→` despliega y `←` pliega o sube.
+En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las páginas mueven el cursor, `Intro` o `Espacio` abre o cambia la entrada. En la barra lateral, `→` despliega, `←` pliega o sube, y `Menú` o `Mayús+F10` abre el menú de la entrada.
 
 ## Pestañas
 

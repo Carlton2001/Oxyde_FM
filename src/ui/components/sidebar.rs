@@ -19,6 +19,7 @@ use crate::ui::scale::rem_pixels;
 use crate::ui::workspace::SidebarItem;
 use gpui::*;
 
+pub(crate) use menus::open_item_menu;
 pub(crate) use pinned::{render_pinned_menu, PLACE_MENU_ID};
 
 /// Width of the collapsed sidebar, the rail: its entries are square cells.

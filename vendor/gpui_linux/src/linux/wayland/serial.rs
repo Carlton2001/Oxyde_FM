@@ -48,6 +48,8 @@ pub(crate) struct SerialTracker {
     latest_press: Option<Press>,
     /// Oxyde: the keyboard's entry into the surface holding it.
     keyboard_enter: Option<Press>,
+    /// Oxyde: the keys held, by keycode, with the serial of their press, oldest first.
+    held_keys: Vec<(u32, Serial)>,
 }
 
 impl SerialTracker {
@@ -56,7 +58,32 @@ impl SerialTracker {
             serials: HashMap::default(),
             latest_press: None,
             keyboard_enter: None,
+            held_keys: Vec::new(),
         }
+    }
+
+    /// Oxyde: `key` went down with `serial`, or up with `None`.
+    pub fn set_key(&mut self, key: u32, serial: Option<u32>) {
+        self.held_keys.retain(|(held, _)| *held != key);
+        if let Some(serial) = serial {
+            self.held_keys.push((key, Serial(serial)));
+        }
+    }
+
+    /// Oxyde: the keys an Enter says are down; the others went up elsewhere.
+    pub fn keep_keys(&mut self, down: &[u32]) {
+        self.held_keys.retain(|(key, _)| down.contains(key));
+    }
+
+    /// Oxyde: the key serial a popup's grab names. Mutter checks it at the popup's first
+    /// commit, against the presses of the keys still down and the latest release: the
+    /// press of the key held longest, Shift in Shift+F10, outlasts the release of F10 and
+    /// of Shift itself, where the latest press would no longer count.
+    pub fn popup_key_serial(&self) -> Serial {
+        self.held_keys
+            .first()
+            .map(|(_, serial)| *serial)
+            .unwrap_or_else(|| self.get(SerialKind::KeyPress))
     }
 
     pub fn update(&mut self, kind: SerialKind, value: u32) {
@@ -182,6 +209,25 @@ mod tests {
         serial_tracker.update(SerialKind::DataDevice, 7000);
 
         assert_eq!(raw_selection_serial(&serial_tracker), None);
+    }
+
+    #[test]
+    fn popup_grab_names_the_key_held_longest() {
+        let mut serial_tracker = SerialTracker::new();
+        serial_tracker.update(SerialKind::KeyPress, 10);
+        serial_tracker.set_key(42, Some(10));
+        serial_tracker.update(SerialKind::KeyPress, 12);
+        serial_tracker.set_key(68, Some(12));
+        assert_eq!(serial_tracker.popup_key_serial().as_raw(), 10);
+
+        serial_tracker.set_key(42, None);
+        assert_eq!(serial_tracker.popup_key_serial().as_raw(), 12);
+        serial_tracker.set_key(68, None);
+        assert_eq!(serial_tracker.popup_key_serial().as_raw(), 12);
+
+        serial_tracker.set_key(42, Some(14));
+        serial_tracker.keep_keys(&[]);
+        assert_eq!(serial_tracker.popup_key_serial().as_raw(), 12);
     }
 
     #[test]

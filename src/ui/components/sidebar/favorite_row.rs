@@ -4,10 +4,7 @@
 //! folder's row, one chevron's width in. A
 //! favorite found missing is unavailable: dimmed, its tooltip says why and it opens
 //! nothing, while its menu still removes it and it still reorders.
-use super::menus::favorite_context_menu;
-use crate::ui::app::{
-    ContextMenuContent, ContextMenuInstance, FileDragData, FileDropTargetExt, OxydeApp, PlaceList,
-};
+use crate::ui::app::{FileDragData, FileDropTargetExt, OxydeApp, PlaceList};
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
@@ -228,25 +225,12 @@ impl FavoriteRow<'_> {
             })
             .on_mouse_down(MouseButton::Right, {
                 let h = h.clone();
-                let p = path.clone();
+                let entry = crate::ui::workspace::SidebarItem::Favorite {
+                    item: item.clone(),
+                    missing,
+                };
                 move |event, _, cx| {
-                    let items = favorite_context_menu(cx.i18n(), h.clone(), p.clone(), missing);
-                    h.update(cx, |this, cx| {
-                        this.context_menus.clear();
-                        this.context_menus.push(ContextMenuInstance {
-                            shortcuts: false,
-                            native_bounds: None,
-                            position: event.position,
-                            content: ContextMenuContent::Items(items),
-                            scroll_handle: UniformListScrollHandle::new(),
-                            width: px(0.0),
-                            open_left: false,
-                            hovered_item: None,
-                            native_request_id: None,
-                            open_up: false,
-                        });
-                        cx.notify();
-                    });
+                    super::menus::open_item_menu(&entry, h.clone(), event.position, cx)
                 }
             })
             .child(

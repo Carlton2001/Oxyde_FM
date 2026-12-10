@@ -1,5 +1,4 @@
-use super::menus::linux_context_menu;
-use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp};
+use crate::ui::app::OxydeApp;
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
@@ -80,24 +79,12 @@ pub(super) fn render(
         .on_mouse_down(MouseButton::Right, {
             let h = h.clone();
             move |event, _, cx| {
-                let items = linux_context_menu(cx.i18n(), h.clone());
-                h.update(cx, |this, cx| {
-                    this.sidebar_selected_path = Some(WSL_ROOT.to_string());
-                    this.context_menus.clear();
-                    this.context_menus.push(ContextMenuInstance {
-                        shortcuts: false,
-                        native_bounds: None,
-                        position: event.position,
-                        content: ContextMenuContent::Items(items),
-                        scroll_handle: UniformListScrollHandle::new(),
-                        width: px(0.0),
-                        open_left: false,
-                        hovered_item: None,
-                        native_request_id: None,
-                        open_up: false,
-                    });
-                    cx.notify();
-                });
+                super::menus::open_item_menu(
+                    &crate::ui::workspace::SidebarItem::Linux { is_expanded },
+                    h.clone(),
+                    event.position,
+                    cx,
+                )
             }
         })
         .child(
