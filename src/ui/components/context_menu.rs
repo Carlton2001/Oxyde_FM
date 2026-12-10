@@ -365,7 +365,6 @@ pub fn tab_context_menu_items(
     use crate::ui::components::dropdown::IconName;
     use crate::ui::workspace::TabSide;
 
-    let can_close_other_tabs = tabs_count > 1;
     // Offered only where tabs lie on that side.
     let close_beside = |side: TabSide| {
         let (message, icon) = match side {
@@ -458,13 +457,15 @@ pub fn tab_context_menu_items(
             }),
             on_hover: None,
         },
-        crate::ui::components::dropdown::DropdownItem {
+    ];
+    if tabs_count > 1 {
+        items.push(crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::CloseOtherTabs).to_string(),
             icon: Some(IconName::CopyX),
             badge: None,
             stay_open: false,
             has_submenu: false,
-            is_dimmed: !can_close_other_tabs,
+            is_dimmed: false,
             is_faded: false,
             on_click: std::rc::Rc::new({
                 let h = h_app.clone();
@@ -477,8 +478,8 @@ pub fn tab_context_menu_items(
                 }
             }),
             on_hover: None,
-        },
-    ];
+        });
+    }
     items.extend(close_right);
     items.extend(close_left);
     if has_duplicate_tabs {
