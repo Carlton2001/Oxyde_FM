@@ -19,6 +19,7 @@ conflict-replace-all = Tout remplacer
 common-close = Fermer
 common-retry = Réessayer
 settings-title = Préférences
+settings-shortcuts = Raccourcis clavier
 settings-appearance = Apparence
 settings-theme = Thèmes
 theme-window-title = Thèmes

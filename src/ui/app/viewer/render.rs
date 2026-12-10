@@ -89,6 +89,9 @@ impl Viewer {
 
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.document {
+            return self.render_document(cx);
+        }
         // A shared Viewer may be drawn by both windows. Only the secondary window
         // renders its preview and native player while detached.
         if self.detached

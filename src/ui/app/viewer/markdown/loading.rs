@@ -103,6 +103,16 @@ impl Viewer {
 }
 
 impl Markdown {
+    /// A short document of Oxyde's own, parsed at once.
+    pub(in crate::ui::app::viewer) fn parsed(source: &str) -> Self {
+        let mut document = Self::empty(false);
+        parse::parse_progressively(source, "", &|| false, &mut |batch| {
+            document.append_batch(batch);
+            true
+        });
+        document
+    }
+
     fn empty(truncated: bool) -> Self {
         Self {
             blocks: Rc::new(RefCell::new(Vec::new())),

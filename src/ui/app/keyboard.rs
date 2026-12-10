@@ -232,6 +232,7 @@ impl OxydeApp {
                 }
                 self.toggle_settings(window, cx)
             }
+            Command::Help => self.open_shortcuts(window, cx),
             Command::ViewDetails => self.set_view_mode(&pane_id, ViewMode::Details, cx),
             Command::ViewTiles => self.set_view_mode(&pane_id, ViewMode::Tiles, cx),
             Command::ViewGrid => self.set_view_mode(&pane_id, ViewMode::Grid, cx),

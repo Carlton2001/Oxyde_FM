@@ -27,6 +27,7 @@ common-close = Schließen
 common-retry = Erneut versuchen
 
 settings-title = Einstellungen
+settings-shortcuts = Tastenkürzel
 
 settings-appearance = Erscheinungsbild
 

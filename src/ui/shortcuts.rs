@@ -157,11 +157,13 @@ pub(crate) enum Command {
     ViewGrid,
     GridLarger,
     GridSmaller,
+    /// F1: the list of shortcuts, in the settings.
+    Help,
 }
 
 impl Command {
     /// Every command, in the order the file views look for them.
-    pub(crate) const ALL: [Self; 53] = [
+    pub(crate) const ALL: [Self; 54] = [
         Self::Open,
         Self::OpenInNewTab,
         Self::OpenInNewWindow,
@@ -215,6 +217,7 @@ impl Command {
         Self::ViewGrid,
         Self::GridLarger,
         Self::GridSmaller,
+        Self::Help,
     ];
 
     /// The ways to type it, the one labels show first.
@@ -321,6 +324,7 @@ impl Command {
                 }
             }
             Self::GridSmaller => const { &[key("-").alt(), key("subtract").alt()] },
+            Self::Help => const { &[key("f1")] },
         }
     }
 
@@ -356,6 +360,7 @@ impl Command {
                 | Self::ViewGrid
                 | Self::GridLarger
                 | Self::GridSmaller
+                | Self::Help
         )
     }
 

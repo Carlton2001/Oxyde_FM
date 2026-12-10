@@ -4,6 +4,7 @@ mod content;
 mod content_render;
 mod deletion;
 mod display_options;
+mod document;
 mod fullscreen_controls;
 mod image_interaction;
 mod keys;
@@ -95,6 +96,8 @@ pub(crate) struct Viewer {
     focus_pending: bool,
     /// The last frame offered to open the file in its application: Enter does it.
     open_offered: std::cell::Cell<bool>,
+    /// A document of Oxyde's own rather than a file: only its content is drawn.
+    document: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -423,8 +426,22 @@ impl Viewer {
             .detach();
         // The owner is being updated while it constructs this child. Read its
         // initial preferences at the call site, never through owner.read here.
+        let mut this = Self::blank(&owner, tab_id, options, deletions, cx);
+        this._subscriptions.push(subscription);
+        this.set_source(source, cx);
+        this
+    }
+
+    /// A Viewer showing nothing yet, following nothing.
+    fn blank(
+        owner: &Entity<OxydeApp>,
+        tab_id: String,
+        options: (bool, bool, bool),
+        deletions: std::collections::HashMap<String, Vec<std::path::PathBuf>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (markdown_rendered, syntax_highlighting, media_autoplay) = options;
-        let mut this = Self {
+        Self {
             owner: owner.downgrade(),
             tab_id,
             source: Source::default(),
@@ -461,10 +478,9 @@ impl Viewer {
             focus: cx.focus_handle(),
             focus_pending: false,
             open_offered: Default::default(),
-            _subscriptions: vec![subscription],
-        };
-        this.set_source(source, cx);
-        this
+            document: false,
+            _subscriptions: Vec::new(),
+        }
     }
 
     fn set_source(&mut self, source: Source, cx: &mut Context<Self>) {

@@ -529,9 +529,9 @@ impl OxydeApp {
                 });
                 true
             }
-            // No tab, pane, window, settings or Viewer panel here.
+            // No tab, pane, window, settings, shortcuts or Viewer panel here.
             ("n" | "t" | "w" | ",", true, false, false)
-            | ("f3", false, false, false)
+            | ("f1" | "f3", false, false, false)
             | ("enter", true, false, false)
             | ("enter", false, false, true)
             | ("t", true, false, true)

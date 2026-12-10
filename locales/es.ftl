@@ -27,6 +27,7 @@ common-close = Cerrar
 common-retry = Reintentar
 
 settings-title = Preferencias
+settings-shortcuts = Atajos de teclado
 
 settings-appearance = Apariencia
 

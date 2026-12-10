@@ -26,6 +26,7 @@ mod keyboard;
 mod keyboard_menu;
 mod open_elsewhere;
 pub(crate) mod regions;
+mod shortcuts_page;
 mod sidebar_keys;
 mod toasts;
 mod type_select;

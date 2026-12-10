@@ -13,6 +13,9 @@ pub(crate) struct RegionFocus {
     pub(crate) settings: FocusHandle,
     /// The sidebar entry the keyboard is on, by `sidebar_keys::item_key`.
     pub(crate) sidebar_cursor: Option<String>,
+    /// The settings' list of shortcuts, in its language, while shown instead of the
+    /// preferences.
+    pub(crate) shortcuts: Option<(crate::ui::i18n::Language, Entity<super::viewer::Viewer>)>,
 }
 
 impl RegionFocus {
@@ -21,6 +24,7 @@ impl RegionFocus {
             sidebar: cx.focus_handle(),
             settings: cx.focus_handle(),
             sidebar_cursor: None,
+            shortcuts: None,
         }
     }
 }
@@ -116,6 +120,7 @@ impl OxydeApp {
                 true
             }
             Region::Sidebar => self.sidebar_key(keystroke, cx),
+            Region::Settings if self.shortcuts_key(keystroke, cx) => true,
             Region::Settings => {
                 let walks = matches!(
                     keystroke.key.as_str(),

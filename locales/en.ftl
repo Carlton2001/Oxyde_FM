@@ -14,6 +14,7 @@ conflict-replace-all = Replace all
 common-close = Close
 common-retry = Retry
 settings-title = Preferences
+settings-shortcuts = Keyboard shortcuts
 settings-appearance = Appearance
 settings-theme = Themes
 theme-window-title = Themes
