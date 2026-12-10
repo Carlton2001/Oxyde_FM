@@ -73,15 +73,11 @@ impl OxydeApp {
             }
             if previous.is_none_or(|old| (old.width - size.width).abs() > 1.0) {
                 if let Some(pane) = self.state.find_pane(id) {
-                    let tab = pane.active_tab();
-                    let parts = tab
-                        .path
-                        .split(std::path::is_separator)
-                        .filter(|part| !part.is_empty())
-                        .count();
-                    if parts > 0 {
-                        tab.breadcrumb_scroll.scroll_to_item(parts * 2 - 2);
-                    }
+                    // Prepaint clamps the offset to this frame's maximum: the breadcrumb
+                    // ends on the blank after its final segment, shown whole.
+                    pane.active_tab()
+                        .breadcrumb_scroll
+                        .set_offset(gpui::point(gpui::px(f32::MIN), gpui::px(0.0)));
                 }
             }
         }

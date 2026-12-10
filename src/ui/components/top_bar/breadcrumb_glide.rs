@@ -11,7 +11,9 @@ pub(crate) type Glide = Cell<Option<(Instant, f32, Option<f32>)>>;
 
 pub(crate) fn start(glide: &Glide, previous: &str, current: &str, scroll: &ScrollHandle) {
     let entered = entered_child(previous, current);
-    glide.set(entered.then(|| (Instant::now(), scroll.offset().x.as_f32(), None)));
+    // A pane resize can leave an offset past the end for prepaint to clamp.
+    let from = scroll.offset().x.max(-scroll.max_offset().x).as_f32();
+    glide.set(entered.then(|| (Instant::now(), from, None)));
 }
 
 /// Retargets the glide by `delta` from the pending wheel target, so fast wheel turns accumulate.

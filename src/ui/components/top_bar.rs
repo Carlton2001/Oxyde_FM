@@ -656,9 +656,9 @@ pub fn render_top_bar(
                                     }
                                     if (viewport_width.get() - available).abs() > 1.0 {
                                         viewport_width.set(available);
-                                        if total_parts > 0 {
-                                            resize_scroll.scroll_to_item(total_parts * 2 - 2);
-                                        }
+                                        // Up to the end, so the editable blank after the
+                                        // final segment shows whole, not only that segment.
+                                        resize_scroll.set_offset(point(-resize_scroll.max_offset().x, px(0.0)));
                                         cx.notify();
                                     }
                                 }
