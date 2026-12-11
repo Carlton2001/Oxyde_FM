@@ -81,7 +81,7 @@ pub(crate) fn pane_key(key_name: &str, window: &mut Window, cx: &mut App) -> boo
 }
 
 /// Scrolls `scroll` so that `row`, as last drawn, shows whole.
-fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>) {
+pub(crate) fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>) {
     let viewport = scroll.bounds();
     if row.size.height <= px(0.0) || viewport.size.height <= px(0.0) {
         return;

@@ -30,6 +30,8 @@ pub struct DuplicateWindow {
     /// The locations' one Tab stop, and the entry its arrows reached.
     locations_focus: FocusHandle,
     location_cursor: usize,
+    /// The entry outlined at the last render, to scroll a newly reached one into view.
+    shown_location: std::cell::Cell<Option<usize>>,
     options: [bool; 3],
     /// Keyboard stops of the three criteria checkboxes.
     option_focus: [FocusHandle; 3],

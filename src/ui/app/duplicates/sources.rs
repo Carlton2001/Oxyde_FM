@@ -59,6 +59,9 @@ impl DuplicateWindow {
         let folders: Vec<_> = self.locations.folders().collect();
         // The entry the keyboard outlines, in `location_entries` order.
         let cursor = self.keyboard_location(window);
+        // An entry the keyboard just reached scrolls into view; the wheel stays free after.
+        // Leaving the list forgets its entry, so coming back reveals it again.
+        let reveal = self.shown_location.replace(cursor) != cursor && cursor.is_some();
         let mut folder_list = Self::panel(theme);
         for (index, location) in folders.iter().enumerate() {
             let path = location.path.clone();
@@ -106,12 +109,18 @@ impl DuplicateWindow {
                     ));
             let outlined = cursor == Some(index);
             folder_list = folder_list.child(
-                self.location_row(("duplicate-folder", index), location, outlined, theme, cx)
-                    .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
-                    .border_b(rems(0.0625))
-                    .border_color(separator(outlined, theme))
-                    .child(content)
-                    .child(remove),
+                self.location_row(
+                    ("duplicate-folder", index),
+                    location,
+                    outlined.then_some(reveal),
+                    theme,
+                    cx,
+                )
+                .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
+                .border_b(rems(0.0625))
+                .border_color(separator(outlined, theme))
+                .child(content)
+                .child(remove),
             );
         }
         let can_add = !self.running;
@@ -122,7 +131,7 @@ impl DuplicateWindow {
                 .rounded_b(PANEL_INNER_RADIUS)
                 .flex_none()
                 .when(cursor == Some(folders.len()), |row| {
-                    row.shadow(keyboard_outline(theme))
+                    self.cursor_outline(row, reveal, theme)
                 })
                 .px(rems(0.75))
                 .py(rems(0.5))
@@ -182,16 +191,22 @@ impl DuplicateWindow {
             for (index, location) in drives.iter().enumerate() {
                 let outlined = cursor == Some(folders.len() + 1 + index);
                 drive_list = drive_list.child(
-                    self.location_row(("duplicate-drive", index), location, outlined, theme, cx)
-                        .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
-                        .when(index + 1 == drives.len(), |row| {
-                            row.rounded_b(PANEL_INNER_RADIUS)
-                        })
-                        .when(index + 1 < drives.len(), |row| {
-                            row.border_b(rems(0.0625))
-                                .border_color(separator(outlined, theme))
-                        })
-                        .child(Self::location_text(location, theme)),
+                    self.location_row(
+                        ("duplicate-drive", index),
+                        location,
+                        outlined.then_some(reveal),
+                        theme,
+                        cx,
+                    )
+                    .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
+                    .when(index + 1 == drives.len(), |row| {
+                        row.rounded_b(PANEL_INNER_RADIUS)
+                    })
+                    .when(index + 1 < drives.len(), |row| {
+                        row.border_b(rems(0.0625))
+                            .border_color(separator(outlined, theme))
+                    })
+                    .child(Self::location_text(location, theme)),
                 );
             }
             lists = lists
@@ -291,13 +306,34 @@ impl DuplicateWindow {
             .child(cx.i18n().text(message))
     }
 
+    /// The keyboard's entry: outlined, and scrolled into view when `reveal`.
+    fn cursor_outline(&self, row: Stateful<Div>, reveal: bool, theme: OxydeTheme) -> Stateful<Div> {
+        let scroll = self.sources_scroll.clone();
+        row.shadow(keyboard_outline(theme))
+            .relative()
+            .when(reveal, |row| {
+                row.child(
+                    canvas(
+                        move |bounds, window, _| {
+                            crate::ui::components::popup::keyboard::reveal(&scroll, bounds);
+                            // A refresh is dropped while drawing: the next frame shows it.
+                            window.on_next_frame(|window, _| window.refresh());
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            })
+    }
+
     /// A location's row, checked by a click: its box and icon, before what the caller adds.
-    /// `outlined` marks the keyboard's entry.
+    /// `cursor` marks the keyboard's entry, and whether to scroll it into view.
     fn location_row(
         &self,
         id: impl Into<ElementId>,
         location: &Location,
-        outlined: bool,
+        cursor: Option<bool>,
         theme: OxydeTheme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -311,7 +347,9 @@ impl DuplicateWindow {
         div()
             .id(id)
             .flex_none()
-            .when(outlined, |row| row.shadow(keyboard_outline(theme)))
+            .when_some(cursor, |row, reveal| {
+                self.cursor_outline(row, reveal, theme)
+            })
             .px(rems(0.75))
             .py(rems(0.5))
             .flex()

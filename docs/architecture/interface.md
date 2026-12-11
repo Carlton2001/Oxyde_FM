@@ -117,6 +117,8 @@ Rendering does no I/O or heavy computation. Reuse history/operation summaries an
 
 For forms, modals, settings and notifications, `components/scroll_area.rs` composes these scrollbars with local state per surface and window. The calling view keeps the frame, constraints and viewport identifier. Thumbs reserve room only on overflow; both axes keep coordinates and captures in their owning window.
 
+A control the keyboard focuses scrolls into view in the container scrolling it, as in a browser: GPUI does it once per focus change (patch listed in `vendor/gpui_linux/README.oxyde.md`), so no form handles it. A pointer focus scrolls nothing. A list whose cursor moves inside one focused element scrolls the cursor's row itself (`popup::keyboard::reveal`), only when the row changes, so the wheel stays free afterwards: the settings' rows, the Duplicates locations.
+
 Secondary forms adapt their layout to available width in rems: `modal::responsive_form_row` stacks a label and its value if the view asks. Window footers may wrap. Zoom must not grow the native width to compensate for a rigid layout.
 
 ### Animations

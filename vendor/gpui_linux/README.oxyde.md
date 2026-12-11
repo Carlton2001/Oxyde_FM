@@ -169,3 +169,8 @@ compare both copies to the new upstream.
 - `gpui/src/window.rs`, on every platform: `Window::set_last_input_keyboard` counts the last
   input as the keyboard's. A window starts in mouse modality, so the focus ring of a prompt a
   key opened from another window stayed hidden until a key was pressed in it.
+- `gpui/src/window.rs` and `gpui/src/elements/div.rs`, on every platform: the element the
+  keyboard focuses scrolls into view in the innermost scrolling container drawing it, once per
+  focus change, as a browser does (`Window::reveal_focused`, fed by a stack of the containers
+  being prepainted). Tab reached controls hidden below a scrolled form's edge and left them
+  there. A pointer focus, or an element taller than the viewport, scrolls nothing.

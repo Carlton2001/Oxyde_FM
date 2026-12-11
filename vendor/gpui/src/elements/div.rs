@@ -2434,6 +2434,9 @@ impl Interactivity {
 
         if let Some(focus_handle) = self.tracked_focus_handle.as_ref() {
             window.set_focus_handle(focus_handle, cx);
+            if focus_handle.is_focused(window) {
+                window.reveal_focused(bounds);
+            }
 
             if window.a11y.is_active() {
                 if let Some(global_id) = global_id {
@@ -2502,11 +2505,20 @@ impl Interactivity {
                                 None
                             };
 
-                            let scroll_offset =
+                            let (scroll_offset, scroll_max) =
                                 self.clamp_scroll_position(bounds, &style, window, cx);
+                            // Oxyde: the children see this container as the one that
+                            // brings the keyboard's focus into view.
+                            let scrolls = self.scroll_offset.clone();
+                            if let Some(offset) = scrolls.clone() {
+                                window.reveal_scrolls.push((offset, bounds, scroll_max));
+                            }
                             let result = window.with_element_opacity(style.opacity, |window| {
                                 f(&style, scroll_offset, hitbox, window, cx)
                             });
+                            if scrolls.is_some() {
+                                window.reveal_scrolls.pop();
+                            }
                             (result, element_state)
                         },
                     )
@@ -2549,7 +2561,7 @@ impl Interactivity {
         style: &Style,
         window: &mut Window,
         _cx: &mut App,
-    ) -> Point<Pixels> {
+    ) -> (Point<Pixels>, Point<Pixels>) {
         fn round_to_two_decimals(pixels: Pixels) -> Pixels {
             const ROUNDING_FACTOR: f32 = 100.0;
             (pixels * ROUNDING_FACTOR).round() / ROUNDING_FACTOR
@@ -2610,9 +2622,9 @@ impl Interactivity {
                 scroll_handle_state.bounds = bounds;
             }
 
-            *scroll_offset
+            (*scroll_offset, scroll_max)
         } else {
-            Point::default()
+            Default::default()
         }
     }
 

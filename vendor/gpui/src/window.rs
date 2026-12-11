@@ -1310,6 +1310,11 @@ pub struct Window {
     /// Incremented every time focus moves. Used to invalidate a
     /// pending keyboard activation state when focus changes.
     pub(crate) focus_generation: u64,
+    /// Oxyde: the `focus_generation` whose element was last scrolled into view.
+    pub(crate) revealed_focus_generation: u64,
+    /// Oxyde: the scrolling containers being prepainted, innermost last: their
+    /// offset, viewport and maximum offset, to bring the keyboard's focus into view.
+    pub(crate) reveal_scrolls: Vec<(Rc<RefCell<Point<Pixels>>>, Bounds<Pixels>, Point<Pixels>)>,
     pending_input: Option<PendingInput>,
     pending_modifier: ModifierState,
     pub(crate) pending_input_observers: SingleSubscriberSet<AnyObserver>,
@@ -2554,6 +2559,8 @@ impl Window {
             focus: None,
             focus_enabled: true,
             focus_generation: 0,
+            revealed_focus_generation: 0,
+            reveal_scrolls: Vec::new(),
             pending_input: None,
             pending_modifier: ModifierState::default(),
             pending_input_observers: SingleSubscriberSet::new(),
@@ -3937,6 +3944,40 @@ impl Window {
             self.last_input_modality = InputModality::Keyboard;
             self.refresh();
         }
+    }
+
+    /// Oxyde: scrolls the innermost container being prepainted so that `bounds`, the
+    /// element the keyboard just focused, shows whole, as a browser does. Only once per
+    /// focus change, and never for an element taller than the viewport.
+    pub(crate) fn reveal_focused(&mut self, bounds: Bounds<Pixels>) {
+        if self.revealed_focus_generation == self.focus_generation {
+            return;
+        }
+        self.revealed_focus_generation = self.focus_generation;
+        if !self.last_input_was_keyboard() {
+            return;
+        }
+        let Some((offset, viewport, max)) = self.reveal_scrolls.last() else {
+            return;
+        };
+        if bounds.size.height <= px(0.0) || bounds.size.height > viewport.size.height {
+            return;
+        }
+        let mut shift = px(0.0);
+        if bounds.top() < viewport.top() {
+            shift = viewport.top() - bounds.top();
+        } else if bounds.bottom() > viewport.bottom() {
+            shift = viewport.bottom() - bounds.bottom();
+        }
+        if shift == px(0.0) {
+            return;
+        }
+        {
+            let mut offset = offset.borrow_mut();
+            offset.y = (offset.y + shift).clamp(-max.y, px(0.0));
+        }
+        // A refresh is dropped while drawing: the next frame draws the new offset.
+        self.on_next_frame(|window, _| window.refresh());
     }
 
     /// Returns whether the last input event came from a touch screen.
