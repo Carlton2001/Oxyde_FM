@@ -3823,8 +3823,20 @@ pub(crate) fn clear_active_tooltip(
     match active_tooltip.borrow_mut().take() {
         None => {}
         Some(ActiveTooltip::WaitingForShow { .. }) => {}
-        Some(ActiveTooltip::Visible { .. }) => window.refresh(),
-        Some(ActiveTooltip::WaitingForHide { .. }) => window.refresh(),
+        Some(ActiveTooltip::Visible { .. }) => refresh_after_hide(window),
+        Some(ActiveTooltip::WaitingForHide { .. }) => refresh_after_hide(window),
+    }
+}
+
+/// Oxyde: a tooltip hidden while the window draws (its visibility check runs in prepaint)
+/// asks for one more frame. `refresh` is ignored during a draw, and the frame being drawn
+/// still holds the tooltip's request, so its view lived until something else redrew: a
+/// tooltip shown in a surface of its own stayed after the pointer left in a single move.
+fn refresh_after_hide(window: &mut Window) {
+    if window.invalidator.not_drawing() {
+        window.refresh();
+    } else {
+        window.on_next_frame(|window, _| window.refresh());
     }
 }
 

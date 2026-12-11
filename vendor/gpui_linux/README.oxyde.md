@@ -184,3 +184,9 @@ compare both copies to the new upstream.
   are ignored instead of panicking. Sway sends no keymap while its seat has no keyboard, for
   instance once a virtual keyboard (`wtype`) is gone, but still sends the modifiers of a
   keyboard entry.
+- `gpui/src/elements/div.rs`, on every platform: a tooltip hidden while its window draws asks
+  for one more frame (`refresh_after_hide`). Its visibility check runs in prepaint, where
+  `Window::refresh` does nothing, and the frame being drawn still holds the tooltip's request,
+  so its view lived until something else redrew the window. Oxyde's tooltips in a surface of
+  their own close when that view is released: one stayed shown after the pointer left its
+  element in a single move.
