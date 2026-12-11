@@ -30,6 +30,7 @@ A headless Mutter on a private D-Bus session hosts everything; its RemoteDesktop
 - Mutter: `env -i HOME=<scratch> XDG_CONFIG_HOME=… XDG_DATA_HOME=… XDG_CACHE_HOME=… XDG_STATE_HOME=… XDG_RUNTIME_DIR=<private 0700 dir> dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1600x1000 --wayland-display oxyde-nest`. Redirect every XDG folder before `dbus-run-session`, so the services that bus starts never touch the real session, and symlink `pipewire-0` from `/run/user/<uid>` into the private runtime folder for ScreenCast.
 - sway and KWin: a rootless Podman container (`--userns=keep-id:uid=0,gid=0 --security-opt label=disable --cap-add=SYS_NICE --device /dev/dri`, the private runtime folder mounted at the same path) with `sway wtype grim kwin-wayland dbus-daemon`. sway: `WAYLAND_DISPLAY=oxyde-nest WLR_BACKENDS=wayland WLR_RENDERER=pixman sway -c <config>`. KWin: `dbus-run-session -- kwin_wayland --wayland-display oxyde-nest --socket kwin-0 --width 1400 --height 900 --no-lockscreen --no-global-shortcuts`; without `/dev/dri` it never attaches a buffer, as its Wayland backend wants the render node the host announces.
 - Oxyde on the host, with the nest's bus and runtime folder, scratch XDG folders and `WAYLAND_DISPLAY` set to `oxyde-nest`, `wayland-1` (sway) or `kwin-0`.
+- X11 (menus drawn inside the window): Mutter without `--no-x11`, then Oxyde without `WAYLAND_DISPLAY`, with the `DISPLAY` Mutter logs and `XAUTHORITY` set to the `.mutter-Xwaylandauth.*` file of the runtime folder. Xwayland frames can reach ScreenCast late: wait a second before each capture.
 
 Keys typed through the nested KWin follow the host's layout on the way in and KWin's own (us) on the way out: digits arrive as their shifted symbols. Navigation keys are unaffected.
 
@@ -45,13 +46,15 @@ Under sway (b74a4bde, WSL, then native Fedora 45), Mutter and KWin 6.8 (native F
 - Pinned folders menu on the rail: End then Enter opens the entry.
 - Settings default archive format dropdown: arrows, Enter selects, Escape keeps the value.
 - A menu or dropdown opened with the pointer starts with no row; with the keyboard, on its first row.
-- A dropdown clicked then closed with Escape keeps the focus: Space opens it again (settings archive format, Properties group, Advanced Search unit, file chooser type; Mutter, 2026-12-11).
+- A dropdown clicked then closed with Escape keeps the focus: Space opens it again (settings archive format, Properties group, Advanced Search unit; also the file chooser type on Mutter). Mutter, sway, KWin and X11 through Mutter's Xwayland.
+- No tooltip shows on the Tools button while its menu is open (Mutter, KWin, X11).
 - A control tooltip hides when the pointer leaves its button in a single jump.
 
 Fixed on the way:
 
 - The stuck tooltip happened on Mutter too: GPUI hid the tooltip during prepaint, where `refresh` does nothing, and the drawn frame kept its request, so the view of Oxyde's tooltip surface lived on. A tooltip hidden during a draw now asks for one more frame (`vendor/gpui/src/elements/div.rs`, `refresh_after_hide`).
 - Under Mutter and KWin, a submenu opened with Right showed no row when the pointer had moved over the main window meanwhile: it took the main window's input modality. It now takes the modality of the menu it opens from (`popup/window.rs`).
+- Under X11, the settings archive format list stayed open after a click elsewhere: its click-away layer covered only its row. It now closes on any click outside it, as the other lists drawn inside the window (`settings/default_format.rs`).
 
 ## To check
 
