@@ -505,6 +505,7 @@ fn choice(
 ) -> AnyElement {
     let theme = *crate::ui::theme::ThemeContext::theme(cx);
     let focus = edit.stops.track(Stop::Menu(menu), cx);
+    let clicked = focus.clone();
     let measure = handle.clone();
     let open = handle.clone();
     crate::ui::components::select_menu::trigger(id, label, false, true, cx)
@@ -530,8 +531,11 @@ fn choice(
             .inset_0()
             .size_full(),
         )
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             cx.stop_propagation();
+            // Stopped here, the click would not focus it: Escape on its list comes back to
+            // it and Space opens it again.
+            window.focus(&clicked, cx);
             update(&open, cx, move |edit| {
                 edit.menu = (edit.menu != Some(menu)).then_some(menu);
             });
