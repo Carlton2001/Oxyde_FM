@@ -33,6 +33,8 @@ struct Shown {
     focus: FocusHandle,
     /// Where it was drawn last.
     bounds: std::cell::Cell<Bounds<Pixels>>,
+    /// Whether its window was active since it opened.
+    was_active: std::cell::Cell<bool>,
 }
 impl Drop for Shown {
     fn drop(&mut self) {
@@ -139,6 +141,7 @@ impl Element for Integrated {
                         key: key.clone(),
                         focus: cx.focus_handle(),
                         bounds: Default::default(),
+                        was_active: Default::default(),
                     })
                 });
                 (shown.clone(), shown)
@@ -146,6 +149,13 @@ impl Element for Integrated {
             None => return,
         };
         shown.bounds.set(bounds);
+        // Another window taking the activation closes the menu, as a menu window's grab.
+        if window.is_window_active() {
+            shown.was_active.set(true);
+        } else if shown.was_active.replace(false) {
+            let close = self.close.clone();
+            window.defer(cx, move |window, cx| close(window, cx));
+        }
         window.set_focus_handle(&shown.focus, cx);
         // Lists draw their rows here.
         within(&key, || self.child.prepaint(window, cx));
