@@ -3979,10 +3979,12 @@ impl Window {
         }
         {
             let mut offset = offset.borrow_mut();
+            // Only toward the end it moves to: content barely taller than the viewport is
+            // near both ends at once.
             let mut y = offset.y + shift;
-            if y > -rem * 2.0 {
+            if shift > px(0.0) && y > -rem * 2.0 {
                 y = px(0.0);
-            } else if y < -max.y + rem * 2.0 {
+            } else if shift < px(0.0) && y < -max.y + rem * 2.0 {
                 y = -max.y;
             }
             offset.y = y.clamp(-max.y, px(0.0));

@@ -88,19 +88,22 @@ pub(crate) fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>, rem: Pixels) {
         return;
     }
     let mut offset = scroll.offset();
+    let max = scroll.max_offset().y;
+    // Only toward the end it moves to: content barely taller than the viewport is near both
+    // ends at once.
     if row.bottom() > viewport.bottom() {
         offset.y -= row.bottom() - viewport.bottom();
+        if offset.y < -max + rem * 2.0 {
+            offset.y = -max;
+        }
     } else if row.top() < viewport.top() {
         offset.y += viewport.top() - row.top();
+        if offset.y > -rem * 2.0 {
+            offset.y = px(0.0);
+        }
     } else {
         // Already whole: what the wheel left stays.
         return;
-    }
-    let max = scroll.max_offset().y;
-    if offset.y > -rem * 2.0 {
-        offset.y = px(0.0);
-    } else if offset.y < -max + rem * 2.0 {
-        offset.y = -max;
     }
     offset.y = offset.y.min(px(0.0)).max(-max);
     scroll.set_offset(offset);
