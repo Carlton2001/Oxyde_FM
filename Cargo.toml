@@ -9,8 +9,11 @@ default-run = "oxyde"
 
 # GPUI refreshes the scene while the native window moves. Keep development
 # builds responsive while preserving debug information and assertions.
+# Line tables keep file and line in backtraces; full debug information made
+# links about a third slower and the target folder over twice as large.
 [profile.dev]
 opt-level = 1
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 2
