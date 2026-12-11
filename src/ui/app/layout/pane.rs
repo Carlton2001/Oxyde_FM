@@ -28,6 +28,20 @@ impl OxydeApp {
             .h_full()
             .flex()
             .flex_col()
+            // A press among a pane's files gives them back the keyboard the sidebar or the
+            // settings held: a file's own press stops before the root would take it.
+            .when(!pane.active_tab().is_tool(), |container| {
+                let h = handle.clone();
+                container.capture_any_mouse_down(move |_, window, cx| {
+                    h.update(cx, |this, cx| {
+                        if this.regions.sidebar.is_focused(window)
+                            || this.regions.settings.is_focused(window)
+                        {
+                            window.focus(&this.focus_handle, cx);
+                        }
+                    })
+                })
+            })
             // A file chooser's single tab has no strip.
             .when(self.chooser.is_none(), |container| {
                 container.child(self.render_pane_tabs(pane, handle.clone(), cx))
