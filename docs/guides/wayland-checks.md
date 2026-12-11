@@ -55,6 +55,7 @@ Fixed on the way:
 - The stuck tooltip happened on Mutter too: GPUI hid the tooltip during prepaint, where `refresh` does nothing, and the drawn frame kept its request, so the view of Oxyde's tooltip surface lived on. A tooltip hidden during a draw now asks for one more frame (`vendor/gpui/src/elements/div.rs`, `refresh_after_hide`).
 - Under Mutter and KWin, a submenu opened with Right showed no row when the pointer had moved over the main window meanwhile: it took the main window's input modality. It now takes the modality of the menu it opens from (`popup/window.rs`).
 - Under X11, the settings archive format list stayed open after a click elsewhere: its click-away layer covered only its row. It now closes on any click outside it, as the other lists drawn inside the window (`settings/default_format.rs`).
+- Under X11, a menu drawn in a window stayed open when another window took the activation (the Advanced Search unit list, found open again behind the main window). It now closes then (`popup/keyboard/integrated.rs`). The unit list also checks the chosen unit, as the other lists.
 
 ## To check
 
