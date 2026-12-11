@@ -141,7 +141,6 @@ pub(super) fn render_details_file_list(
     let is_active_pane = view.state.active_pane_id == pane_id;
     let status_corner = view.pane_corner(&pane_id);
     let is_dragging_v = matches!(view.drag_target, Some(DragTarget::FileListV { ref pane_id, .. }) if pane_id == &p_id_cap);
-    let show_tooltips = view.context_menus.is_empty();
     let use_system_icons = cfg!(target_os = "windows") && view.use_system_icons();
     let show_checkboxes = view.show_checkboxes();
     let show_media_previews = view.show_media_previews;
@@ -377,7 +376,6 @@ pub(super) fn render_details_file_list(
                                                     date_w,
                                                     active_deleted_width,
                                                     is_active_pane,
-                                                    show_tooltips,
                                                     show_media_previews,
                                                     show_checkboxes,
                                                     use_system_icons,

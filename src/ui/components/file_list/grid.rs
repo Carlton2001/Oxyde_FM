@@ -42,7 +42,6 @@ pub(super) fn render_grid_file_list(
     let editing_path = view.editing_path.clone();
     let editing_view = view.editing_view.clone();
     let rename_error = view.rename_error.map(|message| cx.i18n().text(message));
-    let show_tooltips = view.context_menus.is_empty();
     let use_system_icons = cfg!(target_os = "windows") && view.use_system_icons();
     let show_checkboxes = view.show_checkboxes();
     let show_media_previews = view.show_media_previews;
@@ -293,7 +292,6 @@ pub(super) fn render_grid_file_list(
                                         histogram_total,
                                         card_width,
                                         active,
-                                        show_tooltips,
                                         show_media_previews,
                                         search_results,
                                         trash_panel,

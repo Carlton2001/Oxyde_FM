@@ -24,9 +24,9 @@ pub(super) fn render(
         .w(rems(0.5))
         .h(crate::ui::style::COLUMN_HEADER_HEIGHT)
         .hover(|style| style.bg(theme.control_hover))
-        .when(view.context_menus.is_empty(), |button| {
+        .fixed_tooltip({
             let i18n = cx.i18n();
-            button.fixed_tooltip(Tooltip::with_shortcut_and_secondary_action(
+            Tooltip::with_shortcut_and_secondary_action(
                 i18n.text(if all_selected {
                     Message::DeselectAll
                 } else {
@@ -48,7 +48,7 @@ pub(super) fn render(
                     Command::InvertSelection.label(i18n)
                 )
                 .into(),
-            ))
+            )
         })
         .on_mouse_down(MouseButton::Left, move |event, window, cx| {
             cx.stop_propagation();

@@ -43,7 +43,6 @@ pub(super) struct DetailsRowParams<'a> {
     pub(super) date_w: f32,
     pub(super) active_deleted_width: f32,
     pub(super) is_active_pane: bool,
-    pub(super) show_tooltips: bool,
     pub(super) show_media_previews: bool,
     pub(super) show_checkboxes: bool,
     pub(super) use_system_icons: bool,
@@ -81,7 +80,6 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
         date_w,
         active_deleted_width,
         is_active_pane,
-        show_tooltips,
         show_media_previews,
         show_checkboxes,
         use_system_icons,
@@ -139,21 +137,19 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                 theme.background
             })
             .when(!is_selected, |s| s.hover(|s| s.bg(theme.hover)))
-            .when(show_tooltips, |d| {
-                d.file_tooltip(
-                    h.clone(),
-                    p_id.clone(),
-                    path.clone(),
-                    Tooltip::item_revision(file, provisional_size),
-                    cx,
-                    Tooltip::for_item(
-                        file.clone(),
-                        search_results,
-                        show_media_previews,
-                        provisional_size,
-                    ),
-                )
-            })
+            .file_tooltip(
+                h.clone(),
+                p_id.clone(),
+                path.clone(),
+                Tooltip::item_revision(file, provisional_size),
+                cx,
+                Tooltip::for_item(
+                    file.clone(),
+                    search_results,
+                    show_media_previews,
+                    provisional_size,
+                ),
+            )
             .on_mouse_down(MouseButton::Left, {
                 let p = path.clone();
                 let h_inner_inner = h.clone();

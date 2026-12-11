@@ -149,7 +149,6 @@ pub fn render_top_bar(
 
     let can_go_back = !active_tab.back_stack.is_empty();
     let can_go_forward = !active_tab.forward_stack.is_empty();
-    let show_tooltips = view.context_menus.is_empty();
 
     let history_state = view.history.summary();
     let has_undo_entry = history_state.undo.is_some();
@@ -213,7 +212,7 @@ pub fn render_top_bar(
                     if can_go_back {
                         let p_id = pane_id.clone();
                         btn = btn
-                            .when(show_tooltips, |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Back), Some(Command::Back.label(_cx.i18n()).into()))))
+                            .fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Back), Some(Command::Back.label(_cx.i18n()).into())))
                             .on_mouse_down(MouseButton::Left, {
                                 let h = handle.clone();
                                 move |_, _, cx| { h.update(cx, |v: &mut OxydeApp, cx| v.go_back(&p_id, cx)); }
@@ -237,7 +236,7 @@ pub fn render_top_bar(
                     if can_go_forward {
                         let p_id = pane_id.clone();
                         btn = btn
-                            .when(show_tooltips, |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Forward), Some(Command::Forward.label(_cx.i18n()).into()))))
+                            .fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(Message::Forward), Some(Command::Forward.label(_cx.i18n()).into())))
                             .on_mouse_down(MouseButton::Left, {
                                 let h = handle.clone();
                                 move |_, _, cx| { h.update(cx, |v: &mut OxydeApp, cx| v.go_forward(&p_id, cx)); }
@@ -288,12 +287,12 @@ pub fn render_top_bar(
                     && (!matches!(action, 1 | 2) || !view.history_operation_in_progress)
                     && (!(7..=10).contains(&action) || (!view.trash_busy && (action < 9 || !active_tab.files.is_empty())));
                 let mut button = bar_button::cell(id, crate::ui::style::NAV_BAR_HEIGHT)
-                    .when(show_tooltips && action == 1, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
+                    .when(action == 1, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
                         _cx.i18n().text(label), Command::Undo.label(_cx.i18n()), tip.clone())))
-                    .when(show_tooltips && action == 2, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
+                    .when(action == 2, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
                         _cx.i18n().text(label), Command::Redo.label(_cx.i18n()), tip.clone())))
-                    .when(show_tooltips && action == 6, |d| d.fixed_tooltip(Tooltip::for_delete(handle.clone(), pane_id.clone())))
-                    .when(show_tooltips && !matches!(action, 1 | 2 | 6 | 9 | 10), |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(label),
+                    .when(action == 6, |d| d.fixed_tooltip(Tooltip::for_delete(handle.clone(), pane_id.clone())))
+                    .when(!matches!(action, 1 | 2 | 6 | 9 | 10), |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(label),
                         (!tip.is_empty()).then(|| SharedString::from(tip)))));
                 if enabled {
                     let h = handle.clone();

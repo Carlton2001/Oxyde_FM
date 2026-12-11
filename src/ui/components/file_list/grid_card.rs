@@ -31,7 +31,6 @@ pub(super) struct GridCardParams<'a> {
     pub(super) histogram_total: u64,
     pub(super) card_width: f32,
     pub(super) active: bool,
-    pub(super) show_tooltips: bool,
     pub(super) show_media_previews: bool,
     pub(super) search_results: bool,
     /// The pane lists the trash: a drag from it moves items out instead of copying.
@@ -65,7 +64,6 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         histogram_total,
         card_width,
         active,
-        show_tooltips,
         show_media_previews,
         search_results,
         trash_panel,
@@ -125,21 +123,19 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         .group("file-grid-card")
         .relative()
         .when(!is_selected, |d| d.hover(|d| d.bg(theme.hover)))
-        .when(show_tooltips, |d| {
-            d.file_tooltip(
-                h.clone(),
-                pid.clone(),
-                path.clone(),
-                Tooltip::item_revision(file, provisional_size),
-                cx,
-                Tooltip::for_item(
-                    file.clone(),
-                    search_results,
-                    show_media_previews,
-                    provisional_size,
-                ),
-            )
-        })
+        .file_tooltip(
+            h.clone(),
+            pid.clone(),
+            path.clone(),
+            Tooltip::item_revision(file, provisional_size),
+            cx,
+            Tooltip::for_item(
+                file.clone(),
+                search_results,
+                show_media_previews,
+                provisional_size,
+            ),
+        )
         .on_mouse_down(MouseButton::Left, {
             let path = path.clone();
             let h = h.clone();

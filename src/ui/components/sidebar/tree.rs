@@ -175,7 +175,8 @@ pub(super) fn render_sidebar_tree(
             super::branch::branch(&depths, open),
         )
     };
-    let show_tooltips = view.context_menus.is_empty() && view.pinned_reorder.is_none();
+    // An open menu hides them as any tooltip (`hover::scope`); a pinned folder dragged too.
+    let show_tooltips = view.pinned_reorder.is_none();
     // The keyboard's entry while the sidebar holds it, outlined over a hover fill.
     let keyboard_row = view.sidebar_keyboard_row(&sidebar_items, window);
     // The entry whose menu is open, marked the same way while the menu shows.
