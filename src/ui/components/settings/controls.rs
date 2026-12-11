@@ -273,7 +273,7 @@ pub(super) fn choice(
     selected: bool,
     theme: OxydeTheme,
     on_select: impl Fn(&mut App) + 'static,
-) -> impl IntoElement {
+) -> keyboard::KeyboardItem {
     let select = Rc::new(on_select);
     let key_select = select.clone();
     let row = crate::ui::components::select_menu::choice(div().id(id), theme, selected, true)

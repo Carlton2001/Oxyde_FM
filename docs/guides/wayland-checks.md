@@ -45,7 +45,7 @@ Under sway (b74a4bde, WSL, then native Fedora 45), Mutter and KWin 6.8 (native F
 - Column filter: Custom size fields take typing, Left moves the caret without closing, Escape closes.
 - Pinned folders menu on the rail: End then Enter opens the entry.
 - Settings default archive format dropdown: arrows, Enter selects, Escape keeps the value.
-- A menu or dropdown opened with the pointer starts with no row; with the keyboard, on its first row.
+- A menu or dropdown opened with the pointer starts with no keyboard highlight. A command menu opened with the keyboard starts on its first row.
 - A dropdown clicked then closed with Escape keeps the focus: Space opens it again (settings archive format, Properties group, Advanced Search unit; also the file chooser type on Mutter). Mutter, sway, KWin and X11 through Mutter's Xwayland, then GNOME Shell on a real seat.
 - A file clicked after a settings drop-down takes the keyboard back: the Menu key opens its menu (GNOME Shell on a real seat).
 - No tooltip shows on the Tools button while its menu is open (Mutter, KWin, X11).
@@ -58,6 +58,10 @@ Fixed on the way:
 - Under X11, the settings archive format list stayed open after a click elsewhere: its click-away layer covered only its row. It now closes on any click outside it, as the other lists drawn inside the window (`settings/default_format.rs`).
 - Under X11, a menu drawn in a window stayed open when another window took the activation (the Advanced Search unit list, found open again behind the main window). It now closes then (`popup/keyboard/integrated.rs`). The unit list also checks the chosen unit, as the other lists.
 - On GNOME Shell, a file clicked after a settings drop-down kept the keyboard in the settings: the file's press stops before the root takes the focus, so the Menu key did nothing and the arrows walked the settings. A press in a file pane now gives the keyboard back to the files (`layout/pane.rs`).
+
+## Checked manually on GNOME Shell (2026-12-12)
+
+- After Escape, Space reopens the settings archive format, Properties group and Advanced Search size unit lists with the checked row highlighted. The arrows move from that row and Escape keeps the original value. The archive format and size unit checks used 7z and Mo respectively.
 
 ## To check
 

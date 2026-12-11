@@ -662,6 +662,9 @@ fn limit_action_menu(
         .w(crate::ui::components::select_menu::list_width(
             bounds.size.width,
         ));
+    let initial = LIMIT_ACTIONS
+        .iter()
+        .position(|&(action, _)| action == current);
     for (index, (action, label)) in LIMIT_ACTIONS.into_iter().enumerate() {
         let (choose, key_choose) = (handle.clone(), handle.clone());
         let pick = move |handle: &Entity<OxydeApp>, cx: &mut App| {
@@ -681,22 +684,25 @@ fn limit_action_menu(
         };
         let key_action =
             std::rc::Rc::new(move |_: &mut Window, cx: &mut App| pick(&key_choose, cx));
-        list = list.child(crate::ui::components::popup::keyboard::item(
-            crate::ui::components::select_menu::choice(
-                div().id(("trash-kde-limit-choice", index)),
-                theme,
-                action == current,
-                true,
+        list = list.child(
+            crate::ui::components::popup::keyboard::item(
+                crate::ui::components::select_menu::choice(
+                    div().id(("trash-kde-limit-choice", index)),
+                    theme,
+                    action == current,
+                    true,
+                )
+                .child(cx.i18n().text(label))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    pick(&choose, cx);
+                }),
+                key_action,
+                None,
+                None,
             )
-            .child(cx.i18n().text(label))
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                pick(&choose, cx);
-            }),
-            key_action,
-            None,
-            None,
-        ));
+            .start_at(initial),
+        );
     }
     let (close, shut) = (handle.clone(), handle.clone());
     let list = list.on_mouse_down_out(move |event, _, cx| {

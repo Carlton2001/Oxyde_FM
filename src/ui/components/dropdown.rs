@@ -40,6 +40,8 @@ pub enum IconName {
     Eject,
     Unplug,
     Check,
+    /// The current value of a single-choice list.
+    CheckedChoice,
     Checkbox(bool),
     /// Some of the values below are checked.
     CheckboxMixed,
@@ -525,6 +527,8 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                 div().w(px(list_w)).h(px(viewport_h)).child(
                     div().id("dropdown-items").flex_col().overflow_y_scroll().children({
                         let items = std::mem::take(&mut self.items);
+                        let initial = items.iter().filter(|item| !item.is_dimmed)
+                            .position(|item| matches!(item.icon, Some(IconName::CheckedChoice)));
                         let on_close = self.on_close.clone();
                         let list_w_inner = list_w;
                         let on_hover_list = on_item_hover.clone();
@@ -637,7 +641,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                                                     IconName::Disc => "icons/disc.svg",
                                                                     IconName::Eject => "icons/eject.svg",
                                                                     IconName::Unplug => "icons/unplug.svg",
-                                                                    IconName::Check => {
+                                                                    IconName::Check | IconName::CheckedChoice => {
                                                                         "icons/check.svg"
                                                                     }
                                                                     IconName::Checkbox(_) | IconName::CheckboxMixed | IconName::CheckboxFile { .. } => {
@@ -843,7 +847,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                             div().h(px(separator_height)).px(rems(0.5)).flex().items_center()
                                                 .child(div().w_full().h(rems(0.0625)).bg(menu_border)),
                                         ))
-                                        .child(if is_dimmed { row.into_any_element() } else { crate::ui::components::popup::keyboard::item(row, key_action, submenu, Some((base_scroll_handle.clone(), ix))).into_any_element() })
+                                        .child(if is_dimmed { row.into_any_element() } else { crate::ui::components::popup::keyboard::item(row, key_action, submenu, Some((base_scroll_handle.clone(), ix))).start_at(initial).into_any_element() })
                                 })
                                 .collect::<Vec<_>>()
                     })

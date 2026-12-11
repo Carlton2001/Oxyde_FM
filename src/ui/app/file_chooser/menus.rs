@@ -86,7 +86,7 @@ impl ChooserForm {
                 DropdownItem {
                     label,
                     badge: None,
-                    icon: (answered == Some(position)).then_some(IconName::Check),
+                    icon: (answered == Some(position)).then_some(IconName::CheckedChoice),
                     stay_open: false,
                     has_submenu: false,
                     is_dimmed: false,

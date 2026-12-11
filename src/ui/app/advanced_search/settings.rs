@@ -63,7 +63,7 @@ impl AdvancedSearchWindow {
                 });
                 // The chosen unit is checked, as in the other lists.
                 if current == Some(index) {
-                    item.icon = Some(IconName::Check);
+                    item.icon = Some(IconName::CheckedChoice);
                 }
                 item
             })

@@ -36,9 +36,19 @@ pub(super) fn render(
         .track_scroll(&dialog.letter_scroll)
         .pr(crate::ui::components::select_menu::scrollbar_content_inset())
         .on_scroll(move |_, _, cx| refresh.update(cx, |_, cx| cx.notify()));
-    for (index, character) in ('A'..='Z').rev().enumerate() {
-        let value = format!("{character}:");
-        let used = drive_letter_used(&value, &dialog.drives);
+    let letters = ('A'..='Z')
+        .rev()
+        .map(|character| {
+            let value = format!("{character}:");
+            let used = drive_letter_used(&value, &dialog.drives);
+            (value, used)
+        })
+        .collect::<Vec<_>>();
+    let initial = letters
+        .iter()
+        .filter(|(_, used)| !used)
+        .position(|(value, _)| dialog.letter.as_ref() == Some(value));
+    for (index, (value, used)) in letters.into_iter().enumerate() {
         let description = dialog
             .drives
             .iter()
@@ -77,6 +87,7 @@ pub(super) fn render(
             selected,
             !used,
         )
+        .child(value.clone())
         .on_click(move |_, _, cx| {
             h.update(cx, |view, cx| {
                 if let Some(dialog) = &mut view.network_dialog {
@@ -88,7 +99,6 @@ pub(super) fn render(
                 }
             })
         })
-        .child(format!("{character}:"))
         .when_some(description, |row, description| {
             row.child(
                 div()
@@ -108,6 +118,7 @@ pub(super) fn render(
                 None,
                 Some((dialog.letter_scroll.clone(), index)),
             )
+            .start_at(initial)
             .into_any_element()
         });
     }

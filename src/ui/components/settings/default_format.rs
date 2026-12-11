@@ -10,6 +10,8 @@ const FORMATS: [(&str, &str); 8] = OxydeApp::ARCHIVE_FORMATS;
 
 fn choices(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> AnyElement {
     let theme = *cx.theme();
+    let current = view.default_archive_format();
+    let initial = FORMATS.iter().position(|&(format, _)| format == current);
     let trigger = view
         .archive_format_bounds
         .map_or(px(0.0), |bounds| bounds.size.width);
@@ -18,18 +20,13 @@ fn choices(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> AnyElement {
         .w(trigger)
         .children(FORMATS.map(|(format, label)| {
             let handle = handle.clone();
-            choice(
-                format,
-                label.into(),
-                view.default_archive_format() == format,
-                theme,
-                move |cx| {
-                    handle.update(cx, |view, cx| {
-                        view.archive_format_bounds = None;
-                        view.set_default_archive_format(format, cx);
-                    });
-                },
-            )
+            choice(format, label.into(), current == format, theme, move |cx| {
+                handle.update(cx, |view, cx| {
+                    view.archive_format_bounds = None;
+                    view.set_default_archive_format(format, cx);
+                });
+            })
+            .start_at(initial)
         }))
         .into_any_element()
 }

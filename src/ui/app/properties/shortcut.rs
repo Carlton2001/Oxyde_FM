@@ -194,7 +194,9 @@ fn run_choices(
         .on_mouse_move(|_, _, cx| cx.stop_propagation())
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .w(crate::ui::components::select_menu::list_width(width));
-    for mode in [1, 3, 7] {
+    let modes = [1, 3, 7];
+    let initial = modes.iter().position(|&mode| mode == selected_mode);
+    for mode in modes {
         let choice = handle.clone();
         let key_choice = handle.clone();
         let key_action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
@@ -206,28 +208,31 @@ fn run_choices(
                 }
             });
         });
-        menu = menu.child(crate::ui::components::popup::keyboard::item(
-            crate::ui::components::select_menu::choice(
-                div().id(("shortcut-run-mode", mode as usize)),
-                theme,
-                selected_mode == mode,
-                true,
+        menu = menu.child(
+            crate::ui::components::popup::keyboard::item(
+                crate::ui::components::select_menu::choice(
+                    div().id(("shortcut-run-mode", mode as usize)),
+                    theme,
+                    selected_mode == mode,
+                    true,
+                )
+                .child(cx.i18n().text(run_window_message(mode)))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    choice.update(cx, |this, cx| {
+                        if let Some(dialog) = &mut this.properties_dialog {
+                            dialog.run_window = mode;
+                            dialog.run_menu = None;
+                            cx.notify();
+                        }
+                    })
+                }),
+                key_action,
+                None,
+                None,
             )
-            .child(cx.i18n().text(run_window_message(mode)))
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                choice.update(cx, |this, cx| {
-                    if let Some(dialog) = &mut this.properties_dialog {
-                        dialog.run_window = mode;
-                        dialog.run_menu = None;
-                        cx.notify();
-                    }
-                })
-            }),
-            key_action,
-            None,
-            None,
-        ));
+            .start_at(initial),
+        );
     }
     menu
 }

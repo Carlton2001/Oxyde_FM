@@ -2,7 +2,7 @@
 //! menu window would: the arrows, Home, End, Tab, Enter, Space, Left, Right and Escape
 //! walk its rows, other plain keys go nowhere, and Ctrl, Alt, F2, Delete and F5 reach the
 //! window. A field of the menu that holds the focus keeps its keys.
-use super::{key_at, pointer_at, NavKey, Navigation, Navigations};
+use super::{key_at, pointer_at, NavKey, Navigations};
 use gpui::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -106,16 +106,11 @@ impl Element for Integrated {
             navigations.remove(&key);
         }
         let key = nav_key(window, id);
-        // A menu the keyboard opened starts on its first row, as a menu window.
         let keyboard = window.last_input_was_keyboard();
         navigations
             .entry(key.clone())
-            .or_insert_with(|| Navigation {
-                selected: keyboard.then_some(0),
-                ..Default::default()
-            })
-            .rows
-            .clear();
+            .or_default()
+            .begin_menu(keyboard);
         let layout = within(&key, || self.child.request_layout(window, cx));
         (layout, true)
     }

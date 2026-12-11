@@ -600,28 +600,33 @@ fn menu_view(
         .w(crate::ui::components::select_menu::list_width(
             bounds.size.width,
         ));
-    for (index, (label, selected, pick)) in edit.entries(menu, cx).into_iter().enumerate() {
+    let entries = edit.entries(menu, cx);
+    let initial = entries.iter().position(|(_, selected, _)| *selected);
+    for (index, (label, selected, pick)) in entries.into_iter().enumerate() {
         let choose = handle.clone();
         let key_choose = handle.clone();
         let key_action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
             update(&key_choose, cx, move |edit| edit.pick(menu, pick))
         });
-        list = list.child(crate::ui::components::popup::keyboard::item(
-            crate::ui::components::select_menu::choice(
-                div().id(("permissions-choice", index)),
-                theme,
-                selected,
-                true,
+        list = list.child(
+            crate::ui::components::popup::keyboard::item(
+                crate::ui::components::select_menu::choice(
+                    div().id(("permissions-choice", index)),
+                    theme,
+                    selected,
+                    true,
+                )
+                .child(label)
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    update(&choose, cx, move |edit| edit.pick(menu, pick));
+                }),
+                key_action,
+                None,
+                None,
             )
-            .child(label)
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                update(&choose, cx, move |edit| edit.pick(menu, pick));
-            }),
-            key_action,
-            None,
-            None,
-        ));
+            .start_at(initial),
+        );
     }
     let (close, shut) = (handle.clone(), handle.clone());
     let list = list.on_mouse_down_out(move |event, _, cx| {

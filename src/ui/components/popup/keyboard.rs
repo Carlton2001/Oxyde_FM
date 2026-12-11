@@ -19,6 +19,8 @@ struct Row {
 #[derive(Default)]
 struct Navigation {
     selected: Option<usize>,
+    /// Only the first layout of a keyboard-opened menu follows its checked choice.
+    opening: bool,
     /// Whether the pointer has moved over this menu: Enter then means no row by default.
     pointed: bool,
     rows: Vec<Row>,
@@ -44,18 +46,27 @@ fn window_key(window: &Window) -> NavKey {
     (window.window_handle().window_id(), None)
 }
 
-/// Starts a menu's rows for this frame. A menu the keyboard opened starts on its first
-/// row, shown selected, since Enter runs it; one the pointer opened starts on none.
+impl Navigation {
+    fn begin_menu(&mut self, keyboard: bool) {
+        self.opening = keyboard && self.rows.is_empty() && self.selected.is_none() && !self.pointed;
+        self.rows.clear();
+    }
+
+    fn register_row(&mut self, index: usize, initial: Option<usize>) -> bool {
+        if self.opening && index == 0 {
+            self.selected = Some(initial.unwrap_or(0));
+        }
+        self.selected == Some(index)
+    }
+}
+
+/// Starts a menu's rows for this frame, before its choices are known.
 pub(super) fn begin(window: &Window, keyboard: bool, cx: &mut App) {
     cx.default_global::<Navigations>()
         .0
         .entry(window_key(window))
-        .or_insert_with(|| Navigation {
-            selected: keyboard.then_some(0),
-            ..Default::default()
-        })
-        .rows
-        .clear();
+        .or_default()
+        .begin_menu(keyboard);
 }
 /// Starts the rows of a pane that the keyboard walks as a menu's while `owner` holds the
 /// focus; `scroll` brings the row chosen into view. The row chosen shows while the
@@ -275,6 +286,7 @@ pub(crate) struct KeyboardItem {
     adjust: Option<Adjust>,
     horizontal: bool,
     focus_on_click: bool,
+    initial: Option<usize>,
 }
 pub(crate) fn item(
     row: Stateful<Div>,
@@ -290,9 +302,16 @@ pub(crate) fn item(
         adjust: None,
         horizontal: false,
         focus_on_click: false,
+        initial: None,
     }
 }
 impl KeyboardItem {
+    /// Index among enabled rows, known before the first row is drawn.
+    pub(crate) fn start_at(mut self, initial: Option<usize>) -> Self {
+        self.initial = initial;
+        self
+    }
+
     /// Left and Right change the row's value instead of leaving or opening a submenu.
     pub(crate) fn adjust(mut self, adjust: Adjust) -> Self {
         self.adjust = Some(adjust);
@@ -339,7 +358,12 @@ impl RenderOnce for KeyboardItem {
             horizontal: self.horizontal,
             bounds: bounds.clone(),
         });
-        let selected = nav.selected == Some(index);
+        let selected = nav.register_row(index, self.initial);
+        if nav.opening && selected {
+            if let Some((scroll, item)) = &nav.rows[index].scroll {
+                scroll.scroll_to_item(*item);
+            }
+        }
         let theme = *crate::ui::theme::OxydeTheme::global(cx);
         let Some((owner, outlined)) = owner else {
             return self.row.when(selected, |row| row.bg(theme.menu_hover));

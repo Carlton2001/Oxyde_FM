@@ -53,7 +53,7 @@ impl OxydeApp {
                 handle.update(cx, |view, cx| view.set_grouping(&pane_id, mode, cx));
             });
             if mode == selected {
-                item.icon = Some(IconName::Check);
+                item.icon = Some(IconName::CheckedChoice);
             }
             choices.push(item);
         }

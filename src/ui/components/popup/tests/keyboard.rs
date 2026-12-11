@@ -1,4 +1,33 @@
-use super::{pane_selection, selection};
+use super::{keyboard_row, pane_selection, selection, Navigation};
+
+#[test]
+fn keyboard_opening_starts_at_the_checked_choice_and_keeps_arrow_moves() {
+    let mut nav = Navigation::default();
+    nav.begin_menu(true);
+    assert!(!nav.register_row(0, Some(2)));
+    assert!(nav.register_row(2, Some(2)));
+    assert_eq!(keyboard_row(&nav, 4), Some(2));
+
+    nav.selected = selection(nav.selected, 4, "down");
+    nav.begin_menu(true);
+    assert!(!nav.register_row(0, Some(2)));
+    assert!(nav.register_row(3, Some(2)));
+    assert_eq!(keyboard_row(&nav, 4), Some(3));
+}
+
+#[test]
+fn pointer_opening_has_no_highlight_and_commands_start_on_the_first_row() {
+    let mut nav = Navigation::default();
+    nav.begin_menu(false);
+    assert!(!nav.register_row(0, Some(2)));
+    assert!(!nav.register_row(2, Some(2)));
+    assert_eq!(nav.selected, None);
+
+    let mut menu = Navigation::default();
+    menu.begin_menu(true);
+    assert!(menu.register_row(0, None));
+    assert_eq!(keyboard_row(&menu, 4), Some(0));
+}
 
 #[test]
 fn a_pane_keeps_the_row_clicked_until_it_loses_the_focus() {
