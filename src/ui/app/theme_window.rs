@@ -69,6 +69,8 @@ pub struct ThemeWindow {
     /// Colors waiting for their preview, and whether one is being derived.
     preview_wanted: Option<[u32; 6]>,
     previewing: bool,
+    /// The keyboard chose another theme: its row scrolls into view once drawn.
+    reveal_choice: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -174,6 +176,7 @@ impl ThemeWindow {
             drag: None,
             preview_wanted: None,
             previewing: false,
+            reveal_choice: false,
             _subscriptions: subscriptions,
         }
     }

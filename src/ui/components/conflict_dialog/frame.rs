@@ -11,6 +11,7 @@ pub(super) fn render_frame(
     pending: &PendingFileOperation,
     body: Div,
     simple_width: Option<Pixels>,
+    buttons: &super::ConflictButtons,
     handle: Entity<OxydeApp>,
     window: &mut Window,
     cx: &App,
@@ -72,10 +73,12 @@ pub(super) fn render_frame(
             .i18n()
             .text_with_args(Message::ConflictApplySummary, &args);
         modal = modal
+            .arrow_stops([buttons.back.clone(), buttons.apply.clone()])
             .action(button(
                 "conflict-back",
                 Message::ConflictBack,
                 false,
+                &buttons.back,
                 handle.clone(),
                 |h, cx| edit(h, cx, |p| p.dialog.advanced = false),
                 cx,
@@ -87,6 +90,7 @@ pub(super) fn render_frame(
                     Message::ConflictApply,
                     Some(apply_label),
                     all_resolved,
+                    &buttons.apply,
                     handle.clone(),
                     move |h, cx| {
                         if all_resolved {
@@ -99,10 +103,17 @@ pub(super) fn render_frame(
             );
     } else {
         modal = modal
+            .arrow_stops([
+                buttons.cancel.clone(),
+                buttons.advanced.clone(),
+                buttons.skip_all.clone(),
+                buttons.replace_all.clone(),
+            ])
             .action(button(
                 "conflict-cancel",
                 Message::Cancel,
                 false,
+                &buttons.cancel,
                 handle.clone(),
                 |h, cx| h.update(cx, |a, cx| a.cancel_pending_file_operation(cx)),
                 cx,
@@ -112,6 +123,7 @@ pub(super) fn render_frame(
                 "conflict-advanced",
                 Message::ConflictAdvanced,
                 false,
+                &buttons.advanced,
                 handle.clone(),
                 |h, cx| edit(h, cx, |p| p.dialog.advanced = true),
                 cx,
@@ -121,6 +133,7 @@ pub(super) fn render_frame(
                 "conflict-skip-all",
                 Message::ConflictSkipAll,
                 false,
+                &buttons.skip_all,
                 handle.clone(),
                 |h, cx| choose(h, ConflictAction::Skip, true, cx),
                 cx,
@@ -129,6 +142,7 @@ pub(super) fn render_frame(
                 "conflict-replace-all",
                 Message::ConflictReplaceAll,
                 true,
+                &buttons.replace_all,
                 handle.clone(),
                 |h, cx| choose(h, ConflictAction::Replace, true, cx),
                 cx,

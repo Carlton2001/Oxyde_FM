@@ -73,15 +73,27 @@ pub(crate) fn pane_key(key_name: &str, window: &mut Window, cx: &mut App) -> boo
     }
     let taken = key(key_name, window, cx);
     if let Some(nav) = cx.default_global::<Navigations>().0.get(&id) {
-        if let (Some(scroll), Some(row)) = (&nav.pane, nav.selected.and_then(|i| nav.rows.get(i))) {
-            reveal(scroll, row.bounds.get(), window.rem_size());
+        if let (Some(scroll), Some(index)) = (&nav.pane, nav.selected) {
+            // The first and last rows show the pane's ends, whatever stands outside its
+            // scrolling, as the pages above the settings.
+            let mut offset = scroll.offset();
+            if index == 0 {
+                offset.y = px(0.0);
+                scroll.set_offset(offset);
+            } else if index + 1 == nav.rows.len() {
+                offset.y = -scroll.max_offset().y;
+                scroll.set_offset(offset);
+            } else if let Some(row) = nav.rows.get(index) {
+                reveal(scroll, row.bounds.get(), window.rem_size());
+            }
         }
     }
     taken
 }
 
-/// Scrolls `scroll` so that `row`, as last drawn, shows whole. A stop within two rems of
-/// an end goes to that end, so the last row shows the bottom of the content.
+/// Scrolls `scroll` so that `row`, as last drawn, shows whole, going on to a near end as
+/// GPUI does for the focus (`gpui::reveal_offset`). A row already whole keeps what the wheel
+/// left.
 pub(crate) fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>, rem: Pixels) {
     let viewport = scroll.bounds();
     if row.size.height <= px(0.0) || viewport.size.height <= px(0.0) {
@@ -89,24 +101,25 @@ pub(crate) fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>, rem: Pixels) {
     }
     let mut offset = scroll.offset();
     let max = scroll.max_offset().y;
-    // Only toward the end it moves to: content barely taller than the viewport is near both
-    // ends at once.
-    if row.bottom() > viewport.bottom() {
-        offset.y -= row.bottom() - viewport.bottom();
-        if offset.y < -max + rem * 2.0 {
-            offset.y = -max;
-        }
-    } else if row.top() < viewport.top() {
-        offset.y += viewport.top() - row.top();
-        if offset.y > -rem * 2.0 {
-            offset.y = px(0.0);
-        }
-    } else {
-        // Already whole: what the wheel left stays.
-        return;
+    if let Some(y) = reveal_offset(viewport, offset.y, max, row.top(), row.bottom(), rem) {
+        offset.y = y;
+        scroll.set_offset(offset);
     }
-    offset.y = offset.y.min(px(0.0)).max(-max);
-    scroll.set_offset(offset);
+}
+
+/// Brings the row it is drawn in into view in `scroll`, once drawn: the child of a list's
+/// cursor row after the keyboard moved it.
+pub(crate) fn reveal_when_drawn(scroll: ScrollHandle) -> impl IntoElement {
+    canvas(
+        move |bounds, window, _| {
+            reveal(&scroll, bounds, window.rem_size());
+            // A refresh is dropped while drawing: the next frame shows it.
+            window.on_next_frame(|window, _| window.refresh());
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full()
 }
 
 pub(super) fn remove(id: WindowId, cx: &mut App) {

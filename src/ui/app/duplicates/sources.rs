@@ -312,22 +312,9 @@ impl DuplicateWindow {
         row.shadow(keyboard_outline(theme))
             .relative()
             .when(reveal, |row| {
-                row.child(
-                    canvas(
-                        move |bounds, window, _| {
-                            crate::ui::components::popup::keyboard::reveal(
-                                &scroll,
-                                bounds,
-                                window.rem_size(),
-                            );
-                            // A refresh is dropped while drawing: the next frame shows it.
-                            window.on_next_frame(|window, _| window.refresh());
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .size_full(),
-                )
+                row.child(crate::ui::components::popup::keyboard::reveal_when_drawn(
+                    scroll,
+                ))
             })
     }
 

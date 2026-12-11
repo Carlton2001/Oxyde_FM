@@ -129,6 +129,7 @@ impl ThemeWindow {
                 self.choose(choice.clone(), window, cx);
             }
         }
+        self.reveal_choice = true;
         cx.notify();
         true
     }
@@ -137,9 +138,19 @@ impl ThemeWindow {
         &self,
         custom: &[CustomTheme],
         choice: &ThemeChoice,
+        reveal: Option<ScrollHandle>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        // The chosen row, scrolled into view after the keyboard chose it.
+        let reveal = move |row: Stateful<Div>, selected: bool| {
+            row.when_some(reveal.clone().filter(|_| selected), |row, scroll| {
+                row.relative()
+                    .child(crate::ui::components::popup::keyboard::reveal_when_drawn(
+                        scroll,
+                    ))
+            })
+        };
         let theme = *cx.theme();
         let keyboard = crate::ui::elements::focus_ring::keyboard_focused(&self.stops.list, window);
         let handle = cx.entity().downgrade();
@@ -154,13 +165,16 @@ impl ThemeWindow {
             .into_iter()
             .map(|id| {
                 let selected = *choice == ThemeChoice::Builtin(id);
-                row(
-                    SharedString::from(format!("theme-{}", id.as_str())),
-                    builtin_label(id, cx),
-                    ThemeSeed::for_id(id).colors(),
+                reveal(
+                    row(
+                        SharedString::from(format!("theme-{}", id.as_str())),
+                        builtin_label(id, cx),
+                        ThemeSeed::for_id(id).colors(),
+                        selected,
+                        keyboard,
+                        theme,
+                    ),
                     selected,
-                    keyboard,
-                    theme,
                 )
                 .on_mouse_down(MouseButton::Left, choose(ThemeChoice::Builtin(id)))
             })
@@ -170,13 +184,17 @@ impl ThemeWindow {
             .map(|saved| {
                 let current = ThemeChoice::Custom(saved.id.clone());
                 let colors = saved.colors(ThemeSeed::for_id(saved.base()).colors());
-                row(
-                    SharedString::from(format!("custom-{}", saved.id)),
-                    saved.name.clone().into(),
-                    colors,
-                    *choice == current,
-                    keyboard,
-                    theme,
+                let selected = *choice == current;
+                reveal(
+                    row(
+                        SharedString::from(format!("custom-{}", saved.id)),
+                        saved.name.clone().into(),
+                        colors,
+                        selected,
+                        keyboard,
+                        theme,
+                    ),
+                    selected,
                 )
                 .on_mouse_down(MouseButton::Left, choose(current))
             })

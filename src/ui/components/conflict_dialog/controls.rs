@@ -66,17 +66,19 @@ pub(super) fn button(
     id: &'static str,
     message: Message,
     primary: bool,
+    focus: &FocusHandle,
     handle: Entity<OxydeApp>,
     callback: impl Fn(&Entity<OxydeApp>, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
-    button_with_label(id, message, None, primary, handle, callback, cx)
+    button_with_label(id, message, None, primary, focus, handle, callback, cx)
 }
 pub(super) fn button_with_label(
     id: &'static str,
     message: Message,
     label: Option<SharedString>,
     primary: bool,
+    focus: &FocusHandle,
     handle: Entity<OxydeApp>,
     callback: impl Fn(&Entity<OxydeApp>, &mut App) + 'static,
     cx: &App,
@@ -101,7 +103,7 @@ pub(super) fn button_with_label(
         },
         true,
     )
-    .tab_index(0)
+    .track_focus(focus)
     .flex_none()
     .whitespace_nowrap()
     .rounded(crate::ui::elements::button::ACTION_BUTTON_RADIUS)

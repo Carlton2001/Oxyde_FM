@@ -188,6 +188,7 @@ pub(super) fn render_comparison(
     pending: &PendingFileOperation,
     system: bool,
     handle: &Entity<OxydeApp>,
+    buttons: &super::ConflictButtons,
     cx: &App,
 ) -> Div {
     let t = *cx.theme();
@@ -260,38 +261,43 @@ pub(super) fn render_comparison(
         );
     }
     comparison = comparison.child(
-        div()
-            .flex()
-            .justify_center()
-            .gap(rems(0.75))
-            .p(rems(0.75))
-            .mt(rems(0.5))
-            .rounded_md()
-            .border(rems(0.0625))
-            .border_color(t.border)
-            .bg(t.surface)
-            .child(on_surface(
-                button(
-                    "conflict-skip",
-                    Message::ConflictSkip,
-                    false,
-                    handle.clone(),
-                    |h, cx| choose(h, ConflictAction::Skip, false, cx),
-                    cx,
-                ),
-                t,
-            ))
-            .child(on_surface(
-                button(
-                    "conflict-replace",
-                    Message::ConflictReplace,
-                    true,
-                    handle.clone(),
-                    |h, cx| choose(h, ConflictAction::Replace, false, cx),
-                    cx,
-                ),
-                t,
-            )),
+        crate::ui::components::dialog::button_row(
+            div(),
+            vec![buttons.skip.clone(), buttons.replace.clone()],
+        )
+        .flex()
+        .justify_center()
+        .gap(rems(0.75))
+        .p(rems(0.75))
+        .mt(rems(0.5))
+        .rounded_md()
+        .border(rems(0.0625))
+        .border_color(t.border)
+        .bg(t.surface)
+        .child(on_surface(
+            button(
+                "conflict-skip",
+                Message::ConflictSkip,
+                false,
+                &buttons.skip,
+                handle.clone(),
+                |h, cx| choose(h, ConflictAction::Skip, false, cx),
+                cx,
+            ),
+            t,
+        ))
+        .child(on_surface(
+            button(
+                "conflict-replace",
+                Message::ConflictReplace,
+                true,
+                &buttons.replace,
+                handle.clone(),
+                |h, cx| choose(h, ConflictAction::Replace, false, cx),
+                cx,
+            ),
+            t,
+        )),
     );
     comparison
 }

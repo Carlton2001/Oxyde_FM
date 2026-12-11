@@ -17,6 +17,35 @@ use gpui::*;
 use oxyde_lib::models::ConflictAction;
 use std::collections::{HashMap, HashSet};
 
+/// The dialog's buttons, Tab stops the arrows also go through within their row.
+#[derive(Clone)]
+struct ConflictButtons {
+    skip: FocusHandle,
+    replace: FocusHandle,
+    cancel: FocusHandle,
+    advanced: FocusHandle,
+    skip_all: FocusHandle,
+    replace_all: FocusHandle,
+    back: FocusHandle,
+    apply: FocusHandle,
+}
+
+impl ConflictButtons {
+    fn new(cx: &mut App) -> Self {
+        let stop = || cx.focus_handle().tab_stop(true);
+        Self {
+            skip: stop(),
+            replace: stop(),
+            cancel: stop(),
+            advanced: stop(),
+            skip_all: stop(),
+            replace_all: stop(),
+            back: stop(),
+            apply: stop(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct ConflictDialogState {
     advanced: bool,
@@ -26,6 +55,7 @@ pub(crate) struct ConflictDialogState {
     focus: Option<FocusHandle>,
     /// The filters' one Tab stop, whose arrows choose the filter.
     filters_focus: Option<FocusHandle>,
+    buttons: Option<ConflictButtons>,
     selected: usize,
     filter: usize,
     query: String,
@@ -50,6 +80,7 @@ impl Default for ConflictDialogState {
             sidebar_resize: None,
             focus: None,
             filters_focus: None,
+            buttons: None,
             selected: 0,
             filter: 0,
             query: String::new(),
@@ -148,7 +179,12 @@ pub(crate) fn render_conflict_dialog(
     }
     let rows = visible(pending);
     let current = &pending.conflicts[pending.dialog.selected];
-    let comparison = render_comparison(pending, system, &handle, cx);
+    let buttons = pending
+        .dialog
+        .buttons
+        .get_or_insert_with(|| ConflictButtons::new(cx))
+        .clone();
+    let comparison = render_comparison(pending, system, &handle, &buttons, cx);
     let body = if advanced {
         render_advanced_body(
             pending,
@@ -173,7 +209,7 @@ pub(crate) fn render_conflict_dialog(
             .child(comparison);
         body
     };
-    render_frame(pending, body, simple_width, handle, window, cx)
+    render_frame(pending, body, simple_width, &buttons, handle, window, cx)
 }
 
 /// The advanced view's list width at first, and after a double click on its edge, in rems.

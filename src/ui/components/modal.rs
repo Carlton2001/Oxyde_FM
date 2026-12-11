@@ -154,6 +154,12 @@ impl Modal {
         self.action(button)
     }
 
+    /// Footer buttons drawn by the caller's `action`s, which the arrows reach in this order.
+    pub(crate) fn arrow_stops(mut self, stops: impl IntoIterator<Item = FocusHandle>) -> Self {
+        self.buttons.extend(stops);
+        self
+    }
+
     /// The title bar's close button.
     pub fn on_close(mut self, callback: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Box::new(callback));

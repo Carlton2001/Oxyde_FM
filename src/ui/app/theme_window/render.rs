@@ -273,7 +273,10 @@ impl Render for ThemeWindow {
         } else {
             self.render_overview(name, colors, cx)
         };
-        let list = self.render_list(&custom, &choice, window, cx);
+        let reveal = std::mem::take(&mut self.reveal_choice).then(|| {
+            crate::ui::components::scroll_area::handle("theme-list-scroll-state", window, cx)
+        });
+        let list = self.render_list(&custom, &choice, reveal, window, cx);
         let list = crate::ui::components::scroll_area::scroll_area(
             "theme-list-scroll-state",
             div()

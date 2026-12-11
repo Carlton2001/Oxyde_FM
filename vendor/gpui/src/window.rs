@@ -3949,8 +3949,7 @@ impl Window {
     /// Oxyde: scrolls the innermost container being prepainted so that `bounds`, the
     /// element the keyboard just focused, shows whole, as a browser does. Only once per
     /// focus change, and never for an element taller than the viewport. Half a rem stays
-    /// around it for its focus ring, and a stop within two rems of an end goes to that end,
-    /// so the last control shows the bottom of the content.
+    /// around it for its focus ring; see [`reveal_offset`] for the ends.
     pub(crate) fn reveal_focused(&mut self, bounds: Bounds<Pixels>) {
         if self.revealed_focus_generation == self.focus_generation {
             return;
@@ -3968,26 +3967,12 @@ impl Window {
         let rem = self.rem_size();
         let margin = (rem * 0.5).min((viewport.size.height - bounds.size.height) / 2.0);
         let (top, bottom) = (bounds.top() - margin, bounds.bottom() + margin);
-        let mut shift = px(0.0);
-        if top < viewport.top() {
-            shift = viewport.top() - top;
-        } else if bottom > viewport.bottom() {
-            shift = viewport.bottom() - bottom;
-        }
-        if shift == px(0.0) {
-            return;
-        }
         {
             let mut offset = offset.borrow_mut();
-            // Only toward the end it moves to: content barely taller than the viewport is
-            // near both ends at once.
-            let mut y = offset.y + shift;
-            if shift > px(0.0) && y > -rem * 2.0 {
-                y = px(0.0);
-            } else if shift < px(0.0) && y < -max.y + rem * 2.0 {
-                y = -max.y;
-            }
-            offset.y = y.clamp(-max.y, px(0.0));
+            let Some(y) = reveal_offset(*viewport, offset.y, max.y, top, bottom, rem) else {
+                return;
+            };
+            offset.y = y;
         }
         // A refresh is dropped while drawing: the next frame draws the new offset.
         self.on_next_frame(|window, _| window.refresh());
@@ -11529,4 +11514,37 @@ mod inspector_tests {
         })
         .expect("closed inspector has no bookkeeping and no style overrides");
     }
+}
+
+/// Oxyde: the vertical scroll offset that shows `top..bottom`, in window coordinates as
+/// drawn with `offset`, whole in `viewport`; `None` when it already shows. Moving toward an
+/// end that is then less than a quarter of the viewport (at least two rems) away goes on to
+/// that end, when the span still shows whole: the first and last controls bring their
+/// headings and the content's padding with them. Only toward the end it moves to, since
+/// content barely taller than the viewport is near both ends at once.
+pub fn reveal_offset(
+    viewport: Bounds<Pixels>,
+    offset: Pixels,
+    max: Pixels,
+    top: Pixels,
+    bottom: Pixels,
+    rem: Pixels,
+) -> Option<Pixels> {
+    let shift = if top < viewport.top() {
+        viewport.top() - top
+    } else if bottom > viewport.bottom() {
+        viewport.bottom() - bottom
+    } else {
+        return None;
+    };
+    let mut y = (offset + shift).clamp(-max, px(0.0));
+    let moved = y - offset;
+    let (top, bottom) = (top + moved, bottom + moved);
+    let reach = (viewport.size.height / 4.0).max(rem * 2.0);
+    if shift > px(0.0) && -y < reach && bottom - y <= viewport.bottom() {
+        y = px(0.0);
+    } else if shift < px(0.0) && y + max < reach && top - (y + max) >= viewport.top() {
+        y = -max;
+    }
+    Some(y)
 }
