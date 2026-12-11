@@ -495,6 +495,16 @@ fn show_inner<T: 'static>(
             .ok()
             .flatten()
     };
+    // A submenu follows the input of the menu it opens from, which holds the keyboard under
+    // Mutter and KWin, not the main window's: the pointer may cross that one meanwhile.
+    let keyboard = anchor
+        .parent
+        .filter(|menu| *menu != Window::window_handle(parent))
+        .and_then(|menu| {
+            menu.update(cx, |_, window, _| window.last_input_was_keyboard())
+                .ok()
+        })
+        .unwrap_or_else(|| parent.last_input_was_keyboard());
     let spec = Spec {
         key: key.clone(),
         parent: parent_handle,
@@ -508,7 +518,7 @@ fn show_inner<T: 'static>(
         interactive,
         keep: keep.is_some(),
         modifiers: parent.modifiers(),
-        keyboard: parent.last_input_was_keyboard(),
+        keyboard,
         alive: Rc::new(move |cx| weak.upgrade().is_some_and(|view| alive(view.read(cx)))),
         factory: Rc::new(move |window, cx| {
             make.upgrade()
