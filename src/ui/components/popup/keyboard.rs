@@ -26,16 +26,23 @@ struct Navigation {
     /// what scrolls it.
     pane: Option<ScrollHandle>,
 }
+/// A menu window's or a pane's rows are its window's; those of a menu drawn inside its
+/// window are that menu element's.
+type NavKey = (WindowId, Option<GlobalElementId>);
 #[derive(Default)]
-struct Navigations(HashMap<WindowId, Navigation>);
+struct Navigations(HashMap<NavKey, Navigation>);
 impl Global for Navigations {}
+
+fn window_key(window: &Window) -> NavKey {
+    (window.window_handle().window_id(), None)
+}
 
 /// Starts a menu's rows for this frame. A menu the keyboard opened starts on its first
 /// row, shown selected, since Enter runs it; one the pointer opened starts on none.
 pub(super) fn begin(window: &Window, keyboard: bool, cx: &mut App) {
     cx.default_global::<Navigations>()
         .0
-        .entry(window.window_handle().window_id())
+        .entry(window_key(window))
         .or_insert_with(|| Navigation {
             selected: keyboard.then_some(0),
             ..Default::default()
@@ -49,7 +56,7 @@ pub(crate) fn begin_pane(window: &Window, active: bool, scroll: ScrollHandle, cx
     let nav = cx
         .default_global::<Navigations>()
         .0
-        .entry(window.window_handle().window_id())
+        .entry(window_key(window))
         .or_default();
     nav.rows.clear();
     nav.pane = active.then_some(scroll);
@@ -62,7 +69,7 @@ pub(crate) fn begin_pane(window: &Window, active: bool, scroll: ScrollHandle, cx
 
 /// A key on a pane begun with `begin_pane`; true when it took it.
 pub(crate) fn pane_key(key_name: &str, window: &mut Window, cx: &mut App) -> bool {
-    let id = window.window_handle().window_id();
+    let id = window_key(window);
     if !cx
         .default_global::<Navigations>()
         .0
@@ -123,14 +130,20 @@ pub(crate) fn reveal_when_drawn(scroll: ScrollHandle) -> impl IntoElement {
 }
 
 pub(super) fn remove(id: WindowId, cx: &mut App) {
-    cx.default_global::<Navigations>().0.remove(&id);
+    cx.default_global::<Navigations>()
+        .0
+        .retain(|key, _| key.0 != id);
 }
 
 pub(super) fn pointer(window: &mut Window, cx: &mut App) {
+    pointer_at(&window_key(window), window, cx);
+}
+
+fn pointer_at(key: &NavKey, window: &mut Window, cx: &mut App) {
     if cx
         .default_global::<Navigations>()
         .0
-        .get_mut(&window.window_handle().window_id())
+        .get_mut(key)
         .is_some_and(|nav| {
             nav.pointed = true;
             nav.selected.take().is_some()
@@ -141,10 +154,14 @@ pub(super) fn pointer(window: &mut Window, cx: &mut App) {
 }
 
 pub(super) fn key(key: &str, window: &mut Window, cx: &mut App) -> bool {
+    key_at(&window_key(window), key, window, cx)
+}
+
+fn key_at(nav_key: &NavKey, key: &str, window: &mut Window, cx: &mut App) -> bool {
     let nav = cx
         .default_global::<Navigations>()
         .0
-        .entry(window.window_handle().window_id())
+        .entry(nav_key.clone())
         .or_default();
     if nav.rows.is_empty() {
         return false;
@@ -262,11 +279,12 @@ impl KeyboardItem {
 }
 impl RenderOnce for KeyboardItem {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let menu = super::is_menu(window, cx);
+        let drawn = integrated::current();
+        let menu = drawn.is_some() || super::is_menu(window, cx);
         let nav = cx
             .default_global::<Navigations>()
             .0
-            .entry(window.window_handle().window_id())
+            .entry(drawn.unwrap_or_else(|| window_key(window)))
             .or_default();
         let pane = !menu && nav.pane.is_some();
         if !menu && !pane {
@@ -307,6 +325,9 @@ impl RenderOnce for KeyboardItem {
             })
     }
 }
+
+mod integrated;
+pub(crate) use integrated::integrated;
 
 #[cfg(test)]
 #[path = "tests/keyboard.rs"]

@@ -619,17 +619,22 @@ fn menu_view(
             None,
         ));
     }
-    let close = handle.clone();
+    let (close, shut) = (handle.clone(), handle.clone());
+    let list = list.on_mouse_down_out(move |event, _, cx| {
+        if bounds.contains(&event.position) {
+            return;
+        }
+        update(&close, cx, |edit| edit.menu = None);
+    });
     deferred(
         anchored()
             .position(crate::ui::components::select_menu::list_origin(bounds))
             .snap_to_window()
-            .child(list.on_mouse_down_out(move |event, _, cx| {
-                if bounds.contains(&event.position) {
-                    return;
-                }
-                update(&close, cx, |edit| edit.menu = None);
-            })),
+            .child(crate::ui::components::popup::keyboard::integrated(
+                "permissions-menu",
+                std::rc::Rc::new(move |_, cx| update(&shut, cx, |edit| edit.menu = None)),
+                list,
+            )),
     )
     .into_any_element()
 }

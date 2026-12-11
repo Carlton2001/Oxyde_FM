@@ -501,7 +501,9 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
             )
         });
 
-        div()
+        // Drawn inside its window, it takes the keys a menu window would.
+        let keys = (self.id.clone(), self.on_close.clone());
+        let menu = div()
             .occlude()
             .id(self.id)
             .flex_col()
@@ -870,6 +872,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                 d.on_hover(move |is_hovering, _, cx| {
                     (cb)(*is_hovering, cx);
                 })
-            })
+            });
+        crate::ui::components::popup::keyboard::integrated(keys.0, keys.1, menu)
     }
 }

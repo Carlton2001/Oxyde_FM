@@ -433,6 +433,7 @@ fn render_pinned_contents(
             None,
         ));
     }
+    let shut = handle.clone();
     let menu = menu
         .children(header)
         .child(contents)
@@ -451,11 +452,23 @@ fn render_pinned_contents(
     if crate::ui::components::popup::is_menu(window, cx) {
         return menu.into_any_element();
     }
+    let shut = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+        shut.update(cx, |this, cx| {
+            if this.pinned_rail_open == Some(list) {
+                this.pinned_rail_open = None;
+                cx.notify();
+            }
+        })
+    });
     deferred(
         anchored()
             .position(button_bounds.top_right())
             .snap_to_window()
-            .child(menu),
+            .child(crate::ui::components::popup::keyboard::integrated(
+                "pinned-menu",
+                shut,
+                menu,
+            )),
     )
     .into_any_element()
 }

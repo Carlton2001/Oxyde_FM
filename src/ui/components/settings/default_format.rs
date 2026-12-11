@@ -136,7 +136,13 @@ pub(super) fn render(
                 );
                 return result.into_any_element();
             }
-            let dismiss = handle.clone();
+            let (dismiss, shut) = (handle.clone(), handle.clone());
+            let shut = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+                shut.update(cx, |view, cx| {
+                    view.archive_format_bounds = None;
+                    cx.notify();
+                })
+            });
             result = result.child(deferred(
                 div()
                     .absolute()
@@ -152,7 +158,11 @@ pub(super) fn render(
                         anchored()
                             .position(crate::ui::components::select_menu::list_origin(bounds))
                             .snap_to_window()
-                            .child(choices(view, handle, cx)),
+                            .child(popup::keyboard::integrated(
+                                "default-archive-formats",
+                                shut,
+                                choices(view, handle, cx),
+                            )),
                     ),
             ));
         }

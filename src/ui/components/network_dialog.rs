@@ -377,7 +377,20 @@ pub(crate) fn render_network_dialog(
                 );
             }
             if !native {
-                let choices = letters::render(view, handle.clone(), cx);
+                let shut = handle.clone();
+                let choices = crate::ui::components::popup::keyboard::integrated(
+                    "network-letters",
+                    std::rc::Rc::new(move |_, cx| {
+                        shut.update(cx, |view, cx| {
+                            if let Some(dialog) = &mut view.network_dialog {
+                                dialog.letter_open = false;
+                                dialog.letter_scroll_drag = None;
+                                cx.notify();
+                            }
+                        })
+                    }),
+                    letters::render(view, handle.clone(), cx),
+                );
                 letter = letter.child(
                     deferred(
                         anchored()

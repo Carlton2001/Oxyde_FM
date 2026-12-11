@@ -698,15 +698,20 @@ fn limit_action_menu(
             None,
         ));
     }
-    let close = handle.clone();
+    let (close, shut) = (handle.clone(), handle.clone());
+    let list = list.on_mouse_down_out(move |event, _, cx| {
+        if !bounds.contains(&event.position) {
+            set_action_menu(&close, |_| false, cx);
+        }
+    });
     deferred(
         anchored()
             .position(crate::ui::components::select_menu::list_origin(bounds))
             .snap_to_window()
-            .child(list.on_mouse_down_out(move |event, _, cx| {
-                if !bounds.contains(&event.position) {
-                    set_action_menu(&close, |_| false, cx);
-                }
-            })),
+            .child(crate::ui::components::popup::keyboard::integrated(
+                "trash-kde-limit-menu",
+                std::rc::Rc::new(move |_, cx| set_action_menu(&shut, |_| false, cx)),
+                list,
+            )),
     )
 }

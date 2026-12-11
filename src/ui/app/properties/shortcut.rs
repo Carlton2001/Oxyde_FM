@@ -146,25 +146,36 @@ pub(super) fn run_menu(
                 .map_or(px(0.0), |bounds| bounds.size.width),
             cx,
         );
-        let close = handle.clone();
+        let (close, shut) = (handle.clone(), handle.clone());
+        let shut = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+            shut.update(cx, |this, cx| {
+                if let Some(dialog) = &mut this.properties_dialog {
+                    dialog.run_menu = None;
+                    cx.notify();
+                }
+            })
+        });
         body = body.child(deferred(
-            anchored()
-                .position(position)
-                .snap_to_window()
-                .child(menu.on_mouse_down_out(move |event, _, cx| {
-                    close.update(cx, |this, cx| {
-                        if let Some(dialog) = &mut this.properties_dialog {
-                            if dialog
-                                .run_bounds
-                                .is_some_and(|bounds| bounds.contains(&event.position))
-                            {
-                                return;
+            anchored().position(position).snap_to_window().child(
+                crate::ui::components::popup::keyboard::integrated(
+                    "shortcut-run",
+                    shut,
+                    menu.on_mouse_down_out(move |event, _, cx| {
+                        close.update(cx, |this, cx| {
+                            if let Some(dialog) = &mut this.properties_dialog {
+                                if dialog
+                                    .run_bounds
+                                    .is_some_and(|bounds| bounds.contains(&event.position))
+                                {
+                                    return;
+                                }
+                                dialog.run_menu = None;
+                                cx.notify();
                             }
-                            dialog.run_menu = None;
-                            cx.notify();
-                        }
-                    })
-                })),
+                        })
+                    }),
+                ),
+            ),
         ));
     }
     body

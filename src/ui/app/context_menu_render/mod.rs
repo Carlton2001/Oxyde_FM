@@ -237,6 +237,21 @@ impl OxydeApp {
                     }
                 };
 
+                // Escape and Left close it as they would its window.
+                let close = handle.clone();
+                let content_element = crate::ui::components::popup::keyboard::integrated(
+                    ("context-menu", m_idx),
+                    std::rc::Rc::new(move |_, cx| {
+                        close.update(cx, |view, cx| {
+                            view.note_menu_dismissed(m_idx);
+                            view.context_menus.truncate(m_idx);
+                            view.submenu_timer = None;
+                            view.submenu_close_timer = None;
+                            cx.notify();
+                        })
+                    }),
+                    content_element,
+                );
                 root = root.child(deferred(if instance.open_up {
                     anchored()
                         .position(pos)
