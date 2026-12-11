@@ -156,6 +156,13 @@ pub(crate) fn anchored_surface_aligned<T: 'static>(
     .size_full()
 }
 
+/// Whether this window has a menu open, other than one under the pointer: its controls'
+/// tooltips then stay hidden, as under Windows' and GTK's menus, the menu standing for its
+/// button's tooltip. A tooltip of the menu itself still shows.
+pub(crate) fn covers_tooltips(window: &Window, cx: &App) -> bool {
+    has_interactive_menu(window, cx) || keyboard::shown_apart_from_pointer(window, cx)
+}
+
 pub(crate) fn is_menu(window: &Window, cx: &App) -> bool {
     window::owner(window, cx).is_some()
 }

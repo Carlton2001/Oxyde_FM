@@ -31,6 +31,8 @@ struct Shown {
     key: NavKey,
     /// Holds the menu's fields, which keep their keys.
     focus: FocusHandle,
+    /// Where it was drawn last.
+    bounds: std::cell::Cell<Bounds<Pixels>>,
 }
 impl Drop for Shown {
     fn drop(&mut self) {
@@ -120,7 +122,7 @@ impl Element for Integrated {
         &mut self,
         id: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         walked: &mut bool,
         window: &mut Window,
         cx: &mut App,
@@ -136,12 +138,14 @@ impl Element for Integrated {
                     Rc::new(Shown {
                         key: key.clone(),
                         focus: cx.focus_handle(),
+                        bounds: Default::default(),
                     })
                 });
                 (shown.clone(), shown)
             }),
             None => return,
         };
+        shown.bounds.set(bounds);
         window.set_focus_handle(&shown.focus, cx);
         // Lists draw their rows here.
         within(&key, || self.child.prepaint(window, cx));
@@ -183,6 +187,14 @@ fn intercept(cx: &mut App) {
     cx.set_global(Intercepting);
     cx.intercept_keystrokes(|event, window, cx| take(&event.keystroke, window, cx))
         .detach();
+}
+
+/// Whether a menu drawn in this window is shown elsewhere than under the pointer.
+pub(crate) fn shown_apart_from_pointer(window: &Window, cx: &App) -> bool {
+    cx.try_global::<Topmost>()
+        .and_then(|topmost| topmost.0.get(&window.window_handle().window_id()))
+        .and_then(|(shown, _)| shown.upgrade())
+        .is_some_and(|shown| !shown.bounds.get().contains(&window.mouse_position()))
 }
 
 fn take(keystroke: &Keystroke, window: &mut Window, cx: &mut App) {

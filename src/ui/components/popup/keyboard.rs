@@ -376,7 +376,7 @@ impl RenderOnce for KeyboardItem {
 }
 
 mod integrated;
-pub(crate) use integrated::integrated;
+pub(crate) use integrated::{integrated, shown_apart_from_pointer};
 
 #[cfg(test)]
 #[path = "tests/keyboard.rs"]

@@ -4,6 +4,11 @@ use gpui::*;
 pub(crate) trait NativeTooltipExt: StatefulInteractiveElement + Sized {
     fn native_tooltip(self, builder: impl Fn(&mut Window, &mut App) -> AnyView + 'static) -> Self {
         self.tooltip(move |window, cx| {
+            // Once due, under a menu of its window, it shows nothing until the pointer leaves
+            // its element.
+            if crate::ui::components::popup::covers_tooltips(window, cx) {
+                return cx.new(|_| EmptyView).into();
+            }
             let view = builder(window, cx);
             super::hover::native_window::proxy(view, Window::window_handle(window), cx)
         })
