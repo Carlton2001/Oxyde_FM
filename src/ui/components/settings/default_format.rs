@@ -138,27 +138,28 @@ pub(super) fn render(
                     cx.notify();
                 })
             });
-            result = result.child(deferred(
+            // A click anywhere else closes it; the button's own click toggles it.
+            let list =
                 div()
-                    .absolute()
-                    .inset_0()
-                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                        cx.stop_propagation();
+                    .child(choices(view, handle, cx))
+                    .on_mouse_down_out(move |event, _, cx| {
+                        if bounds.contains(&event.position) {
+                            return;
+                        }
                         dismiss.update(cx, |view, cx| {
                             view.archive_format_bounds = None;
                             cx.notify();
                         });
-                    })
-                    .child(
-                        anchored()
-                            .position(crate::ui::components::select_menu::list_origin(bounds))
-                            .snap_to_window()
-                            .child(popup::keyboard::integrated(
-                                "default-archive-formats",
-                                shut,
-                                choices(view, handle, cx),
-                            )),
-                    ),
+                    });
+            result = result.child(deferred(
+                anchored()
+                    .position(crate::ui::components::select_menu::list_origin(bounds))
+                    .snap_to_window()
+                    .child(popup::keyboard::integrated(
+                        "default-archive-formats",
+                        shut,
+                        list,
+                    )),
             ));
         }
     }
