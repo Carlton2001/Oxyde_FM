@@ -18,10 +18,7 @@ impl AdvancedSearchWindow {
     ) -> AnyElement {
         let d = self.advanced_search.as_ref().unwrap();
         let theme = *cx.theme();
-        let units = match cx.i18n().language() {
-            crate::ui::i18n::Language::French => ["o", "Ko", "Mo", "Go", "To"],
-            _ => ["B", "KB", "MB", "GB", "TB"],
-        };
+        let units = size_units(cx);
         let mut body = div()
             .flex()
             .flex_col()
@@ -257,6 +254,14 @@ impl AdvancedSearchWindow {
                             window.focus(&focus, cx);
                             cx.notify();
                         }
+                        "down"
+                            if this
+                                .advanced_search
+                                .as_ref()
+                                .is_some_and(|d| d.controls[8].is_focused(window)) =>
+                        {
+                            this.toggle_unit_menu(size_units(cx), Point::default(), cx);
+                        }
                         "space" | "enter"
                             if this.advanced_search.as_ref().is_some_and(|d| {
                                 d.controls.iter().any(|f| f.is_focused(window))
@@ -271,7 +276,8 @@ impl AdvancedSearchWindow {
                             match control {
                                 0..=5 => d.flags[control] = !d.flags[control],
                                 6 | 7 => d.help = control == 7,
-                                8 => d.unit = (d.unit + 1) % 5,
+                                // A drop-down list: the keys open it, as a click does.
+                                8 => this.toggle_unit_menu(size_units(cx), Point::default(), cx),
                                 9 | 10 => this.open_calendar(control - 4),
                                 // The footer's buttons press themselves (`dialog::button`).
                                 14 => this.choose_search_folder(window, cx),
@@ -451,5 +457,13 @@ impl Render for AdvancedSearchWindow {
             }
         }
         crate::ui::components::client_decorations::frame(root, theme.border, window, cx)
+    }
+}
+
+/// The size units, in the interface's language.
+fn size_units(cx: &App) -> [&'static str; 5] {
+    match cx.i18n().language() {
+        crate::ui::i18n::Language::French => ["o", "Ko", "Mo", "Go", "To"],
+        _ => ["B", "KB", "MB", "GB", "TB"],
     }
 }

@@ -45,6 +45,7 @@ Under sway (b74a4bde, WSL, then native Fedora 45), Mutter and KWin 6.8 (native F
 - Pinned folders menu on the rail: End then Enter opens the entry.
 - Settings default archive format dropdown: arrows, Enter selects, Escape keeps the value.
 - A menu or dropdown opened with the pointer starts with no row; with the keyboard, on its first row.
+- A dropdown clicked then closed with Escape keeps the focus: Space opens it again (settings archive format, Properties group, Advanced Search unit, file chooser type; Mutter, 2026-12-11).
 - A control tooltip hides when the pointer leaves its button in a single jump.
 
 Fixed on the way:

@@ -23,6 +23,72 @@ fn form_row(
 }
 
 impl AdvancedSearchWindow {
+    /// Opens the unit's list under its button, or closes it when it is open or was just
+    /// dismissed by the press that reaches the button. `fallback` places it before the
+    /// button was measured.
+    pub(super) fn toggle_unit_menu(
+        &mut self,
+        units: [&'static str; 5],
+        fallback: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let dismissed = self
+            .unit_menu_dismissed
+            .take()
+            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(300));
+        if dismissed
+            || self.unit_menu.take().is_some_and(|scroll| {
+                self.context_menus
+                    .first()
+                    .is_some_and(|menu| std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0))
+            })
+        {
+            self.context_menus.clear();
+            cx.notify();
+            return;
+        }
+        let items = units
+            .into_iter()
+            .enumerate()
+            .map(|(index, label)| {
+                let h = cx.entity().downgrade();
+                DropdownItem::new(label, move |_, cx| {
+                    let _ = h.update(cx, |this, cx| {
+                        if let Some(d) = &mut this.advanced_search {
+                            d.unit = index;
+                        }
+                        cx.notify();
+                    });
+                })
+            })
+            .collect();
+        self.context_menus.clear();
+        // The list opens under the button, at least as wide.
+        let (position, width) = self.unit_bounds.map_or((fallback, px(0.0)), |bounds| {
+            (
+                crate::ui::components::select_menu::list_origin(bounds),
+                bounds.size.width,
+            )
+        });
+        self.context_menus.push(ContextMenuInstance {
+            shortcuts: false,
+            native_bounds: None,
+            position,
+            content: ContextMenuContent::Items(items),
+            scroll_handle: UniformListScrollHandle::new(),
+            width,
+            open_left: false,
+            hovered_item: None,
+            native_request_id: None,
+            open_up: false,
+        });
+        self.unit_menu = self
+            .context_menus
+            .first()
+            .map(|menu| menu.scroll_handle.clone());
+        cx.notify();
+    }
+
     pub(super) fn render_advanced_settings(
         &self,
         mut body: Div,
@@ -134,63 +200,7 @@ impl AdvancedSearchWindow {
             )
             .on_mouse_down(MouseButton::Left, move |event, _, cx| {
                 unit_handle.update(cx, |this, cx| {
-                    let dismissed = this
-                        .unit_menu_dismissed
-                        .take()
-                        .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(300));
-                    if dismissed
-                        || this.unit_menu.take().is_some_and(|scroll| {
-                            this.context_menus.first().is_some_and(|menu| {
-                                std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0)
-                            })
-                        })
-                    {
-                        this.context_menus.clear();
-                        cx.notify();
-                        return;
-                    }
-                    let items = units
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, label)| {
-                            let h = unit_handle.downgrade();
-                            DropdownItem::new(label, move |_, cx| {
-                                let _ = h.update(cx, |this, cx| {
-                                    if let Some(d) = &mut this.advanced_search {
-                                        d.unit = index;
-                                    }
-                                    cx.notify();
-                                });
-                            })
-                        })
-                        .collect();
-                    this.context_menus.clear();
-                    // The list opens under the button, at least as wide.
-                    let (position, width) =
-                        this.unit_bounds
-                            .map_or((event.position, px(0.0)), |bounds| {
-                                (
-                                    crate::ui::components::select_menu::list_origin(bounds),
-                                    bounds.size.width,
-                                )
-                            });
-                    this.context_menus.push(ContextMenuInstance {
-                        shortcuts: false,
-                        native_bounds: None,
-                        position,
-                        content: ContextMenuContent::Items(items),
-                        scroll_handle: UniformListScrollHandle::new(),
-                        width,
-                        open_left: false,
-                        hovered_item: None,
-                        native_request_id: None,
-                        open_up: false,
-                    });
-                    this.unit_menu = this
-                        .context_menus
-                        .first()
-                        .map(|menu| menu.scroll_handle.clone());
-                    cx.notify();
+                    this.toggle_unit_menu(units, event.position, cx)
                 });
             }),
         );
