@@ -104,8 +104,10 @@ impl CardBody<'_> {
                     .items_center()
                     .justify_center()
                     .when(self.loading_size, |icon| icon.opacity(0.3))
-                    // Only the picture drags: the area around it selects.
-                    .child(drag_handle(div().child(picture), &self.h)),
+                    // Only the picture drags: the area around it selects. A flex wrapper
+                    // keeps the thumbnail's own box: in block flow, a portrait image's
+                    // height followed its aspect ratio past the card.
+                    .child(drag_handle(div().flex().child(picture), &self.h)),
             )
             .when(self.loading_size, |area| {
                 area.child(
