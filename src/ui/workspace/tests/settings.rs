@@ -2,7 +2,9 @@ use super::*;
 use crate::ui::workspace::TabLoadStatus;
 
 fn workspace() -> WorkspaceState {
-    let pane = PaneState::new(TabState::new("tab-0".into(), "C:/".into()));
+    // From the process counter: a fixed `tab-0` is the settings tab's own id when this
+    // test runs first.
+    let pane = PaneState::new(TabState::new(new_tab_id(), "C:/".into()));
     WorkspaceState {
         active_pane_id: pane.id.clone(),
         layout: LayoutNode::Pane(Box::new(pane)),

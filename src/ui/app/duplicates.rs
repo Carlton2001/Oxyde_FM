@@ -1,4 +1,5 @@
 mod lifecycle;
+mod location_keys;
 mod locations;
 mod presentation;
 mod result_keys;
@@ -26,6 +27,9 @@ use std::{collections::HashSet, sync::Arc};
 pub struct DuplicateWindow {
     owner: WeakEntity<OxydeApp>,
     locations: locations::Locations,
+    /// The locations' one Tab stop, and the entry its arrows reached.
+    locations_focus: FocusHandle,
+    location_cursor: usize,
     options: [bool; 3],
     /// Keyboard stops of the three criteria checkboxes.
     option_focus: [FocusHandle; 3],

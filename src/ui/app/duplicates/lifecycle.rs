@@ -245,6 +245,8 @@ impl DuplicateWindow {
             locations,
             options,
             // The window's Tab follows GPUI's order: only such handles are stops.
+            locations_focus: cx.focus_handle().tab_stop(true),
+            location_cursor: 0,
             option_focus: [(); 3].map(|_| cx.focus_handle().tab_stop(true)),
             footer_focus: [(); 2].map(|_| cx.focus_handle().tab_stop(true)),
             groups: Arc::new(vec![]),

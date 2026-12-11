@@ -6,6 +6,26 @@ use crate::ui::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 
+/// The keyboard's entry, outlined inside its row: the rows' borders separate them.
+fn keyboard_outline(theme: OxydeTheme) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: theme.accent,
+        offset: point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: crate::ui::scale::rem_pixels(rems(0.0625)),
+        inset: true,
+    }]
+}
+
+/// A row's lower border, which closes the keyboard's outline under its entry.
+fn separator(outlined: bool, theme: OxydeTheme) -> Hsla {
+    if outlined {
+        theme.accent
+    } else {
+        theme.border
+    }
+}
+
 /// Corner radius shared by the sidebar's framed blocks.
 const PANEL_RADIUS: Rems = rems(0.5);
 /// The rows' radius inside a framed block, inset by its border.
@@ -37,6 +57,8 @@ impl DuplicateWindow {
                 cx,
             ));
         let folders: Vec<_> = self.locations.folders().collect();
+        // The entry the keyboard outlines, in `location_entries` order.
+        let cursor = self.keyboard_location(window);
         let mut folder_list = Self::panel(theme);
         for (index, location) in folders.iter().enumerate() {
             let path = location.path.clone();
@@ -82,19 +104,12 @@ impl DuplicateWindow {
                             theme.text_muted
                         },
                     ));
-            let key_target = path.clone();
+            let outlined = cursor == Some(index);
             folder_list = folder_list.child(
-                self.location_row(("duplicate-folder", index), location, theme, cx)
+                self.location_row(("duplicate-folder", index), location, outlined, theme, cx)
                     .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
                     .border_b(rems(0.0625))
-                    .border_color(theme.border)
-                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                        if event.keystroke.key == "delete" && !this.running {
-                            this.locations.remove(&key_target);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }
-                    }))
+                    .border_color(separator(outlined, theme))
                     .child(content)
                     .child(remove),
             );
@@ -106,8 +121,9 @@ impl DuplicateWindow {
                 .when(folders.is_empty(), |row| row.rounded_t(PANEL_INNER_RADIUS))
                 .rounded_b(PANEL_INNER_RADIUS)
                 .flex_none()
-                .tab_index(0)
-                .focus_visible(move |s| s.bg(theme.selected))
+                .when(cursor == Some(folders.len()), |row| {
+                    row.shadow(keyboard_outline(theme))
+                })
                 .px(rems(0.75))
                 .py(rems(0.5))
                 .flex()
@@ -141,7 +157,22 @@ impl DuplicateWindow {
                 )
                 .child(cx.i18n().text(Message::DuplicateAddFolder)),
         );
-        sidebar = sidebar
+        let keys = cx.entity().downgrade();
+        let mut lists = div()
+            .id("duplicate-locations")
+            .track_focus(&self.locations_focus)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let taken = keys
+                    .update(cx, |view, cx| {
+                        view.location_key(&event.keystroke, window, cx)
+                    })
+                    .unwrap_or(false);
+                if taken {
+                    cx.stop_propagation();
+                }
+            })
+            .flex()
+            .flex_col()
             .child(Self::list_label(Message::DuplicateFolders, theme, cx))
             .child(folder_list);
 
@@ -149,22 +180,25 @@ impl DuplicateWindow {
         if !drives.is_empty() {
             let mut drive_list = Self::panel(theme);
             for (index, location) in drives.iter().enumerate() {
+                let outlined = cursor == Some(folders.len() + 1 + index);
                 drive_list = drive_list.child(
-                    self.location_row(("duplicate-drive", index), location, theme, cx)
+                    self.location_row(("duplicate-drive", index), location, outlined, theme, cx)
                         .when(index == 0, |row| row.rounded_t(PANEL_INNER_RADIUS))
                         .when(index + 1 == drives.len(), |row| {
                             row.rounded_b(PANEL_INNER_RADIUS)
                         })
                         .when(index + 1 < drives.len(), |row| {
-                            row.border_b(rems(0.0625)).border_color(theme.border)
+                            row.border_b(rems(0.0625))
+                                .border_color(separator(outlined, theme))
                         })
                         .child(Self::location_text(location, theme)),
                 );
             }
-            sidebar = sidebar
+            lists = lists
                 .child(Self::list_label(Message::DuplicateDrives, theme, cx).mt(rems(1.0)))
                 .child(drive_list);
         }
+        sidebar = sidebar.child(lists);
         if self.locations.selected_drives() > 1 {
             sidebar = sidebar.child(
                 div()
@@ -258,10 +292,12 @@ impl DuplicateWindow {
     }
 
     /// A location's row, checked by a click: its box and icon, before what the caller adds.
+    /// `outlined` marks the keyboard's entry.
     fn location_row(
         &self,
         id: impl Into<ElementId>,
         location: &Location,
+        outlined: bool,
         theme: OxydeTheme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -275,8 +311,7 @@ impl DuplicateWindow {
         div()
             .id(id)
             .flex_none()
-            .tab_index(0)
-            .focus_visible(move |s| s.bg(theme.selected))
+            .when(outlined, |row| row.shadow(keyboard_outline(theme)))
             .px(rems(0.75))
             .py(rems(0.5))
             .flex()
