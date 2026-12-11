@@ -73,7 +73,9 @@ impl Scope {
             return false;
         };
         let app = owner.read(cx);
-        if !app.context_menus.is_empty()
+        // A menu hides them as the controls' (`NativeTooltipExt`), but the pinned folders' and
+        // favorites' menus, which hand over to the entries' tooltips.
+        if (crate::ui::components::popup::covers_tooltips(window, cx) && !self.menu_open(cx))
             || app.drag_target.is_some()
             || app.file_drag_origin.is_some()
             || cx.has_active_drag()
