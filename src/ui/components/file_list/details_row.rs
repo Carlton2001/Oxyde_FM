@@ -1,6 +1,6 @@
 use super::presentation::{
-    action_target_border, file_type_display, network_category, selection_checkbox, size_histogram,
-    size_loading,
+    action_target_border, drag_handle, file_type_display, network_category, selection_checkbox,
+    size_histogram, size_loading,
 };
 use crate::ui::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
 use crate::ui::components::icons::render_file_icon;
@@ -164,7 +164,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                     let shift = e.modifiers.shift;
                     h_inner_inner.update(cx, |this, cx| {
                         this.activate_pane(&p_id_cap, cx);
-                        this.begin_item_press(&p_id_cap, &p, e);
+                        this.begin_item_press(&p_id_cap, e);
                         // If file is already part of a multi-selection and no modifier
                         // is held, preserve the selection so dragging all files works.
                         // on_click will narrow the selection if no drag happens.
@@ -308,14 +308,18 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                             .items_center()
                             .child({
                                 let icon_type = crate::ui::components::icons::entry_icon(file);
-                                div().flex_none().mr_2().child(render_file_icon(
-                                    path_str.clone(),
-                                    icon_type,
-                                    rems(1.0),
-                                    &theme,
-                                    use_system_icons,
-                                    false,
-                                ))
+                                // Padding rather than margin: the gap before the name drags too.
+                                drag_handle(
+                                    div().flex_none().pr_2().child(render_file_icon(
+                                        path_str.clone(),
+                                        icon_type,
+                                        rems(1.0),
+                                        &theme,
+                                        use_system_icons,
+                                        false,
+                                    )),
+                                    &h,
+                                )
                             })
                             .child(match editing_view {
                                 Some(editing_view) => {
@@ -363,7 +367,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                                 None => {
                                     let h_click = h.clone();
                                     let click_path = path.clone();
-                                    let name = div()
+                                    let name = drag_handle(div(), &h)
                                         .id(SharedString::from(format!("rename-name-{path}")))
                                         .flex_shrink(1.0)
                                         .min_w_0()

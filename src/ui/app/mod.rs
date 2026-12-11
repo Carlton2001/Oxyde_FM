@@ -451,6 +451,8 @@ pub struct OxydeApp {
     pub(crate) drag_tree_expand: Option<drag::DragTreeExpand>,
     /// The last press was made with the secondary button.
     pub(crate) secondary_press: bool,
+    /// The press being dispatched landed on an item's icon or name, which drag it.
+    item_label_press: bool,
     /// The file drag in progress started with the secondary button: its drop asks.
     pub(crate) drag_secondary: bool,
     /// Where a button was last released, where a drop menu opens.
@@ -860,6 +862,7 @@ impl OxydeApp {
             drag_tab_switch: None,
             drag_tree_expand: None,
             secondary_press: false,
+            item_label_press: false,
             drag_secondary: false,
             trash_busy: false,
             trash_emptying: false,

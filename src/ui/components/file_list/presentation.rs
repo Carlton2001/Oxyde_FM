@@ -244,6 +244,15 @@ pub(crate) fn network_protocol(uri: &str) -> String {
     }
 }
 
+/// Makes an item's icon or name the part that drags it: a press elsewhere on its row or
+/// card starts a selection rectangle. The item's own press handler, outside, reads it.
+pub(super) fn drag_handle(element: Div, handle: &Entity<OxydeApp>) -> Div {
+    let handle = handle.clone();
+    element.on_mouse_down(MouseButton::Left, move |_, _, cx| {
+        handle.update(cx, |view, _| view.mark_item_label_press());
+    })
+}
+
 pub(super) const SELECTION_CHECKBOX_TARGET_SIZE: Rems = rems(1.5);
 
 pub(super) fn selection_checkbox(

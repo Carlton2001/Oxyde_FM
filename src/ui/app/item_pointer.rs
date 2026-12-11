@@ -7,16 +7,14 @@ pub(super) struct ItemPress {
     position: Point<Pixels>,
     modifiers: Modifiers,
     initial_selection: std::sync::Arc<HashSet<String>>,
-    was_selected: bool,
+    on_label: bool,
 }
 
-fn gesture(
-    was_selected: bool,
-    modifiers: Modifiers,
-    distance: f64,
-    threshold: f64,
-) -> Option<bool> {
-    if was_selected && !modifiers.control && !modifiers.shift {
+/// What a press becomes as it moves: `Some(true)` a file drag, `Some(false)` a
+/// selection rectangle, `None` undecided. As in Explorer and Dolphin, the icon and
+/// the name drag the item and the rest of its row or card selects.
+fn gesture(on_label: bool, modifiers: Modifiers, distance: f64, threshold: f64) -> Option<bool> {
+    if on_label && !modifiers.control && !modifiers.shift {
         // Let GPUI apply its ordinary drag threshold without adding a delay.
         Some(true)
     } else {
@@ -25,9 +23,15 @@ fn gesture(
 }
 
 impl OxydeApp {
+    /// Note a press on an item's icon or name, before the item's own press handler.
+    pub(crate) fn mark_item_label_press(&mut self) {
+        self.item_label_press = true;
+    }
+
     /// Record the selection before mouse-down changes it, for additive rectangles.
-    pub(crate) fn begin_item_press(&mut self, pane_id: &str, path: &str, event: &MouseDownEvent) {
+    pub(crate) fn begin_item_press(&mut self, pane_id: &str, event: &MouseDownEvent) {
         self.item_selection_drag = false;
+        let on_label = std::mem::take(&mut self.item_label_press);
         self.item_press = (event.click_count == 1
             || event.modifiers.control
             || event.modifiers.shift)
@@ -36,10 +40,7 @@ impl OxydeApp {
                 position: event.position,
                 modifiers: event.modifiers,
                 initial_selection: self.rectangle_initial_selection(pane_id, event.modifiers),
-                was_selected: self
-                    .state
-                    .find_pane(pane_id)
-                    .is_some_and(|pane| pane.active_tab().selected_paths.contains(path)),
+                on_label,
             });
     }
 
@@ -78,7 +79,7 @@ impl OxydeApp {
     pub(super) fn move_item_press(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         if let Some(press) = &self.item_press {
             let decision = gesture(
-                press.was_selected,
+                press.on_label,
                 press.modifiers,
                 (event.position - press.position).magnitude(),
                 crate::ui::scale::logical(4.0) as f64,

@@ -201,6 +201,7 @@ impl Render for OxydeApp {
                             if phase == DispatchPhase::Capture {
                                 cancel_handle.update(cx, |this, _| {
                                     this.suppress_item_selection_click = false;
+                                    this.item_label_press = false;
                                 });
                             }
                             // The other button cancels a file drag, as in Explorer.

@@ -3,8 +3,8 @@
 //! detail line. Measures come from `style::cards`, which the hit tests also read.
 use super::cloud_status::sized_cloud_status_icon;
 use super::presentation::{
-    file_type_display, network_category, network_entry, selection_checkbox, size_loading,
-    SELECTION_CHECKBOX_TARGET_SIZE,
+    drag_handle, file_type_display, network_category, network_entry, selection_checkbox,
+    size_loading, SELECTION_CHECKBOX_TARGET_SIZE,
 };
 use super::thumbnails::render_grid_thumbnail;
 use crate::ui::app::OxydeApp;
@@ -104,7 +104,8 @@ impl CardBody<'_> {
                     .items_center()
                     .justify_center()
                     .when(self.loading_size, |icon| icon.opacity(0.3))
-                    .child(picture),
+                    // Only the picture drags: the area around it selects.
+                    .child(drag_handle(div().child(picture), &self.h)),
             )
             .when(self.loading_size, |area| {
                 area.child(
@@ -135,7 +136,7 @@ impl CardBody<'_> {
         let h = self.h.clone();
         let path = self.path.clone();
         let is_dir = self.is_dir;
-        div()
+        drag_handle(div(), &self.h)
             // Within the card's own identifier, which already names the path.
             .id("rename-name")
             .when(shown, |d| d.child(self.name.clone()))
@@ -321,17 +322,19 @@ pub(super) fn tile(
         .text_ellipsis_middle()
         .overflow_hidden()
         .when(body.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
-        .when(status.is_some(), |line| {
-            line.flex().items_center().gap(rems(0.375))
+        // In a flex line the name takes its text's width, the part that drags.
+        .when(body.editing_view.is_none(), |line| {
+            line.flex().items_center()
         })
-        .child(if status.is_some() {
+        .when(status.is_some(), |line| line.gap(rems(0.375)))
+        .child(if body.editing_view.is_some() {
+            body.name(true)
+        } else {
             div()
                 .min_w_0()
                 .overflow_hidden()
                 .child(body.name(true))
                 .into_any_element()
-        } else {
-            body.name(true)
         })
         .when_some(status, |line, status| {
             line.child(super::cloud_status_icon(status, &body.theme))
