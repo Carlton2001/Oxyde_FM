@@ -84,7 +84,7 @@ pub(crate) fn render(
                     title_close.update(cx, |app, cx| app.close_trash_settings(window, cx));
                 },
             ))
-            .action(
+            .button(
                 crate::ui::components::dialog::button(
                     "trash-settings-cancel",
                     cx.i18n().text(Message::Cancel),
@@ -95,7 +95,7 @@ pub(crate) fn render(
                     cancel.update(cx, |this, cx| this.close_trash_settings(window, cx));
                 }),
             )
-            .action(
+            .button(
                 crate::ui::components::dialog::button(
                     "trash-settings-save",
                     cx.i18n().text(Message::TrashSettingsOk),

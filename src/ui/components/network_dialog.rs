@@ -73,7 +73,7 @@ pub(crate) fn render_force_confirmation(
             .on_close(move |window, cx| {
                 close.update(cx, |view, cx| view.resolve_network_force(false, window, cx));
             })
-            .action(
+            .button(
                 dialog::button(
                     "network-force-cancel",
                     cx.i18n().text(Message::Cancel),
@@ -84,7 +84,7 @@ pub(crate) fn render_force_confirmation(
                     cancel.update(cx, |view, cx| view.resolve_network_force(false, window, cx));
                 }),
             )
-            .action(
+            .button(
                 dialog::button(
                     "network-force-accept",
                     cx.i18n().text(Message::NetworkForceAction),
@@ -500,7 +500,7 @@ pub(crate) fn render_network_dialog(
         .on_close(move |window, cx| {
             close.update(cx, |view, cx| view.cancel_network_dialog(window, cx))
         })
-        .action(
+        .button(
             dialog::button(
                 "network-cancel",
                 cx.i18n().text(Message::Cancel),
@@ -512,7 +512,7 @@ pub(crate) fn render_network_dialog(
                 cancel.update(cx, |view, cx| view.cancel_network_dialog(window, cx))
             }),
         )
-        .action(
+        .button(
             dialog::button(
                 "network-submit",
                 cx.i18n().text(if disconnect {

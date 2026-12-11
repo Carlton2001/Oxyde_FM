@@ -88,7 +88,7 @@ pub(crate) fn render_settings_confirmation(
                     view.resolve_settings_confirmation(false, window, cx)
                 });
             })
-            .action(
+            .button(
                 crate::ui::components::dialog::button(
                     "settings-confirm-cancel",
                     cx.i18n().text(Message::Cancel),
@@ -101,7 +101,7 @@ pub(crate) fn render_settings_confirmation(
                     });
                 }),
             )
-            .action(
+            .button(
                 crate::ui::components::dialog::button(
                     "settings-confirm-accept",
                     cx.i18n().text(title),

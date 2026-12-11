@@ -227,7 +227,7 @@ pub(super) fn render_notice(
     )
     .title_icon("icons/circle-x.svg")
     .on_close(move |_, cx| dismiss(&close, cx))
-    .action(
+    .button(
         dialog::button(
             "operation-notice-close",
             cx.i18n().text(Message::Close),
@@ -237,7 +237,7 @@ pub(super) fn render_notice(
         .on_press(move |_, cx| dismiss(&button, cx)),
     );
     let modal = if retry {
-        modal.action(
+        modal.button(
             dialog::button(
                 "operation-notice-retry",
                 cx.i18n().text(Message::Retry),

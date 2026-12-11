@@ -3930,6 +3930,15 @@ impl Window {
         self.last_input_modality == InputModality::Keyboard
     }
 
+    /// Oxyde: counts the last input as the keyboard's, for a window a key opened from another
+    /// one, so the focus it gives shows before the first key pressed in it.
+    pub fn set_last_input_keyboard(&mut self) {
+        if self.last_input_modality != InputModality::Keyboard {
+            self.last_input_modality = InputModality::Keyboard;
+            self.refresh();
+        }
+    }
+
     /// Returns whether the last input event came from a touch screen.
     pub fn last_input_was_touch(&self) -> bool {
         self.last_input_modality == InputModality::Touch

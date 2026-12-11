@@ -62,7 +62,7 @@ pub(crate) fn render(
             .on_close(move |window, cx| {
                 close.update(cx, |view, cx| view.resolve_open_many(false, window, cx));
             })
-            .action(
+            .button(
                 dialog::button(
                     "open-many-cancel",
                     cx.i18n().text(Message::Cancel),
@@ -73,7 +73,7 @@ pub(crate) fn render(
                     cancel.update(cx, |view, cx| view.resolve_open_many(false, window, cx));
                 }),
             )
-            .action(
+            .button(
                 dialog::button(
                     "open-many-open",
                     cx.i18n().text(Message::OpenManyConfirm),

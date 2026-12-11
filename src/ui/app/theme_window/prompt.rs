@@ -111,7 +111,7 @@ impl ThemeWindow {
         let modal = Modal::new("theme-prompt", cx.i18n().text(title), body)
             .title_icon(icon)
             .on_close(answer(false))
-            .action(
+            .button(
                 dialog::button(
                     "theme-prompt-cancel",
                     cx.i18n().text(Message::Cancel),
@@ -120,7 +120,7 @@ impl ThemeWindow {
                 .focus(&self.stops.prompt_cancel)
                 .on_press(answer(false)),
             )
-            .action(
+            .button(
                 dialog::button(
                     "theme-prompt-confirm",
                     cx.i18n().text(confirm),

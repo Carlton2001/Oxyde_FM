@@ -253,7 +253,7 @@ pub(crate) fn render_open_with_dialog(
     let modal = Modal::new("open-with", i18n.text(Message::OpenWith), body)
         .title_icon("icons/app-window.svg")
         .on_close(move |_, cx| close.update(cx, |view, cx| view.answer_open_with(false, cx)))
-        .action(
+        .button(
             dialog::button(
                 "open-with-cancel",
                 i18n.text(Message::Cancel),
@@ -262,7 +262,7 @@ pub(crate) fn render_open_with_dialog(
             .focus(&prompt.controls[CANCEL])
             .on_press(move |_, cx| cancel.update(cx, |view, cx| view.answer_open_with(false, cx))),
         )
-        .action(
+        .button(
             dialog::button(
                 "open-with-open",
                 i18n.text(Message::Open),

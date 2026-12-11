@@ -16,7 +16,7 @@ pub(crate) fn render_delete_confirmation(
 ) -> impl IntoElement {
     let pending = view.pending_trash_delete.as_ref().unwrap();
     if !pending.focus.is_focused(window) && !pending.confirm_focus.is_focused(window) {
-        window.focus(&pending.focus, cx);
+        window.focus(pending.default_focus(), cx);
     }
     let tone = if pending.permanent_prompt {
         confirmation::Tone::Danger
@@ -53,7 +53,6 @@ pub(crate) fn render_delete_confirmation(
         };
     let (cancel, confirm, close, keyboard) =
         (handle.clone(), handle.clone(), handle.clone(), handle);
-    // Cancel holds the keyboard first.
     div()
         .absolute()
         .inset_0()
@@ -76,7 +75,7 @@ pub(crate) fn render_delete_confirmation(
             Modal::new("trash-delete-confirmation", title.clone(), body)
                 .title_icon("icons/trash-2.svg")
                 .on_close(move |window, cx| answer(&close, false, window, cx))
-                .action(
+                .button(
                     dialog::button(
                         "trash-delete-cancel",
                         cx.i18n().text(Message::Cancel),
@@ -85,7 +84,7 @@ pub(crate) fn render_delete_confirmation(
                     .focus(&pending.focus)
                     .on_press(move |window, cx| answer(&cancel, false, window, cx)),
                 )
-                .action(
+                .button(
                     dialog::button("trash-delete-confirm", title, tone.variant())
                         .focus(&pending.confirm_focus)
                         .on_press(move |window, cx| answer(&confirm, true, window, cx)),

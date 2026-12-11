@@ -210,6 +210,8 @@ impl OxydeApp {
                 .map(|handle| handle.as_raw())
         };
         let rem = self.ui_rem_size() as f32;
+        // A prompt a key opened shows where its keyboard is from the start.
+        let keyboard = window.last_input_was_keyboard();
         cx.defer(move |cx| {
             let Some(main) = owner.upgrade() else {
                 return;
@@ -283,6 +285,9 @@ impl OxydeApp {
             };
             let result = cx.open_window(options, move |window, cx| {
                 window.set_rem_size(px(rem));
+                if keyboard {
+                    window.set_last_input_keyboard();
+                }
                 if let (Some(owner), Ok(handle)) = (
                     native_owner,
                     raw_window_handle::HasWindowHandle::window_handle(window),

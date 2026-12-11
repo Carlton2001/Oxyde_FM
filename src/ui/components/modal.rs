@@ -85,6 +85,8 @@ pub struct Modal {
     title_icon: Option<SharedString>,
     body: AnyElement,
     actions: Vec<AnyElement>,
+    /// The footer's buttons the arrows go through, in order.
+    buttons: Vec<FocusHandle>,
     on_close: Option<Box<dyn Fn(&mut Window, &mut App)>>,
     header: Option<AnyElement>,
     body_padding: (Rems, Rems),
@@ -115,6 +117,7 @@ impl Modal {
             title_icon: None,
             body: body.into_any_element(),
             actions: Vec::new(),
+            buttons: Vec::new(),
             on_close: None,
             header: None,
             body_padding: (rems(1.0), rems(1.25)),
@@ -141,6 +144,14 @@ impl Modal {
     pub fn action(mut self, action: impl IntoElement) -> Self {
         self.actions.push(action.into_any_element());
         self
+    }
+
+    /// A footer button the arrows reach from the other ones, as Tab does.
+    pub(crate) fn button(mut self, button: super::dialog::DialogButton) -> Self {
+        if let Some(focus) = button.focus_handle() {
+            self.buttons.push(focus.clone());
+        }
+        self.action(button)
     }
 
     /// The title bar's close button.
@@ -198,6 +209,7 @@ impl RenderOnce for Modal {
             cx,
         );
         let corners = super::client_decorations::inner_corners(window);
+        let buttons = self.buttons;
         div()
             .id(self.id)
             .relative()
@@ -218,7 +230,15 @@ impl RenderOnce for Modal {
             .child(header)
             .child(body)
             .when(!self.actions.is_empty(), |frame| {
-                frame.child(super::tool_window::footer(cx).children(self.actions))
+                frame.child(
+                    super::tool_window::footer(cx)
+                        .on_key_down(move |event, window, cx| {
+                            if super::dialog::step_buttons(&buttons, &event.keystroke, window, cx) {
+                                cx.stop_propagation();
+                            }
+                        })
+                        .children(self.actions),
+                )
             })
             .child(
                 canvas(

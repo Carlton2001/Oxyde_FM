@@ -95,7 +95,7 @@ pub(crate) fn render_archive_password_dialog(
             view.answer_archive_password(true, window, cx)
         })
     })
-    .action(
+    .button(
         dialog::button(
             "archive-password-cancel",
             cx.i18n().text(Message::Cancel),
@@ -108,7 +108,7 @@ pub(crate) fn render_archive_password_dialog(
             })
         }),
     )
-    .action(
+    .button(
         dialog::button(
             "archive-password-unlock",
             cx.i18n().text(Message::ArchivePasswordUnlock),

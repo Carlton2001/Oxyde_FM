@@ -313,7 +313,7 @@ pub fn render_rename_dialog(
             "icons/pencil.svg"
         })
         .on_close(move |_, cx| close_handle.update(cx, |this, cx| this.cancel_rename(cx)))
-        .action(
+        .button(
             dialog::button(
                 "rename-cancel",
                 cx.i18n().text(Message::Cancel),
@@ -322,7 +322,7 @@ pub fn render_rename_dialog(
             .focus(&buttons[0])
             .on_press(move |_, cx| cancel_handle.update(cx, |this, cx| this.cancel_rename(cx))),
         )
-        .action(
+        .button(
             dialog::button(
                 "rename-submit",
                 cx.i18n().text(title),

@@ -63,6 +63,10 @@ impl DialogButton {
         self.on_press = Some(Rc::new(press));
         self
     }
+
+    pub(crate) fn focus_handle(&self) -> Option<&FocusHandle> {
+        self.focus.as_ref()
+    }
 }
 
 impl RenderOnce for DialogButton {
@@ -133,6 +137,27 @@ pub(crate) fn cycle(order: &[FocusHandle], backwards: bool, window: &mut Window,
     if let Some(next) = next_stop(current, order.len(), backwards) {
         window.focus(&order[next], cx);
     }
+}
+
+/// Left and Up move the keyboard to the previous button of a footer, Right and Down to the
+/// next, as in Windows and GTK prompts, while one of `buttons` holds it. Returns whether
+/// the key was taken.
+pub(crate) fn step_buttons(
+    buttons: &[FocusHandle],
+    keystroke: &Keystroke,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let backwards = match keystroke.key.as_str() {
+        "left" | "up" => true,
+        "right" | "down" => false,
+        _ => return false,
+    };
+    if keystroke.modifiers.modified() || !buttons.iter().any(|focus| focus.is_focused(window)) {
+        return false;
+    }
+    cycle(buttons, backwards, window, cx);
+    true
 }
 
 /// From outside the order, Tab starts at its first stop and Shift+Tab at its last.

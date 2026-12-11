@@ -116,6 +116,17 @@ pub(crate) struct PendingDelete {
     pub confirm_focus: FocusHandle,
 }
 
+impl PendingDelete {
+    /// Enter sends to the trash, which can be undone; it cancels what deletes for good.
+    pub(crate) fn default_focus(&self) -> &FocusHandle {
+        if self.permanent_prompt {
+            &self.focus
+        } else {
+            &self.confirm_focus
+        }
+    }
+}
+
 #[cfg(all(test, target_os = "windows"))]
 #[path = "trash_settings/tests/capacity.rs"]
 mod tests;

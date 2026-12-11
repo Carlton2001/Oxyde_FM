@@ -237,7 +237,7 @@ impl Render for OverwritePrompt {
             .on_close(move |window, cx| {
                 let _ = close.update(cx, |this, cx| this.answer(false, window, cx));
             })
-            .action(
+            .button(
                 crate::ui::components::dialog::button(
                     "file-chooser-replace-cancel",
                     cx.i18n().text(Message::Cancel),
@@ -248,7 +248,7 @@ impl Render for OverwritePrompt {
                     let _ = cancel.update(cx, |this, cx| this.answer(false, window, cx));
                 }),
             )
-            .action(
+            .button(
                 crate::ui::components::dialog::button(
                     "file-chooser-replace-confirm",
                     replace_label,

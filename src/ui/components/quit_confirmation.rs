@@ -68,7 +68,7 @@ pub(crate) fn render(
                     view.resolve_quit_confirmation(false, window, cx)
                 });
             })
-            .action(
+            .button(
                 dialog::button(
                     "quit-confirmation-stay",
                     cx.i18n().text(Message::QuitOperationsStay),
@@ -82,7 +82,7 @@ pub(crate) fn render(
                     });
                 }),
             )
-            .action(
+            .button(
                 dialog::button(
                     "quit-confirmation-quit",
                     cx.i18n().text(Message::QuitOperationsConfirm),

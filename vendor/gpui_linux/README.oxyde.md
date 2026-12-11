@@ -166,3 +166,6 @@ compare both copies to the new upstream.
   surface holding the keyboard and the serial of its entry, which Mutter accepts. Mutter takes
   the keyboard and the pointer for a drag, so a token asked then references nothing and only
   marks the window as demanding attention ("is ready"). A new press drops the request.
+- `gpui/src/window.rs`, on every platform: `Window::set_last_input_keyboard` counts the last
+  input as the keyboard's. A window starts in mouse modality, so the focus ring of a prompt a
+  key opened from another window stayed hidden until a key was pressed in it.

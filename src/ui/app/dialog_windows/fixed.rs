@@ -78,7 +78,10 @@ impl DialogKind {
                 .open_with
                 .as_ref()
                 .map(|prompt| prompt.input.read(cx).focus_handle.clone()),
-            Self::TrashDelete => app.pending_trash_delete.as_ref().map(|p| p.focus.clone()),
+            Self::TrashDelete => app
+                .pending_trash_delete
+                .as_ref()
+                .map(|p| p.default_focus().clone()),
             Self::SettingsConfirmation => {
                 app.settings_confirmation.as_ref().map(|c| c.focus.clone())
             }

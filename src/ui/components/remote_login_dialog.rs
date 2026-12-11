@@ -176,7 +176,7 @@ pub(crate) fn render_remote_login_dialog(
     .on_close(move |window, cx| {
         close.update(cx, |view, cx| view.answer_remote_login(true, window, cx))
     })
-    .action(
+    .button(
         dialog::button(
             "remote-cancel",
             cx.i18n().text(Message::Cancel),
@@ -187,7 +187,7 @@ pub(crate) fn render_remote_login_dialog(
             cancel.update(cx, |view, cx| view.answer_remote_login(true, window, cx))
         }),
     )
-    .action(
+    .button(
         dialog::button(
             "remote-connect",
             cx.i18n().text(Message::RemoteConnect),
@@ -295,7 +295,7 @@ fn render_question(
     });
     for (index, choice) in login.prompt.choices.iter().enumerate() {
         let answer = handle.clone();
-        modal = modal.action(
+        modal = modal.button(
             dialog::button(
                 ("remote-choice", index),
                 choice.clone(),
