@@ -315,7 +315,11 @@ impl DuplicateWindow {
                 row.child(
                     canvas(
                         move |bounds, window, _| {
-                            crate::ui::components::popup::keyboard::reveal(&scroll, bounds);
+                            crate::ui::components::popup::keyboard::reveal(
+                                &scroll,
+                                bounds,
+                                window.rem_size(),
+                            );
                             // A refresh is dropped while drawing: the next frame shows it.
                             window.on_next_frame(|window, _| window.refresh());
                         },

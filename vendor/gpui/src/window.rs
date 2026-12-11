@@ -3948,7 +3948,9 @@ impl Window {
 
     /// Oxyde: scrolls the innermost container being prepainted so that `bounds`, the
     /// element the keyboard just focused, shows whole, as a browser does. Only once per
-    /// focus change, and never for an element taller than the viewport.
+    /// focus change, and never for an element taller than the viewport. Half a rem stays
+    /// around it for its focus ring, and a stop within two rems of an end goes to that end,
+    /// so the last control shows the bottom of the content.
     pub(crate) fn reveal_focused(&mut self, bounds: Bounds<Pixels>) {
         if self.revealed_focus_generation == self.focus_generation {
             return;
@@ -3963,18 +3965,27 @@ impl Window {
         if bounds.size.height <= px(0.0) || bounds.size.height > viewport.size.height {
             return;
         }
+        let rem = self.rem_size();
+        let margin = (rem * 0.5).min((viewport.size.height - bounds.size.height) / 2.0);
+        let (top, bottom) = (bounds.top() - margin, bounds.bottom() + margin);
         let mut shift = px(0.0);
-        if bounds.top() < viewport.top() {
-            shift = viewport.top() - bounds.top();
-        } else if bounds.bottom() > viewport.bottom() {
-            shift = viewport.bottom() - bounds.bottom();
+        if top < viewport.top() {
+            shift = viewport.top() - top;
+        } else if bottom > viewport.bottom() {
+            shift = viewport.bottom() - bottom;
         }
         if shift == px(0.0) {
             return;
         }
         {
             let mut offset = offset.borrow_mut();
-            offset.y = (offset.y + shift).clamp(-max.y, px(0.0));
+            let mut y = offset.y + shift;
+            if y > -rem * 2.0 {
+                y = px(0.0);
+            } else if y < -max.y + rem * 2.0 {
+                y = -max.y;
+            }
+            offset.y = y.clamp(-max.y, px(0.0));
         }
         // A refresh is dropped while drawing: the next frame draws the new offset.
         self.on_next_frame(|window, _| window.refresh());

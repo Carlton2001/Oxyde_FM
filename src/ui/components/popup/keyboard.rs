@@ -74,14 +74,15 @@ pub(crate) fn pane_key(key_name: &str, window: &mut Window, cx: &mut App) -> boo
     let taken = key(key_name, window, cx);
     if let Some(nav) = cx.default_global::<Navigations>().0.get(&id) {
         if let (Some(scroll), Some(row)) = (&nav.pane, nav.selected.and_then(|i| nav.rows.get(i))) {
-            reveal(scroll, row.bounds.get());
+            reveal(scroll, row.bounds.get(), window.rem_size());
         }
     }
     taken
 }
 
-/// Scrolls `scroll` so that `row`, as last drawn, shows whole.
-pub(crate) fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>) {
+/// Scrolls `scroll` so that `row`, as last drawn, shows whole. A stop within two rems of
+/// an end goes to that end, so the last row shows the bottom of the content.
+pub(crate) fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>, rem: Pixels) {
     let viewport = scroll.bounds();
     if row.size.height <= px(0.0) || viewport.size.height <= px(0.0) {
         return;
@@ -91,8 +92,16 @@ pub(crate) fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>) {
         offset.y -= row.bottom() - viewport.bottom();
     } else if row.top() < viewport.top() {
         offset.y += viewport.top() - row.top();
+    } else {
+        // Already whole: what the wheel left stays.
+        return;
     }
     let max = scroll.max_offset().y;
+    if offset.y > -rem * 2.0 {
+        offset.y = px(0.0);
+    } else if offset.y < -max + rem * 2.0 {
+        offset.y = -max;
+    }
     offset.y = offset.y.min(px(0.0)).max(-max);
     scroll.set_offset(offset);
 }

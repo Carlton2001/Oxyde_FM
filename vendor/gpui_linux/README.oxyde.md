@@ -173,4 +173,6 @@ compare both copies to the new upstream.
   keyboard focuses scrolls into view in the innermost scrolling container drawing it, once per
   focus change, as a browser does (`Window::reveal_focused`, fed by a stack of the containers
   being prepainted). Tab reached controls hidden below a scrolled form's edge and left them
-  there. A pointer focus, or an element taller than the viewport, scrolls nothing.
+  there. Half a rem stays around the element for its focus ring, and a stop within two rems of
+  an end goes to that end. A pointer focus, or an element taller than the viewport, scrolls
+  nothing.
