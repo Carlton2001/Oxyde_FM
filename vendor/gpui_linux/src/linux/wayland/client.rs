@@ -2406,7 +2406,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 };
 
                 let keymap_state = state.keymap_state.as_ref().unwrap();
-                let keycode = Keycode::from(key + MIN_KEYCODE);
+                // A key past the evdev range (WSLg forwards one for input without a scan
+                // code) maps to no symbol instead of overflowing.
+                let keycode = Keycode::from(key.wrapping_add(MIN_KEYCODE));
                 let keysym = keymap_state.key_get_one_sym(keycode);
 
                 match key_state {

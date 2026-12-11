@@ -177,3 +177,6 @@ compare both copies to the new upstream.
   less than a quarter of the viewport away goes on to that end while the element still shows
   whole (`reveal_offset`, public so Oxyde's list cursors follow the same rule). A pointer
   focus, or an element taller than the viewport, scrolls nothing.
+- `gpui_linux/src/linux/wayland/client.rs`: a key code past the evdev range wraps to a code with
+  no symbol instead of overflowing. WSLg forwards one for input sent without a scan code, which
+  panicked a debug build; release builds already wrapped.
