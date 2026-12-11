@@ -46,7 +46,8 @@ Under sway (b74a4bde, WSL, then native Fedora 45), Mutter and KWin 6.8 (native F
 - Pinned folders menu on the rail: End then Enter opens the entry.
 - Settings default archive format dropdown: arrows, Enter selects, Escape keeps the value.
 - A menu or dropdown opened with the pointer starts with no row; with the keyboard, on its first row.
-- A dropdown clicked then closed with Escape keeps the focus: Space opens it again (settings archive format, Properties group, Advanced Search unit; also the file chooser type on Mutter). Mutter, sway, KWin and X11 through Mutter's Xwayland.
+- A dropdown clicked then closed with Escape keeps the focus: Space opens it again (settings archive format, Properties group, Advanced Search unit; also the file chooser type on Mutter). Mutter, sway, KWin and X11 through Mutter's Xwayland, then GNOME Shell on a real seat.
+- A file clicked after a settings drop-down takes the keyboard back: the Menu key opens its menu (GNOME Shell on a real seat).
 - No tooltip shows on the Tools button while its menu is open (Mutter, KWin, X11).
 - A control tooltip hides when the pointer leaves its button in a single jump.
 
@@ -56,7 +57,9 @@ Fixed on the way:
 - Under Mutter and KWin, a submenu opened with Right showed no row when the pointer had moved over the main window meanwhile: it took the main window's input modality. It now takes the modality of the menu it opens from (`popup/window.rs`).
 - Under X11, the settings archive format list stayed open after a click elsewhere: its click-away layer covered only its row. It now closes on any click outside it, as the other lists drawn inside the window (`settings/default_format.rs`).
 - Under X11, a menu drawn in a window stayed open when another window took the activation (the Advanced Search unit list, found open again behind the main window). It now closes then (`popup/keyboard/integrated.rs`). The unit list also checks the chosen unit, as the other lists.
+- On GNOME Shell, a file clicked after a settings drop-down kept the keyboard in the settings: the file's press stops before the root takes the focus, so the Menu key did nothing and the arrows walked the settings. A press in a file pane now gives the keyboard back to the files (`layout/pane.rs`).
 
 ## To check
 
-- [ ] Bare-metal sessions (GNOME Shell, Plasma, sway on a real seat): everything above ran nested.
+- [x] GNOME Shell on a real seat (Wayland): context menu keys and submenu, the three drop-downs, the Tools tooltip.
+- [ ] Plasma and sway on a real seat: everything else above ran nested.
