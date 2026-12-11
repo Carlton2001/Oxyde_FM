@@ -180,3 +180,7 @@ compare both copies to the new upstream.
 - `gpui_linux/src/linux/wayland/client.rs`: a key code past the evdev range wraps to a code with
   no symbol instead of overflowing. WSLg forwards one for input sent without a scan code, which
   panicked a debug build; release builds already wrapped.
+- `gpui_linux/src/linux/wayland/client.rs`: modifiers and keys that arrive before any keymap
+  are ignored instead of panicking. Sway sends no keymap while its seat has no keyboard, for
+  instance once a virtual keyboard (`wtype`) is gone, but still sends the modifiers of a
+  keyboard entry.
