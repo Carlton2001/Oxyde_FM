@@ -1,3 +1,5 @@
+#[cfg(not(target_os = "windows"))]
+mod forward;
 mod frame;
 mod parking;
 use super::PopupAnchor;
@@ -645,6 +647,7 @@ fn show_inner<T: 'static>(
         #[cfg(not(target_os = "windows"))]
         if spec.interactive {
             close_unrelated(spec.restore_parent, cx);
+            forward::install(cx);
         }
         let root_spec = spec.clone();
         let source_id = source.entity_id();

@@ -39,6 +39,8 @@ The interactive menu takes an `xdg_popup` grab, which gives it the keyboard with
 - A grab leaves the application's surfaces clickable without closing the menu: the GPUI copy closes menus outside the target once the press is delivered, since that press may be the button toggling them.
 - Only the last menu may take a grab, on pain of a fatal protocol error: opening a menu closes those it does not descend from.
 
+Sway leaves the keyboard on the window under the grab: a keystroke interceptor (`popup/window/forward.rs`) then gives the keys that window receives to its deepest interactive menu instead of the window's handlers, except Ctrl, Alt, F2, Delete, F5 and the modifiers, which a menu passes to the window anyway.
+
 `show_passive` has no grab: the keyboard stays with the field.
 
 On Windows, creating a popup window costs about 200 ms on the UI thread. `show_kept` serves the menus opened often in a row, the favorites' and pinned folders' and the context menus with their submenus (one window per depth, `context-menu-{depth}`): closed, its window is hidden rather than destroyed (`popup/window/parking.rs`), Windows' `WM_CLOSE` on a click included, and `prepare_kept` creates it hidden ahead of its first opening: the place menu, the context menu and its first submenu, one creation per frame since each holds the UI thread; deeper submenus are created on their first opening. A kept window made for another owner (a context menu opened from the place menu) is made again. Shown again, it is first made visible cloaked (`Platform::ready_hover_window`), since a hidden window paints nothing, then revealed once its new contents are measured, within a frame. Elsewhere `show_kept` is `show`.
