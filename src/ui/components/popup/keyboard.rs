@@ -22,9 +22,16 @@ struct Navigation {
     /// Whether the pointer has moved over this menu: Enter then means no row by default.
     pointed: bool,
     rows: Vec<Row>,
-    /// A pane of the main window walked as a menu while it holds the keyboard, and
-    /// what scrolls it.
-    pane: Option<ScrollHandle>,
+    /// A pane of the main window walked as a menu while it holds the focus.
+    pane: Option<Pane>,
+}
+struct Pane {
+    /// What scrolls the pane.
+    scroll: ScrollHandle,
+    /// The focus the pane's keys come through.
+    owner: FocusHandle,
+    /// Whether the chosen row is shown: the keyboard was used last.
+    outlined: bool,
 }
 /// A menu window's or a pane's rows are its window's; those of a menu drawn inside its
 /// window are that menu element's.
@@ -50,20 +57,34 @@ pub(super) fn begin(window: &Window, keyboard: bool, cx: &mut App) {
         .rows
         .clear();
 }
-/// Starts the rows of a pane that the keyboard walks as a menu's while `active`, the
-/// first row chosen at first; `scroll` brings the row chosen into view.
-pub(crate) fn begin_pane(window: &Window, active: bool, scroll: ScrollHandle, cx: &mut App) {
+/// Starts the rows of a pane that the keyboard walks as a menu's while `owner` holds the
+/// focus; `scroll` brings the row chosen into view. The row chosen shows while the
+/// keyboard is used, the first at first, and stays chosen while the pointer is: a row
+/// clicked keeps the focus, so Space runs it again.
+pub(crate) fn begin_pane(window: &Window, owner: &FocusHandle, scroll: ScrollHandle, cx: &mut App) {
+    let focused = owner.is_focused(window);
+    let outlined = focused && window.last_input_was_keyboard();
     let nav = cx
         .default_global::<Navigations>()
         .0
         .entry(window_key(window))
         .or_default();
     nav.rows.clear();
-    nav.pane = active.then_some(scroll);
-    if !active {
-        nav.selected = None;
-    } else if nav.selected.is_none() {
-        nav.selected = Some(0);
+    nav.pane = Some(Pane {
+        scroll,
+        owner: owner.clone(),
+        outlined,
+    });
+    nav.selected = pane_selection(nav.selected, focused, outlined);
+}
+
+/// A pane's chosen row: none once it lost the focus, the first when the keyboard comes
+/// without one, else the one kept, which a click on a row may have chosen.
+fn pane_selection(selected: Option<usize>, focused: bool, outlined: bool) -> Option<usize> {
+    match selected {
+        _ if !focused => None,
+        None if outlined => Some(0),
+        kept => kept,
     }
 }
 
@@ -74,13 +95,17 @@ pub(crate) fn pane_key(key_name: &str, window: &mut Window, cx: &mut App) -> boo
         .default_global::<Navigations>()
         .0
         .get(&id)
-        .is_some_and(|nav| nav.pane.is_some())
+        .is_some_and(|nav| {
+            nav.pane
+                .as_ref()
+                .is_some_and(|pane| pane.owner.is_focused(window))
+        })
     {
         return false;
     }
     let taken = key(key_name, window, cx);
     if let Some(nav) = cx.default_global::<Navigations>().0.get(&id) {
-        if let (Some(scroll), Some(index)) = (&nav.pane, nav.selected) {
+        if let (Some(Pane { scroll, .. }), Some(index)) = (&nav.pane, nav.selected) {
             // The first and last rows show the pane's ends, whatever stands outside its
             // scrolling, as the pages above the settings.
             let mut offset = scroll.offset();
@@ -249,6 +274,7 @@ pub(crate) struct KeyboardItem {
     scroll: Option<(ScrollHandle, usize)>,
     adjust: Option<Adjust>,
     horizontal: bool,
+    focus_on_click: bool,
 }
 pub(crate) fn item(
     row: Stateful<Div>,
@@ -263,6 +289,7 @@ pub(crate) fn item(
         scroll,
         adjust: None,
         horizontal: false,
+        focus_on_click: false,
     }
 }
 impl KeyboardItem {
@@ -274,6 +301,13 @@ impl KeyboardItem {
     /// One of a line of buttons, which Left and Right walk through as Up and Down do.
     pub(crate) fn horizontal(mut self) -> Self {
         self.horizontal = true;
+        self
+    }
+    /// In a pane, a left click gives the pane the focus and chooses the row, as GTK and
+    /// Windows focus a drop-down list clicked: Escape on the list it opens comes back to
+    /// it and Space opens it again.
+    pub(crate) fn focus_on_click(mut self) -> Self {
+        self.focus_on_click = true;
         self
     }
 }
@@ -290,6 +324,11 @@ impl RenderOnce for KeyboardItem {
         if !menu && !pane {
             return self.row;
         }
+        let owner = nav
+            .pane
+            .as_ref()
+            .filter(|_| pane)
+            .map(|pane| (pane.owner.clone(), pane.outlined));
         let index = nav.rows.len();
         let bounds = Rc::new(std::cell::Cell::new(Bounds::default()));
         nav.rows.push(Row {
@@ -302,18 +341,28 @@ impl RenderOnce for KeyboardItem {
         });
         let selected = nav.selected == Some(index);
         let theme = *crate::ui::theme::OxydeTheme::global(cx);
-        if !pane {
+        let Some((owner, outlined)) = owner else {
             return self.row.when(selected, |row| row.bg(theme.menu_hover));
-        }
+        };
+        let key = window_key(window);
+        // Registered after the row's own listeners, this one runs before them, which may
+        // stop the event.
+        let row = self.row.when(self.focus_on_click, |row| {
+            row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                if let Some(nav) = cx.default_global::<Navigations>().0.get_mut(&key) {
+                    nav.selected = Some(index);
+                }
+                window.focus(&owner, cx);
+            })
+        });
         // In a pane, the keyboard's row is outlined, as the lists' cursor.
-        self.row
-            .relative()
+        row.relative()
             .child(
                 canvas(move |row, _, _| bounds.set(row), |_, _, _, _| {})
                     .absolute()
                     .size_full(),
             )
-            .when(selected, |row| {
+            .when(selected && outlined, |row| {
                 row.child(
                     div()
                         .absolute()

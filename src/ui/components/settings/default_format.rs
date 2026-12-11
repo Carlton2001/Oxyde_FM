@@ -107,12 +107,7 @@ pub(super) fn render(
                 .min_w_0()
                 .child(cx.i18n().text(Message::DefaultArchiveFormat)),
         )
-        .child(popup::keyboard::item(
-            control.flex_none(),
-            action,
-            None,
-            None,
-        ));
+        .child(popup::keyboard::item(control.flex_none(), action, None, None).focus_on_click());
     let mut result = div().child(row);
     if view.settings_picker == Some(SettingsPicker::Compression) {
         if let Some(bounds) = view.archive_format_bounds {

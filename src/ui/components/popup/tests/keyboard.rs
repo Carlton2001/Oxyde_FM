@@ -1,4 +1,18 @@
-use super::selection;
+use super::{pane_selection, selection};
+
+#[test]
+fn a_pane_keeps_the_row_clicked_until_it_loses_the_focus() {
+    // The keyboard arrives: the first row.
+    assert_eq!(pane_selection(None, true, true), Some(0));
+    // A row clicked stays chosen while the pointer is used, so Space runs it again.
+    assert_eq!(pane_selection(Some(3), true, false), Some(3));
+    assert_eq!(pane_selection(Some(3), true, true), Some(3));
+    // Focused by the pointer without a row: none, until the keyboard comes.
+    assert_eq!(pane_selection(None, true, false), None);
+    // Elsewhere, nothing is chosen.
+    assert_eq!(pane_selection(Some(3), false, false), None);
+    assert_eq!(pane_selection(None, false, true), None);
+}
 #[test]
 fn selection_wraps_and_survives_a_shorter_menu() {
     assert_eq!(selection(None, 3, "down"), Some(0));

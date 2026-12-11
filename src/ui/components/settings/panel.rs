@@ -56,12 +56,7 @@ pub(super) fn render(
     // The keyboard walks the rows as a menu's while the settings hold it.
     let focus = view.regions.settings.clone();
     let scroll = crate::ui::components::scroll_area::handle(SCROLL_STATE, window, cx);
-    crate::ui::components::popup::keyboard::begin_pane(
-        window,
-        crate::ui::elements::focus_ring::keyboard_focused(&focus, window),
-        scroll,
-        cx,
-    );
+    crate::ui::components::popup::keyboard::begin_pane(window, &focus, scroll, cx);
     let pages = pages(
         view.settings_shortcuts().is_some(),
         handle.clone(),
@@ -84,7 +79,8 @@ pub(super) fn render(
         .flex()
         .flex_col()
         .text_size(rems(0.8125))
-        // The keyboard's stop, out of the pointer's way: a click keeps the file list's.
+        // The keyboard's stop, out of the pointer's way: a click keeps the file list's,
+        // except on a drop-down list, which takes it as GTK and Windows do.
         .child(div().absolute().size_0().track_focus(&focus))
         .child(pages)
         .child(content)
