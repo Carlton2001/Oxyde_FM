@@ -252,25 +252,29 @@ impl OxydeApp {
                     }),
                     content_element,
                 );
-                root = root.child(deferred(if instance.open_up {
-                    anchored()
-                        .position(pos)
-                        .anchor(Anchor::BottomLeft)
-                        .snap_to_window()
-                        .child(content_element)
-                } else if instance.open_left {
-                    // Snap (no corner-switch) so the submenu extends left from parent_left
-                    anchored()
-                        .position(pos)
-                        .anchor(Anchor::TopRight)
-                        .snap_to_window()
-                        .child(content_element)
-                } else {
-                    anchored()
-                        .position(pos)
-                        .snap_to_window()
-                        .child(content_element)
-                }));
+                // Above the window's other menus, such as the pinned list one opens from.
+                root = root.child(
+                    deferred(if instance.open_up {
+                        anchored()
+                            .position(pos)
+                            .anchor(Anchor::BottomLeft)
+                            .snap_to_window()
+                            .child(content_element)
+                    } else if instance.open_left {
+                        // Snap (no corner-switch) so the submenu extends left from parent_left
+                        anchored()
+                            .position(pos)
+                            .anchor(Anchor::TopRight)
+                            .snap_to_window()
+                            .child(content_element)
+                    } else {
+                        anchored()
+                            .position(pos)
+                            .snap_to_window()
+                            .child(content_element)
+                    })
+                    .with_priority(1),
+                );
             }
 
             root
