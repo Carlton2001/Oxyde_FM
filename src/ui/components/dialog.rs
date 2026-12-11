@@ -160,6 +160,15 @@ pub(crate) fn step_buttons(
     true
 }
 
+/// A footer whose `buttons`, in order, the arrows go through ([`step_buttons`]).
+pub(crate) fn button_row(footer: Div, buttons: Vec<FocusHandle>) -> Div {
+    footer.on_key_down(move |event, window, cx| {
+        if step_buttons(&buttons, &event.keystroke, window, cx) {
+            cx.stop_propagation();
+        }
+    })
+}
+
 /// From outside the order, Tab starts at its first stop and Shift+Tab at its last.
 fn next_stop(current: Option<usize>, count: usize, backwards: bool) -> Option<usize> {
     if count == 0 {

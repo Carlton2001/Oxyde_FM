@@ -29,6 +29,7 @@ impl OperationsPanelView {
             _app_subscription: subscription,
             focus: cx.focus_handle(),
             list_focus: cx.focus_handle().tab_stop(true),
+            footer_focus: [(); 5].map(|_| cx.focus_handle()),
             selected: None,
             list_scroll: ScrollHandle::new(),
             list_width,
@@ -126,6 +127,7 @@ impl OperationsPanelView {
             cx.i18n().text(Message::OpsDismissFinished),
             any_finished,
             false,
+            &self.footer_focus[0],
             cx,
         )
         .when(any_finished, |button| {
@@ -136,28 +138,45 @@ impl OperationsPanelView {
                 let _ = app.update(cx, |_, cx| cx.notify());
             })
         });
-        crate::ui::components::tool_window::footer(cx)
-            .child(dismiss)
-            .child(div().flex_1())
-            .when_some(operation, |footer, operation| {
-                footer.child(super::detail::controls::render(
-                    operation,
-                    self.app.clone(),
-                    cx,
-                ))
-            })
-            .child(
-                crate::ui::components::tool_window::action_button(
-                    "operations-close",
-                    cx.i18n().text(Message::Close),
-                    true,
-                    cx,
-                )
-                .on_click({
-                    let app = self.app.clone();
-                    move |_, window, cx| super::lifecycle::close(&app, window, cx)
-                }),
+        // The arrows go through the buttons shown and enabled, as Tab does.
+        let commands = match operation {
+            Some(operation) if super::is_final(&operation.status) => 1,
+            Some(_) => 3,
+            None => 0,
+        };
+        let buttons = any_finished
+            .then(|| self.footer_focus[0].clone())
+            .into_iter()
+            .chain(self.footer_focus[1..1 + commands].iter().cloned())
+            .chain([self.footer_focus[4].clone()])
+            .collect();
+        crate::ui::components::dialog::button_row(
+            crate::ui::components::tool_window::footer(cx),
+            buttons,
+        )
+        .child(dismiss)
+        .child(div().flex_1())
+        .when_some(operation, |footer, operation| {
+            footer.child(super::detail::controls::render(
+                operation,
+                self.app.clone(),
+                &self.footer_focus[1..4],
+                cx,
+            ))
+        })
+        .child(
+            crate::ui::components::tool_window::action_button(
+                "operations-close",
+                cx.i18n().text(Message::Close),
+                true,
+                cx,
             )
+            .track_focus(&self.footer_focus[4].clone().tab_stop(true))
+            .on_click({
+                let app = self.app.clone();
+                move |_, window, cx| super::lifecycle::close(&app, window, cx)
+            }),
+        )
     }
 
     fn render_empty(&self, cx: &mut Context<Self>) -> Div {

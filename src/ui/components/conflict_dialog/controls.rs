@@ -177,11 +177,49 @@ pub(super) fn next_row(rows: &[usize], selected: usize, key: &str) -> Option<(us
     Some((rows[position], position))
 }
 
+/// Left and Right on the filters take the previous or next one that lists conflicts.
+fn filter_key(p: &mut PendingFileOperation, key: &str) -> bool {
+    let forward = match key {
+        "left" => false,
+        "right" => true,
+        _ => return false,
+    };
+    let mut counts = [p.conflicts.len(), 0, 0, 0];
+    for conflict in &p.conflicts {
+        match super::rules::category(conflict) {
+            0 => {}
+            filter => counts[filter] += 1,
+        }
+    }
+    let mut filter = p.dialog.filter;
+    for _ in 0..counts.len() {
+        filter = if forward {
+            (filter + 1) % counts.len()
+        } else {
+            (filter + counts.len() - 1) % counts.len()
+        };
+        if counts[filter] > 0 {
+            break;
+        }
+    }
+    if filter != p.dialog.filter {
+        p.dialog.filter = filter;
+        if let Some(&first) = visible(p).first() {
+            p.dialog.selected = first;
+        }
+    }
+    true
+}
+
 /// Up, Down, Home and End move through the advanced list; Left and Right fold
-/// and unfold the selected folder. `false` when the key is not one of them.
-pub(super) fn list_key(p: &mut PendingFileOperation, key: &str) -> bool {
+/// and unfold the selected folder, or change the filter while it holds the keyboard.
+/// `false` when the key is not one of them.
+pub(super) fn list_key(p: &mut PendingFileOperation, key: &str, filters: bool) -> bool {
     if !p.dialog.advanced {
         return false;
+    }
+    if filters && filter_key(p, key) {
+        return true;
     }
     if matches!(key, "left" | "right") {
         let Some(conflict) = p

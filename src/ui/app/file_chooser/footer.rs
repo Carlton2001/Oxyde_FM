@@ -267,12 +267,19 @@ impl ChooserForm {
         let notes = self.render_notes(theme);
         // The secondary windows' footer, on their background to the window's lower corners.
         let corners = crate::ui::components::client_decorations::inner_corners(window);
-        let footer = crate::ui::components::tool_window::footer(cx)
-            .bg(theme.active_background)
-            .rounded_bl(corners.bottom_left)
-            .rounded_br(corners.bottom_right)
-            .child(cancel)
-            .child(open);
+        // The arrows skip the button while it cannot accept, as Tab does.
+        let buttons = std::iter::once(self.footer.cancel.clone())
+            .chain(enabled.then(|| self.footer.accept.clone()))
+            .collect();
+        let footer = crate::ui::components::dialog::button_row(
+            crate::ui::components::tool_window::footer(cx),
+            buttons,
+        )
+        .bg(theme.active_background)
+        .rounded_bl(corners.bottom_left)
+        .rounded_br(corners.bottom_right)
+        .child(cancel)
+        .child(open);
         let zone = div().flex_none().flex().flex_col();
         if name.is_none()
             && menus.is_empty()

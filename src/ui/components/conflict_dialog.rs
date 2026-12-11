@@ -24,6 +24,8 @@ pub(crate) struct ConflictDialogState {
     sidebar_width: f32,
     sidebar_resize: Option<(Point<Pixels>, f32)>,
     focus: Option<FocusHandle>,
+    /// The filters' one Tab stop, whose arrows choose the filter.
+    filters_focus: Option<FocusHandle>,
     selected: usize,
     filter: usize,
     query: String,
@@ -47,6 +49,7 @@ impl Default for ConflictDialogState {
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             sidebar_resize: None,
             focus: None,
+            filters_focus: None,
             selected: 0,
             filter: 0,
             query: String::new(),
@@ -119,7 +122,12 @@ pub(crate) fn render_conflict_dialog(
                 window,
             )
         });
+        // Tab follows GPUI's order here, which reaches a field through its handle.
+        let _ = input.read(cx).focus_handle.clone().tab_stop(true);
         pending.dialog.input = Some(input.clone());
+    }
+    if pending.dialog.advanced && pending.dialog.filters_focus.is_none() {
+        pending.dialog.filters_focus = Some(cx.focus_handle().tab_stop(true));
     }
     let advanced = pending.dialog.advanced;
     let max_width = (crate::ui::components::client_decorations::content_bounds(window)

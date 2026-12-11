@@ -213,11 +213,16 @@ pub(super) fn render_frame(
                         .front()
                         .and_then(|p| p.dialog.input.as_ref())
                         .is_some_and(|input| input.read(cx).focus_handle.is_focused(window));
+                    let filters = app
+                        .pending_file_operations
+                        .front()
+                        .and_then(|p| p.dialog.filters_focus.as_ref())
+                        .is_some_and(|focus| focus.is_focused(window));
                     if !typing
                         && app
                             .pending_file_operations
                             .front_mut()
-                            .is_some_and(|p| super::controls::list_key(p, &key))
+                            .is_some_and(|p| super::controls::list_key(p, &key, filters))
                     {
                         cx.notify();
                     }

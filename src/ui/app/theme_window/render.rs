@@ -35,12 +35,19 @@ impl ThemeWindow {
             })
     }
 
-    /// Tab order: the name, the actions, the six codes, then the picker.
+    /// Tab order: the list, then the editor's name, actions, six codes and picker (or
+    /// Create), then the color vision and Close.
     fn tab_order(&self, cx: &App) -> Vec<FocusHandle> {
+        let mut order = vec![self.stops.list.clone()];
         let Some(draft) = &self.draft else {
-            return vec![self.stops.create.clone()];
+            order.extend([
+                self.stops.create.clone(),
+                self.stops.vision.clone(),
+                self.stops.close.clone(),
+            ]);
+            return order;
         };
-        let mut order = vec![draft.name_input.read(cx).focus_handle.clone()];
+        order.push(draft.name_input.read(cx).focus_handle.clone());
         if draft.id.is_some() {
             order.push(self.stops.delete.clone());
         }
@@ -51,8 +58,32 @@ impl ThemeWindow {
                 .iter()
                 .map(|input| input.read(cx).focus_handle.clone()),
         );
-        order.extend([self.stops.field.clone(), self.stops.hue.clone()]);
+        order.extend([
+            self.stops.field.clone(),
+            self.stops.hue.clone(),
+            self.stops.vision.clone(),
+            self.stops.close.clone(),
+        ]);
         order
+    }
+
+    /// Left and Right on the color vision choices take the previous or next one.
+    fn step_color_vision(&mut self, forward: bool, cx: &mut Context<Self>) {
+        const ORDER: [ColorVision; 3] = [
+            ColorVision::Typical,
+            ColorVision::RedGreen,
+            ColorVision::BlueYellow,
+        ];
+        let Some(owner) = self.owner.upgrade() else {
+            return;
+        };
+        let current = owner.read(cx).color_vision();
+        let index = ORDER.iter().position(|v| *v == current).unwrap_or(0);
+        let next = ORDER[(index + if forward { 1 } else { ORDER.len() - 1 }) % ORDER.len()];
+        owner.update(cx, |app, cx| app.set_color_vision(next, cx));
+        // A draft keeps showing its own colors under the new vision.
+        self.preview(cx);
+        cx.notify();
     }
 
     fn cycle(&mut self, backwards: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -62,9 +93,21 @@ impl ThemeWindow {
     }
 
     /// Applies to every theme, so it sits with the window rather than with one theme.
-    fn render_color_vision(&self, current: ColorVision, cx: &mut Context<Self>) -> Div {
+    fn render_color_vision(
+        &self,
+        current: ColorVision,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let theme = *cx.theme();
-        let mut group = segmented("theme-color-vision", None, theme);
+        let keyboard =
+            crate::ui::elements::focus_ring::keyboard_focused(&self.stops.vision, window);
+        let mut group = segmented(
+            "theme-color-vision",
+            keyboard.then_some(theme.accent),
+            theme,
+        )
+        .track_focus(&self.stops.vision);
         for (index, (vision, message)) in [
             (ColorVision::Typical, Message::ColorVisionTypical),
             (ColorVision::RedGreen, Message::ColorVisionRedGreen),
@@ -137,35 +180,44 @@ impl ThemeWindow {
             ));
         };
         let modified = draft.is_modified();
-        row.when(draft.id.is_some(), |row| {
-            row.child(self.button(
-                "theme-delete",
-                Message::ThemeDelete,
+        // The arrows go from one action to the next, as in a footer.
+        let buttons = draft
+            .id
+            .is_some()
+            .then(|| self.stops.delete.clone())
+            .into_iter()
+            .chain([self.stops.cancel.clone(), self.stops.save.clone()])
+            .collect();
+        dialog::button_row(row, buttons)
+            .when(draft.id.is_some(), |row| {
+                row.child(self.button(
+                    "theme-delete",
+                    Message::ThemeDelete,
+                    ButtonVariant::Secondary,
+                    true,
+                    &self.stops.delete,
+                    |this, window, cx| this.ask_delete(window, cx),
+                    cx,
+                ))
+            })
+            .child(self.button(
+                "theme-cancel",
+                Message::Cancel,
                 ButtonVariant::Secondary,
-                true,
-                &self.stops.delete,
-                |this, window, cx| this.ask_delete(window, cx),
+                modified,
+                &self.stops.cancel,
+                |this, window, cx| this.revert_draft(window, cx),
                 cx,
             ))
-        })
-        .child(self.button(
-            "theme-cancel",
-            Message::Cancel,
-            ButtonVariant::Secondary,
-            modified,
-            &self.stops.cancel,
-            |this, window, cx| this.revert_draft(window, cx),
-            cx,
-        ))
-        .child(self.button(
-            "theme-save",
-            Message::ThemeSave,
-            ButtonVariant::Primary,
-            modified,
-            &self.stops.save,
-            |this, _, cx| this.save_draft(cx),
-            cx,
-        ))
+            .child(self.button(
+                "theme-save",
+                Message::ThemeSave,
+                ButtonVariant::Primary,
+                modified,
+                &self.stops.save,
+                |this, _, cx| this.save_draft(cx),
+                cx,
+            ))
     }
 }
 
@@ -221,7 +273,7 @@ impl Render for ThemeWindow {
         } else {
             self.render_overview(name, colors, cx)
         };
-        let list = self.render_list(&custom, &choice, cx);
+        let list = self.render_list(&custom, &choice, window, cx);
         let list = crate::ui::components::scroll_area::scroll_area(
             "theme-list-scroll-state",
             div()
@@ -282,6 +334,29 @@ impl Render for ThemeWindow {
                 }
             }))
             .on_key_down(move |event, window, cx| {
+                let key = event.keystroke.key.as_str();
+                if !event.keystroke.modifiers.modified()
+                    && matches!(key, "up" | "down" | "left" | "right" | "home" | "end")
+                {
+                    let taken = keys
+                        .update(cx, |this, cx| {
+                            if this.stops.list.is_focused(window) {
+                                this.step_theme(key, window, cx)
+                            } else if this.stops.vision.is_focused(window)
+                                && matches!(key, "left" | "right")
+                            {
+                                this.step_color_vision(key == "right", cx);
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                        .unwrap_or(false);
+                    if taken {
+                        cx.stop_propagation();
+                    }
+                    return;
+                }
                 if event.keystroke.key == "escape" {
                     let _ = keys.update(cx, |this, cx| {
                         if this.prompt.is_some() {
@@ -309,10 +384,11 @@ impl Render for ThemeWindow {
             )
             .child(
                 footer(cx)
-                    .child(self.render_color_vision(vision, cx))
+                    .child(self.render_color_vision(vision, window, cx))
                     .child(div().flex_1())
                     .child(
                         action_button("theme-close", cx.i18n().text(Message::Close), false, cx)
+                            .track_focus(&self.stops.close)
                             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
                     ),
             )

@@ -442,8 +442,30 @@ impl OxydeApp {
                     }),
                 );
             }
+            // A row of the menu's keyboard: Left and Right change the unit, Enter takes
+            // the next one.
+            let current = range.unit;
+            let (next, step) = (h.clone(), h.clone());
+            let next: crate::ui::components::popup::keyboard::Action = Rc::new(move |_, cx| {
+                next.update(cx, |this, cx| this.set_range_unit(current % 3 + 1, cx))
+            });
             // The menu sets no size of its own: the units take the interface's.
-            editor = editor.child(choice.w_full().text_size(rems(0.8125)));
+            editor = editor.child(
+                crate::ui::components::popup::keyboard::item(
+                    choice.w_full().text_size(rems(0.8125)),
+                    next,
+                    None,
+                    None,
+                )
+                .adjust(Rc::new(move |right, _, cx| {
+                    let unit = if right {
+                        (current + 1).min(3)
+                    } else {
+                        current.saturating_sub(1).max(1)
+                    };
+                    step.update(cx, |this, cx| this.set_range_unit(unit, cx))
+                })),
+            );
         }
         editor
     }

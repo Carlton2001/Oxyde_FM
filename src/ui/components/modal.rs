@@ -231,12 +231,7 @@ impl RenderOnce for Modal {
             .child(body)
             .when(!self.actions.is_empty(), |frame| {
                 frame.child(
-                    super::tool_window::footer(cx)
-                        .on_key_down(move |event, window, cx| {
-                            if super::dialog::step_buttons(&buttons, &event.keystroke, window, cx) {
-                                cx.stop_propagation();
-                            }
-                        })
+                    super::dialog::button_row(super::tool_window::footer(cx), buttons)
                         .children(self.actions),
                 )
             })

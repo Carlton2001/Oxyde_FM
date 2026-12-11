@@ -39,11 +39,13 @@ pub(super) fn swatches(colors: [u32; 6], theme: OxydeTheme) -> Div {
         }))
 }
 
+/// `outlined` marks the selected row while the keyboard holds the list.
 fn row(
     id: impl Into<ElementId>,
     label: SharedString,
     colors: [u32; 6],
     selected: bool,
+    outlined: bool,
     theme: OxydeTheme,
 ) -> Stateful<Div> {
     let light = is_light_background(rgb(colors[0]).into());
@@ -56,6 +58,12 @@ fn row(
         .items_center()
         .gap(rems(0.625))
         .rounded_md()
+        .border(rems(0.0625))
+        .border_color(if selected && outlined {
+            theme.accent
+        } else {
+            transparent_black()
+        })
         .when(selected, |row| row.bg(theme.selected))
         .hover(|row| row.bg(theme.menu_hover))
         .child(
@@ -74,13 +82,66 @@ fn row(
 }
 
 impl ThemeWindow {
+    /// The themes in the list's order: the built-in ones, then the user's.
+    fn choices(&self, cx: &App) -> Vec<ThemeChoice> {
+        let custom = self
+            .owner
+            .upgrade()
+            .map(|owner| owner.read(cx).custom_themes().to_vec())
+            .unwrap_or_default();
+        ThemeId::ALL
+            .into_iter()
+            .map(ThemeChoice::Builtin)
+            .chain(
+                custom
+                    .into_iter()
+                    .map(|saved| ThemeChoice::Custom(saved.id)),
+            )
+            .collect()
+    }
+
+    /// Up, Down, Home and End on the list choose the theme they reach, as a click does.
+    pub(super) fn step_theme(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let choices = self.choices(cx);
+        let Some(current) = self
+            .owner
+            .upgrade()
+            .map(|owner| owner.read(cx).theme_choice.clone())
+        else {
+            return false;
+        };
+        let index = choices.iter().position(|choice| *choice == current);
+        let last = choices.len().saturating_sub(1);
+        let next = match (key, index) {
+            ("home", _) | ("down", None) => 0,
+            ("end", _) | ("up", None) => last,
+            ("up", Some(index)) => index.saturating_sub(1),
+            ("down", Some(index)) => (index + 1).min(last),
+            _ => return false,
+        };
+        if index != Some(next) {
+            if let Some(choice) = choices.get(next) {
+                self.choose(choice.clone(), window, cx);
+            }
+        }
+        cx.notify();
+        true
+    }
+
     pub(super) fn render_list(
         &self,
         custom: &[CustomTheme],
         choice: &ThemeChoice,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = *cx.theme();
+        let keyboard = crate::ui::elements::focus_ring::keyboard_focused(&self.stops.list, window);
         let handle = cx.entity().downgrade();
         let choose = move |choice: ThemeChoice| {
             let handle = handle.clone();
@@ -98,6 +159,7 @@ impl ThemeWindow {
                     builtin_label(id, cx),
                     ThemeSeed::for_id(id).colors(),
                     selected,
+                    keyboard,
                     theme,
                 )
                 .on_mouse_down(MouseButton::Left, choose(ThemeChoice::Builtin(id)))
@@ -113,6 +175,7 @@ impl ThemeWindow {
                     saved.name.clone().into(),
                     colors,
                     *choice == current,
+                    keyboard,
                     theme,
                 )
                 .on_mouse_down(MouseButton::Left, choose(current))
@@ -120,6 +183,7 @@ impl ThemeWindow {
             .collect::<Vec<_>>();
         div()
             .id("theme-list")
+            .track_focus(&self.stops.list)
             .flex()
             .flex_col()
             .gap(rems(0.1875))

@@ -206,6 +206,8 @@ impl DuplicateWindow {
                 window,
             )
         });
+        // The window's Tab follows GPUI's order, which reaches a field through its handle.
+        let _ = filter.read(cx).focus_handle.clone().tab_stop(true);
         crate::ui::components::tool_window::install_icon("icons/copy.svg", window);
         let closing = owner.clone();
         window.on_window_should_close(cx, move |window, cx| {
@@ -242,7 +244,9 @@ impl DuplicateWindow {
             owner,
             locations,
             options,
-            option_focus: [(); 3].map(|_| cx.focus_handle()),
+            // The window's Tab follows GPUI's order: only such handles are stops.
+            option_focus: [(); 3].map(|_| cx.focus_handle().tab_stop(true)),
+            footer_focus: [(); 2].map(|_| cx.focus_handle().tab_stop(true)),
             groups: Arc::new(vec![]),
             collapsed: Default::default(),
             filter,

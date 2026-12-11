@@ -29,6 +29,8 @@ pub struct DuplicateWindow {
     options: [bool; 3],
     /// Keyboard stops of the three criteria checkboxes.
     option_focus: [FocusHandle; 3],
+    /// The footer's Cancel or Close, then Search.
+    footer_focus: [FocusHandle; 2],
     groups: Arc<Vec<DuplicateGroup>>,
     /// Shared with the filtering task: a keystroke does not copy it.
     collapsed: std::sync::Arc<HashSet<usize>>,

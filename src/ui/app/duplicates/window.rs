@@ -1,4 +1,6 @@
 use super::DuplicateWindow;
+use crate::ui::components::dialog;
+use crate::ui::elements::button::ButtonVariant;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::FluentBuilder;
@@ -41,10 +43,6 @@ impl DuplicateWindow {
         } else {
             close(&self.owner, &self.cancellation, window, cx);
         }
-    }
-
-    pub(super) fn button(id: impl Into<ElementId>, label: SharedString, cx: &App) -> Stateful<Div> {
-        crate::ui::components::tool_window::action_button(id, label, false, cx)
     }
 }
 
@@ -118,6 +116,7 @@ impl Render for DuplicateWindow {
         let results = self.render_results(theme, system_icons, cx);
         let can_search =
             !self.running && self.locations.has_selection() && self.options.iter().any(|v| *v);
+        let (cancel, search) = (cx.entity().downgrade(), cx.entity().downgrade());
         let root =
             div()
                 .id("duplicate-window")
@@ -250,47 +249,46 @@ impl Render for DuplicateWindow {
                         ),
                 )
                 .child(
-                    crate::ui::components::tool_window::footer(cx)
-                        .child(
-                            // Cancel stops a running search; otherwise the button closes the window.
-                            Self::button(
-                                "duplicate-cancel",
-                                cx.i18n().text(if self.running {
-                                    Message::Cancel
-                                } else {
-                                    Message::Close
-                                }),
-                                cx,
-                            )
-                            .on_click(cx.listener(|this, _, w, cx| {
+                    dialog::button_row(
+                        crate::ui::components::tool_window::footer(cx),
+                        self.footer_focus.to_vec(),
+                    )
+                    .child(
+                        // Cancel stops a running search; otherwise the button closes the window.
+                        dialog::button(
+                            "duplicate-cancel",
+                            cx.i18n().text(if self.running {
+                                Message::Cancel
+                            } else {
+                                Message::Close
+                            }),
+                            ButtonVariant::Secondary,
+                        )
+                        .focus(&self.footer_focus[0])
+                        .on_press(move |window, cx| {
+                            let _ = cancel.update(cx, |this, cx| {
                                 if this.running {
                                     cancel_find_duplicates(&this.cancellation);
                                     cx.notify();
                                 } else {
-                                    close(&this.owner, &this.cancellation, w, cx);
+                                    close(&this.owner, &this.cancellation, window, cx);
                                 }
-                            })),
+                            });
+                        }),
+                    )
+                    .child(
+                        dialog::button(
+                            "duplicate-search",
+                            cx.i18n().text(Message::AdvancedSearch),
+                            ButtonVariant::Primary,
                         )
-                        .child(
-                            crate::ui::elements::button::action(
-                                crate::ui::elements::button::button_style(
-                                    div().id("duplicate-search"),
-                                    theme,
-                                    crate::ui::elements::button::ButtonVariant::Primary,
-                                    can_search,
-                                ),
-                            )
-                            .tab_index(0)
-                            .child(svg().path("icons/search.svg").size(rems(0.875)).text_color(
-                                if can_search {
-                                    theme.text_on_accent
-                                } else {
-                                    theme.icon_disabled
-                                },
-                            ))
-                            .child(cx.i18n().text(Message::AdvancedSearch))
-                            .on_click(cx.listener(|this, _, _, cx| this.search(cx))),
-                        ),
+                        .icon("icons/search.svg")
+                        .focus(&self.footer_focus[1])
+                        .enabled(can_search)
+                        .on_press(move |_, cx| {
+                            let _ = search.update(cx, |this, cx| this.search(cx));
+                        }),
+                    ),
                 );
         crate::ui::components::client_decorations::frame(root, theme.border, window, cx)
     }

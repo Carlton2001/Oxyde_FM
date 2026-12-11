@@ -1,5 +1,7 @@
 use super::super::ContextMenuContent;
 use super::AdvancedSearchWindow;
+use crate::ui::components::dialog;
+use crate::ui::elements::button::ButtonVariant;
 use crate::ui::{
     i18n::{I18nContext, Message},
     theme::ThemeContext,
@@ -151,75 +153,67 @@ impl AdvancedSearchWindow {
             .child(tabs)
             .child(body)
             .child(
-                crate::ui::components::tool_window::footer(cx)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .when(compact, |reset| reset.w_full().flex_basis(relative(1.0)))
-                            .child(
-                                crate::ui::components::tool_window::action_button(
-                                    "advanced-reset",
-                                    "".into(),
-                                    false,
-                                    cx,
-                                )
-                                .track_focus(&d.controls[11])
-                                .child(cx.i18n().text(Message::AdvancedReset))
-                                .on_click(move |_, window, cx| {
-                                    reset.update(cx, |this, cx| {
-                                        let Some(d) = &mut this.advanced_search else {
-                                            return;
-                                        };
-                                        d.flags = [false, false, true, false, false, false];
-                                        d.unit = 1;
-                                        d.error = false;
-                                        for i in [0, 2, 3, 4, 5, 6] {
-                                            d.values[i].clear();
-                                            d.inputs[i].update(cx, |input, cx| {
-                                                input.set_content(String::new(), cx)
-                                            });
-                                        }
-                                        let focus = d.inputs[0].read(cx).focus_handle.clone();
-                                        window.focus(&focus, cx);
-                                        cx.notify();
-                                    });
-                                }),
-                            ),
-                    )
-                    .child(
-                        crate::ui::components::tool_window::action_button(
-                            "advanced-cancel",
-                            "".into(),
-                            false,
-                            cx,
-                        )
-                        .track_focus(&d.controls[12])
-                        .child(cx.i18n().text(Message::Cancel))
-                        .on_click(move |_, window, cx| {
-                            cancel.update(cx, |this, cx| this.close_advanced_search(window, cx));
-                        }),
-                    )
-                    .child(
-                        crate::ui::components::tool_window::action_button(
-                            "advanced-submit",
-                            "".into(),
-                            true,
-                            cx,
-                        )
-                        .track_focus(&d.controls[13])
+                dialog::button_row(
+                    crate::ui::components::tool_window::footer(cx),
+                    d.controls[11..14].to_vec(),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .when(compact, |reset| reset.w_full().flex_basis(relative(1.0)))
                         .child(
-                            svg()
-                                .path("icons/search.svg")
-                                .size(rems(0.875))
-                                .text_color(theme.text_on_accent),
-                        )
-                        .child(cx.i18n().text(Message::AdvancedSearch))
-                        .on_click(move |_, window, cx| {
-                            submit.update(cx, |this, cx| this.submit_advanced_search(window, cx));
-                        }),
-                    ),
+                            dialog::button(
+                                "advanced-reset",
+                                cx.i18n().text(Message::AdvancedReset),
+                                ButtonVariant::Secondary,
+                            )
+                            .focus(&d.controls[11])
+                            .on_press(move |window, cx| {
+                                reset.update(cx, |this, cx| {
+                                    let Some(d) = &mut this.advanced_search else {
+                                        return;
+                                    };
+                                    d.flags = [false, false, true, false, false, false];
+                                    d.unit = 1;
+                                    d.error = false;
+                                    for i in [0, 2, 3, 4, 5, 6] {
+                                        d.values[i].clear();
+                                        d.inputs[i].update(cx, |input, cx| {
+                                            input.set_content(String::new(), cx)
+                                        });
+                                    }
+                                    let focus = d.inputs[0].read(cx).focus_handle.clone();
+                                    window.focus(&focus, cx);
+                                    cx.notify();
+                                });
+                            }),
+                        ),
+                )
+                .child(
+                    dialog::button(
+                        "advanced-cancel",
+                        cx.i18n().text(Message::Cancel),
+                        ButtonVariant::Secondary,
+                    )
+                    .focus(&d.controls[12])
+                    .on_press(move |window, cx| {
+                        cancel.update(cx, |this, cx| this.close_advanced_search(window, cx));
+                    }),
+                )
+                .child(
+                    dialog::button(
+                        "advanced-submit",
+                        cx.i18n().text(Message::AdvancedSearch),
+                        ButtonVariant::Primary,
+                    )
+                    .icon("icons/search.svg")
+                    .focus(&d.controls[13])
+                    .on_press(move |window, cx| {
+                        submit.update(cx, |this, cx| this.submit_advanced_search(window, cx));
+                    }),
+                ),
             );
         let mut layer = div()
             .relative()
@@ -279,19 +273,7 @@ impl AdvancedSearchWindow {
                                 6 | 7 => d.help = control == 7,
                                 8 => d.unit = (d.unit + 1) % 5,
                                 9 | 10 => this.open_calendar(control - 4),
-                                11 => {
-                                    d.flags = [false, false, true, false, false, false];
-                                    d.unit = 1;
-                                    d.error = false;
-                                    for i in [0, 2, 3, 4, 5, 6] {
-                                        d.values[i].clear();
-                                        d.inputs[i].update(cx, |input, cx| {
-                                            input.set_content(String::new(), cx)
-                                        });
-                                    }
-                                }
-                                12 => this.close_advanced_search(window, cx),
-                                13 => this.submit_advanced_search(window, cx),
+                                // The footer's buttons press themselves (`dialog::button`).
                                 14 => this.choose_search_folder(window, cx),
                                 _ => {}
                             }
@@ -300,7 +282,9 @@ impl AdvancedSearchWindow {
                         "enter" => this.submit_advanced_search(window, cx),
                         "tab" => {
                             if let Some(d) = &this.advanced_search {
-                                let mut order = vec![d.controls[6].clone(), d.controls[7].clone()];
+                                // The two tabs are one stop, on the one shown.
+                                let mut order =
+                                    vec![d.controls[if d.help { 7 } else { 6 }].clone()];
                                 if !d.help {
                                     order.extend([
                                         d.controls[0].clone(),

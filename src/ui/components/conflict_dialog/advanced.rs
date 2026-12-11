@@ -44,7 +44,16 @@ pub(super) fn render_advanced_body(
     let sidebar_drag = handle.clone();
     let mut body = div().flex().flex_col().flex_1().min_h_0().gap(rems(0.0));
     use crate::ui::elements::segmented::SegmentPlace;
-    let mut filters = crate::ui::elements::segmented::segmented("conflict-filters", None, t);
+    let filters_focus = pending.dialog.filters_focus.clone();
+    let keyboard = filters_focus
+        .as_ref()
+        .is_some_and(|focus| crate::ui::elements::focus_ring::keyboard_focused(focus, window));
+    let mut filters = crate::ui::elements::segmented::segmented(
+        "conflict-filters",
+        keyboard.then_some(t.accent),
+        t,
+    )
+    .when_some(filters_focus, |filters, focus| filters.track_focus(&focus));
     // One pass for the four counts: the list can hold tens of thousands of conflicts.
     let mut counts = [pending.conflicts.len(), 0, 0, 0];
     for conflict in &pending.conflicts {

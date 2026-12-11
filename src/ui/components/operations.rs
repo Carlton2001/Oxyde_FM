@@ -28,6 +28,9 @@ pub struct OperationsPanelView {
     focus: FocusHandle,
     /// The list's one Tab stop, whose arrows choose the operation shown.
     list_focus: FocusHandle,
+    /// The footer's stops: removing the finished operations, the selected one's three
+    /// commands, then Close.
+    footer_focus: [FocusHandle; 5],
     /// The operation shown on the right; the newest running one when none was chosen.
     selected: Option<String>,
     list_scroll: ScrollHandle,

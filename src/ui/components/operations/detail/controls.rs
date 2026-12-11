@@ -11,13 +11,15 @@ use gpui::*;
 use oxyde_lib::systems::file_ops::{FileOperationManager, OpStatus, OperationDetail};
 use std::sync::Arc;
 
-/// A footer button with its icon and label; `active` keeps a toggle selected.
+/// A footer button with its icon and label; `active` keeps a toggle selected. `focus`
+/// makes it a Tab stop while enabled.
 pub(in super::super) fn button(
     id: impl Into<ElementId>,
     icon: &'static str,
     label: SharedString,
     enabled: bool,
     active: bool,
+    focus: &FocusHandle,
     cx: &App,
 ) -> Stateful<Div> {
     let theme = *cx.theme();
@@ -37,7 +39,7 @@ pub(in super::super) fn button(
     .when(active, |button| {
         button.bg(theme.selected).text_color(theme.accent)
     })
-    .when(enabled, |button| button.tab_index(0))
+    .track_focus(&focus.clone().tab_stop(enabled))
     .child(
         svg()
             .path(icon)
@@ -60,9 +62,11 @@ fn command(
     })
 }
 
+/// `focus` holds the stops of the three commands, the first one also the removal's.
 pub(in super::super) fn render(
     operation: &OperationDetail,
     app: WeakEntity<OxydeApp>,
+    focus: &[FocusHandle],
     cx: &mut Context<OperationsPanelView>,
 ) -> Div {
     let i18n = cx.i18n();
@@ -79,6 +83,7 @@ pub(in super::super) fn render(
                 i18n.text(Message::OpsDismiss),
                 true,
                 false,
+                &focus[0],
                 cx,
             ),
             manager,
@@ -106,6 +111,7 @@ pub(in super::super) fn render(
             }),
             true,
             false,
+            &focus[0],
             cx,
         ),
         manager.clone(),
@@ -126,6 +132,7 @@ pub(in super::super) fn render(
             i18n.text(Message::OpsTurbo),
             true,
             turbo,
+            &focus[1],
             cx,
         )
         .fixed_tooltip(Tooltip::text(i18n.text(if turbo {
@@ -146,6 +153,7 @@ pub(in super::super) fn render(
             i18n.text(Message::OpsStop),
             true,
             false,
+            &focus[2],
             cx,
         ),
         manager,

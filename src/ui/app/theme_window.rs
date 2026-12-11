@@ -41,6 +41,8 @@ enum PickerPart {
 
 /// Keyboard stops of the window besides the draft's fields.
 struct Stops {
+    /// The theme list, one stop whose arrows choose the theme.
+    list: FocusHandle,
     create: FocusHandle,
     delete: FocusHandle,
     cancel: FocusHandle,
@@ -49,6 +51,9 @@ struct Stops {
     hue: FocusHandle,
     prompt_cancel: FocusHandle,
     prompt_confirm: FocusHandle,
+    /// The color vision choices, one stop whose arrows choose.
+    vision: FocusHandle,
+    close: FocusHandle,
 }
 
 pub struct ThemeWindow {
@@ -152,6 +157,7 @@ impl ThemeWindow {
             prompt: None,
             focus,
             stops: Stops {
+                list: cx.focus_handle(),
                 create: cx.focus_handle(),
                 delete: cx.focus_handle(),
                 cancel: cx.focus_handle(),
@@ -160,6 +166,8 @@ impl ThemeWindow {
                 hue: cx.focus_handle(),
                 prompt_cancel: cx.focus_handle(),
                 prompt_confirm: cx.focus_handle(),
+                vision: cx.focus_handle(),
+                close: cx.focus_handle(),
             },
             field_bounds: Default::default(),
             hue_bounds: Default::default(),

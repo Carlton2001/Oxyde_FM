@@ -244,47 +244,52 @@ pub(crate) fn render(
                 ))
                 .child(body)
                 .child(
-                    crate::ui::components::tool_window::footer(cx)
-                        // Linux has no system Properties dialog; xdg-open would just open the item.
-                        .when(cfg!(target_os = "windows"), |footer| {
-                            footer.child(
-                                dialog::button(
-                                    "properties-system",
-                                    cx.i18n().text(Message::PropertiesSystem),
-                                    ButtonVariant::Secondary,
-                                )
-                                .icon("icons/wrench.svg")
-                                .focus(&dialog.system_focus)
-                                .on_press(move |window, cx| {
-                                    system.update(cx, |this, cx| {
-                                        this.system_file_properties(window, cx)
-                                    });
-                                }),
-                            )
-                        })
-                        .child(
+                    dialog::button_row(
+                        crate::ui::components::tool_window::footer(cx),
+                        cfg!(target_os = "windows")
+                            .then(|| dialog.system_focus.clone())
+                            .into_iter()
+                            .chain([dialog.cancel_focus.clone(), dialog.ok_focus.clone()])
+                            .collect(),
+                    )
+                    // Linux has no system Properties dialog; xdg-open would just open the item.
+                    .when(cfg!(target_os = "windows"), |footer| {
+                        footer.child(
                             dialog::button(
-                                "properties-cancel",
-                                cx.i18n().text(Message::Cancel),
+                                "properties-system",
+                                cx.i18n().text(Message::PropertiesSystem),
                                 ButtonVariant::Secondary,
                             )
-                            .focus(&dialog.cancel_focus)
+                            .icon("icons/wrench.svg")
+                            .focus(&dialog.system_focus)
                             .on_press(move |window, cx| {
-                                cancel
-                                    .update(cx, |this, cx| this.close_file_properties(window, cx));
+                                system
+                                    .update(cx, |this, cx| this.system_file_properties(window, cx));
                             }),
                         )
-                        .child(
-                            dialog::button(
-                                "properties-ok",
-                                cx.i18n().text(Message::TrashSettingsOk),
-                                ButtonVariant::Primary,
-                            )
-                            .focus(&dialog.ok_focus)
-                            .on_press(move |window, cx| {
-                                ok.update(cx, |this, cx| this.accept_properties(window, cx));
-                            }),
-                        ),
+                    })
+                    .child(
+                        dialog::button(
+                            "properties-cancel",
+                            cx.i18n().text(Message::Cancel),
+                            ButtonVariant::Secondary,
+                        )
+                        .focus(&dialog.cancel_focus)
+                        .on_press(move |window, cx| {
+                            cancel.update(cx, |this, cx| this.close_file_properties(window, cx));
+                        }),
+                    )
+                    .child(
+                        dialog::button(
+                            "properties-ok",
+                            cx.i18n().text(Message::TrashSettingsOk),
+                            ButtonVariant::Primary,
+                        )
+                        .focus(&dialog.ok_focus)
+                        .on_press(move |window, cx| {
+                            ok.update(cx, |this, cx| this.accept_properties(window, cx));
+                        }),
+                    ),
                 )
                 .child(
                     canvas(
