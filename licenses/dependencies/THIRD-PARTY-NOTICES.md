@@ -1472,23 +1472,6 @@ Apache License
 
 ## Apache License 2.0
 
-- collections 0.1.0
-- derive_refineable 0.1.0
-- gpui_apple 0.1.0
-- gpui_ios 0.1.0
-- gpui_macos 0.1.0
-- gpui_macros 0.1.0
-- gpui_platform 0.1.0
-- gpui_shared_string 0.1.0
-- gpui_util 0.1.0
-- gpui_web 0.1.0
-- gpui_wgpu 0.1.0
-- http_client 0.1.0
-- refineable 0.1.0
-- scheduler 0.1.0
-- sum_tree 0.1.0
-- ztracing 0.1.0
-- ztracing_macro 0.1.0
 - blake3 1.8.9
 - constant_time_eq 0.4.2
 - constant_time_eq 0.6.2
@@ -1577,6 +1560,25 @@ limitations under the License.
 
 ## Apache License 2.0
 
+- collections 0.1.0
+- derive_refineable 0.1.0
+- gpui_apple 0.1.0
+- gpui_ios 0.1.0
+- gpui_macos 0.1.0
+- gpui_macros 0.1.0
+- gpui_platform 0.1.0
+- gpui_shared_string 0.1.0
+- gpui_util 0.1.0
+- gpui_web 0.1.0
+- gpui_web 0.1.0
+- gpui_wgpu 0.1.0
+- http_client 0.1.0
+- refineable 0.1.0
+- refineable 0.1.0
+- scheduler 0.1.0
+- sum_tree 0.1.0
+- ztracing 0.1.0
+- ztracing_macro 0.1.0
 - gpui_windows 0.1.0
 
 ```text
@@ -2786,7 +2788,7 @@ express Statement of Purpose.
 
 ## GNU General Public License v3.0 only
 
-- oxyde 2.2.6
+- oxyde 2.3.0
 
 ```text
 GNU GENERAL PUBLIC LICENSE
@@ -8881,6 +8883,35 @@ SOFTWARE.
 
 ## MIT License
 
+- oo7 0.6.0
+
+```text
+MIT License
+
+Copyright (c) 2022 Bilal Elmoussaoui, Sophie Herold, Maximiliano Sandoval, Dhanuka Warusadura
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+## MIT License
+
 - libredox 0.1.25
 
 ```text
@@ -9157,7 +9188,6 @@ SOFTWARE.
 
 ## MIT License
 
-- oo7 0.6.0
 - xim-ctext 0.3.0
 - xim-parser 0.2.1
 - accesskit 0.24.1
