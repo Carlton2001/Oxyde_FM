@@ -5,6 +5,7 @@ Native file explorer in Rust, GPUI and Tokio. Documentation: [index](docs/README
 ## Standing rules
 
 - Keep `cargo check` free of project warnings.
+- While iterating, run `cargo check` then only the affected test binary with a filter (`cargo test --offline --lib <filter>` or `--bin oxyde <filter>`), not `--all-targets`. Run the `tests/` integration binaries (notably the slow `archive_io_pipeline`) only when archive or worker code changes. Run `scripts/test-windows.ps1 -Offline` once, before the final commit.
 - Write code in rustfmt style and run `cargo fmt` (and `cargo fmt --manifest-path shell/oxyde-file-dialog/Cargo.toml` when it changes) before each commit; `cargo fmt --check` must pass.
 - Keep expensive work and file operations off the UI thread.
 - System APIs go through the `Platform` trait (`src/platform/mod.rs`), with implementations and dependencies gated by target.
