@@ -3,7 +3,7 @@ use super::AdvancedSearchWindow;
 use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::{
     components::{
-        dropdown::DropdownItem,
+        dropdown::{DropdownItem, IconName},
         input::{self, FieldEdge},
         modal::responsive_form_row,
     },
@@ -47,19 +47,25 @@ impl AdvancedSearchWindow {
             cx.notify();
             return;
         }
+        let current = self.advanced_search.as_ref().map(|d| d.unit);
         let items = units
             .into_iter()
             .enumerate()
             .map(|(index, label)| {
                 let h = cx.entity().downgrade();
-                DropdownItem::new(label, move |_, cx| {
+                let mut item = DropdownItem::new(label, move |_, cx| {
                     let _ = h.update(cx, |this, cx| {
                         if let Some(d) = &mut this.advanced_search {
                             d.unit = index;
                         }
                         cx.notify();
                     });
-                })
+                });
+                // The chosen unit is checked, as in the other lists.
+                if current == Some(index) {
+                    item.icon = Some(IconName::Check);
+                }
+                item
             })
             .collect();
         self.context_menus.clear();
