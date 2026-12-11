@@ -11,6 +11,7 @@ Code paths in backticks start at `src/` or the repository root.
 - [Linux distribution](guides/linux-distribution.md): RPM, DEB, CI
 - [Copy engine benchmark](guides/copy-benchmark.md)
 - [Visual checks](guides/visual-checks.md)
+- [Wayland checks](guides/wayland-checks.md): what was checked and what remains per compositor, driving sway, Mutter and KWin
 - Keyboard shortcuts: [English](guides/shortcuts/en.md), [français](guides/shortcuts/fr.md), [Deutsch](guides/shortcuts/de.md), [español](guides/shortcuts/es.md), [italiano](guides/shortcuts/it.md). Oxyde shows these pages in its settings: edit them here.
 
 ## Architecture
