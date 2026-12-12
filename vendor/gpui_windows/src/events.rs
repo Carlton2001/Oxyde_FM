@@ -226,7 +226,7 @@ impl WindowsWindowInner {
         self.report_visibility();
 
         // Don't resize the renderer when the window is minimized, but record that it was minimized so
-        // that on restore the swap chain can be recreated via `update_drawable_size_even_if_unchanged`.
+        // that on restore the pending frame request is given back.
         if wparam.0 == SIZE_MINIMIZED as usize {
             self.state
                 .restore_from_minimized
@@ -239,17 +239,17 @@ impl WindowsWindowInner {
         let new_size = size(DevicePixels(width), DevicePixels(height));
 
         let scale_factor = self.state.scale_factor.get();
-        let mut should_resize_renderer = false;
         if let Some(restore_from_minimized) = self.state.restore_from_minimized.take() {
             self.state
                 .callbacks
                 .request_frame
                 .set(Some(restore_from_minimized));
-        } else {
-            should_resize_renderer = true;
         }
 
-        self.handle_size_change(new_size, scale_factor, should_resize_renderer);
+        // Oxyde: the size can change while minimized (a placement applied then,
+        // as for a window launched minimized), so a restore resizes the renderer
+        // too; an unchanged size makes `resize` return at once.
+        self.handle_size_change(new_size, scale_factor, true);
         Some(0)
     }
 

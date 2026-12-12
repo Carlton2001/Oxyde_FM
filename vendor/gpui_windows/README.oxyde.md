@@ -14,8 +14,8 @@ pinned Git packages already in Oxyde's lockfile. No upstream dependencies are
 added to Oxyde. `Cargo.toml` selects this copy through a source patch.
 
 Local source changes are the atlas upload below (`src/directx_atlas.rs`, its pure
-`atlas_upload.rs` validation helper, and one module declaration) and the pointer
-tracking described after it.
+`atlas_upload.rs` validation helper, and one module declaration), the pointer
+tracking and the renderer resize on restore described after it.
 
 Atlas upload:
 
@@ -57,3 +57,13 @@ Pointer tracking (`src/events.rs`, one field in `src/window.rs`, marked `Oxyde:`
 
 `gpui`'s window-control hit test (`vendor/gpui/src/window.rs`) goes with them: it
 tests the current pointer position rather than the last event's hit test.
+
+Renderer resize on restore (`src/events.rs`, marked `Oxyde:`):
+
+- The `WM_SIZE` that restores a minimized window resizes the renderer like any
+  other. Upstream skipped it, citing an `update_drawable_size_even_if_unchanged`
+  that does not exist in this crate. When the size changed while minimized (a
+  placement applied then, as for a window launched minimized), the layout took
+  the new size on restore and the swap chain kept the old one: part of the
+  window stayed undrawn until the next resize (issue #22). `DirectXRenderer::resize` returns at once when the size is
+  unchanged, so an ordinary restore does no extra work.
