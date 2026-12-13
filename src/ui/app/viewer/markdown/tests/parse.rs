@@ -364,6 +364,51 @@ fn inline_html_styles_breaks_and_links() {
 }
 
 #[test]
+fn inline_html_left_open_ends_with_its_block() {
+    let (blocks, _) = parse(
+        "a <b>bold <sup>up <a href=\"https://x.org\">link <code>code\n\nplain\n\n- <i>item\n- next\n\n| <s>h</s> | <u>cell |\n| - | - |\n| x | y |\n\n# <mark>Title\n\nafter",
+        "readme.md",
+    );
+    let styled = |block: &Block| {
+        block.spans.iter().any(|span| {
+            span.bold
+                || span.italic
+                || span.strike
+                || span.underline
+                || span.mark
+                || span.code
+                || span.script.is_some()
+        })
+    };
+    assert!(styled(&blocks[0]) && !blocks[0].links.is_empty());
+    for text in ["plain", "next", "after"] {
+        let block = blocks.iter().find(|block| block.text == text).unwrap();
+        assert!(!styled(block), "{text} keeps a style left open before it");
+        assert!(
+            block.links.is_empty(),
+            "{text} keeps a link left open before it"
+        );
+    }
+    // In a table, the cell after an unclosed tag starts plain.
+    let row = blocks
+        .iter()
+        .find(|block| matches!(block.kind, Kind::TableRow(false, _)))
+        .unwrap();
+    assert!(!styled(row));
+}
+
+#[test]
+fn an_html_block_link_still_wraps_the_next_blocks() {
+    let (blocks, _) = parse(
+        "<a href=\"https://x.org\">\n\n![badge](badge.png)\n\n</a>\n\nafter",
+        "C:/docs/readme.md",
+    );
+    assert!(matches!(blocks[0].kind, Kind::Image(_)));
+    assert_eq!(blocks[0].links[0].1.as_ref(), "https://x.org");
+    assert!(blocks.last().unwrap().links.is_empty());
+}
+
+#[test]
 fn details_open_folding_sections_with_their_summary() {
     let (blocks, _) = parse(
         "<details>\n<summary>Plus <b>de</b> détails</summary>\n\nCorps **gras**\n\n<details open><summary>Inner</summary>\n\nDeep\n\n</details>\n\nBack\n\n</details>\n\n<details>\n\nNo summary\n\n</details>\n\nAfter",

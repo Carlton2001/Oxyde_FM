@@ -145,6 +145,20 @@ pub(super) fn local_image(base: &str, destination: &str) -> Option<String> {
     Some(full.to_string_lossy().into_owned())
 }
 
+/// Inline styles when a paragraph, heading, table cell or list item starts.
+#[derive(Clone, Copy)]
+struct Marks {
+    bold: usize,
+    italic: usize,
+    strike: usize,
+    underline: usize,
+    mark: usize,
+    code: usize,
+    scripts: usize,
+    links: usize,
+    anchors: usize,
+}
+
 struct Builder<'a> {
     publish: &'a mut dyn FnMut(Vec<Block>) -> bool,
     cancelled: &'a dyn Fn() -> bool,
@@ -173,6 +187,8 @@ struct Builder<'a> {
     html: Option<String>,
     /// Whether each open `<a>` opened a link.
     html_anchors: Vec<bool>,
+    /// Inline styles at the start of each open Markdown block, outermost first.
+    marks: Vec<Marks>,
     /// Inside a comment that inline HTML left open.
     comment: bool,
     /// The alignment of the open HTML `<p>` or `<div>`.
@@ -259,6 +275,39 @@ impl Builder<'_> {
             self.first = false;
             self.stopped = !(self.publish)(std::mem::take(&mut self.blocks));
         }
+    }
+
+    /// A paragraph, heading, table cell or list item starts.
+    fn open_marks(&mut self) {
+        self.marks.push(Marks {
+            bold: self.bold,
+            italic: self.italic,
+            strike: self.strike,
+            underline: self.underline,
+            mark: self.mark,
+            code: self.code,
+            scripts: self.scripts.len(),
+            links: self.link_stack.len(),
+            anchors: self.html_anchors.len(),
+        });
+    }
+
+    /// Ends what inline HTML left open in the block, so that a forgotten closing tag
+    /// does not style the rest of the document. Markdown's own styles are balanced
+    /// within the block; HTML blocks, which may wrap the next ones, keep theirs.
+    fn close_marks(&mut self) {
+        let Some(marks) = self.marks.pop() else {
+            return;
+        };
+        self.bold = self.bold.min(marks.bold);
+        self.italic = self.italic.min(marks.italic);
+        self.strike = self.strike.min(marks.strike);
+        self.underline = self.underline.min(marks.underline);
+        self.mark = self.mark.min(marks.mark);
+        self.code = self.code.min(marks.code);
+        self.scripts.truncate(marks.scripts);
+        self.link_stack.truncate(marks.links);
+        self.html_anchors.truncate(marks.anchors);
     }
 
     fn set_containers(&mut self) {
@@ -395,6 +444,7 @@ pub(super) fn parse_progressively(
         html_pre: false,
         html: None,
         html_anchors: Vec::new(),
+        marks: Vec::new(),
         comment: false,
         align: Align::Left,
         picture_dark: None,
@@ -487,9 +537,17 @@ pub(super) fn parse_progressively(
             Event::Start(Tag::Heading { level, .. }) => {
                 builder.flush();
                 builder.kind = Kind::Heading(level as u8);
+                builder.open_marks();
             }
-            Event::End(TagEnd::Heading(_)) => builder.end_heading(),
-            Event::Start(Tag::Paragraph) => {}
+            Event::End(TagEnd::Heading(_)) => {
+                builder.close_marks();
+                builder.end_heading();
+            }
+            Event::Start(Tag::Paragraph | Tag::TableCell) => builder.open_marks(),
+            Event::End(TagEnd::Paragraph) => {
+                builder.close_marks();
+                builder.flush();
+            }
             Event::Start(Tag::CodeBlock(kind)) => {
                 builder.flush();
                 builder.kind = Kind::Code(match kind {
@@ -552,8 +610,11 @@ pub(super) fn parse_progressively(
                 builder.marker = Some(marker);
                 builder.containers.push(Container::Item { ordered });
                 builder.set_containers();
+                // A tight list's items hold their text without a paragraph.
+                builder.open_marks();
             }
             Event::End(TagEnd::Item) => {
+                builder.close_marks();
                 builder.flush();
                 builder.containers.pop();
                 builder.set_containers();
@@ -624,9 +685,12 @@ pub(super) fn parse_progressively(
                 builder.flush();
                 builder.bold = builder.bold.saturating_sub(1);
             }
-            Event::End(TagEnd::TableCell) => builder.append("\t", false),
+            Event::End(TagEnd::TableCell) => {
+                builder.close_marks();
+                builder.append("\t", false);
+            }
             Event::End(TagEnd::CodeBlock) => builder.end_code(),
-            Event::End(TagEnd::Paragraph | TagEnd::TableRow) => builder.flush(),
+            Event::End(TagEnd::TableRow) => builder.flush(),
             Event::Code(value) => builder.append(&value, true),
             Event::SoftBreak => builder.append(
                 if matches!(builder.kind, Kind::Code(_) | Kind::Metadata) {
