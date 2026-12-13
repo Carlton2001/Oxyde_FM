@@ -37,7 +37,12 @@ The guarantees and their limits: [file operations](docs/architecture/operations.
 
 Downloads are on the [releases page](https://github.com/Carlton2001/Oxyde_FM/releases/latest).
 
-- **Windows** 10 or 11, x64: the installer (`Oxyde_FM_<version>_x64-setup.exe`) installs for the current user, without administrator rights, and updates itself; the portable ZIP keeps everything in its folder. Executables are not code-signed: SmartScreen may ask for confirmation.
+- **Windows** 10 or 11, x64: the installer (`Oxyde_FM_<version>_x64-setup.exe`) installs for the current user, without administrator rights, and updates itself; the portable ZIP keeps everything in its folder. Executables are not code-signed: SmartScreen may ask for confirmation. With winget:
+
+  ```powershell
+  winget install Oxyde.Oxyde
+  ```
+
 - **Linux** x86-64 with glibc 2.39 or newer (Fedora 44+, Ubuntu 24.04+, Debian 13+):
 
   ```bash

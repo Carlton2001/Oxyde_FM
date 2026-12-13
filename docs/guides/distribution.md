@@ -94,6 +94,10 @@ Linux follows the same flow for its per-user installation and only announces rel
 
 Bump PDFium first ([Building](#building)), in its own commit. From a clean `main`, the script checks that the version exceeds the current one and that tag `v<x.y.z>` exists neither locally nor on `origin`. It updates `Cargo.toml` and `Cargo.lock`, commits `Release v<x.y.z>` and creates the annotated tag, without pushing. Publish by hand: `git push origin main v<x.y.z>`. Existing `v1.x` tags belong to the Tauri edition.
 
+## winget
+
+The package `Oxyde.Oxyde` lives in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Oxyde/Oxyde) (`manifests/o/Oxyde/Oxyde/<version>/`). Its manifests point to the Inno Setup installer of the GitHub release (`Scope: user`, `ProductCode: Oxyde.GPUI.Windows_is1`) and the locale manifest carries `PrivacyUrl` ([PRIVACY.md](../../PRIVACY.md)). winget does not follow GitHub releases: each published version needs a pull request adding its manifests to winget-pkgs.
+
 ## Automation
 
 Checks are defined once in reusable workflows: `_tests.yml` (native suite), `_audit.yml` (RustSec audit) and `_distribution.yml` (portable tests, Setup, ZIP). The last publishes `Oxyde_FM-portable-x64` (ZIP and SHA-256) and `Oxyde_FM-setup-x64` (unsigned Setup), downloadable for 90 days from the run page.

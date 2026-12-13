@@ -18,6 +18,14 @@ Windows 10 or 11, x64.
 - **Portable edition**: extract the ZIP and run `Oxyde_FM/Oxyde_FM.exe`. Preferences, session, logs and caches stay in the `data` folder next to it, so the whole folder can move to a USB stick. Keep the worker executables and `oxyde-folder-launcher.exe` next to `Oxyde_FM.exe`. The Open and Save dialogs and the Open in Oxyde menu need the installer.
 - **Executables** are not code-signed: Windows SmartScreen may ask for confirmation on first launch.
 
+### With winget
+
+```powershell
+winget install Oxyde.Oxyde
+```
+
+winget downloads the same installer from the releases page and runs it for the current user. Oxyde then updates itself as above; `winget upgrade Oxyde.Oxyde` also works once the new version reaches the winget catalog.
+
 ## Linux
 
 x86-64 only, glibc 2.39 or newer: Fedora 44+, Ubuntu 24.04+, Debian 13+, and other distributions of the same generation. Wayland is recommended; X11 works with the limits listed below.
