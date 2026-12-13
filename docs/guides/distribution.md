@@ -96,7 +96,9 @@ Bump PDFium first ([Building](#building)), in its own commit. From a clean `main
 
 ## winget
 
-The package `Oxyde.Oxyde` lives in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Oxyde/Oxyde) (`manifests/o/Oxyde/Oxyde/<version>/`). Its manifests point to the Inno Setup installer of the GitHub release (`Scope: user`, `ProductCode: Oxyde.GPUI.Windows_is1`) and the locale manifest carries `PrivacyUrl` ([PRIVACY.md](../../PRIVACY.md)). winget does not follow GitHub releases: each published version needs a pull request adding its manifests to winget-pkgs.
+The package `Oxyde.Oxyde` lives in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Oxyde/Oxyde) (`manifests/o/Oxyde/Oxyde/<version>/`). Its manifests point to the Inno Setup installer of the GitHub release (`Scope: user`, `ProductCode: Oxyde.GPUI.Windows_is1`) and the locale manifest carries `PrivacyUrl` ([PRIVACY.md](../../PRIVACY.md)). winget does not follow GitHub releases: each version needs a pull request adding its manifests to winget-pkgs.
+
+Publishing a release by hand starts `.github/workflows/winget.yml` (prereleases excepted). It cannot run from `release.yml`, whose draft files are not public yet. It installs [Komac](https://github.com/russellbanks/Komac) at a pinned version, checked against its SHA-256, and runs `komac update Oxyde.Oxyde` with the new Setup's URL: Komac keeps the previous version's fields (`PrivacyUrl` included), reads the Setup again and takes the release notes from the GitHub release. The pull request comes from the fork of winget-pkgs owned by the account of secret `WINGET_TOKEN` (GitHub `release` environment), a classic token with the `public_repo` scope. To retry, run the workflow by hand with the tag. Moderators usually merge an update without intervention once validation passes.
 
 ## Automation
 

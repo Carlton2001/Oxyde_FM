@@ -1,0 +1,52 @@
+name: winget
+
+# Publishing a release opens the pull request adding its version to microsoft/winget-pkgs.
+# release.yml only creates a draft, whose files are not public yet, so this cannot run there.
+# Run it by hand with the tag to retry a failed submission.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (v<x.y.z>)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Holds WINGET_TOKEN: a classic token with the public_repo scope, from the account owning
+    # the winget-pkgs fork the pull request comes from.
+    environment: release
+    env:
+      KOMAC_VERSION: 2.17.2
+      KOMAC_SHA256: b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Install Komac
+        run: |
+          archive="komac-${KOMAC_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/russellbanks/Komac/releases/download/v${KOMAC_VERSION}/$archive"
+          echo "$KOMAC_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" komac
+      - name: Submit the new version
+        env:
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Unexpected tag $RELEASE_TAG." >&2; exit 1; fi
+          if [ -z "$GITHUB_TOKEN" ]; then echo 'Missing WINGET_TOKEN secret.' >&2; exit 1; fi
+          version="${RELEASE_TAG#v}"
+          release="https://github.com/${GITHUB_REPOSITORY}/releases"
+          "$RUNNER_TEMP/komac" update Oxyde.Oxyde --version "$version" \
+            --urls "$release/download/$RELEASE_TAG/Oxyde_FM_${version}_x64-setup.exe" \
+            --release-notes-url "$release/tag/$RELEASE_TAG" \
+            --submit
