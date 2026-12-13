@@ -1,4 +1,5 @@
-//! The context menu of selectable text (text files and rendered Markdown):
+//! The context menu of selectable text (text files, rendered Markdown and PDFs
+//! whose text the platform lays out):
 //! Copy, then Select all. A right press keeps the current selection.
 use super::{content::Content, Viewer};
 use crate::ui::{
@@ -18,13 +19,18 @@ pub(super) struct TextMenu {
 
 impl Viewer {
     fn has_selectable_text(&self) -> bool {
-        matches!(self.content, Content::Text(_) | Content::Markdown(_))
+        match &self.content {
+            Content::Text(_) | Content::Markdown(_) => true,
+            Content::Pdf(pdf) => pdf.selectable,
+            _ => false,
+        }
     }
 
     fn text_selected(&self) -> bool {
         match &self.content {
             Content::Text(text) => text.selected_text().is_some(),
             Content::Markdown(document) => document.selected_text().is_some(),
+            Content::Pdf(pdf) => pdf.has_selection(),
             _ => false,
         }
     }
@@ -53,7 +59,9 @@ impl Viewer {
             let viewer = viewer.clone();
             let mut item = DropdownItem::new(cx.i18n().text(label).to_string(), move |_, cx| {
                 let _ = viewer.update(cx, |this, cx| {
-                    this.text_shortcut(key, cx) || this.markdown_shortcut(key, cx)
+                    this.text_shortcut(key, cx)
+                        || this.markdown_shortcut(key, cx)
+                        || this.pdf_shortcut(key, cx)
                 });
             });
             item.icon = Some(icon);

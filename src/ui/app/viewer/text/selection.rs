@@ -12,7 +12,7 @@ pub(in crate::ui::app::viewer) struct Selection {
 }
 
 /// Text a copy places on the clipboard at most.
-const MAX_COPY_BYTES: usize = 64 * 1024 * 1024;
+pub(in crate::ui::app::viewer) const MAX_COPY_BYTES: usize = 64 * 1024 * 1024;
 
 impl Selection {
     pub(in crate::ui::app::viewer) fn range(&self) -> std::ops::Range<usize> {
@@ -189,6 +189,18 @@ impl Viewer {
         }
     }
 
+    pub(in crate::ui::app::viewer) fn copy_too_large(&self, cx: &mut App) {
+        let _ = self.owner.update(cx, |app, cx| {
+            app.toast(
+                crate::ui::app::ToastKind::Error,
+                crate::ui::i18n::Message::CopyTooLarge,
+                String::new(),
+                0,
+                cx,
+            );
+        });
+    }
+
     /// Ctrl+A and Ctrl+C on a text file; `false` when not handled.
     pub(in crate::ui::app::viewer) fn text_shortcut(
         &mut self,
@@ -211,15 +223,7 @@ impl Viewer {
                 if let Some(selected) = text.selected_text() {
                     // The clipboard is written on the UI thread: a larger copy would freeze it.
                     if selected.len() > MAX_COPY_BYTES {
-                        let _ = self.owner.update(cx, |app, cx| {
-                            app.toast(
-                                crate::ui::app::ToastKind::Error,
-                                crate::ui::i18n::Message::CopyTooLarge,
-                                String::new(),
-                                0,
-                                cx,
-                            );
-                        });
+                        self.copy_too_large(cx);
                     } else {
                         cx.write_to_clipboard(ClipboardItem::new_string(selected.to_owned()));
                     }

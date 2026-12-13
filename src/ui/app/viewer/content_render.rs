@@ -1,5 +1,6 @@
 //! Presentation of complete Viewer content. Long content is virtualized by
-//! `list`: only visible text blocks and PDF pages are laid out or decoded.
+//! `list`: only visible text blocks and PDF pages are laid out or decoded. PDF
+//! pages are drawn by `pdf::view`.
 use super::{
     content::{Block, BlockKind, Content},
     Viewer,
@@ -321,54 +322,7 @@ impl Viewer {
                 .py(rems(1.0))
                 .into_any_element()
             }
-            Content::Pdf(pdf) => {
-                let sizes = pdf.sizes.clone();
-                let _ = window;
-                list(pdf.list.clone(), move |index, _, cx| {
-                    let (width, height) = sizes.get(index).copied().unwrap_or((1.0, 1.0));
-                    let loaded = handle
-                        .update(cx, |this, cx| {
-                            this.request_pdf_page(index, cx);
-                            match &this.content {
-                                Content::Pdf(pdf) => {
-                                    (pdf.pages.get(&index).cloned(), pdf.failed.contains(&index))
-                                }
-                                _ => (None, false),
-                            }
-                        })
-                        .unwrap_or((None, false));
-                    let page = div()
-                        .w_full()
-                        .max_w(px(width * 2.0))
-                        .aspect_ratio(width / height)
-                        .bg(theme.surface)
-                        .shadow_sm();
-                    let page = match loaded {
-                        (Some(image), _) => {
-                            page.child(img(image).size_full().object_fit(ObjectFit::Contain))
-                        }
-                        (None, true) => page
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(theme.text_muted)
-                            .p(rems(1.0))
-                            .child(wrapping(cx.i18n().text(Message::PreviewUnavailable))),
-                        (None, false) => page,
-                    };
-                    div()
-                        .w_full()
-                        .px(rems(1.0))
-                        .pb(rems(0.75))
-                        .flex()
-                        .justify_center()
-                        .child(page)
-                        .into_any_element()
-                })
-                .size_full()
-                .py(rems(1.0))
-                .into_any_element()
-            }
+            Content::Pdf(pdf) => self.render_pdf(pdf, cx),
         }
     }
 }

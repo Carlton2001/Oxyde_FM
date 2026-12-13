@@ -1,5 +1,5 @@
-//! Scrolling a text or Markdown view while a selection is dragged past its top or
-//! bottom edge, faster the farther the pointer goes, as in editors.
+//! Scrolling a text, Markdown or PDF view while a selection is dragged past its top
+//! or bottom edge, faster the farther the pointer goes, as in editors.
 use super::{content::Content, Viewer};
 use gpui::*;
 use std::time::Duration;
@@ -23,13 +23,21 @@ pub(super) fn speed(beyond: Pixels) -> Pixels {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Surface {
+    Text,
+    Markdown,
+    Pdf,
+}
+
 impl Viewer {
-    fn selection_viewport(&self) -> Option<(ListState, bool)> {
+    fn selection_viewport(&self) -> Option<(ListState, Surface)> {
         match &self.content {
-            Content::Text(text) if text.selecting => Some((text.list.clone(), true)),
+            Content::Text(text) if text.selecting => Some((text.list.clone(), Surface::Text)),
             Content::Markdown(document) if document.selecting => {
-                Some((document.list.clone(), false))
+                Some((document.list.clone(), Surface::Markdown))
             }
+            Content::Pdf(pdf) if pdf.selection.dragging => Some((pdf.list.clone(), Surface::Pdf)),
             _ => None,
         }
     }
@@ -80,6 +88,7 @@ impl Viewer {
             if pointer.is_none() {
                 self.text_pointer_released();
                 self.markdown_pointer_released();
+                self.pdf_pointer_released();
             }
             return;
         }
@@ -101,7 +110,7 @@ impl Viewer {
 
     /// Scrolls one step, then extends the selection to the row at the edge.
     fn autoscroll_tick(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        let (Some(pointer), Some((list, text))) =
+        let (Some(pointer), Some((list, surface))) =
             (self.autoscroll.pointer, self.selection_viewport())
         else {
             self.autoscroll = AutoScroll::default();
@@ -121,28 +130,42 @@ impl Viewer {
                 .clamp(viewport.top() + px(1.0), viewport.bottom() - px(1.0)),
         );
         let top = list.logical_scroll_top();
-        if text {
-            let Content::Text(file) = &self.content else {
-                return false;
-            };
-            let height = file.row_height.max(px(1.0));
-            let index = top.item_ix
-                + ((edge.y - viewport.top() + top.offset_in_item) / height).floor() as usize;
-            self.text_pointer(index, edge, false, false, 1, window, cx);
-        } else {
-            let Content::Markdown(document) = &self.content else {
-                return false;
-            };
-            let count = document.block_count();
-            let index = (top.item_ix..count)
+        // The item at the edge, from the last layout.
+        let at_edge = |count: usize| {
+            (top.item_ix..count)
                 .find(|index| {
                     list.bounds_for_item(*index)
                         .is_some_and(|bounds| bounds.bottom() >= edge.y)
                 })
-                .unwrap_or(count.saturating_sub(1));
-            let length = document.block_len(index);
-            let offset = if beyond < px(0.0) { 0 } else { length };
-            self.markdown_pointer(index, offset, false, false, 1, cx);
+                .unwrap_or(count.saturating_sub(1))
+        };
+        match surface {
+            Surface::Text => {
+                let Content::Text(file) = &self.content else {
+                    return false;
+                };
+                let height = file.row_height.max(px(1.0));
+                let index = top.item_ix
+                    + ((edge.y - viewport.top() + top.offset_in_item) / height).floor() as usize;
+                self.text_pointer(index, edge, false, false, 1, window, cx);
+            }
+            Surface::Markdown => {
+                let Content::Markdown(document) = &self.content else {
+                    return false;
+                };
+                let index = at_edge(document.block_count());
+                let length = document.block_len(index);
+                let offset = if beyond < px(0.0) { 0 } else { length };
+                self.markdown_pointer(index, offset, false, false, 1, cx);
+            }
+            Surface::Pdf => {
+                let Content::Pdf(pdf) = &self.content else {
+                    return false;
+                };
+                // Pages are taller than the view: the pointer's place on the page counts.
+                let index = at_edge(pdf.sizes.len());
+                self.pdf_pointer(index, edge, false, false, 1, cx);
+            }
         }
         cx.notify();
         true

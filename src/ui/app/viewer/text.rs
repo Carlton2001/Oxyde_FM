@@ -9,7 +9,7 @@ use std::sync::Arc;
 mod decode;
 pub(super) use decode::decode;
 mod selection;
-pub(super) use selection::word_at;
+pub(super) use selection::{word_at, MAX_COPY_BYTES};
 mod syntax;
 
 pub(super) fn code_highlights(language: &str, text: &str) -> Vec<(std::ops::Range<usize>, u8)> {

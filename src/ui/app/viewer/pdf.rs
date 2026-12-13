@@ -1,7 +1,9 @@
 //! Complete PDFs: every page box is laid out from the known page sizes, and an
 //! open worker session renders only the pages near the viewport. Requests for
 //! pages that leave the view before rendering are skipped, so jumping to the
-//! end of a long document does not wait for the pages in between.
+//! end of a long document does not wait for the pages in between. Where the
+//! platform tells where characters sit, a shown page's text follows its pixels,
+//! for selection.
 use super::{content::Content, Viewer};
 use gpui::*;
 use oxyde_lib::platform::PdfSession;
@@ -17,6 +19,10 @@ use std::{
 const MAX_PAGES: usize = 6;
 const SKIPPED: &str = "PDF page left the view";
 
+mod layout;
+mod selection;
+mod view;
+
 pub(super) struct Pdf {
     path: String,
     session: Arc<Mutex<Box<dyn PdfSession>>>,
@@ -25,6 +31,11 @@ pub(super) struct Pdf {
     /// Requested pages and their cancellation flags.
     pending: HashMap<usize, Arc<AtomicBool>>,
     pub(super) failed: HashSet<usize>,
+    /// Laid-out text of decoded pages, when `selectable`.
+    pub(super) texts: HashMap<usize, Arc<layout::PageText>>,
+    pending_texts: HashMap<usize, Arc<AtomicBool>>,
+    pub(super) selectable: bool,
+    pub(super) selection: selection::State,
     recent: VecDeque<usize>,
     visible: std::ops::Range<usize>,
     pub(super) list: ListState,
@@ -56,8 +67,10 @@ impl Pdf {
     }
 
     fn cancel_page(&mut self, index: usize) {
-        if let Some(cancelled) = self.pending.remove(&index) {
-            cancelled.store(true, Ordering::Release);
+        for pending in [&mut self.pending, &mut self.pending_texts] {
+            if let Some(cancelled) = pending.remove(&index) {
+                cancelled.store(true, Ordering::Release);
+            }
         }
     }
 
@@ -80,6 +93,7 @@ impl Pdf {
         while self.recent.len() > MAX_PAGES {
             if let Some(page) = self.recent.pop_front() {
                 self.cancel_page(page);
+                self.texts.remove(&page);
                 evicted.extend(self.pages.remove(&page));
             }
         }
@@ -98,13 +112,17 @@ impl Pdf {
             .min(MAX_PAGES.saturating_sub(2).max(1));
         self.visible = top.saturating_sub(1)..top + count + 1;
         let visible = self.visible.clone();
-        self.pending.retain(|index, cancelled| {
-            let keep = visible.contains(index);
-            if !keep {
-                cancelled.store(true, Ordering::Release);
-            }
-            keep
-        });
+        for pending in [&mut self.pending, &mut self.pending_texts] {
+            pending.retain(|index, cancelled| {
+                let keep = visible.contains(index);
+                if !keep {
+                    cancelled.store(true, Ordering::Release);
+                }
+                keep
+            });
+        }
+        // Pages record where they are drawn again in this frame.
+        self.selection.frames.borrow_mut().clear();
     }
 
     pub(super) fn images(&self) -> impl Iterator<Item = Arc<RenderImage>> + '_ {
@@ -116,7 +134,12 @@ impl Drop for Pdf {
     fn drop(&mut self) {
         // A blocking request already running can finish; queued requests must
         // not keep rendering an obsolete document after its Viewer closes.
-        for cancelled in self.pending.values() {
+        for cancelled in self
+            .pending
+            .values()
+            .chain(self.pending_texts.values())
+            .chain(&self.selection.copying)
+        {
             cancelled.store(true, Ordering::Release);
         }
     }
@@ -134,6 +157,7 @@ impl Viewer {
             work,
             move |session| {
                 let sizes = session.sizes().to_vec();
+                let selectable = session.has_text();
                 Content::Pdf(Pdf {
                     path: source_path,
                     session: Arc::new(Mutex::new(session)),
@@ -143,6 +167,10 @@ impl Viewer {
                     pages: HashMap::new(),
                     pending: HashMap::new(),
                     failed: HashSet::new(),
+                    texts: HashMap::new(),
+                    pending_texts: HashMap::new(),
+                    selectable,
+                    selection: Default::default(),
                     recent: VecDeque::new(),
                     visible: 0..2,
                 })
@@ -163,10 +191,17 @@ impl Viewer {
         }
         let evicted = pdf.touch_page(index);
         super::content::retire_images(evicted, cx);
-        if pdf.pages.contains_key(&index)
-            || pdf.pending.contains_key(&index)
-            || pdf.failed.contains(&index)
-        {
+        // The text follows the pixels, which show first.
+        if pdf.pages.contains_key(&index) {
+            if pdf.selectable
+                && !pdf.texts.contains_key(&index)
+                && !pdf.pending_texts.contains_key(&index)
+            {
+                self.request_pdf_text(index, cx);
+            }
+            return;
+        }
+        if pdf.pending.contains_key(&index) || pdf.failed.contains(&index) {
             return;
         }
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -232,6 +267,71 @@ impl Viewer {
                     }
                 }
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+impl Viewer {
+    /// Lays out a shown page's text for selection, in the background.
+    fn request_pdf_text(&mut self, index: usize, cx: &mut Context<Self>) {
+        let generation = self.generation;
+        let Content::Pdf(pdf) = &mut self.content else {
+            return;
+        };
+        let cancelled = Arc::new(AtomicBool::new(false));
+        pdf.pending_texts.insert(index, cancelled.clone());
+        let request = cancelled.clone();
+        let session = pdf.session.clone();
+        let completion = self.jobs.register(&pdf.path);
+        let work = cx.background_executor().spawn(async move {
+            let result = (|| {
+                let mut session = session
+                    .lock()
+                    .map_err(|_| "PDF session unavailable".to_string())?;
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(SKIPPED.to_string());
+                }
+                let page = session
+                    .text(index as u32)
+                    .map_err(|error| error.to_string())?;
+                Ok(Arc::new(layout::PageText::from(page)))
+            })();
+            drop(session);
+            drop(completion);
+            result
+        });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.generation != generation {
+                    return;
+                }
+                let Content::Pdf(pdf) = &mut this.content else {
+                    return;
+                };
+                if !pdf
+                    .pending_texts
+                    .get(&index)
+                    .is_some_and(|pending| Arc::ptr_eq(pending, &request))
+                {
+                    return;
+                }
+                pdf.pending_texts.remove(&index);
+                let text = match result {
+                    Err(error) if error == SKIPPED => return,
+                    Ok(text) => text,
+                    // Kept empty, so the page is not asked again while shown.
+                    Err(error) => {
+                        log::warn!("Viewer could not read the text of PDF page {index}: {error}");
+                        Arc::new(oxyde_lib::platform::PdfPageText::default().into())
+                    }
+                };
+                if pdf.recent.contains(&index) {
+                    pdf.texts.insert(index, text);
+                    cx.notify();
+                }
             });
         })
         .detach();
