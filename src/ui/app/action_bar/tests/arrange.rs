@@ -1,4 +1,4 @@
-use super::{arrange, BarEntry, Button, Opens, Source, SLOTS};
+use super::{arrange, BarEntry, Button, Dropdown, Opens, Source, SLOTS};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, Language, Message};
 
@@ -24,40 +24,41 @@ fn button<'a>(entries: &'a [BarEntry], i18n: &I18n, message: Message) -> &'a But
 }
 
 #[test]
-fn fixed_places_stay_greyed_where_the_menus_do_not_offer_them() {
+fn places_stay_greyed_where_the_menus_do_not_offer_them() {
     let i18n = I18n::for_language(Language::French);
     let entries = arrange(&[], &[item(&i18n, Message::Paste)], &i18n, |_| true);
     assert_eq!(buttons(&entries).len(), SLOTS.len());
-    assert!(button(&entries, &i18n, Message::Paste).item.is_some());
-    assert!(button(&entries, &i18n, Message::Cut).item.is_none());
-    assert!(button(&entries, &i18n, Message::Open).item.is_none());
+    assert!(button(&entries, &i18n, Message::Paste).acts());
+    assert!(!button(&entries, &i18n, Message::Cut).acts());
+    assert!(!button(&entries, &i18n, Message::Rename).acts());
 }
 
 #[test]
-fn the_selection_menu_comes_first_and_entries_show_once() {
+fn other_menu_entries_get_no_place() {
+    let i18n = I18n::for_language(Language::English);
+    let folder = [
+        item(&i18n, Message::Open),
+        item(&i18n, Message::OpenNewTab),
+        item(&i18n, Message::MapNetworkDrive),
+        item(&i18n, Message::TrashRestoreAll),
+    ];
+    let entries = arrange(&[], &folder, &i18n, |_| true);
+    assert_eq!(buttons(&entries).len(), SLOTS.len());
+    assert!(buttons(&entries).iter().all(|button| !button.acts()));
+}
+
+#[test]
+fn the_selection_menu_comes_first() {
     let i18n = I18n::for_language(Language::English);
     let target = Source::Selection("C:\\a".into());
-    let selection = [
-        (item(&i18n, Message::Properties), target.clone()),
-        (item(&i18n, Message::Cut), target.clone()),
-    ];
-    let folder = [
-        item(&i18n, Message::Properties),
-        item(&i18n, Message::MapNetworkDrive),
-        item(&i18n, Message::MapNetworkDrive),
-    ];
+    let selection = [(item(&i18n, Message::Properties), target.clone())];
+    let folder = [item(&i18n, Message::Properties)];
     let entries = arrange(&selection, &folder, &i18n, |_| true);
     assert_eq!(button(&entries, &i18n, Message::Properties).source, target);
-    let network = buttons(&entries)
-        .into_iter()
-        .filter(|button| button.label.as_ref() == i18n.text(Message::MapNetworkDrive).as_ref())
-        .count();
-    assert_eq!(network, 1);
-    assert_eq!(buttons(&entries).len(), SLOTS.len() + 1);
 }
 
 #[test]
-fn sections_are_separated_and_history_matches_by_icon() {
+fn groups_are_separated_and_history_matches_by_icon() {
     let i18n = I18n::for_language(Language::English);
     let undo = DropdownItem::new("Undo the copy", |_, _| {}).icon(IconName::Undo);
     let entries = arrange(&[], &[undo], &i18n, |_| true);
@@ -66,30 +67,59 @@ fn sections_are_separated_and_history_matches_by_icon() {
     assert!(entries
         .windows(2)
         .all(|pair| !matches!(pair, [BarEntry::Separator, BarEntry::Separator])));
+    let groups = SLOTS
+        .windows(2)
+        .filter(|pair| pair[0].group != pair[1].group);
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| matches!(entry, BarEntry::Separator))
+            .count(),
+        groups.count()
+    );
     let undo = buttons(&entries)
         .into_iter()
         .find(|button| button.icon == "icons/undo-2.svg")
         .unwrap();
     assert_eq!(undo.label.as_ref(), "Undo the copy");
-    assert!(undo.item.is_some());
+    assert!(undo.acts());
 }
 
 #[test]
-fn dimmed_entries_grey_and_whole_bin_actions_carry_their_label() {
+fn delete_follows_the_permanent_entry() {
     let i18n = I18n::for_language(Language::French);
-    let mut restore_all = item(&i18n, Message::TrashRestoreAll).icon(IconName::Restore);
-    restore_all.is_dimmed = true;
     let entries = arrange(
         &[],
-        &[restore_all, item(&i18n, Message::TrashDeletePermanent)],
+        &[item(&i18n, Message::TrashDeletePermanent)],
         &i18n,
         |_| true,
     );
-    let restore_all = button(&entries, &i18n, Message::TrashRestoreAll);
-    assert!(restore_all.labelled && restore_all.item.is_none());
     let delete = button(&entries, &i18n, Message::TrashDeletePermanent);
-    assert!(delete.delete && delete.destructive && delete.item.is_some());
+    assert!(delete.delete && delete.destructive && delete.acts());
     assert_eq!(delete.icon, "icons/trash-2.svg");
+}
+
+#[test]
+fn new_carries_its_label_and_opens_the_creation_entries() {
+    let i18n = I18n::for_language(Language::English);
+    let entries = arrange(&[], &[item(&i18n, Message::NewFolder)], &i18n, |_| true);
+    let new = button(&entries, &i18n, Message::NewItem);
+    assert!(new.labelled && new.item.is_none() && new.acts());
+    assert_eq!(new.opens, Opens::Menu(Dropdown::New));
+    assert_eq!(new.related.len(), 1);
+}
+
+#[test]
+fn paste_offers_paste_into_folder_beside_it() {
+    let i18n = I18n::for_language(Language::English);
+    let mut into = item(&i18n, Message::PasteIntoFolder);
+    let entries = arrange(&[], &[into.clone()], &i18n, |_| true);
+    let paste = button(&entries, &i18n, Message::Paste);
+    assert_eq!(paste.opens, Opens::Split(Dropdown::Related));
+    assert!(!paste.acts() && paste.chevron_acts());
+    into.is_dimmed = true;
+    let entries = arrange(&[], &[into], &i18n, |_| true);
+    assert!(!button(&entries, &i18n, Message::Paste).chevron_acts());
 }
 
 #[test]
@@ -99,10 +129,12 @@ fn submenus_open_under_their_button() {
         .stay_open(true)
         .has_submenu(true)
         .on_hover(|_, _, _| {});
-    let entries = arrange(&[], &[sort], &i18n, |_| true);
+    let entries = arrange(&[], &[sort, item(&i18n, Message::Copy)], &i18n, |_| true);
     assert_eq!(
         button(&entries, &i18n, Message::SortBy).opens,
-        Opens::Menu(super::Dropdown::Submenu)
+        Opens::Menu(Dropdown::Submenu)
     );
-    assert_eq!(button(&entries, &i18n, Message::Copy).opens, Opens::Split);
+    let copy = button(&entries, &i18n, Message::Copy);
+    assert_eq!(copy.opens, Opens::Split(Dropdown::Submenu));
+    assert!(copy.chevron_acts());
 }

@@ -13,7 +13,7 @@ use std::{cell::Cell, rc::Rc};
 
 /// The chevron of a button opening a menu.
 const CHEVRON: Rems = rems(0.75);
-/// The cell beside Copy opening its submenu.
+/// The cell beside Copy and Paste opening their menu.
 const SPLIT_CELL: Rems = rems(1.0);
 
 pub(crate) fn render_action_bar(
@@ -93,15 +93,16 @@ fn render_button(
     handle: &Entity<OxydeApp>,
     theme: OxydeTheme,
 ) -> AnyElement {
-    let enabled = button.item.is_some();
+    let enabled = button.acts();
     let owner = SharedString::from(format!("action-bar-{pane_id}-{index}"));
     let open = view.menu_owned_by(&owner);
+    let split = matches!(button.opens, Opens::Split(_));
     let color = if !enabled {
         theme.icon_disabled
     } else if button.destructive {
         theme.error
     } else {
-        bar_button::icon_color(true, open, theme)
+        bar_button::icon_color(true, open && !split, theme)
     };
     let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
     let measure = canvas(
@@ -129,71 +130,76 @@ fn render_button(
             button.shortcut.clone(),
         ))
     };
-    let cell = bar_button::fill(cell, enabled, open && button.opens != Opens::Split, theme)
+    let cell = bar_button::fill(cell, enabled, open && !split, theme)
         .child(bar_button::icon(button.icon, color));
-    let Some(item) = button.item.clone() else {
-        // Greyed, in the shape it takes when it acts.
-        return match button.opens {
-            Opens::Action if button.labelled => labelled(cell, &button.label, color),
-            Opens::Action => cell.into_any_element(),
-            Opens::Menu(_) => with_chevron(cell, color).into_any_element(),
-            Opens::Split => div()
-                .flex()
-                .h_full()
-                .child(cell)
-                .child(split_chevron(index, color))
-                .into_any_element(),
-        };
-    };
     let pane = pane_id.to_owned();
     match button.opens {
-        Opens::Action => {
-            let h = handle.clone();
-            let cell = cell.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                h.update(cx, |this, cx| {
-                    this.activate_pane(&pane, cx);
-                    this.context_menus.clear();
-                });
-                (item.on_click)(window, cx);
-                h.update(cx, |_, cx| cx.notify());
-            });
-            if button.labelled {
-                labelled(cell, &button.label, color)
+        Opens::Action => run_on_press(cell, handle, pane, button).into_any_element(),
+        Opens::Menu(dropdown) => {
+            let cell = if button.labelled {
+                bar_button::labelled(cell, rems(0.375))
+                    .text_color(color)
+                    .child(button.label.clone())
+                    .child(chevron(color))
             } else {
-                cell.into_any_element()
-            }
-        }
-        Opens::Menu(dropdown) => with_chevron(cell, color)
-            .on_mouse_down(
-                MouseButton::Left,
-                open_menu(handle, pane, button, dropdown, owner, bounds),
-            )
-            .into_any_element(),
-        Opens::Split => {
-            let h = handle.clone();
-            let action = item.clone();
-            let action_pane = pane.clone();
-            let cell = cell.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                h.update(cx, |this, cx| {
-                    this.activate_pane(&action_pane, cx);
-                    this.context_menus.clear();
-                });
-                (action.on_click)(window, cx);
-                h.update(cx, |_, cx| cx.notify());
-            });
-            let chevron = bar_button::fill(split_chevron(index, color), true, open, theme)
-                .on_mouse_down(
+                bar_button::labelled(cell, rems(0.125)).child(chevron(color))
+            };
+            cell.when(enabled, |cell| {
+                cell.on_mouse_down(
                     MouseButton::Left,
-                    open_menu(handle, pane, button, Dropdown::Submenu, owner, bounds),
-                );
+                    open_menu(handle, pane, button, dropdown, owner, bounds),
+                )
+            })
+            .into_any_element()
+        }
+        Opens::Split(dropdown) => {
+            let chevron_acts = button.chevron_acts();
+            let chevron_color = bar_button::icon_color(chevron_acts, open, theme);
+            let side = bar_button::fill(
+                bar_button::cell(
+                    SharedString::from(format!("action-bar-split-{index}")),
+                    SPLIT_CELL,
+                )
+                .child(chevron(chevron_color)),
+                chevron_acts,
+                open,
+                theme,
+            )
+            .when(chevron_acts, |side| {
+                side.on_mouse_down(
+                    MouseButton::Left,
+                    open_menu(handle, pane.clone(), button, dropdown, owner, bounds),
+                )
+            });
             div()
                 .flex()
                 .h_full()
-                .child(cell)
-                .child(chevron)
+                .child(run_on_press(cell, handle, pane, button))
+                .child(side)
                 .into_any_element()
         }
     }
+}
+
+/// Runs the button's entry on a press, for the pane it stands for.
+fn run_on_press(
+    cell: Stateful<Div>,
+    handle: &Entity<OxydeApp>,
+    pane: String,
+    button: &Button,
+) -> Stateful<Div> {
+    let Some(item) = button.item.clone() else {
+        return cell;
+    };
+    let h = handle.clone();
+    cell.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+        h.update(cx, |this, cx| {
+            this.activate_pane(&pane, cx);
+            this.context_menus.clear();
+        });
+        (item.on_click)(window, cx);
+        h.update(cx, |_, cx| cx.notify());
+    })
 }
 
 /// Opens the button's menu under it, or closes it when open.
@@ -224,36 +230,11 @@ fn open_menu(
     }
 }
 
-/// A button opening a menu: its icon, then a chevron.
-fn with_chevron(cell: Stateful<Div>, color: Hsla) -> Stateful<Div> {
-    bar_button::labelled(cell, rems(0.125)).child(
-        svg()
-            .path("icons/chevron-down.svg")
-            .size(CHEVRON)
-            .flex_none()
-            .text_color(color),
-    )
-}
-
-/// The narrow cell beside Copy opening its submenu.
-fn split_chevron(index: usize, color: Hsla) -> Stateful<Div> {
-    bar_button::cell(
-        SharedString::from(format!("action-bar-split-{index}")),
-        SPLIT_CELL,
-    )
-    .child(
-        svg()
-            .path("icons/chevron-down.svg")
-            .size(CHEVRON)
-            .flex_none()
-            .text_color(color),
-    )
-}
-
-/// The whole bin's actions, with their label, as the navigation bar showed them.
-fn labelled(cell: Stateful<Div>, label: &SharedString, color: Hsla) -> AnyElement {
-    bar_button::labelled(cell, rems(0.375))
+/// The chevron of a button opening a menu.
+fn chevron(color: Hsla) -> Svg {
+    svg()
+        .path("icons/chevron-down.svg")
+        .size(CHEVRON)
+        .flex_none()
         .text_color(color)
-        .child(label.clone())
-        .into_any_element()
 }

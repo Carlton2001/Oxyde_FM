@@ -112,31 +112,6 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         self.context_menus.truncate(1);
-        self.load_open_with_menu(paths, position, open_left, None, cx);
-    }
-
-    /// Lists the applications on their own, under the actions bar's button `owner`.
-    pub(crate) fn show_open_with_dropdown(
-        &mut self,
-        paths: Vec<String>,
-        position: Point<Pixels>,
-        owner: SharedString,
-        cx: &mut Context<Self>,
-    ) {
-        self.context_menus.clear();
-        self.load_open_with_menu(paths, position, false, Some(owner), cx);
-    }
-
-    /// The applications' menu once listed: beside « Open With » while it is still
-    /// hovered, or on its own for `owner` while no other menu opened meanwhile.
-    fn load_open_with_menu(
-        &mut self,
-        paths: Vec<String>,
-        position: Point<Pixels>,
-        open_left: bool,
-        owner: Option<SharedString>,
-        cx: &mut Context<Self>,
-    ) {
         cx.notify();
         let other = cx.i18n().text(Message::OpenWithOther).to_string();
         let label = cx.i18n().text(Message::OpenWith).to_string();
@@ -145,19 +120,15 @@ impl OxydeApp {
             let found = load(paths.clone()).await;
             let _ = this.update(cx, |this, cx| {
                 // Still on « Open With », with no other submenu opened meanwhile.
-                let still_hovered = if owner.is_some() {
-                    this.context_menus.is_empty()
-                } else {
-                    this.context_menus.len() == 1
-                        && this.context_menus[0]
-                            .hovered_item
-                            .zip(match &this.context_menus[0].content {
-                                ContextMenuContent::Items(items) => Some(items),
-                                _ => None,
-                            })
-                            .and_then(|(index, items)| items.get(index))
-                            .is_some_and(|item| item.label == label)
-                };
+                let still_hovered = this.context_menus.len() == 1
+                    && this.context_menus[0]
+                        .hovered_item
+                        .zip(match &this.context_menus[0].content {
+                            ContextMenuContent::Items(items) => Some(items),
+                            _ => None,
+                        })
+                        .and_then(|(index, items)| items.get(index))
+                        .is_some_and(|item| item.label == label);
                 if !still_hovered {
                     return;
                 }
@@ -210,9 +181,6 @@ impl OxydeApp {
                     native_request_id: None,
                     open_up: false,
                 });
-                if let Some(owner) = owner {
-                    this.mark_menu_owner(owner);
-                }
                 cx.notify();
             });
         })

@@ -69,24 +69,6 @@ const GROUPS: &[&[Message]] = &[
 /// The section of Undo and Redo.
 const HISTORY: usize = 8;
 
-/// The section of `item`, after the last one when it belongs to none.
-pub(crate) fn menu_section(item: &dropdown::DropdownItem, i18n: &I18n) -> usize {
-    if matches!(
-        item.icon,
-        Some(dropdown::IconName::Undo | dropdown::IconName::Redo)
-    ) {
-        return HISTORY;
-    }
-    GROUPS
-        .iter()
-        .position(|messages| {
-            messages
-                .iter()
-                .any(|message| item.label == i18n.text(*message).as_ref())
-        })
-        .unwrap_or(GROUPS.len())
-}
-
 /// Arranges menu items into those sections.
 pub(crate) fn context_menu_sections(
     items: Vec<dropdown::DropdownItem>,
@@ -101,7 +83,18 @@ pub(crate) fn context_menu_sections(
             pending_separator = true;
             continue;
         }
-        let group = menu_section(&item, i18n);
+        let group = if matches!(item.icon, Some(IconName::Undo | IconName::Redo)) {
+            HISTORY
+        } else {
+            GROUPS
+                .iter()
+                .position(|messages| {
+                    messages
+                        .iter()
+                        .any(|message| item.label == i18n.text(*message).as_ref())
+                })
+                .unwrap_or(GROUPS.len())
+        };
         if !result.is_empty() && (pending_separator || previous_group != Some(group)) {
             result.push(dropdown::DropdownItem::separator());
         }

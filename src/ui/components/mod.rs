@@ -36,8 +36,7 @@ pub(crate) mod window_controls;
 
 pub(crate) use context_menu::grid_menu_items;
 pub(crate) use context_menu::{
-    context_menu_sections, is_terminal_folder, item_actions, menu_section, pane_actions,
-    with_terminal_action,
+    context_menu_sections, is_terminal_folder, item_actions, pane_actions, with_terminal_action,
 };
 pub use context_menu::{
     oxyde_context_menu_items, pane_context_menu_items, tab_bar_context_menu_items,
