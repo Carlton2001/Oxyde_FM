@@ -306,7 +306,7 @@ impl Render for ControlsWindow {
             // GPUI does not adopt this popup's native resize, so its viewport
             // keeps the creation size. Size the bar from the placed rectangle.
             .w(px(rect[2] as f32 / window.scale_factor())).h(px(rect[3] as f32 / window.scale_factor())).p(rems(0.5))
-            .text_size(rems(0.8125)).font_weight(FontWeight::NORMAL)
+            .font_family("Inter").text_size(rems(0.8125)).font_weight(FontWeight::NORMAL)
             .on_hover(move |hovered, _, cx| { let _ = hover.update(cx, |this, cx| {
                 this.fullscreen_controls.hovered = *hovered;
                 this.wake_controls(cx);

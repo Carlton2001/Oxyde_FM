@@ -313,6 +313,7 @@ impl Render for ViewerWindow {
             .bg(theme.active_background)
             .when(window.is_fullscreen(), |root| root.bg(rgb(0x000000)))
             .text_color(theme.text)
+            .font_family("Inter")
             .font_weight(FontWeight::NORMAL)
             .text_size(rems(0.8125))
             .when(!window.is_fullscreen(), |root| {
