@@ -15,7 +15,7 @@ struct Assets;
 struct LinuxStaticFonts;
 
 // SVG units in Lucide's 24 × 24 viewBox; scales with the rendered icon size.
-const ICON_STROKE_WIDTH: &str = "1.5";
+const ICON_STROKE_WIDTH: &str = "1.375";
 
 pub struct EmbeddedAssetSource;
 
