@@ -25,6 +25,11 @@ pub(crate) use pinned::{render_pinned_menu, PLACE_MENU_ID};
 /// Width of the collapsed sidebar, the rail: its entries are square cells.
 pub(crate) const RAIL_WIDTH: Rems = rems(2.25);
 
+/// The rail's width and the side of its cells at `scale`, the actions bar's size.
+pub(crate) fn rail_width(scale: f32) -> Rems {
+    rems(RAIL_WIDTH.0 * scale)
+}
+
 /// Folders of the tree, at the height of the file list's rows.
 const SIDEBAR_ROW_H: Rems = rems(1.75);
 /// The outline of the selected sidebar entry, over its fill without moving its content.

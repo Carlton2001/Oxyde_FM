@@ -8,16 +8,16 @@ use crate::ui::workspace::SidebarItem;
 use gpui::prelude::*;
 use gpui::*;
 
-/// Height of a rail entry: square cells that touch, as the bars' buttons, as wide
-/// as the rail.
-const RAIL_ROW: Rems = super::RAIL_WIDTH;
-
 pub(super) fn render_sidebar_rail(
     view: &OxydeApp,
     handle: Entity<OxydeApp>,
     cx: &mut Context<OxydeApp>,
 ) -> Div {
     let theme = *cx.theme();
+    // Entries are square cells that touch, as the bars' buttons, as wide as the rail,
+    // which follows the actions bar's size.
+    let scale = view.action_bar_scale();
+    let row = super::rail_width(scale);
     let rail_hover = handle.clone();
     let rail = div()
         .size_full()
@@ -76,11 +76,12 @@ pub(super) fn render_sidebar_rail(
         // where their entry stands in the expanded tree.
         match item {
             SidebarItem::Favorites { .. } => {
-                entries = entries.child(list_button(handle.clone(), PlaceList::Favorites, cx));
+                entries =
+                    entries.child(list_button(handle.clone(), PlaceList::Favorites, scale, cx));
                 continue;
             }
             SidebarItem::PinnedGroup { .. } => {
-                entries = entries.child(list_button(handle.clone(), PlaceList::Pinned, cx));
+                entries = entries.child(list_button(handle.clone(), PlaceList::Pinned, scale, cx));
                 continue;
             }
             SidebarItem::Favorite { .. } => continue,
@@ -104,11 +105,12 @@ pub(super) fn render_sidebar_rail(
                     None,
                     theme,
                     false,
+                    scale,
                     move |_, _, cx| mount.update(cx, |this, cx| this.mount_volume(id.clone(), cx)),
                     cx,
                 )
                 .w_full()
-                .h(RAIL_ROW),
+                .h(row),
             );
             continue;
         }
@@ -184,6 +186,7 @@ pub(super) fn render_sidebar_rail(
                 text,
                 theme,
                 selected,
+                scale,
                 move |_, _, cx| {
                     h.update(cx, |this, cx| {
                         this.context_menus.clear();
@@ -194,7 +197,7 @@ pub(super) fn render_sidebar_rail(
                 cx,
             )
             .w_full()
-            .h(RAIL_ROW)
+            .h(row)
             .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
                 cx.stop_propagation();
                 crate::ui::components::tooltip::hover::dismiss(window, cx);
@@ -257,7 +260,9 @@ pub(super) fn render_sidebar_rail(
                 });
             })
             .when(is_drive && icon.is_none(), |d| {
-                d.font_weight(FontWeight::BOLD).text_size(rems(0.75))
+                // The letter stands for the drive's icon: it scales as the icons do.
+                d.font_weight(FontWeight::BOLD)
+                    .text_size(rems(0.75 * scale))
             })
             .when(menu_open, |d| {
                 d.relative()
@@ -311,7 +316,12 @@ pub(super) fn render_sidebar_rail(
 
 /// The button that opens the menu of the pinned folders or of the favorites, on a
 /// click or once the pointer rests on it.
-fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<OxydeApp>) -> Div {
+fn list_button(
+    handle: Entity<OxydeApp>,
+    list: PlaceList,
+    scale: f32,
+    cx: &mut Context<OxydeApp>,
+) -> Div {
     let theme = *cx.theme();
     let icon = match list {
         PlaceList::Pinned => "icons/pin.svg",
@@ -321,7 +331,7 @@ fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<Oxyde
     let h = handle.clone();
     // No tooltip: the menu is headed with the list's name.
     div().w_full().child(
-        list_cell(key.into(), icon, theme, move |_, _, cx| {
+        list_cell(key.into(), icon, theme, scale, move |_, _, cx| {
             crate::ui::components::popup::hover::cancel(cx);
             h.update(cx, |this, cx| {
                 this.context_menus.clear();
@@ -343,7 +353,7 @@ fn list_button(handle: Entity<OxydeApp>, list: PlaceList, cx: &mut Context<Oxyde
             })
         })
         .w_full()
-        .h(RAIL_ROW)
+        .h(super::rail_width(scale))
         .relative()
         .on_mouse_move({
             let rest = handle.clone();

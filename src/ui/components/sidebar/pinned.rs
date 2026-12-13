@@ -243,7 +243,7 @@ fn anchor_bounds(view: &OxydeApp, list: PlaceList, rem: Pixels) -> Bounds<Pixels
         .copied()
         .unwrap_or_default();
     if view.sidebar_collapsed {
-        rail_anchor(origin, rem)
+        rail_anchor(origin, rem, view.action_bar_scale())
     } else {
         entry_anchor(origin, px(view.sidebar_display_width()), rem)
     }
@@ -251,8 +251,9 @@ fn anchor_bounds(view: &OxydeApp, list: PlaceList, rem: Pixels) -> Bounds<Pixels
 
 // Include the rail's trailing padding so the menu starts outside the sidebar, while
 // clicks on the button still reach its toggle.
-fn rail_anchor(origin: Point<Pixels>, rem: Pixels) -> Bounds<Pixels> {
-    Bounds::new(origin, size(rem * 2.5, super::RAIL_WIDTH.to_pixels(rem)))
+fn rail_anchor(origin: Point<Pixels>, rem: Pixels, scale: f32) -> Bounds<Pixels> {
+    let side = super::rail_width(scale).to_pixels(rem);
+    Bounds::new(origin, size(side + rem * 0.25, side))
 }
 
 // The entry's row up to the sidebar's edge and the same trailing padding, whatever the

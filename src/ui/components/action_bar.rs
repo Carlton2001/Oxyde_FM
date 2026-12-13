@@ -32,7 +32,7 @@ pub(crate) fn render_action_bar(
     let bar = &view.action_bar;
     let pane_id = view.state.active_pane_id.as_str();
     let theme = *cx.theme();
-    let scale = view.action_bar_size().scale();
+    let scale = view.action_bar_scale();
     let scroll = bar.scroll.clone();
     let children: Vec<AnyElement> = bar
         .entries

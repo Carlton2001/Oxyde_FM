@@ -172,7 +172,10 @@ impl OxydeApp {
     pub(crate) fn sidebar_display_width(&self) -> f32 {
         if self.sidebar_collapsed {
             // The rail is as wide as its square cells.
-            crate::ui::scale::rem_pixels(crate::ui::components::sidebar::RAIL_WIDTH).as_f32()
+            crate::ui::scale::rem_pixels(crate::ui::components::sidebar::rail_width(
+                self.action_bar_scale(),
+            ))
+            .as_f32()
         } else {
             logical(self.sidebar_width)
         }

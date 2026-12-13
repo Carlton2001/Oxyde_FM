@@ -12,6 +12,7 @@ fn sidebar_button(
     text: Option<String>,
     theme: OxydeTheme,
     enabled: bool,
+    scale: f32,
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     sidebar_button_with_tooltip(
@@ -22,6 +23,7 @@ fn sidebar_button(
         theme,
         enabled,
         false,
+        scale,
         action,
     )
 }
@@ -34,10 +36,11 @@ fn sidebar_button_with_tooltip(
     theme: OxydeTheme,
     enabled: bool,
     active: bool,
+    scale: f32,
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     use crate::ui::components::tooltip::NativeTooltipExt;
-    button_cell(id, icon, text, theme, enabled, active, action).fixed_tooltip(tooltip)
+    button_cell(id, icon, text, theme, enabled, active, scale, action).fixed_tooltip(tooltip)
 }
 
 /// A rail entry: its tooltip, centered below it, shares one session with the
@@ -50,13 +53,14 @@ pub(super) fn rail_button(
     text: Option<String>,
     theme: OxydeTheme,
     active: bool,
+    scale: f32,
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     cx: &mut App,
 ) -> Stateful<Div> {
     use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
     let bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()));
     let measured = bounds.clone();
-    button_cell(id.clone(), icon, text, theme, true, active, action)
+    button_cell(id.clone(), icon, text, theme, true, active, scale, action)
         .shared_tooltip(
             owner,
             HoverRegion::Rail,
@@ -79,9 +83,10 @@ pub(super) fn list_cell(
     id: String,
     icon: &'static str,
     theme: OxydeTheme,
+    scale: f32,
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    button_cell(id, Some(icon), None, theme, true, false, action)
+    button_cell(id, Some(icon), None, theme, true, false, scale, action)
 }
 
 fn button_cell(
@@ -91,13 +96,14 @@ fn button_cell(
     theme: OxydeTheme,
     enabled: bool,
     active: bool,
+    scale: f32,
     action: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     use crate::ui::elements::bar_button;
     // A full-height cell of the toolbar, as the navigation bar's buttons; the rail
-    // stretches it across its width.
+    // stretches it across its width. Both follow the actions bar's size.
     bar_button::fill(
-        bar_button::cell(id, crate::ui::style::TAB_BAR_HEIGHT),
+        bar_button::cell(id, super::rail_width(scale)),
         enabled,
         active,
         theme,
@@ -105,10 +111,10 @@ fn button_cell(
     .text_color(bar_button::icon_color(enabled, active, theme))
     .when(enabled, |d| d.on_mouse_down(MouseButton::Left, action))
     .when_some(icon, |d, path| {
-        d.child(bar_button::icon(
-            path,
-            bar_button::icon_color(enabled, active, theme),
-        ))
+        d.child(
+            bar_button::icon(path, bar_button::icon_color(enabled, active, theme))
+                .size(rems(scale)),
+        )
     })
     .when_some(text, |d, text| d.child(text))
 }
@@ -120,8 +126,10 @@ pub(super) fn sidebar_toolbar(
     cx: &mut Context<OxydeApp>,
 ) -> Div {
     let theme = *cx.theme();
+    // As high as the actions bar beside it.
+    let scale = view.action_bar_scale();
     let mut toolbar = div()
-        .h(crate::ui::style::TAB_BAR_HEIGHT)
+        .h(super::rail_width(scale))
         .flex_none()
         .flex()
         .items_center()
@@ -139,6 +147,7 @@ pub(super) fn sidebar_toolbar(
                 .drives
                 .iter()
                 .any(|drive| view.state.expanded_paths.contains(&drive.path)),
+            scale,
             move |_, _, cx| {
                 h.update(cx, |this, cx| {
                     this.sidebar_follow_task = None;
@@ -158,6 +167,7 @@ pub(super) fn sidebar_toolbar(
                 None,
                 theme,
                 scrolled,
+                scale,
                 move |_, _, cx| {
                     h.update(cx, |this, cx| {
                         let mut scroll = this.sidebar_scroll.0.borrow_mut();
@@ -183,6 +193,7 @@ pub(super) fn sidebar_toolbar(
             None,
             theme,
             true,
+            scale,
             move |_, _, cx| {
                 handle.update(cx, |this, cx| this.toggle_sidebar_panel(cx));
             },

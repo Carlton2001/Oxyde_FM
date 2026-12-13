@@ -363,6 +363,16 @@ fn arrange(
 }
 
 impl OxydeApp {
+    /// The scale of the bar and of the sidebar's rail and toolbar, which follow it:
+    /// 1 where the bar does not show.
+    pub(crate) fn action_bar_scale(&self) -> f32 {
+        if self.action_bar_shown() {
+            self.action_bar_size().scale()
+        } else {
+            1.0
+        }
+    }
+
     /// Whether this window shows the actions bar. A file chooser keeps its own.
     pub(crate) fn action_bar_shown(&self) -> bool {
         self.show_action_bar() && self.chooser.is_none()

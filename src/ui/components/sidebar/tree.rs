@@ -100,7 +100,7 @@ pub(super) fn render_sidebar_tree(
         })
         .fold(0.0_f32, f32::max);
     let viewport_w = view.sidebar_display_width();
-    let list_top = crate::ui::scale::rem_pixels(list_top_rems()).as_f32();
+    let list_top = crate::ui::scale::rem_pixels(list_top_rems(view)).as_f32();
     // The paddings belong to the content, so the scrollbar covers them too.
     let padding = crate::ui::scale::rem_pixels(super::LIST_PADDING).as_f32();
     let content_h =
@@ -265,7 +265,7 @@ pub(super) fn render_sidebar_tree(
                 .child(
                     div()
                         .absolute()
-                        .top(list_top_rems())
+                        .top(list_top_rems(view))
                         .bottom(px(list_bottom))
                         .left(rems(0.5))
                         .right(list_right) // 12 px scrollbar track + 6 px clear margin when needed.
@@ -383,7 +383,7 @@ pub(super) fn render_sidebar_tree(
             div()
                 .absolute()
                 // Align with the tab bar separator.
-                .top(crate::ui::style::TAB_BAR_HEIGHT - rems(0.0625))
+                .top(list_top_rems(view) - rems(0.0625))
                 .left_0()
                 .right_0()
                 .h(rems(0.0625))
@@ -403,7 +403,7 @@ pub(super) fn render_sidebar_tree(
             .as_f32();
         div()
             .absolute()
-            .top(list_top_rems())
+            .top(list_top_rems(view))
             .bottom(px(list_bottom))
             .right_0()
             .w(rems(0.75))
@@ -452,7 +452,7 @@ pub(super) fn render_sidebar_tree(
     container
 }
 
-/// The list starts right under the toolbar.
-fn list_top_rems() -> Rems {
-    crate::ui::style::TAB_BAR_HEIGHT
+/// The list starts right under the toolbar, as high as the actions bar.
+fn list_top_rems(view: &crate::ui::app::OxydeApp) -> Rems {
+    super::rail_width(view.action_bar_scale())
 }
