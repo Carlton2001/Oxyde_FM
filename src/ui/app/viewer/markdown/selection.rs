@@ -135,10 +135,14 @@ impl Viewer {
         };
         let (from, to) = ((index, range.start), (index, range.end));
         let selection = match (start, document.selection) {
-            (true, Some(current)) if extend => Selection {
-                head: (index, offset),
-                ..current
-            },
+            (true, Some(current)) if extend => {
+                // A drag after it keeps the anchor, wherever the last press was.
+                document.origin = (current.anchor, current.anchor);
+                Selection {
+                    head: (index, offset),
+                    ..current
+                }
+            }
             (true, _) => {
                 document.origin = (from, to);
                 Selection {

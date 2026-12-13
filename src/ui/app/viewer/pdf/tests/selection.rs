@@ -59,3 +59,27 @@ fn pages_not_laid_out_are_read_and_errors_stop_the_copy() {
     let failed = gather(vec![(0, 0..END, None)], |_| Err("gone".into()));
     assert_eq!(failed, Err(CopyFailure::Error("gone".into())));
 }
+
+#[::core::prelude::v1::test]
+fn a_drag_after_a_shift_press_keeps_the_anchor() {
+    let caret = |position: Position| (position, position);
+    let mut state = State::default();
+    // A press then a drag, released, then Select all.
+    state.current = Some(state.pointed(true, false, (1, 4), caret((1, 4))));
+    state.current = Some(state.pointed(false, false, (1, 9), caret((1, 9))));
+    state.current = Some(Selection {
+        anchor: (0, 0),
+        head: (2, END),
+    });
+    // Shift+press, then a drag: the anchor stays at the document's start.
+    state.current = Some(state.pointed(true, true, (1, 6), caret((1, 6))));
+    let expected = |head| Selection {
+        anchor: (0, 0),
+        head,
+    };
+    assert_eq!(state.current, Some(expected((1, 6))));
+    assert_eq!(
+        state.pointed(false, false, (1, 7), caret((1, 7))),
+        expected((1, 7))
+    );
+}

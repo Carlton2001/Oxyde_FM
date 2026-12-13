@@ -156,10 +156,14 @@ impl Viewer {
         };
         let range = unit(offset);
         let selection = match (start, text.selection) {
-            (true, Some(current)) if extend => Selection {
-                head: offset,
-                ..current
-            },
+            (true, Some(current)) if extend => {
+                // A drag after it keeps the anchor, wherever the last press was.
+                text.origin = current.anchor..current.anchor;
+                Selection {
+                    head: offset,
+                    ..current
+                }
+            }
             (true, _) => {
                 text.origin = range.clone();
                 Selection {

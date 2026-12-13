@@ -56,6 +56,44 @@ pub(in crate::ui::app::viewer) struct State {
     pub(super) copying: Option<Arc<AtomicBool>>,
 }
 
+impl State {
+    /// The selection after a press (`start`) or a drag at `at`, over `unit`: the
+    /// caret, or the word or line pressed.
+    fn pointed(
+        &mut self,
+        start: bool,
+        extend: bool,
+        at: Position,
+        (from, to): (Position, Position),
+    ) -> Selection {
+        match (start, self.current) {
+            (true, Some(current)) if extend => {
+                // A drag after it keeps the anchor, wherever the last press was.
+                self.origin = (current.anchor, current.anchor);
+                Selection {
+                    head: at,
+                    ..current
+                }
+            }
+            (true, _) => {
+                self.origin = (from, to);
+                Selection {
+                    anchor: from,
+                    head: to,
+                }
+            }
+            (false, _) if from < self.origin.0 => Selection {
+                anchor: self.origin.1,
+                head: from,
+            },
+            (false, _) => Selection {
+                anchor: self.origin.0,
+                head: to.max(self.origin.1),
+            },
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum CopyFailure {
     TooLarge,
@@ -174,29 +212,9 @@ impl Viewer {
         } else {
             1
         };
-        let (from, to) = pdf.unit_at(at, granularity);
+        let unit = pdf.unit_at(at, granularity);
         let state = &mut pdf.selection;
-        let selection = match (start, state.current) {
-            (true, Some(current)) if extend => Selection {
-                head: at,
-                ..current
-            },
-            (true, _) => {
-                state.origin = (from, to);
-                Selection {
-                    anchor: from,
-                    head: to,
-                }
-            }
-            (false, _) if from < state.origin.0 => Selection {
-                anchor: state.origin.1,
-                head: from,
-            },
-            (false, _) => Selection {
-                anchor: state.origin.0,
-                head: to.max(state.origin.1),
-            },
-        };
+        let selection = state.pointed(start, extend, at, unit);
         state.dragging |= start;
         if state.current != Some(selection) {
             state.current = Some(selection);
