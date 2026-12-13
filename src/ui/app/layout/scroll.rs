@@ -16,7 +16,7 @@ impl OxydeApp {
         // Clamp FileList horizontal scrolls for all panes
         let p_sizes = &self.pane_sizes;
         let l_w = self.list_width;
-        let l_h = self.list_height;
+        let l_h = self.panes_height();
         let permissions = self.show_permissions_column();
 
         self.state.layout.visit_panes_mut(&mut |pane| {

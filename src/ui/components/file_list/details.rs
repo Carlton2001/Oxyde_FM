@@ -79,7 +79,7 @@ pub(super) fn render_details_file_list(
 
     let pane_size = view.pane_sizes.get(&pane_id).cloned().unwrap_or(Size {
         width: view.list_width,
-        height: view.list_height,
+        height: view.panes_height(),
     });
     let pane_viewport_w = pane_size.width.max(1.0);
 

@@ -322,7 +322,7 @@ pub(super) fn render_grid_file_list(
                 .pane_sizes
                 .get(&pane_id)
                 .map(|size| size.height)
-                .unwrap_or(view.list_height)
+                .unwrap_or_else(|| view.panes_height())
                 .max(logical(200.0));
             let actual_viewport = scroll.bounds().size.height.as_f32();
             let max_scroll = (*presentation.heights.last().unwrap()

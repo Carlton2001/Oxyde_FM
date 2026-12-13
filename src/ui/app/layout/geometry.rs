@@ -50,6 +50,12 @@ fn collect_sizes(
 }
 
 impl OxydeApp {
+    /// The height of the panes: the content under the title bar, less the actions bar
+    /// over them. The sidebar beside them keeps the whole `list_height`.
+    pub(crate) fn panes_height(&self) -> f32 {
+        (self.list_height - self.action_bar_height()).max(1.0)
+    }
+
     /// The viewport and split weights are available before rendering. Derive
     /// pane geometry now instead of painting with the preceding frame's sizes.
     pub(in crate::ui::app) fn sync_layout_sizes(&mut self) {
@@ -59,7 +65,7 @@ impl OxydeApp {
             &self.state.layout,
             Size {
                 width: self.list_width,
-                height: self.list_height,
+                height: self.panes_height(),
             },
             &mut panes,
             &mut splits,

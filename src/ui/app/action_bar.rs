@@ -373,6 +373,15 @@ impl OxydeApp {
         }
     }
 
+    /// The height the bar takes from the panes, in logical pixels.
+    pub(crate) fn action_bar_height(&self) -> f32 {
+        if !self.action_bar_shown() {
+            return 0.0;
+        }
+        let height = crate::ui::style::NAV_BAR_HEIGHT.0 * self.action_bar_size().scale();
+        crate::ui::scale::rem_pixels(rems(height)).as_f32()
+    }
+
     /// Whether this window shows the actions bar. A file chooser keeps its own.
     pub(crate) fn action_bar_shown(&self) -> bool {
         self.show_action_bar() && self.chooser.is_none()
