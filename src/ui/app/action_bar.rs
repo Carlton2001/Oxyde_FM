@@ -163,7 +163,10 @@ const SLOTS: &[Slot] = &[
     slot(4, &[(Label(Message::Compress), "icons/archive.svg")]),
     slot(
         4,
-        &[(Label(Message::OpExtractHere), "icons/archive-arrow-up.svg")],
+        &[(
+            Label(Message::OpExtractHere),
+            "icons/archive-arrow-down.svg",
+        )],
     ),
     slot(
         4,
@@ -190,7 +193,7 @@ const SLOTS: &[Slot] = &[
     ),
     menu(
         6,
-        &[(Label(Message::MoreOptions), "icons/ellipsis.svg")],
+        &[(Label(Message::MoreOptions), "icons/circle-ellipsis.svg")],
         Dropdown::MoreOptions,
     ),
 ];

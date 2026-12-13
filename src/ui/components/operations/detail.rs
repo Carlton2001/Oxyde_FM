@@ -53,7 +53,7 @@ pub(super) fn kind(op_type: &FileOpType) -> (Message, &'static str) {
         FileOpType::Delete => (Message::OpDelete, "icons/delete.svg"),
         FileOpType::Trash => (Message::OpDelete, "icons/trash.svg"),
         FileOpType::Compress => (Message::OpCompress, "icons/archive.svg"),
-        FileOpType::Extract => (Message::OpExtract, "icons/archive-arrow-up.svg"),
+        FileOpType::Extract => (Message::OpExtract, "icons/archive-arrow-down.svg"),
         FileOpType::NewFolder => (Message::OpNewFolder, "icons/folder-plus.svg"),
     }
 }

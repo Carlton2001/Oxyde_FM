@@ -9,7 +9,8 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 >
-  <circle cx="12" cy="12" r="1" />
-  <circle cx="19" cy="12" r="1" />
-  <circle cx="5" cy="12" r="1" />
+  <circle cx="12" cy="12" r="10" />
+  <path d="M17 12h.01" />
+  <path d="M12 12h.01" />
+  <path d="M7 12h.01" />
 </svg>
