@@ -2047,6 +2047,7 @@ mod windows_taskbar_progress;
 #[cfg(target_os = "windows")]
 mod windows_window_owner;
 
+mod pdf_text;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod preview_cache_names;
 #[cfg(target_os = "windows")]
@@ -2081,6 +2082,8 @@ mod windows_no_reparse;
 mod windows_pdf_session;
 #[cfg(target_os = "windows")]
 mod windows_pdf_thumbnail;
+#[cfg(target_os = "windows")]
+mod windows_pdfium;
 #[cfg(target_os = "windows")]
 mod windows_preview_cache;
 #[cfg(target_os = "windows")]

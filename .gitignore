@@ -50,3 +50,7 @@ $RECYCLE.BIN/
 # Local crash dumps
 *.dmp
 *.stackdump
+
+# PDFium fetched by scripts/fetch-pdfium.ps1
+/vendor/pdfium/*
+!/vendor/pdfium/README.oxyde.md

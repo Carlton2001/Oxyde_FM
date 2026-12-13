@@ -154,7 +154,7 @@ impl super::super::PdfSession for Session {
         if frame.is_err() {
             self.worker = None;
         }
-        super::text::decode(&frame?)
+        super::super::pdf_text::decode(&frame?)
     }
 }
 

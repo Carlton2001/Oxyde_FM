@@ -1,6 +1,9 @@
 //! One self-worker per Viewer PDF keeps the document open, as browsers do, so a
 //! page far into a long document renders without reloading it. Requests are a
-//! page index (u32 LE); replies are length-prefixed preview-protocol frames.
+//! page index (u32 LE), flagged with `TEXT_REQUEST` for the page's text; replies
+//! are length-prefixed preview-protocol frames, or the text codec's for text.
+use super::pdf_text::{self, TEXT_REQUEST};
+use super::windows_pdfium::Document;
 use super::windows_preview_worker::Worker;
 use crate::models::CommandError;
 use crate::utils::preview_protocol::{self, Reply};
@@ -19,6 +22,8 @@ const DEADLINE: Duration = Duration::from_secs(15);
 const CLOSE_DEADLINE: Duration = Duration::from_secs(2);
 const CLOSE_DOCUMENT: u32 = u32::MAX;
 const DOCUMENT_CLOSED: &str = "pdf-document-closed";
+/// Viewer pages stay within the preview reply's side bound.
+const VIEWER_SIDE: u32 = preview_protocol::PREVIEW.side;
 mod previews;
 
 pub(super) fn run_previews() -> io::Result<()> {
@@ -28,8 +33,12 @@ pub(super) fn run_previews() -> io::Result<()> {
 fn frame(reply: Reply, output: &mut impl Write) -> io::Result<()> {
     let mut bytes = Vec::new();
     preview_protocol::encode(reply, &mut bytes)?;
+    raw_frame(&bytes, output)
+}
+
+fn raw_frame(bytes: &[u8], output: &mut impl Write) -> io::Result<()> {
     output.write_all(&(bytes.len() as u32).to_le_bytes())?;
-    output.write_all(&bytes)?;
+    output.write_all(bytes)?;
     output.flush()
 }
 
@@ -40,17 +49,15 @@ fn error_reply(error: CommandError) -> Reply {
     }
 }
 
-/// Worker side: page sizes first, then one frame per requested page.
+/// Worker side: page sizes first, then one frame per request, the page's pixels or,
+/// with `TEXT_REQUEST`, its text.
 pub(super) fn run(path: &Path) -> io::Result<()> {
-    let _com = super::windows_com::ComApartment::mta_or_existing().map_err(io::Error::other)?;
     let mut output = io::stdout().lock();
-    // A name with a lone surrogate goes on as `path_text` writes it.
-    let path = crate::utils::path_text::encode(path);
-    let document = match super::windows_pdf_thumbnail::open(&path) {
+    let document = match Document::open(path) {
         Ok(document) => document,
         Err(error) => return frame(error_reply(error), &mut output),
     };
-    let sizes = super::windows_pdf_thumbnail::sizes_of(&document);
+    let sizes = document.sizes();
     let opened = sizes.is_ok();
     frame(
         sizes.map(Reply::Text).unwrap_or_else(error_reply),
@@ -64,23 +71,25 @@ pub(super) fn run(path: &Path) -> io::Result<()> {
     while input.read_exact(&mut request).is_ok() {
         let index = u32::from_le_bytes(request);
         if index == CLOSE_DOCUMENT {
-            // A normal COM release precedes the receipt. Killing the worker is
-            // only a fallback, rather than the document-close protocol.
+            // The document and its file are released before the receipt. Killing
+            // the worker is only a fallback, rather than the document-close protocol.
             drop(document);
             frame(Reply::Text(DOCUMENT_CLOSED.into()), &mut output)?;
             return Ok(());
         }
-        let reply = super::windows_pdf_thumbnail::render_page(
-            &document,
-            index,
-            super::windows_pdf_thumbnail::VIEWER_SIDE,
-        )
-        .map(|image| Reply::Images {
-            frames: vec![image::Frame::new(image)],
-            limited: false,
-            natural_size: None,
-        })
-        .unwrap_or_else(error_reply);
+        if index & TEXT_REQUEST != 0 {
+            let page = document.text(index & !TEXT_REQUEST);
+            raw_frame(&pdf_text::encode(page), &mut output)?;
+            continue;
+        }
+        let reply = document
+            .render(index, VIEWER_SIDE)
+            .map(|image| Reply::Images {
+                frames: vec![image::Frame::new(image)],
+                limited: false,
+                natural_size: None,
+            })
+            .unwrap_or_else(error_reply);
         frame(reply, &mut output)?;
     }
     Ok(())
@@ -121,8 +130,12 @@ impl Session {
         Ok(session)
     }
 
-    /// Reads one frame, giving up when the worker stalls or exits.
     fn reply(&mut self, deadline: Duration) -> Result<Reply, CommandError> {
+        Ok(preview_protocol::decode(&self.frame(deadline)?)?)
+    }
+
+    /// Reads one frame, giving up when the worker stalls or exits.
+    fn frame(&mut self, deadline: Duration) -> Result<Vec<u8>, CommandError> {
         let started = Instant::now();
         let mut header = [0; 4];
         self.read_exact(&mut header, started, deadline)?;
@@ -132,7 +145,7 @@ impl Session {
         }
         let mut bytes = vec![0; length];
         self.read_exact(&mut bytes, started, deadline)?;
-        Ok(preview_protocol::decode(&bytes)?)
+        Ok(bytes)
     }
 
     fn read_exact(
@@ -194,7 +207,7 @@ impl super::PdfSession for Session {
         })();
         if result.is_ok() {
             if let Some(worker) = &self.worker {
-                // Give the worker its normal exit after releasing COM. A failed
+                // Give the worker its normal exit after closing the document. A failed
                 // handshake/exit still uses Worker's bounded kill-and-reap path.
                 unsafe {
                     windows::Win32::System::Threading::WaitForSingleObject(
@@ -213,7 +226,7 @@ impl super::PdfSession for Session {
     }
 
     fn page(&mut self, index: u32) -> Result<image::RgbaImage, CommandError> {
-        if self.worker.is_none() || index == CLOSE_DOCUMENT {
+        if self.worker.is_none() || index & TEXT_REQUEST != 0 {
             return Err(CommandError::Other(
                 "PDF session is closed or page is out of range".into(),
             ));
@@ -242,6 +255,31 @@ impl super::PdfSession for Session {
             Reply::Error { detail, .. } => Err(CommandError::Other(detail)),
             _ => Err(CommandError::Other("Unexpected PDF session reply".into())),
         }
+    }
+
+    fn has_text(&self) -> bool {
+        true
+    }
+
+    fn text(&mut self, index: u32) -> Result<super::PdfPageText, CommandError> {
+        if self.worker.is_none() || index & TEXT_REQUEST != 0 {
+            return Err(CommandError::Other(
+                "PDF session is closed or page is out of range".into(),
+            ));
+        }
+        let sent = self
+            .input
+            .write_all(&(index | TEXT_REQUEST).to_le_bytes())
+            .and_then(|()| self.input.flush());
+        let frame = match sent {
+            Ok(()) => self.frame(DEADLINE),
+            Err(error) => Err(error.into()),
+        };
+        if frame.is_err() {
+            // As for pages: a late answer must not be read as the next reply.
+            drop(self.worker.take());
+        }
+        pdf_text::decode(&frame?)
     }
 }
 
@@ -324,5 +362,29 @@ mod tests {
         drop(session);
         std::fs::remove_file(&path)
             .expect("Closing the native PDF session must release its source file");
+    }
+
+    #[test]
+    fn session_answers_text_and_page_requests_in_turn() {
+        let executable = crate::platform::built_binary::path("oxyde.exe");
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("text.pdf");
+        let content = "BT /F1 10 Tf 20 80 Td (Hello) Tj ET\n";
+        crate::platform::windows_pdfium::write_pages(&path, &[(200, 100, 0, content)]);
+
+        let mut session = Session::open_in(&executable, &path).unwrap();
+        assert!(session.has_text());
+        let page = session.text(0).unwrap();
+        assert_eq!(page.text.trim_end(), "Hello");
+        assert_eq!(page.boxes.len(), page.text.chars().count());
+        assert!(session.page(0).is_ok());
+        assert!(session.text(1).is_err());
+        assert!(
+            session.text(0).is_ok(),
+            "A page error must not close the session"
+        );
+        assert!(session.text(TEXT_REQUEST).is_err());
+        assert!(session.page(TEXT_REQUEST).is_err());
+        session.close().unwrap();
     }
 }

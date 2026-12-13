@@ -21,6 +21,8 @@ try {
     Write-Host "Native test fixtures: $fixtureRoot"
 
     $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
+    # build.rs copies the fetched library next to the executables and tests.
+    & (Join-Path $PSScriptRoot 'fetch-pdfium.ps1') -Offline:$Offline
     & cargo check @cargoArguments --all-targets
     if ($LASTEXITCODE -ne 0) { throw 'All-target compilation failed.' }
     Write-Host ('Native timing: all-target check {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)

@@ -12,7 +12,7 @@ This includes Office content search: decompression and extraction stay in a dedi
 
 ACL exceptions were accepted by the user: explicit access to the worker's exact SID or to `ALL RESTRICTED APPLICATION PACKAGES` may remain possible. Confinement is not independent of ACLs.
 
-PDF thumbnails and previews reuse a native session outside LPAC, separate from the Viewer and icons. The parent holds the source during each render and validates bounded responses. Recycling after 32 requests/60 s shortens engine retention, without restoring per-document isolation or removing its ordinary rights.
+The Viewer's PDF worker renders with PDFium, loaded from `pdfium.dll` next to the executable only (System32 for its imports), and fetched against pinned hashes; its fixes ship with Oxyde's releases, not Windows Update. PDF thumbnails and previews reuse a native session outside LPAC, separate from the Viewer and icons. The parent holds the source during each render and validates bounded responses. Recycling after 32 requests/60 s shortens engine retention, without restoring per-document isolation or removing its ordinary rights.
 
 PDF, video, the Viewer's audio/video player and native Shell/thumbnail/icon services stay outside LPAC. Their jobs and timeouts do not remove ordinary permissions. The Viewer uses system codecs in a separate self-worker, with no media decoding in the parent; its heartbeat watches the IPC response, not codec progress. Reusable image and audio cover sessions may keep a compromised decoder's state between requests; their sessions are distinct: [previews](../architecture/previews.md).
 

@@ -28,6 +28,14 @@ Use Rust MSVC x64 and the Visual C++ Build Tools. Install the license generator 
 
 This installs `cargo-about` 0.9.2 into `$CARGO_HOME/bin` (or `~/.cargo/bin`), which must be on PATH. It checks pinned SHA-256 hashes of the archive before extraction and of the binary before running it, then its version. A binary with the expected hash is reused without network access. Building locally also works: `cargo install cargo-about --version 0.9.2 --locked --features cli`.
 
+PDF pages are rendered by PDFium, shipped as `pdfium.dll` next to the executables: [vendor/pdfium](../../vendor/pdfium/README.oxyde.md). Fetch the pinned prebuilt library once, online; it is checked against pinned SHA-256 hashes and reused afterwards, and `build.rs` copies it next to the executables of each build, so `cargo run` finds it:
+
+```powershell
+./scripts/fetch-pdfium.ps1
+```
+
+At each release, bump PDFium to the latest `chromium/<build>` of [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries/releases): its security fixes reach users only this way. Change `$build` and both hashes in the script (the archive's from the release asset's digest, the library's after extraction).
+
 Then build:
 
 ```powershell
@@ -36,11 +44,11 @@ Then build:
 
 The script also builds the dialog library (`shell/oxyde-file-dialog`), which goes into the installer only. Without `-PortableOnly` it builds the installer with Inno Setup 6.3+, from [`packaging/windows/oxyde.iss`](../../packaging/README.md). `-SkipBuild` reuses existing release executables; `-IsccPath` locates Inno Setup. The C runtime is statically linked (`.cargo/config.toml`): no Microsoft DLL ships, and the script refuses an executable that still imports one. Executables are not signed.
 
-Each run regenerates crate licenses from `Cargo.lock` before compiling, even with `-SkipBuild`, and includes the report in both packages; a generation failure stops the build, and network access is needed for missing upstream notices. To generate them separately: [notices guide](../../licenses/dependencies/README.md). The script prints separate timings for licenses, Rust, Inno Setup and ZIP, and verifies required files in the ZIP.
+The script fetches PDFium (`fetch-pdfium.ps1`) before compiling, and ships `pdfium.dll` with its notices in `licenses/pdfium`. Each run regenerates crate licenses from `Cargo.lock` before compiling, even with `-SkipBuild`, and includes the report in both packages; a generation failure stops the build, and network access is needed for missing upstream notices. To generate them separately: [notices guide](../../licenses/dependencies/README.md). The script prints separate timings for licenses, Rust, Inno Setup and ZIP, and verifies required files in the ZIP.
 
 ## Portable version
 
-Extract `target/distribution/output/Oxyde_FM-<version>-x64-portable.zip`, then run `Oxyde_FM/Oxyde_FM.exe`. Keep the three workers and `oxyde-folder-launcher.exe` next to the executable. The archive has no `oxyde_file_dialog.dll`: only an installed copy answers the dialogs of other applications. `licenses/syntaxes` and `licenses/dependencies` hold grammar, crate, GPUI/Zed and Lucide notices, in both distribution formats.
+Extract `target/distribution/output/Oxyde_FM-<version>-x64-portable.zip`, then run `Oxyde_FM/Oxyde_FM.exe`. Keep the three workers, `oxyde-folder-launcher.exe` and `pdfium.dll` next to the executable. The archive has no `oxyde_file_dialog.dll`: only an installed copy answers the dialogs of other applications. `licenses/syntaxes`, `licenses/dependencies` and `licenses/pdfium` hold grammar, crate, GPUI/Zed, Lucide and PDFium notices, in both distribution formats.
 
 A `data` folder next to the executable turns on portable mode, whatever the working directory. It ships in the ZIP and holds:
 
@@ -84,7 +92,7 @@ Linux follows the same flow for its per-user installation and only announces rel
 ./scripts/bump-version.ps1 -Version <x.y.z>
 ```
 
-From a clean `main`, the script checks that the version exceeds the current one and that tag `v<x.y.z>` exists neither locally nor on `origin`. It updates `Cargo.toml` and `Cargo.lock`, commits `Release v<x.y.z>` and creates the annotated tag, without pushing. Publish by hand: `git push origin main v<x.y.z>`. Existing `v1.x` tags belong to the Tauri edition.
+Bump PDFium first ([Building](#building)), in its own commit. From a clean `main`, the script checks that the version exceeds the current one and that tag `v<x.y.z>` exists neither locally nor on `origin`. It updates `Cargo.toml` and `Cargo.lock`, commits `Release v<x.y.z>` and creates the annotated tag, without pushing. Publish by hand: `git push origin main v<x.y.z>`. Existing `v1.x` tags belong to the Tauri edition.
 
 ## Automation
 

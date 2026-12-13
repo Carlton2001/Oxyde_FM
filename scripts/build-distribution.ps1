@@ -37,6 +37,8 @@ try {
     $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
     & (Join-Path $PSScriptRoot 'update-third-party-licenses.ps1')
     Write-Host ('Distribution timing: licenses {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
+    # The PDF workers load pdfium.dll from their folder; fetched and verified before the build.
+    & (Join-Path $PSScriptRoot 'fetch-pdfium.ps1')
     # License generation must succeed before assembling either distribution format.
     if (-not $SkipBuild) {
         $phaseTimer.Restart()
@@ -85,6 +87,7 @@ try {
     foreach ($worker in @('oxyde-image-worker', 'oxyde-archive-io-worker', 'oxyde-archive-list-worker', 'oxyde-folder-launcher')) {
         Copy-Item -LiteralPath (Join-Path $release "$worker.exe") -Destination $stage
     }
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'vendor/pdfium/pdfium.dll') -Destination $stage
     # Only the installed copy answers the dialogs of other applications: the library
     # leaves the payload before the portable archive is made.
     $dialogLibrary = Join-Path $stage 'oxyde_file_dialog.dll'
@@ -102,6 +105,11 @@ try {
     $dependencyNotices = Join-Path $stage 'licenses/dependencies'
     New-Item -ItemType Directory -Path $dependencyNotices -Force | Out-Null
     Copy-Item -Path (Join-Path $projectRoot 'licenses/dependencies/*') -Destination $dependencyNotices -Recurse
+    $pdfiumNotices = Join-Path $stage 'licenses/pdfium'
+    New-Item -ItemType Directory -Path $pdfiumNotices -Force | Out-Null
+    Copy-Item -Path (Join-Path $projectRoot 'vendor/pdfium/licenses/*') -Destination $pdfiumNotices
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'vendor/pdfium/VERSION') -Destination $pdfiumNotices
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'vendor/pdfium/README.oxyde.md') -Destination (Join-Path $pdfiumNotices 'README.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'assets/icons/oxyde.ico') -Destination (Join-Path $stage 'oxyde.ico')
     if (-not $PortableOnly) {
         $phaseTimer.Restart()
@@ -127,7 +135,7 @@ try {
     } finally { $zip.Dispose() }
     $archive = [IO.Compression.ZipFile]::OpenRead($download)
     try {
-        foreach ($name in @('Oxyde_FM.exe', 'oxyde-image-worker.exe', 'oxyde-archive-io-worker.exe', 'oxyde-archive-list-worker.exe', 'oxyde-folder-launcher.exe', 'data/README.txt', 'licenses/dependencies/README.md', 'licenses/dependencies/THIRD-PARTY-NOTICES.md', 'licenses/dependencies/LUCIDE-LICENSE.txt', 'licenses/syntaxes/PowerShell-LICENSE.txt', 'licenses/syntaxes/PowerShell-NOTICES.txt', 'licenses/syntaxes/bat-LICENSE-MIT.txt', 'licenses/syntaxes/two-face-NOTICES.md')) {
+        foreach ($name in @('Oxyde_FM.exe', 'oxyde-image-worker.exe', 'oxyde-archive-io-worker.exe', 'oxyde-archive-list-worker.exe', 'oxyde-folder-launcher.exe', 'pdfium.dll', 'data/README.txt', 'licenses/dependencies/README.md', 'licenses/dependencies/THIRD-PARTY-NOTICES.md', 'licenses/dependencies/LUCIDE-LICENSE.txt', 'licenses/syntaxes/PowerShell-LICENSE.txt', 'licenses/syntaxes/PowerShell-NOTICES.txt', 'licenses/syntaxes/bat-LICENSE-MIT.txt', 'licenses/syntaxes/two-face-NOTICES.md', 'licenses/pdfium/pdfium.txt', 'licenses/pdfium/VERSION')) {
             if (-not $archive.GetEntry("Oxyde_FM/$name")) { throw "Portable archive is missing $name" }
         }
         foreach ($licenseFile in (Get-ChildItem -LiteralPath (Join-Path $stage 'licenses') -Recurse -File)) {
@@ -135,7 +143,7 @@ try {
             $entry = $archive.GetEntry("Oxyde_FM/$relative")
             if (-not $entry -or $entry.Length -ne $licenseFile.Length) { throw "Portable archive has missing or truncated notice: $relative" }
         }
-        if ($archive.Entries | Where-Object { $_.Name -match 'Setup|\.dll$' }) { throw 'Unexpected installer or library in portable archive.' }
+        if ($archive.Entries | Where-Object { $_.Name -match 'Setup|\.dll$' -and $_.FullName -ne 'Oxyde_FM/pdfium.dll' }) { throw 'Unexpected installer or library in portable archive.' }
     } finally { $archive.Dispose() }
     $hash = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText("$download.sha256", "$hash  $([IO.Path]::GetFileName($download))`n")

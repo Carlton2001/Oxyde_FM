@@ -1,5 +1,6 @@
 //! PDF pages through poppler, the renderer of Papers and of the thumbnailer Nautilus
 //! runs. Rendering stays in a self-worker; `session` is the parent side.
+use super::pdf_text::{self as text, TEXT_REQUEST};
 use crate::models::CommandError;
 use crate::utils::preview_protocol::{self, Reply};
 use image::RgbaImage;
@@ -10,7 +11,6 @@ use std::path::Path;
 
 mod library;
 mod session;
-mod text;
 
 pub(super) use session::{thumbnail, Session};
 
@@ -22,8 +22,6 @@ const VIEWER_SIDE: u32 = preview_protocol::PREVIEW.side;
 const MAX_LISTED_PAGES: u32 = 100_000;
 /// Viewer request that closes the document, then answered by `DOCUMENT_CLOSED`.
 const CLOSE_DOCUMENT: u32 = u32::MAX;
-/// Flag of a Viewer request for a page's text rather than its pixels.
-const TEXT_REQUEST: u32 = 1 << 31;
 const DOCUMENT_CLOSED: &str = "pdf-document-closed";
 // cairo_format_t and cairo_status_t.
 const ARGB32: i32 = 0;

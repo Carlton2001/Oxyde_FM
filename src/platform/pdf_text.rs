@@ -1,10 +1,13 @@
-//! A page's text and character boxes between the worker and the parent. Boxes
-//! travel as 16-bit fractions of the page, finer than a pixel of the Viewer's pages.
-use super::super::PdfPageText;
+//! A PDF page's text and character boxes between a Viewer worker and the parent,
+//! poppler's on Linux and PDFium's on Windows. Boxes travel as 16-bit fractions of
+//! the page, finer than a pixel of the Viewer's pages.
+use super::PdfPageText;
 use crate::models::CommandError;
 
 /// Characters sent for one page; a denser page keeps its beginning.
 pub(super) const MAX_CHARS: usize = 1 << 20;
+/// Flag of a Viewer request for a page's text rather than its pixels.
+pub(super) const TEXT_REQUEST: u32 = 1 << 31;
 const TEXT: u8 = 0;
 const ERROR: u8 = 1;
 const SCALE: f32 = u16::MAX as f32;
@@ -80,5 +83,5 @@ pub(super) fn decode(bytes: &[u8]) -> Result<PdfPageText, CommandError> {
 }
 
 #[cfg(test)]
-#[path = "tests/text.rs"]
+#[path = "pdf_text/tests/codec.rs"]
 mod tests;

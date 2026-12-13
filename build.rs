@@ -33,5 +33,31 @@ fn main() {
         embed_resource::compile_for("assets/windows/worker.rc", workers, embed_resource::NONE)
             .manifest_required()
             .unwrap();
+        copy_pdfium();
+    }
+}
+
+/// The PDF workers load `pdfium.dll` from their own folder. Fetched by
+/// `scripts/fetch-pdfium.ps1`; without it, PDFs just show no pages.
+fn copy_pdfium() {
+    // A folder is watched as a whole, so a library fetched later is copied too.
+    println!("cargo:rerun-if-changed=vendor/pdfium");
+    let source = std::path::Path::new("vendor/pdfium/pdfium.dll");
+    let Ok(contents) = std::fs::read(source) else {
+        return;
+    };
+    // OUT_DIR is <profile>/build/<package>[/<hash>]/out; the executables sit in <profile>.
+    let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let Some(profile) = out_dir
+        .ancestors()
+        .find(|folder| folder.file_name().is_some_and(|name| name == "build"))
+        .and_then(std::path::Path::parent)
+    else {
+        return;
+    };
+    let destination = profile.join("pdfium.dll");
+    if std::fs::read(&destination).ok().as_deref() != Some(&contents[..]) {
+        // A running Oxyde keeps the old copy loaded; the next build replaces it.
+        let _ = std::fs::write(&destination, &contents);
     }
 }
