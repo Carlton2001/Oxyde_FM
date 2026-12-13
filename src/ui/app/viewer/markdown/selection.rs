@@ -82,7 +82,7 @@ pub(super) fn with_selection(
 }
 
 impl Markdown {
-    fn selected_text(&self) -> Option<String> {
+    pub(in crate::ui::app::viewer) fn selected_text(&self) -> Option<String> {
         let selection = self.selection?;
         let blocks = self.blocks.borrow();
         let parts: Vec<&str> = blocks

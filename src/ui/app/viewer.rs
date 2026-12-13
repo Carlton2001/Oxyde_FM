@@ -17,6 +17,7 @@ mod pdf;
 mod render;
 mod scrollbar;
 mod text;
+mod text_menu;
 mod tree;
 mod video_layout;
 mod volume;
@@ -96,6 +97,7 @@ pub(crate) struct Viewer {
     focus_pending: bool,
     /// The last frame offered to open the file in its application: Enter does it.
     open_offered: std::cell::Cell<bool>,
+    text_menu: Option<text_menu::TextMenu>,
     /// A document of Oxyde's own rather than a file: only its content is drawn.
     document: bool,
     _subscriptions: Vec<Subscription>,
@@ -478,6 +480,7 @@ impl Viewer {
             focus: cx.focus_handle(),
             focus_pending: false,
             open_offered: Default::default(),
+            text_menu: None,
             document: false,
             _subscriptions: Vec::new(),
         }

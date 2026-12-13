@@ -217,6 +217,14 @@ impl Render for Viewer {
                     .w_full()
                     .relative()
                     .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            if this.open_text_menu(event.position, window, cx) {
+                                cx.stop_propagation();
+                            }
+                        }),
+                    )
+                    .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, event: &MouseDownEvent, window, cx| {
                             // Every press in an edge band skips, so quick clicks never toggle fullscreen.
@@ -287,7 +295,8 @@ impl Render for Viewer {
                     )
                     .child(overlay),
             );
-        surface.into_any_element()
+        self.render_text_menu(surface, window, cx)
+            .into_any_element()
     }
 }
 
