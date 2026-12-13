@@ -27,6 +27,7 @@ pub(super) fn rows(cx: &App) -> Vec<(Message, Trailing)> {
             Message::SettingsHidden,
             Message::SettingsSystem,
             Message::SettingsPreviews,
+            Message::SettingsActionBar,
             Message::SettingsCheckboxes,
             Message::SettingsPermissionsColumn,
             Message::SettingsPathTracking,
@@ -110,6 +111,17 @@ pub(super) fn display_groups(
                 view.show_grid_thumbnails = !view.show_grid_thumbnails;
                 view.save_preferences(cx);
             },
+        ))
+        .child(toggle(
+            Toggle {
+                id: "toggle-action-bar",
+                icon: "icons/square-menu.svg",
+                label: Message::SettingsActionBar,
+                description: Message::SettingsActionBarDescription,
+                hint: None,
+                value: view.show_action_bar(),
+            },
+            |view, cx| view.toggle_action_bar(cx),
         ))
         .child(separator(theme))
         .child(section(i18n.text(Message::SettingsFiles), theme))

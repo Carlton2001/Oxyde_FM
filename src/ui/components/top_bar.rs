@@ -178,6 +178,9 @@ pub fn render_top_bar(
         super::history_actions::operation_label(_cx.i18n(), Message::RedoOperation, operation)
     });
     let shows_quick_search = !is_network_neighborhood && !current_path.starts_with("::{");
+    // The actions bar below takes every action but the navigation, and the Recycle
+    // Bin's: its path shows again.
+    let action_bar = view.action_bar_shown();
     // Shared constants for consistent look
     let icon_active = theme.text;
     let icon_disabled = theme.icon_disabled;
@@ -280,7 +283,7 @@ pub fn render_top_bar(
                 (is_trash_path, "trash-restore-all-btn", "icons/rotate-ccw.svg", Message::TrashRestoreAll, String::new(), 9),
                 (is_trash_path, "trash-delete-all-btn", "icons/trash-2.svg", Message::TrashDeleteAll, String::new(), 10),
             ] {
-                if !visible { continue; }
+                if !visible || (action_bar && action != 0) { continue; }
                 let enabled = (action != 0 || parent_path.is_some())
                     && (action != 11 || !read_only)
                     && (action != 1 || can_undo)
@@ -335,7 +338,7 @@ pub fn render_top_bar(
             actions
         })
         // The Recycle Bin shows its actions instead of a breadcrumb.
-        .when(!is_trash_path, |bar| bar
+        .when(!is_trash_path || action_bar, |bar| bar
         // The only separator divides the actions from the breadcrumb.
         .child(crate::ui::elements::separator::vertical(theme.border))
         .child(
@@ -710,7 +713,7 @@ pub fn render_top_bar(
                     },
                 )
         ))
-        .when(is_trash_path, |bar| bar.child(div().flex_1().min_w_0()))
+        .when(is_trash_path && !action_bar, |bar| bar.child(div().flex_1().min_w_0()))
         .when(shows_quick_search, |bar| {
             bar.child(view.render_quick_search_control(&pane_id, _cx))
         })

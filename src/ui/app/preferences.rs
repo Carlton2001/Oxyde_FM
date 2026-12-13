@@ -278,6 +278,14 @@ impl OxydeApp {
         self.config.show_checkboxes = !self.config.show_checkboxes;
         self.save_preferences(cx);
     }
+    pub(crate) fn show_action_bar(&self) -> bool {
+        self.config.show_action_bar
+    }
+    pub(crate) fn toggle_action_bar(&mut self, cx: &mut Context<Self>) {
+        self.config.show_action_bar = !self.config.show_action_bar;
+        self.save_preferences(cx);
+        cx.notify();
+    }
     /// The column exists only where files carry Unix permissions.
     pub(crate) fn show_permissions_column(&self) -> bool {
         cfg!(unix) && self.config.show_permissions_column

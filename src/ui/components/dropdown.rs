@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 /// The keys of an entry whose command the keyboard reaches on the menu's target.
 /// Delete in the trash deletes for good, so it shows the plain key there.
-fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) -> Option<String> {
+pub(crate) fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) -> Option<String> {
     use crate::ui::shortcuts::Command;
     let command = match item.icon {
         Some(IconName::Undo) => Some(Command::Undo),
@@ -117,6 +117,84 @@ pub enum IconName {
     CopyMinus,
     Plus,
     X,
+}
+
+impl IconName {
+    /// The Lucide file drawing the icon; entries with their own image keep a fallback.
+    pub fn svg_path(&self) -> &'static str {
+        match self {
+            Self::SquareDashedMousePointer => "icons/square-dashed-mouse-pointer.svg",
+            Self::Contrast => "icons/contrast.svg",
+            Self::Disc => "icons/disc.svg",
+            Self::Eject => "icons/eject.svg",
+            Self::Unplug => "icons/unplug.svg",
+            Self::Check | IconName::CheckedChoice => "icons/check.svg",
+            Self::Checkbox(_) | IconName::CheckboxMixed | IconName::CheckboxFile { .. } => {
+                "icons/square.svg"
+            }
+            Self::NativeFolder(_) => "icons/folder.svg",
+            Self::FileType { icon, .. } => icon.path(),
+            #[cfg(target_os = "windows")]
+            Self::ShellIcon(_) => "icons/app-window.svg",
+            Self::Image(_) => "icons/app-window.svg",
+            Self::Folder => "icons/folder.svg",
+            #[cfg(not(target_os = "windows"))]
+            Self::FolderOpen => "icons/folder-open.svg",
+            Self::HardDrive => "icons/hard-drive.svg",
+            Self::CloudUpload => "icons/cloud-upload.svg",
+            Self::CloudDownload => "icons/cloud-download.svg",
+            Self::Undo | IconName::ReopenClosedTab => "icons/undo-2.svg",
+            Self::Redo => "icons/redo-2.svg",
+            Self::Copy => "icons/copy.svg",
+            Self::Shield => "icons/shield.svg",
+            Self::Printer => "icons/printer.svg",
+            Self::Settings => "icons/settings.svg",
+            Self::Play => "icons/play.svg",
+            Self::Search => "icons/search.svg",
+            Self::Code => "icons/code.svg",
+            Self::Terminal => "icons/terminal.svg",
+            Self::GitBranch => "icons/git-branch.svg",
+            Self::Share => "icons/share-2.svg",
+            Self::Server => "icons/server.svg",
+            Self::ServerOff => "icons/server-off.svg",
+            Self::Cast => "icons/cast.svg",
+            Self::Pin => "icons/pin.svg",
+            Self::PinOff => "icons/pin-off.svg",
+            Self::Star => "icons/star.svg",
+            Self::StarOff => "icons/star-off.svg",
+            Self::ArchiveRestore => "icons/archive-restore.svg",
+            Self::FolderInput => "icons/folder-input.svg",
+            Self::Refresh => "icons/refresh-cw.svg",
+            Self::BrushCleaning => "icons/brush-cleaning.svg",
+            Self::CheckCircle => "icons/circle-check.svg",
+            Self::Pencil => "icons/pencil.svg",
+            Self::ExternalLink => "icons/external-link.svg",
+            Self::ShieldCheck => "icons/shield-check.svg",
+            Self::Archive => "icons/archive.svg",
+            Self::Scissors => "icons/scissors.svg",
+            Self::ClipboardPaste => "icons/clipboard-paste.svg",
+            Self::FolderPlus => "icons/folder-plus.svg",
+            Self::FilePlus => "icons/file-plus.svg",
+            Self::Ellipsis => "icons/ellipsis.svg",
+            Self::ChevronDown => "icons/chevron-down.svg",
+            Self::ChevronUp => "icons/chevron-up.svg",
+            Self::CircleX => "icons/circle-x.svg",
+            Self::Restore => "icons/rotate-ccw.svg",
+            Self::TrashPermanent => "icons/trash-2.svg",
+            Self::Trash => "icons/trash.svg",
+            Self::CopyPlus => "icons/copy-plus.svg",
+            Self::AppWindow => "icons/app-window.svg",
+            Self::Plus => "icons/plus.svg",
+            Self::X => "icons/x.svg",
+            Self::Separator => "icons/minus.svg",
+            Self::ListOrdered => "icons/list-ordered.svg",
+            Self::Funnel => "icons/funnel.svg",
+            Self::CopyX => "icons/copy-x.svg",
+            Self::ArrowRightToLine => "icons/arrow-right-to-line.svg",
+            Self::ArrowLeftToLine => "icons/arrow-left-to-line.svg",
+            Self::CopyMinus => "icons/copy-minus.svg",
+        }
+    }
 }
 
 /// Match the semantic Lucide icon used by the former Tauri context menu.
@@ -633,152 +711,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                                         }
                                                         d.child(
                                                             svg()
-                                                                .path(match icon {
-                                                                    IconName::SquareDashedMousePointer => {
-                                                                        "icons/square-dashed-mouse-pointer.svg"
-                                                                    }
-                                                                    IconName::Contrast => "icons/contrast.svg",
-                                                                    IconName::Disc => "icons/disc.svg",
-                                                                    IconName::Eject => "icons/eject.svg",
-                                                                    IconName::Unplug => "icons/unplug.svg",
-                                                                    IconName::Check | IconName::CheckedChoice => {
-                                                                        "icons/check.svg"
-                                                                    }
-                                                                    IconName::Checkbox(_) | IconName::CheckboxMixed | IconName::CheckboxFile { .. } => {
-                                                                        "icons/square.svg"
-                                                                    }
-                                                                    IconName::NativeFolder(_) => "icons/folder.svg",
-                                                                    IconName::FileType { icon, .. } => icon.path(),
-                                                                    #[cfg(target_os = "windows")]
-                                                                    IconName::ShellIcon(_) => unreachable!("Shell bitmap rendered above"),
-                                                                    IconName::Image(_) => "icons/app-window.svg",
-                                                                    IconName::Folder => "icons/folder.svg",
-                                                                    #[cfg(not(target_os = "windows"))]
-                                                                    IconName::FolderOpen => "icons/folder-open.svg",
-                                                                    IconName::HardDrive => {
-                                                                        "icons/hard-drive.svg"
-                                                                    }
-                                                                    IconName::CloudUpload => "icons/cloud-upload.svg",
-                                                                    IconName::CloudDownload => "icons/cloud-download.svg",
-                                                                    IconName::Undo | IconName::ReopenClosedTab => "icons/undo-2.svg",
-                                                                    IconName::Redo => "icons/redo-2.svg",
-                                                                    IconName::Copy => {
-                                                                        "icons/copy.svg"
-                                                                    }
-                                                                    IconName::Shield => {
-                                                                        "icons/shield.svg"
-                                                                    }
-                                                                    IconName::Printer => {
-                                                                        "icons/printer.svg"
-                                                                    }
-                                                                    IconName::Settings => {
-                                                                        "icons/settings.svg"
-                                                                    }
-                                                                    IconName::Play => {
-                                                                        "icons/play.svg"
-                                                                    }
-                                                                    IconName::Search => {
-                                                                        "icons/search.svg"
-                                                                    }
-                                                                    IconName::Code => {
-                                                                        "icons/code.svg"
-                                                                    }
-                                                                    IconName::Terminal => {
-                                                                        "icons/terminal.svg"
-                                                                    }
-                                                                    IconName::GitBranch => {
-                                                                        "icons/git-branch.svg"
-                                                                    }
-                                                                    IconName::Share => {
-                                                                        "icons/share-2.svg"
-                                                                    }
-                                                                    IconName::Server => "icons/server.svg",
-                                                                    IconName::ServerOff => "icons/server-off.svg",
-                                                                    IconName::Cast => {
-                                                                        "icons/cast.svg"
-                                                                    }
-                                                                    IconName::Pin => {
-                                                                        "icons/pin.svg"
-                                                                    }
-                                                                    IconName::PinOff => {
-                                                                        "icons/pin-off.svg"
-                                                                    }
-                                                                    IconName::Star => "icons/star.svg",
-                                                                    IconName::StarOff => "icons/star-off.svg",
-                                                                    IconName::ArchiveRestore => {
-                                                                        "icons/archive-restore.svg"
-                                                                    }
-                                                                    IconName::FolderInput => {
-                                                                        "icons/folder-input.svg"
-                                                                    }
-                                                                    IconName::Refresh => {
-                                                                        "icons/refresh-cw.svg"
-                                                                    }
-                                                                    IconName::BrushCleaning => {
-                                                                        "icons/brush-cleaning.svg"
-                                                                    }
-                                                                    IconName::CheckCircle => {
-                                                                        "icons/circle-check.svg"
-                                                                    }
-                                                                    IconName::Pencil => {
-                                                                        "icons/pencil.svg"
-                                                                    }
-                                                                    IconName::ExternalLink => {
-                                                                        "icons/external-link.svg"
-                                                                    }
-                                                                    IconName::ShieldCheck => {
-                                                                        "icons/shield-check.svg"
-                                                                    }
-                                                                    IconName::Archive => {
-                                                                        "icons/archive.svg"
-                                                                    }
-                                                                    IconName::Scissors => {
-                                                                        "icons/scissors.svg"
-                                                                    }
-                                                                    IconName::ClipboardPaste => {
-                                                                        "icons/clipboard-paste.svg"
-                                                                    }
-                                                                    IconName::FolderPlus => {
-                                                                        "icons/folder-plus.svg"
-                                                                    }
-                                                                    IconName::FilePlus => {
-                                                                        "icons/file-plus.svg"
-                                                                    }
-                                                                    IconName::Ellipsis => {
-                                                                        "icons/ellipsis.svg"
-                                                                    }
-                                                                    IconName::ChevronDown => {
-                                                                        "icons/chevron-down.svg"
-                                                                    }
-                                                                    IconName::ChevronUp => {
-                                                                        "icons/chevron-up.svg"
-                                                                    }
-                                                                    IconName::CircleX => {
-                                                                        "icons/circle-x.svg"
-                                                                    }
-                                                                    IconName::Restore => { "icons/rotate-ccw.svg" }
-                                                                    IconName::TrashPermanent => { "icons/trash-2.svg" }
-                                                                    IconName::Trash => {
-                                                                        "icons/trash.svg"
-                                                                    }
-                                                                    IconName::CopyPlus => {
-                                                                        "icons/copy-plus.svg"
-                                                                    }
-                                                                    IconName::AppWindow => "icons/app-window.svg",
-                                                                    IconName::Plus => "icons/plus.svg",
- IconName::X => "icons/x.svg",
-                                                                    IconName::Separator => unreachable!("separator rows have no icon"),
-                                                                    IconName::ListOrdered => {
-                                                                        "icons/list-ordered.svg"
-                                                                    }
-                                                                    IconName::Funnel => "icons/funnel.svg",
-                                                                    IconName::CopyX => {
-                                                                        "icons/copy-x.svg"
-                                                                    }
-                                                                    IconName::ArrowRightToLine => "icons/arrow-right-to-line.svg",
-                                                                    IconName::ArrowLeftToLine => "icons/arrow-left-to-line.svg",
-                                                                    IconName::CopyMinus => "icons/copy-minus.svg",
-                                                                })
+                                                                .path(icon.svg_path())
                                                                 .size_full()
                                                                 .text_color(if item.is_dimmed {
                                                                     theme.icon_disabled

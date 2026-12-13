@@ -52,6 +52,8 @@ impl Render for OxydeApp {
             self.handle_selection_drag(p_id, pos, cx);
         }
         self.shift_delete = _window.modifiers().shift;
+        // After the selection drag and Shift, which its buttons follow.
+        self.prepare_action_bars(cx);
         self.measure_metadata_columns(_window, cx);
         self.clamp_scrolls();
         self.follow_active_path(cx);

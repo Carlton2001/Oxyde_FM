@@ -355,6 +355,8 @@ settings-windows-icons-description = Utiliser les icônes Windows des fichiers e
 
 settings-checkboxes = Cases à cocher de sélection
 settings-checkboxes-description = Sélectionner plusieurs éléments sans maintenir Ctrl.
+settings-action-bar = Barre d'actions
+settings-action-bar-description = Afficher toutes les actions du menu contextuel dans une barre sous le chemin.
 
 settings-permissions-column = Colonne Droits
 settings-permissions-column-description = Afficher les droits d’accès en octal dans la vue liste.

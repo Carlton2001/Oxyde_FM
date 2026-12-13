@@ -1,3 +1,4 @@
+pub(crate) mod action_bar;
 pub(crate) mod archive_password_dialog;
 pub(crate) mod backdrop;
 pub(crate) mod calendar;
@@ -34,7 +35,10 @@ pub mod top_bar;
 pub(crate) mod window_controls;
 
 pub(crate) use context_menu::grid_menu_items;
-pub(crate) use context_menu::{context_menu_sections, is_terminal_folder, with_terminal_action};
+pub(crate) use context_menu::{
+    context_menu_sections, is_terminal_folder, item_actions, menu_section, pane_actions,
+    with_terminal_action,
+};
 pub use context_menu::{
     oxyde_context_menu_items, pane_context_menu_items, tab_bar_context_menu_items,
     tab_context_menu_items, with_grid_sort,

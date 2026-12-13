@@ -505,6 +505,8 @@ settings-windows-icons-description = Usa le icone di Windows per file e cartelle
 settings-checkboxes = Caselle di selezione
 
 settings-checkboxes-description = Seleziona più elementi senza tenere premuto Ctrl.
+settings-action-bar = Barra delle azioni
+settings-action-bar-description = Mostra tutte le azioni del menu contestuale in una barra sotto il percorso.
 
 settings-permissions-column = Colonna Permessi
 settings-permissions-column-description = Mostra i permessi di accesso in ottale nella vista elenco.

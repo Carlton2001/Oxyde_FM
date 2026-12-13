@@ -69,6 +69,24 @@ const GROUPS: &[&[Message]] = &[
 /// The section of Undo and Redo.
 const HISTORY: usize = 8;
 
+/// The section of `item`, after the last one when it belongs to none.
+pub(crate) fn menu_section(item: &dropdown::DropdownItem, i18n: &I18n) -> usize {
+    if matches!(
+        item.icon,
+        Some(dropdown::IconName::Undo | dropdown::IconName::Redo)
+    ) {
+        return HISTORY;
+    }
+    GROUPS
+        .iter()
+        .position(|messages| {
+            messages
+                .iter()
+                .any(|message| item.label == i18n.text(*message).as_ref())
+        })
+        .unwrap_or(GROUPS.len())
+}
+
 /// Arranges menu items into those sections.
 pub(crate) fn context_menu_sections(
     items: Vec<dropdown::DropdownItem>,
@@ -83,18 +101,7 @@ pub(crate) fn context_menu_sections(
             pending_separator = true;
             continue;
         }
-        let group = if matches!(item.icon, Some(IconName::Undo | IconName::Redo)) {
-            HISTORY
-        } else {
-            GROUPS
-                .iter()
-                .position(|messages| {
-                    messages
-                        .iter()
-                        .any(|message| item.label == i18n.text(*message).as_ref())
-                })
-                .unwrap_or(GROUPS.len())
-        };
+        let group = menu_section(&item, i18n);
         if !result.is_empty() && (pending_separator || previous_group != Some(group)) {
             result.push(dropdown::DropdownItem::separator());
         }
@@ -500,6 +507,20 @@ pub fn oxyde_context_menu_items(
     path: String,
     view: &crate::ui::app::OxydeApp,
 ) -> Vec<dropdown::DropdownItem> {
+    let items = item_actions(i18n, h, is_dir, is_pinned, path.clone(), view);
+    prefetch_more_options(&items, i18n, || view.context_action_paths(&path), false);
+    items
+}
+
+/// An item's menu without reading the Windows one ahead, as the actions bar lists it.
+pub(crate) fn item_actions(
+    i18n: &I18n,
+    h: Entity<crate::ui::app::OxydeApp>,
+    is_dir: bool,
+    is_pinned: bool,
+    path: String,
+    view: &crate::ui::app::OxydeApp,
+) -> Vec<dropdown::DropdownItem> {
     let mut actions = network::network_actions(i18n, h.clone(), &path, false);
     actions.extend(network::recent_server_action(i18n, h.clone(), &path, view));
     let mut items = network::insert_after_open(
@@ -530,11 +551,27 @@ pub fn oxyde_context_menu_items(
     {
         without_writing_actions(&mut items, i18n);
     }
-    prefetch_more_options(&items, i18n, || view.context_action_paths(&path), false);
     context_menu_sections(items, i18n)
 }
 
 pub fn pane_context_menu_items(
+    i18n: &I18n,
+    h: Entity<crate::ui::app::OxydeApp>,
+    pane_id: String,
+    view: &crate::ui::app::OxydeApp,
+) -> Vec<dropdown::DropdownItem> {
+    let path = view
+        .state
+        .find_pane(&pane_id)
+        .map(|pane| pane.active_tab().path.clone())
+        .unwrap_or_default();
+    let items = pane_actions(i18n, h, pane_id, view);
+    prefetch_more_options(&items, i18n, || vec![path], true);
+    items
+}
+
+/// A folder's menu without reading the Windows one ahead, as the actions bar lists it.
+pub(crate) fn pane_actions(
     i18n: &I18n,
     h: Entity<crate::ui::app::OxydeApp>,
     pane_id: String,
@@ -612,7 +649,6 @@ pub fn pane_context_menu_items(
     if read_only {
         without_writing_actions(&mut items, i18n);
     }
-    prefetch_more_options(&items, i18n, || vec![path.to_owned()], true);
     context_menu_sections(items, i18n)
 }
 

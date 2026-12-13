@@ -349,6 +349,8 @@ settings-windows-icons-description = Use Windows file and folder icons.
 
 settings-checkboxes = Selection checkboxes
 settings-checkboxes-description = Select multiple items without holding Ctrl.
+settings-action-bar = Actions bar
+settings-action-bar-description = Show every context menu action in a bar below the path.
 
 settings-permissions-column = Mode column
 settings-permissions-column-description = Show access permissions as octal mode in the list view.

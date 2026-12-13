@@ -92,6 +92,9 @@ pub struct AppConfig {
     pub grid_size: String,
     #[serde(default)]
     pub show_checkboxes: bool,
+    /// The actions bar below the navigation bar, with every action of the context menus.
+    #[serde(default)]
+    pub show_action_bar: bool,
     /// Octal Permissions column of the details view, offered on Unix only.
     #[serde(default)]
     pub show_permissions_column: bool,
@@ -199,6 +202,7 @@ impl Default for AppConfig {
             show_grid_thumbnails: false,
             grid_size: String::new(),
             show_checkboxes: false,
+            show_action_bar: false,
             show_permissions_column: false,
             sync_sidebar_with_path: false,
             show_network: true,
@@ -526,6 +530,7 @@ mod tests {
         assert_eq!(missing.ui_rem_size, 16);
         assert!(!missing.use_system_icons);
         assert!(!missing.show_checkboxes);
+        assert!(!missing.show_action_bar);
         assert!(!missing.sync_sidebar_with_path);
         let legacy: AppConfig =
             serde_json::from_str(r#"{"theme":"oxyde-light","language":"en-US"}"#).unwrap();
@@ -608,6 +613,7 @@ mod tests {
             config.language = language.as_str().into();
             config.use_system_icons = theme == ThemeId::Light;
             config.show_checkboxes = theme == ThemeId::Light;
+            config.show_action_bar = theme == ThemeId::Light;
             config.show_network = theme == ThemeId::Light;
             config.sync_sidebar_with_path = theme == ThemeId::Light;
             config.default_turbo_mode = theme == ThemeId::Light;
@@ -619,6 +625,7 @@ mod tests {
             assert_eq!(config.default_turbo_mode, theme == ThemeId::Light);
             assert_eq!(config.use_system_icons, theme == ThemeId::Light);
             assert_eq!(config.show_checkboxes, theme == ThemeId::Light);
+            assert_eq!(config.show_action_bar, theme == ThemeId::Light);
             assert_eq!(config.sync_sidebar_with_path, theme == ThemeId::Light);
             assert_eq!(config.ui_rem_size, 20);
             assert_eq!(config.date_format, "ISO");

@@ -45,6 +45,7 @@ mod cloud_availability;
 mod file_operations;
 mod file_preparation;
 pub(crate) use archives::archive_extension;
+pub(crate) mod action_bar;
 mod context_menus;
 mod drag;
 mod new_menu;
@@ -333,6 +334,8 @@ pub struct OxydeApp {
     pub(crate) breadcrumb_menu_request: Option<(String, String, usize)>,
     pub context_menus: Vec<ContextMenuInstance>,
     new_menu_catalog: new_menu::Catalog,
+    /// Each pane's actions bar, by pane, listed before each frame.
+    pub(crate) action_bars: std::collections::HashMap<String, action_bar::ActionBar>,
     /// Control that opened the current root menu, identified with that menu's scroll state.
     pub(crate) context_menu_owner: Option<(SharedString, UniformListScrollHandle)>,
     /// Owner whose menu the native outside click just dismissed, before the click reaches it.
@@ -773,6 +776,7 @@ impl OxydeApp {
             list_bounds: std::collections::HashMap::new(),
             scrollbar_origins: std::collections::HashMap::new(),
             new_menu_catalog: Default::default(),
+            action_bars: Default::default(),
             dragging_tab: None,
             tab_drag_over: None,
             file_ops: std::sync::Arc::new(oxyde_lib::systems::file_ops::FileOperationManager::new()),

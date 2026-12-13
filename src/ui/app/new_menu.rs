@@ -324,16 +324,16 @@ impl OxydeApp {
                     !kept || !same_rows(&previous, &catalog.rows)
                 };
                 if let Some((scroll, target)) = catalog.pending_menu.take() {
-                    if changed
-                        && target.still_writable(this)
-                        && this
-                            .context_menus
-                            .get(1)
-                            .is_some_and(|menu| Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0))
-                    {
+                    // A submenu, or a menu of its own under the actions bar.
+                    let index = this
+                        .context_menus
+                        .iter()
+                        .take(2)
+                        .position(|menu| Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0));
+                    if let Some(index) = index.filter(|_| changed && target.still_writable(this)) {
                         // A folder's submenu may list templates that are gone.
-                        this.context_menus.truncate(2);
-                        this.context_menus[1].content =
+                        this.context_menus.truncate(index + 1);
+                        this.context_menus[index].content =
                             ContextMenuContent::Items(this.new_menu_items(&target, cx));
                         cx.notify();
                     }
@@ -349,7 +349,40 @@ impl OxydeApp {
         open_left: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.context_menus.is_empty() || !target.still_writable(self) {
+        if self.context_menus.is_empty() {
+            return;
+        }
+        self.show_new_menu(1, target, position, open_left, cx);
+    }
+
+    /// The New menu on its own, under the actions bar's button of `pane_id`.
+    pub(crate) fn open_new_dropdown(
+        &mut self,
+        pane_id: &str,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.state.find_pane(pane_id).map(|pane| pane.active_tab()) else {
+            return;
+        };
+        let target = Target {
+            pane_id: pane_id.to_owned(),
+            tab_id: tab.id.clone(),
+            path: tab.path.clone(),
+        };
+        self.context_menus.clear();
+        self.show_new_menu(0, target, position, false, cx);
+    }
+
+    fn show_new_menu(
+        &mut self,
+        depth: usize,
+        target: Target,
+        position: Point<Pixels>,
+        open_left: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !target.still_writable(self) {
             return;
         }
         self.request_new_menu_catalog(target.path.clone(), cx);
@@ -359,7 +392,7 @@ impl OxydeApp {
             catalog.pending_menu = Some((scroll_handle.clone(), target.clone()));
         }
         let items = self.new_menu_items(&target, cx);
-        self.push_new_submenu(1, items, scroll_handle, position, open_left, cx);
+        self.push_new_submenu(depth, items, scroll_handle, position, open_left, cx);
     }
 
     fn push_new_submenu(

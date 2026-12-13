@@ -182,8 +182,7 @@ mod media_open_tests;
 impl OxydeApp {
     /// Closes the root menu when its own control is clicked again.
     pub(crate) fn close_menu_owned_by(&mut self, owner: &str, cx: &mut Context<Self>) -> bool {
-        let owned = matches!((&self.context_menu_owner, self.context_menus.first()),
-            (Some((key, handle)), Some(menu)) if key.as_ref() == owner && std::rc::Rc::ptr_eq(&handle.0, &menu.scroll_handle.0));
+        let owned = self.menu_owned_by(owner);
         if owned {
             self.context_menus.clear();
             self.context_menu_owner = None;
@@ -268,13 +267,25 @@ impl OxydeApp {
             }
         }
         self.load_native_menu(
-            parent_menu_idx,
+            parent_menu_idx + 1,
             (path, is_background),
             None,
             position,
             open_left,
             cx,
         );
+    }
+
+    /// Opens the Windows menu of `paths` (or of their folder's empty space) on its own,
+    /// under the actions bar's More options.
+    pub(crate) fn open_native_dropdown(
+        &mut self,
+        paths: Vec<String>,
+        is_background: bool,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.load_native_menu(0, (paths, is_background), None, position, false, cx);
     }
 
     /// Opens `submenu` (session, number) of a Windows menu, which its extension fills
@@ -304,7 +315,7 @@ impl OxydeApp {
             });
         if !open {
             self.load_native_menu(
-                parent_menu_idx,
+                parent_menu_idx + 1,
                 target,
                 Some(submenu),
                 position,
@@ -315,10 +326,11 @@ impl OxydeApp {
     }
 
     /// Shows the Windows menu of `target` (paths, empty space), or its late submenu
-    /// `submenu` (session, number), beside menu `parent_menu_idx` once read.
+    /// `submenu` (session, number), as menu `index` once read: beside its parent, or
+    /// on its own at 0.
     fn load_native_menu(
         &mut self,
-        parent_menu_idx: usize,
+        index: usize,
         target: (Vec<String>, bool),
         submenu: Option<(u64, u32)>,
         position: Point<Pixels>,
@@ -328,14 +340,14 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
-        if parent_menu_idx >= self.context_menus.len() {
+        if index > self.context_menus.len() {
             return;
         }
         let (path, is_background) = target;
 
         self.next_native_menu_request = self.next_native_menu_request.wrapping_add(1);
         let request_id = self.next_native_menu_request;
-        self.context_menus.truncate(parent_menu_idx + 1);
+        self.context_menus.truncate(index);
         self.context_menus.push(ContextMenuInstance {
             shortcuts: false,
             native_bounds: None,
@@ -413,7 +425,7 @@ impl OxydeApp {
                     }
                 };
                 handle.update(&mut cx, move |this, cx| {
-                    let Some(menu) = this.context_menus.get_mut(parent_menu_idx + 1) else {
+                    let Some(menu) = this.context_menus.get_mut(index) else {
                         return;
                     };
                     if menu.native_request_id != Some(request_id) {
