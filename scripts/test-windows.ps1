@@ -16,6 +16,11 @@ Push-Location -LiteralPath $projectRoot
 try {
     $fixtureRoot = Join-Path $projectRoot "target/native-tests/$([Guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+    # Fixtures change case sensitivity and owners, as in %TEMP%, where the user has full
+    # control; a checkout's inherited ACL may only grant Modify (D:\ by default).
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    & icacls $fixtureRoot /grant "*${user}:(OI)(CI)F" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot grant full control on the test fixtures.' }
     $env:TEMP = $fixtureRoot
     $env:TMP = $fixtureRoot
     Write-Host "Native test fixtures: $fixtureRoot"
