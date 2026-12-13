@@ -34,8 +34,9 @@ pub(super) struct Markdown {
     granularity: usize,
     /// The code block just copied, shown with a check until the task clears it.
     copied: Option<(usize, Task<()>)>,
-    /// Header row of the table under the pointer, which shows its copy button.
-    hovered_table: Option<usize>,
+    /// The table under the pointer, by its header row, which shows its copy button,
+    /// and the row the pointer is on.
+    hovered_table: Option<(usize, usize)>,
     /// The unit pressed first, which a drag always keeps selected.
     origin: (selection::Position, selection::Position),
     /// `<details>` sections, by number.
@@ -73,6 +74,21 @@ impl Markdown {
                 _ => None,
             })
             .collect()
+    }
+}
+
+/// The hovered table once row `row` of `table` is entered or left. Rows touch, and the
+/// row entered may hear it before the row left: only the row recorded clears it.
+fn table_hover(
+    current: Option<(usize, usize)>,
+    table: usize,
+    row: usize,
+    hovered: bool,
+) -> Option<(usize, usize)> {
+    if hovered {
+        Some((table, row))
+    } else {
+        current.filter(|current| *current != (table, row))
     }
 }
 
@@ -219,7 +235,7 @@ impl Viewer {
         let handle = cx.entity().downgrade();
         let selection = document.selection;
         let copied = document.copied.as_ref().map(|(index, _)| *index);
-        let hovered_table = document.hovered_table;
+        let hovered_table = document.hovered_table.map(|(table, _)| table);
         let sections = document.sections.clone();
         let metadata_open = document.metadata_open;
         let body = list(document.list.clone(), move |index, _, cx| {
@@ -295,11 +311,8 @@ impl Viewer {
                                 let Content::Markdown(document) = &mut this.content else {
                                     return;
                                 };
-                                let next = if *hovered {
-                                    Some(table)
-                                } else {
-                                    document.hovered_table.filter(|current| *current != table)
-                                };
+                                let next =
+                                    table_hover(document.hovered_table, table, index, *hovered);
                                 if document.hovered_table != next {
                                     document.hovered_table = next;
                                     cx.notify();
@@ -536,3 +549,7 @@ fn heading(frame: Stateful<Div>, level: u8) -> Stateful<Div> {
         .font_weight(FontWeight::SEMIBOLD)
         .when(level >= 6, |heading| heading.italic())
 }
+
+#[cfg(test)]
+#[path = "markdown/tests/hover.rs"]
+mod hover_tests;
