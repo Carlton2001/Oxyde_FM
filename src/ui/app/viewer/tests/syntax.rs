@@ -235,3 +235,53 @@ fn syntax_initialization_memory() {
         after.private_bytes as i128 - before.private_bytes as i128
     );
 }
+
+fn assert_sorted_and_disjoint(spans: &[Span]) {
+    for pair in spans.windows(2) {
+        assert!(
+            pair[0].range.end <= pair[1].range.start,
+            "{:?} then {:?}",
+            pair[0].range,
+            pair[1].range
+        );
+    }
+}
+
+#[test]
+fn markdown_source_uses_its_own_categories_and_fence_languages() {
+    let source = "# Titre\n\n- Été **fort** et *italique* [lien](url) `code` <br>\n\n```rust\nfn run() {}\n```\n";
+    for (token, kind) in [
+        ("#", 8),
+        ("Titre", 8),
+        ("-", 8),
+        ("**", 1),
+        ("fort", 9),
+        ("italique", 10),
+        ("lien", 4),
+        ("url", 4),
+        ("code", 2),
+        ("br", 4),
+        ("fn", 4),
+        ("run", 5),
+    ] {
+        assert_kind_at("README.md", source, token, kind);
+    }
+    assert_sorted_and_disjoint(&highlight("README.md", source));
+}
+
+#[test]
+fn markdown_fences_in_quotes_and_lists_keep_their_language() {
+    let source = "> ```sql\r\n> SELECT 'é';\r\n> ```\r\n\r\n- item\r\n\r\n  ```rust\r\n  /* a\r\n  b */ fn run() {}\r\n  ```\r\n\r\n```\r\nfn plain() {}\r\n```\r\n";
+    assert_kind_at("notes.md", source, "SELECT", 4);
+    assert_kind_at("notes.md", source, "'é'", 2);
+    assert_kind_at("notes.md", source, "b */", 1);
+    assert_kind_at("notes.md", source, "fn run", 4);
+    let spans = highlight("notes.md", source);
+    assert_sorted_and_disjoint(&spans);
+    // A fence without a language stays plain, the opening quote marker Markdown.
+    let plain = source.find("fn plain").unwrap();
+    assert!(!spans.iter().any(|span| span.range.contains(&plain)));
+    assert!(spans
+        .iter()
+        .any(|span| span.kind == 8 && span.range.contains(&0)));
+}

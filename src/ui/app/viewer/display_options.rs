@@ -133,9 +133,9 @@ impl Viewer {
                     cx,
                 ))
             })
+            // Markdown source in Code mode is a text file too.
             .when(
-                !markdown
-                    && matches!(&self.content, Content::Text(text) if text.has_highlighting()),
+                matches!(&self.content, Content::Text(text) if text.has_highlighting()),
                 |bar| {
                     let target = if self.syntax_highlighting {
                         Message::ViewerDisableHighlighting

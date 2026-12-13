@@ -23,6 +23,24 @@ pub(super) fn code_highlights(language: &str, text: &str) -> Vec<(std::ops::Rang
     .collect()
 }
 
+/// The face of a syntax category, in text files and rendered Markdown alike.
+/// JetBrains Mono keeps its advance in bold and italic, so rows stay aligned.
+pub(super) fn syntax_style(kind: u8, theme: &crate::ui::theme::OxydeTheme) -> HighlightStyle {
+    HighlightStyle {
+        color: Some(match kind {
+            1 => theme.text_muted,
+            2 => theme.success_text,
+            3 | 9 => theme.warning_text,
+            4 | 7 | 8 | 10 => theme.accent,
+            5 => theme.file_icons.code,
+            _ => theme.error,
+        }),
+        font_weight: (kind == 9).then_some(FontWeight::BOLD),
+        font_style: (kind == 10).then_some(FontStyle::Italic),
+        ..Default::default()
+    }
+}
+
 /// Text kept in memory for display; a larger file shows its beginning. Below
 /// 4 GiB, line and row offsets fit in `u32`, half the memory of `usize`.
 pub(super) const MAX_TEXT_BYTES: u64 = 512 * 1024 * 1024;
@@ -252,21 +270,9 @@ impl Rows {
                             .count()
                             * (TAB_COLUMNS - 1)
                 };
-                let color = match span.kind {
-                    1 => theme.text_muted,
-                    2 => theme.success_text,
-                    3 => theme.warning_text,
-                    4 => theme.accent,
-                    5 => theme.file_icons.code,
-                    7 => theme.accent,
-                    _ => theme.error,
-                };
                 (
                     expanded(range.start)..expanded(range.end),
-                    HighlightStyle {
-                        color: Some(color),
-                        ..Default::default()
-                    },
+                    syntax_style(span.kind, theme),
                 )
             })
             .collect()

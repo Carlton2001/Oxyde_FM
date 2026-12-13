@@ -394,23 +394,21 @@ impl Viewer {
                 .spans
                 .iter()
                 .map(|span| {
-                    let color = match span.syntax {
-                        1 => Some(theme.text_muted),
-                        2 => Some(theme.success_text),
-                        3 => Some(theme.warning_text),
-                        4 => Some(theme.accent),
-                        5 => Some(theme.file_icons.code),
-                        6 => Some(theme.error),
-                        7 => Some(theme.accent),
-                        _ if span.link => Some(theme.accent),
-                        _ => None,
-                    };
+                    let syntax = (span.syntax != 0)
+                        .then(|| super::text::syntax_style(span.syntax, &theme))
+                        .unwrap_or_default();
                     (
                         span.range.clone(),
                         HighlightStyle {
-                            color,
-                            font_weight: span.bold.then_some(FontWeight::BOLD),
-                            font_style: span.italic.then_some(FontStyle::Italic),
+                            color: syntax.color.or(span.link.then_some(theme.accent)),
+                            font_weight: span
+                                .bold
+                                .then_some(FontWeight::BOLD)
+                                .or(syntax.font_weight),
+                            font_style: span
+                                .italic
+                                .then_some(FontStyle::Italic)
+                                .or(syntax.font_style),
                             // A tint of the text color stands out on any theme's background.
                             background_color: span.code.then_some(theme.text.opacity(0.12)),
                             strikethrough: span.strike.then_some(StrikethroughStyle {

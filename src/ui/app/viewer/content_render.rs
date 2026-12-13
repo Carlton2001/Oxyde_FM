@@ -189,11 +189,7 @@ impl Viewer {
             Content::Text(text) => {
                 use super::text::{ROW_HEIGHT, TEXT_PADDING, TEXT_SIZE};
                 let rows = text.rows();
-                let highlighting = self.syntax_highlighting
-                    && !self
-                        .file
-                        .as_ref()
-                        .is_some_and(|file| super::markdown::is_markdown(&file.path));
+                let highlighting = self.syntax_highlighting;
                 let gutter = text.gutter_width();
                 let selection = text.selection.map(|selection| selection.range());
                 let advance = text.advance;

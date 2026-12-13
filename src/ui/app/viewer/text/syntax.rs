@@ -9,6 +9,7 @@ use syntect::{
     highlighting::{Color, StyleModifier, Theme, ThemeItem},
     parsing::{SyntaxDefinition, SyntaxReference, SyntaxSet},
 };
+mod fences;
 
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 16 * 1024;
@@ -236,6 +237,23 @@ fn analyse(
         ("entity.name, support", 5),
         ("variable", 7),
         ("invalid", 6),
+        // Markdown source, as MDen colors it.
+        (
+            "markup.heading, markup.list.numbered.bullet, markup.list.unnumbered.bullet, punctuation.definition.blockquote",
+            8,
+        ),
+        ("markup.bold", 9),
+        ("markup.italic", 10),
+        ("markup.raw.inline", 2),
+        ("meta.link, meta.image, markup.underline.link", 4),
+        (
+            "punctuation.definition.bold, punctuation.definition.italic, punctuation.definition.raw.code-fence",
+            1,
+        ),
+        ("entity.name.section.markdown", 8),
+        ("text.html.markdown meta.tag", 1),
+        ("text.html.markdown entity.name.tag", 4),
+        ("text.html.markdown entity.other.attribute-name", 7),
     ] {
         theme.scopes.push(ThemeItem {
             scope: scope.parse().expect("static syntax selector"),
@@ -251,6 +269,7 @@ fn analyse(
         });
     }
     let mut highlighter = HighlightLines::new(syntax, &theme);
+    let mut fences = (syntax.name == "Markdown").then(|| fences::Fences::find(text, budget));
     let started = Instant::now();
     let mut published = started;
     let mut interval = FIRST_CHUNK;
@@ -265,23 +284,32 @@ fn analyse(
         let Ok(parts) = highlighter.highlight_line(line, set) else {
             break;
         };
+        let first = spans.len();
         for (style, part) in parts {
             let end = offset + part.len();
             if style.foreground.g == 0
                 && style.foreground.b == 0
-                && (1..=7).contains(&style.foreground.r)
+                && (1..=10).contains(&style.foreground.r)
+                && fences
+                    .as_mut()
+                    .is_none_or(|fences| fences.outside(&(offset..end)))
             {
-                if count == MAX_SPANS {
-                    publish(spans);
-                    return;
-                }
-                count += 1;
                 spans.push(Span {
                     range: offset..end,
                     kind: style.foreground.r,
                 });
             }
             offset = end;
+        }
+        if let Some(fences) = &mut fences {
+            fences.take_before(text, offset, &mut spans);
+            spans[first..].sort_by_key(|span| span.range.start);
+        }
+        count += spans.len() - first;
+        if count >= MAX_SPANS {
+            spans.truncate(spans.len() - (count - MAX_SPANS));
+            publish(spans);
+            return;
         }
         if published.elapsed() > interval {
             if !publish(std::mem::take(&mut spans)) {
