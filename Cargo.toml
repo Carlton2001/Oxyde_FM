@@ -183,8 +183,4 @@ features = [
     "Win32_Media_MediaFoundation",
     "Win32_Graphics_Direct3D11",
     "Win32_Graphics_Dxgi",
-    "Data_Pdf",
-    "Storage",
-    "Storage_Streams",
-    "Graphics_Imaging",
 ]

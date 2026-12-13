@@ -6,8 +6,6 @@ use crate::{
 use std::io::{self, Read, Write};
 
 pub(super) fn run() -> io::Result<()> {
-    let _com =
-        crate::platform::windows_com::ComApartment::mta_or_existing().map_err(io::Error::other)?;
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     let mut consumed = 0;
