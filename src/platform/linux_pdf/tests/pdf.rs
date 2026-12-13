@@ -2,6 +2,15 @@ use super::*;
 
 /// Red pages of `(width, height, rotation)` in points.
 pub(super) fn write_pdf(path: &Path, pages: &[(u32, u32, u32)]) {
+    let contents = pages
+        .iter()
+        .map(|(width, height, _)| format!("1 0 0 rg 0 0 {width} {height} re f\n"))
+        .collect::<Vec<_>>();
+    write_pages(path, pages, &contents);
+}
+
+/// Pages of `(width, height, rotation)` drawing `contents`, with Helvetica as /F1.
+pub(super) fn write_pages(path: &Path, pages: &[(u32, u32, u32)], contents: &[String]) {
     let kids: Vec<String> = (0..pages.len())
         .map(|index| format!("{} 0 R", 3 + index * 2))
         .collect();
@@ -13,9 +22,8 @@ pub(super) fn write_pdf(path: &Path, pages: &[(u32, u32, u32)]) {
             pages.len()
         ),
     ];
-    for (index, (width, height, rotation)) in pages.iter().enumerate() {
-        let content = format!("1 0 0 rg 0 0 {width} {height} re f\n");
-        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotation} /Resources << >> /Contents {} 0 R >>", 4 + index * 2));
+    for (index, ((width, height, rotation), content)) in pages.iter().zip(contents).enumerate() {
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {rotation} /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents {} 0 R >>", 4 + index * 2));
         objects.push(format!(
             "<< /Length {} >>\nstream\n{content}endstream",
             content.len()
@@ -71,6 +79,51 @@ fn sizes_and_pixels_follow_page_rotation() {
     assert_eq!(page.get_pixel(64, 32).0, [0, 0, 255, 255]);
 }
 
+/// "Hello" near the top left and "world" below it, on a 200 × 100 pt page.
+fn text_document(rotation: u32) -> (tempfile::TempDir, Document) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("text.pdf");
+    let content = "BT /F1 10 Tf 20 80 Td (Hello) Tj 0 -40 Td (world) Tj ET\n".to_string();
+    write_pages(&path, &[(200, 100, rotation)], &[content]);
+    let document = Document::open(&path).unwrap();
+    (directory, document)
+}
+
+#[test]
+fn page_text_comes_with_one_box_per_character_from_the_top_left() {
+    let (_directory, document) = text_document(0);
+    let page = document.text(0).unwrap();
+    assert_eq!(page.text.trim_end(), "Hello\nworld");
+    assert_eq!(page.boxes.len(), page.text.chars().count());
+    let h = page.boxes[0];
+    // x = 20 pt of 200, baseline 80 pt up a 100 pt page: near the top.
+    assert!((h[0] - 0.1).abs() < 0.01, "{h:?}");
+    assert!(h[1] > 0.05 && h[3] < 0.3, "{h:?}");
+    let w = page.boxes[page.text.find('w').unwrap()];
+    assert!(w[1] > h[3], "the second line is lower: {h:?} {w:?}");
+    let e = page.boxes[1];
+    assert!(e[0] >= h[2] - 0.001, "characters run left to right");
+}
+
+#[test]
+fn page_text_boxes_follow_page_rotation() {
+    let (_directory, document) = text_document(90);
+    let page = document.text(0).unwrap();
+    assert_eq!(page.text.trim_end(), "Hello\nworld");
+    // Turned a quarter clockwise, the text runs top to bottom near the right edge.
+    let (h, e) = (page.boxes[0], page.boxes[1]);
+    assert!(h[0] > 0.5, "{h:?}");
+    assert!(e[1] >= h[3] - 0.001, "{h:?} {e:?}");
+}
+
+#[test]
+fn a_page_without_text_has_none() {
+    let (_directory, document) = document(&[(72, 72, 0)]);
+    let page = document.text(0).unwrap();
+    assert!(page.text.trim().is_empty());
+    assert!(document.text(1).is_err());
+}
+
 #[test]
 fn a_page_beyond_the_document_is_an_error() {
     let (_directory, document) = document(&[(72, 72, 0)]);
@@ -106,4 +159,11 @@ fn extreme_page_shapes_keep_at_least_one_pixel() {
     assert_eq!(fit_within(1.0, 100_000.0, 128).unwrap(), (1, 128));
     assert!(fit_within(0.0, 10.0, 128).is_err());
     assert!(fit_within(f64::NAN, 10.0, 128).is_err());
+}
+
+#[test]
+fn bidi_marks_without_boxes_are_dropped() {
+    let text = "\u{202B}أب\u{202C} ok\n".to_string();
+    assert_eq!(without_bidi_marks(text.clone(), 6), "أب ok\n");
+    assert_eq!(without_bidi_marks(text.clone(), 8), text);
 }

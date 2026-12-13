@@ -10,6 +10,7 @@ use std::path::Path;
 
 mod library;
 mod session;
+mod text;
 
 pub(super) use session::{thumbnail, Session};
 
@@ -21,6 +22,8 @@ const VIEWER_SIDE: u32 = preview_protocol::PREVIEW.side;
 const MAX_LISTED_PAGES: u32 = 100_000;
 /// Viewer request that closes the document, then answered by `DOCUMENT_CLOSED`.
 const CLOSE_DOCUMENT: u32 = u32::MAX;
+/// Flag of a Viewer request for a page's text rather than its pixels.
+const TEXT_REQUEST: u32 = 1 << 31;
 const DOCUMENT_CLOSED: &str = "pdf-document-closed";
 // cairo_format_t and cairo_status_t.
 const ARGB32: i32 = 0;
@@ -160,6 +163,62 @@ impl Document {
     }
 }
 
+impl Document {
+    /// The page's text and one box per character, as fractions of the rendered page.
+    fn text(&self, index: u32) -> Result<super::PdfPageText, CommandError> {
+        let poppler = self.poppler;
+        let (page, width, height) = self.page(index)?;
+        if !(width > 0.0 && height > 0.0) {
+            return Err(CommandError::Other("Invalid PDF page size".into()));
+        }
+        // SAFETY: a live page; both results are poppler allocations freed with g_free.
+        unsafe {
+            let raw = (poppler.poppler_page_get_text)(page.0);
+            if raw.is_null() {
+                return Ok(super::PdfPageText::default());
+            }
+            let text = std::ffi::CStr::from_ptr(raw).to_string_lossy().into_owned();
+            (poppler.g_free)(raw.cast());
+            let mut rectangles = std::ptr::null_mut();
+            let mut count = 0;
+            let found =
+                (poppler.poppler_page_get_text_layout)(page.0, &mut rectangles, &mut count) != 0;
+            let mut boxes = Vec::new();
+            if found && !rectangles.is_null() {
+                let count = (count as usize).min(text::MAX_CHARS);
+                boxes.reserve_exact(count);
+                for rectangle in std::slice::from_raw_parts(rectangles, count) {
+                    let fraction = |value: f64, side: f64| (value / side).clamp(0.0, 1.0) as f32;
+                    boxes.push([
+                        fraction(rectangle.x1.min(rectangle.x2), width),
+                        fraction(rectangle.y1.min(rectangle.y2), height),
+                        fraction(rectangle.x1.max(rectangle.x2), width),
+                        fraction(rectangle.y1.max(rectangle.y2), height),
+                    ]);
+                }
+            }
+            if !rectangles.is_null() {
+                (poppler.g_free)(rectangles.cast());
+            }
+            Ok(super::PdfPageText {
+                text: without_bidi_marks(text, boxes.len()),
+                boxes,
+            })
+        }
+    }
+}
+
+/// Poppler wraps right-to-left runs in embedding marks that have no box: dropped,
+/// the text and the boxes line up again.
+fn without_bidi_marks(text: String, boxes: usize) -> String {
+    if text.chars().count() <= boxes {
+        return text;
+    }
+    text.chars()
+        .filter(|c| !matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+        .collect()
+}
+
 fn take_error(poppler: &Poppler, error: *mut GError) -> String {
     if error.is_null() {
         return "Cannot open the PDF".into();
@@ -220,12 +279,17 @@ fn reply(page: Result<RgbaImage, CommandError>) -> Reply {
 fn frame(reply: Reply, output: &mut impl Write) -> io::Result<()> {
     let mut bytes = Vec::new();
     preview_protocol::encode(reply, &mut bytes)?;
+    raw_frame(&bytes, output)
+}
+
+fn raw_frame(bytes: &[u8], output: &mut impl Write) -> io::Result<()> {
     output.write_all(&(bytes.len() as u32).to_le_bytes())?;
-    output.write_all(&bytes)?;
+    output.write_all(bytes)?;
     output.flush()
 }
 
-/// Worker side of a Viewer document: page sizes first, then one frame per request.
+/// Worker side of a Viewer document: page sizes first, then one frame per request,
+/// the page's pixels or, with `TEXT_REQUEST`, its text.
 pub(super) fn run_session(path: &Path) -> io::Result<()> {
     let mut output = io::stdout().lock();
     let document = match Document::open(path) {
@@ -260,6 +324,11 @@ pub(super) fn run_session(path: &Path) -> io::Result<()> {
         if index == CLOSE_DOCUMENT {
             drop(document);
             return frame(Reply::Text(DOCUMENT_CLOSED.into()), &mut output);
+        }
+        if index & TEXT_REQUEST != 0 {
+            let page = document.text(index & !TEXT_REQUEST);
+            raw_frame(&text::encode(page), &mut output)?;
+            continue;
         }
         frame(reply(document.render(index, VIEWER_SIDE)), &mut output)?;
     }

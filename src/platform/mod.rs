@@ -2100,6 +2100,24 @@ pub trait PdfSession: Send {
     /// Page sizes in document order; only their ratios are meaningful.
     fn sizes(&self) -> &[(f32, f32)];
     fn page(&mut self, index: u32) -> Result<image::RgbaImage, crate::models::CommandError>;
+    /// Whether `text` can tell where each character of a page sits.
+    fn has_text(&self) -> bool {
+        false
+    }
+    fn text(&mut self, _index: u32) -> Result<PdfPageText, crate::models::CommandError> {
+        Err(crate::models::CommandError::Other(
+            "PDF text is unavailable on this platform".into(),
+        ))
+    }
+}
+
+/// The text of a PDF page and the box of each of its characters.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PdfPageText {
+    pub text: String,
+    /// One box per character of `text`, in order, as fractions of the rendered page:
+    /// left, top, right, bottom.
+    pub boxes: Vec<[f32; 4]>,
 }
 #[cfg(target_os = "windows")]
 mod windows_archive_source;

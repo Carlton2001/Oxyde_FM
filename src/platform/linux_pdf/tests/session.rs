@@ -34,6 +34,28 @@ fn session_keeps_the_document_open_across_page_requests() {
 }
 
 #[test]
+fn session_answers_text_and_page_requests_in_turn() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("text.pdf");
+    let content = "BT /F1 10 Tf 20 80 Td (Hello) Tj ET\n".to_string();
+    super::super::tests::write_pages(&path, &[(200, 100, 0)], &[content]);
+
+    let mut session = Session::open_in(&oxyde(), &path).unwrap();
+    assert!(session.has_text());
+    let page = session.text(0).unwrap();
+    assert_eq!(page.text.trim_end(), "Hello");
+    assert_eq!(page.boxes.len(), page.text.chars().count());
+    assert!(session.page(0).is_ok());
+    assert!(session.text(1).is_err());
+    assert!(
+        session.text(0).is_ok(),
+        "A page error must not close the session"
+    );
+    assert!(session.text(TEXT_REQUEST).is_err());
+    session.close().unwrap();
+}
+
+#[test]
 fn thumbnails_come_back_at_their_side() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("wide.pdf");

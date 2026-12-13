@@ -1,7 +1,7 @@
 //! Parent side: one worker per thumbnail, and one per Viewer document that keeps it
 //! open so that a page far into a long document renders without reloading it.
 use super::super::linux_worker::Worker;
-use super::{CLOSE_DOCUMENT, DOCUMENT_CLOSED, GRID_SIDE, HOVER_SIDE};
+use super::{CLOSE_DOCUMENT, DOCUMENT_CLOSED, GRID_SIDE, HOVER_SIDE, TEXT_REQUEST};
 use crate::models::CommandError;
 use crate::utils::preview_protocol::{self, Limits, Reply};
 use image::RgbaImage;
@@ -79,8 +79,12 @@ impl Session {
             .ok_or_else(|| CommandError::Other("PDF session is closed".into()))
     }
 
-    /// One length-prefixed frame, giving up when the worker stalls or exits.
     fn reply(&mut self, timeout: Duration) -> Result<Reply, CommandError> {
+        Ok(preview_protocol::decode(&self.frame(timeout)?)?)
+    }
+
+    /// One length-prefixed frame, giving up when the worker stalls or exits.
+    fn frame(&mut self, timeout: Duration) -> Result<Vec<u8>, CommandError> {
         let deadline = Instant::now() + timeout;
         let worker = self.worker()?;
         let mut header = [0; 4];
@@ -91,7 +95,7 @@ impl Session {
         }
         let mut bytes = vec![0; length];
         worker.read_exact(&mut bytes, deadline)?;
-        Ok(preview_protocol::decode(&bytes)?)
+        Ok(bytes)
     }
 }
 
@@ -133,6 +137,24 @@ impl super::super::PdfSession for Session {
             self.worker = None;
         }
         single_image(reply?)
+    }
+
+    fn has_text(&self) -> bool {
+        true
+    }
+
+    fn text(&mut self, index: u32) -> Result<super::super::PdfPageText, CommandError> {
+        if index & TEXT_REQUEST != 0 {
+            return Err(CommandError::Other("PDF page is out of range".into()));
+        }
+        let frame = match self.worker()?.send(&(index | TEXT_REQUEST).to_le_bytes()) {
+            Ok(()) => self.frame(DEADLINE),
+            Err(error) => Err(error.into()),
+        };
+        if frame.is_err() {
+            self.worker = None;
+        }
+        super::text::decode(&frame?)
     }
 }
 
