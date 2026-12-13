@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 const MEMORY_BYTES: u64 = 1024 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(15);
 const CLOSE_DEADLINE: Duration = Duration::from_secs(2);
+/// Workers a session starts again after failed requests: a document that ends each
+/// one stays closed.
+const MAX_RESTARTS: u32 = 3;
 
 fn executable() -> Result<PathBuf, CommandError> {
     Ok(std::env::current_exe()?)
@@ -51,6 +54,10 @@ fn thumbnail_in(executable: &Path, path: &Path, grid: bool) -> Result<RgbaImage,
 pub(in crate::platform) struct Session {
     worker: Option<Worker>,
     sizes: Vec<(f32, f32)>,
+    /// The executable and the document a new worker opens after a failed request;
+    /// none once the session is closed.
+    source: Option<(PathBuf, PathBuf)>,
+    restarts: u32,
 }
 
 impl Session {
@@ -63,6 +70,8 @@ impl Session {
         let mut session = Self {
             worker: Some(worker),
             sizes: Vec::new(),
+            source: Some((executable.to_path_buf(), path.to_path_buf())),
+            restarts: 0,
         };
         let text = match session.reply(DEADLINE)? {
             Reply::Text(text) => text,
@@ -71,6 +80,29 @@ impl Session {
         };
         session.sizes = super::super::thumbnails::parse_pdf_sizes(&text)?;
         Ok(session)
+    }
+
+    /// Starts a new worker on the document when a failed request ended the last one,
+    /// so that a page that stalls or crashes it leaves the other pages shown.
+    fn revive(&mut self) -> Result<(), CommandError> {
+        if self.worker.is_some() {
+            return Ok(());
+        }
+        let source = self.source.clone().filter(|_| self.restarts < MAX_RESTARTS);
+        let Some((executable, path)) = source else {
+            return Err(CommandError::Other("PDF session is closed".into()));
+        };
+        self.restarts += 1;
+        let mut fresh = Self::open_in(&executable, &path)?;
+        if fresh.sizes.len() != self.sizes.len() {
+            // The file changed: its pages are no longer the ones laid out.
+            self.source = None;
+            return Err(CommandError::Other(
+                "The PDF changed since it was opened".into(),
+            ));
+        }
+        self.worker = fresh.worker.take();
+        Ok(())
     }
 
     fn worker(&mut self) -> Result<&mut Worker, CommandError> {
@@ -101,6 +133,8 @@ impl Session {
 
 impl super::super::PdfSession for Session {
     fn close(&mut self) -> Result<(), CommandError> {
+        // A closed session starts no new worker.
+        self.source = None;
         if self.worker.is_none() {
             return Ok(());
         }
@@ -125,15 +159,17 @@ impl super::super::PdfSession for Session {
     }
 
     fn page(&mut self, index: u32) -> Result<RgbaImage, CommandError> {
-        if index == CLOSE_DOCUMENT {
+        if index & TEXT_REQUEST != 0 {
             return Err(CommandError::Other("PDF page is out of range".into()));
         }
+        self.revive()?;
         let reply = match self.worker()?.send(&index.to_le_bytes()) {
             Ok(()) => self.reply(DEADLINE),
             Err(error) => Err(error.into()),
         };
         if reply.is_err() {
             // A stalled or broken stream cannot be resynchronized; a page error can.
+            // The next request starts another worker.
             self.worker = None;
         }
         single_image(reply?)
@@ -147,6 +183,7 @@ impl super::super::PdfSession for Session {
         if index & TEXT_REQUEST != 0 {
             return Err(CommandError::Other("PDF page is out of range".into()));
         }
+        self.revive()?;
         let frame = match self.worker()?.send(&(index | TEXT_REQUEST).to_le_bytes()) {
             Ok(()) => self.frame(DEADLINE),
             Err(error) => Err(error.into()),
