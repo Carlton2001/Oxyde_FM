@@ -48,6 +48,7 @@ pub(crate) struct WindowFields {
     pub(in crate::ui::app) submenu_timer: Option<Task<()>>,
     pub(in crate::ui::app) submenu_close_timer: Option<Task<()>>,
     pub(in crate::ui::app) menus_were_open: bool,
+    pub(in crate::ui::app) action_bar: crate::ui::app::action_bar::ActionBar,
     pub(in crate::ui::app) last_release: Point<Pixels>,
     pub(in crate::ui::app) editing_path: Option<String>,
     pub(in crate::ui::app) editing_is_dir: bool,
@@ -126,6 +127,7 @@ impl WindowFields {
             submenu_timer: None,
             submenu_close_timer: None,
             menus_were_open: false,
+            action_bar: Default::default(),
             last_release: Point::default(),
             editing_path: None,
             editing_is_dir: false,
@@ -205,6 +207,7 @@ impl WindowFields {
             submenu_timer,
             submenu_close_timer,
             menus_were_open,
+            action_bar,
             last_release,
             editing_path,
             editing_is_dir,
@@ -275,6 +278,7 @@ impl WindowFields {
         swap(submenu_timer, &mut app.submenu_timer);
         swap(submenu_close_timer, &mut app.submenu_close_timer);
         swap(menus_were_open, &mut app.menus_were_open);
+        swap(action_bar, &mut app.action_bar);
         swap(last_release, &mut app.last_release);
         swap(editing_path, &mut app.editing_path);
         swap(editing_is_dir, &mut app.editing_is_dir);

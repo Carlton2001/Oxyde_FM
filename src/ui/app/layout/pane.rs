@@ -58,17 +58,6 @@ impl OxydeApp {
                     .when(!pane.active_tab().is_tool(), |content| {
                         content.child(render_top_bar(self, p_id.clone(), handle.clone(), cx))
                     })
-                    .when(
-                        !pane.active_tab().is_tool() && self.action_bar_shown(),
-                        |content| {
-                            content.child(crate::ui::components::action_bar::render_action_bar(
-                                self,
-                                &p_id,
-                                handle.clone(),
-                                cx,
-                            ))
-                        },
-                    )
                     .when(pane.active_tab().quick_search_query().is_some(), |pane| {
                         pane.child(self.render_quick_search_banner(&p_id, cx))
                     })

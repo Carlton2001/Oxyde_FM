@@ -1,7 +1,7 @@
-//! The actions bar: the context menus of a pane laid out as a bar below its navigation
-//! bar. It lists the selection's menu and the folder's together; an action they do not
-//! offer stays in its place, greyed, and those that belong to one place only (the
-//! trash, a network share, the grid) show only there.
+//! The actions bar: the context menus of the active pane laid out as a bar above the
+//! panes, below the title bar. It lists the selection's menu and the folder's together;
+//! an action they do not offer stays in its place, greyed, and those that belong to one
+//! place only (the trash, a network share, the grid) show only there.
 use super::OxydeApp;
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, I18nContext, Message};
@@ -176,7 +176,7 @@ struct Listed {
     shift: bool,
 }
 
-/// A pane's bar, kept from frame to frame with its scroll.
+/// A window's bar, kept from frame to frame with its scroll.
 #[derive(Default)]
 pub(crate) struct ActionBar {
     pub(crate) entries: Vec<BarEntry>,
@@ -315,52 +315,32 @@ fn arrange(
 }
 
 impl OxydeApp {
-    /// Whether this window's panes show the actions bar. A file chooser keeps its own.
+    /// Whether this window shows the actions bar. A file chooser keeps its own.
     pub(crate) fn action_bar_shown(&self) -> bool {
         self.show_action_bar() && self.chooser.is_none()
     }
 
-    /// Lists the bar of each pane of this window before drawing it. The menus are built
-    /// for the active pane: each pane's are built while it stands as the active one.
-    pub(super) fn prepare_action_bars(&mut self, cx: &mut Context<Self>) {
+    /// Lists the window's bar for its active pane before drawing it.
+    pub(super) fn prepare_action_bar(&mut self, cx: &mut Context<Self>) {
         if !self.action_bar_shown() {
-            self.action_bars.clear();
+            self.action_bar.entries.clear();
+            self.action_bar.listed = None;
             return;
         }
         let Some(handle) = self.handle.clone() else {
             return;
         };
-        let mut panes = Vec::new();
-        self.state.layout.visit_panes(&mut |pane| {
-            if !pane.active_tab().is_tool() {
-                panes.push(pane.id.clone());
-            }
-        });
-        let mut alive = std::collections::HashSet::new();
-        for workspace in self.workspaces() {
-            workspace.layout.visit_panes(&mut |pane| {
-                alive.insert(pane.id.clone());
-            });
+        let pane_id = self.state.active_pane_id.clone();
+        let listed = self.listed_for(&pane_id);
+        let large = self
+            .state
+            .find_pane(&pane_id)
+            .is_some_and(|pane| pane.active_tab().selected_paths.len() > LIVE_SELECTION);
+        if large && listed.is_some() && self.action_bar.listed == listed {
+            return;
         }
-        self.action_bars.retain(|pane, _| alive.contains(pane));
-        let active = self.state.active_pane_id.clone();
-        for pane_id in panes {
-            self.state.active_pane_id = pane_id.clone();
-            let listed = self.listed_for(&pane_id);
-            let large = self
-                .state
-                .find_pane(&pane_id)
-                .is_some_and(|pane| pane.active_tab().selected_paths.len() > LIVE_SELECTION);
-            let bar = self.action_bars.entry(pane_id.clone()).or_default();
-            if large && bar.listed.is_some() && bar.listed == listed {
-                continue;
-            }
-            let entries = self.list_action_bar(&pane_id, &handle, cx.i18n());
-            let bar = self.action_bars.entry(pane_id).or_default();
-            bar.entries = entries;
-            bar.listed = listed;
-        }
-        self.state.active_pane_id = active;
+        self.action_bar.entries = self.list_action_bar(&pane_id, &handle, cx.i18n());
+        self.action_bar.listed = listed;
     }
 
     /// The selection's entry the menus act on: the cursor when it is selected, else the

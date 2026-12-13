@@ -262,6 +262,8 @@ pub struct OxydeApp {
     pub(crate) next_native_menu_request: u64,
     /// Menus were open at the last render: their closing lets the Windows menu go.
     pub(crate) menus_were_open: bool,
+    /// The window's actions bar, listed for its active pane before each frame.
+    pub(crate) action_bar: action_bar::ActionBar,
     cloud_badges: std::sync::Arc<cloud_availability::CloudBadges>,
     next_cloud_change: u64,
     pub(crate) pending_file_requests: std::collections::HashMap<String, u64>,
@@ -334,8 +336,6 @@ pub struct OxydeApp {
     pub(crate) breadcrumb_menu_request: Option<(String, String, usize)>,
     pub context_menus: Vec<ContextMenuInstance>,
     new_menu_catalog: new_menu::Catalog,
-    /// Each pane's actions bar, by pane, listed before each frame.
-    pub(crate) action_bars: std::collections::HashMap<String, action_bar::ActionBar>,
     /// Control that opened the current root menu, identified with that menu's scroll state.
     pub(crate) context_menu_owner: Option<(SharedString, UniformListScrollHandle)>,
     /// Owner whose menu the native outside click just dismissed, before the click reaches it.
@@ -638,6 +638,7 @@ impl OxydeApp {
             submenu_timer,
             submenu_close_timer,
             menus_were_open,
+            action_bar,
             last_release,
             editing_path,
             editing_is_dir,
@@ -710,6 +711,7 @@ impl OxydeApp {
             submenu_timer,
             submenu_close_timer,
             menus_were_open,
+            action_bar,
             last_release,
             editing_path,
             editing_is_dir,
@@ -776,7 +778,6 @@ impl OxydeApp {
             list_bounds: std::collections::HashMap::new(),
             scrollbar_origins: std::collections::HashMap::new(),
             new_menu_catalog: Default::default(),
-            action_bars: Default::default(),
             dragging_tab: None,
             tab_drag_over: None,
             file_ops: std::sync::Arc::new(oxyde_lib::systems::file_ops::FileOperationManager::new()),

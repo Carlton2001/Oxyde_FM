@@ -1,5 +1,5 @@
-//! The actions bar below a pane's navigation bar: its context menus as a row of icon
-//! buttons, greyed where they have no effect. It scrolls sideways when the pane is
+//! The actions bar above the panes: the active pane's context menus as a row of icon
+//! buttons, greyed where they have no effect. It scrolls sideways when the window is
 //! narrower, fading its clipped ends as the path does.
 use crate::ui::app::action_bar::{BarEntry, Button, Dropdown, Opens};
 use crate::ui::app::OxydeApp;
@@ -18,13 +18,11 @@ const SPLIT_CELL: Rems = rems(1.0);
 
 pub(crate) fn render_action_bar(
     view: &OxydeApp,
-    pane_id: &str,
     handle: Entity<OxydeApp>,
     cx: &mut Context<OxydeApp>,
 ) -> AnyElement {
-    let Some(bar) = view.action_bars.get(pane_id) else {
-        return div().into_any_element();
-    };
+    let bar = &view.action_bar;
+    let pane_id = view.state.active_pane_id.as_str();
     let theme = *cx.theme();
     let scroll = bar.scroll.clone();
     let children: Vec<AnyElement> = bar
@@ -52,7 +50,7 @@ pub(crate) fn render_action_bar(
         .border_color(theme.border)
         .child(
             div()
-                .id(SharedString::from(format!("action-bar-{pane_id}")))
+                .id("action-bar")
                 .flex()
                 .flex_1()
                 .min_w_0()

@@ -53,7 +53,7 @@ impl Render for OxydeApp {
         }
         self.shift_delete = _window.modifiers().shift;
         // After the selection drag and Shift, which its buttons follow.
-        self.prepare_action_bars(cx);
+        self.prepare_action_bar(cx);
         self.measure_metadata_columns(_window, cx);
         self.clamp_scrolls();
         self.follow_active_path(cx);
@@ -446,9 +446,24 @@ impl Render for OxydeApp {
                             }),
                     )
                     .child(
-                        div().flex_1().min_w_0().h_full().overflow_hidden().child(
-                            self.render_layout_node(layout_tree, handle.clone(), _window, cx),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .overflow_hidden()
+                            // One actions bar over every pane, for the active one.
+                            .when(self.action_bar_shown(), |panes| {
+                                panes.child(crate::ui::components::action_bar::render_action_bar(
+                                    self,
+                                    handle.clone(),
+                                    cx,
+                                ))
+                            })
+                            .child(div().flex_1().min_h_0().w_full().overflow_hidden().child(
+                                self.render_layout_node(layout_tree, handle.clone(), _window, cx),
+                            )),
                     )
                     // Anything pressed among a chooser's folders and entries is looking around.
                     .when(self.chooser.is_some(), |content| {
