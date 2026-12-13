@@ -7,7 +7,11 @@ fn batch(count: usize) -> Vec<super::super::Block> {
             kind: super::super::Kind::Paragraph,
             text: index.to_string(),
             spans: Vec::new(),
-            task: None,
+            containers: std::sync::Arc::from([]),
+            marker: None,
+            links: Vec::new(),
+            anchors: Vec::new(),
+            section: None,
         })
         .collect()
 }

@@ -1,7 +1,9 @@
+use super::links::{footnote_anchor, slug};
 use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd,
 };
 use std::{collections::HashMap, ops::Range, path::Path, sync::Arc};
+mod html_events;
 
 /// Code a document colors, counted in bytes so the same file always shows the same.
 const MAX_HIGHLIGHTED_BYTES: usize = 1024 * 1024;
@@ -10,15 +12,78 @@ const MAX_HIGHLIGHTED_BYTES: usize = 1024 * 1024;
 pub(super) enum Kind {
     Paragraph,
     Heading(u8),
-    Code,
-    /// Inside a block quote, or a GitHub alert of the given kind.
-    Quote(Option<BlockQuoteKind>),
+    /// A code block and its language, as its label shows it.
+    Code(Option<Arc<str>>),
     /// The title line of a GitHub alert, written by the view in its language.
     AlertTitle(BlockQuoteKind),
     Rule,
     /// A table row, whether it is the header, and its columns' alignment.
     TableRow(bool, Arc<[Alignment]>),
-    Image(Option<String>),
+    Image(Image),
+    /// The `<summary>` line of a `<details>` section, which folds what follows.
+    Summary(Section),
+    /// The YAML or TOML front matter, folded under a title.
+    Metadata,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Section {
+    /// Sections are numbered from zero in document order.
+    pub(super) id: u32,
+    pub(super) parent: Option<u32>,
+    /// `<details open>`.
+    pub(super) open: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Image {
+    /// A file beside the document; remote images show their alt text.
+    pub(super) path: Option<String>,
+    /// The `<picture>` variant for dark themes.
+    pub(super) dark: Option<String>,
+    pub(super) width: Option<Width>,
+    pub(super) align: Align,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Width {
+    Pixels(f32),
+    Percent(f32),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+/// What encloses a block, outermost first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Container {
+    /// A list item: its marker column, wider for numbers.
+    Item { ordered: bool },
+    /// A block quote, or a GitHub alert of the given kind; nested quotes keep
+    /// the alert around them. `id` tells consecutive quotes apart.
+    Quote {
+        id: u32,
+        alert: Option<BlockQuoteKind>,
+    },
+}
+
+/// What a list item's first block shows in its marker column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Marker {
+    Bullet,
+    Number(u64),
+    Task(bool),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Script {
+    Sub,
+    Super,
 }
 
 #[derive(Clone, Default)]
@@ -28,7 +93,10 @@ pub(super) struct Span {
     pub(super) italic: bool,
     pub(super) code: bool,
     pub(super) strike: bool,
+    pub(super) underline: bool,
+    pub(super) mark: bool,
     pub(super) link: bool,
+    pub(super) script: Option<Script>,
     pub(super) syntax: u8,
 }
 
@@ -36,18 +104,17 @@ pub(super) struct Block {
     pub(super) kind: Kind,
     pub(super) text: String,
     pub(super) spans: Vec<Span>,
-    /// A task list item, drawn with its box icon in place of the bullet.
-    pub(super) task: Option<Task>,
+    pub(super) containers: Arc<[Container]>,
+    pub(super) marker: Option<Marker>,
+    /// Link destinations, by text range, in order.
+    pub(super) links: Vec<(Range<usize>, Arc<str>)>,
+    /// Anchors that lead here: heading slugs, `<a name>` and footnotes.
+    pub(super) anchors: Vec<String>,
+    /// The innermost `<details>` section around the block.
+    pub(super) section: Option<u32>,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) struct Task {
-    pub(super) checked: bool,
-    /// The list nesting level, counted from zero.
-    pub(super) depth: usize,
-}
-
-fn local_image(base: &str, destination: &str) -> Option<String> {
+pub(super) fn local_image(base: &str, destination: &str) -> Option<String> {
     let destination = destination.split(['?', '#']).next()?;
     let decoded = percent_encoding::percent_decode_str(destination)
         .decode_utf8()
@@ -81,6 +148,8 @@ fn local_image(base: &str, destination: &str) -> Option<String> {
 struct Builder<'a> {
     publish: &'a mut dyn FnMut(Vec<Block>) -> bool,
     cancelled: &'a dyn Fn() -> bool,
+    /// The document, against which images resolve.
+    path: &'a str,
     stopped: bool,
     first: bool,
     blocks: Vec<Block>,
@@ -90,14 +159,43 @@ struct Builder<'a> {
     bold: usize,
     italic: usize,
     strike: usize,
-    links: usize,
+    underline: usize,
+    mark: usize,
+    scripts: Vec<Script>,
+    /// Destinations of the open links, innermost last.
+    link_stack: Vec<Arc<str>>,
+    links: Vec<(Range<usize>, Arc<str>)>,
     /// Open inline HTML code elements (`<code>`, `<kbd>`…).
     code: usize,
-    /// Inside an HTML block that started with `<pre>`.
-    html_code: bool,
+    /// Inside an HTML `<pre>` element.
+    html_pre: bool,
+    /// The raw HTML block being read, interpreted once whole.
+    html: Option<String>,
+    /// Whether each open `<a>` opened a link.
+    html_anchors: Vec<bool>,
+    /// Inside a comment that inline HTML left open.
+    comment: bool,
+    /// The alignment of the open HTML `<p>` or `<div>`.
+    align: Align,
+    /// A `<picture>`'s dark variant, for the `<img>` that ends it.
+    picture_dark: Option<String>,
+    /// A `<details>` waiting for its `<summary>`, and whether it starts open.
+    details: Option<bool>,
+    /// The `<summary>` text being read.
+    summary: Option<String>,
+    sections: Vec<u32>,
+    next_section: u32,
     lists: Vec<Option<u64>>,
-    /// Open block quotes, innermost last, with their alert kind.
-    quotes: Vec<Option<BlockQuoteKind>>,
+    containers: Vec<Container>,
+    /// `containers`, shared by the blocks until it changes.
+    shared_containers: Arc<[Container]>,
+    next_quote: u32,
+    /// The marker of the item whose first block is still to come.
+    marker: Option<Marker>,
+    /// Anchors for the next block.
+    anchors: Vec<String>,
+    /// How many headings took each slug, for GitHub's `-1`, `-2` suffixes.
+    slugs: HashMap<String, usize>,
     alignments: Arc<[Alignment]>,
     /// Consecutive text, joined so autolinks are found across parser splits.
     pending: String,
@@ -106,8 +204,6 @@ struct Builder<'a> {
     /// The number of the footnote definition being read; its blocks go last.
     footnote: Option<usize>,
     notes: Vec<(usize, Block)>,
-    task: Option<Task>,
-    language: String,
     /// Code bytes colored so far, against `MAX_HIGHLIGHTED_BYTES`.
     highlighted: usize,
 }
@@ -118,33 +214,44 @@ impl Builder<'_> {
             return;
         }
         if self.text.is_empty()
-            && !matches!(self.kind, Kind::Image(_) | Kind::Rule | Kind::AlertTitle(_))
+            && self.marker.is_none()
+            && !matches!(
+                self.kind,
+                Kind::Image(_) | Kind::Rule | Kind::AlertTitle(_) | Kind::Summary(_)
+            )
         {
+            // A heading or code block ends: the next block starts plain.
+            self.kind = Kind::Paragraph;
             return;
         }
         let text = std::mem::take(&mut self.text);
         let mut spans = std::mem::take(&mut self.spans);
-        if matches!(self.kind, Kind::Code) && self.highlighted + text.len() <= MAX_HIGHLIGHTED_BYTES
-        {
-            self.highlighted += text.len();
-            spans = super::super::text::code_highlights(&self.language, &text)
-                .into_iter()
-                .map(|(range, syntax)| Span {
-                    range,
-                    syntax,
-                    ..Default::default()
-                })
-                .collect();
+        if let Kind::Code(language) = &self.kind {
+            if self.highlighted + text.len() <= MAX_HIGHLIGHTED_BYTES {
+                self.highlighted += text.len();
+                spans =
+                    super::super::text::code_highlights(language.as_deref().unwrap_or(""), &text)
+                        .into_iter()
+                        .map(|(range, syntax)| Span {
+                            range,
+                            syntax,
+                            ..Default::default()
+                        })
+                        .collect();
+            }
         }
         let block = Block {
-            kind: self.kind.clone(),
+            kind: std::mem::replace(&mut self.kind, Kind::Paragraph),
             text,
             spans,
-            task: self.task.take(),
+            containers: self.shared_containers.clone(),
+            marker: self.marker.take(),
+            links: std::mem::take(&mut self.links),
+            anchors: std::mem::take(&mut self.anchors),
+            section: self.sections.last().copied(),
         };
         if let Some(number) = self.footnote {
             self.notes.push((number, block));
-            self.kind = self.quote_kind();
             return;
         }
         self.blocks.push(block);
@@ -152,14 +259,10 @@ impl Builder<'_> {
             self.first = false;
             self.stopped = !(self.publish)(std::mem::take(&mut self.blocks));
         }
-        self.kind = self.quote_kind();
     }
 
-    fn quote_kind(&self) -> Kind {
-        match self.quotes.last() {
-            Some(alert) => Kind::Quote(*alert),
-            None => Kind::Paragraph,
-        }
+    fn set_containers(&mut self) {
+        self.shared_containers = Arc::from(self.containers.as_slice());
     }
 
     fn footnote_number(&mut self, label: &str) -> usize {
@@ -173,16 +276,19 @@ impl Builder<'_> {
             return;
         }
         let text = std::mem::take(&mut self.pending).replace('\t', "    ");
-        if matches!(self.kind, Kind::Code) || self.links > 0 || self.code > 0 {
+        if matches!(self.kind, Kind::Code(_) | Kind::Metadata)
+            || !self.link_stack.is_empty()
+            || self.code > 0
+        {
             self.append(&text, false);
             return;
         }
         let mut last = 0;
         for range in super::autolink::find(&text) {
             self.append(&text[last..range.start], false);
-            self.links += 1;
+            self.link_stack.push(text[range.clone()].into());
             self.append(&text[range.clone()], false);
-            self.links -= 1;
+            self.link_stack.pop();
             last = range.end;
         }
         self.append(&text[last..], false);
@@ -196,6 +302,20 @@ impl Builder<'_> {
         for span in &mut self.spans {
             span.range.end = span.range.end.min(kept);
         }
+        self.links.retain(|(range, _)| range.start < kept);
+        self.flush();
+    }
+
+    /// Ends a heading under the anchor GitHub gives it.
+    fn end_heading(&mut self) {
+        let base = slug(&self.text);
+        let count = self.slugs.entry(base.clone()).or_insert(0);
+        let anchor = match *count {
+            0 => base,
+            n => format!("{base}-{n}"),
+        };
+        *count += 1;
+        self.anchors.push(anchor);
         self.flush();
     }
 
@@ -215,13 +335,27 @@ impl Builder<'_> {
             }
             let start = self.text.len();
             self.text.push_str(&remaining[..end]);
+            let range = start..self.text.len();
+            if let Some(destination) = self.link_stack.last() {
+                match self.links.last_mut() {
+                    Some((last, previous))
+                        if last.end == start && Arc::ptr_eq(previous, destination) =>
+                    {
+                        last.end = range.end
+                    }
+                    _ => self.links.push((range.clone(), destination.clone())),
+                }
+            }
             self.spans.push(Span {
-                range: start..self.text.len(),
+                range,
                 bold: self.bold > 0,
                 italic: self.italic > 0,
                 strike: self.strike > 0,
-                link: self.links > 0,
+                underline: self.underline > 0,
+                mark: self.mark > 0,
+                link: !self.link_stack.is_empty(),
                 code: code || self.code > 0,
+                script: self.scripts.last().copied(),
                 ..Default::default()
             });
             remaining = &remaining[end..];
@@ -242,6 +376,7 @@ pub(super) fn parse_progressively(
     let mut builder = Builder {
         publish,
         cancelled,
+        path,
         stopped: false,
         first: true,
         blocks: Vec::new(),
@@ -251,31 +386,77 @@ pub(super) fn parse_progressively(
         bold: 0,
         italic: 0,
         strike: 0,
-        links: 0,
+        underline: 0,
+        mark: 0,
+        scripts: Vec::new(),
+        link_stack: Vec::new(),
+        links: Vec::new(),
         code: 0,
-        html_code: false,
+        html_pre: false,
+        html: None,
+        html_anchors: Vec::new(),
+        comment: false,
+        align: Align::Left,
+        picture_dark: None,
+        details: None,
+        summary: None,
+        sections: Vec::new(),
+        next_section: 0,
         lists: Vec::new(),
-        quotes: Vec::new(),
+        containers: Vec::new(),
+        shared_containers: Arc::from([]),
+        next_quote: 0,
+        marker: None,
+        anchors: Vec::new(),
+        slugs: HashMap::new(),
         alignments: Arc::from([]),
         pending: String::new(),
         footnotes: HashMap::new(),
         footnote: None,
         notes: Vec::new(),
-        task: None,
-        language: String::new(),
         highlighted: 0,
     };
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_FOOTNOTES
-        | Options::ENABLE_GFM;
-    let mut image = None::<(Option<String>, String)>;
+        | Options::ENABLE_GFM
+        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+        | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS;
+    let mut image = None::<(Image, String)>;
     // The block an image interrupts: a heading or a table row goes on after it.
     let mut image_context = Kind::Paragraph;
     for event in Parser::new_ext(source, options) {
         if builder.stopped || cancelled() {
             return;
+        }
+        if builder.comment {
+            // A comment inline HTML opened goes on to its `-->`.
+            match &event {
+                Event::Text(value) | Event::InlineHtml(value) => {
+                    if let Some(end) = value.find("-->") {
+                        builder.comment = false;
+                        builder.pending.push_str(&value[end + 3..]);
+                    }
+                    continue;
+                }
+                Event::SoftBreak | Event::HardBreak => continue,
+                _ => builder.comment = false,
+            }
+        }
+        if let Some(html) = &mut builder.html {
+            match &event {
+                Event::Html(value) | Event::Text(value) => {
+                    html.push_str(value);
+                    continue;
+                }
+                Event::End(TagEnd::HtmlBlock) => {
+                    let html = builder.html.take().unwrap_or_default();
+                    builder.html_block(&html);
+                    continue;
+                }
+                _ => {}
+            }
         }
         if let Event::Text(value) = &event {
             if image.is_none() {
@@ -288,8 +469,8 @@ pub(super) fn parse_progressively(
         if let Some((_, alt)) = &mut image {
             match event {
                 Event::End(TagEnd::Image) => {
-                    let (path, alt) = image.take().unwrap();
-                    builder.kind = Kind::Image(path);
+                    let (picture, alt) = image.take().unwrap();
+                    builder.kind = Kind::Image(picture);
                     builder.append(&alt, false);
                     builder.flush();
                     if matches!(image_context, Kind::Heading(_) | Kind::TableRow(..)) {
@@ -307,21 +488,36 @@ pub(super) fn parse_progressively(
                 builder.flush();
                 builder.kind = Kind::Heading(level as u8);
             }
+            Event::End(TagEnd::Heading(_)) => builder.end_heading(),
             Event::Start(Tag::Paragraph) => {}
             Event::Start(Tag::CodeBlock(kind)) => {
                 builder.flush();
-                builder.kind = Kind::Code;
-                builder.language = match kind {
-                    CodeBlockKind::Fenced(info) => {
-                        info.split_whitespace().next().unwrap_or("").to_owned()
-                    }
-                    _ => String::new(),
-                };
+                builder.kind = Kind::Code(match kind {
+                    CodeBlockKind::Fenced(info) => info
+                        .split_whitespace()
+                        .next()
+                        .filter(|language| !language.is_empty())
+                        .map(Arc::from),
+                    CodeBlockKind::Indented => None,
+                });
+            }
+            Event::Start(Tag::MetadataBlock(_)) => {
+                builder.flush();
+                builder.kind = Kind::Metadata;
+            }
+            Event::End(TagEnd::MetadataBlock(_)) => builder.end_code(),
+            Event::Start(Tag::HtmlBlock) => {
+                builder.flush();
+                builder.html = Some(String::new());
             }
             Event::Start(Tag::Image { dest_url, .. }) => {
                 image_context = builder.kind.clone();
                 builder.flush();
-                image = Some((local_image(path, &dest_url), String::new()));
+                let picture = Image {
+                    path: local_image(path, &dest_url),
+                    ..Default::default()
+                };
+                image = Some((picture, String::new()));
             }
             Event::Start(Tag::Strong) => builder.bold += 1,
             Event::End(TagEnd::Strong) => builder.bold = builder.bold.saturating_sub(1),
@@ -329,8 +525,12 @@ pub(super) fn parse_progressively(
             Event::End(TagEnd::Emphasis) => builder.italic = builder.italic.saturating_sub(1),
             Event::Start(Tag::Strikethrough) => builder.strike += 1,
             Event::End(TagEnd::Strikethrough) => builder.strike = builder.strike.saturating_sub(1),
-            Event::Start(Tag::Link { .. }) => builder.links += 1,
-            Event::End(TagEnd::Link) => builder.links = builder.links.saturating_sub(1),
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                builder.link_stack.push(Arc::from(dest_url.as_ref()))
+            }
+            Event::End(TagEnd::Link) => {
+                builder.link_stack.pop();
+            }
             Event::Start(Tag::List(start)) => {
                 builder.flush();
                 builder.lists.push(start);
@@ -341,38 +541,56 @@ pub(super) fn parse_progressively(
             }
             Event::Start(Tag::Item) => {
                 builder.flush();
-                let indent = "  ".repeat(builder.lists.len().saturating_sub(1).min(32));
-                let marker = match builder.lists.last_mut() {
+                let (marker, ordered) = match builder.lists.last_mut() {
                     Some(Some(number)) => {
-                        let marker = format!("{number}. ");
+                        let marker = Marker::Number(*number);
                         *number = number.saturating_add(1);
-                        marker
+                        (marker, true)
                     }
-                    _ => "• ".to_owned(),
+                    _ => (Marker::Bullet, false),
                 };
-                builder.append(&format!("{indent}{marker}"), false);
+                builder.marker = Some(marker);
+                builder.containers.push(Container::Item { ordered });
+                builder.set_containers();
+            }
+            Event::End(TagEnd::Item) => {
+                builder.flush();
+                builder.containers.pop();
+                builder.set_containers();
             }
             Event::Start(Tag::BlockQuote(alert)) => {
                 builder.flush();
                 // A nested quote keeps the color of the alert around it.
-                builder
-                    .quotes
-                    .push(alert.or(builder.quotes.last().copied().flatten()));
+                let outer = builder
+                    .containers
+                    .iter()
+                    .rev()
+                    .find_map(|container| match container {
+                        Container::Quote { alert, .. } => Some(*alert),
+                        Container::Item { .. } => None,
+                    });
+                let id = builder.next_quote;
+                builder.next_quote += 1;
+                builder.containers.push(Container::Quote {
+                    id,
+                    alert: alert.or(outer.flatten()),
+                });
+                builder.set_containers();
                 if let Some(alert) = alert {
                     builder.kind = Kind::AlertTitle(alert);
                     builder.flush();
                 }
-                builder.kind = builder.quote_kind();
             }
             Event::End(TagEnd::BlockQuote(_)) => {
                 builder.flush();
-                builder.quotes.pop();
-                builder.kind = builder.quote_kind();
+                builder.containers.pop();
+                builder.set_containers();
             }
             Event::Start(Tag::FootnoteDefinition(label)) => {
                 builder.flush();
                 let number = builder.footnote_number(&label);
                 builder.footnote = Some(number);
+                builder.anchors.push(footnote_anchor(number));
                 builder.append(&format!("{number}. "), false);
             }
             Event::End(TagEnd::FootnoteDefinition) => {
@@ -381,9 +599,13 @@ pub(super) fn parse_progressively(
             }
             Event::FootnoteReference(label) => {
                 let number = builder.footnote_number(&label);
-                builder.links += 1;
-                builder.append(&format!("[{number}]"), false);
-                builder.links -= 1;
+                builder
+                    .link_stack
+                    .push(format!("#{}", footnote_anchor(number)).into());
+                builder.scripts.push(Script::Super);
+                builder.append(&number.to_string(), false);
+                builder.scripts.pop();
+                builder.link_stack.pop();
             }
             Event::Start(Tag::Table(alignments)) => {
                 builder.flush();
@@ -404,12 +626,10 @@ pub(super) fn parse_progressively(
             }
             Event::End(TagEnd::TableCell) => builder.append("\t", false),
             Event::End(TagEnd::CodeBlock) => builder.end_code(),
-            Event::End(
-                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::TableRow,
-            ) => builder.flush(),
+            Event::End(TagEnd::Paragraph | TagEnd::TableRow) => builder.flush(),
             Event::Code(value) => builder.append(&value, true),
             Event::SoftBreak => builder.append(
-                if matches!(builder.kind, Kind::Code) {
+                if matches!(builder.kind, Kind::Code(_) | Kind::Metadata) {
                     "\n"
                 } else {
                     " "
@@ -418,17 +638,9 @@ pub(super) fn parse_progressively(
             ),
             Event::HardBreak => builder.append("\n", false),
             Event::TaskListMarker(checked) => {
-                // A task item shows its box icon in place of the bullet, like
-                // GitHub and Zed: the view draws it from the block's task.
-                let prefix = builder
-                    .text
-                    .strip_suffix("• ")
-                    .filter(|indent| indent.bytes().all(|byte| byte == b' '));
-                if let Some(indent) = prefix {
-                    let depth = indent.len() / 2;
-                    builder.text.clear();
-                    builder.spans.clear();
-                    builder.task = Some(Task { checked, depth });
+                // A task item shows its box in place of the bullet, like GitHub.
+                if builder.marker.is_some() {
+                    builder.marker = Some(Marker::Task(checked));
                 } else {
                     builder.append(if checked { "☑ " } else { "☐ " }, false);
                 }
@@ -438,30 +650,8 @@ pub(super) fn parse_progressively(
                 builder.kind = Kind::Rule;
                 builder.flush();
             }
-            // Code elements are rendered as code; other raw HTML is displayed
-            // literally. Nothing is ever interpreted or executed.
-            Event::InlineHtml(value) => match html_code_tag(&value) {
-                Some(true) => builder.code += 1,
-                Some(false) => builder.code = builder.code.saturating_sub(1),
-                None => builder.append(&value, true),
-            },
-            Event::Html(value) => {
-                if let Some(text) = html_code_block(&value, builder.html_code) {
-                    if !builder.html_code {
-                        builder.html_code = true;
-                        builder.flush();
-                        builder.kind = Kind::Code;
-                        builder.language.clear();
-                    }
-                    builder.append(&text, false);
-                } else {
-                    builder.append(&value, true);
-                }
-            }
-            Event::End(TagEnd::HtmlBlock) if builder.html_code => {
-                builder.html_code = false;
-                builder.end_code();
-            }
+            Event::InlineHtml(value) => builder.inline_html(&value),
+            Event::Html(value) => builder.html_block(&value),
             _ => {}
         }
     }
@@ -475,7 +665,11 @@ pub(super) fn parse_progressively(
             kind: Kind::Rule,
             text: String::new(),
             spans: Vec::new(),
-            task: None,
+            containers: Arc::from([]),
+            marker: None,
+            links: Vec::new(),
+            anchors: Vec::new(),
+            section: None,
         });
         builder
             .blocks
@@ -484,58 +678,6 @@ pub(super) fn parse_progressively(
     if !builder.stopped && !cancelled() && !builder.blocks.is_empty() {
         (builder.publish)(builder.blocks);
     }
-}
-
-const CODE_TAGS: [&str; 5] = ["code", "kbd", "samp", "tt", "var"];
-
-/// `Some(true)` opens and `Some(false)` closes an inline code element.
-fn html_code_tag(value: &str) -> Option<bool> {
-    let inner = value.trim().strip_prefix('<')?.strip_suffix('>')?;
-    let (closing, inner) = match inner.strip_prefix('/') {
-        Some(rest) => (true, rest),
-        None => (false, inner),
-    };
-    let name = inner
-        .split(|c: char| c.is_whitespace() || c == '/')
-        .next()?;
-    (CODE_TAGS.iter().any(|tag| name.eq_ignore_ascii_case(tag)) && !inner.ends_with('/'))
-        .then_some(!closing)
-}
-
-/// A line of an HTML block opened by `<pre>`, tags removed
-/// and the common entities decoded; `None` for any other HTML block.
-fn html_code_block(value: &str, continued: bool) -> Option<String> {
-    if !continued && !value.trim_start().to_ascii_lowercase().starts_with("<pre") {
-        return None;
-    }
-    let mut text = String::with_capacity(value.len());
-    let mut rest = value;
-    while let Some(start) = rest.find('<') {
-        text.push_str(&rest[..start]);
-        let tail = &rest[start..];
-        let closed = tail.find('>');
-        let end = closed.map(|end| end + 1).unwrap_or(tail.len());
-        // Without a `>`, the tag runs to the end: do not cut inside its last character.
-        let tag = tail[1..closed.unwrap_or(tail.len())].trim_start_matches('/');
-        let name = tag
-            .split(|c: char| c.is_whitespace() || c == '/')
-            .next()
-            .unwrap_or("");
-        if !(name.eq_ignore_ascii_case("pre")
-            || CODE_TAGS.iter().any(|code| name.eq_ignore_ascii_case(code)))
-        {
-            text.push_str(&tail[..end]);
-        }
-        rest = &tail[end..];
-    }
-    text.push_str(rest);
-    Some(
-        text.replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&amp;", "&"),
-    )
 }
 
 #[cfg(test)]

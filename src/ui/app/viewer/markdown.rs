@@ -1,24 +1,32 @@
 //! Markdown parsing is bounded and performed off the UI thread. Images use
-//! the existing isolated preview decoder and its shared memory budget.
+//! the existing isolated preview decoder and its shared memory budget. The
+//! rendering follows MDen's reader in a centered column of flat blocks.
 mod autolink;
+mod frame;
+mod html;
+mod inline;
+mod links;
 mod loading;
+mod panels;
 mod parse;
+mod sections;
 mod selection;
 use super::{content::Content, Viewer};
 use crate::ui::{
-    components::tooltip::{NativeTooltipExt, Tooltip},
+    components::tooltip::NativeTooltipExt,
     i18n::{I18nContext, Message},
     theme::ThemeContext,
 };
 use gpui::{prelude::*, *};
+use inline::Inline;
 use parse::{Block, Kind};
-use pulldown_cmark::{Alignment, BlockQuoteKind};
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 pub(super) struct Markdown {
     blocks: Rc<RefCell<Vec<Block>>>,
     pub(super) list: ListState,
-    images: HashMap<usize, ImageState>,
+    /// Images by block, with the file each one shows.
+    images: HashMap<usize, (String, ImageState)>,
     truncated: bool,
     selection: Option<selection::Selection>,
     pub(super) selecting: bool,
@@ -30,6 +38,10 @@ pub(super) struct Markdown {
     hovered_table: Option<usize>,
     /// The unit pressed first, which a drag always keeps selected.
     origin: (selection::Position, selection::Position),
+    /// `<details>` sections, by number.
+    sections: sections::Sections,
+    /// Whether the front matter is unfolded.
+    metadata_open: bool,
 }
 
 /// Decoded images a document keeps at once.
@@ -56,7 +68,7 @@ impl Markdown {
     pub(super) fn images(&self) -> Vec<Arc<RenderImage>> {
         self.images
             .values()
-            .filter_map(|state| match state {
+            .filter_map(|(_, state)| match state {
                 ImageState::Ready(image) => Some(image.clone()),
                 _ => None,
             })
@@ -110,8 +122,15 @@ impl Viewer {
         let Content::Markdown(document) = &mut self.content else {
             return;
         };
-        if document.images.contains_key(&index) {
-            return;
+        match document.images.get(&index) {
+            Some((shown, _)) if *shown == path => return,
+            // A `<picture>` changes variant with the theme.
+            Some(_) => {
+                if let Some((_, ImageState::Ready(image))) = document.images.remove(&index) {
+                    super::content::retire_images(vec![image], cx);
+                }
+            }
+            None => {}
         }
         if document.images.len() >= MAX_MARKDOWN_IMAGES {
             // Only painted rows ask: the image farthest from this one has scrolled away
@@ -119,13 +138,13 @@ impl Viewer {
             let Some(farthest) = document
                 .images
                 .iter()
-                .filter(|(_, state)| !matches!(state, ImageState::Pending { .. }))
+                .filter(|(_, (_, state))| !matches!(state, ImageState::Pending { .. }))
                 .map(|(shown, _)| *shown)
                 .max_by_key(|shown| shown.abs_diff(index))
             else {
                 return;
             };
-            if let Some(ImageState::Ready(image)) = document.images.remove(&farthest) {
+            if let Some((_, ImageState::Ready(image))) = document.images.remove(&farthest) {
                 super::content::retire_images(vec![image], cx);
             }
             document.list.remeasure_items(farthest..farthest + 1);
@@ -134,12 +153,13 @@ impl Viewer {
         let renderer = cx.svg_renderer();
         let generation = self.generation;
         let wanted = self.wanted.clone();
+        let source = path.clone();
         let work = crate::ui::preview_jobs::load(move || {
             let _reading = reading;
             if wanted.load(std::sync::atomic::Ordering::Acquire) != generation {
                 return Err("Markdown image no longer shown".to_string());
             }
-            crate::ui::image_preview::load_path(std::path::Path::new(&path), &renderer)
+            crate::ui::image_preview::load_path(std::path::Path::new(&source), &renderer)
                 .map(|preview| {
                     crate::ui::memory_diagnostics::track(
                         &preview.image,
@@ -149,6 +169,7 @@ impl Viewer {
                 })
                 .map_err(|error| error.to_string())
         });
+        let shown = path.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
@@ -158,22 +179,27 @@ impl Viewer {
                 let Content::Markdown(document) = &mut this.content else {
                     return;
                 };
-                document.images.insert(
-                    index,
-                    match result {
-                        Ok(image) => {
-                            crate::ui::memory_diagnostics::track(
-                                &image,
-                                crate::ui::memory_diagnostics::State::Shown,
-                            );
-                            ImageState::Ready(image)
-                        }
-                        Err(error) => {
-                            log::debug!("Markdown image unavailable: {error}");
-                            ImageState::Failed
-                        }
-                    },
-                );
+                if document
+                    .images
+                    .get(&index)
+                    .is_none_or(|(path, _)| *path != shown)
+                {
+                    return;
+                }
+                let state = match result {
+                    Ok(image) => {
+                        crate::ui::memory_diagnostics::track(
+                            &image,
+                            crate::ui::memory_diagnostics::State::Shown,
+                        );
+                        ImageState::Ready(image)
+                    }
+                    Err(error) => {
+                        log::debug!("Markdown image unavailable: {error}");
+                        ImageState::Failed
+                    }
+                };
+                document.images.insert(index, (shown, state));
                 // Re-measure only this block, preserving the logical scroll anchor.
                 document.list.remeasure_items(index..index + 1);
                 cx.notify();
@@ -181,7 +207,7 @@ impl Viewer {
         });
         document
             .images
-            .insert(index, ImageState::Pending { _task: task });
+            .insert(index, (path, ImageState::Pending { _task: task }));
     }
 
     pub(super) fn render_markdown(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -194,140 +220,143 @@ impl Viewer {
         let selection = document.selection;
         let copied = document.copied.as_ref().map(|(index, _)| *index);
         let hovered_table = document.hovered_table;
+        let sections = document.sections.clone();
+        let metadata_open = document.metadata_open;
         let body = list(document.list.clone(), move |index, _, cx| {
             let blocks = blocks.borrow();
             let Some(block) = blocks.get(index) else {
                 return div().into_any_element();
             };
-            let theme = *cx.theme();
-            if let Kind::TableRow(header, alignments) = &block.kind {
-                let header = *header;
-                // The table starts at the nearest header at or above this row.
-                let table = (0..=index)
-                    .rev()
-                    .find(|row| matches!(blocks[*row].kind, Kind::TableRow(true, _)))
-                    .unwrap_or(index);
-                let hover = handle.clone();
-                let button = header.then(|| {
-                    // Assembled on the press, not at each render: a table may be long.
-                    let rows = blocks_for_copy.clone();
-                    let source = move || {
-                        // Tab-separated rows paste as a table in spreadsheets.
-                        rows.borrow()[index..]
-                            .iter()
-                            .enumerate()
-                            .take_while(|(offset, row)| {
-                                matches!(row.kind, Kind::TableRow(false, _)) || *offset == 0
-                            })
-                            .map(|(_, row)| row.text.strip_suffix('\t').unwrap_or(&row.text))
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    };
-                    let done = copied == Some(index);
-                    // Same inset as on code blocks, from the table's own edges.
-                    copy_button(index, source, done, &handle, cx)
-                        .right(rems(2.375))
-                        .when(!done && hovered_table != Some(index), |button| {
-                            button.opacity(0.0)
-                        })
-                });
-                return div()
-                    .id(("viewer-markdown-table-row", index))
-                    .relative()
-                    .on_hover(move |hovered, _, cx| {
-                        let _ = hover.update(cx, |this, cx| {
-                            let Content::Markdown(document) = &mut this.content else {
-                                return;
-                            };
-                            let next = if *hovered {
-                                Some(table)
-                            } else {
-                                document.hovered_table.filter(|current| *current != table)
-                            };
-                            if document.hovered_table != next {
-                                document.hovered_table = next;
-                                cx.notify();
-                            }
-                        });
-                    })
-                    .w_full()
-                    .px(rems(2.0))
-                    .flex()
-                    .children(
-                        block
-                            .text
-                            .strip_suffix('\t')
-                            .unwrap_or(&block.text)
-                            .split('\t')
-                            .enumerate()
-                            .map(|(column, cell)| {
-                                let alignment =
-                                    alignments.get(column).copied().unwrap_or(Alignment::None);
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .px(rems(0.5))
-                                    .py(rems(0.375))
-                                    .border_1()
-                                    .border_color(theme.border)
-                                    .when(alignment == Alignment::Center, |cell| cell.text_center())
-                                    .when(alignment == Alignment::Right, |cell| cell.text_right())
-                                    .when(header, |cell| {
-                                        cell.bg(theme.sidebar).font_weight(FontWeight::SEMIBOLD)
-                                    })
-                                    .child(cell.to_owned())
-                            }),
-                    )
-                    // Painted after the next rows, which it may overlap slightly.
-                    .children(button.map(|button| deferred(button).with_priority(1)))
-                    .into_any_element();
+            if sections::hidden(&sections, block) {
+                return div().into_any_element();
             }
-            if let Kind::Image(path) = &block.kind {
-                let image = handle
-                    .update(cx, |this, _| match &this.content {
-                        Content::Markdown(document) => match document.images.get(&index) {
-                            Some(ImageState::Ready(image)) => Some(image.clone()),
-                            _ => None,
-                        },
-                        _ => None,
-                    })
-                    .ok()
-                    .flatten();
-                return div()
-                    .w_full()
-                    .px(rems(2.0))
-                    .py(rems(0.5))
-                    .relative()
-                    .when_some(path.clone(), |frame, path| {
-                        let handle = handle.clone();
-                        frame.child(
-                            canvas(
-                                |_, _, _| (),
-                                move |_, _, _, cx| {
-                                    // Measuring the document must not decode offscreen images.
-                                    // Only painted list rows request their image.
-                                    let _ = handle.update(cx, |this, cx| {
-                                        this.request_markdown_image(index, path.clone(), cx);
-                                    });
-                                },
-                            )
+            let theme = *cx.theme();
+            let visible = |from: Option<usize>, step: isize| {
+                let mut at = from?;
+                loop {
+                    let candidate = blocks.get(at)?;
+                    if !sections::hidden(&sections, candidate) {
+                        return Some(candidate);
+                    }
+                    at = at.checked_add_signed(step)?;
+                }
+            };
+            let previous = visible(index.checked_sub(1), -1);
+            let next = visible(Some(index + 1), 1);
+            let selected =
+                selection.and_then(|selection| selection.within(index, block.text.len()));
+            let content = match &block.kind {
+                Kind::TableRow(header, alignments) => {
+                    let header = *header;
+                    // The table starts at the nearest header at or above this row.
+                    let table = (0..=index)
+                        .rev()
+                        .find(|row| matches!(blocks[*row].kind, Kind::TableRow(true, _)))
+                        .unwrap_or(index);
+                    let place = panels::RowPlace {
+                        header,
+                        last: !matches!(
+                            next.map(|next| &next.kind),
+                            Some(Kind::TableRow(false, _))
+                        ),
+                        number: index - table,
+                    };
+                    let button = header.then(|| {
+                        // Assembled on the press, not at each render: a table may be long.
+                        let rows = blocks_for_copy.clone();
+                        let source = move || {
+                            // Tab-separated rows paste as a table in spreadsheets.
+                            rows.borrow()[index..]
+                                .iter()
+                                .enumerate()
+                                .take_while(|(offset, row)| {
+                                    matches!(row.kind, Kind::TableRow(false, _)) || *offset == 0
+                                })
+                                .map(|(_, row)| row.text.strip_suffix('\t').unwrap_or(&row.text))
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        };
+                        let done = copied == Some(index);
+                        panels::copy_button(index, source, done, &handle, cx)
                             .absolute()
-                            .size_0(),
-                        )
-                    })
-                    .map(|frame| {
-                        if let Some(image) = image {
-                            let size = image.size(0);
+                            .top(rems(0.25))
+                            .right(rems(0.25))
+                            .bg(theme.surface)
+                            .when(!done && hovered_table != Some(index), |button| {
+                                button.opacity(0.0)
+                            })
+                    });
+                    let hover = handle.clone();
+                    div()
+                        .id(("viewer-markdown-table-row", index))
+                        .relative()
+                        .on_hover(move |hovered, _, cx| {
+                            let _ = hover.update(cx, |this, cx| {
+                                let Content::Markdown(document) = &mut this.content else {
+                                    return;
+                                };
+                                let next = if *hovered {
+                                    Some(table)
+                                } else {
+                                    document.hovered_table.filter(|current| *current != table)
+                                };
+                                if document.hovered_table != next {
+                                    document.hovered_table = next;
+                                    cx.notify();
+                                }
+                            });
+                        })
+                        .child(panels::table_row(block, alignments, place, &handle, &theme))
+                        // Painted after the next rows, which it may overlap slightly.
+                        .children(button.map(|button| deferred(button).with_priority(1)))
+                        .into_any_element()
+                }
+                Kind::Image(picture) => {
+                    let dark = !crate::ui::theme::is_light_background(theme.background);
+                    let path = picture
+                        .dark
+                        .clone()
+                        .filter(|_| dark)
+                        .or_else(|| picture.path.clone());
+                    let loaded = handle
+                        .update(cx, |this, _| match &this.content {
+                            Content::Markdown(document) => match document.images.get(&index) {
+                                Some((shown, ImageState::Ready(image)))
+                                    if Some(shown) == path.as_ref() =>
+                                {
+                                    Some(image.clone())
+                                }
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .ok()
+                        .flatten();
+                    let link = block
+                        .links
+                        .first()
+                        .map(|(_, destination)| destination.clone());
+                    let shown = loaded.is_some();
+                    let element = panels::image(picture, loaded)
+                        .relative()
+                        .when_some(path, |frame, path| {
+                            let handle = handle.clone();
                             frame.child(
-                                div()
-                                    .w_full()
-                                    .max_w(px(size.width.0 as f32))
-                                    .aspect_ratio(
-                                        size.width.0 as f32 / (size.height.0 as f32).max(1.0),
-                                    )
-                                    .child(img(image).size_full().object_fit(ObjectFit::Contain)),
+                                canvas(
+                                    |_, _, _| (),
+                                    move |_, _, _, cx| {
+                                        // Measuring the document must not decode offscreen
+                                        // images. Only painted list rows request their image.
+                                        let _ = handle.update(cx, |this, cx| {
+                                            this.request_markdown_image(index, path.clone(), cx);
+                                        });
+                                    },
+                                )
+                                .absolute()
+                                .size_0(),
                             )
-                        } else {
+                        })
+                        .when(!shown, |frame| {
                             frame
                                 .text_color(theme.text_muted)
                                 .child(if block.text.is_empty() {
@@ -335,193 +364,123 @@ impl Viewer {
                                 } else {
                                     block.text.clone().into()
                                 })
+                        });
+                    match link {
+                        // An image inside a link follows it, as a badge does.
+                        Some(destination) => {
+                            let follow = handle.clone();
+                            div()
+                                .id(("viewer-markdown-image-link", index))
+                                .cursor(CursorStyle::PointingHand)
+                                .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
+                                    SharedString::from(destination.to_string()),
+                                ))
+                                .on_click(move |_, _, cx| {
+                                    let _ = follow.update(cx, |viewer, cx| {
+                                        viewer.follow_markdown_link(&destination, cx)
+                                    });
+                                })
+                                .child(element)
+                                .into_any_element()
                         }
-                    })
-                    .into_any_element();
-            }
-            let mut frame = div()
-                .w_full()
-                .px(rems(2.0))
-                .py(rems(0.375))
-                .text_color(theme.text);
-            if let Kind::AlertTitle(alert) = block.kind {
-                let (icon, color, title) = alert_style(alert, &theme);
-                return frame
-                    .pt(rems(0.5))
-                    .border_l(rems(0.1875))
-                    .border_color(color)
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.5))
-                    .text_color(color)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(
-                        svg()
-                            .path(icon)
-                            .size(rems(1.0))
-                            .flex_none()
-                            .text_color(color),
-                    )
-                    .child(cx.i18n().text(title))
-                    .into_any_element();
-            }
-            frame = match block.kind {
-                Kind::Heading(level) => frame
-                    .pt(rems(0.75))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(rems(match level {
-                        1 => 1.75,
-                        2 => 1.375,
-                        3 => 1.125,
-                        _ => 1.0,
-                    })),
-                Kind::Code => frame.py(rems(0.5)),
-                Kind::Quote(None) => frame
-                    .border_l(rems(0.1875))
-                    .border_color(theme.border)
-                    .text_color(theme.text_muted),
-                Kind::Quote(Some(alert)) => frame
-                    .border_l(rems(0.1875))
-                    .border_color(alert_style(alert, &theme).1),
-                Kind::Rule => {
-                    return frame
-                        .child(div().h(rems(0.0625)).bg(theme.border))
+                        None => element.into_any_element(),
+                    }
+                }
+                Kind::Rule => div()
+                    .w_full()
+                    .h(rems(0.0625))
+                    .my(rems(0.375))
+                    .bg(theme.border)
+                    .into_any_element(),
+                Kind::AlertTitle(alert) => {
+                    panels::alert_title(*alert, &theme, cx).into_any_element()
+                }
+                Kind::Summary(section) => {
+                    let id = section.id;
+                    let open = sections.get(id as usize).is_some_and(|(_, open)| *open);
+                    let label = if block.text.is_empty() {
+                        cx.i18n().text(Message::MarkdownDetails)
+                    } else {
+                        block.text.clone().into()
+                    };
+                    let toggle = handle.clone();
+                    panels::fold_header(("viewer-markdown-summary", index), label, open, &theme)
+                        .on_click(move |_, _, cx| {
+                            let _ = toggle
+                                .update(cx, |viewer, cx| viewer.toggle_markdown_section(id, cx));
+                        })
                         .into_any_element()
                 }
-                _ => frame,
-            };
-            let highlights = block
-                .spans
-                .iter()
-                .map(|span| {
-                    let syntax = (span.syntax != 0)
-                        .then(|| super::text::syntax_style(span.syntax, &theme))
-                        .unwrap_or_default();
-                    (
-                        span.range.clone(),
-                        HighlightStyle {
-                            color: syntax.color.or(span.link.then_some(theme.accent)),
-                            font_weight: span
-                                .bold
-                                .then_some(FontWeight::BOLD)
-                                .or(syntax.font_weight),
-                            font_style: span
-                                .italic
-                                .then_some(FontStyle::Italic)
-                                .or(syntax.font_style),
-                            // A tint of the text color stands out on any theme's background.
-                            background_color: span.code.then_some(theme.text.opacity(0.12)),
-                            strikethrough: span.strike.then_some(StrikethroughStyle {
-                                thickness: px(1.0),
-                                color: None,
-                            }),
-                            ..Default::default()
-                        },
+                Kind::Metadata => {
+                    let toggle = handle.clone();
+                    let header = panels::fold_header(
+                        ("viewer-markdown-metadata", index),
+                        cx.i18n().text(Message::MarkdownMetadata),
+                        metadata_open,
+                        &theme,
                     )
-                })
-                .collect::<Vec<_>>();
-            let highlights = selection::with_selection(
-                highlights,
-                selection.and_then(|selection| selection.within(index, block.text.len())),
-                theme.accent.opacity(0.35),
-            );
-            // Inline code reads in the monospace face, like fenced blocks.
-            let mut monospace: Vec<(std::ops::Range<usize>, SharedString)> = Vec::new();
-            if !matches!(block.kind, Kind::Code) {
-                for span in block.spans.iter().filter(|span| span.code) {
-                    match monospace.last_mut() {
-                        Some((range, _)) if range.end == span.range.start => {
-                            range.end = span.range.end
-                        }
-                        _ => monospace.push((span.range.clone(), "JetBrains Mono".into())),
-                    }
-                }
-            }
-            let text = StyledText::new(block.text.clone())
-                .with_highlights(highlights)
-                .with_font_family_overrides(monospace);
-            // Painted rows only receive the pointer, so their layout is measured.
-            let (press, drag) = (handle.clone(), handle.clone());
-            let (press_layout, drag_layout) = (text.layout().clone(), text.layout().clone());
-            let frame = frame
-                .id(("viewer-markdown-block", index))
-                .cursor(CursorStyle::IBeam)
-                .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, _, cx| {
-                    let offset = press_layout
-                        .index_for_position(event.position)
-                        .unwrap_or_else(|offset| offset);
-                    let _ = press.update(cx, |this, cx| {
-                        this.markdown_pointer(
-                            index,
-                            offset,
-                            true,
-                            event.modifiers.shift,
-                            event.click_count,
-                            cx,
-                        )
+                    .on_click(move |_, _, cx| {
+                        let _ = toggle
+                            .update(cx, |viewer, cx| viewer.toggle_markdown_metadata(index, cx));
                     });
-                })
-                .on_mouse_move(move |event: &MouseMoveEvent, _, cx| {
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        let offset = drag_layout
-                            .index_for_position(event.position)
-                            .unwrap_or_else(|offset| offset);
-                        let _ = drag.update(cx, |this, cx| {
-                            this.markdown_pointer(index, offset, false, false, 1, cx)
-                        });
-                    }
-                });
-            if matches!(block.kind, Kind::Code) {
-                // A fenced block reads as its own framed, monospace panel.
-                let code = blocks_for_copy.clone();
-                let source = move || {
-                    code.borrow()
-                        .get(index)
-                        .map(|block| block.text.clone())
-                        .unwrap_or_default()
-                };
-                let done = copied == Some(index);
-                let group: SharedString = format!("viewer-markdown-code-{index}").into();
-                let button = copy_button(index, source, done, &handle, cx).when(!done, |button| {
-                    button
-                        .opacity(0.0)
-                        .group_hover(group.clone(), |style| style.opacity(1.0))
-                });
-                return frame
-                    .child(
-                        div()
-                            .group(group)
-                            .relative()
-                            .w_full()
-                            .px(rems(0.875))
-                            .py(rems(0.625))
-                            .rounded(rems(0.375))
-                            .border(rems(0.0625))
-                            .border_color(theme.border)
-                            .bg(theme.text.opacity(0.07))
-                            .font_family("JetBrains Mono")
-                            .text_size(rems(0.8125))
-                            .child(text)
-                            .child(button),
+                    panels::metadata(header, metadata_open.then_some(block.text.as_str()), &theme)
+                        .into_any_element()
+                }
+                Kind::Code(language) => {
+                    let (layout, text) =
+                        Inline::new(&block.text, 0, &block.spans, &block.links, selected, &theme)
+                            .build(("viewer-markdown-code-text", index), &handle);
+                    let code = blocks_for_copy.clone();
+                    let source = move || {
+                        code.borrow()
+                            .get(index)
+                            .map(|block| block.text.clone())
+                            .unwrap_or_default()
+                    };
+                    let done = copied == Some(index);
+                    let copy =
+                        panels::copy_button(index, source, done, &handle, cx).into_any_element();
+                    panels::selectable(
+                        div().id(("viewer-markdown-block", index)),
+                        index,
+                        layout,
+                        &handle,
                     )
-                    .into_any_element();
-            }
-            if let Some(task) = block.task {
-                // The shared checkbox, centered on the first line: the text
-                // takes the same explicit line height.
-                let check = crate::ui::elements::checkbox::checkbox(theme, task.checked, false);
-                let line = rems(1.5);
-                return frame
-                    .flex()
-                    .items_start()
-                    .gap(rems(0.5))
-                    .pl(rems(2.0 + task.depth as f32 * 0.5))
-                    .line_height(line)
-                    .child(div().flex_none().h(line).flex().items_center().child(check))
-                    .child(div().flex_1().min_w_0().child(text))
-                    .into_any_element();
-            }
-            frame.child(text).into_any_element()
+                    .child(panels::code(
+                        index,
+                        language.as_deref(),
+                        text,
+                        copy,
+                        &theme,
+                        cx,
+                    ))
+                    .into_any_element()
+                }
+                Kind::Paragraph | Kind::Heading(_) => {
+                    let (layout, text) =
+                        Inline::new(&block.text, 0, &block.spans, &block.links, selected, &theme)
+                            .build(("viewer-markdown-text", index), &handle);
+                    let frame = panels::selectable(
+                        div().id(("viewer-markdown-block", index)),
+                        index,
+                        layout,
+                        &handle,
+                    );
+                    match block.kind {
+                        Kind::Heading(level) => heading(frame, level),
+                        _ => frame,
+                    }
+                    .child(text)
+                    .into_any_element()
+                }
+            };
+            let content = div()
+                .text_size(rems(1.0))
+                .line_height(frame::LINE_HEIGHT)
+                .text_color(theme.text)
+                .child(content)
+                .into_any_element();
+            frame::row(block, previous, next, content, &theme)
         })
         .size_full()
         .py(rems(1.0));
@@ -531,10 +490,14 @@ impl Viewer {
             .flex_col()
             .when(document.truncated, |frame| {
                 frame.child(
-                    div()
-                        .px(rems(2.0))
-                        .text_color(cx.theme().text_muted)
-                        .child(cx.i18n().text(Message::ViewerTextTruncated)),
+                    div().w_full().flex().justify_center().child(
+                        div()
+                            .w_full()
+                            .max_w(frame::COLUMN_WIDTH)
+                            .px(rems(1.5))
+                            .text_color(cx.theme().text_muted)
+                            .child(cx.i18n().text(Message::ViewerTextTruncated)),
+                    ),
                 )
             })
             .child(
@@ -555,78 +518,21 @@ impl Viewer {
             .into_any_element()
     }
 }
-/// The icon, color and title GitHub gives each alert kind.
-fn alert_style(
-    alert: BlockQuoteKind,
-    theme: &crate::ui::theme::OxydeTheme,
-) -> (&'static str, Hsla, Message) {
-    match alert {
-        BlockQuoteKind::Note => ("icons/info.svg", theme.accent, Message::MarkdownNote),
-        BlockQuoteKind::Tip => (
-            "icons/lightbulb.svg",
-            theme.success_text,
-            Message::MarkdownTip,
-        ),
-        BlockQuoteKind::Important => (
-            "icons/message-square-exclamation-point.svg",
-            theme.accent,
-            Message::MarkdownImportant,
-        ),
-        BlockQuoteKind::Warning => (
-            "icons/triangle-alert.svg",
-            theme.warning_text,
-            Message::MarkdownWarning,
-        ),
-        BlockQuoteKind::Caution => (
-            "icons/octagon-exclamation-point.svg",
-            theme.error,
-            Message::MarkdownCaution,
-        ),
-    }
-}
 
-/// The copy button at a code block's or table's top right; a check replaces
-/// its icon for a moment after a copy.
-fn copy_button(
-    index: usize,
-    source: impl Fn() -> String + 'static,
-    done: bool,
-    handle: &WeakEntity<Viewer>,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = *cx.theme();
-    let copy = handle.clone();
-    div()
-        .id(("viewer-markdown-copy", index))
-        .absolute()
-        .top(rems(0.375))
-        .right(rems(0.375))
-        .size(rems(1.75))
-        // The block shows a text cursor; its button keeps the arrow.
-        .cursor(CursorStyle::Arrow)
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(rems(0.375))
-        .border(rems(0.0625))
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .hover(move |style| style.bg(theme.control_hover))
-        .fixed_tooltip(Tooltip::text(cx.i18n().text(Message::Copy)))
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-            // Never starts a text selection under the button.
-            cx.stop_propagation();
-            cx.write_to_clipboard(ClipboardItem::new_string(source()));
-            let _ = copy.update(cx, |this, cx| this.show_code_copied(index, cx));
-        })
-        .child(
-            svg()
-                .path(if done {
-                    "icons/check.svg"
-                } else {
-                    "icons/copy.svg"
-                })
-                .size(rems(0.875))
-                .text_color(if done { theme.success_text } else { theme.text }),
-        )
+/// MDen's heading scale: semibold, H6 in italics.
+fn heading(frame: Stateful<Div>, level: u8) -> Stateful<Div> {
+    let size = match level {
+        1 => 2.125,
+        2 => 1.6875,
+        3 => 1.375,
+        4 => 1.1875,
+        5 => 1.0625,
+        _ => 1.0,
+    };
+    frame
+        .pt(rems(0.5))
+        .text_size(rems(size))
+        .line_height(rems(size * 1.25))
+        .font_weight(FontWeight::SEMIBOLD)
+        .when(level >= 6, |heading| heading.italic())
 }

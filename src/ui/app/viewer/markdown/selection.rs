@@ -91,8 +91,8 @@ impl Markdown {
             .filter(|(_, block)| {
                 !matches!(
                     block.kind,
-                    Kind::Rule | Kind::Image(_) | Kind::AlertTitle(_)
-                )
+                    Kind::Rule | Kind::Image(_) | Kind::AlertTitle(_) | Kind::Metadata
+                ) && !self.is_hidden(block)
             })
             .filter_map(|(index, block)| {
                 Some(&block.text[selection.within(index, block.text.len())?])

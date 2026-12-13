@@ -125,10 +125,13 @@ impl Markdown {
             copied: None,
             hovered_table: None,
             origin: Default::default(),
+            sections: Vec::new(),
+            metadata_open: false,
         }
     }
 
     fn append_batch(&mut self, batch: Vec<super::Block>) {
+        self.register_sections(&batch);
         let mut blocks = self.blocks.borrow_mut();
         let start = blocks.len();
         let count = batch.len();
