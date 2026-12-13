@@ -15,7 +15,7 @@ added to Oxyde. `Cargo.toml` selects this copy through a source patch.
 
 Local source changes are the atlas upload below (`src/directx_atlas.rs`, its pure
 `atlas_upload.rs` validation helper, and one module declaration), the pointer
-tracking and the renderer resize on restore described after it.
+tracking and the minimize/restore fixes described after it.
 
 Atlas upload:
 
@@ -67,3 +67,8 @@ Renderer resize on restore (`src/events.rs`, marked `Oxyde:`):
   the new size on restore and the swap chain kept the old one: part of the
   window stayed undrawn until the next resize (issue #22). `DirectXRenderer::resize` returns at once when the size is
   unchanged, so an ordinary restore does no extra work.
+- A minimized window receives `WM_SIZE` with `SIZE_MINIMIZED` again on any
+  `SetWindowPos` without `SWP_NOSIZE`, such as the one in the `WM_DPICHANGED`
+  handler. Upstream set aside `request_frame.take()` each time, so the second
+  message replaced the callback with `None` and the restored window never drew
+  again. The callback is now set aside only when present.

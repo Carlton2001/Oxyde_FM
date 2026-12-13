@@ -228,9 +228,12 @@ impl WindowsWindowInner {
         // Don't resize the renderer when the window is minimized, but record that it was minimized so
         // that on restore the pending frame request is given back.
         if wparam.0 == SIZE_MINIMIZED as usize {
-            self.state
-                .restore_from_minimized
-                .set(self.state.callbacks.request_frame.take());
+            // Oxyde: a minimized window gets this message again on any sized
+            // `SetWindowPos` (a DPI change, a dock): keep the callback already set
+            // aside instead of replacing it with `None`, which froze the window.
+            if let Some(request_frame) = self.state.callbacks.request_frame.take() {
+                self.state.restore_from_minimized.set(Some(request_frame));
+            }
             return Some(0);
         }
 
