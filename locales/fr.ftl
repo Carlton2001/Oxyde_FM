@@ -1108,6 +1108,8 @@ viewer-volume-value = { $percentage } %
 
 viewer-rendered = Rendu
 viewer-code = Code
+viewer-show-rendered = Afficher le rendu
+viewer-show-code = Afficher le code
 viewer-highlighted = Coloration syntaxique
 
 viewer-enable-highlighting = Activer la coloration syntaxique

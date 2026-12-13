@@ -1408,6 +1408,8 @@ viewer-volume-value = { $percentage } %
 
 viewer-rendered = Renderizado
 viewer-code = Código
+viewer-show-rendered = Mostrar renderizado
+viewer-show-code = Mostrar código
 viewer-highlighted = Resaltado de sintaxis
 
 viewer-enable-highlighting = Activar el resaltado de sintaxis

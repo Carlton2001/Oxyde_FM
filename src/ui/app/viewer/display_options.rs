@@ -34,17 +34,7 @@ impl Viewer {
         }
     }
 
-    fn toggle_display(&mut self, markdown: bool, cx: &mut Context<Self>) {
-        let rendered = if markdown {
-            !self.markdown_rendered
-        } else {
-            self.markdown_rendered
-        };
-        let highlighting = if markdown {
-            self.syntax_highlighting
-        } else {
-            !self.syntax_highlighting
-        };
+    fn set_display(&mut self, rendered: bool, highlighting: bool, cx: &mut Context<Self>) {
         self.sync_display_options(rendered, highlighting, cx);
         if let Some(owner) = self.owner.upgrade() {
             owner.update(cx, |app, cx| {
@@ -57,26 +47,38 @@ impl Viewer {
         cx.notify();
     }
 
-    fn display_mode_button(
-        &self,
-        id: &'static str,
-        icon: &'static str,
-        label: Message,
-        target: Message,
-        markdown: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    /// One of the Rendered and Code segments: the current mode is filled.
+    fn markdown_mode_segment(&self, rendered: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (id, icon, label, tooltip) = if rendered {
+            (
+                "viewer-markdown-rendered",
+                "icons/eye.svg",
+                Message::ViewerRendered,
+                Message::ViewerShowRendered,
+            )
+        } else {
+            (
+                "viewer-markdown-code",
+                "icons/code.svg",
+                Message::ViewerCode,
+                Message::ViewerShowCode,
+            )
+        };
         bar_button(
             id,
             icon,
             Some(cx.i18n().text(label)),
-            cx.i18n().text(target),
-            !markdown && self.syntax_highlighting,
+            cx.i18n().text(tooltip),
+            self.markdown_rendered == rendered,
             cx,
         )
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(move |this, _, _, cx| this.toggle_display(markdown, cx)),
+            cx.listener(move |this, _, _, cx| {
+                if this.markdown_rendered != rendered {
+                    this.set_display(rendered, this.syntax_highlighting, cx);
+                }
+            }),
         )
     }
 
@@ -110,29 +112,6 @@ impl Viewer {
                     ),
                 )
             })
-            .when(markdown, |bar| {
-                let (icon, label, target) = if self.markdown_rendered {
-                    (
-                        "icons/eye.svg",
-                        Message::ViewerRendered,
-                        Message::ViewerCode,
-                    )
-                } else {
-                    (
-                        "icons/code.svg",
-                        Message::ViewerCode,
-                        Message::ViewerRendered,
-                    )
-                };
-                bar.child(self.display_mode_button(
-                    "viewer-markdown-mode",
-                    icon,
-                    label,
-                    target,
-                    true,
-                    cx,
-                ))
-            })
             // Markdown source in Code mode is a text file too.
             .when(
                 matches!(&self.content, Content::Text(text) if text.has_highlighting()),
@@ -142,15 +121,33 @@ impl Viewer {
                     } else {
                         Message::ViewerEnableHighlighting
                     };
-                    bar.child(self.display_mode_button(
-                        "viewer-syntax-mode",
-                        "icons/file-code.svg",
-                        Message::ViewerHighlighted,
-                        target,
-                        false,
-                        cx,
-                    ))
+                    bar.child(
+                        bar_button(
+                            "viewer-syntax-mode",
+                            "icons/file-code.svg",
+                            Some(cx.i18n().text(Message::ViewerHighlighted)),
+                            cx.i18n().text(target),
+                            self.syntax_highlighting,
+                            cx,
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.set_display(
+                                    this.markdown_rendered,
+                                    !this.syntax_highlighting,
+                                    cx,
+                                )
+                            }),
+                        ),
+                    )
                 },
             )
+            // Last, so the segments keep their place when the highlighting
+            // button comes and goes.
+            .when(markdown, |bar| {
+                bar.child(self.markdown_mode_segment(true, cx))
+                    .child(self.markdown_mode_segment(false, cx))
+            })
     }
 }
