@@ -32,7 +32,7 @@ Native file explorer in Rust, GPUI and Tokio. Documentation: [index](docs/README
 
 - `src/ui/app/` owns business state and actions, `components/` composes the interface, `elements/` provides primitives. Business decisions stay in the calling view.
 - One identifiable responsibility per module. Facades declare and assemble; they do not accumulate traversals and rendering.
-- Aim for 200–600 production lines. Past 800, consider splitting before a significant extension, or justify keeping it. Do not split artificially or count tests as production.
+- Aim for 200–800 production lines (rustfmt style). Past 1000, consider splitting before a significant extension, or justify keeping it. Do not split artificially or count tests as production.
 - Share a component only when several uses share presentation or behavior. Preserve minimal visibility, GPUI identifiers and lifecycles. Limit refactoring to the change.
 - New unit tests go in the module's `tests/` folder, without changing their Rust parent or widening visibility: see the development guide.
 - Use semantic colors and the catalogs of all five languages.
