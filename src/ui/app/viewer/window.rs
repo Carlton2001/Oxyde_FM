@@ -35,35 +35,50 @@ pub(crate) fn close_viewer_windows(cx: &mut App) -> bool {
 }
 
 /// Closes the Viewer's window; one opened from a tab gives the Viewer back to its pane.
-fn close(window: &mut Window, cx: &mut App) {
+pub(super) fn close(window: &mut Window, cx: &mut App) {
     super::media_overlay::release_surface_overlays(window);
     tool_window::close_transients(window, cx);
     window.remove_window();
 }
 
-/// A title bar button whose tooltip names its key, as GPUI names it.
+/// A title bar button, named beside its icon when `label` is given; its tooltip
+/// names its key, as GPUI names it.
 fn title_button(
     id: &'static str,
     icon: &'static str,
-    label: Message,
-    shortcut: &'static str,
+    label: Option<Message>,
+    tooltip: Message,
+    shortcut: Option<&'static str>,
+    active: bool,
     cx: &App,
 ) -> Stateful<Div> {
     let theme = *cx.theme();
     bar_button::fill(
         bar_button::cell(id, crate::ui::style::NAV_BAR_HEIGHT),
         true,
-        false,
+        active,
         theme,
     )
-    .fixed_tooltip(Tooltip::with_shortcut(
-        cx.i18n().text(label),
-        Some(crate::ui::shortcuts::key_label(shortcut, cx.i18n()).into()),
-    ))
+    // A label saying it all needs no tooltip.
+    .when(
+        !active && (label.is_none() || shortcut.is_some()),
+        |button| {
+            button.fixed_tooltip(Tooltip::with_shortcut(
+                cx.i18n().text(tooltip),
+                shortcut.map(|key| crate::ui::shortcuts::key_label(key, cx.i18n()).into()),
+            ))
+        },
+    )
     .child(bar_button::icon(
         icon,
-        bar_button::icon_color(true, false, theme),
+        bar_button::icon_color(true, active, theme),
     ))
+    .when_some(label, |button, label| {
+        bar_button::labelled(button, rems(0.375))
+            .text_color(theme.text)
+            .text_size(rems(0.8125))
+            .child(cx.i18n().text(label))
+    })
 }
 
 impl Viewer {
@@ -122,16 +137,43 @@ impl Viewer {
         close(window, cx);
     }
 
-    /// The display options, then opening in the application and fullscreen.
-    fn render_window_actions(&self, cx: &mut Context<Self>) -> Div {
+    /// The display options, then opening in the application, with another one, and
+    /// fullscreen.
+    fn render_window_actions(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let open_with = self.open_with_path().is_some().then(|| {
+            let button = title_button(
+                "viewer-open-with",
+                "icons/app-window.svg",
+                Some(Message::OpenWith),
+                Message::OpenWith,
+                None,
+                self.open_with_menu_open(),
+                cx,
+            )
+            // Its menu opens below, as a list's does.
+            .child(
+                svg()
+                    .path("icons/chevron-down.svg")
+                    .size(rems(0.875))
+                    .flex_none()
+                    .text_color(cx.theme().text),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.toggle_open_with_menu(cx)),
+            );
+            self.with_open_with_menu(button, window, cx)
+        });
         self.render_display_options(cx)
             .when(self.openable(), |bar| {
                 bar.child(
                     title_button(
                         "viewer-open-application",
                         "icons/external-link.svg",
+                        Some(Message::Open),
                         Message::ViewerOpenInApplication,
-                        "enter",
+                        Some("enter"),
+                        false,
                         cx,
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -139,13 +181,16 @@ impl Viewer {
                     })),
                 )
             })
+            .children(open_with)
             .when(self.fullscreen_capable(), |bar| {
                 bar.child(
                     title_button(
                         "viewer-fullscreen",
                         "icons/maximize-2.svg",
+                        None,
                         Message::ViewerFullscreen,
-                        "f11",
+                        Some("f11"),
+                        false,
                         cx,
                     )
                     .on_click(
@@ -304,7 +349,7 @@ impl Render for ViewerWindow {
         // The title bar carries the Viewer's actions; no action bar remains.
         let options = self
             .viewer
-            .update(cx, |viewer, cx| viewer.render_window_actions(cx));
+            .update(cx, |viewer, cx| viewer.render_window_actions(window, cx));
         let root = div()
             .size_full()
             .flex()

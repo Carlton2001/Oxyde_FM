@@ -13,6 +13,7 @@ mod media;
 mod media_bar;
 mod media_labels;
 mod media_overlay;
+mod open_with_menu;
 mod pdf;
 mod render;
 mod scrollbar;
@@ -98,6 +99,7 @@ pub(crate) struct Viewer {
     /// The last frame offered to open the file in its application: Enter does it.
     open_offered: std::cell::Cell<bool>,
     text_menu: Option<text_menu::TextMenu>,
+    open_with_menu: open_with_menu::OpenWithMenu,
     /// A document of Oxyde's own rather than a file: only its content is drawn.
     document: bool,
     _subscriptions: Vec<Subscription>,
@@ -481,6 +483,7 @@ impl Viewer {
             focus_pending: false,
             open_offered: Default::default(),
             text_menu: None,
+            open_with_menu: Default::default(),
             document: false,
             _subscriptions: Vec::new(),
         }
