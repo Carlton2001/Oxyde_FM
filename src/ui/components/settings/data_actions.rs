@@ -31,7 +31,7 @@ pub(crate) fn render_settings_confirmation(
         Message::SettingsClearCacheConfirm
     };
     let icon_path = if reset {
-        "icons/rotate-ccw.svg"
+        "icons/list-restart.svg"
     } else {
         "icons/trash.svg"
     };

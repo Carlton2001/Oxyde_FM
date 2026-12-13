@@ -137,7 +137,7 @@ impl AdvancedSearchWindow {
             .flex()
             .flex_col()
             .child(crate::ui::components::tool_window::header(
-                "icons/search.svg",
+                "icons/scan-search.svg",
                 cx.i18n().text(Message::ToolSearch),
                 window,
                 false,

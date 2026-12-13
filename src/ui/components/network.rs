@@ -59,7 +59,7 @@ pub(crate) fn recent_server_action(
                 handle.update(cx, |this, cx| this.forget_recent_server(uri.clone(), cx));
             },
         )
-        .icon(IconName::CircleX),
+        .icon(IconName::Eraser),
     )
 }
 

@@ -167,7 +167,7 @@ impl OxydeApp {
                             this.show_open_with_prompt(paths.clone(), cx);
                         });
                     })
-                    .icon(IconName::Image(None)),
+                    .icon(IconName::AppWindowPlus),
                 );
                 this.context_menus.push(ContextMenuInstance {
                     shortcuts: this.context_menus.last().is_some_and(|menu| menu.shortcuts),

@@ -168,10 +168,10 @@ pub fn render_title_bar(
                             },
                         );
                         if message == Message::ToolSearch {
-                            item.icon = Some(crate::ui::components::dropdown::IconName::Search);
+                            item.icon = Some(crate::ui::components::dropdown::IconName::ScanSearch);
                         }
                         if message == Message::ToolDuplicates {
-                            item.icon = Some(crate::ui::components::dropdown::IconName::Copy);
+                            item.icon = Some(crate::ui::components::dropdown::IconName::Files);
                         }
                         item
                     })

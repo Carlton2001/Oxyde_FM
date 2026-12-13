@@ -264,7 +264,7 @@ impl AdvancedSearchWindow {
             crate::ui::components::tool_window::close_transients(window, cx);
             true
         });
-        crate::ui::components::tool_window::install_icon("icons/search.svg", window);
+        crate::ui::components::tool_window::install_icon("icons/scan-search.svg", window);
         let mut subscriptions = Vec::new();
         if let Some(main) = owner.upgrade() {
             subscriptions.push(cx.observe_release_in(&main, window, |_, _, window, cx| {
@@ -334,7 +334,7 @@ impl AdvancedSearchWindow {
                 0 => Some(IconName::Scissors),
                 1 => Some(IconName::Copy),
                 2 => Some(IconName::ClipboardPaste),
-                3 => Some(IconName::SquareDashedMousePointer),
+                3 => Some(IconName::SquaresUnite),
                 _ => None,
             };
             item.is_dimmed = is_dimmed;

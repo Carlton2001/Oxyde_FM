@@ -53,7 +53,7 @@ pub(crate) fn render(
                 "quit-confirmation",
                 cx.i18n().text(Message::QuitOperationsTitle),
                 confirmation::body(
-                    "icons/triangle-alert.svg",
+                    "icons/triangle-exclamation-point.svg",
                     Tone::Danger,
                     cx.i18n()
                         .text_with_args(Message::QuitOperationsPrompt, &args),
@@ -62,7 +62,7 @@ pub(crate) fn render(
                     theme,
                 ),
             )
-            .title_icon("icons/triangle-alert.svg")
+            .title_icon("icons/triangle-exclamation-point.svg")
             .on_close(move |window, cx| {
                 close.update(cx, |view, cx| {
                     view.resolve_quit_confirmation(false, window, cx)

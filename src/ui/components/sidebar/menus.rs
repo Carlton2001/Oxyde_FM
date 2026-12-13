@@ -17,7 +17,7 @@ fn pinned_context_menu_raw(
     vec![
         DropdownItem {
             label: i18n.text(Message::Open).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::FolderOpen),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -38,7 +38,7 @@ fn pinned_context_menu_raw(
         },
         DropdownItem {
             label: i18n.text(Message::OpenNewTab).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::RectangleHorizontalPlus),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -60,7 +60,7 @@ fn pinned_context_menu_raw(
         removal(i18n, h.clone(), path.clone(), list),
         DropdownItem {
             label: i18n.text(Message::Properties).to_string(),
-            icon: Some(IconName::Settings),
+            icon: Some(IconName::SlidersHorizontal),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -124,7 +124,7 @@ fn location_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> 
     vec![
         DropdownItem {
             label: i18n.text(Message::Open).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::FolderOpen),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -145,7 +145,7 @@ fn location_context_menu_raw(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> 
         },
         DropdownItem {
             label: i18n.text(Message::Properties).to_string(),
-            icon: Some(IconName::Settings),
+            icon: Some(IconName::SlidersHorizontal),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -181,7 +181,7 @@ fn drive_context_menu_raw(
     let mut items = vec![
         DropdownItem {
             label: i18n.text(Message::Open).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::FolderOpen),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -202,7 +202,7 @@ fn drive_context_menu_raw(
         },
         DropdownItem {
             label: i18n.text(Message::OpenNewTab).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::RectangleHorizontalPlus),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -299,7 +299,7 @@ fn open_items(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownIte
     vec![
         DropdownItem {
             label: i18n.text(Message::Open).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::FolderOpen),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -320,7 +320,7 @@ fn open_items(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownIte
         },
         DropdownItem {
             label: i18n.text(Message::OpenNewTab).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::RectangleHorizontalPlus),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -420,7 +420,7 @@ fn sidebar_tree_actions(
     let h_prop = h.clone();
     items.push(DropdownItem {
         label: i18n.text(Message::Properties).to_string(),
-        icon: Some(IconName::Settings),
+        icon: Some(IconName::SlidersHorizontal),
         badge: None,
         stay_open: false,
         has_submenu: false,
@@ -561,7 +561,7 @@ pub(super) fn drive_menu_with_image(
             });
         },
     )
-    .icon(IconName::ExternalLink);
+    .icon(IconName::Eject);
     super::super::context_menu_sections(
         super::super::network::insert_after_open(items, vec![action], cx.i18n()),
         cx.i18n(),

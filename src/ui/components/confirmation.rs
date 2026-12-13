@@ -89,7 +89,7 @@ pub(crate) fn body(
                     .text_color(theme.warning_text)
                     .child(
                         svg()
-                            .path("icons/triangle-alert.svg")
+                            .path("icons/triangle-exclamation-point.svg")
                             .size(rems(0.875))
                             .flex_none()
                             .text_color(theme.warning_text),

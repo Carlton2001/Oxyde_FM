@@ -208,7 +208,7 @@ impl DuplicateWindow {
         });
         // The window's Tab follows GPUI's order, which reaches a field through its handle.
         let _ = filter.read(cx).focus_handle.clone().tab_stop(true);
-        crate::ui::components::tool_window::install_icon("icons/copy.svg", window);
+        crate::ui::components::tool_window::install_icon("icons/files.svg", window);
         let closing = owner.clone();
         window.on_window_should_close(cx, move |window, cx| {
             !super::window::keeps_open(&closing, window, cx)

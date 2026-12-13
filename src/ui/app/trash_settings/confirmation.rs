@@ -23,6 +23,11 @@ pub(crate) fn render_delete_confirmation(
     } else {
         confirmation::Tone::Neutral
     };
+    let icon = if pending.permanent_prompt {
+        "icons/trash-off.svg"
+    } else {
+        "icons/trash.svg"
+    };
     let body = delete_body(pending, tone, cx);
     let title = cx.i18n().text(match pending.target {
         DeleteTarget::WholeTrash | DeleteTarget::TrashItems { all: true } => {
@@ -73,7 +78,7 @@ pub(crate) fn render_delete_confirmation(
         })
         .child(
             Modal::new("trash-delete-confirmation", title.clone(), body)
-                .title_icon("icons/trash-2.svg")
+                .title_icon(icon)
                 .on_close(move |window, cx| answer(&close, false, window, cx))
                 .button(
                     dialog::button(
@@ -149,5 +154,10 @@ fn delete_body(pending: &PendingDelete, tone: confirmation::Tone, cx: &App) -> D
     let warning = pending
         .permanent_prompt
         .then(|| cx.i18n().text(Message::DeleteIrreversible));
-    confirmation::body("icons/trash-2.svg", tone, question, details, warning, theme)
+    let icon = if pending.permanent_prompt {
+        "icons/trash-off.svg"
+    } else {
+        "icons/trash.svg"
+    };
+    confirmation::body(icon, tone, question, details, warning, theme)
 }

@@ -50,7 +50,7 @@ pub(crate) fn render(
                 "open-many-confirmation",
                 cx.i18n().text(Message::OpenManyTitle),
                 confirmation::body(
-                    "icons/external-link.svg",
+                    "icons/folder-open.svg",
                     Tone::Neutral,
                     cx.i18n().text_with_args(Message::OpenManyPrompt, &args),
                     Vec::new(),
@@ -58,7 +58,7 @@ pub(crate) fn render(
                     theme,
                 ),
             )
-            .title_icon("icons/external-link.svg")
+            .title_icon("icons/folder-open.svg")
             .on_close(move |window, cx| {
                 close.update(cx, |view, cx| view.resolve_open_many(false, window, cx));
             })

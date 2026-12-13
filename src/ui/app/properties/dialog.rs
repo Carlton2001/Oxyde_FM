@@ -233,7 +233,7 @@ pub(crate) fn render(
                 .flex()
                 .flex_col()
                 .child(crate::ui::components::tool_window::header(
-                    "icons/settings-2.svg",
+                    "icons/sliders-horizontal.svg",
                     cx.i18n().text(Message::Properties),
                     window,
                     false,

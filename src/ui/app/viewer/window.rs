@@ -143,7 +143,7 @@ impl Viewer {
         let open_with = self.open_with_path().is_some().then(|| {
             let button = title_button(
                 "viewer-open-with",
-                "icons/app-window.svg",
+                "icons/app-window-plus.svg",
                 Some(Message::OpenWith),
                 Message::OpenWith,
                 None,
@@ -169,7 +169,7 @@ impl Viewer {
                 bar.child(
                     title_button(
                         "viewer-open-application",
-                        "icons/external-link.svg",
+                        "icons/folder-open.svg",
                         Some(Message::Open),
                         Message::ViewerOpenInApplication,
                         Some("enter"),

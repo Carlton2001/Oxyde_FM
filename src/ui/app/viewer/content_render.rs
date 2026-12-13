@@ -120,7 +120,7 @@ impl Viewer {
                 body.child(
                     crate::ui::elements::button::Button::new("viewer-open-file")
                         .label(cx.i18n().text(Message::Open))
-                        .icon("icons/external-link.svg")
+                        .icon("icons/folder-open.svg")
                         .on_click(move |_, cx| {
                             let _ = handle.update(cx, |this, cx| this.open_in_application(cx));
                         }),

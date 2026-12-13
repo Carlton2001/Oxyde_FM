@@ -73,9 +73,9 @@ pub(crate) fn render(
                 cx.i18n().text(Message::TrashProperties),
                 body,
             )
-            .title_icon("icons/trash-2.svg")
+            .title_icon("icons/trash.svg")
             .header(crate::ui::components::tool_window::header(
-                "icons/trash-2.svg",
+                "icons/trash.svg",
                 cx.i18n().text(Message::TrashProperties),
                 window,
                 false,
@@ -256,7 +256,7 @@ fn render_body(
                         .gap(rems(0.75))
                         .child(
                             svg()
-                                .path("icons/trash-2.svg")
+                                .path("icons/trash.svg")
                                 .size(rems(1.0))
                                 .flex_none()
                                 .text_color(theme.accent),

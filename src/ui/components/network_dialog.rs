@@ -61,7 +61,7 @@ pub(crate) fn render_force_confirmation(
                 "network-force-confirmation",
                 cx.i18n().text(Message::DisconnectThisNetworkDrive),
                 confirmation::body(
-                    "icons/triangle-alert.svg",
+                    "icons/triangle-exclamation-point.svg",
                     Tone::Danger,
                     cx.i18n().text_with_args(Message::NetworkForcePrompt, &args),
                     Vec::new(),
@@ -69,7 +69,7 @@ pub(crate) fn render_force_confirmation(
                     theme,
                 ),
             )
-            .title_icon("icons/triangle-alert.svg")
+            .title_icon("icons/triangle-exclamation-point.svg")
             .on_close(move |window, cx| {
                 close.update(cx, |view, cx| view.resolve_network_force(false, window, cx));
             })

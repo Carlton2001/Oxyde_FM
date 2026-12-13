@@ -85,7 +85,7 @@ impl ThemeWindow {
         );
         let (icon, tone, title, question, confirm) = match prompt {
             ThemePrompt::Delete => (
-                "icons/trash-2.svg",
+                "icons/trash.svg",
                 Tone::Danger,
                 Message::ThemeDelete,
                 Message::ThemeDeleteQuestion,

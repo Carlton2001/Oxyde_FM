@@ -168,7 +168,7 @@ impl Render for DuplicateWindow {
                 .text_size(rems(0.8125))
                 .line_height(relative(1.25))
                 .child(crate::ui::components::tool_window::header_with_actions(
-                    "icons/copy.svg",
+                    "icons/files.svg",
                     cx.i18n().text(Message::ToolDuplicates),
                     window,
                     true,

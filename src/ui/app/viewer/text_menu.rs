@@ -72,12 +72,7 @@ impl Viewer {
         vec![
             copy,
             DropdownItem::separator(),
-            entry(
-                Message::SelectAll,
-                IconName::SquareDashedMousePointer,
-                "a",
-                cx,
-            ),
+            entry(Message::SelectAll, IconName::SquaresUnite, "a", cx),
         ]
     }
 

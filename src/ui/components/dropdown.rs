@@ -34,8 +34,8 @@ pub enum IconName {
     Separator,
     ListOrdered,
     Funnel,
-    SquareDashedMousePointer,
-    Contrast,
+    SquaresUnite,
+    SquaresExclude,
     Disc,
     Eject,
     Unplug,
@@ -54,8 +54,8 @@ pub enum IconName {
         system: bool,
     },
     Folder,
-    #[cfg(not(target_os = "windows"))]
     FolderOpen,
+    FolderSearch,
     NativeFolder(String),
     FileType {
         path: String,
@@ -70,14 +70,17 @@ pub enum IconName {
     CloudUpload,
     CloudDownload,
     Copy,
+    Files,
+    Route,
     Undo,
     Redo,
     ReopenClosedTab,
     Shield,
     Printer,
-    Settings,
+    SlidersHorizontal,
     Play,
     Search,
+    ScanSearch,
     Code,
     Terminal,
     GitBranch,
@@ -106,16 +109,19 @@ pub enum IconName {
     ChevronDown,
     ChevronUp,
     CircleX,
+    Eraser,
     Trash,
     TrashPermanent,
     Restore,
     CopyPlus,
-    AppWindow,
+    AppWindowPlus,
+    RectangleHorizontalPlus,
     CopyX,
     ArrowRightToLine,
     ArrowLeftToLine,
     CopyMinus,
     Plus,
+    CirclePlus,
     X,
 }
 
@@ -123,8 +129,8 @@ impl IconName {
     /// The Lucide file drawing the icon; entries with their own image keep a fallback.
     pub fn svg_path(&self) -> &'static str {
         match self {
-            Self::SquareDashedMousePointer => "icons/square-dashed-mouse-pointer.svg",
-            Self::Contrast => "icons/contrast.svg",
+            Self::SquaresUnite => "icons/squares-unite.svg",
+            Self::SquaresExclude => "icons/squares-exclude.svg",
             Self::Disc => "icons/disc.svg",
             Self::Eject => "icons/eject.svg",
             Self::Unplug => "icons/unplug.svg",
@@ -138,19 +144,23 @@ impl IconName {
             Self::ShellIcon(_) => "icons/app-window.svg",
             Self::Image(_) => "icons/app-window.svg",
             Self::Folder => "icons/folder.svg",
-            #[cfg(not(target_os = "windows"))]
             Self::FolderOpen => "icons/folder-open.svg",
+            Self::FolderSearch => "icons/folder-search.svg",
             Self::HardDrive => "icons/hard-drive.svg",
             Self::CloudUpload => "icons/cloud-upload.svg",
             Self::CloudDownload => "icons/cloud-download.svg",
-            Self::Undo | IconName::ReopenClosedTab => "icons/undo-2.svg",
+            Self::Undo => "icons/undo-2.svg",
+            Self::ReopenClosedTab => "icons/rotate-ccw-clock.svg",
             Self::Redo => "icons/redo-2.svg",
             Self::Copy => "icons/copy.svg",
+            Self::Files => "icons/files.svg",
+            Self::Route => "icons/route.svg",
             Self::Shield => "icons/shield.svg",
             Self::Printer => "icons/printer.svg",
-            Self::Settings => "icons/settings.svg",
+            Self::SlidersHorizontal => "icons/sliders-horizontal.svg",
             Self::Play => "icons/play.svg",
             Self::Search => "icons/search.svg",
+            Self::ScanSearch => "icons/scan-search.svg",
             Self::Code => "icons/code.svg",
             Self::Terminal => "icons/terminal.svg",
             Self::GitBranch => "icons/git-branch.svg",
@@ -162,7 +172,7 @@ impl IconName {
             Self::PinOff => "icons/pin-off.svg",
             Self::Star => "icons/star.svg",
             Self::StarOff => "icons/star-off.svg",
-            Self::ArchiveRestore => "icons/archive-restore.svg",
+            Self::ArchiveRestore => "icons/archive-arrow-up.svg",
             Self::FolderInput => "icons/folder-input.svg",
             Self::Refresh => "icons/refresh-cw.svg",
             Self::BrushCleaning => "icons/brush-cleaning.svg",
@@ -179,12 +189,15 @@ impl IconName {
             Self::ChevronDown => "icons/chevron-down.svg",
             Self::ChevronUp => "icons/chevron-up.svg",
             Self::CircleX => "icons/circle-x.svg",
+            Self::Eraser => "icons/eraser.svg",
             Self::Restore => "icons/rotate-ccw.svg",
-            Self::TrashPermanent => "icons/trash-2.svg",
+            Self::TrashPermanent => "icons/trash-off.svg",
             Self::Trash => "icons/trash.svg",
             Self::CopyPlus => "icons/copy-plus.svg",
-            Self::AppWindow => "icons/app-window.svg",
+            Self::AppWindowPlus => "icons/app-window-plus.svg",
+            Self::RectangleHorizontalPlus => "icons/rectangle-horizontal-plus.svg",
             Self::Plus => "icons/plus.svg",
+            Self::CirclePlus => "icons/circle-plus.svg",
             Self::X => "icons/x.svg",
             Self::Separator => "icons/minus.svg",
             Self::ListOrdered => "icons/list-ordered.svg",
@@ -206,11 +219,11 @@ pub fn native_menu_icon(verb: Option<&str>, label: &str) -> Option<IconName> {
     if verb == "runas" || has(&["administrateur", "administrator"]) {
         Some(IconName::Shield)
     } else if verb == "open" || has(&["ouvrir", "open"]) {
-        Some(IconName::ExternalLink)
+        Some(IconName::FolderOpen)
     } else if verb == "print" || has(&["imprimer", "print"]) {
         Some(IconName::Printer)
     } else if verb == "properties" || has(&["propriétés", "properties"]) {
-        Some(IconName::Settings)
+        Some(IconName::SlidersHorizontal)
     } else if verb == "play" || has(&["jouer", "lecture", "play"]) {
         Some(IconName::Play)
     } else if verb == "edit" || has(&["modifier", "edit"]) {
@@ -356,14 +369,19 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                     .iter()
                     .any(|message| item.label == cx.i18n().text(*message).as_ref())
             {
+                // Items are rebuilt each frame, so the swapped icon does not stick.
+                let shift = window.modifiers().shift;
                 item.label = cx
                     .i18n()
-                    .text(if window.modifiers().shift {
+                    .text(if shift {
                         Message::TrashDeletePermanent
                     } else {
                         Message::Delete
                     })
                     .to_string();
+                if shift {
+                    item.icon = Some(IconName::TrashPermanent);
+                }
             }
         }
 

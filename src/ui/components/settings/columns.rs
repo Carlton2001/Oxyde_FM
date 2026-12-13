@@ -335,7 +335,7 @@ pub(super) fn working_groups(
             handle.clone(),
             SettingsDataAction::ResetPreferences,
             "settings-reset-preferences",
-            "icons/rotate-ccw.svg",
+            "icons/list-restart.svg",
             i18n.text(Message::SettingsResetPreferences),
             true,
             theme,

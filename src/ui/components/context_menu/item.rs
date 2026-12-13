@@ -35,7 +35,7 @@ pub(super) fn oxyde_context_menu_items_raw(
         let handle = h_app.clone();
         items.push(crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::OpenFileLocation).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::FolderSearch),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -54,7 +54,7 @@ pub(super) fn oxyde_context_menu_items_raw(
 
     items.push(crate::ui::components::dropdown::DropdownItem {
         label: i18n.text(Message::Open).to_string(),
-        icon: Some(IconName::ExternalLink),
+        icon: Some(IconName::FolderOpen),
         badge: None,
         stay_open: false,
         has_submenu: false,
@@ -89,7 +89,7 @@ pub(super) fn oxyde_context_menu_items_raw(
         let (hovered, clicked) = (path.clone(), path.clone());
         items.push(crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::OpenWith).to_string(),
-            icon: Some(IconName::Image(None)),
+            icon: Some(IconName::AppWindowPlus),
             badge: None,
             stay_open: true,
             has_submenu: true,
@@ -114,7 +114,7 @@ pub(super) fn oxyde_context_menu_items_raw(
     if is_dir || entry.is_navigable_archive() || entry.needs_mount_for_browsing() {
         items.push(crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::OpenNewTab).to_string(),
-            icon: Some(IconName::ExternalLink),
+            icon: Some(IconName::RectangleHorizontalPlus),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -305,15 +305,23 @@ pub(super) fn oxyde_context_menu_items_raw(
         on_hover: Some(std::rc::Rc::new({
             let h = h_app.clone();
             let labels = [
-                (i18n.text(Message::CopyName).to_string(), true),
-                (i18n.text(Message::CopyPath).to_string(), false),
+                (
+                    i18n.text(Message::CopyName).to_string(),
+                    true,
+                    IconName::Copy,
+                ),
+                (
+                    i18n.text(Message::CopyPath).to_string(),
+                    false,
+                    IconName::Route,
+                ),
             ];
             move |position, open_left, app| {
                 h.update(app, |this, cx| {
                     use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
                     let choices = labels
                         .iter()
-                        .map(|(label, names_only)| {
+                        .map(|(label, names_only, icon)| {
                             let h = h.clone();
                             let names_only = *names_only;
                             crate::ui::components::dropdown::DropdownItem::new(
@@ -326,7 +334,7 @@ pub(super) fn oxyde_context_menu_items_raw(
                                     });
                                 },
                             )
-                            .icon(IconName::Copy)
+                            .icon(icon.clone())
                         })
                         .collect();
                     this.context_menus.truncate(1);
@@ -483,7 +491,7 @@ pub(super) fn oxyde_context_menu_items_raw(
 
     items.push(crate::ui::components::dropdown::DropdownItem {
         label: i18n.text(Message::Properties).to_string(),
-        icon: Some(IconName::Settings),
+        icon: Some(IconName::SlidersHorizontal),
         badge: None,
         stay_open: false,
         has_submenu: false,

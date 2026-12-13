@@ -652,7 +652,7 @@ impl OxydeApp {
                 0 => Some(IconName::Scissors),
                 1 => Some(IconName::Copy),
                 2 => Some(IconName::ClipboardPaste),
-                3 => Some(IconName::SquareDashedMousePointer),
+                3 => Some(IconName::SquaresUnite),
                 _ => None,
             };
             item.is_dimmed = is_dimmed;

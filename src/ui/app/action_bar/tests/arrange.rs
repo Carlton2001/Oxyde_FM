@@ -96,7 +96,7 @@ fn delete_follows_the_permanent_entry() {
     );
     let delete = button(&entries, &i18n, Message::TrashDeletePermanent);
     assert!(delete.delete && delete.destructive && delete.acts());
-    assert_eq!(delete.icon, "icons/trash-2.svg");
+    assert_eq!(delete.icon, "icons/trash-off.svg");
 }
 
 #[test]

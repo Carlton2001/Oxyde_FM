@@ -185,7 +185,7 @@ impl OxydeApp {
                         let focus = cx.focus_handle();
                         window.focus(&focus, cx);
                         crate::ui::components::tool_window::install_icon(
-                            "icons/settings-2.svg",
+                            "icons/sliders-horizontal.svg",
                             window,
                         );
                         let mut subscriptions = Vec::new();
@@ -397,7 +397,7 @@ impl PropertiesWindow {
                 0 => Some(IconName::Scissors),
                 1 => Some(IconName::Copy),
                 2 => Some(IconName::ClipboardPaste),
-                3 => Some(IconName::SquareDashedMousePointer),
+                3 => Some(IconName::SquaresUnite),
                 _ => None,
             };
             item.is_dimmed = is_dimmed;

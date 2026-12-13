@@ -281,13 +281,13 @@ pub fn render_top_bar(
                 (selected && !is_trash_path && !is_network_neighborhood, "copy-btn", "icons/copy.svg", Message::Copy, Command::Copy.label(_cx.i18n()), 4),
                 (ordinary && view.clipboard_has_files && !read_only, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
                 (selected && !is_trash_path && !is_network_neighborhood && active_tab.archive_root.is_none() && !read_only && !selection_locked,
-                    "delete-btn", if permanent_delete { "icons/trash-2.svg" } else { "icons/trash.svg" },
+                    "delete-btn", if permanent_delete { "icons/trash-off.svg" } else { "icons/trash.svg" },
                     if permanent_delete { Message::TrashDeletePermanent } else { Message::Delete }, String::new(), 6),
-                (active_tab.quick_search.is_some(), "file-location-btn", "icons/external-link.svg", Message::OpenFileLocation, String::new(), 12),
+                (active_tab.quick_search.is_some(), "file-location-btn", "icons/folder-search.svg", Message::OpenFileLocation, String::new(), 12),
                 (is_trash_path && selected, "trash-restore-btn", "icons/rotate-ccw.svg", Message::TrashRestoreSelection, String::new(), 8),
-                (is_trash_path && selected, "trash-delete-btn", "icons/trash-2.svg", Message::TrashDeletePermanent, String::new(), 7),
+                (is_trash_path && selected, "trash-delete-btn", "icons/trash-off.svg", Message::TrashDeletePermanent, String::new(), 7),
                 (is_trash_path, "trash-restore-all-btn", "icons/rotate-ccw.svg", Message::TrashRestoreAll, String::new(), 9),
-                (is_trash_path, "trash-delete-all-btn", "icons/trash-2.svg", Message::TrashDeleteAll, String::new(), 10),
+                (is_trash_path, "trash-delete-all-btn", "icons/trash-off.svg", Message::TrashDeleteAll, String::new(), 10),
             ] {
                 if !visible || (action_bar && !matches!(action, 0 | 8 | 9 | 10 | 12)) { continue; }
                 let enabled = (action != 0 || parent_path.is_some())
@@ -564,7 +564,7 @@ pub fn render_top_bar(
                                     cx.stop_propagation();
                                     let item = crate::ui::components::dropdown::DropdownItem {
                                         label: cx.i18n().text(crate::ui::i18n::Message::CopyPath).to_string(),
-                                        icon: Some(IconName::Copy),
+                                        icon: Some(IconName::Route),
                                         badge: None,
                                         stay_open: false,
                                         has_submenu: false,
@@ -587,7 +587,7 @@ pub fn render_top_bar(
                                     if !is_last {
                                         items.push(crate::ui::components::dropdown::DropdownItem {
                                             label: cx.i18n().text(Message::OpenNewTab).to_string(),
-                                            icon: Some(IconName::ExternalLink),
+                                            icon: Some(IconName::RectangleHorizontalPlus),
                                             badge: None,
                                             stay_open: false,
                                             has_submenu: false,

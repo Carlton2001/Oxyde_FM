@@ -1,2 +1,7 @@
-License source: https://github.com/lucide-icons/lucide/blob/e715245d62667c800e7f54c94b1b023692e900a3/LICENSE
-The original revisions of the SVG assets in Oxyde were not recorded.
+Lucide version: 1.91.0 (tag 1.91.0, commit bc3f40176b3c9a1a1a926652a1c4de414d8d6356)
+Icons source: https://github.com/lucide-icons/lucide/tree/bc3f40176b3c9a1a1a926652a1c4de414d8d6356/icons
+License source: https://github.com/lucide-icons/lucide/blob/bc3f40176b3c9a1a1a926652a1c4de414d8d6356/LICENSE
+
+Every SVG in assets/icons is the unmodified file of the same name at this version, except these, which do not come from Lucide:
+folder-fill.svg, folder-open-fill.svg, github.svg, logo_oxyde.svg and trash-sidebar.svg.
+Update the icons only to a whole release, then change the version above.

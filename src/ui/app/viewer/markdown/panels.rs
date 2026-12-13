@@ -292,7 +292,7 @@ pub(super) fn alert_style(
             Message::MarkdownImportant,
         ),
         BlockQuoteKind::Warning => (
-            "icons/triangle-alert.svg",
+            "icons/triangle-exclamation-point.svg",
             theme.warning_text,
             Message::MarkdownWarning,
         ),

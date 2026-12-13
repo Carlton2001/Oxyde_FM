@@ -256,12 +256,12 @@ fn pane_context_menu_items_raw(
             i18n.text(Message::InvertSelection).to_string(),
             move |_, app| h.update(app, |this, cx| this.invert_selection(&p_id, cx)),
         )
-        .icon(IconName::Contrast)
+        .icon(IconName::SquaresExclude)
     });
     let mut items = vec![
         crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::SelectAll).to_string(),
-            icon: Some(IconName::SquareDashedMousePointer),
+            icon: Some(IconName::SquaresUnite),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -295,7 +295,7 @@ fn pane_context_menu_items_raw(
         },
         crate::ui::components::dropdown::DropdownItem {
             label: i18n.text(Message::Properties).to_string(),
-            icon: Some(IconName::Settings),
+            icon: Some(IconName::SlidersHorizontal),
             badge: None,
             stay_open: false,
             has_submenu: false,
@@ -389,7 +389,7 @@ pub fn tab_context_menu_items(
     if can_move_to_new_window {
         items.push(item(
             Message::MoveTabToNewWindow,
-            IconName::AppWindow,
+            IconName::ExternalLink,
             |this, pane, tab, cx| this.move_tab_to_new_window(pane, tab, cx),
         ));
     }
@@ -593,7 +593,7 @@ pub(crate) fn pane_actions(
                     });
                 },
             )
-            .icon(dropdown::IconName::Settings),
+            .icon(dropdown::IconName::SlidersHorizontal),
         );
         return context_menu_sections(items, i18n);
     }
@@ -721,7 +721,7 @@ fn trash_context_menu_items(
                 });
             },
         )
-        .icon(IconName::Settings),
+        .icon(IconName::SlidersHorizontal),
     );
     items
 }

@@ -229,7 +229,7 @@ impl OxydeApp {
                     }
                 });
             })
-            .icon(IconName::Plus)
+            .icon(IconName::CirclePlus)
             .stay_open(true)
             .has_submenu(true)
             .on_hover(move |position, open_left, app| {

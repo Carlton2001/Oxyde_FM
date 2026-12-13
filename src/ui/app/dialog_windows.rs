@@ -72,16 +72,16 @@ impl DialogKind {
     }
     fn icon(self) -> &'static str {
         match self {
-            Self::Trash | Self::TrashDelete => "icons/trash-2.svg",
+            Self::Trash | Self::TrashDelete => "icons/trash.svg",
             Self::Conflict => "icons/copy-x.svg",
             Self::Rename => "icons/pencil.svg",
             Self::Network | Self::NetworkForce | Self::RemoteLogin => "icons/server.svg",
             Self::ArchivePassword => "icons/key.svg",
-            Self::OpenWith => "icons/app-window.svg",
+            Self::OpenWith => "icons/app-window-plus.svg",
             Self::SettingsConfirmation => "icons/settings.svg",
             Self::Notice => "icons/circle-x.svg",
-            Self::QuitConfirmation => "icons/triangle-alert.svg",
-            Self::OpenMany => "icons/external-link.svg",
+            Self::QuitConfirmation => "icons/triangle-exclamation-point.svg",
+            Self::OpenMany => "icons/folder-open.svg",
         }
     }
 }

@@ -131,7 +131,7 @@ const SLOTS: &[Slot] = &[
     slot(0, &[(Entry::Redo, "icons/redo-2.svg")]),
     Slot {
         group: 1,
-        entries: &[(Label(Message::NewItem), "icons/plus.svg")],
+        entries: &[(Label(Message::NewItem), "icons/circle-plus.svg")],
         opens: Opens::Menu(Dropdown::New),
         related: &[Message::NewFolder, Message::NewFile],
         labelled: true,
@@ -157,28 +157,22 @@ const SLOTS: &[Slot] = &[
         3,
         &[
             (Label(Message::Delete), "icons/trash.svg"),
-            (Label(Message::TrashDeletePermanent), "icons/trash-2.svg"),
+            (Label(Message::TrashDeletePermanent), "icons/trash-off.svg"),
         ],
     ),
     slot(4, &[(Label(Message::Compress), "icons/archive.svg")]),
     slot(
         4,
-        &[(Label(Message::OpExtractHere), "icons/archive-restore.svg")],
+        &[(Label(Message::OpExtractHere), "icons/archive-arrow-up.svg")],
     ),
     slot(
         4,
         &[(Label(Message::OpExtractTo), "icons/folder-input.svg")],
     ),
+    slot(5, &[(Label(Message::SelectAll), "icons/squares-unite.svg")]),
     slot(
         5,
-        &[(
-            Label(Message::SelectAll),
-            "icons/square-dashed-mouse-pointer.svg",
-        )],
-    ),
-    slot(
-        5,
-        &[(Label(Message::InvertSelection), "icons/contrast.svg")],
+        &[(Label(Message::InvertSelection), "icons/squares-exclude.svg")],
     ),
     menu(
         5,
@@ -190,7 +184,10 @@ const SLOTS: &[Slot] = &[
         &[(Label(Message::FilterBy), "icons/funnel.svg")],
         Dropdown::Submenu,
     ),
-    slot(6, &[(Label(Message::Properties), "icons/settings.svg")]),
+    slot(
+        6,
+        &[(Label(Message::Properties), "icons/sliders-horizontal.svg")],
+    ),
     menu(
         6,
         &[(Label(Message::MoreOptions), "icons/ellipsis.svg")],
@@ -518,7 +515,7 @@ impl OxydeApp {
             for entry in &mut entries {
                 if let BarEntry::Button(button) = entry {
                     if button.delete && button.item.is_some() {
-                        button.icon = "icons/trash-2.svg";
+                        button.icon = "icons/trash-off.svg";
                         button.destructive = true;
                     }
                 }

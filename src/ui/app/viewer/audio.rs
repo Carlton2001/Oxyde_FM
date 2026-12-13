@@ -79,7 +79,7 @@ impl Viewer {
             .when(audio.is_none_or(|audio| audio.cover.is_none()), |frame| {
                 frame.child(
                     svg()
-                        .path("icons/music.svg")
+                        .path("icons/sixteenth-notes.svg")
                         .size(rems(5.0))
                         .text_color(theme.text_muted),
                 )

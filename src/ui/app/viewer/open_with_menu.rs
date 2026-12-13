@@ -114,7 +114,7 @@ impl Viewer {
                     let _ = viewer.update(cx, |this, cx| this.choose_other_application(&path, cx));
                 },
             )
-            .icon(IconName::Image(None)),
+            .icon(IconName::AppWindowPlus),
         );
         items
     }

@@ -466,7 +466,7 @@ impl Render for DuplicateResultTooltip {
                     .child(cx.i18n().text(Message::DuplicateGoToFolder))
                     .child(
                         svg()
-                            .path("icons/arrow-right.svg")
+                            .path("icons/folder-search.svg")
                             .size(rems(0.875))
                             .text_color(theme.accent),
                     ),

@@ -248,7 +248,7 @@ pub fn render_rename_dialog(
                 .text_color(theme.warning_text)
                 .child(
                     svg()
-                        .path("icons/triangle-alert.svg")
+                        .path("icons/triangle-exclamation-point.svg")
                         .size(rems(0.75))
                         .flex_none()
                         .text_color(theme.warning_text),

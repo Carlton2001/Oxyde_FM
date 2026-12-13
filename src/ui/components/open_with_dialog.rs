@@ -64,7 +64,7 @@ fn row(
             .object_fit(ObjectFit::Contain)
             .into_any_element(),
         None => svg()
-            .path("icons/app-window.svg")
+            .path("icons/app-window-plus.svg")
             .size(rems(1.25))
             .text_color(theme.text_muted)
             .into_any_element(),
@@ -251,7 +251,7 @@ pub(crate) fn render_open_with_dialog(
         .selected
         .is_some_and(|index| visible.contains(&index));
     let modal = Modal::new("open-with", i18n.text(Message::OpenWith), body)
-        .title_icon("icons/app-window.svg")
+        .title_icon("icons/app-window-plus.svg")
         .on_close(move |_, cx| close.update(cx, |view, cx| view.answer_open_with(false, cx)))
         .button(
             dialog::button(
