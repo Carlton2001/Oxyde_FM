@@ -145,9 +145,12 @@ pub(super) fn decode_entities(text: &str) -> String {
     while let Some(start) = rest.find('&') {
         decoded.push_str(&rest[..start]);
         let tail = &rest[start..];
-        let entity = tail[1..]
-            .find(';')
-            .filter(|end| *end <= 32)
+        // A name ends within 32 bytes: looking further for each `&` would make a
+        // long text without `;` quadratic.
+        let entity = tail.as_bytes()[1..]
+            .iter()
+            .take(33)
+            .position(|byte| *byte == b';')
             .and_then(|end| Some((entity(&tail[1..=end])?, end + 2)));
         match entity {
             Some((character, length)) => {

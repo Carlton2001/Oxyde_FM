@@ -39,3 +39,15 @@ fn attributes_and_entities_decode() {
 fn an_unterminated_comment_runs_to_the_end() {
     assert_eq!(tokens("x <!-- open"), [Token::Text("x "), Token::Comment]);
 }
+
+#[test]
+fn entity_names_stop_after_32_bytes() {
+    let long = format!("&{};", "a".repeat(32));
+    assert_eq!(decode_entities(&long), long);
+    assert_eq!(decode_entities("&#x41;&é;&#66;"), "A&é;B");
+    // Ampersands without a `;` stay literal, in time linear in their number.
+    let ampersands = "&".repeat(200_000);
+    let started = std::time::Instant::now();
+    assert_eq!(decode_entities(&ampersands), ampersands);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+}
