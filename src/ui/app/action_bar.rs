@@ -11,6 +11,52 @@ use gpui::*;
 /// again only when the selection, the folder or the history change: listing it copies it.
 const LIVE_SELECTION: usize = 512;
 
+/// The bar's size, chosen in the settings; small is the navigation bar's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum ActionBarSize {
+    #[default]
+    Small,
+    Medium,
+    Large,
+}
+
+impl ActionBarSize {
+    pub(crate) const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
+
+    pub(crate) fn from_config(value: u8) -> Self {
+        match value {
+            1 => Self::Medium,
+            2 => Self::Large,
+            _ => Self::Small,
+        }
+    }
+
+    pub(crate) fn to_config(self) -> u8 {
+        match self {
+            Self::Small => 0,
+            Self::Medium => 1,
+            Self::Large => 2,
+        }
+    }
+
+    /// Every measure of the bar is the small one's times this.
+    pub(crate) fn scale(self) -> f32 {
+        match self {
+            Self::Small => 1.0,
+            Self::Medium => 1.25,
+            Self::Large => 1.5,
+        }
+    }
+
+    pub(crate) fn label(self) -> Message {
+        match self {
+            Self::Small => Message::SettingsActionBarSmall,
+            Self::Medium => Message::SettingsActionBarMedium,
+            Self::Large => Message::SettingsActionBarLarge,
+        }
+    }
+}
+
 /// What a place stands for: a menu entry by its label, or the history entries, whose
 /// labels name their operation.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -1,4 +1,4 @@
-use super::{arrange, BarEntry, Button, Dropdown, Opens, Source, SLOTS};
+use super::{arrange, ActionBarSize, BarEntry, Button, Dropdown, Opens, Source, SLOTS};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, Language, Message};
 
@@ -137,4 +137,13 @@ fn submenus_open_under_their_button() {
     let copy = button(&entries, &i18n, Message::Copy);
     assert_eq!(copy.opens, Opens::Split(Dropdown::Submenu));
     assert!(copy.chevron_acts());
+}
+
+#[test]
+fn sizes_round_trip_and_unknown_values_fall_back_to_small() {
+    for size in ActionBarSize::ALL {
+        assert_eq!(ActionBarSize::from_config(size.to_config()), size);
+    }
+    assert_eq!(ActionBarSize::from_config(9), ActionBarSize::Small);
+    assert_eq!(ActionBarSize::default().scale(), 1.0);
 }

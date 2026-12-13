@@ -286,6 +286,18 @@ impl OxydeApp {
         self.save_preferences(cx);
         cx.notify();
     }
+    pub(crate) fn action_bar_size(&self) -> super::action_bar::ActionBarSize {
+        super::action_bar::ActionBarSize::from_config(self.config.action_bar_size)
+    }
+    pub(crate) fn set_action_bar_size(
+        &mut self,
+        size: super::action_bar::ActionBarSize,
+        cx: &mut Context<Self>,
+    ) {
+        self.config.action_bar_size = size.to_config();
+        self.save_preferences(cx);
+        cx.notify();
+    }
     /// The column exists only where files carry Unix permissions.
     pub(crate) fn show_permissions_column(&self) -> bool {
         cfg!(unix) && self.config.show_permissions_column

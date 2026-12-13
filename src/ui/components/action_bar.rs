@@ -15,6 +15,14 @@ use std::{cell::Cell, rc::Rc};
 const CHEVRON: Rems = rems(0.75);
 /// The cell beside Copy and Paste opening their menu.
 const SPLIT_CELL: Rems = rems(1.0);
+/// The navigation bar's text size, kept at every size: labels match the rest of the chrome.
+const TEXT: Rems = rems(0.8125);
+
+/// `measure` of the small bar, at the chosen size: every measure scales alike, so the
+/// larger bars keep the small one's proportions.
+fn sized(measure: Rems, scale: f32) -> Rems {
+    rems(measure.0 * scale)
+}
 
 pub(crate) fn render_action_bar(
     view: &OxydeApp,
@@ -24,26 +32,32 @@ pub(crate) fn render_action_bar(
     let bar = &view.action_bar;
     let pane_id = view.state.active_pane_id.as_str();
     let theme = *cx.theme();
+    let scale = view.action_bar_size().scale();
     let scroll = bar.scroll.clone();
     let children: Vec<AnyElement> = bar
         .entries
         .iter()
         .enumerate()
         .map(|(index, entry)| match entry {
-            BarEntry::Separator => separator::vertical(theme.border).into_any_element(),
-            BarEntry::Button(button) => render_button(view, pane_id, index, button, &handle, theme),
+            BarEntry::Separator => separator::vertical(theme.border)
+                .h(sized(rems(1.0), scale))
+                .mx(sized(rems(0.5), scale))
+                .into_any_element(),
+            BarEntry::Button(button) => {
+                render_button(view, pane_id, index, button, &handle, theme, scale)
+            }
         })
         .collect();
     let last = children.len().checked_sub(1);
     let wheel_scroll = scroll.clone();
     let wheel_handle = handle.clone();
     div()
-        .h(NAV_BAR_HEIGHT)
+        .h(sized(NAV_BAR_HEIGHT, scale))
         .flex_none()
         .w_full()
         .relative()
         .flex()
-        .text_size(rems(0.8125))
+        .text_size(TEXT)
         .font_weight(crate::ui::style::DEFAULT_FONT_WEIGHT)
         .bg(theme.surface)
         .border_b(rems(0.0625))
@@ -92,6 +106,7 @@ fn render_button(
     button: &Button,
     handle: &Entity<OxydeApp>,
     theme: OxydeTheme,
+    scale: f32,
 ) -> AnyElement {
     let enabled = button.acts();
     let owner = SharedString::from(format!("action-bar-{pane_id}-{index}"));
@@ -118,7 +133,7 @@ fn render_button(
     .size_full();
     let cell = bar_button::cell(
         SharedString::from(format!("action-bar-button-{index}")),
-        NAV_BAR_HEIGHT,
+        sized(NAV_BAR_HEIGHT, scale),
     )
     .relative()
     .child(measure);
@@ -131,18 +146,21 @@ fn render_button(
         ))
     };
     let cell = bar_button::fill(cell, enabled, open && !split, theme)
-        .child(bar_button::icon(button.icon, color));
+        .child(bar_button::icon(button.icon, color).size(sized(rems(1.0), scale)));
     let pane = pane_id.to_owned();
     match button.opens {
         Opens::Action => run_on_press(cell, handle, pane, button).into_any_element(),
         Opens::Menu(dropdown) => {
             let cell = if button.labelled {
-                bar_button::labelled(cell, rems(0.375))
+                bar_button::labelled(cell, sized(rems(0.375), scale))
+                    .px(sized(rems(0.5), scale))
                     .text_color(color)
                     .child(button.label.clone())
-                    .child(chevron(color))
+                    .child(chevron(color, scale))
             } else {
-                bar_button::labelled(cell, rems(0.125)).child(chevron(color))
+                bar_button::labelled(cell, sized(rems(0.125), scale))
+                    .px(sized(rems(0.5), scale))
+                    .child(chevron(color, scale))
             };
             cell.when(enabled, |cell| {
                 cell.on_mouse_down(
@@ -158,9 +176,9 @@ fn render_button(
             let side = bar_button::fill(
                 bar_button::cell(
                     SharedString::from(format!("action-bar-split-{index}")),
-                    SPLIT_CELL,
+                    sized(SPLIT_CELL, scale),
                 )
-                .child(chevron(chevron_color)),
+                .child(chevron(chevron_color, scale)),
                 chevron_acts,
                 open,
                 theme,
@@ -231,10 +249,10 @@ fn open_menu(
 }
 
 /// The chevron of a button opening a menu.
-fn chevron(color: Hsla) -> Svg {
+fn chevron(color: Hsla, scale: f32) -> Svg {
     svg()
         .path("icons/chevron-down.svg")
-        .size(CHEVRON)
+        .size(sized(CHEVRON, scale))
         .flex_none()
         .text_color(color)
 }

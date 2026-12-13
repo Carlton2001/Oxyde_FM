@@ -505,8 +505,11 @@ settings-windows-icons-description = Usar los iconos de archivos y carpetas de W
 settings-checkboxes = Casillas de selección
 
 settings-checkboxes-description = Seleccionar varios elementos sin mantener pulsado Ctrl.
-settings-action-bar = Barra de acciones
-settings-action-bar-description = Mostrar todas las acciones del menú contextual en una barra bajo la ruta.
+settings-action-bar = Barra de acciones única
+settings-action-bar-description = Mostrar una única barra de acciones bajo la barra de título, para el panel activo.
+settings-action-bar-small = Pequeña
+settings-action-bar-medium = Mediana
+settings-action-bar-large = Grande
 
 settings-permissions-column = Columna Permisos
 settings-permissions-column-description = Mostrar los permisos de acceso en octal en la vista de lista.

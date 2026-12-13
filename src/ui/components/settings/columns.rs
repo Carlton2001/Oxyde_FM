@@ -123,6 +123,9 @@ pub(super) fn display_groups(
             },
             |view, cx| view.toggle_action_bar(cx),
         ))
+        .when(view.show_action_bar(), |column| {
+            column.child(action_bar_sizes(view, handle.clone(), cx))
+        })
         .child(separator(theme))
         .child(section(i18n.text(Message::SettingsFiles), theme))
         .child(toggle(
@@ -340,4 +343,50 @@ pub(super) fn working_groups(
         .child(separator(theme))
         .child(section(i18n.text(Message::SettingsAbout), theme))
         .child(super::about::about(view, handle.clone(), cx))
+}
+
+/// The actions bar's size, under its switch while it shows: one choice among three,
+/// aligned with the rows' labels.
+fn action_bar_sizes(view: &OxydeApp, handle: Entity<OxydeApp>, cx: &App) -> impl IntoElement {
+    use crate::ui::app::action_bar::ActionBarSize;
+    use crate::ui::elements::segmented::{segment, segmented, SegmentPlace};
+    let theme = *cx.theme();
+    let current = view.action_bar_size();
+    let mut sizes = segmented("action-bar-sizes", None, theme)
+        .flex_1()
+        .min_w_0();
+    for (index, size) in ActionBarSize::ALL.into_iter().enumerate() {
+        let key_handle = handle.clone();
+        let key_action = std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+            key_handle.update(cx, |view, cx| view.set_action_bar_size(size, cx));
+        });
+        let handle = handle.clone();
+        let option = segment(
+            SharedString::from(format!("action-bar-size-{index}")),
+            current == size,
+            true,
+            theme,
+        )
+        .place(index, ActionBarSize::ALL.len())
+        .flex_1()
+        .px(rems(0.375))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(cx.i18n().text(size.label())),
+        )
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            handle.update(cx, |view, cx| view.set_action_bar_size(size, cx));
+        });
+        sizes = sizes.child(crate::ui::components::popup::keyboard::item(
+            option, key_action, None, None,
+        ));
+    }
+    // The row's padding, icon and gap.
+    div()
+        .flex()
+        .pl(rems(0.375 + 0.875 + 0.5))
+        .pr(rems(0.375))
+        .child(sizes)
 }

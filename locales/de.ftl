@@ -505,8 +505,11 @@ settings-windows-icons-description = Windows-Symbole für Dateien und Ordner ver
 settings-checkboxes = Auswahl-Checkboxen
 
 settings-checkboxes-description = Mehrere Elemente auswählen, ohne Strg gedrückt zu halten.
-settings-action-bar = Aktionsleiste
-settings-action-bar-description = Alle Aktionen des Kontextmenüs in einer Leiste unter dem Pfad anzeigen.
+settings-action-bar = Einheitliche Aktionsleiste
+settings-action-bar-description = Eine einzige Aktionsleiste unter der Titelleiste für den aktiven Bereich anzeigen.
+settings-action-bar-small = Klein
+settings-action-bar-medium = Mittel
+settings-action-bar-large = Groß
 
 settings-permissions-column = Spalte Rechte
 settings-permissions-column-description = Zugriffsrechte in Oktalschreibweise in der Listenansicht anzeigen.
