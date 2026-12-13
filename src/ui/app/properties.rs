@@ -188,7 +188,7 @@ mod property_presentation_tests {
         use crate::ui::components::icons::{get_icon_type, IconType};
         for (name, is_dir, icon) in [
             ("Dossier école", true, IconType::Folder),
-            ("Raccourci école.lnk", false, IconType::ExternalLink),
+            ("Raccourci école.lnk", false, IconType::FileSymlink),
             ("Lien école.url", false, IconType::Link),
             ("Rapport école.pdf", false, IconType::FileText),
         ] {

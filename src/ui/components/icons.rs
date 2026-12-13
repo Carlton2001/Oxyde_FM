@@ -35,11 +35,9 @@ pub enum IconType {
     // Windows keeps one icon for symbolic links and junctions.
     #[cfg_attr(target_os = "windows", allow(dead_code))]
     FolderSymlink,
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     FileSymlink,
     #[cfg_attr(target_os = "windows", allow(dead_code))]
     BrokenLink,
-    ExternalLink,
     FileSpreadsheet,
     FileStack,
     Database,
@@ -74,7 +72,6 @@ impl IconType {
             Self::FolderSymlink => "icons/folder-symlink.svg",
             Self::FileSymlink => "icons/file-symlink.svg",
             Self::BrokenLink => "icons/link-horizontal-off.svg",
-            Self::ExternalLink => "icons/external-link.svg",
             Self::FileSpreadsheet => "icons/file-spreadsheet.svg",
             Self::FileStack => "icons/file-stack.svg",
             Self::Database => "icons/database.svg",
@@ -348,7 +345,7 @@ pub fn get_icon_type(
     }
 
     if ext == "lnk" {
-        return IconType::ExternalLink;
+        return IconType::FileSymlink;
     }
     if matches!(ext, "url" | "website" | "webloc") {
         return IconType::Link;

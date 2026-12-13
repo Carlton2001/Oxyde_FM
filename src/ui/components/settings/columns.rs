@@ -115,7 +115,7 @@ pub(super) fn display_groups(
         .child(toggle(
             Toggle {
                 id: "toggle-action-bar",
-                icon: "icons/square-menu.svg",
+                icon: "icons/panel-top.svg",
                 label: Message::SettingsActionBar,
                 description: Message::SettingsActionBarDescription,
                 hint: None,
