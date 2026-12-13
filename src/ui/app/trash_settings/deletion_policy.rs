@@ -6,6 +6,8 @@ use super::*;
 #[derive(Default)]
 pub(crate) struct DeletePolicy {
     revision: u64,
+    /// Counts the changes of the drives below, for views listed once.
+    changes: u64,
     drives: Vec<(String, bool)>,
     without_bin: Vec<String>,
 }
@@ -13,6 +15,10 @@ pub(crate) struct DeletePolicy {
 impl DeletePolicy {
     pub(crate) fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub(crate) fn changes(&self) -> u64 {
+        self.changes
     }
 
     #[cfg(target_os = "windows")]
@@ -27,12 +33,14 @@ impl DeletePolicy {
         }
         self.drives = drives;
         self.without_bin = without_bin;
+        self.changes = self.changes.wrapping_add(1);
         true
     }
 
     #[cfg(target_os = "windows")]
     pub(crate) fn saved(&mut self, configs: &[TrashSystemConfig]) {
         self.invalidate();
+        self.changes = self.changes.wrapping_add(1);
         for config in configs {
             // A setting never gives a Recycle Bin to a drive without one.
             let without_bin = self

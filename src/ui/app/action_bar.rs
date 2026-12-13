@@ -269,6 +269,9 @@ struct Listed {
     trash_busy: bool,
     cards: bool,
     shift: bool,
+    /// The labels' language, and which drives delete for good.
+    language: String,
+    delete_policy: u64,
 }
 
 /// A window's bar, kept from frame to frame with its scroll.
@@ -439,6 +442,8 @@ impl OxydeApp {
             trash_busy: self.trash_busy,
             cards: tab.view_mode.cards().is_some(),
             shift: self.shift_delete,
+            language: self.config.language.clone(),
+            delete_policy: self.trash_delete_policy.changes(),
         })
     }
 
