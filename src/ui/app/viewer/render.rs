@@ -233,10 +233,7 @@ impl Render for Viewer {
                                 cx.stop_propagation();
                                 return;
                             }
-                            if event.click_count == 2
-                                && (matches!(this.content, super::content::Content::Image(..))
-                                    || (this.native_media && !this.audio))
-                            {
+                            if event.click_count == 2 && this.fullscreen_capable() {
                                 this.toggle_preview_fullscreen(window, cx);
                                 cx.stop_propagation();
                             }

@@ -118,7 +118,7 @@ In der Seitenleiste und den Einstellungen bewegen die Pfeile, `Pos1`, `Ende` und
 | Lauter oder leiser | `↑` · `↓` |
 | Stummschalten | `M` |
 | In seiner Anwendung öffnen | `Eingabe` |
-| Vollbild | `F11` |
+| Vollbild für ein Bild oder Video | `F11` |
 | Alles auswählen, Text kopieren | `Strg+A` · `Strg+C` |
 
 ## Dialoge und Werkzeugfenster

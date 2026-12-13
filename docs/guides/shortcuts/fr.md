@@ -118,7 +118,7 @@ Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et l
 | Monter ou baisser le volume | `↑` · `↓` |
 | Couper le son | `M` |
 | Ouvrir dans son application | `Entrée` |
-| Plein écran | `F11` |
+| Plein écran d'une image ou d'une vidéo | `F11` |
 | Tout sélectionner, copier le texte | `Ctrl+A` · `Ctrl+C` |
 
 ## Boîtes de dialogue et fenêtres d'outils

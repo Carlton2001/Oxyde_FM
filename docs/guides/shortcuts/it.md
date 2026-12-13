@@ -118,7 +118,7 @@ Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine s
 | Alzare o abbassare il volume | `↑` · `↓` |
 | Disattivare l'audio | `M` |
 | Aprire nella sua applicazione | `Invio` |
-| Schermo intero | `F11` |
+| Schermo intero per un'immagine o un video | `F11` |
 | Selezionare tutto, copiare il testo | `Ctrl+A` · `Ctrl+C` |
 
 ## Finestre di dialogo e degli strumenti

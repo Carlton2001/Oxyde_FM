@@ -118,7 +118,7 @@ En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las pági
 | Subir o bajar el volumen | `↑` · `↓` |
 | Silenciar | `M` |
 | Abrir en su aplicación | `Intro` |
-| Pantalla completa | `F11` |
+| Pantalla completa de una imagen o un vídeo | `F11` |
 | Seleccionar todo, copiar el texto | `Ctrl+A` · `Ctrl+C` |
 
 ## Diálogos y ventanas de herramientas

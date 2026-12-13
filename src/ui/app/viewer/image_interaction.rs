@@ -39,6 +39,12 @@ impl Default for ImageView {
     }
 }
 impl Viewer {
+    /// Only pictures and videos go fullscreen.
+    pub(super) fn fullscreen_capable(&self) -> bool {
+        matches!(self.content, super::content::Content::Image(..))
+            || (self.native_media && !self.audio)
+    }
+
     pub(super) fn toggle_preview_fullscreen(
         &mut self,
         window: &mut Window,

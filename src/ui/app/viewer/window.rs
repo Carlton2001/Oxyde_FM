@@ -84,7 +84,10 @@ impl Viewer {
             // Space opened the window and closes it, as it pauses a sound or a video.
             "space" if !self.plays_media() => close(window, cx),
             "enter" if self.openable() => self.open_in_default_application(window, cx),
-            "f11" => self.toggle_preview_fullscreen(window, cx),
+            // Fullscreen reached on a picture still leaves from any other file.
+            "f11" if self.fullscreen_capable() || window.is_fullscreen() => {
+                self.toggle_preview_fullscreen(window, cx)
+            }
             _ => return false,
         }
         true
@@ -136,18 +139,22 @@ impl Viewer {
                     })),
                 )
             })
-            .child(
-                title_button(
-                    "viewer-fullscreen",
-                    "icons/maximize-2.svg",
-                    Message::ViewerFullscreen,
-                    "f11",
-                    cx,
+            .when(self.fullscreen_capable(), |bar| {
+                bar.child(
+                    title_button(
+                        "viewer-fullscreen",
+                        "icons/maximize-2.svg",
+                        Message::ViewerFullscreen,
+                        "f11",
+                        cx,
+                    )
+                    .on_click(
+                        cx.listener(|this, _, window, cx| {
+                            this.toggle_preview_fullscreen(window, cx)
+                        }),
+                    ),
                 )
-                .on_click(
-                    cx.listener(|this, _, window, cx| this.toggle_preview_fullscreen(window, cx)),
-                ),
-            )
+            })
     }
 
     pub(super) fn detach(&mut self, window: &mut Window, cx: &mut Context<Self>) {

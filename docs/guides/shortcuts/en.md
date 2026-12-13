@@ -118,7 +118,7 @@ In the sidebar and the settings, the arrows, `Home`, `End` and the pages move th
 | Volume up or down | `↑` · `↓` |
 | Mute | `M` |
 | Open in its application | `Enter` |
-| Full screen | `F11` |
+| Full screen for an image or a video | `F11` |
 | Select all, copy the text | `Ctrl+A` · `Ctrl+C` |
 
 ## Dialogs and tool windows
