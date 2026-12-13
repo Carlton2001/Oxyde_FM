@@ -295,6 +295,9 @@ mod tests;
 mod cancellation_tests;
 
 #[cfg(test)]
+pub(super) use cancellation_tests::hold_copy;
+
+#[cfg(test)]
 pub(super) fn copy_progress_test_hook(id: &str, path: &Path, bytes: u64) {
     cancellation_tests::pause_copy(id, path, bytes);
 }

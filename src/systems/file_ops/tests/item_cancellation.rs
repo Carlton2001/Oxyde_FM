@@ -36,6 +36,43 @@ impl Drop for Registration {
     }
 }
 
+/// Copy of `path` held at its first progress report, mid-file, until released or dropped.
+pub(in crate::systems::file_ops) struct CopyHold {
+    arrived: mpsc::Receiver<()>,
+    resume: mpsc::Sender<()>,
+    _registration: Registration,
+}
+
+impl CopyHold {
+    pub(in crate::systems::file_ops) fn wait_arrival(&self) {
+        self.arrived
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the held copy must report transferred bytes");
+    }
+
+    pub(in crate::systems::file_ops) fn release(&self) {
+        let _ = self.resume.send(());
+    }
+}
+
+pub(in crate::systems::file_ops) fn hold_copy(id: &str, path: &Path) -> CopyHold {
+    let (arrived, wait) = mpsc::channel();
+    let (resume, release) = mpsc::channel();
+    PAUSES.lock().unwrap().insert(
+        id.to_string(),
+        Pause {
+            path: path.to_path_buf(),
+            arrived,
+            resume: release,
+        },
+    );
+    CopyHold {
+        arrived: wait,
+        resume,
+        _registration: Registration(id.to_string()),
+    }
+}
+
 #[path = "item_cancellation/speed_history.rs"]
 mod speed_history_tests;
 
@@ -60,17 +97,7 @@ fn cancelled_second_file_is_interrupted_after_its_partial_file_is_removed() {
     )));
     let cancel = operation.lock().unwrap().cancel_flag.clone();
     let id = operation.lock().unwrap().id.clone();
-    let (arrived, wait) = mpsc::channel();
-    let (resume, release) = mpsc::channel();
-    PAUSES.lock().unwrap().insert(
-        id.clone(),
-        Pause {
-            path: sources[1].clone(),
-            arrived,
-            resume: release,
-        },
-    );
-    let _registration = Registration(id);
+    let hold = hold_copy(&id, &sources[1]);
     let worker_op = operation.clone();
     let worker_sources = sources.clone();
     let worker_target = target.clone();
@@ -83,11 +110,10 @@ fn cancelled_second_file_is_interrupted_after_its_partial_file_is_removed() {
             None,
         )
     });
-    wait.recv_timeout(Duration::from_secs(30))
-        .expect("second copy must report transferred bytes");
+    hold.wait_arrival();
     assert!(target.join("file-0.txt").exists());
     cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-    resume.send(()).unwrap();
+    hold.release();
     let result = worker.join().unwrap();
     let mut op = operation.lock().unwrap();
     FileOperationManager::finish_status(

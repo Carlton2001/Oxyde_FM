@@ -271,18 +271,26 @@ fn pausing_an_active_copy_starts_the_next_copy_but_protects_the_paused_paths() {
             .acquire_owned()
             .await
             .unwrap();
+        let operation = FileOperation::new(
+            FileOpType::Copy,
+            vec![source.clone()],
+            Some(target.clone()),
+            None,
+        );
+        // Pausing mid-file, never after the copy has already reached its end.
+        let hold = super::super::item_outcomes::hold_copy(&operation.id, &source);
         let first = manager.queue_operation_on(
             &tokio::runtime::Handle::current(),
             history.clone(),
-            FileOperation::new(
-                FileOpType::Copy,
-                vec![source.clone()],
-                Some(target.clone()),
-                None,
-            ),
+            operation,
         );
-        wait_for_status(&manager, &first, OpStatus::Running).await;
+        tokio::task::block_in_place(|| hold.wait_arrival());
+        assert_eq!(
+            manager.get_operation(&first).unwrap().status,
+            OpStatus::Running
+        );
         assert!(manager.set_paused(&first, true));
+        hold.release();
         let next = manager.queue_operation_on(
             &tokio::runtime::Handle::current(),
             history.clone(),
