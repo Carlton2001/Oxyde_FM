@@ -67,8 +67,9 @@ Renderer resize on restore (`src/events.rs`, marked `Oxyde:`):
   the new size on restore and the swap chain kept the old one: part of the
   window stayed undrawn until the next resize (issue #22). `DirectXRenderer::resize` returns at once when the size is
   unchanged, so an ordinary restore does no extra work.
-- A minimized window receives `WM_SIZE` with `SIZE_MINIMIZED` again on any
-  `SetWindowPos` without `SWP_NOSIZE`, such as the one in the `WM_DPICHANGED`
-  handler. Upstream set aside `request_frame.take()` each time, so the second
-  message replaced the callback with `None` and the restored window never drew
-  again. The callback is now set aside only when present.
+- Defensive, not reproduced: upstream sets aside `request_frame.take()` on each
+  `WM_SIZE` with `SIZE_MINIMIZED`, so a second one before the restore would
+  replace the callback with `None` and the restored window would never draw
+  again. Windows 11 did not send it (a sized `SetWindowPos` on the minimized
+  window, a display scale change); older versions were not checked. The callback
+  is now set aside only when present.
