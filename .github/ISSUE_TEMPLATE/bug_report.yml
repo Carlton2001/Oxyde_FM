@@ -1,0 +1,64 @@
+name: Bug report
+description: A crash, a wrong result, or an operation that did not do what you expected.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If files were lost or damaged, say so in the title: those reports are handled first.
+  - type: input
+    id: version
+    attributes:
+      label: Oxyde version and edition
+      description: Shown in Preferences › About.
+      placeholder: 2.3.2, installed
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: system-details
+    attributes:
+      label: System details
+      description: Windows build, or Linux distribution and desktop (GNOME, KDE, X11 or Wayland). Mention a network share, cloud folder or archive if one is involved.
+      placeholder: Windows 11 24H2 / Fedora 43 GNOME Wayland
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Right-click …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Screenshots or a short video help a lot for display problems.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: |
+        If relevant, the lines of `oxyde.log` around the problem. It sits next to `config.json`: `%APPDATA%\oxyde` on Windows, `~/.config/Oxyde` on Linux, the `data` folder of the portable edition.
+      render: text

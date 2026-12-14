@@ -1,0 +1,24 @@
+name: Feature request
+description: A missing feature, an idea, or a change of behavior.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The task or situation, rather than only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How it could work
+      description: Where it would appear, which click or shortcut. Another file manager that does it well is a useful reference.
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      multiple: true
+      options:
+        - Windows
+        - Linux
