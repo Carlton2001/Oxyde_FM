@@ -24,7 +24,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Holds WINGET_TOKEN: a classic token with the public_repo scope, from the account owning
+    # Holds WINGET_TOKEN: a classic token with the public_repo and workflow scopes (Komac branches
+    # the fork from upstream, which may bring workflow changes), from the account owning
     # the winget-pkgs fork the pull request comes from.
     environment: release
     env:
