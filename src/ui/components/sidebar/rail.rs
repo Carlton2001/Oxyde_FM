@@ -92,22 +92,27 @@ pub(super) fn render_sidebar_rail(
             let label = super::volume_row::name(volume, cx);
             let id = volume.id.clone();
             let mount = handle.clone();
+            let icon = if volume.removable {
+                "icons/usb.svg"
+            } else {
+                "icons/hard-drive.svg"
+            };
             entries = entries.child(
                 rail_button(
                     handle.clone(),
                     format!("rail-volume-{}", volume.id),
                     Tooltip::text(label),
-                    Some(if volume.removable {
-                        "icons/usb.svg"
-                    } else {
-                        "icons/hard-drive.svg"
-                    }),
+                    None,
                     None,
                     theme,
                     false,
                     scale,
                     move |_, _, cx| mount.update(cx, |this, cx| this.mount_volume(id.clone(), cx)),
                     cx,
+                )
+                // Muted, as its row in the tree, apart from the mounted drives.
+                .child(
+                    crate::ui::elements::bar_button::icon(icon, theme.text_muted).size(rems(scale)),
                 )
                 .w_full()
                 .h(row),
