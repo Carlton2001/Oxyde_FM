@@ -7,6 +7,10 @@ use std::ops::Range;
 /// for a point by their horizontal distance: about two lines of body text.
 const LINE_TOLERANCE: f32 = 0.03;
 
+/// Horizontal distance, as a fraction of the page's width, within which lines
+/// start at the same left edge and so share a column.
+const ALIGN_TOLERANCE: f32 = 0.01;
+
 pub(in crate::ui::app::viewer) struct PageText {
     text: String,
     /// Byte offset of each character, then the text's length.
@@ -96,16 +100,27 @@ impl PageText {
     /// width is `ratio` times its height.
     pub(in crate::ui::app::viewer) fn position_at(&self, x: f32, y: f32, ratio: f32) -> usize {
         let dy = |line: &Line| (line.bounds[1] - y).max(y - line.bounds[3]).max(0.0);
-        let dx = |line: &Line| (line.bounds[0] - x).max(x - line.bounds[2]).max(0.0) * ratio;
         let Some(nearest) = self.lines.iter().map(dy).min_by(f32::total_cmp) else {
             return 0;
         };
-        // Among the lines about as close vertically, the one beside the point: a
-        // paragraph gap stays in its column, and the bottom margin reaches the last line.
-        let Some(line) = self
+        let candidates: Vec<&Line> = self
             .lines
             .iter()
             .filter(|line| dy(line) <= nearest + LINE_TOLERANCE)
+            .collect();
+        // A short line's column reaches as far right as the lines starting with it:
+        // a point past its end stays beside it rather than going to a longer line.
+        let dx = |line: &Line| {
+            let right = candidates
+                .iter()
+                .filter(|other| (other.bounds[0] - line.bounds[0]).abs() <= ALIGN_TOLERANCE)
+                .fold(line.bounds[2], |right, other| right.max(other.bounds[2]));
+            (line.bounds[0] - x).max(x - right).max(0.0) * ratio
+        };
+        // Among the lines about as close vertically, the one beside the point: a
+        // paragraph gap stays in its column, and the bottom margin reaches the last line.
+        let Some(line) = candidates
+            .iter()
             .min_by(|a, b| dx(a).total_cmp(&dx(b)).then(dy(a).total_cmp(&dy(b))))
         else {
             return 0;

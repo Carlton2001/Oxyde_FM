@@ -51,6 +51,14 @@ fn a_point_between_columns_stays_with_the_nearer_column() {
 }
 
 #[test]
+fn a_point_past_a_short_line_stays_on_it() {
+    // A long line above a short one, both from the same left edge.
+    let page = page(&[("abcdefgh", 0.1, 0.1, 0.1), ("ij", 0.1, 0.16, 0.1)]);
+    // Level with the short line, right of its end: its end, not the long line.
+    assert_eq!(page.position_at(0.6, 0.17, 1.0), 11);
+}
+
+#[test]
 fn only_points_on_a_line_are_on_text() {
     let page = page(&[("ab", 0.1, 0.1, 0.1)]);
     assert!(page.on_line(0.15, 0.12));
