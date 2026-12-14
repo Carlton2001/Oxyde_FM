@@ -20,7 +20,12 @@ use crate::ui::{
 use gpui::{prelude::*, *};
 use inline::Inline;
 use parse::{Block, Kind};
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    sync::Arc,
+};
 
 pub(super) struct Markdown {
     blocks: Rc<RefCell<Vec<Block>>>,
@@ -37,6 +42,8 @@ pub(super) struct Markdown {
     /// The table under the pointer, by its header row, which shows its copy button,
     /// and the row the pointer is on.
     hovered_table: Option<(usize, usize)>,
+    /// Set when the hovered table's row is painted, checked once the list is.
+    hover_painted: Rc<Cell<bool>>,
     /// The unit pressed first, which a drag always keeps selected.
     origin: (selection::Position, selection::Position),
     /// `<details>` sections, by number.
@@ -236,6 +243,10 @@ impl Viewer {
         let selection = document.selection;
         let copied = document.copied.as_ref().map(|(index, _)| *index);
         let hovered_table = document.hovered_table.map(|(table, _)| table);
+        let hovered_row = document.hovered_table.map(|(_, row)| row);
+        let hover_painted = document.hover_painted.clone();
+        let hover_check = hovered_row
+            .map(|row| stale_hover_check(cx.entity().downgrade(), row, hover_painted.clone()));
         let sections = document.sections.clone();
         let metadata_open = document.metadata_open;
         let body = list(document.list.clone(), move |index, _, cx| {
@@ -303,6 +314,12 @@ impl Viewer {
                             })
                     });
                     let hover = handle.clone();
+                    let painted = (hovered_row == Some(index)).then(|| {
+                        let painted = hover_painted.clone();
+                        canvas(|_, _, _| (), move |_, _, _, _| painted.set(true))
+                            .absolute()
+                            .size_0()
+                    });
                     div()
                         .id(("viewer-markdown-table-row", index))
                         .relative()
@@ -320,6 +337,7 @@ impl Viewer {
                             });
                         })
                         .child(panels::table_row(block, alignments, place, &handle, &theme))
+                        .children(painted)
                         // Painted after the next rows, which it may overlap slightly.
                         .children(button.map(|button| deferred(button).with_priority(1)))
                         .into_any_element()
@@ -517,6 +535,7 @@ impl Viewer {
                 div()
                     .flex_1()
                     .min_h_0()
+                    .relative()
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|this, _, _, _| this.markdown_pointer_released()),
@@ -526,10 +545,47 @@ impl Viewer {
                         cx.listener(|this, _, _, _| this.markdown_pointer_released()),
                     )
                     .child(self.selection_drag_listener(cx))
-                    .child(body),
+                    .child(body)
+                    .children(hover_check),
             )
             .into_any_element()
     }
+}
+
+/// After each frame with a hovered table: a row scrolled out of the list is no
+/// longer painted and never hears the pointer leave, so its hover is dropped.
+fn stale_hover_check(
+    viewer: WeakEntity<Viewer>,
+    row: usize,
+    painted: Rc<Cell<bool>>,
+) -> AnyElement {
+    canvas(
+        |_, _, _| (),
+        move |_, _, window, cx| {
+            // Painted after the list: its rows have run.
+            if painted.replace(false) {
+                return;
+            }
+            let viewer = viewer.clone();
+            window.defer(cx, move |_, cx| {
+                let _ = viewer.update(cx, |this, cx| {
+                    let Content::Markdown(document) = &mut this.content else {
+                        return;
+                    };
+                    if document
+                        .hovered_table
+                        .is_some_and(|(_, hovered)| hovered == row)
+                    {
+                        document.hovered_table = None;
+                        cx.notify();
+                    }
+                });
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+    .into_any_element()
 }
 
 /// MDen's heading scale: semibold, H6 in italics.

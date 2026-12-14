@@ -124,6 +124,7 @@ impl Markdown {
             granularity: 1,
             copied: None,
             hovered_table: None,
+            hover_painted: Default::default(),
             origin: Default::default(),
             sections: Vec::new(),
             metadata_open: false,
