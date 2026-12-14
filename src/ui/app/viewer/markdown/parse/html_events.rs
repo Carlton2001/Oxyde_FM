@@ -94,7 +94,9 @@ impl Builder<'_> {
         if self.summary.is_some() {
             // Only the text of a summary is kept.
             if name == "br" {
-                self.summary.as_mut().map(|summary| summary.push(' '));
+                if let Some(summary) = self.summary.as_mut() {
+                    summary.push(' ');
+                }
             }
             return;
         }

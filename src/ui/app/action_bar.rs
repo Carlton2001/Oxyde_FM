@@ -252,7 +252,7 @@ impl Button {
 
 #[derive(Clone)]
 pub(crate) enum BarEntry {
-    Button(Button),
+    Button(Box<Button>),
     Separator,
 }
 
@@ -346,7 +346,7 @@ fn arrange(
             Label(message) => Some(message),
             _ => None,
         };
-        entries.push(BarEntry::Button(Button {
+        entries.push(BarEntry::Button(Box::new(Button {
             icon,
             label: label.into(),
             shortcut: shortcut.map(Into::into),
@@ -360,7 +360,7 @@ fn arrange(
                 message,
                 Some(Message::Delete | Message::TrashDeletePermanent)
             ),
-        }));
+        })));
     }
     entries
 }

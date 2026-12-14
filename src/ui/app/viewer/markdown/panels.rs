@@ -184,7 +184,7 @@ pub(super) fn table_row(
                 .bg(theme.accent.opacity(0.12))
                 .font_weight(FontWeight::SEMIBOLD)
         })
-        .when(!place.header && place.number % 2 == 0, |row| {
+        .when(!place.header && place.number.is_multiple_of(2), |row| {
             row.bg(theme.text.opacity(0.035))
         })
         .when(place.last, |row| {

@@ -96,7 +96,10 @@ fn words_lines_and_slices_use_character_positions() {
     assert_eq!(page.line_at(7), 7..8);
     assert_eq!(page.slice(2..8), "é là\nx");
     assert_eq!(page.slice(7..usize::MAX), "x\n");
-    assert_eq!(page.slice(9..2), "");
+    // A reversed range, as a backward drag gives, slices nothing.
+    #[allow(clippy::reversed_empty_ranges)]
+    let backward = 9..2;
+    assert_eq!(page.slice(backward), "");
 }
 
 #[test]

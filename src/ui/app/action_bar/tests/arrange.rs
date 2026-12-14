@@ -10,7 +10,7 @@ fn buttons(entries: &[BarEntry]) -> Vec<&Button> {
     entries
         .iter()
         .filter_map(|entry| match entry {
-            BarEntry::Button(button) => Some(button),
+            BarEntry::Button(button) => Some(button.as_ref()),
             BarEntry::Separator => None,
         })
         .collect()
