@@ -105,7 +105,6 @@ pub fn menu_list_max_height(viewport: f32, header: bool, maximum: f32) -> f32 {
 /// Gives file names priority over metadata while keeping every column usable.
 pub struct GridGeometry {
     pub columns: usize,
-    pub content_width: f32,
     pub cell_width: f32,
 }
 
@@ -118,9 +117,21 @@ impl GridGeometry {
         let columns = (content_width / min_width).floor().max(1.0) as usize;
         Self {
             columns,
-            content_width,
             cell_width: content_width / columns as f32,
         }
+    }
+
+    /// The width each card takes in its row, its margins included.
+    pub fn slot_width(&self) -> f32 {
+        self.cell_width - logical(4.0)
+    }
+
+    /// Where the card of `column` paints its body, from the left of its row: its slot
+    /// less the card margin on each side.
+    pub fn card_span(&self, column: usize) -> (f32, f32) {
+        let margin = rem_pixels(CARD_MARGIN).as_f32();
+        let left = column as f32 * self.slot_width() + margin;
+        (left, left + self.slot_width() - 2.0 * margin)
     }
 }
 
@@ -290,3 +301,7 @@ mod shadow_tests;
 #[cfg(test)]
 #[path = "style/tests/size_column.rs"]
 mod size_column_tests;
+
+#[cfg(test)]
+#[path = "style/tests/grid_geometry.rs"]
+mod grid_geometry_tests;

@@ -3,7 +3,7 @@ use super::presentation::{action_target_border, selection_checkbox};
 use crate::ui::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
 use crate::ui::components::tooltip::hover::SharedTooltipExt;
 use crate::ui::components::tooltip::Tooltip;
-use crate::ui::scale::{logical, rem_pixels};
+use crate::ui::scale::rem_pixels;
 use crate::ui::style::{CardLayout, CARD_BORDER, CARD_MARGIN};
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
@@ -107,7 +107,8 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                 .bottom(rems(0.0625)),
             )
         })
-        .w(px(card_width - logical(4.0)))
+        // The selection rectangle hits the same body: see `GridGeometry::card_span`.
+        .w(px(card_width - 2.0 * rem_pixels(CARD_MARGIN).as_f32()))
         .h(px(
             layout.row_height() - 2.0 * rem_pixels(CARD_MARGIN).as_f32()
         ))

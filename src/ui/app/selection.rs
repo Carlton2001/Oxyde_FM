@@ -1,5 +1,5 @@
 use crate::ui::app::{DragTarget, OxydeApp, ToutSelectionner};
-use crate::ui::scale::logical;
+use crate::ui::scale::{logical, rem_pixels};
 
 use gpui::*;
 
@@ -237,12 +237,17 @@ impl OxydeApp {
             let scroll_y = tab.list_scroll.0.borrow().base_handle.offset().y.as_f32();
             let cards = tab.view_mode.cards();
             let grid_mode = cards.is_some();
+            // The width the grid lays its cards out with, so the cells match its own.
+            let pane_width = self
+                .pane_sizes
+                .get(&pane_id)
+                .map_or(self.list_width, |size| size.width)
+                .max(1.0);
             let grid = crate::ui::style::GridGeometry::for_viewport(
                 cards.unwrap_or(crate::ui::style::CardLayout::Tiles),
-                bounds.size.width,
+                pane_width,
                 crate::ui::components::scrollbar::track_width(),
             );
-            let grid_width = grid.content_width;
             let grid_columns = grid.columns;
             // The list's own rows, already built for its rendering; the grid's columns
             // follow another width, which would push the list's out of their cache.
@@ -368,11 +373,14 @@ impl OxydeApp {
                 let rect_right = start_pos.x.as_f32().max(current_pos.x.as_f32());
                 let rect_top = start_pos.y.as_f32().min(current_pos.y.as_f32());
                 let rect_bottom = start_pos.y.as_f32().max(current_pos.y.as_f32());
-                let card_width = grid_width / grid_columns as f32;
+                // The grid's rows start inside its padding (left) and the list's (top),
+                // and each card body sits within its margin: hit what is painted.
+                let card_margin = rem_pixels(crate::ui::style::CARD_MARGIN).as_f32();
+                let rows_left = bounds.origin.x + logical(8.0);
                 let mut top = bounds.origin.y
                     + scroll_y
                     + if grid_mode {
-                        0.0
+                        logical(4.0)
                     } else {
                         crate::ui::style::column_header_height()
                     };
@@ -380,13 +388,18 @@ impl OxydeApp {
                 for row in rows {
                     let height = crate::ui::date_groups::row_height(row, cards);
                     if let crate::ui::date_groups::DisplayRow::Files(indices) = row {
+                        let (body_top, body_bottom) = if grid_mode {
+                            (top + card_margin, top + height - card_margin)
+                        } else {
+                            (top, top + height)
+                        };
                         for (column, index) in indices.iter().enumerate() {
-                            let left = bounds.origin.x + logical(8.0) + column as f32 * card_width;
-                            let right = left + card_width - logical(8.0);
-                            let bottom = top + height - if grid_mode { logical(8.0) } else { 0.0 };
-                            if top < rect_bottom
-                                && bottom > rect_top
-                                && (!grid_mode || (left < rect_right && right > rect_left))
+                            let (left, right) = grid.card_span(column);
+                            if body_top < rect_bottom
+                                && body_bottom > rect_top
+                                && (!grid_mode
+                                    || (rows_left + left < rect_right
+                                        && rows_left + right > rect_left))
                             {
                                 current_rect.push(*index);
                             }

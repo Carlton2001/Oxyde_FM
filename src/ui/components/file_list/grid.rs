@@ -68,7 +68,7 @@ pub(super) fn render_grid_file_list(
         crate::ui::components::scrollbar::track_width(),
     );
     let columns = grid.columns;
-    let card_width = grid.cell_width - logical(4.0);
+    let card_width = grid.slot_width();
     let presentation = tab.presentation(Some(layout), columns);
     let action_target = tab.displayed_outline(&presentation.rows);
     // A single selection shows its whole name, as the card under the pointer does,
@@ -444,7 +444,11 @@ pub(super) fn render_grid_file_list(
                         });
                     }
                 })
+                // Insets place it on the padding box, where the rectangle overlay and
+                // the selection hit test count from; without them it starts inside the padding.
                 .absolute()
+                .top_0()
+                .left_0()
                 .size_full(),
             )
             .child(list)
