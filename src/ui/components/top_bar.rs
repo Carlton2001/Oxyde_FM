@@ -161,7 +161,14 @@ pub fn render_top_bar(
         None
     };
     let selected = !active_tab.selected_paths.is_empty();
-    let ordinary = special_path_label.is_none() && active_tab.archive_root.is_none();
+    // A folder, an archive's included: neither the Recycle Bin, nor search results, nor a
+    // network listing, which hold no folder to write in.
+    let folder =
+        special_path_label.is_none() && !crate::ui::paths::is_network_listing(&current_path);
+    // Entries a paste can read: not servers, devices nor shares by URI.
+    let copyable = !is_trash_path
+        && !is_network_neighborhood
+        && !oxyde_lib::platform::platform().is_remote_uri(&current_path);
     // Nothing can be written here: write actions hide, New folder stays disabled.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
     // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
@@ -269,7 +276,7 @@ pub fn render_top_bar(
             let mut has_previous = false;
             for (visible, id, icon, label, tip, action) in [
                 (true, "up-btn", "icons/arrow-up.svg", Message::Up, Command::Up.label(_cx.i18n()), 0u8),
-                (ordinary, "new-folder-btn", "icons/folder-plus.svg", Message::NewFolder, Command::NewFolder.label(_cx.i18n()), 11),
+                (folder, "new-folder-btn", "icons/folder-plus.svg", Message::NewFolder, Command::NewFolder.label(_cx.i18n()), 11),
                 (!is_trash_path && has_undo_entry, "undo-btn", "icons/undo-2.svg", Message::Undo,
                     match undo_blocked {
                         Some(oxyde_lib::models::transaction::UndoBlock::Overwrite) => _cx.i18n().text(Message::UndoOverwriteUnavailable).to_string(),
@@ -277,10 +284,10 @@ pub fn render_top_bar(
                         None => undo_tooltip.clone().unwrap_or_default(),
                     }, 1),
                 (!is_trash_path && can_redo, "redo-btn", "icons/redo-2.svg", Message::Redo, redo_tooltip.clone().unwrap_or_default(), 2),
-                (selected && (ordinary || is_trash_path) && !view.trash_busy && !read_only && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, Command::Cut.label(_cx.i18n()), 3),
-                (selected && !is_trash_path && !is_network_neighborhood, "copy-btn", "icons/copy.svg", Message::Copy, Command::Copy.label(_cx.i18n()), 4),
-                (ordinary && view.clipboard_has_files && !read_only, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
-                (selected && !is_trash_path && !is_network_neighborhood && active_tab.archive_root.is_none() && !read_only && !selection_locked,
+                (selected && !view.trash_busy && !read_only && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, Command::Cut.label(_cx.i18n()), 3),
+                (selected && copyable, "copy-btn", "icons/copy.svg", Message::Copy, Command::Copy.label(_cx.i18n()), 4),
+                (folder && view.clipboard_has_files && !read_only, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
+                (selected && !is_trash_path && !read_only && !selection_locked,
                     "delete-btn", if permanent_delete { "icons/trash-off.svg" } else { "icons/trash.svg" },
                     if permanent_delete { Message::TrashDeletePermanent } else { Message::Delete }, String::new(), 6),
                 (active_tab.quick_search.is_some(), "file-location-btn", "icons/folder-search.svg", Message::OpenFileLocation, String::new(), 12),

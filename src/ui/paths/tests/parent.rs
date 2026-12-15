@@ -1,4 +1,4 @@
-use super::parent_location;
+use super::{is_network_listing, is_network_place, parent_location};
 use oxyde_lib::models::DriveInfo;
 
 fn gvfs_mount(path: &str, uri: &str) -> DriveInfo {
@@ -157,4 +157,32 @@ fn up_from_a_gvfs_share_selects_it_in_its_server() {
         super::share_left_for_server("smb://nas:4445/", &inner, &drives),
         None
     );
+}
+
+#[test]
+fn network_listings_and_places_hold_nothing_to_write_or_copy() {
+    for path in ["__network_vincinity__", "::{device}"] {
+        assert!(is_network_place(path));
+    }
+    assert!(is_network_listing("__network_vincinity__"));
+    assert!(!is_network_listing("::{device}"));
+    for path in ["trash://", "search://query"] {
+        assert!(!is_network_listing(path) && !is_network_place(path));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        assert!(is_network_listing(r"\\SERVER") && is_network_place(r"\\SERVER\"));
+        // A share is a folder: written into once opened, copied from its server.
+        assert!(!is_network_listing(r"\\SERVER\share") && !is_network_place(r"\\SERVER\share"));
+        assert!(!is_network_place(r"C:\Users"));
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        assert!(is_network_listing("smb://server") && is_network_place("smb://server/"));
+        // A share reached by URI only: its listing alone can be read.
+        assert!(
+            !is_network_listing("smb://server/share") && is_network_place("smb://server/share")
+        );
+        assert!(!is_network_place("/home/me"));
+    }
 }

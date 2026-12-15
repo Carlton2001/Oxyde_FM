@@ -526,6 +526,11 @@ pub(crate) fn item_actions(
         let properties = i18n.text(Message::Properties);
         items.retain(|item| item.label != properties.as_ref());
     }
+    // Nothing a paste could read: a server, a device or a share by URI.
+    if crate::ui::paths::is_network_place(&path) {
+        let copy = i18n.text(Message::Copy);
+        items.retain(|item| item.label != copy.as_ref());
+    }
     // A terminal has one working directory: like Nautilus, no entry for a multiple selection.
     let in_trash = view
         .state
@@ -534,7 +539,8 @@ pub(crate) fn item_actions(
     if is_dir && !in_trash && view.context_action_paths(&path).len() == 1 {
         items = with_terminal_action(items, h.clone(), &path, i18n);
     }
-    if !path.starts_with("trash:") {
+    // The Recycle Bin's items cannot be undone, as its navigation bar shows.
+    if !in_trash && !path.starts_with("trash:") {
         history_actions::insert_menu_items(&mut items, i18n, h, view);
     }
     // The actions apply to the whole selection, which a search spreads over several volumes.
@@ -580,12 +586,12 @@ pub(crate) fn pane_actions(
     }
     let mut items = network::network_actions(i18n, h.clone(), path, false);
     if path == "__network_vincinity__" {
-        let h = h.clone();
+        let handle = h.clone();
         items.push(
             dropdown::DropdownItem::new(
                 i18n.text(Message::Properties).to_string(),
                 move |_, cx| {
-                    h.update(cx, |this, cx| {
+                    handle.update(cx, |this, cx| {
                         this.context_menus.clear();
                         oxyde_lib::platform::platform()
                             .show_properties_dialog("__network_vincinity__");
@@ -595,6 +601,7 @@ pub(crate) fn pane_actions(
             )
             .icon(dropdown::IconName::SlidersHorizontal),
         );
+        history_actions::insert_menu_items(&mut items, i18n, h, view);
         return context_menu_sections(items, i18n);
     }
     if let Some(drive) = view.places.drives.iter().find(|drive| {

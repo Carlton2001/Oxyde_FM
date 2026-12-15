@@ -20,24 +20,43 @@ pub(super) fn denies_writes(path: &Path) -> bool {
             .all(|access| refused(path, access))
 }
 
+/// Whether a file or a folder can be added: any failure, an unanswered share's
+/// included, refuses.
+fn accepts_writes(path: &Path) -> bool {
+    [FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY]
+        .into_iter()
+        .any(|access| open_for(path, access).is_ok())
+}
+
 /// Opening the folder for `access` alone asks Windows' access check, and keeps no handle.
 fn refused(path: &Path, access: FILE_ACCESS_RIGHTS) -> bool {
-    let opened = std::fs::OpenOptions::new()
-        .access_mode(access.0)
-        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
-        .open(path);
-    opened.is_err_and(|error| {
+    open_for(path, access).is_err_and(|error| {
         error.raw_os_error().is_some_and(|code| {
             [ERROR_ACCESS_DENIED.0, ERROR_WRITE_PROTECT.0].contains(&(code as u32))
         })
     })
 }
 
-/// The listed subfolders that refuse writes. A share is not asked: each question would
-/// cost a round trip, and one that no longer answers would hold the others. Nor is a
-/// link to a share, which the question would follow.
+fn open_for(path: &Path, access: FILE_ACCESS_RIGHTS) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .access_mode(access.0)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+        .open(path)
+}
+
+/// The listed subfolders that refuse writes. A share's folders are not asked: each
+/// question would cost a round trip, and one that no longer answers would hold the
+/// others. Nor is a link to a share, which the question would follow. A server's shares
+/// are, as nothing else tells whether one takes a paste; one that does not answer is
+/// refused.
 pub(super) fn denied_subfolders(folder: &Path, subfolders: Vec<String>) -> Vec<String> {
+    if crate::commands::io::is_network_server(&folder.to_string_lossy()) {
+        return subfolders
+            .into_iter()
+            .filter(|share| !accepts_writes(Path::new(share)))
+            .collect();
+    }
     if super::hardware::is_network_path(folder) {
         return Vec::new();
     }

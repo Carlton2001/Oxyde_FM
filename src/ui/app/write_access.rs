@@ -14,6 +14,12 @@ impl OxydeApp {
         subfolders: Vec<String>,
         cx: &mut Context<Self>,
     ) {
+        // A server's shares take no paste until asked, nor when the question fails.
+        if oxyde_lib::commands::io::is_network_server(&folder) {
+            if let Some(tab) = self.tab_mut(&tab_id).filter(|tab| tab.path == folder) {
+                tab.denied_subfolders = std::sync::Arc::new(subfolders.iter().cloned().collect());
+            }
+        }
         if folder.contains("://") {
             return;
         }

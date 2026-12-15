@@ -52,3 +52,12 @@ fn only_links_to_another_computer_are_left_unasked() {
         assert!(links_to_share(&share));
     }
 }
+
+#[test]
+fn a_server_share_that_does_not_answer_takes_no_paste() {
+    let share = r"\\127.0.0.1\oxyde-missing-share".to_string();
+    assert_eq!(
+        denied_subfolders(Path::new(r"\\127.0.0.1"), vec![share.clone()]),
+        vec![share]
+    );
+}

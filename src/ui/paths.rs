@@ -83,6 +83,21 @@ pub(crate) fn up_location(path: &str, drives: &[DriveInfo]) -> Option<String> {
     }
 }
 
+/// The network neighbourhood or a server's list of shares: places to open, where
+/// nothing is created, pasted, moved, renamed or removed.
+pub(crate) fn is_network_listing(path: &str) -> bool {
+    path == NETWORK_NEIGHBORHOOD || oxyde_lib::commands::io::is_network_server(path)
+}
+
+/// A place no file operation reads or writes: the network neighbourhood, a server, a
+/// network device, or a share reached by URI only (Linux, GVfs's FUSE missing), whose
+/// listing alone can be read: file operations work on paths.
+pub(crate) fn is_network_place(path: &str) -> bool {
+    is_network_listing(path)
+        || path.starts_with("::{")
+        || oxyde_lib::platform::platform().is_remote_uri(path)
+}
+
 /// The entry that stands for `previous` in `parent` when Up led there from the root of
 /// a share GVfs mounted: its server lists the share by URI, not by its local folder.
 pub(crate) fn share_left_for_server(

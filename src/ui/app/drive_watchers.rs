@@ -66,9 +66,15 @@ fn in_denied_folder(denied: Option<&str>, path: &str) -> bool {
 impl OxydeApp {
     /// Whether nothing can be written at `path` shown in `pane_id`: its volume
     /// refuses writes, the pane browses an archive Oxyde cannot rewrite, or the
-    /// permissions of the folder it shows refuse the user.
+    /// permissions of the folder it shows refuse the user. Nor in a network listing, nor
+    /// to the servers and shares it lists.
     pub(crate) fn is_read_only_location(&self, pane_id: &str, path: &str) -> bool {
         let tab = self.state.find_pane(pane_id).map(|pane| pane.active_tab());
+        if tab.is_some_and(|tab| crate::ui::paths::is_network_listing(&tab.path))
+            || crate::ui::paths::is_network_place(path)
+        {
+            return true;
+        }
         let in_fixed_archive = tab
             .and_then(|tab| tab.archive_root.as_deref())
             .is_some_and(fixed_archive);
@@ -76,18 +82,18 @@ impl OxydeApp {
             in_denied_folder(tab.denied_folder.as_deref(), path)
                 || tab.undeletable_entries.contains(path)
         });
-        in_fixed_archive
-            || denied
-            || browsed_by_uri(path)
-            || on_read_only_volume(path, &self.write_protection)
+        in_fixed_archive || denied || on_read_only_volume(path, &self.write_protection)
     }
 
     /// Whether nothing can be written into the folder `path`, wherever it is
     /// shown: its volume refuses writes, it lies in an archive a tab browses
     /// and Oxyde cannot rewrite, or a tab listing it, or its parent, found its
     /// permissions refuse the user. A folder no tab lists, as in the sidebar, is not
-    /// checked here: the operation reports it.
+    /// checked here: the operation reports it. Nothing is written into a network place.
     pub(crate) fn is_read_only_path(&self, path: &str) -> bool {
+        if crate::ui::paths::is_network_place(path) {
+            return true;
+        }
         let mut refused = false;
         let mut visit = |pane: &crate::ui::workspace::PaneState| {
             refused |= pane.tabs.iter().any(|tab| {
@@ -103,14 +109,8 @@ impl OxydeApp {
         for workspace in self.workspaces() {
             workspace.layout.visit_panes(&mut visit);
         }
-        refused || browsed_by_uri(path) || on_read_only_volume(path, &self.write_protection)
+        refused || on_read_only_volume(path, &self.write_protection)
     }
-}
-
-/// A share without a local path, GVfs's FUSE missing: only its listing can be read,
-/// file operations work on paths.
-fn browsed_by_uri(path: &str) -> bool {
-    oxyde_lib::platform::platform().is_remote_uri(path)
 }
 
 /// The innermost drive holding `path`: under Linux, `/` holds every other mount.

@@ -60,6 +60,13 @@ impl OxydeApp {
         if paths.is_empty() {
             return;
         }
+        // A server or a share by URI holds nothing a paste could read.
+        if paths
+            .iter()
+            .any(|path| crate::ui::paths::is_network_place(path))
+        {
+            return;
+        }
         // Cutting from a read-only location would move nothing: menus hide it, keys do nothing.
         if cut
             && paths
