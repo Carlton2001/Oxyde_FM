@@ -484,14 +484,21 @@ impl OxydeApp {
         };
         // Files dropped from another application stay staged until their copy runs again.
         let staging = self.drop_stagings.remove(op_id);
-        self.ask_archive_password(
+        // The retry ends the group's operation in its place.
+        let created = self.take_created_items_binding(op_id);
+        let restored = created.clone();
+        let asked = self.ask_archive_password(
             &archive,
             error,
             move |this, cx| {
-                this.requeue_operation(retry, staging, cx);
+                this.requeue_operation(retry, staging, created, cx);
             },
             cx,
-        )
+        );
+        if !asked {
+            self.restore_created_items_binding(op_id, restored);
+        }
+        asked
     }
 
     /// A copy or a move refused before it started, while its conflicts were looked for in
@@ -526,6 +533,7 @@ impl OxydeApp {
         &mut self,
         operation: oxyde_lib::systems::file_ops::FileOperation,
         staging: Option<std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+        created: Option<(u64, PathBuf)>,
         cx: &mut Context<Self>,
     ) {
         // As `queue_archive_operation`: the runtime is reached from a spawned task.
@@ -538,6 +546,7 @@ impl OxydeApp {
                 if let Some(staging) = staging {
                     this.drop_stagings.insert(id.clone(), staging);
                 }
+                this.restore_created_items_binding(&id, created);
                 this.watch_file_operation(id, cx);
             });
         })

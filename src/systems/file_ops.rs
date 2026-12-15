@@ -369,6 +369,14 @@ impl FileOperationManager {
         Self::default()
     }
 
+    /// Resolves at the next change of the queue: an operation queued, parked, cancelled
+    /// or ended. Whoever polls operations reads them again then rather than at its next
+    /// tick; a change before the first poll is missed, so it keeps its tick.
+    pub fn next_change(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
+        let scheduler = self.scheduler.clone();
+        async move { scheduler.changed.notified().await }
+    }
+
     fn get_resolution(
         path: &std::path::Path,
         resolutions: &HashMap<String, ConflictAction>,

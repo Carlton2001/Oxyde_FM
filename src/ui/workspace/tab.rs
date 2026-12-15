@@ -2,6 +2,7 @@ use super::{SortColumn, SortDirection, TabLoadStatus, TabState, ViewMode};
 use gpui::{ScrollHandle, UniformListScrollHandle};
 use oxyde_lib::models::FileEntry;
 mod action_target;
+pub(super) mod created_items;
 mod scroll;
 
 #[cfg(test)]
@@ -145,6 +146,7 @@ impl TabState {
             search_revision: 0,
             pending_reveal: None,
             pending_rename_reveal: None,
+            pending_created_items: None,
             restored: false,
             opened_at: None,
             path: path.clone(),

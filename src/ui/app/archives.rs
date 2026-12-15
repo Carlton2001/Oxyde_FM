@@ -223,12 +223,19 @@ impl OxydeApp {
         jobs: Vec<(std::path::PathBuf, std::path::PathBuf)>,
         cx: &mut Context<Self>,
     ) {
+        // Extracted together, their folders are selected together.
+        let folders: Vec<&std::path::Path> = jobs
+            .iter()
+            .filter_map(|(_, destination)| destination.parent())
+            .collect();
+        let created = self.track_created_items(&folders, jobs.len(), false);
         for (source, destination) in jobs {
             self.queue_archive_operation(
                 oxyde_lib::systems::file_ops::FileOpType::Extract,
                 vec![source],
                 destination,
                 None,
+                created,
                 cx,
             );
         }
@@ -266,11 +273,16 @@ impl OxydeApp {
         sources: Vec<std::path::PathBuf>,
         destination: std::path::PathBuf,
         password: Option<oxyde_lib::utils::archive_password::ArchiveSecret>,
+        created: Option<u64>,
         cx: &mut Context<Self>,
     ) {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        let folder = destination
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_default();
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
@@ -290,6 +302,7 @@ impl OxydeApp {
                     let id =
                         this.file_ops
                             .queue_operation_on(&runtime, this.history.clone(), operation);
+                    this.bind_created_items(created, &id, &folder);
                     this.watch_file_operation(id, cx);
                 });
             }

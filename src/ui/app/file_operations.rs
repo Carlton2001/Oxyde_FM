@@ -357,16 +357,19 @@ impl OxydeApp {
                 FileOpType::Copy
             },
             paths.into_iter().map(std::path::PathBuf::from).collect(),
-            Some(std::path::PathBuf::from(target_dir)),
+            Some(std::path::PathBuf::from(&target_dir)),
             resolutions,
         );
         op.compression_quality = self.archive_quality_for_path(op.destination.as_ref().unwrap());
         op.archive_qualities = self.archive_qualities();
         op.copy_name_suffix = cx.i18n().text(Message::CopyNameSuffix).to_string();
         op.set_turbo(self.config.default_turbo_mode);
+        let folder = std::path::PathBuf::from(&target_dir);
+        let created = self.track_created_items(&[&folder], 1, false);
         let op_id = self
             .file_ops
             .queue_operation_on(&runtime, self.history.clone(), op);
+        self.bind_created_items(created, &op_id, &folder);
         if let Some(staging) = staging {
             self.drop_stagings.insert(op_id.clone(), staging);
         }
@@ -395,11 +398,15 @@ impl OxydeApp {
             async move {
                 let mut previous = None;
                 loop {
-                    cx.background_executor()
-                        .timer(std::time::Duration::from_millis(200))
+                    // The end shows at once: what it created is selected as it appears.
+                    let tick = cx
+                        .background_executor()
+                        .timer(std::time::Duration::from_millis(200));
+                    futures::future::select(Box::pin(tick), Box::pin(operations.next_change()))
                         .await;
                     let Some(progress) = operations.operation_progress(&op_id) else {
                         handle.update(&mut cx, |app, cx| {
+                            app.created_items_ended(&op_id, Vec::new(), cx);
                             app.resume_viewers_after_deletion(&op_id, true, cx)
                         });
                         break;
@@ -475,6 +482,7 @@ impl OxydeApp {
                                     if this.retry_operation_with_password(&op_id, &error, cx) {
                                         return;
                                     }
+                                    this.created_items_ended(&op_id, Vec::new(), cx);
                                     // The alert below reports the kept files; a toast would repeat it.
                                     let recovery =
                                         this.refresh_after_archive_recovery(&error, cx).is_some();
@@ -495,10 +503,25 @@ impl OxydeApp {
                             break;
                         }
                         OpStatus::Completed => {
+                            // What it created is read off the UI thread: a large copy
+                            // has many sources.
+                            let tracked =
+                                handle.update(&mut cx, |this, _| this.tracks_created_items(&op_id));
+                            let created = if tracked {
+                                let (operations, id) = (operations.clone(), op_id.clone());
+                                tokio::task::spawn_blocking(move || {
+                                    super::created_selection::created_paths(&operations, &id)
+                                })
+                                .await
+                                .unwrap_or_default()
+                            } else {
+                                Vec::new()
+                            };
                             handle.update(&mut cx, |this, cx| {
                                 this.reporting_from(origin, |this| {
                                     this.resume_viewers_after_deletion(&op_id, false, cx);
                                     this.refresh_all_tabs(cx);
+                                    this.created_items_ended(&op_id, created, cx);
                                     this.refresh_sidebars();
                                     this.reconcile_watchers(cx);
                                     let message = match op_type {
@@ -523,6 +546,7 @@ impl OxydeApp {
                         }
                         OpStatus::Cancelled => {
                             handle.update(&mut cx, |app, cx| {
+                                app.created_items_ended(&op_id, Vec::new(), cx);
                                 app.archive_folder_cancelled(&op_id);
                                 app.resume_viewers_after_deletion(&op_id, true, cx);
                                 cx.notify();

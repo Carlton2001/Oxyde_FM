@@ -24,6 +24,7 @@ pub use places::Places;
 pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
 pub(crate) use selected_paths::SelectedPaths;
 pub(crate) use sorting::sort_files;
+pub(crate) use tab::created_items::CreatedItems;
 pub(crate) use tool_panes::is_tool_path;
 mod tree;
 mod viewer;
@@ -197,6 +198,9 @@ pub struct TabState {
     pub pending_reveal: Option<String>,
     /// Renamed while selected: shown by the least scroll once the listing has it.
     pub pending_rename_reveal: Option<String>,
+    /// What a paste, a compression or an extraction created here, selected once the
+    /// listing has it.
+    pub pending_created_items: Option<CreatedItems>,
     /// Restored from the saved workspace and not listed yet: a location that
     /// vanished meanwhile, such as an unmounted volume, falls back home.
     pub restored: bool,

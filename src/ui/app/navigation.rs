@@ -1025,6 +1025,7 @@ impl OxydeApp {
                                     tab.list_scroll = UniformListScrollHandle::new();
                                 }
                                 tab.reveal_pending_item(pane_width);
+                                tab.select_created_items();
                                 super::rename::reveal_renamed_item(tab, pane_width);
                             }
                             // A refresh of a folder already shown that fails for a passing

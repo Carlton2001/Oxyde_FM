@@ -42,6 +42,7 @@ mod archives;
 mod calendar;
 mod clipboard;
 mod cloud_availability;
+mod created_selection;
 mod file_operations;
 mod file_preparation;
 pub(crate) use archives::archive_extension;
@@ -527,6 +528,8 @@ pub struct OxydeApp {
     reporting: Option<WindowId>,
     /// The main window each watched operation started in, where its progress shows.
     operation_windows: std::collections::HashMap<String, Option<WindowId>>,
+    /// The tabs that select what queued operations create once they end.
+    created_selections: created_selection::CreatedSelections,
     /// The fields of no window (the session's, before a browsing window shows them or
     /// after the last one closed) while a file chooser's window has its own on.
     windowless: Option<main_windows::WindowFields>,
@@ -891,6 +894,7 @@ impl OxydeApp {
             last_active_window: None,
             reporting: None,
             operation_windows: Default::default(),
+            created_selections: Default::default(),
             windowless: None,
             operations_panel_view: None,
             archive_creation: None,

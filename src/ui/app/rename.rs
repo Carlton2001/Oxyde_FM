@@ -319,11 +319,16 @@ impl OxydeApp {
             // The password goes with the operation: an archive already at that name
             // keeps its own remembered password, whatever happens to this one.
             self.cancel_rename(cx);
+            // The archive is the item sought: filters hiding it are cleared.
+            let created = destination
+                .parent()
+                .and_then(|folder| self.track_created_items(&[folder], 1, true));
             self.queue_archive_operation(
                 oxyde_lib::systems::file_ops::FileOpType::Compress,
                 sources,
                 destination,
                 secret,
+                created,
                 cx,
             );
             return;
