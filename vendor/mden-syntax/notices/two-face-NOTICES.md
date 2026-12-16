@@ -1,6 +1,6 @@
 # two-face grammar notices
 
-Oxyde embeds the grammars bat curates through `two-face` v0.5.3+bat-0.27.0. These are the licenses two-face records for them.
+The grammars bat curates are embedded through `two-face` v0.5.3+bat-0.27.0. These are the licenses two-face records for them.
 
 <details>
 <summary>syntaxes/01_Packages/Rust/LICENSE.txt</summary>

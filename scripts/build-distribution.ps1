@@ -100,7 +100,7 @@ try {
     $syntaxNotices = Join-Path $stage 'licenses/syntaxes'
     New-Item -ItemType Directory -Path $syntaxNotices -Force | Out-Null
     foreach ($notice in @('README.md', 'PowerShell-NOTICES.txt', 'bat-LICENSE-MIT.txt', 'two-face-NOTICES.md', 'Oniguruma-LICENSE.txt')) {
-        Copy-Item -LiteralPath (Join-Path $projectRoot "vendor/syntaxes/$notice") -Destination $syntaxNotices
+        Copy-Item -LiteralPath (Join-Path $projectRoot "vendor/mden-syntax/notices/$notice") -Destination $syntaxNotices
     }
     $dependencyNotices = Join-Path $stage 'licenses/dependencies'
     New-Item -ItemType Directory -Path $dependencyNotices -Force | Out-Null

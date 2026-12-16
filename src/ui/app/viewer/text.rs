@@ -12,7 +12,10 @@ mod selection;
 pub(super) use selection::{word_at, MAX_COPY_BYTES};
 mod syntax;
 
-pub(super) fn code_highlights(language: &str, text: &str) -> Vec<(std::ops::Range<usize>, u8)> {
+pub(super) fn code_highlights(
+    language: &str,
+    text: &str,
+) -> Vec<(std::ops::Range<usize>, syntax::Kind)> {
     syntax::highlight_within(
         &format!("block.{language}"),
         text,
@@ -25,18 +28,22 @@ pub(super) fn code_highlights(language: &str, text: &str) -> Vec<(std::ops::Rang
 
 /// The face of a syntax category, in text files and rendered Markdown alike.
 /// JetBrains Mono keeps its advance in bold and italic, so rows stay aligned.
-pub(super) fn syntax_style(kind: u8, theme: &crate::ui::theme::OxydeTheme) -> HighlightStyle {
+pub(super) fn syntax_style(
+    kind: syntax::Kind,
+    theme: &crate::ui::theme::OxydeTheme,
+) -> HighlightStyle {
+    use syntax::Kind;
     HighlightStyle {
         color: Some(match kind {
-            1 => theme.text_muted,
-            2 => theme.success_text,
-            3 | 9 => theme.warning_text,
-            4 | 7 | 8 | 10 => theme.accent,
-            5 => theme.file_icons.code,
-            _ => theme.error,
+            Kind::Comment => theme.text_muted,
+            Kind::String => theme.success_text,
+            Kind::Constant | Kind::Bold => theme.warning_text,
+            Kind::Keyword | Kind::Variable | Kind::Heading | Kind::Italic => theme.accent,
+            Kind::Name => theme.file_icons.code,
+            Kind::Invalid => theme.error,
         }),
-        font_weight: (kind == 9).then_some(FontWeight::BOLD),
-        font_style: (kind == 10).then_some(FontStyle::Italic),
+        font_weight: (kind == Kind::Bold).then_some(FontWeight::BOLD),
+        font_style: (kind == Kind::Italic).then_some(FontStyle::Italic),
         ..Default::default()
     }
 }

@@ -90,7 +90,7 @@ licenses() {
     install -Dm 644 "$notices" "$1/THIRD-PARTY-NOTICES.md"
     install -m 644 licenses/dependencies/*.txt "$1"
     for notice in README.md PowerShell-NOTICES.txt bat-LICENSE-MIT.txt two-face-NOTICES.md Oniguruma-LICENSE.txt; do
-        install -Dm 644 "vendor/syntaxes/$notice" "$1/syntaxes/$notice"
+        install -Dm 644 "vendor/mden-syntax/notices/$notice" "$1/syntaxes/$notice"
     done
 }
 

@@ -97,7 +97,7 @@ pub(super) struct Span {
     pub(super) mark: bool,
     pub(super) link: bool,
     pub(super) script: Option<Script>,
-    pub(super) syntax: u8,
+    pub(super) syntax: Option<mden_syntax::Kind>,
 }
 
 pub(super) struct Block {
@@ -250,7 +250,7 @@ impl Builder<'_> {
                         .into_iter()
                         .map(|(range, syntax)| Span {
                             range,
-                            syntax,
+                            syntax: Some(syntax),
                             ..Default::default()
                         })
                         .collect();

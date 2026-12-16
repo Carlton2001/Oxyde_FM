@@ -1,7 +1,7 @@
 //! Fenced code in Markdown source, colored by its own language as rendered
 //! Markdown colors it. pulldown-cmark finds the blocks, nested in lists and
 //! quotes too; the Markdown grammar's spans inside them are dropped.
-use super::Span;
+use mden_syntax::{Embeds, Span};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use std::{collections::VecDeque, ops::Range, time::Duration};
 
@@ -97,10 +97,10 @@ impl Fences {
             budget,
         }
     }
+}
 
-    /// Whether a Markdown span lies outside every fenced code. Spans are
-    /// tested in source order.
-    pub(super) fn outside(&mut self, span: &Range<usize>) -> bool {
+impl Embeds for Fences {
+    fn outside(&mut self, span: &Range<usize>) -> bool {
         while self
             .code
             .get(self.cursor)
@@ -113,9 +113,8 @@ impl Fences {
             .is_none_or(|code| code.start >= span.end)
     }
 
-    /// Moves into `spans` the code spans starting before `end`, analysing
-    /// each block once the source reaches it.
-    pub(super) fn take_before(&mut self, text: &str, end: usize, spans: &mut Vec<Span>) {
+    /// Analyses each block once the source reaches it.
+    fn take_before(&mut self, text: &str, end: usize, spans: &mut Vec<Span>) {
         while self
             .blocks
             .front()

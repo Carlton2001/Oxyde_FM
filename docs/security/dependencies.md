@@ -6,7 +6,7 @@ User decision: keep `paste 1.0.15`, `ttf-parser 0.25.1`, `bincode 1.3.3`, `zvari
 | --- | --- | --- |
 | `paste` | Compile-time macro in `lofty` (Oxyde's audio metadata, `utils/audio_metadata.rs`); OpenEXR no longer takes it since `exr` 1.74.3 dropped `pulp` | A `lofty` release that drops it (0.25.5 still uses it). Do not remove audio metadata to hide it |
 | `ttf-parser` | GPUI glyph checks, and `fontdb` 0.23 through GPUI's `cosmic-text` | Fontations/`skrifa`, with a GPUI update that adopts it, checking API and rendering changes |
-| `bincode` | Syntect's bundled syntax dumps (`default-syntaxes`), two-face's and Oxyde's PowerShell dump | A Syntect release that drops it, which two-face would follow; Oxyde does not call it directly |
+| `bincode` | Syntect's bundled syntax dumps (`default-syntaxes`) and two-face's, through `mden-syntax` | A Syntect release that drops it, which two-face would follow; Oxyde does not call it directly |
 | `zvariant`, `zvariant_derive`, `zbus_names` | zbus 5 on Linux only: Oxyde's D-Bus calls (UDisks2, single instance, FileManager1, the portal's file chooser) and GPUI's Linux backend (ashpd, AccessKit, oo7) | zbus 6, which merges them as its `wire` module, once GPUI's Linux backend adopts it; moving Oxyde alone would add a second zbus. A broad `cargo update` does the same through `notify-rust` 4.19, which takes zbus 6: keep `notify-rust` 4.18 until then |
 | `chrono` | Oxyde's dates: file times, date groups, advanced search filters and calendar, ZIP times, Linux trash; also GPUI, Zed crates and `zip` through the feature Oxyde enables | `jiff`, already in the graph through `env_logger` and `trash` (5.4 dropped `chrono`), once GPUI drops `chrono`; `zip` offers a `jiff` feature instead. Migrating Oxyde alone would keep both |
 

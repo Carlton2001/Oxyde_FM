@@ -52,11 +52,10 @@ impl Inline {
             let Some(range) = local(&span.range) else {
                 continue;
             };
-            let syntax = if span.syntax != 0 {
-                super::super::text::syntax_style(span.syntax, theme)
-            } else {
-                Default::default()
-            };
+            let syntax = span
+                .syntax
+                .map(|kind| super::super::text::syntax_style(kind, theme))
+                .unwrap_or_default();
             let mut style = HighlightStyle {
                 color: syntax
                     .color

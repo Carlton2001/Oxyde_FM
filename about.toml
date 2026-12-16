@@ -8,3 +8,7 @@ accepted = ["bzip2-1.0.6"]
 
 [oxyde]
 accepted = ["GPL-3.0-only"]
+
+# MDen's syntax highlighting, vendored in vendor/mden-syntax, by the same author.
+[mden-syntax]
+accepted = ["GPL-3.0-only"]

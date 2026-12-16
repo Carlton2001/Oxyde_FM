@@ -94,9 +94,9 @@ raw-window-handle = "0.6.2"
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 tempfile = "3.10"
-syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-onig"] }
-# bat's grammars, precompiled for Syntect, for the languages its own pack lacks.
-two-face = { version = "0.5.3", default-features = false, features = ["syntect-onig"] }
+# MDen's syntax highlighting (Syntect, bat's grammars through two-face), copied
+# from MDen by scripts/sync-mden-syntax.ps1: vendor/mden-syntax/README.oxyde.md.
+mden-syntax = { path = "vendor/mden-syntax" }
 pulldown-cmark = { version = "0.13", default-features = false }
 lofty = "0.25.4"
 minisign-verify = "0.3"
@@ -105,6 +105,9 @@ base64 = "0.23"
 [dev-dependencies]
 # Builds RAR fixtures; the application itself never writes RAR.
 rars = { version = "0.13.2", default-features = false, features = ["encryption", "write"] }
+# The grammar packs of mden-syntax, whose extensions the file types must cover.
+syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-onig"] }
+two-face = { version = "=0.5.3", default-features = false, features = ["syntect-onig"] }
 
 # Only the frozen Windows icon baselines, kept byte for byte: src/platform/icons/tests/.
 [target.'cfg(target_os = "windows")'.dev-dependencies]

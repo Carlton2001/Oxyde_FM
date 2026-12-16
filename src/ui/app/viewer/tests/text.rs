@@ -45,7 +45,7 @@ fn line_numbers_skip_continuations_and_styling_expands_tabs() {
         lines: Arc::new(lines),
         highlights: Arc::new(vec![Arc::from([syntax::Span {
             range: 0..7,
-            kind: 2,
+            kind: syntax::Kind::String,
         }])]),
         columns: 8,
     };
@@ -73,7 +73,7 @@ fn highlights_are_clipped_to_each_wrapped_utf8_row() {
         lines: Arc::new(lines),
         highlights: Arc::new(vec![Arc::from([syntax::Span {
             range: 0..text.len(),
-            kind: 2,
+            kind: syntax::Kind::String,
         }])]),
         columns: 2,
     };
@@ -99,7 +99,7 @@ fn wrapped_rows_preserve_indent_and_shift_syntax_ranges() {
             lines: Arc::new(lines),
             highlights: Arc::new(vec![Arc::from([syntax::Span {
                 range: 0..source.len(),
-                kind: 2,
+                kind: syntax::Kind::String,
             }])]),
             columns,
         };
@@ -169,21 +169,21 @@ fn a_row_reads_its_highlights_across_analysis_chunks() {
         highlights: Arc::new(vec![
             Arc::from([syntax::Span {
                 range: 0..3,
-                kind: 2,
+                kind: syntax::Kind::String,
             }]),
             Arc::from([
                 syntax::Span {
                     range: 4..7,
-                    kind: 2,
+                    kind: syntax::Kind::String,
                 },
                 syntax::Span {
                     range: 8..13,
-                    kind: 2,
+                    kind: syntax::Kind::String,
                 },
             ]),
             Arc::from([syntax::Span {
                 range: 14..18,
-                kind: 2,
+                kind: syntax::Kind::String,
             }]),
         ]),
         columns: 80,
