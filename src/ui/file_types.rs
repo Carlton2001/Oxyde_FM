@@ -1,6 +1,6 @@
 //! Shared code-file recognition for grouping, icons and text previews.
 //! Includes Oxyde's existing formats and the inventory of the Viewer's grammars: Syntect
-//! 5.3's pack, bat's through two-face, and PowerShell.
+//! 5.3's pack and bat's through two-face.
 //! Keep this static: loading syntax grammars must never happen during UI listing.
 use std::{collections::HashSet, sync::LazyLock};
 

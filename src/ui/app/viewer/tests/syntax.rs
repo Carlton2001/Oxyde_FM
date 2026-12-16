@@ -53,17 +53,14 @@ fn xaml_uses_xml_syntax_for_tags_attributes_and_quoted_values() {
     );
 }
 
-fn grammar(path: &str, text: &str) -> Option<String> {
-    syntaxes()
-        .for_file(path, text)
-        .map(|(_, syntax)| syntax.name.clone())
+fn grammar_name(path: &str, text: &str) -> Option<String> {
+    grammar(path, text).map(|grammar| grammar.syntax().name.clone())
 }
 
 #[test]
 fn each_pack_resolves_its_links_and_the_lightest_grammar_wins() {
-    let syntaxes = syntaxes();
-    for set in [&syntaxes.syntect, &syntaxes.extra, &syntaxes.bat] {
-        assert!(set.find_unlinked_contexts().is_empty());
+    for pack in PACKS {
+        assert!(pack.load().find_unlinked_contexts().is_empty(), "{pack:?}");
     }
     for (path, name) in [
         ("profile.ps1", "PowerShell"),
@@ -92,12 +89,106 @@ fn each_pack_resolves_its_links_and_the_lightest_grammar_wins() {
         ("App.csproj", "XML"),
         ("App.vcxproj", "XML"),
     ] {
-        assert_eq!(grammar(path, "").as_deref(), Some(name), "{path}");
+        assert_eq!(grammar_name(path, "").as_deref(), Some(name), "{path}");
     }
-    assert!(std::ptr::eq(
-        syntaxes.for_file("main.rs", "").unwrap().0,
-        &syntaxes.syntect
-    ));
+    let packs = load_packs();
+    assert_eq!(find(&packs, "main.rs", "").unwrap().0, Pack::Syntect);
+    assert_eq!(find(&packs, "Cargo.toml", "").unwrap().0, Pack::Bat);
+}
+
+#[test]
+fn code_block_languages_resolve_through_names_and_aliases() {
+    for (language, name) in [
+        ("rust", "Rust"),
+        ("javascript", "JavaScript"),
+        ("jsx", "JavaScript (Babel)"),
+        ("c++", "C++"),
+        ("c#", "C#"),
+        ("csharp", "C#"),
+        ("powershell", "PowerShell"),
+        ("pwsh", "PowerShell"),
+        ("shell", "Bourne Again Shell (bash)"),
+        ("golang", "Go"),
+        ("docker", "Dockerfile"),
+        ("objc", "Objective-C"),
+        ("jsonc", "JSON"),
+        ("batch", "Batch File"),
+    ] {
+        assert_eq!(
+            grammar_name(&format!("block.{language}"), "").as_deref(),
+            Some(name),
+            "{language}"
+        );
+    }
+    // Plain text colors nothing, so no grammar is kept for it.
+    assert!(grammar_name("notes.txt", "").is_none());
+}
+
+fn entry(grammar: &Arc<Grammar>, used: Instant) -> Entry {
+    Entry {
+        pack: Pack::Syntect,
+        grammar: grammar.clone(),
+        used,
+    }
+}
+
+#[test]
+fn idle_grammars_are_released_one_by_one() {
+    let start = Instant::now();
+    let search = Arc::new(SyntaxSet::new());
+    let packs: Packs = [search.clone(), Arc::new(SyntaxSet::new())];
+    let own = |index| {
+        Arc::new(Grammar {
+            set: Arc::new(SyntaxSet::new()),
+            index,
+        })
+    };
+    let (first, second) = (own(0), own(1));
+    let mut cache = Cache {
+        packs: Some((packs, start + Duration::from_secs(8))),
+        grammars: vec![
+            entry(&first, start),
+            entry(&second, start + Duration::from_secs(8)),
+        ],
+    };
+    drop((first, second));
+    let (released, next) = expire(&mut cache, start + IDLE_RELEASE);
+    assert_eq!(
+        (released.grammars.len(), released.packs.is_some()),
+        (1, false)
+    );
+    assert_eq!(cache.grammars[0].grammar.index, 1);
+    assert_eq!(next, Some(Duration::from_secs(8)));
+    // A grammar an analysis still holds stays, however long unused; the idle
+    // search packs go.
+    let held = cache.grammars[0].grammar.clone();
+    let late = start + IDLE_RELEASE + Duration::from_secs(8);
+    let (released, _) = expire(&mut cache, late);
+    assert_eq!(
+        (released.grammars.len(), released.packs.is_some()),
+        (0, true)
+    );
+    drop(held);
+    let (released, next) = expire(&mut cache, late);
+    assert_eq!(released.grammars.len(), 1);
+    assert_eq!(next, None);
+
+    // A released grammar that compiled in a search pack takes the packs along.
+    let shared = Arc::new(Grammar {
+        set: search.clone(),
+        index: 0,
+    });
+    let mut cache = Cache {
+        packs: Some(([search, Arc::new(SyntaxSet::new())], late)),
+        grammars: vec![entry(&shared, start)],
+    };
+    drop(shared);
+    let (released, next) = expire(&mut cache, late);
+    assert_eq!(
+        (released.grammars.len(), released.packs.is_some()),
+        (1, true)
+    );
+    assert_eq!(next, None);
 }
 
 #[test]
@@ -145,30 +236,12 @@ fn two_face_notices_ship_for_its_release() {
                 .unwrap()
                 .0
         ),
-        "two-face changed: run scripts/syntax-dump"
+        "two-face changed: run scripts/syntax-notices"
     );
     for license in two_face::acknowledgement::listing().for_syntaxes() {
         let mut section = String::new();
         license.write_md(&mut section);
         assert!(notices.contains(&section), "{}", license.rel_path.display());
-    }
-}
-
-#[test]
-fn embedded_syntaxes_were_compiled_from_the_vendored_grammars() {
-    let extra: ExtraSyntaxes = syntect::dumps::from_reader(EXTRA_SYNTAXES).unwrap();
-    let sources = [(
-        "PowerShell",
-        &include_bytes!("../../../../../vendor/syntaxes/PowerShell.sublime-syntax")[..],
-    )];
-    assert_eq!(extra.len(), sources.len());
-    for ((name, hash, syntax), (expected, source)) in extra.iter().zip(sources) {
-        assert_eq!((name.as_str(), syntax.name.as_str()), (expected, expected));
-        assert_eq!(
-            *hash,
-            blake3::hash(source).to_hex().to_string(),
-            "{name} changed: run scripts/syntax-dump"
-        );
     }
 }
 
@@ -269,7 +342,6 @@ fn syntax_grammar_costs() {
         ("JSX", "x.jsx", JSX_SAMPLE.to_owned()),
     ];
     let platform = oxyde_lib::platform::platform();
-    let syntaxes = syntaxes();
     let theme = Theme::default();
     let run = |set: &SyntaxSet, syntax: &SyntaxReference, source: &str| {
         let started = Instant::now();
@@ -280,10 +352,11 @@ fn syntax_grammar_costs() {
         started.elapsed()
     };
     for (label, path, source) in samples {
-        let Some((set, syntax)) = syntaxes.for_file(path, "") else {
+        let Some(grammar) = grammar(path, "") else {
             println!("{label:<10} no grammar");
             continue;
         };
+        let (set, syntax) = (&grammar.set, grammar.syntax());
         let before = platform.process_memory_snapshot().unwrap().private_bytes;
         let first = run(set, syntax, &source);
         let after = platform.process_memory_snapshot().unwrap().private_bytes;

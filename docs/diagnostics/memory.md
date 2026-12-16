@@ -28,17 +28,17 @@ If Viewer pixels fall to zero and caches stay small, the remainder is not due to
 
 ## Grammar initialization
 
-The grammar packs load in a few milliseconds, off the UI thread, when syntax analysis is requested (about 1.7 MiB of Private Bytes on Windows); each grammar then compiles its regexes on first use. Measured on Windows, test build, on 2026-12-16 (Private Bytes, first file):
+The search packs load in a few milliseconds, off the UI thread, when syntax analysis is requested (about 1.7 MiB of Private Bytes on Windows); each grammar then compiles its regexes on first use, in a copy of its pack of its own after the first (Syntect's 0.4 MiB, bat's 1.2 MiB). Grammars that embed others (HTML, Svelte, TSX, JSX) compile them in that copy too, about 0.5 to 1 MiB more than when all grammars shared one pack. Measured on Windows, test build, on 2026-12-16 (Private Bytes, first file):
 
 | Grammar | Oniguruma | fancy-regex before |
 | --- | --- | --- |
-| Rust, Python, JavaScript, Bash, PowerShell, HTML | 0.4 to 1.8 MiB, 5 to 26 ms | 11 to 15 MiB, 45 to 125 ms |
-| C++ | 2.5 MiB, 9 ms | 30 MiB, 120 to 200 ms |
-| Svelte | 3 to 4 MiB, 18 ms | 22 MiB, 100 to 125 ms |
-| TypeScript, TSX | 6 MiB, 21 to 24 ms | 92 to 100 MiB, 470 to 560 ms |
-| Markdown, 43 KiB of long prose lines | 1 MiB, 370 to 500 ms | 14 MiB, 260 to 370 ms, then about 180 ms |
+| Rust, Python, JavaScript, Bash, PowerShell, HTML | 0.3 to 2 MiB, 5 to 26 ms | 11 to 15 MiB, 45 to 125 ms |
+| C++ | 3 MiB, 9 ms | 30 MiB, 120 to 200 ms |
+| Svelte | 3.6 MiB, 18 ms | 22 MiB, 100 to 125 ms |
+| TypeScript, TSX | 6.4 to 7 MiB, 22 to 24 ms | 92 to 100 MiB, 470 to 560 ms |
+| Markdown, 43 KiB of long prose lines | 1 MiB, 370 to 510 ms | 14 MiB, 260 to 370 ms, then about 180 ms |
 
-The packs are freed 30 s after the last analysis that used them; on Linux `malloc_trim` then returns glibc's free pages. Before 2026-12-02 the merged pack cost about 24 MiB of Private Bytes on Windows, kept until exit. To replay the load alone, then each grammar's first and second analysis, each in a fresh process:
+Each grammar is freed 30 s after the last analysis that used it, the search packs 30 s after the last search; on Linux `malloc_trim` then returns glibc's free pages. Before 2026-12-02 the merged pack cost about 24 MiB of Private Bytes on Windows, kept until exit. To replay the load alone, then each grammar's first and second analysis, each in a fresh process:
 
 ```powershell
 cargo test --offline --locked --bin oxyde syntax_initialization_memory -- --ignored --test-threads=1 --nocapture
