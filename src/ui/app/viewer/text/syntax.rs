@@ -1,7 +1,7 @@
 //! Bounded syntax analysis, performed in the background, never during render.
 use std::{
     ops::Range,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 use syntect::{
@@ -275,6 +275,52 @@ fn release_when_idle() {
     }
 }
 
+/// RGB values encode categories only; render resolves the current Oxyde theme on
+/// every frame, so switching themes never requires another parse.
+static THEME: LazyLock<Theme> = LazyLock::new(|| {
+    let mut theme = Theme::default();
+    for (scope, kind) in [
+        ("comment", 1),
+        ("string", 2),
+        ("constant", 3),
+        ("keyword, storage", 4),
+        ("entity.name, support", 5),
+        ("variable", 7),
+        ("invalid", 6),
+        // Markdown source, as MDen colors it.
+        (
+            "markup.heading, markup.list.numbered.bullet, markup.list.unnumbered.bullet, punctuation.definition.blockquote",
+            8,
+        ),
+        ("markup.bold", 9),
+        ("markup.italic", 10),
+        ("markup.raw.inline", 2),
+        ("meta.link, meta.image, markup.underline.link", 4),
+        (
+            "punctuation.definition.bold, punctuation.definition.italic, punctuation.definition.raw.code-fence",
+            1,
+        ),
+        ("entity.name.section.markdown", 8),
+        ("text.html.markdown meta.tag", 1),
+        ("text.html.markdown entity.name.tag", 4),
+        ("text.html.markdown entity.other.attribute-name", 7),
+    ] {
+        theme.scopes.push(ThemeItem {
+            scope: scope.parse().expect("static syntax selector"),
+            style: StyleModifier {
+                foreground: Some(Color {
+                    r: kind,
+                    g: 0,
+                    b: 0,
+                    a: 255,
+                }),
+                ..Default::default()
+            },
+        });
+    }
+    theme
+});
+
 #[derive(Clone)]
 pub(super) struct Span {
     pub(super) range: Range<usize>,
@@ -331,49 +377,7 @@ fn analyse(
         return;
     };
     let (set, syntax) = (&grammar.set, grammar.syntax());
-    // RGB values encode categories only; render resolves the current Oxyde
-    // theme on every frame, so switching themes never requires another parse.
-    let mut theme = Theme::default();
-    for (scope, kind) in [
-        ("comment", 1),
-        ("string", 2),
-        ("constant", 3),
-        ("keyword, storage", 4),
-        ("entity.name, support", 5),
-        ("variable", 7),
-        ("invalid", 6),
-        // Markdown source, as MDen colors it.
-        (
-            "markup.heading, markup.list.numbered.bullet, markup.list.unnumbered.bullet, punctuation.definition.blockquote",
-            8,
-        ),
-        ("markup.bold", 9),
-        ("markup.italic", 10),
-        ("markup.raw.inline", 2),
-        ("meta.link, meta.image, markup.underline.link", 4),
-        (
-            "punctuation.definition.bold, punctuation.definition.italic, punctuation.definition.raw.code-fence",
-            1,
-        ),
-        ("entity.name.section.markdown", 8),
-        ("text.html.markdown meta.tag", 1),
-        ("text.html.markdown entity.name.tag", 4),
-        ("text.html.markdown entity.other.attribute-name", 7),
-    ] {
-        theme.scopes.push(ThemeItem {
-            scope: scope.parse().expect("static syntax selector"),
-            style: StyleModifier {
-                foreground: Some(Color {
-                    r: kind,
-                    g: 0,
-                    b: 0,
-                    a: 255,
-                }),
-                ..Default::default()
-            },
-        });
-    }
-    let mut highlighter = HighlightLines::new(syntax, &theme);
+    let mut highlighter = HighlightLines::new(syntax, &THEME);
     let mut fences = (syntax.name == "Markdown").then(|| fences::Fences::find(text, budget));
     let started = Instant::now();
     let mut published = started;
