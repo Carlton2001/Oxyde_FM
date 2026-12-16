@@ -14,6 +14,8 @@ Adding an alternative to the manifest does not replace an indirect dependency. D
 
 The decision rests on the RustSec report of 2026-10-09: three maintenance advisories, no published vulnerability for the Windows x86_64 filters. `chrono` was added after the RustSec audit of 2026-12-01: nine maintenance advisories, no published vulnerability for the Windows and Linux x86_64 filters. `rustybuzz 0.20.1` left the graph with resvg/usvg 0.49 (commit `3602fff2`), which shape SVG text with `harfrust`; `yaml-rust 0.4.5` left it when the vendored grammars became a dump compiled ahead of time by `scripts/syntax-dump`, a package of its own that alone keeps Syntect's `yaml-load` (`two-face`, added next, ships precompiled grammars and adds no advisory); the audits of 2026-12-02 and 2026-12-06 then show seven maintenance advisories and no published vulnerability for the Windows and Linux x86_64 filters. The 2026-10-09 report stays in Git history (`docs/security/rustsec-windows-2026-10-09.json`, removed after commit `afa2999f`); the audit workflow keeps the current one as an artifact.
 
+Oniguruma, the C regex library that colors text previews (`onig_sys`), has been archived upstream since April 2025 and has no RustSec advisory; the [previews architecture](../architecture/previews.md#oniguruma) gives its exposure and how to switch back to `fancy-regex`.
+
 ## When to reconsider
 
 - A published vulnerability affects a version and path actually used.

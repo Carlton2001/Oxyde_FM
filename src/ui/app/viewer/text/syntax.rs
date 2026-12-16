@@ -15,37 +15,24 @@ const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 16 * 1024;
 const MAX_SPANS: usize = 1_000_000;
 /// PowerShell from `vendor/syntaxes`, compiled ahead of time by `scripts/syntax-dump`
-/// so that no YAML parser ships; two-face leaves it out with the Rust regex backend.
+/// so that no YAML parser ships. It is looked up before two-face's own PowerShell.
 const EXTRA_SYNTAXES: &[u8] =
     include_bytes!("../../../../../vendor/syntaxes/extra-syntaxes.packdump");
 /// Name, BLAKE3 of the source grammar and its compiled definition.
 type ExtraSyntaxes = Vec<(String, String, SyntaxDefinition)>;
-/// Suffixes and Markdown fence names read with another grammar. bat's TypeScript
-/// compiles to about 70 MiB of automata with the Rust regex backend; JavaScript
-/// covers its comments, strings, numbers and shared keywords.
-const ALIASES: &[(&str, &str)] = &[
-    ("xaml", "xml"),
-    ("csproj", "xml"),
-    ("vcxproj", "xml"),
-    ("ts", "js"),
-    ("mts", "js"),
-    ("cts", "js"),
-    ("tsx", "js"),
-    ("jsx", "js"),
-    ("typescript", "js"),
-];
+/// Suffixes read with another grammar.
+const ALIASES: &[(&str, &str)] = &[("xaml", "xml"), ("csproj", "xml"), ("vcxproj", "xml")];
 /// Syntect reads these as Ruby Haml and Bash; bat has their own grammars.
 const BAT_FIRST: &[&str] = &["sass", "fish"];
-/// Never chosen, even through a first line or a fence name.
-const EXCLUDED: &[&str] = &["TypeScript", "TypeScriptReact"];
-/// Each regex compiles on its first use, up to tens of MiB for a rich grammar.
+/// Each regex compiles on its first use, a few MiB for a rich grammar.
 /// They stay compiled between files, then are freed once unused this long.
 const IDLE_RELEASE: Duration = Duration::from_secs(30);
 
 /// Three packs searched in order, never merged: linking them into one set would
 /// load every grammar at once, while each pack loads a grammar on first use.
 struct Syntaxes {
-    /// Syntect's own pack: its grammars compile far smaller than bat's newer ones.
+    /// Syntect's own pack, searched first so that its grammars keep their colors
+    /// where bat's pack has one too.
     syntect: SyntaxSet,
     extra: SyntaxSet,
     /// bat's pack, for the languages the first two lack.
@@ -73,18 +60,14 @@ impl Syntaxes {
         syntaxes
     }
 
-    /// The first pack where `lookup` finds an allowed grammar, with that pack.
+    /// The first pack where `lookup` finds a grammar, with that pack.
     fn find<'a>(
         &'a self,
         lookup: impl Fn(&'a SyntaxSet) -> Option<&'a SyntaxReference>,
     ) -> Option<(&'a SyntaxSet, &'a SyntaxReference)> {
         [&self.syntect, &self.extra, &self.bat]
             .into_iter()
-            .find_map(|set| {
-                lookup(set)
-                    .filter(|syntax| !EXCLUDED.contains(&syntax.name.as_str()))
-                    .map(|syntax| (set, syntax))
-            })
+            .find_map(|set| lookup(set).map(|syntax| (set, syntax)))
     }
 
     fn for_file(&self, path: &str, text: &str) -> Option<(&SyntaxSet, &SyntaxReference)> {

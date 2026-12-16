@@ -6,7 +6,7 @@ import json
 import subprocess
 import sys
 
-# Embedded Inter and JetBrains Mono, Lucide, Syntect and two-face grammars; see
+# Embedded Inter and JetBrains Mono, Lucide, Syntect and two-face grammars, Oniguruma; see
 # licenses/dependencies and licenses/syntaxes.
 ASSETS = ["OFL-1.1", "ISC", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Unlicense"]
 

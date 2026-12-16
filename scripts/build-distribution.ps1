@@ -99,7 +99,7 @@ try {
     }
     $syntaxNotices = Join-Path $stage 'licenses/syntaxes'
     New-Item -ItemType Directory -Path $syntaxNotices -Force | Out-Null
-    foreach ($notice in @('README.md', 'PowerShell-LICENSE.txt', 'PowerShell-NOTICES.txt', 'bat-LICENSE-MIT.txt', 'two-face-NOTICES.md')) {
+    foreach ($notice in @('README.md', 'PowerShell-LICENSE.txt', 'PowerShell-NOTICES.txt', 'bat-LICENSE-MIT.txt', 'two-face-NOTICES.md', 'Oniguruma-LICENSE.txt')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot "vendor/syntaxes/$notice") -Destination $syntaxNotices
     }
     $dependencyNotices = Join-Path $stage 'licenses/dependencies'
@@ -135,7 +135,7 @@ try {
     } finally { $zip.Dispose() }
     $archive = [IO.Compression.ZipFile]::OpenRead($download)
     try {
-        foreach ($name in @('Oxyde_FM.exe', 'oxyde-image-worker.exe', 'oxyde-archive-io-worker.exe', 'oxyde-archive-list-worker.exe', 'oxyde-folder-launcher.exe', 'pdfium.dll', 'data/README.txt', 'licenses/dependencies/README.md', 'licenses/dependencies/THIRD-PARTY-NOTICES.md', 'licenses/dependencies/LUCIDE-LICENSE.txt', 'licenses/syntaxes/PowerShell-LICENSE.txt', 'licenses/syntaxes/PowerShell-NOTICES.txt', 'licenses/syntaxes/bat-LICENSE-MIT.txt', 'licenses/syntaxes/two-face-NOTICES.md', 'licenses/pdfium/pdfium.txt', 'licenses/pdfium/VERSION')) {
+        foreach ($name in @('Oxyde_FM.exe', 'oxyde-image-worker.exe', 'oxyde-archive-io-worker.exe', 'oxyde-archive-list-worker.exe', 'oxyde-folder-launcher.exe', 'pdfium.dll', 'data/README.txt', 'licenses/dependencies/README.md', 'licenses/dependencies/THIRD-PARTY-NOTICES.md', 'licenses/dependencies/LUCIDE-LICENSE.txt', 'licenses/syntaxes/PowerShell-LICENSE.txt', 'licenses/syntaxes/PowerShell-NOTICES.txt', 'licenses/syntaxes/bat-LICENSE-MIT.txt', 'licenses/syntaxes/two-face-NOTICES.md', 'licenses/syntaxes/Oniguruma-LICENSE.txt', 'licenses/pdfium/pdfium.txt', 'licenses/pdfium/VERSION')) {
             if (-not $archive.GetEntry("Oxyde_FM/$name")) { throw "Portable archive is missing $name" }
         }
         foreach ($licenseFile in (Get-ChildItem -LiteralPath (Join-Path $stage 'licenses') -Recurse -File)) {

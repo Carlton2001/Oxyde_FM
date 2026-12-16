@@ -3,7 +3,8 @@
 The Viewer searches three grammar packs in order: Syntect's own, PowerShell from
 this folder, then bat's through the `two-face` crate for the languages the first
 two lack. This folder holds what Oxyde keeps itself: PowerShell, which two-face
-leaves out with the Rust regex backend, and the notices of the two-face grammars.
+leaves out with the `fancy-regex` backend, the notices of the two-face grammars
+and the license of the Oniguruma regex engine that runs them.
 
 These are syntax definitions, not executable plugins. PowerShell has the
 compatibility adaptation documented below.
@@ -38,12 +39,18 @@ version decides the dump format, and its two-face release: update them together.
   that require a notice (MIT, Apache-2.0, BSD). Its full listing, including the
   Sublime Text package license and the Unlicense, is published for each release;
   for 0.5.3: https://codeberg.org/CosmicHarper/two-face/src/tag/v0.5.3+bat-0.27.0/generated/acknowledgements_full.md
-- bat's TypeScript and TSX grammars compile to about 70 MiB with the Rust regex
-  backend: the Viewer reads `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` with
-  Syntect's JavaScript instead.
 
 Updating these definitions requires the linking and semantic tests in
 `src/ui/app/viewer/tests/syntax.rs`, which also refuse a dump older than its
 grammars and notices that miss a two-face license. Distribution copies this README
 and the license/notice files under `licenses/syntaxes/`. These notices cover the
-grammars only, not every third-party component in Oxyde.
+grammars and Oniguruma only, not every third-party component in Oxyde.
+
+## Oniguruma
+
+- `Oniguruma-LICENSE.txt`: the BSD-2-Clause license of the Oniguruma C library,
+  copied unchanged from `oniguruma/COPYING` in `onig_sys` 69.9.3, which compiles
+  and links it statically. The `onig` and `onig_sys` crates themselves are MIT
+  and listed in the dependency notices.
+- Why Oniguruma and how to switch back to `fancy-regex`: see the Oniguruma
+  section of `docs/architecture/previews.md`.
