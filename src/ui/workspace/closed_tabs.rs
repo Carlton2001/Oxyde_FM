@@ -1,5 +1,6 @@
 //! Recently closed tabs, reopened most recent first.
 
+use super::history::keep_nearest;
 use super::{PaneState, TabState, WorkspaceState};
 use std::collections::VecDeque;
 
@@ -36,9 +37,13 @@ impl ClosedTabs {
         self.0.is_empty()
     }
 
-    /// A list read back from disk, kept within the usual length.
+    /// A list read back from disk, kept within the usual lengths.
     pub(super) fn restored(mut self) -> Self {
         self.0.truncate(CLOSED_TAB_HISTORY);
+        for tab in &mut self.0 {
+            keep_nearest(&mut tab.back_stack);
+            keep_nearest(&mut tab.forward_stack);
+        }
         self
     }
 }

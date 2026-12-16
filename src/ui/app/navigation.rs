@@ -3,6 +3,7 @@ use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions}
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::paths::paths_match;
 use crate::ui::scale::logical;
+use crate::ui::workspace::remember_place;
 use gpui::*;
 use oxyde_lib::commands::io::list_dir_unsorted_until as list_dir;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -386,7 +387,7 @@ impl OxydeApp {
                 return;
             }
             let old_path = active_tab.path.clone();
-            active_tab.back_stack.push(old_path);
+            remember_place(&mut active_tab.back_stack, old_path);
             active_tab.forward_stack.clear();
             self.load_path(pane_id, path, cx);
         }
@@ -452,7 +453,7 @@ impl OxydeApp {
             let active_tab = pane.active_tab_mut();
             if let Some(path) = active_tab.back_stack.pop() {
                 let current = active_tab.path.clone();
-                active_tab.forward_stack.push(current);
+                remember_place(&mut active_tab.forward_stack, current);
                 self.load_path(pane_id, path, cx);
             }
         }
@@ -483,7 +484,7 @@ impl OxydeApp {
             let active_tab = pane.active_tab_mut();
             if let Some(path) = active_tab.forward_stack.pop() {
                 let current = active_tab.path.clone();
-                active_tab.back_stack.push(current);
+                remember_place(&mut active_tab.back_stack, current);
                 self.load_path(pane_id, path, cx);
             }
         }
@@ -511,7 +512,7 @@ impl OxydeApp {
         }
         let mut target = tab.path.clone();
         for _ in 0..steps {
-            to.push(target);
+            remember_place(to, target);
             target = from.pop().expect("checked length");
         }
         self.load_path(pane_id, target, cx);

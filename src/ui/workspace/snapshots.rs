@@ -1,3 +1,4 @@
+use super::history::keep_nearest;
 use super::{
     default_sidebar_width, LayoutAxis, LayoutNode, PaneState, SavedLayoutAxis, SavedLayoutNode,
     SavedTab, SavedWorkspace, TabState, TabStripState, WorkspaceState,
@@ -10,13 +11,6 @@ mod sorting_session_tests;
 #[cfg(test)]
 #[path = "tests/restore.rs"]
 mod restore_tests;
-
-/// Places kept per direction of a tab's history: the nearest ones.
-const MAX_SAVED_HISTORY: usize = 50;
-
-fn recent(stack: &[String]) -> Vec<String> {
-    stack[stack.len().saturating_sub(MAX_SAVED_HISTORY)..].to_vec()
-}
 
 /// What restoring a layout checks across its panes: one Viewer and one settings tab
 /// at most, each alone in its pane, and tab identifiers that name one tab each.
@@ -42,8 +36,8 @@ impl SavedLayoutNode {
                         grouping: tab.group_mode,
                         sort_column: tab.sort_column,
                         sort_direction: tab.sort_direction,
-                        back_stack: recent(&tab.back_stack),
-                        forward_stack: recent(&tab.forward_stack),
+                        back_stack: tab.back_stack.clone(),
+                        forward_stack: tab.forward_stack.clone(),
                         archive_root: tab.archive_root.clone(),
                     })
                     .collect(),
@@ -102,6 +96,8 @@ impl SavedLayoutNode {
                         state.sort_direction = tab.sort_direction;
                         state.back_stack = tab.back_stack;
                         state.forward_stack = tab.forward_stack;
+                        keep_nearest(&mut state.back_stack);
+                        keep_nearest(&mut state.forward_stack);
                         // Only a root that still contains the path; the listing confirms it.
                         state.archive_root = tab.archive_root.filter(|root| {
                             crate::ui::paths::path_within(std::path::Path::new(&state.path), root)

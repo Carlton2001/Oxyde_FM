@@ -72,19 +72,22 @@ fn a_layout_without_an_explorer_is_not_restored_and_history_is_bounded() {
     )))
     .is_none());
 
+    let long: Vec<String> = (0..200).map(|index| format!("C:/{index}")).collect();
     let mut state = WorkspaceState::new();
     let id = state.active_pane_id.clone();
-    state.find_pane_mut(&id).unwrap().tabs[0].back_stack =
-        (0..200).map(|index| format!("C:/{index}")).collect();
-    let snapshot = state.saved_snapshot(260.0);
-    let SavedLayoutNode::Pane { tabs, .. } = &snapshot.layout else {
-        panic!("one pane")
-    };
-    assert_eq!(tabs[0].back_stack.len(), 50);
-    assert_eq!(
-        tabs[0].back_stack.last().map(String::as_str),
-        Some("C:/199")
-    );
+    state.add_tab(&id, "C:/closed".into(), true);
+    for tab in &mut state.find_pane_mut(&id).unwrap().tabs {
+        tab.back_stack = long.clone();
+        tab.forward_stack = long.clone();
+    }
+    state.close_tab_id(&id, 1);
+    let (mut restored, _) =
+        WorkspaceState::from_saved_snapshot(state.saved_snapshot(260.0)).unwrap();
+    assert_eq!(restored.reopen_closed_tab(), Some((id.clone(), 1)));
+    for tab in &restored.find_pane(&id).unwrap().tabs {
+        assert_eq!(tab.back_stack, long[150..]);
+        assert_eq!(tab.forward_stack, long[150..]);
+    }
 }
 
 #[test]

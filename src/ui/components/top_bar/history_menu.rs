@@ -1,9 +1,12 @@
-//! The locations a right click on Back or Forward offers, nearest first.
+//! The distinct locations a right click on Back or Forward offers, nearest first.
 use crate::ui::app::{ContextMenuContent, ContextMenuInstance, OxydeApp};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, I18nContext};
 use gpui::*;
 use std::rc::Rc;
+
+/// Locations the menu lists at most; the buttons still go through every one.
+const MAX_LISTED: usize = 15;
 
 /// Opens the menu of the active tab's back (`forward == false`) or forward history.
 pub(super) fn open(
@@ -23,20 +26,19 @@ pub(super) fn open(
     } else {
         &tab.back_stack
     };
-    if stack.is_empty() {
+    let places = crate::ui::workspace::distinct_places(stack, &tab.path, MAX_LISTED);
+    if places.is_empty() {
         return;
     }
     let system_icons = view.use_system_icons();
-    let items = stack
-        .iter()
-        .rev()
-        .enumerate()
-        .map(|(index, path)| {
+    let items = places
+        .into_iter()
+        .map(|(steps, path)| {
             let (h, pane_id) = (handle.clone(), pane_id.to_owned());
             DropdownItem {
                 label: location_label(path, cx.i18n()),
                 icon: Some(if system_icons && !is_special(path) {
-                    IconName::NativeFolder(path.clone())
+                    IconName::NativeFolder(path.to_owned())
                 } else {
                     IconName::Folder
                 }),
@@ -48,7 +50,7 @@ pub(super) fn open(
                 on_click: Rc::new(move |_, app| {
                     h.update(app, |this, cx| {
                         this.context_menus.clear();
-                        this.go_through_history(&pane_id, forward, index + 1, cx);
+                        this.go_through_history(&pane_id, forward, steps, cx);
                     });
                 }),
                 on_hover: None,

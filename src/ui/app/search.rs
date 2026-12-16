@@ -3,6 +3,7 @@ use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions}
 use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
+use crate::ui::workspace::remember_place;
 use gpui::prelude::*;
 use gpui::*;
 use std::sync::{
@@ -813,7 +814,7 @@ impl OxydeApp {
             return;
         }
         if !tab.path.starts_with("search://") {
-            tab.back_stack.push(tab.path.clone());
+            remember_place(&mut tab.back_stack, tab.path.clone());
         }
         tab.forward_stack.clear();
         tab.reset_folder_sizes();
@@ -856,7 +857,7 @@ impl OxydeApp {
             } else {
                 // A delayed clear still belongs to the tab where the text was edited.
                 if let Some(tab) = self.tab_mut(tab_id) {
-                    tab.back_stack.push(tab.path.clone());
+                    remember_place(&mut tab.back_stack, tab.path.clone());
                     tab.forward_stack.clear();
                     tab.reset_folder_sizes();
                     tab.path = root.clone();
