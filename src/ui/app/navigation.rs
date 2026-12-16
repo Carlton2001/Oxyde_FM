@@ -590,11 +590,7 @@ impl OxydeApp {
                 return;
             }
             pane.active_tab_index = tab_idx;
-            if matches!(
-                pane.active_tab().load_status,
-                crate::ui::workspace::TabLoadStatus::Loading
-            ) && pane.active_tab().files.is_empty()
-                && pane.active_tab().quick_search.is_none()
+            if pane.active_tab().is_unlisted()
                 // A listing still in flight (slow share) goes on rather than starting over.
                 && !self.pending_file_requests.contains_key(&pane.active_tab().id)
             {
@@ -639,12 +635,7 @@ impl OxydeApp {
     /// active, if it was never listed.
     pub(crate) fn load_uncovered_tab(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let reload = self.state.find_pane(pane_id).and_then(|pane| {
-            (pane.active_tab().files.is_empty()
-                && matches!(
-                    pane.active_tab().load_status,
-                    crate::ui::workspace::TabLoadStatus::Loading
-                )
-                && pane.active_tab().quick_search.is_none()
+            (pane.active_tab().is_unlisted()
                 && !self
                     .pending_file_requests
                     .contains_key(&pane.active_tab().id))
@@ -652,6 +643,14 @@ impl OxydeApp {
         });
         if let Some((index, path)) = reload {
             self.request_tab_files(pane_id, index, path, false, cx);
+        }
+    }
+
+    /// Lists the folders of the tabs the current window shows and that were never listed:
+    /// a tab moved between panes uncovers another one and is shown itself.
+    pub(crate) fn load_unlisted_tabs(&mut self, cx: &mut Context<Self>) {
+        for pane_id in self.state.panes_showing_unlisted_tabs() {
+            self.load_uncovered_tab(&pane_id, cx);
         }
     }
 

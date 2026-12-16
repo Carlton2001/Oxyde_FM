@@ -582,12 +582,7 @@ impl OxydeApp {
                                                 );
                                             }
                                         }
-                                        this.drop_target_idx = None;
-                                        this.drop_target_pane = None;
-                                        this.dragging_tab = None;
-                                        this.reconcile_watchers(cx);
-                                        this.save_workspace(cx);
-                                        cx.notify();
+                                        this.finish_tab_drop(cx);
                                     });
                                 }
                             }),
@@ -667,12 +662,7 @@ impl OxydeApp {
                                                 );
                                             }
                                         }
-                                        this.drop_target_idx = None;
-                                        this.drop_target_pane = None;
-                                        this.dragging_tab = None;
-                                        this.reconcile_watchers(cx);
-                                        this.save_workspace(cx);
-                                        cx.notify();
+                                        this.finish_tab_drop(cx);
                                     });
                                 }
                             }),
@@ -792,12 +782,7 @@ impl OxydeApp {
                                 this.state.move_tab_to_pane_id(&f_p, f_t, &p_id_cap);
                             }
                         }
-                        this.drop_target_idx = None;
-                        this.drop_target_pane = None;
-                        this.dragging_tab = None;
-                        this.reconcile_watchers(cx);
-                        this.save_workspace(cx);
-                        cx.notify();
+                        this.finish_tab_drop(cx);
                     });
                 }
             })
@@ -826,6 +811,18 @@ impl OxydeApp {
 }
 
 impl OxydeApp {
+    /// Ends the drop of a tab in the current window, once it is at its new place.
+    pub(super) fn finish_tab_drop(&mut self, cx: &mut Context<Self>) {
+        self.highlight_split_pane = None;
+        self.drop_target_idx = None;
+        self.drop_target_pane = None;
+        self.dragging_tab = None;
+        self.load_unlisted_tabs(cx);
+        self.reconcile_watchers(cx);
+        self.save_workspace(cx);
+        cx.notify();
+    }
+
     /// A tab at the starting location: home, or the system drive on Windows.
     pub(crate) fn add_home_tab(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let path = if cfg!(target_os = "windows") {

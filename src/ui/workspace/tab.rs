@@ -212,6 +212,14 @@ impl TabState {
         }
     }
 
+    /// Whether the folder still waits for its first listing: a session lists only the tabs
+    /// it shows, the others when they are first shown.
+    pub(crate) fn is_unlisted(&self) -> bool {
+        matches!(self.load_status, TabLoadStatus::Loading)
+            && self.files.is_empty()
+            && self.quick_search.is_none()
+    }
+
     pub fn recalculate_column_widths(&mut self) {
         self.column_type_labels.clear();
         self.column_size_values.clear();

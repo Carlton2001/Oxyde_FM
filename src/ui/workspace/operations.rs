@@ -51,6 +51,17 @@ impl WorkspaceState {
         self.layout.find_pane(id)
     }
 
+    /// The panes whose shown tab still waits for its first listing.
+    pub(crate) fn panes_showing_unlisted_tabs(&self) -> Vec<String> {
+        let mut panes = Vec::new();
+        self.layout.visit_panes(&mut |pane| {
+            if pane.active_tab().is_unlisted() {
+                panes.push(pane.id.clone());
+            }
+        });
+        panes
+    }
+
     pub fn find_tab_mut(&mut self, tab_id: &str) -> Option<&mut TabState> {
         let mut pane_id = None;
         self.layout.visit_panes(&mut |pane| {

@@ -161,13 +161,7 @@ impl OxydeApp {
                                     crate::ui::workspace::LayoutAxis::Horizontal,
                                     false,
                                 );
-                                this.highlight_split_pane = None;
-                                this.dragging_tab = None;
-                                this.drop_target_idx = None;
-                                this.drop_target_pane = None;
-                                this.reconcile_watchers(cx);
-                                this.save_workspace(cx);
-                                cx.notify();
+                                this.finish_tab_drop(cx);
                             });
                         }
                     }),
@@ -215,13 +209,7 @@ impl OxydeApp {
                                     crate::ui::workspace::LayoutAxis::Horizontal,
                                     true,
                                 );
-                                this.highlight_split_pane = None;
-                                this.dragging_tab = None;
-                                this.drop_target_idx = None;
-                                this.drop_target_pane = None;
-                                this.reconcile_watchers(cx);
-                                this.save_workspace(cx);
-                                cx.notify();
+                                this.finish_tab_drop(cx);
                             });
                         }
                     }),
@@ -269,13 +257,7 @@ impl OxydeApp {
                                     crate::ui::workspace::LayoutAxis::Vertical,
                                     false,
                                 );
-                                this.highlight_split_pane = None;
-                                this.dragging_tab = None;
-                                this.drop_target_idx = None;
-                                this.drop_target_pane = None;
-                                this.reconcile_watchers(cx);
-                                this.save_workspace(cx);
-                                cx.notify();
+                                this.finish_tab_drop(cx);
                             });
                         }
                     }),
@@ -323,13 +305,7 @@ impl OxydeApp {
                                     crate::ui::workspace::LayoutAxis::Vertical,
                                     true,
                                 );
-                                this.highlight_split_pane = None;
-                                this.dragging_tab = None;
-                                this.drop_target_idx = None;
-                                this.drop_target_pane = None;
-                                this.reconcile_watchers(cx);
-                                this.save_workspace(cx);
-                                cx.notify();
+                                this.finish_tab_drop(cx);
                             });
                         }
                     }),

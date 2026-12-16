@@ -74,3 +74,49 @@ fn closing_the_last_explorer_beside_the_viewer_keeps_an_explorer_active() {
     assert_eq!(pane.tabs[0].path, path);
     assert!(!state.is_tool_pane(&state.active_pane_id));
 }
+
+#[test]
+fn moving_a_tab_reports_the_never_listed_tab_it_uncovers() {
+    use crate::ui::workspace::TabLoadStatus;
+    // A restored session: only the tab each pane shows was listed.
+    let restored = || {
+        let tab = |id: &str, listed: bool| {
+            let mut tab = TabState::new(id.into(), format!("/{id}"));
+            if listed {
+                tab.load_status = TabLoadStatus::Ready;
+            }
+            tab
+        };
+        let mut left = PaneState::new(tab("a", false));
+        left.tabs.push(tab("b", true));
+        left.active_tab_index = 1;
+        let right = PaneState::new(tab("c", true));
+        let ids = (left.id.clone(), right.id.clone());
+        let mut state = WorkspaceState::new();
+        state.active_pane_id = ids.0.clone();
+        state.layout = LayoutNode::Split {
+            id: "split".into(),
+            axis: LayoutAxis::Horizontal,
+            children: vec![
+                LayoutNode::Pane(Box::new(left)),
+                LayoutNode::Pane(Box::new(right)),
+            ],
+            weights: vec![1.0, 1.0],
+        };
+        (state, ids.0, ids.1)
+    };
+
+    let (mut state, left, right) = restored();
+    assert!(state.panes_showing_unlisted_tabs().is_empty());
+    state.move_tab_to_pane_id(&left, 1, &right);
+    assert_eq!(state.panes_showing_unlisted_tabs(), [left]);
+
+    let (mut state, left, right) = restored();
+    state.split_tab_to_axis(&left, 1, &right, LayoutAxis::Vertical, true);
+    assert_eq!(state.panes_showing_unlisted_tabs(), [left]);
+
+    // The tab moved from behind another one is the one to list.
+    let (mut state, left, right) = restored();
+    state.move_tab_to_pane_id(&left, 0, &right);
+    assert_eq!(state.panes_showing_unlisted_tabs(), [right]);
+}
