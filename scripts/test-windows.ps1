@@ -25,6 +25,15 @@ try {
     $env:TMP = $fixtureRoot
     Write-Host "Native test fixtures: $fixtureRoot"
 
+    # The copy of MDen's syntax crate must follow MDen's checkout, where there is one;
+    # CI has none while MDen is private.
+    $mdenSyntax = Join-Path $projectRoot '../MDen/crates/mden-syntax'
+    if (Test-Path -LiteralPath $mdenSyntax) {
+        & (Join-Path $PSScriptRoot 'sync-mden-syntax.ps1') -Source $mdenSyntax -Check
+    } else {
+        Write-Host 'No MDen checkout next to Oxyde: vendor/mden-syntax not compared.'
+    }
+
     $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
     # build.rs copies the fetched library next to the executables and tests.
     & (Join-Path $PSScriptRoot 'fetch-pdfium.ps1') -Offline:$Offline

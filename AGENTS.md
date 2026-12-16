@@ -39,4 +39,4 @@ Native file explorer in Rust, GPUI and Tokio. Documentation: [index](docs/README
 
 GPUI is vendored at a fixed pin in `vendor/gpui`, `vendor/gpui_linux` and `vendor/gpui_windows`, with Oxyde's patches listed in their `README.oxyde.md`.
 
-Syntax highlighting is MDen's `mden-syntax` crate, copied unchanged into `vendor/mden-syntax`: change it in MDen, commit there, then run `scripts/sync-mden-syntax.ps1`.
+Syntax highlighting is MDen's `mden-syntax` crate, copied unchanged into `vendor/mden-syntax`: change it in MDen, commit there, then run `scripts/sync-mden-syntax.ps1`. `vendor/mden-syntax/README.oxyde.md` describes the switch to a Git dependency once MDen publishes its releases on GitHub.
