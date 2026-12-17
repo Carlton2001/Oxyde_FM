@@ -50,17 +50,25 @@ impl BatchRenameWindow {
                     },
                 ))
         } else {
-            let (add, recipes) = (
-                cx.i18n().text(Message::BatchAddRule),
-                cx.i18n().text(Message::BatchRuleset),
-            );
+            let recipes = cx.i18n().text(Message::BatchRuleset);
             let recipes = self.recipe_name.clone().map_or(recipes, Into::into);
             let recipes = self.menu_button("batch-recipes", "icons/layers.svg", recipes, cx);
-            header
-                .child(recipes.flex_shrink(1.0))
-                .child(div().flex_1())
-                .child(self.menu_button("batch-rule", "icons/plus.svg", add, cx))
+            header.child(recipes.flex_shrink(1.0))
         };
+        let (title, add) = (
+            cx.i18n().text(Message::BatchRules),
+            cx.i18n().text(Message::BatchAddRule),
+        );
+        let title = tool_window::section(title, Some("icons/list-ordered.svg"), cx);
+        let section = div()
+            .flex_none()
+            .px(rems(1.0))
+            .pb(rems(0.5))
+            .flex()
+            .items_center()
+            .gap(rems(0.5))
+            .child(title.flex_1().min_w_0())
+            .child(self.menu_button("batch-rule", "icons/plus.svg", add, cx));
         let rules = self.render_rules(window, cx);
         let options = self.render_options(cx);
         let area = scroll_area::scroll_area(
@@ -84,6 +92,7 @@ impl BatchRenameWindow {
             .flex()
             .flex_col()
             .child(header)
+            .child(section)
             .child(area)
     }
 
@@ -264,8 +273,21 @@ impl BatchRenameWindow {
         } else {
             cx.i18n().text(Message::Rename)
         };
-        let (close, submit) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let this = cx.entity().downgrade();
+        let (reset, close, submit) = (this.clone(), this.clone(), this);
         dialog::button_row(tool_window::footer(cx), self.footer_focus.to_vec())
+            .child(
+                dialog::button(
+                    "batch-reset",
+                    cx.i18n().text(Message::AdvancedReset),
+                    ButtonVariant::Secondary,
+                )
+                .focus(&self.footer_focus[0])
+                .enabled(self.can_reset())
+                .on_press(move |window, cx| {
+                    let _ = reset.update(cx, |this, cx| this.reset(window, cx));
+                }),
+            )
             .child(self.render_status(cx))
             .child(
                 dialog::button(
@@ -277,7 +299,7 @@ impl BatchRenameWindow {
                     }),
                     ButtonVariant::Secondary,
                 )
-                .focus(&self.footer_focus[0])
+                .focus(&self.footer_focus[1])
                 .on_press(move |window, cx| {
                     let _ = close.update(cx, |this, cx| match &this.publishing {
                         Some(progress) => progress.cancel(),
@@ -288,7 +310,7 @@ impl BatchRenameWindow {
             .child(
                 dialog::button("batch-apply", rename, ButtonVariant::Primary)
                     .icon(ICON)
-                    .focus(&self.footer_focus[1])
+                    .focus(&self.footer_focus[2])
                     .enabled(self.ready())
                     .on_press(move |window, cx| {
                         let _ = submit.update(cx, |this, cx| this.submit(false, window, cx));

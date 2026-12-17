@@ -1,4 +1,5 @@
 //! What the window asks or tells over the list, one thing at a time.
+use super::library::Composed;
 use super::sources::Depth;
 use super::BatchRenameWindow;
 use crate::ui::components::dialog;
@@ -28,6 +29,8 @@ pub(super) enum Banner {
     Extensions,
     /// Emptying the list loses the corrections typed.
     Clear,
+    /// The rules, options and corrections went back to those of a new window.
+    Reset(Box<Composed>),
     Failed(Report),
     Unread(String),
     Unsaved(String),
@@ -174,6 +177,19 @@ impl BatchRenameWindow {
                     Box::new(|this, _, cx| this.clear(cx)),
                 ));
                 counted(Message::BatchClearManual, self.manual.len())
+            }
+            Banner::Reset(_) => {
+                buttons.push((
+                    Message::Undo,
+                    ButtonVariant::Secondary,
+                    Box::new(|this, window, cx| {
+                        if let Some(Banner::Reset(composed)) = this.banner.take() {
+                            this.undo_reset(*composed, window, cx);
+                        }
+                    }),
+                ));
+                buttons.push(dismiss(Message::Close));
+                text(Message::BatchWasReset)
             }
             Banner::Failed(report) => {
                 if !report.cancelled {

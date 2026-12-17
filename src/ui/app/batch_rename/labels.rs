@@ -3,11 +3,13 @@ use super::template::{display, Names};
 use crate::ui::components::dropdown::IconName;
 use crate::ui::i18n::{FluentArgs, I18n, Message as M};
 use oxyde_lib::commands::batch_rename::{
-    Action, Branch, DateFormat, Field, Missing, Order, Part, Problem, RowProblem, Rule, Scope, Test,
+    readable, Action, Branch, DateFormat, Field, Missing, Order, Part, Problem, RowProblem, Rule,
+    Scope, Test,
 };
 
-/// The families of the field menu, in their order.
-pub(super) const FAMILIES: [(M, &[Field]); 5] = [
+/// The families of the field menu, in their order. A field is in each family whose files
+/// may hold it: one section is enough for files of one kind.
+pub(super) const FAMILIES: [(M, &[Field]); 4] = [
     (
         M::BatchFamilyFile,
         &[
@@ -28,6 +30,7 @@ pub(super) const FAMILIES: [(M, &[Field]); 5] = [
             Field::Height,
             Field::Megapixels,
             Field::Orientation,
+            Field::Duration,
             Field::Make,
             Field::Model,
             Field::Lens,
@@ -35,6 +38,11 @@ pub(super) const FAMILIES: [(M, &[Field]); 5] = [
             Field::Focal,
             Field::Aperture,
             Field::Exposure,
+            Field::Title,
+            Field::Author,
+            Field::Keywords,
+            Field::Copyright,
+            Field::Rating,
         ],
     ),
     (
@@ -48,20 +56,32 @@ pub(super) const FAMILIES: [(M, &[Field]); 5] = [
             Field::Disc,
             Field::Year,
             Field::Genre,
+            Field::Duration,
+            Field::Copyright,
         ],
     ),
-    (M::BatchFamilyVideo, &[Field::Duration]),
     (
         M::BatchFamilyDocument,
-        &[
-            Field::Author,
-            Field::Pages,
-            Field::Keywords,
-            Field::Copyright,
-            Field::Rating,
-        ],
+        &[Field::Title, Field::Author, Field::Pages, Field::Keywords],
     ),
 ];
+
+/// The families whose fields files with these extensions may hold, the first for all.
+pub(super) fn families_of<'a>(extensions: impl Iterator<Item = &'a str>) -> [bool; 4] {
+    let mut found = [true, false, false, false];
+    for extension in extensions {
+        let family = match extension.to_ascii_lowercase().as_str() {
+            "mp3" | "flac" | "m4a" | "m4b" | "ogg" | "oga" | "opus" | "wav" | "aac" | "aif"
+            | "aiff" | "ape" | "wv" | "mpc" => 2,
+            "docx" | "docm" | "dotx" | "xlsx" | "xlsm" | "pptx" | "pptm" | "ppsx" | "odt"
+            | "ods" | "odp" | "odg" | "pdf" => 3,
+            other if readable(other) => 1,
+            _ => continue,
+        };
+        found[family] = true;
+    }
+    found
+}
 
 pub(super) fn field(field: Field) -> M {
     match field {

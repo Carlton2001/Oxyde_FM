@@ -4,6 +4,7 @@ use super::fields::{Side, Slot};
 use super::labels::{self, Kind};
 use super::BatchRenameWindow;
 use crate::ui::components::input::{self, FieldEdge};
+use crate::ui::components::regex_field::{self, Syntax};
 use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::ui::elements::segmented::{segment, segmented, SegmentPlace};
 use crate::ui::format::size_units;
@@ -37,7 +38,7 @@ impl Render for DraggedTitle {
 impl BatchRenameWindow {
     pub(super) fn add_rule(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         // The rule the window opens with makes way for the first one chosen.
-        if self.recipe.rules == [Rule::new(Kind::Replace.action())] {
+        if self.recipe.rules == super::library::blank().rules {
             self.recipe.rules.clear();
         }
         self.recipe.rules.push(Rule::new(action));
@@ -329,16 +330,13 @@ impl BatchRenameWindow {
             let (regex, case_sensitive, all) = (*regex, *case_sensitive, *all);
             let labels = [
                 text(Message::BatchFind),
-                text(Message::BatchRegex),
                 text(Message::BatchMatchCase),
                 text(Message::BatchAll),
             ];
-            let [find, pattern, case, every] = labels;
+            let [find, case, every] = labels;
             if let Some(input) = self.inputs.get(&Slot::Search) {
-                let toggle = input::field_option("batch-regex", FieldEdge::Trailing, regex, &theme)
+                let switch = regex_field::switch("batch-regex", regex, cx)
                     .tab_index(0)
-                    .fixed_tooltip(Tooltip::text(pattern))
-                    .child(input::field_button_icon("icons/regex.svg", regex, &theme))
                     .on_click(cx.listener(|this, _, window, cx| {
                         if let Some(Rule {
                             action: Action::Replace { regex, .. },
@@ -356,9 +354,16 @@ impl BatchRenameWindow {
                         this.sync_fields(window, cx);
                         this.refresh(cx);
                     }));
+                let id: SharedString = "batch-help".into();
+                let help = regex.then(|| {
+                    let open = self.menu.as_ref().is_some_and(|menu| menu.id == id);
+                    let help = regex_field::help_button(id.clone(), Syntax::Replace, open, cx);
+                    self.lists(help, &id, cx)
+                });
                 let field = input::field_frame(input, window, cx)
-                    .child(div().flex_1().min_w_0().h_full().child(input.clone()))
-                    .child(toggle);
+                    .child(switch)
+                    .child(regex_field::editor(input, regex))
+                    .children(help);
                 body = body.child(labelled(find, field, theme));
             }
             body = self.render_template(body, Side::Action, Message::BatchWith, window, cx);

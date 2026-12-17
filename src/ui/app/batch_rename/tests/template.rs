@@ -103,6 +103,40 @@ fn typing_inside_a_name_writes_after_it() {
     assert_eq!(shown.values().count(), 2);
 }
 
+/// `‹Date›` and `‹Durée›` start alike: which characters were typed is ambiguous.
+struct Alike;
+
+impl Names for Alike {
+    fn name(&self, part: &Part) -> Option<String> {
+        Some(match part {
+            Part::Counter { .. } => "Durée".into(),
+            _ => Plain.name(part)?,
+        })
+    }
+
+    fn part(&self, name: &str) -> Option<Part> {
+        match name {
+            "Durée" => Some(counter()),
+            _ => Plain.part(name),
+        }
+    }
+}
+
+#[test]
+fn a_name_put_before_one_that_starts_alike_cuts_neither() {
+    let parts = [date(DateFormat::Year), text(" fin")];
+    let mut shown = Template::new(&parts, false, &Alike);
+    assert_eq!(shown.edit("‹Durée›‹Date› fin", &Alike), None);
+    assert_eq!(shown.inserted(), Some(0));
+    assert_eq!(
+        shown.parts(),
+        [counter(), date(DateFormat::Year), text(" fin")]
+    );
+    // Taken out again, the other keeps its options.
+    assert_eq!(shown.edit("‹Date› fin", &Alike), None);
+    assert_eq!(shown.parts(), parts);
+}
+
 #[test]
 fn inserted_names_become_values_and_unknown_ones_stay_text() {
     let mut shown = Template::default();

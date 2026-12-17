@@ -9,10 +9,25 @@ use gpui::*;
 use oxyde_lib::commands::batch_rename::{
     Action, DateFormat, Field, Missing, Order, Part, Recipe, Rule, SavedRecipe,
 };
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 /// A little over what a recipe may weigh: the rest is not read.
 const MAX_FILE: u64 = 2 * 1024 * 1024;
+
+/// What the window opens with: one rule, which changes nothing yet.
+pub(super) fn blank() -> Recipe {
+    Recipe::new(vec![Rule::new(labels::Kind::Replace.action())])
+}
+
+/// What a reset takes away, to put it back.
+pub(super) struct Composed {
+    recipe: Recipe,
+    name: Option<String>,
+    excluded: HashSet<PathBuf>,
+    manual: HashMap<PathBuf, String>,
+    number_duplicates: bool,
+}
 
 /// `07 Title`, in the order of the tracks.
 fn album() -> Recipe {
@@ -59,9 +74,8 @@ impl BatchRenameWindow {
             }
         };
         let photos = Recipe::photos_by_date(String::new(), DateFormat::Iso, Missing::Error);
-        let blank = Recipe::new(vec![Rule::new(labels::Kind::Replace.action())]);
         let mut items = vec![
-            load(text(Message::BatchNewRecipe), blank, None).icon(IconName::FilePlus),
+            load(text(Message::BatchNewRecipe), blank(), None).icon(IconName::FilePlus),
             DropdownItem::separator(),
             load(text(Message::BatchPhoto), photos, None),
             load(text(Message::BatchAudio), album(), None),
@@ -115,6 +129,44 @@ impl BatchRenameWindow {
             }),
         );
         items
+    }
+
+    /// Something other than the list itself was chosen or typed.
+    pub(super) fn can_reset(&self) -> bool {
+        let edited = !self.excluded.is_empty() || !self.manual.is_empty();
+        let composed = self.recipe != blank() || self.recipe_name.is_some();
+        self.publishing.is_none() && (edited || composed || self.number_duplicates)
+    }
+
+    /// Back to the window as it opens, with its list. The banner can put everything back.
+    pub(super) fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_reset() {
+            return;
+        }
+        let composed = Composed {
+            recipe: self.recipe.clone(),
+            name: self.recipe_name.clone(),
+            excluded: std::mem::take(&mut self.excluded),
+            manual: std::mem::take(&mut self.manual),
+            number_duplicates: std::mem::take(&mut self.number_duplicates),
+        };
+        self.editing = None;
+        self.naming = None;
+        self.load(blank(), None, window, cx);
+        self.banner = Some(Banner::Reset(Box::new(composed)));
+        window.focus(&self.focus, cx);
+    }
+
+    pub(super) fn undo_reset(
+        &mut self,
+        composed: Composed,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.excluded = composed.excluded;
+        self.manual = composed.manual;
+        self.number_duplicates = composed.number_duplicates;
+        self.load(composed.recipe, composed.name, window, cx);
     }
 
     fn load(
@@ -221,7 +273,7 @@ impl BatchRenameWindow {
             (false, _) => Message::BatchAddFiles,
             (true, Depth::Itself) => Message::BatchAddFolders,
             (true, Depth::Files) => Message::BatchAddFolderFiles,
-            (true, Depth::Everything) => Message::BatchAddFolderContent,
+            (true, Depth::Everything | Depth::Content) => Message::BatchAddFolderContent,
         });
         let title = title.trim_end_matches('…').to_owned();
         let accept = cx.i18n().text(Message::BatchAdd).to_string();

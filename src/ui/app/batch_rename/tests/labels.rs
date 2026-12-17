@@ -4,7 +4,8 @@ use std::collections::HashSet;
 
 fn named_parts() -> Vec<Part> {
     let fields = FAMILIES.iter().flat_map(|(_, fields)| fields.iter());
-    let mut parts: Vec<Part> = fields.map(|field| part(*field)).collect();
+    let fields: HashSet<&Field> = fields.collect();
+    let mut parts: Vec<Part> = fields.into_iter().map(|field| part(*field)).collect();
     parts.extend([Part::Current, counter()]);
     parts
 }
@@ -25,13 +26,20 @@ fn every_value_has_its_own_name_in_each_language() {
 }
 
 #[test]
-fn every_field_is_in_one_family() {
+fn every_field_is_in_a_family() {
     let fields: Vec<Field> = FAMILIES
         .iter()
         .flat_map(|(_, fields)| fields.iter().copied())
         .collect();
-    assert_eq!(fields.len(), 33);
     assert_eq!(fields.iter().collect::<HashSet<_>>().len(), 33);
+}
+
+#[test]
+fn sections_open_for_the_kinds_of_files_listed() {
+    let open = |extensions: &[&str]| families_of(extensions.iter().copied());
+    assert_eq!(open(&["txt", ""]), [true, false, false, false]);
+    assert_eq!(open(&["JPG", "xmp", "mov"]), [true, true, false, false]);
+    assert_eq!(open(&["mp3", "pdf"]), [true, false, true, true]);
 }
 
 #[test]

@@ -25,7 +25,7 @@ use crate::ui::components::input::TextInput;
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
 use oxyde_lib::commands::batch_rename::{
-    Action, Cache, Evaluation, Field, Progress, Recipe, Request, Rule, Step,
+    Action, Cache, Evaluation, Field, Progress, Recipe, Request, Step,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -33,10 +33,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The window's icon, and the key of its saved place.
 const ICON: &str = "icons/pencil.svg";
-const WIDTH: f32 = 1120.0;
-const HEIGHT: f32 = 700.0;
+/// The key of the window's saved place: the prompt renaming one item has the same icon.
+const PLACE: &str = "batch-rename";
+/// Tall enough for a rule unfolded with every option of the batch under it.
+const WIDTH: f32 = 1280.0;
+const HEIGHT: f32 = 880.0;
+/// Left around the window on a display too small for it.
+const DISPLAY_MARGIN: f32 = 24.0;
 const MIN_WIDTH: f32 = 640.0;
 const MIN_HEIGHT: f32 = 420.0;
 
@@ -104,7 +108,9 @@ pub(super) struct BatchRenameWindow {
     menu: Option<menus::Menu>,
     menu_dismissed: Option<(SharedString, std::time::Instant)>,
     anchors: Rc<RefCell<HashMap<SharedString, Bounds<Pixels>>>>,
-    footer_focus: [FocusHandle; 2],
+    footer_focus: [FocusHandle; 3],
+    /// The families of fields the user opened or closed in the menus.
+    families: [Option<bool>; 4],
     scrollbar_origins: HashMap<String, Point<f32>>,
     grab_offset: f32,
     scroll_drag: Option<(String, f32, f32)>,
@@ -184,7 +190,7 @@ impl OxydeApp {
         }
     }
 
-    pub(crate) fn open_batch_rename(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_batch_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
         self.close_settings_list();
         cx.notify();
@@ -192,6 +198,7 @@ impl OxydeApp {
         let owner = cx.entity().downgrade();
         let rules_width = self.config.batch_rename_rules_width;
         let title = cx.i18n().text(Message::BatchHeading);
+        let display = window.display(cx).map(|display| display.visible_bounds());
         // A new window draws before `open_window` returns, and its render reads the owner.
         cx.defer(move |cx| {
             if owner.upgrade().is_none() {
@@ -209,17 +216,11 @@ impl OxydeApp {
                 px(crate::ui::scale::logical(MIN_WIDTH)),
                 px(crate::ui::scale::logical(MIN_HEIGHT)),
             );
-            let bounds = Bounds::new(
-                point(px(140.0), px(120.0)),
-                size(
-                    px(crate::ui::scale::logical(WIDTH)),
-                    px(crate::ui::scale::logical(HEIGHT)),
-                ),
-            );
+            let bounds = first_bounds(display);
             let options = WindowOptions {
                 app_id: Some(crate::ui::APP_ID.into()),
                 window_decorations: crate::ui::window_decorations(),
-                window_bounds: Some(super::tool_geometry::restore_sized(ICON, bounds, cx)),
+                window_bounds: Some(super::tool_geometry::restore_sized(PLACE, bounds, cx)),
                 window_min_size: Some(minimum),
                 titlebar: Some(TitlebarOptions {
                     appears_transparent: true,
@@ -242,6 +243,17 @@ impl OxydeApp {
     }
 }
 
+/// Where the window first opens: centered on the main window's display, within it.
+fn first_bounds(display: Option<Bounds<Pixels>>) -> Bounds<Pixels> {
+    let logical = |length| px(crate::ui::scale::logical(length));
+    let wanted = size(logical(WIDTH), logical(HEIGHT));
+    let Some(display) = display else {
+        return Bounds::new(point(px(140.0), px(120.0)), wanted);
+    };
+    let room = display.size - size(px(2.0 * DISPLAY_MARGIN), px(2.0 * DISPLAY_MARGIN));
+    Bounds::centered_at(display.center(), wanted.min(&room))
+}
+
 impl BatchRenameWindow {
     fn new(
         owner: WeakEntity<OxydeApp>,
@@ -249,7 +261,7 @@ impl BatchRenameWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        crate::ui::components::tool_window::install_icon(ICON, window);
+        crate::ui::components::tool_window::install_icon_as(PLACE, ICON, window);
         let closing = owner.clone();
         let this = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
@@ -271,7 +283,7 @@ impl BatchRenameWindow {
                 cx.observe_release_in(&main, window, |this, _, window, cx| this.leave(window, cx)),
             );
         }
-        let recipe = Recipe::new(vec![Rule::new(labels::Kind::Replace.action())]);
+        let recipe = library::blank();
         let mut this = Self {
             owner,
             focus: cx.focus_handle(),
@@ -327,7 +339,8 @@ impl BatchRenameWindow {
             menu: None,
             menu_dismissed: None,
             anchors: Default::default(),
-            footer_focus: [cx.focus_handle(), cx.focus_handle()],
+            footer_focus: std::array::from_fn(|_| cx.focus_handle()),
+            families: Default::default(),
             scrollbar_origins: Default::default(),
             grab_offset: 0.0,
             scroll_drag: None,

@@ -14,6 +14,8 @@ pub(super) enum Depth {
     Files,
     /// The folders, with all they contain.
     Everything,
+    /// All the folders contain, without the folders, which are in the list.
+    Content,
 }
 
 #[derive(Debug, Default)]
@@ -33,6 +35,7 @@ pub(super) fn find(
 ) -> Option<Found> {
     let mut search = Search {
         seen: listed.iter().cloned().collect(),
+        walked: HashSet::new(),
         found: Found::default(),
         progress,
     };
@@ -40,9 +43,11 @@ pub(super) fn find(
         match depth {
             Depth::Itself => search.add(path, None),
             Depth::Files => search.folder(&path, false, None),
-            Depth::Everything => {
+            Depth::Everything | Depth::Content => {
                 let directory = search.directory(&path);
-                search.add(path.clone(), None);
+                if depth == Depth::Everything {
+                    search.add(path.clone(), None);
+                }
                 if directory {
                     search.folder(&path, true, volume(&path));
                 }
@@ -57,6 +62,8 @@ pub(super) fn find(
 
 struct Search<'a> {
     seen: HashSet<PathBuf>,
+    /// Folders walked whole: one given with a folder holding it is read once.
+    walked: HashSet<PathBuf>,
     found: Found,
     progress: &'a Progress,
 }
@@ -87,7 +94,7 @@ impl Search<'_> {
     /// The entries of `folder`: its files, then each of its folders and what it holds.
     /// Links are not followed, nor another volume mounted there.
     fn folder(&mut self, folder: &Path, inside: bool, device: Option<u64>) {
-        if self.progress.cancelled() {
+        if self.progress.cancelled() || (inside && !self.walked.insert(folder.to_path_buf())) {
             return;
         }
         let entries = match std::fs::read_dir(folder) {

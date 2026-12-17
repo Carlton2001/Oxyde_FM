@@ -21,9 +21,14 @@ const READABLE: &[&str] = &[
     "xlsm", "pptx", "pptm", "ppsx", "odt", "ods", "odp", "odg", "pdf",
 ];
 
+/// Files with this lowercase extension may hold fields.
+pub fn readable(extension: &str) -> bool {
+    READABLE.contains(&extension)
+}
+
 pub fn read_media(path: &Path) -> Media {
     let extension = path.extension().unwrap_or_default().to_string_lossy();
-    if !READABLE.contains(&extension.to_ascii_lowercase().as_str()) {
+    if !readable(&extension.to_ascii_lowercase()) {
         return Media::Unsupported;
     }
     let reply = platform()

@@ -39,6 +39,24 @@ fn a_folder_joins_alone_unless_its_content_is_asked_for() {
 }
 
 #[test]
+fn the_content_of_listed_folders_joins_once() {
+    let root = tree();
+    let a = root.path().join("a");
+    let content = ["a/b 2.txt", "a/b 10.txt", "a/sub", "a/sub/c.txt"];
+    let found = find_in(root.path(), Depth::Content, std::slice::from_ref(&a));
+    assert_eq!(
+        (names(&found, root.path()), found.known),
+        (content.map(String::from).to_vec(), 0)
+    );
+    // A folder and one it holds, both selected, in either order.
+    let (sub, listed) = (a.join("sub"), [a.clone(), a.join("sub")]);
+    for given in [vec![a.clone(), sub.clone()], vec![sub, a]] {
+        let found = find(given, Depth::Content, &listed, &Progress::default()).unwrap();
+        assert_eq!((found.paths.len(), found.known), (3, 1));
+    }
+}
+
+#[test]
 fn entries_already_listed_are_counted_and_missing_ones_reported() {
     let root = tree();
     let listed = [root.path().join("a").join("b 2.txt")];

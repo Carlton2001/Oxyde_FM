@@ -20,6 +20,7 @@ pub(crate) mod open_with_dialog;
 pub mod operations;
 pub(crate) mod popup;
 pub(crate) mod quit_confirmation;
+pub(crate) mod regex_field;
 pub(crate) mod remote_login_dialog;
 pub mod rename_dialog;
 pub(crate) mod scroll_area;

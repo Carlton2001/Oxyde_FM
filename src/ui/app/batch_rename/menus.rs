@@ -6,12 +6,14 @@ use super::template::token;
 use super::{labels, BatchRenameWindow};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::components::input::TextInput;
+use crate::ui::components::regex_field::{self, Syntax};
 use crate::ui::format::format_size;
-use crate::ui::i18n::{I18nContext, Language, Message};
+use crate::ui::i18n::{FluentArgs, I18nContext, Language, Message};
 use gpui::*;
 use oxyde_lib::commands::batch_rename::{
     Action, Condition, DateFormat, Field, Missing, Order, Part, Scope,
 };
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// A press on the button of an open list closes it, and must not open it again.
@@ -121,6 +123,12 @@ impl BatchRenameWindow {
             "order" => self.order_items(cx),
             "variant" => self.variant_items(cx),
             "field" => self.field_items(side, cx),
+            "help" => self
+                .inputs
+                .get(&Slot::Search)
+                .map_or_else(Vec::new, |input| {
+                    regex_field::help_items(Syntax::Replace, input, &self.owner, cx)
+                }),
             "format" => self.format_items(side, cx),
             "missing" => self.missing_items(side, cx),
             "source" => self.condition_field_items(index.unwrap_or(0), cx),
@@ -278,35 +286,55 @@ impl BatchRenameWindow {
         items.collect()
     }
 
-    /// Types a value at the caret of a template. From outside the window's own update:
-    /// the field tells the window what it became.
-    fn insertion(&self, label: String, text: String, side: Side) -> DropdownItem {
-        let input = self.inputs.get(&Slot::Template(side)).cloned();
-        DropdownItem::new(label, move |window, cx| {
-            let Some(input) = input.clone() else {
-                return;
-            };
-            let text = text.clone();
-            let owner = crate::ui::components::popup::owner(window, cx)
-                .unwrap_or_else(|| window.window_handle());
-            cx.defer(move |cx| {
-                let _ = owner.update(cx, |_, window, cx| {
-                    let focus = input.read(cx).focus_handle.clone();
-                    input.update(cx, |input, cx| input.insert_text(&text, window, cx));
-                    window.focus(&focus, cx);
-                });
-            });
+    /// Opens or closes a family of fields in the menu shown, which stays where it is.
+    fn family_item(&self, family: usize, open: bool, cx: &Context<Self>) -> DropdownItem {
+        let label = cx.i18n().text(labels::FAMILIES[family].0).to_string();
+        self.item(label, cx, move |this, _, cx| {
+            this.families[family] = Some(!open);
+            if let Some(id) = this.menu.as_ref().map(|menu| menu.id.clone()) {
+                let items = this.menu_items(&id, cx);
+                if let Some(menu) = &mut this.menu {
+                    menu.items = items;
+                }
+            }
+            cx.notify();
         })
+        .icon(if open {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronRight
+        })
+        .stay_open(true)
+    }
+
+    /// The families open in a menu of fields: those of the files listed and of the
+    /// `current` field, unless the user chose otherwise.
+    fn open_families(&self, current: Option<Field>) -> [bool; 4] {
+        let extensions = self
+            .paths
+            .iter()
+            .filter_map(|path| path.extension()?.to_str());
+        let mut open = labels::families_of(extensions);
+        for (family, open) in open.iter_mut().enumerate() {
+            let shown = current.is_some_and(|field| labels::FAMILIES[family].1.contains(&field));
+            *open = self.families[family].unwrap_or(*open || shown);
+        }
+        open
+    }
+
+    fn insertion(&self, label: String, text: String, slot: Slot) -> DropdownItem {
+        regex_field::insertion(label, text, self.inputs.get(&slot).cloned())
     }
 
     /// The values a template can write, with those of the cursor's file.
     fn field_items(&self, side: Side, cx: &Context<Self>) -> Vec<DropdownItem> {
         let i18n = cx.i18n();
+        let slot = Slot::Template(side);
         let mut items = Vec::new();
         for message in [Message::BatchPrevious, Message::BatchCounter] {
             let label = i18n.text(message).to_string();
             let text = token(&label);
-            items.push(self.insertion(label, text, side));
+            items.push(self.insertion(label, text, slot));
         }
         let captures = match self.rule().map(|rule| &rule.action) {
             Some(Action::Replace {
@@ -322,15 +350,16 @@ impl BatchRenameWindow {
                 Some(name) => format!("${{{name}}}"),
                 None => format!("${index}"),
             };
-            items.push(self.insertion(text.clone(), text, side));
+            items.push(self.insertion(text.clone(), text, slot));
         }
-        for (family, fields) in labels::FAMILIES {
-            items.push(DropdownItem::separator());
-            items.push(DropdownItem::heading(i18n.text(family).to_string()));
-            for field in fields {
+        items.push(DropdownItem::separator());
+        for (family, open) in self.open_families(None).into_iter().enumerate() {
+            items.push(self.family_item(family, open, cx));
+            let fields = labels::FAMILIES[family].1.iter();
+            for field in fields.filter(|_| open) {
                 let label = i18n.text(labels::field(*field)).to_string();
                 let text = token(&label);
-                let mut item = self.insertion(label, text, side);
+                let mut item = self.insertion(label, text, slot);
                 item.badge = self.example(*field, i18n.language());
                 items.push(item);
             }
@@ -428,13 +457,10 @@ impl BatchRenameWindow {
             return Vec::new();
         };
         let mut items = Vec::new();
-        for (family, (title, fields)) in labels::FAMILIES.iter().enumerate() {
-            if family > 0 {
-                items.push(DropdownItem::separator());
-            }
-            items.push(DropdownItem::heading(cx.i18n().text(*title).to_string()));
-            for field in *fields {
-                let field = *field;
+        for (family, open) in self.open_families(Some(current)).into_iter().enumerate() {
+            let fields = labels::FAMILIES[family].1;
+            items.push(self.family_item(family, open, cx));
+            for field in fields.iter().copied().filter(|_| open) {
                 let label = cx.i18n().text(labels::field(field)).to_string();
                 items.push(
                     self.choice(label, field == current, cx, move |this, window, cx| {
@@ -514,6 +540,24 @@ impl BatchRenameWindow {
             })
             .icon(IconName::ListOrdered),
         );
+        let folders = rows.iter().filter(|row| {
+            let state = self.evaluation.rows.get(**row);
+            state.is_some_and(|state| state.directory)
+        });
+        let folders: Vec<PathBuf> = folders
+            .filter_map(|row| self.paths.get(*row).cloned())
+            .collect();
+        if !folders.is_empty() {
+            let mut args = FluentArgs::new();
+            args.set("count", folders.len() as i64);
+            let add = i18n.text_with_args(Message::BatchAddContent, &args);
+            items.push(
+                self.item(add.to_string(), cx, move |this, _, cx| {
+                    this.add(folders.clone(), Depth::Content, cx)
+                })
+                .icon(IconName::FolderInput),
+            );
+        }
         items.push(DropdownItem::separator());
         let check = label(if included {
             Message::BatchUncheck
@@ -623,20 +667,14 @@ impl BatchRenameWindow {
             return root;
         }
         let width = width.unwrap_or(crate::ui::scale::rem_pixels(rems(15.0)));
-        let height = crate::ui::scale::rem_pixels(
-            crate::ui::style::MENU_ITEM_HEIGHT * menu.items.len() as f32 + rems(1.0),
-        );
-        // The root starts after the Linux shadow margin; positions are window points.
         let shown = crate::ui::components::client_decorations::content_bounds(window);
         let origin = match button {
             Some(bounds) => select_menu::list_origin(bounds),
             None => menu.position.unwrap_or_default(),
         };
         let most = shown.size.height.min(px(crate::ui::scale::logical(480.0)));
-        let room = shown.size.height - height.min(most);
-        let left = (origin.x - shown.origin.x).min((shown.size.width - width).max(px(0.0)));
-        let top = (origin.y - shown.origin.y).min(room.max(px(0.0)));
-        root.child(deferred(div().absolute().left(left).top(top).child(
+        let place = anchored().position(origin).snap_to_window();
+        root.child(deferred(place.child(
             crate::ui::components::dropdown::GenericDropdown {
                 id: menu.id.clone().into(),
                 items: menu.items.clone(),
@@ -651,8 +689,8 @@ impl BatchRenameWindow {
                 }),
                 on_outside: None,
                 is_dragging: false,
-                width: Some(width.as_f32()),
-                min_width: None,
+                width: None,
+                min_width: Some(width.as_f32()),
                 max_height: most.as_f32(),
                 header: None,
                 footer: None,

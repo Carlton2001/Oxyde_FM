@@ -1,11 +1,12 @@
 use super::super::{ContextMenuContent, ContextMenuInstance};
-use super::AdvancedSearchWindow;
+use super::{AdvancedSearchDialog, AdvancedSearchWindow, List};
 use crate::ui::components::tooltip::NativeTooltipExt;
 use crate::ui::{
     components::{
         dropdown::{DropdownItem, IconName},
         input::{self, FieldEdge},
         modal::responsive_form_row,
+        regex_field::{self, Syntax},
     },
     i18n::{I18nContext, Message},
     theme::ThemeContext,
@@ -22,77 +23,116 @@ fn form_row(
     responsive_form_row(label, value, rems(6.5), compact, cx)
 }
 
+impl AdvancedSearchDialog {
+    /// What the help of a field explains; a content search without an expression is plain
+    /// text, with nothing to explain.
+    pub(super) fn help_syntax(&self, field: usize) -> Option<Syntax> {
+        match field {
+            0 if self.flags[0] => Some(Syntax::Search),
+            0 => Some(Syntax::Wildcards),
+            2 if self.flags[1] => Some(Syntax::Search),
+            _ => None,
+        }
+    }
+}
+
 impl AdvancedSearchWindow {
-    /// Opens the unit's list under its button, or closes it when it is open or was just
-    /// dismissed by the press that reaches the button. `fallback` places it before the
-    /// button was measured.
-    pub(super) fn toggle_unit_menu(
-        &mut self,
-        units: [&'static str; 5],
-        fallback: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        let dismissed = self
-            .unit_menu_dismissed
-            .take()
-            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(300));
-        if dismissed
-            || self.unit_menu.take().is_some_and(|scroll| {
-                self.context_menus
-                    .first()
-                    .is_some_and(|menu| std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0))
-            })
-        {
-            self.context_menus.clear();
-            cx.notify();
+    /// Opens a list under its button, or closes it when it is open or was just dismissed
+    /// by the press that reaches the button.
+    pub(super) fn toggle_list(&mut self, list: List, cx: &mut Context<Self>) {
+        let dismissed = self.list_dismissed.take().is_some_and(|(closed, at)| {
+            closed == list && at.elapsed() < std::time::Duration::from_millis(300)
+        });
+        let open = self.shown_list() == Some(list);
+        self.context_menus.clear();
+        self.list = None;
+        cx.notify();
+        let Some(bounds) = self.list_anchors.get(&list).copied() else {
+            return;
+        };
+        if dismissed || open {
             return;
         }
-        let current = self.advanced_search.as_ref().map(|d| d.unit);
-        let items = units
-            .into_iter()
-            .enumerate()
-            .map(|(index, label)| {
-                let h = cx.entity().downgrade();
-                let mut item = DropdownItem::new(label, move |_, cx| {
-                    let _ = h.update(cx, |this, cx| {
-                        if let Some(d) = &mut this.advanced_search {
-                            d.unit = index;
-                        }
-                        cx.notify();
-                    });
-                });
-                // The chosen unit is checked, as in the other lists.
-                if current == Some(index) {
-                    item.icon = Some(IconName::CheckedChoice);
-                }
-                item
-            })
-            .collect();
-        self.context_menus.clear();
-        // The list opens under the button, at least as wide.
-        let (position, width) = self.unit_bounds.map_or((fallback, px(0.0)), |bounds| {
-            (
-                crate::ui::components::select_menu::list_origin(bounds),
-                bounds.size.width,
-            )
-        });
+        let items = match list {
+            List::Unit => self.unit_items(cx),
+            List::Help(field) => self.help_items(field, cx),
+        };
+        let scroll = UniformListScrollHandle::new();
         self.context_menus.push(ContextMenuInstance {
             shortcuts: false,
             native_bounds: None,
-            position,
+            position: crate::ui::components::select_menu::list_origin(bounds),
             content: ContextMenuContent::Items(items),
-            scroll_handle: UniformListScrollHandle::new(),
-            width,
+            scroll_handle: scroll.clone(),
+            width: bounds.size.width,
             open_left: false,
             hovered_item: None,
             native_request_id: None,
             open_up: false,
         });
-        self.unit_menu = self
-            .context_menus
-            .first()
-            .map(|menu| menu.scroll_handle.clone());
+        self.list = Some((list, scroll));
+    }
+
+    /// The list on screen, opened from a button; a text field's menu is none.
+    pub(super) fn shown_list(&self) -> Option<List> {
+        let (list, scroll) = self.list.as_ref()?;
+        let menu = self.context_menus.first()?;
+        std::rc::Rc::ptr_eq(&menu.scroll_handle.0, &scroll.0).then_some(*list)
+    }
+
+    /// Closes the menus after a press outside, which may be on the button of the list.
+    pub(super) fn dismiss_menus(&mut self, cx: &mut Context<Self>) {
+        self.list_dismissed = self
+            .shown_list()
+            .map(|list| (list, std::time::Instant::now()));
+        self.list = None;
+        self.context_menus.clear();
         cx.notify();
+    }
+
+    fn unit_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let current = self.advanced_search.as_ref().map(|d| d.unit);
+        let units = super::render::size_units(cx).into_iter().enumerate();
+        let items = units.map(|(index, label)| {
+            let h = cx.entity().downgrade();
+            let mut item = DropdownItem::new(label, move |_, cx| {
+                let _ = h.update(cx, |this, cx| {
+                    if let Some(d) = &mut this.advanced_search {
+                        d.unit = index;
+                    }
+                    cx.notify();
+                });
+            });
+            // The chosen unit is checked, as in the other lists.
+            if current == Some(index) {
+                item.icon = Some(IconName::CheckedChoice);
+            }
+            item
+        });
+        items.collect()
+    }
+
+    fn help_items(&self, field: usize, cx: &App) -> Vec<DropdownItem> {
+        let Some(d) = &self.advanced_search else {
+            return Vec::new();
+        };
+        let syntax = d.help_syntax(field).unwrap_or(Syntax::Search);
+        regex_field::help_items(syntax, &d.inputs[field], &self.owner, cx)
+    }
+
+    /// Remembers where the button of a list is, over the whole button.
+    fn list_anchor(&self, list: List, handle: Entity<Self>) -> impl IntoElement {
+        canvas(
+            |bounds, _, _| bounds,
+            move |bounds, _, _, cx| {
+                handle.update(cx, |this, _| {
+                    this.list_anchors.insert(list, bounds);
+                })
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full()
     }
 
     pub(super) fn render_advanced_settings(
@@ -193,21 +233,9 @@ impl AdvancedSearchWindow {
                 cx,
             )
             .track_focus(&d.controls[8])
-            .child(
-                canvas(|bounds, _, _| bounds, {
-                    let measure = handle.clone();
-                    move |bounds, _, _, cx| {
-                        measure.update(cx, |this, _| this.unit_bounds = Some(bounds))
-                    }
-                })
-                .absolute()
-                .inset_0()
-                .size_full(),
-            )
-            .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-                unit_handle.update(cx, |this, cx| {
-                    this.toggle_unit_menu(units, event.position, cx)
-                });
+            .child(self.list_anchor(List::Unit, handle.clone()))
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                unit_handle.update(cx, |this, cx| this.toggle_list(List::Unit, cx));
             }),
         );
         for (start, label) in [(3, Message::AdvancedSize), (5, Message::AdvancedDate)] {
@@ -345,7 +373,12 @@ impl AdvancedSearchWindow {
         let d = self.advanced_search.as_ref().unwrap();
         let theme = *cx.theme();
         d.inputs[index].update(cx, |input, cx| {
-            input.set_placeholder(cx.i18n().text(placeholder), cx)
+            let placeholder = if index == 0 && d.flags[0] {
+                regex_field::EXAMPLE.into()
+            } else {
+                cx.i18n().text(placeholder)
+            };
+            input.set_placeholder(placeholder, cx)
         });
         let regex = match index {
             0 => Some(0),
@@ -354,14 +387,39 @@ impl AdvancedSearchWindow {
         };
         let field = input::field_frame(&d.inputs[index], window, cx);
         let field = match regex {
-            Some(flag) => field.child(self.advanced_toggle(
-                flag,
-                Message::AdvancedUseRegex,
-                true,
-                handle,
-                window,
-                cx,
-            )),
+            Some(flag) => {
+                let regex = d.flags[flag];
+                let toggle = handle.clone();
+                let switch = regex_field::switch(
+                    SharedString::from(format!("advanced-flag-{flag}")),
+                    regex,
+                    cx,
+                )
+                .track_focus(&d.controls[flag])
+                .on_click(move |_, _, cx| {
+                    toggle.update(cx, |this, cx| {
+                        if let Some(d) = &mut this.advanced_search {
+                            d.flags[flag] = !d.flags[flag];
+                        }
+                        cx.notify();
+                    });
+                });
+                let help = d.help_syntax(index).map(|syntax| {
+                    let id = SharedString::from(format!("advanced-help-{index}"));
+                    let list = List::Help(index);
+                    regex_field::help_button(id, syntax, self.shown_list() == Some(list), cx)
+                        .track_focus(&d.controls[6 + flag])
+                        .relative()
+                        .child(self.list_anchor(list, handle.clone()))
+                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                            handle.update(cx, |this, cx| this.toggle_list(list, cx));
+                        })
+                });
+                return field
+                    .child(switch)
+                    .child(regex_field::editor(&d.inputs[index], regex))
+                    .children(help);
+            }
             // The folder is browsed for from the button at its start, as the Space
             // application in the settings.
             None => field.child(
@@ -389,15 +447,7 @@ impl AdvancedSearchWindow {
                     }),
             ),
         };
-        let mono = regex.is_some_and(|flag| d.flags[flag]);
-        field.child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .font_family(if mono { "JetBrains Mono" } else { "Inter" })
-                .child(d.inputs[index].clone()),
-        )
+        field.child(regex_field::editor(&d.inputs[index], false))
     }
 
     fn advanced_toggles(
@@ -409,8 +459,7 @@ impl AdvancedSearchWindow {
     ) -> Div {
         let mut row = div().flex().flex_wrap().gap_x(rems(1.25)).gap_y(rems(0.5));
         for (index, message) in toggles {
-            row =
-                row.child(self.advanced_toggle(index, message, false, handle.clone(), window, cx));
+            row = row.child(self.advanced_toggle(index, message, handle.clone(), window, cx));
         }
         row
     }
@@ -419,35 +468,12 @@ impl AdvancedSearchWindow {
         &self,
         index: usize,
         message: Message,
-        regex: bool,
         handle: Entity<Self>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *cx.theme();
         let checked = self.advanced_search.as_ref().unwrap().flags[index];
-        if regex {
-            return input::field_option(
-                SharedString::from(format!("advanced-flag-{index}")),
-                FieldEdge::Leading,
-                checked,
-                &theme,
-            )
-            .track_focus(&self.advanced_search.as_ref().unwrap().controls[index])
-            .child(input::field_button_icon("icons/regex.svg", checked, &theme))
-            .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
-                cx.i18n().text(message),
-            ))
-            .on_click(move |_, _, cx| {
-                handle.update(cx, |this, cx| {
-                    if let Some(d) = &mut this.advanced_search {
-                        d.flags[index] = !d.flags[index];
-                    }
-                    cx.notify();
-                });
-            })
-            .into_any_element();
-        }
         let focus = &self.advanced_search.as_ref().unwrap().controls[index];
         let ring = crate::ui::elements::focus_ring::keyboard_focused(focus, window);
         div()

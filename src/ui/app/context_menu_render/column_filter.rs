@@ -6,7 +6,7 @@ use crate::ui::app::filters::{ColumnFilterPanel, RangeEditor};
 use crate::ui::app::{DragTarget, OxydeApp};
 use crate::ui::components::dropdown::{DropdownItem, GenericDropdown, IconName};
 use crate::ui::components::input::{self, FieldEdge};
-use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
+use crate::ui::components::regex_field;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::scale::{logical, rem_pixels};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
@@ -312,13 +312,7 @@ impl OxydeApp {
         let frame = input::field_frame(field, window, cx).w_full();
         let regex =
             panel.column == FilterColumn::Name && tab.is_some_and(|tab| tab.filter_name_regex);
-        // An expression reads in the monospace face, as in advanced search.
-        let editor = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .font_family(if regex { "JetBrains Mono" } else { "Inter" })
-            .child(field.clone());
+        let editor = regex_field::editor(field, regex);
         match panel.column {
             FilterColumn::Name => {
                 let valid = tab.is_none_or(|tab| {
@@ -327,14 +321,11 @@ impl OxydeApp {
                 let pane_id = panel.pane_id.clone();
                 frame
                     .when(!valid, |frame| frame.border_color(theme.error))
-                    .child(
-                        input::field_option("filter-regex", FieldEdge::Leading, regex, &theme)
-                            .child(input::field_button_icon("icons/regex.svg", regex, &theme))
-                            .fixed_tooltip(Tooltip::text(cx.i18n().text(Message::FilterRegex)))
-                            .on_click(move |_, _, cx| {
-                                h.update(cx, |this, cx| this.toggle_name_regex(&pane_id, cx))
-                            }),
-                    )
+                    .child(regex_field::switch("filter-regex", regex, cx).on_click(
+                        move |_, _, cx| {
+                            h.update(cx, |this, cx| this.toggle_name_regex(&pane_id, cx))
+                        },
+                    ))
                     .child(editor)
             }
             FilterColumn::Type => frame

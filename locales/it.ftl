@@ -368,7 +368,13 @@ filter-from = Dal
 filter-to = Al
 filter-min = Min
 filter-max = Max
-filter-regex = Espressione regolare
+regex = Espressione regolare
+regex-help = Guida alle espressioni regolari
+wildcards-help = Guida ai caratteri jolly
+pattern-space = Uno spazio
+pattern-start = All’inizio
+pattern-end = Alla fine
+pattern-group = Parte da riprendere con $1, $2…
 filter-title-name = Filtra per nome
 filter-title-location = Filtra per posizione
 filter-title-original-location = Filtra per posizione originale
@@ -617,7 +623,8 @@ batch-heading = Rinomina in blocco
 batch-single = Rinomina questo elemento
 batch-show-rules = Mostra le regole
 batch-hide-rules = Nascondi le regole
-batch-add-rule = Regola
+batch-rules = Regole
+batch-add-rule = Aggiungi una regola
 batch-no-rule = Nessuna regola. Aggiungine una per cambiare i nomi.
 batch-move-up = Sposta la regola su
 batch-move-down = Sposta la regola giù
@@ -632,7 +639,6 @@ batch-compose = Componi il nome
 batch-number = Numera
 batch-find = Cerca
 batch-with = Sostituisci con
-batch-regex = Espressione regolare
 batch-match-case = Maiuscole/minuscole
 batch-all = Tutte le occorrenze
 batch-text = Testo
@@ -681,9 +687,8 @@ batch-coverage = { $count ->
    *[other] Presente in { $number } file su { $total }
     }
 batch-family-file = File
-batch-family-photo = Foto
+batch-family-photo = Foto e video
 batch-family-audio = Musica
-batch-family-video = Audio e video
 batch-family-document = Documento
 batch-stem = Nome senza estensione
 batch-extension = Estensione
@@ -775,7 +780,12 @@ batch-add-files = Aggiungi file…
 batch-add-folders = Aggiungi cartelle…
 batch-add-folder-files = Aggiungi i file di una cartella…
 batch-add-folder-content = Aggiungi una cartella e tutto il contenuto…
+batch-add-content = { $count ->
+    [one] Aggiungi il suo contenuto
+   *[other] Aggiungi il loro contenuto
+    }
 batch-clear = Svuota l’elenco
+batch-was-reset = Regole, opzioni e correzioni ripristinate. L’elenco non è cambiato.
 batch-clear-manual = { $count ->
     [one] Svuotare l’elenco cancella { $number } nome scritto a mano.
    *[other] Svuotare l’elenco cancella { $number } nomi scritti a mano.
@@ -1031,10 +1041,6 @@ disk-image-busy = Un’operazione sui file sta ancora usando questa immagine.
 disk-image-no-volume = Nessun volume accessibile è stato assegnato a questa immagine.
 volume-change-in-progress = Un’unità o un’immagine è già in fase di montaggio o di espulsione.
 
-advanced-settings = Impostazioni
-
-advanced-help = Aiuto
-
 advanced-search-for = Nome
 
 advanced-search-for-placeholder = *.pdf o rapporto
@@ -1063,39 +1069,29 @@ advanced-reset = Ripristina
 
 advanced-search = Cerca
 
-advanced-regex-help-title = Espressioni regolari
-
 advanced-section-location = Posizione
 
 advanced-section-filters = Filtri
 
-advanced-wildcards-title = Caratteri jolly (senza espressione regolare)
+pattern-any-sequence = Qualsiasi sequenza
 
-advanced-help-any-sequence = Qualsiasi sequenza
+pattern-one-char = Un carattere qualsiasi
 
-advanced-help-one-char = Un carattere qualsiasi
+pattern-literal-dot = Un punto letterale
 
-advanced-help-literal-dot = Un punto letterale
+pattern-digit = Una cifra
 
-advanced-help-digit = Una cifra
+pattern-one-or-more = Una o più volte
 
-advanced-help-one-or-more = Una o più volte
+pattern-optional = Facoltativo
 
-advanced-help-optional = Facoltativo
+pattern-either-or = L’uno o l’altro
 
-advanced-help-start-end = Inizio / fine del nome
+pattern-one-of = Uno di questi
 
-advanced-help-either-or = L’uno o l’altro
+pattern-none-of = Nessuno di questi
 
-advanced-help-one-of = Uno di questi
-
-advanced-help-none-of = Nessuno di questi
-
-advanced-help-count = Esattamente n volte
-
-advanced-help-use-example = Usa questo esempio
-
-advanced-use-regex = Espressione regolare
+pattern-count = Esattamente n volte
 
 advanced-size = Dimensione
 

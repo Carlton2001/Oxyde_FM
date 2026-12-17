@@ -1,4 +1,5 @@
 use crate::ui::app::OxydeApp;
+use crate::ui::components::regex_field::MONOSPACE;
 use crate::ui::components::scrollbar::{render_scrollbar_with_pointer, ScrollbarAxis};
 use crate::ui::i18n::{I18n, I18nContext, Message};
 use crate::ui::scale::{logical, rem_pixels};
@@ -7,6 +8,9 @@ use crate::ui::style::HIDDEN_OPACITY;
 use gpui::prelude::*;
 use gpui::*;
 use std::rc::Rc;
+
+/// Read one character at a time, so a little larger than the entries' text.
+const PATTERN_SIZE: Rems = rems(0.9375);
 
 /// The keys of an entry whose command the keyboard reaches on the menu's target.
 /// Delete in the trash deletes for good, so it shows the plain key there.
@@ -32,8 +36,8 @@ mod context_shortcuts;
 #[derive(Clone)]
 pub enum IconName {
     Separator,
-    /// The title of the entries below; see `DropdownItem::heading`.
-    Heading,
+    /// What the entry types, in its place in the monospace face: a pattern of an expression.
+    Pattern(&'static str),
     ListOrdered,
     Replace,
     Type,
@@ -113,6 +117,7 @@ pub enum IconName {
     FilePlus,
     Ellipsis,
     ChevronDown,
+    ChevronRight,
     ChevronUp,
     CircleX,
     Eraser,
@@ -193,6 +198,7 @@ impl IconName {
             Self::FilePlus => "icons/file-plus.svg",
             Self::Ellipsis => "icons/circle-ellipsis.svg",
             Self::ChevronDown => "icons/chevron-down.svg",
+            Self::ChevronRight => "icons/chevron-right.svg",
             Self::ChevronUp => "icons/chevron-up.svg",
             Self::CircleX => "icons/circle-x.svg",
             Self::Eraser => "icons/eraser.svg",
@@ -205,7 +211,8 @@ impl IconName {
             Self::Plus => "icons/plus.svg",
             Self::CirclePlus => "icons/circle-plus.svg",
             Self::X => "icons/x.svg",
-            Self::Separator | Self::Heading => "icons/minus.svg",
+            Self::Separator => "icons/minus.svg",
+            Self::Pattern(_) => "icons/regex.svg",
             Self::ListOrdered => "icons/list-ordered.svg",
             Self::Replace => "icons/replace.svg",
             Self::Type => "icons/type.svg",
@@ -298,12 +305,6 @@ pub struct DropdownItem {
 impl DropdownItem {
     pub fn separator() -> Self {
         Self::new("", |_, _| {}).icon(IconName::Separator)
-    }
-    /// A title over the entries that follow it: no hover, click or keyboard focus.
-    pub fn heading(label: impl Into<String>) -> Self {
-        let mut item = Self::new(label, |_, _| {}).icon(IconName::Heading);
-        item.is_dimmed = true;
-        item
     }
     pub fn new(
         label: impl Into<String>,
@@ -418,6 +419,27 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
         let text_system = window.text_system();
         let font = window.text_style().font();
 
+        // The patterns of a list share one column, its icons included.
+        let patterns = self.items.iter().filter_map(|item| match item.icon {
+            Some(IconName::Pattern(pattern)) => Some(pattern),
+            _ => None,
+        });
+        let pattern_width = patterns
+            .map(|pattern| {
+                let run = TextRun {
+                    len: pattern.len(),
+                    font: gpui::font(MONOSPACE),
+                    color: theme.accent,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let size = rem_pixels(PATTERN_SIZE);
+                let line = text_system.shape_line(pattern.into(), size, &[run], None);
+                line.width.as_f32().ceil() + logical(16.0)
+            })
+            .reduce(f32::max);
+
         for item in &self.items {
             let line = text_system.shape_line(
                 item.label.clone().into(),
@@ -432,7 +454,9 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                 }],
                 None,
             );
-            let icon_width = if matches!(item.icon, Some(IconName::CheckboxFile { .. })) {
+            let icon_width = if let Some(width) = pattern_width {
+                width
+            } else if matches!(item.icon, Some(IconName::CheckboxFile { .. })) {
                 logical(44.0)
             } else if item.icon.is_some() || self.reserve_icon_space {
                 logical(24.0)
@@ -657,7 +681,6 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                     let on_close_inner = on_close.clone();
                                     let stay_open = item.stay_open;
                                     let is_dimmed = item.is_dimmed;
-                                    let is_heading = matches!(item.icon, Some(IconName::Heading));
                                     let is_destructive =
                                         matches!(item.icon.as_ref(), Some(IconName::TrashPermanent))
                                             || (matches!(item.icon.as_ref(), Some(IconName::Trash))
@@ -688,7 +711,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                         .items_center()
                                         .relative()
                                         .rounded(rems(0.3125))
-                                        .when(item.is_dimmed && !is_heading, |d| d.opacity(0.42))
+                                        .when(item.is_dimmed, |d| d.opacity(0.42))
                                         .when(item.is_faded && !item.is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                                         .when(!item.is_dimmed, |d| d.hover(|s| s.bg(item_hover)))
                                         .child(canvas(|bounds, _, _| bounds, move |bounds, _, window, cx| { measured_row.set(Some(bounds)); crate::ui::components::popup::record_row(window, cx, original_ix, bounds); }).absolute().size_full())
@@ -709,13 +732,25 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                             }
                                         })
                                         // Nested Shell menus omit the empty icon column.
-                                        .when((item.icon.is_some() || reserve_icon_space) && !is_heading, |row| {
+                                        .when(item.icon.is_some() || reserve_icon_space, |row| {
+                                            if let Some(IconName::Pattern(pattern)) = item.icon {
+                                                return row.child(
+                                                    div()
+                                                        .flex_none()
+                                                        .w(px(pattern_width.unwrap_or_default()))
+                                                        .font_family(MONOSPACE)
+                                                        .text_size(PATTERN_SIZE)
+                                                        .text_color(theme.accent)
+                                                        .child(pattern),
+                                                );
+                                            }
+                                            let after = pattern_width.map_or(rem_pixels(rems(0.5)), |width| px(width) - rem_pixels(rems(1.0)));
                                             row.child(
                                                 div()
                                                     .flex_none()
                                                     .w(rems(1.0))
                                                     .h(rems(1.0))
-                                                    .mr(rems(0.5))
+                                                    .mr(after)
                                                     .when_some(item.icon.as_ref(), |d, icon| {
                                                         if let IconName::NativeFolder(path) = icon {
                                                             return d.child(crate::ui::components::icons::render_file_icon(
@@ -767,7 +802,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                         .child(
                                             div()
                                                 .flex_1()
-                                                .text_size(rems(if is_heading { 0.75 } else { 0.8125 }))
+                                                .text_size(rems(0.8125))
                                                 .text_color(if item.is_dimmed {
                                                     theme.text_muted
                                                 } else if is_destructive {

@@ -131,6 +131,34 @@ impl Template {
         }
     }
 
+    /// A text put in or taken out beside a similar one has several possible places, such as
+    /// `‹Artist›` before `‹Album›`: prefers the one that cuts no name.
+    fn spare_names(&self, old: &mut Range<usize>, inserted: &mut String) {
+        let cuts = |old: &Range<usize>| {
+            let mut names = self.tokens.iter().map(|(range, _)| range);
+            names.any(|name| {
+                let starts = name.start < old.start && old.start < name.end;
+                starts || (name.start < old.end && old.end < name.end)
+            })
+        };
+        let (mut place, mut moved) = (old.clone(), inserted.clone());
+        while cuts(&place) {
+            // The same text one character earlier, if it reads the same there.
+            let Some(before) = self.text[..place.start].chars().next_back() else {
+                return;
+            };
+            let length = before.len_utf8();
+            if place.is_empty() && moved.ends_with(before) {
+                moved.truncate(moved.len() - length);
+                moved.insert(0, before);
+            } else if !moved.is_empty() || !self.text[place.clone()].ends_with(before) {
+                return;
+            }
+            place = place.start - length..place.end - length;
+        }
+        (*old, *inserted) = (place, moved);
+    }
+
     /// Follows an edit of the field. The text to show instead, with its caret, comes back
     /// when the edit cut into a name: the name goes whole, and what was typed stays.
     pub(super) fn edit(&mut self, text: &str, names: &dyn Names) -> Option<(String, usize)> {
@@ -138,7 +166,8 @@ impl Template {
             return None;
         }
         let (mut old, inserted) = changed(&self.text, text);
-        let inserted = text[inserted].to_owned();
+        let mut inserted = text[inserted].to_owned();
+        self.spare_names(&mut old, &mut inserted);
         for (range, _) in &self.tokens {
             let inside = old.start > range.start && old.start < range.end;
             if old.is_empty() {

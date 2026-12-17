@@ -213,7 +213,10 @@ impl BatchRenameWindow {
     /// Names the list again after an edit. What was read already is not read again.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.computing = true;
-        if matches!(self.banner, Some(Banner::Extensions | Banner::Failed(_))) {
+        if matches!(
+            self.banner,
+            Some(Banner::Extensions | Banner::Failed(_) | Banner::Reset(_))
+        ) {
             self.banner = None;
         }
         self.evaluate(cx);
