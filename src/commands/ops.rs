@@ -371,6 +371,9 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
                     None => drop(restore_items(tx.details.paths.clone()).await?),
                 }
             }
+            TransactionType::Rename if tx.batch_rename.is_some() => {
+                crate::commands::batch_rename::replay(tx.batch_rename.as_deref().unwrap(), false)?;
+            }
             TransactionType::Rename => {
                 let (Some(old), Some(new)) =
                     (tx.details.old_path.as_ref(), tx.details.new_path.as_ref())
@@ -597,6 +600,9 @@ async fn redo(
             }
             TransactionType::Move => {
                 crate::systems::history_move_redo::redo(&tx.details)?;
+            }
+            TransactionType::Rename if tx.batch_rename.is_some() => {
+                crate::commands::batch_rename::replay(tx.batch_rename.as_deref().unwrap(), true)?;
             }
             TransactionType::Rename => {
                 let (Some(old), Some(new)) =

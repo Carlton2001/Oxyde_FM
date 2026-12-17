@@ -356,6 +356,26 @@ pub(super) fn rename_file(
 }
 
 /// Renames an item checked by the caller from `source_parent` without replacing.
+pub(super) fn rename_batch_item(
+    file: &File,
+    source: &Path,
+    parent: &File,
+    destination: &Path,
+) -> io::Result<()> {
+    let (name, target, expected) = (leaf(source)?, leaf(destination)?, identity(file)?);
+    if entry(parent, name)? != expected {
+        return Err(changed(name));
+    }
+    rustix::fs::renameat_with(
+        parent,
+        name,
+        parent,
+        target,
+        rustix::fs::RenameFlags::NOREPLACE,
+    )?;
+    confirm(expected, parent, name, parent, target)
+}
+
 pub(super) fn rename_item(
     file: &File,
     source_parent: &File,

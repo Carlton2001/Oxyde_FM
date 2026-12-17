@@ -6,7 +6,7 @@ This summarizes shipped protections and open points. It is neither an expert ass
 
 The parent is trusted; a worker may be compromised by a codec. Kernel, launch and runtime are part of the trust base; a hostile administrator or compromised parent is out of contract.
 
-Archive Decode/Encode, listing/index, images/SVG, Office text and audio tags/covers use capability-less LPAC workers, with no permissive local fallback. The parent keeps sources, checks and writes. Suspended launch attaches jobs before resuming; only explicitly allowed IPC and source handles are passed.
+Archive Decode/Encode, listing/index, images/SVG, Office text, audio tags/covers and batch rename fields use capability-less LPAC workers, with no permissive local fallback. The parent keeps sources, checks and writes. Suspended launch attaches jobs before resuming; only explicitly allowed IPC and source handles are passed.
 
 This includes Office content search: decompression and extraction stay in a dedicated worker, with a cumulative XML and response cap; a limit or failure is reported as unverified content. The parent receives only bounded text. Details: [Office search](../architecture/search.md#office-content-search).
 

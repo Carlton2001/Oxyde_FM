@@ -15,6 +15,8 @@ enum ToastAction {
     ExtractArchive(String),
     /// Install or download the release the update check found.
     InstallUpdate,
+    /// Take back a batch rename, while it is the last action.
+    UndoRename(String),
 }
 
 pub(crate) struct Toast {
@@ -35,8 +37,10 @@ pub(crate) struct Toast {
 impl Toast {
     /// Stays until dismissed: an action to take, or a limit or recovery to read.
     fn persistent(&self) -> bool {
-        self.action.is_some()
-            || oxyde_lib::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
+        matches!(
+            self.action,
+            Some(ToastAction::ExtractArchive(_) | ToastAction::InstallUpdate)
+        ) || oxyde_lib::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
             || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&self.detail)
                 .is_some()
     }
@@ -194,6 +198,20 @@ impl OxydeApp {
         self.toast(ToastKind::Error, message, name, 0, cx);
         if let Some(toast) = self.toasts.last_mut() {
             toast.action = Some(ToastAction::ExtractArchive(source));
+        }
+    }
+
+    /// Reports a batch rename and offers to undo it.
+    pub(super) fn batch_renamed(&mut self, count: usize, cx: &mut Context<Self>) {
+        self.toast(
+            ToastKind::Success,
+            Message::BatchDone,
+            String::new(),
+            count,
+            cx,
+        );
+        if let Some(toast) = self.toasts.last_mut() {
+            toast.action = self.history.next_undo().map(ToastAction::UndoRename);
         }
     }
 
@@ -426,6 +444,26 @@ impl OxydeApp {
                                     });
                                 }),
                             ),
+                            ToastAction::UndoRename(batch) => {
+                                let last = self.history.next_undo() == Some(batch);
+                                column.when(last && !self.history_operation_in_progress, |column| {
+                                    column.child(
+                                        toast_button(
+                                            ("batch-rename-undo", id),
+                                            cx.i18n().text(Message::BatchUndo),
+                                            theme,
+                                        )
+                                        .on_click(
+                                            move |_, _, cx| {
+                                                act.update(cx, |this, cx| {
+                                                    this.dismiss_toast(id, cx);
+                                                    this.execute_undo(cx);
+                                                });
+                                            },
+                                        ),
+                                    )
+                                })
+                            }
                             ToastAction::InstallUpdate => match self.update_status {
                                 UpdateStatus::Available(_) => column.child(
                                     toast_button(

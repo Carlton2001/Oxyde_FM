@@ -435,6 +435,266 @@ open-file-location = Ouvrir l’emplacement du fichier
 column-location = Emplacement
 column-state = État
 tool-duplicates = Rechercher les doublons
+batch-rename = Renommer par lots…
+batch-heading = Renommer par lots
+batch-single = Renommer cet élément
+batch-show-rules = Afficher les règles
+batch-hide-rules = Masquer les règles
+batch-add-rule = Règle
+batch-no-rule = Aucune règle. Ajoutez-en une pour changer les noms.
+batch-move-up = Monter la règle
+batch-move-down = Descendre la règle
+batch-delete-rule = Supprimer la règle
+batch-rule-error = Expression invalide : { $error }
+batch-replace = Remplacer
+batch-add-text = Ajouter du texte
+batch-remove-text = Retirer du texte
+batch-case = Modifier la casse
+batch-clean = Nettoyer
+batch-compose = Composer le nom
+batch-number = Numéroter
+batch-find = Rechercher
+batch-with = Remplacer par
+batch-regex = Expression régulière
+batch-match-case = Respecter la casse
+batch-all = Toutes les occurrences
+batch-text = Texte
+batch-new-name = Nom composé
+batch-place = Emplacement
+batch-position = Position
+batch-count = Caractères
+batch-remove-what = Retirer
+batch-case-choice = Casse
+batch-at-start = Au début
+batch-at-end = À la fin
+batch-at-position = À la position
+batch-prefix = Le préfixe
+batch-suffix = Le suffixe
+batch-first = Les premiers caractères
+batch-last = Les derniers caractères
+batch-before-text = Tout jusqu’à
+batch-after-text = Tout à partir de
+batch-lower = minuscules
+batch-upper = MAJUSCULES
+batch-title-case = Initiale À Chaque Mot
+batch-sentence-case = Première lettre seulement
+batch-clean-note = Retire les espaces en trop, au début, à la fin et entre les mots.
+batch-separators-to-spaces = Remplacer _ et . par des espaces
+batch-remove-accents = Retirer les accents
+batch-clean-spaces = Espaces en trop
+batch-clean-separators = séparateurs
+batch-clean-accents = accents
+batch-quoted = « { $text } »
+batch-nothing-to-find = Rien à rechercher
+batch-no-text = Aucun texte
+batch-under-condition = sous condition
+batch-insert-field = Insérer un champ
+batch-previous = Nom reçu
+batch-counter = Compteur
+batch-start = Départ
+batch-step = Pas
+batch-digits = Chiffres
+batch-format = Format
+batch-if-missing = Si la valeur manque
+batch-flag = Signaler le fichier
+batch-skip = Ignorer la règle
+batch-fixed-text = Texte fixe
+batch-coverage = { $count ->
+    [one] Présent dans { $number } fichier sur { $total }
+   *[other] Présent dans { $number } fichiers sur { $total }
+    }
+batch-family-file = Fichier
+batch-family-photo = Photo
+batch-family-audio = Musique
+batch-family-video = Audio et vidéo
+batch-family-document = Document
+batch-stem = Nom sans extension
+batch-extension = Extension
+batch-parent = Dossier parent
+batch-size = Taille
+batch-modified = Date de modification
+batch-created = Date de création
+batch-taken = Date de prise de vue
+batch-width = Largeur
+batch-height = Hauteur
+batch-dimensions = Dimensions
+batch-megapixels = Mégapixels
+batch-orientation = Orientation
+batch-make = Marque
+batch-camera = Appareil
+batch-lens = Objectif
+batch-iso = Sensibilité ISO
+batch-focal = Focale
+batch-aperture = Ouverture
+batch-exposure = Temps de pose
+batch-rating = Note
+batch-keywords = Mots-clés
+batch-copyright = Droits d’auteur
+batch-title = Titre
+batch-artist = Artiste
+batch-album = Album
+batch-album-artist = Artiste de l’album
+batch-track = Piste
+batch-disc = Disque
+batch-year = Année
+batch-genre = Genre
+batch-duration = Durée
+batch-author = Auteur
+batch-pages = Pages
+batch-landscape = paysage
+batch-portrait = portrait
+batch-square = carré
+batch-add-condition = Ajouter une condition
+batch-condition = Seulement si
+batch-every = Toutes
+batch-any = Au moins une
+batch-remove-condition = Retirer la condition
+batch-otherwise = Sinon, écrire
+batch-add-otherwise = Ajouter un « Sinon »
+batch-remove-otherwise = Retirer le « Sinon »
+batch-is-present = est présent
+batch-is-absent = est absent
+batch-equals = est égal à
+batch-contains = contient
+batch-excludes = ne contient pas
+batch-starts-with = commence par
+batch-ends-with = finit par
+batch-at-least = est au moins
+batch-below = est inférieur à
+batch-options = Options
+batch-applies-to = S’applique à
+batch-scope = Nom sans l’extension
+batch-last-suffix = Nom sans le dernier suffixe
+batch-full = Nom complet
+batch-ext = Extension seulement
+batch-numbering-order = Ordre des numéros
+batch-order-list = Ordre de la liste
+batch-order-name = Nom actuel
+batch-per-folder = Recommencer dans chaque dossier
+batch-link-files = Garder ensemble les fichiers associés (RAW, JPEG, XMP)
+batch-number-duplicates = Ajouter un numéro aux doublons
+batch-windows-names = Noms compatibles avec Windows
+batch-ruleset = Recettes
+batch-recipe = Recette
+batch-new-recipe = Nouvelle recette
+batch-photo = Photos par date
+batch-audio = Pistes d’un album
+batch-save = Enregistrer « { $name } »
+batch-save-as = Enregistrer sous…
+batch-save-recipe = Enregistrer la recette
+batch-delete = Supprimer « { $name } »
+batch-recipe-name = Nom de la recette
+batch-import = Importer…
+batch-import-title = Importer une recette
+batch-import-accept = Importer
+batch-export = Exporter…
+batch-export-title = Exporter la recette
+batch-export-accept = Exporter
+batch-unread = Recette illisible : { $error }
+batch-unsaved = Recette non exportée : { $error }
+batch-add-to-list = Ajouter à la liste
+batch-add = Ajouter
+batch-add-files = Ajouter des fichiers…
+batch-add-folders = Ajouter des dossiers…
+batch-add-folder-files = Ajouter les fichiers d’un dossier…
+batch-add-folder-content = Ajouter un dossier et tout son contenu…
+batch-clear = Vider la liste
+batch-clear-manual = { $count ->
+    [one] Vider la liste efface { $number } correction saisie à la main.
+   *[other] Vider la liste efface { $number } corrections saisies à la main.
+    }
+batch-empty = Déposez ici des fichiers ou des dossiers, ou utilisez « Ajouter à la liste ».
+batch-pending = { $count ->
+    [one] { $number } nouvel élément sélectionné. L’ajouter à la liste ?
+   *[other] { $number } nouveaux éléments sélectionnés. Les ajouter à la liste ?
+    }
+batch-keep-list = Garder la liste
+batch-refused = La sélection n’a pas été reprise : elle contient des éléments qui ne peuvent pas être renommés ici.
+batch-known = { $count ->
+    [one] { $number } élément était déjà dans la liste.
+   *[other] { $number } éléments étaient déjà dans la liste.
+    }
+batch-not-added = { $count ->
+    [one] { $number } élément n’a pas pu être lu.
+   *[other] { $number } éléments n’ont pas pu être lus.
+    }
+batch-before = Nom actuel
+batch-after = Nouveau nom
+batch-excluded-row = Non renommé
+batch-manual = Manuel
+batch-manual-help = Nom saisi à la main : les règles ne le changent plus.
+batch-adapted = Adapté
+batch-adapted-help = Des caractères interdits dans un nom de fichier ont été remplacés.
+batch-fallback-help = { $field } : valeur absente, remplacée par { $other }.
+batch-correct = Corriger le nom
+batch-recompute = Reprendre le nom des règles
+batch-steps = Voir les étapes
+batch-steps-title = Étapes du nom
+batch-step-otherwise = sinon
+batch-step-not-met = condition non remplie
+batch-step-skipped = valeur absente, règle ignorée
+batch-check = Cocher
+batch-uncheck = Décocher
+batch-remove = Retirer de la liste
+batch-filter-all = Tous
+batch-filter-changed = Modifiés
+batch-filter-unchanged = Inchangés
+batch-filter-problems = À corriger
+batch-filter-excluded = Décochés
+batch-filter-fallback = Valeur de secours
+batch-filter-adapted = Adaptés
+batch-filter-manual = Saisis à la main
+batch-unreadable = Élément illisible.
+batch-folder-unreadable = Dossier illisible.
+batch-missing-field = { $field } : valeur absente
+batch-unsupported = { $field } : non lu dans ce type de fichier
+batch-read-failed = { $field } : lecture impossible
+batch-invalid-name = Nom interdit
+batch-too-long = Nom trop long
+batch-overflow = Compteur trop grand
+batch-duplicate = Même nom que « { $name } »
+batch-occupied = Ce nom existe déjà dans le dossier
+batch-case-only = Ce volume ne permet pas de changer seulement la casse
+batch-cycle = Échange de noms impossible en un seul lot
+batch-vanished = Élément introuvable
+batch-reading = Lecture des fichiers : { $done } sur { $total }
+batch-publishing = Renommage : { $done } sur { $total }
+batch-problems = { $count ->
+    [one] { $number } nom à corriger
+   *[other] { $number } noms à corriger
+    }
+batch-rule-to-fix = Une règle est à corriger
+batch-ready = { $count ->
+    [one] { $number } nom change sur { $total }
+   *[other] { $number } noms changent sur { $total }
+    }
+batch-apply = { $count ->
+    [one] Renommer { $number } élément
+   *[other] Renommer { $number } éléments
+    }
+batch-stop = Arrêter
+batch-extensions = { $count ->
+    [one] L’extension de { $number } fichier va changer. Le format du fichier, lui, reste le même.
+   *[other] L’extension de { $number } fichiers va changer. Le format des fichiers, lui, reste le même.
+    }
+batch-confirm = Renommer quand même
+batch-failed = Le renommage a été interrompu par une erreur.
+batch-stopped = Renommage arrêté.
+batch-restored = { $count ->
+    [0] Aucun nom n’a changé.
+    [one] { $number } nom a été remis comme avant.
+   *[other] { $number } noms ont été remis comme avant.
+    }
+batch-left = { $count ->
+    [one] { $number } élément a gardé son nouveau nom :
+   *[other] { $number } éléments ont gardé leur nouveau nom :
+    }
+batch-stale = l’élément a changé depuis l’aperçu
+batch-done = { $count ->
+    [one] { $number } élément renommé
+   *[other] { $number } éléments renommés
+    }
+batch-undo = Annuler le renommage
 
 tabs-new-tab = Nouvel onglet
 

@@ -19,6 +19,7 @@ pub mod archive_worker;
 #[doc(hidden)]
 #[cfg(target_os = "windows")]
 pub mod audio_handle_worker;
+pub mod batch_rename;
 pub mod duplicates;
 #[doc(hidden)]
 #[cfg(target_os = "windows")]

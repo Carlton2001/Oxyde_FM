@@ -44,6 +44,7 @@ name = "oxyde_lib"
 embed-resource = "3.0.11"
 
 [dependencies]
+roxmltree = "0.21"
 # Keep both GPUI crates on the same Zed stable release; the crates.io release
 # has the same version number but an older API.
 gpui = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
@@ -101,6 +102,7 @@ pulldown-cmark = { version = "0.13", default-features = false }
 lofty = "0.25.4"
 minisign-verify = "0.3"
 base64 = "0.23"
+kamadak-exif = "0.6.1"
 
 [dev-dependencies]
 # Builds RAR fixtures; the application itself never writes RAR.
@@ -131,7 +133,6 @@ wayland-client = "0.31.11"
 wayland-protocols = { version = "0.32.9", features = ["client"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-roxmltree = "0.21"
 # Required by the official COM implementation macro; already used by windows.
 windows-core = "0.62.2"
 

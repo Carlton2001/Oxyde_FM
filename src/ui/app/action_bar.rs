@@ -152,7 +152,13 @@ const SLOTS: &[Slot] = &[
         labelled: false,
     },
     slot(3, &[(Label(Message::OpenTerminal), "icons/terminal.svg")]),
-    slot(3, &[(Label(Message::Rename), "icons/pencil.svg")]),
+    slot(
+        3,
+        &[
+            (Label(Message::Rename), "icons/pencil.svg"),
+            (Label(Message::BatchRename), "icons/pencil.svg"),
+        ],
+    ),
     slot(
         3,
         &[

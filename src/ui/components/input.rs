@@ -269,6 +269,24 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Types `text` at the caret, over the selection.
+    pub(crate) fn insert_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_selection(text, window, cx);
+    }
+
+    /// Puts right what the last edit left, for an owner whose text has parts of its own.
+    /// Undo still goes back before that edit.
+    pub(crate) fn correct(&mut self, content: String, caret: usize, cx: &mut Context<Self>) {
+        self.content = content;
+        self.marked_range = None;
+        let caret = self.content.floor_char_boundary(caret);
+        self.selected_range = caret..caret;
+        self.selection_anchor = caret;
+        self.selection_reversed = false;
+        self.last_layout = None;
+        cx.notify();
+    }
+
     fn display_index(&self, byte: usize) -> usize {
         if self.password {
             masked_display_index(&self.content, byte)
@@ -1097,9 +1115,12 @@ impl Element for TextInputElement {
             style.color
         };
 
-        let run = |len: usize, selected: bool, composing: bool| {
+        let accent = cx.theme().accent;
+        let run = |len: usize, selected: bool, composing: bool, token: bool| {
             let color = if selected {
                 selection_foreground
+            } else if token {
+                accent
             } else {
                 color
             };
@@ -1117,7 +1138,7 @@ impl Element for TextInputElement {
             }
         };
         let runs: Vec<TextRun> = if input.content.is_empty() {
-            vec![run(content.len(), false, false)]
+            vec![run(content.len(), false, false, false)]
         } else {
             let marked = input
                 .marked_range
@@ -1125,7 +1146,18 @@ impl Element for TextInputElement {
                 .map(|range| input.display_index(range.start)..input.display_index(range.end));
             composition::spans(content.len(), &selected_range, marked.as_ref())
                 .into_iter()
-                .map(|span| run(span.len, span.selected, span.composing))
+                .scan(0, |start, span| {
+                    let range = *start..*start + span.len;
+                    *start = range.end;
+                    Some((range, span))
+                })
+                .flat_map(|(range, span)| {
+                    let tokens = input.options.tokens && !input.password;
+                    composition::tokens(&input.content, range, tokens)
+                        .into_iter()
+                        .map(move |(len, token)| (len, span.selected, span.composing, token))
+                })
+                .map(|(len, selected, composing, token)| run(len, selected, composing, token))
                 .collect()
         };
 

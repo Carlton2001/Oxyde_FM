@@ -13,6 +13,7 @@ Ctrl + Z undoes the last recorded operation, Ctrl + Y or Ctrl + Shift + Z redoes
 | Move | same | Moves items back, folders and links included |
 | Move to the trash | same, and `history_delete.rs` on Windows | Restores the items ([trash](trash.md#restoring)) |
 | Rename | `app/rename.rs`, `commands::io::record_captured_rename` | Gives the item its old name back, checked against the identity captured on its handle |
+| [Batch rename](batch-rename.md) | `app/batch_rename/publish.rs` | Puts every name back in reverse order, each entry checked against its identity; one entry for the whole batch |
 | New folder | `app/rename.rs` | Removes the folder while it is still empty; naming it right after creation belongs to the creation, not a separate rename |
 
 Not recorded: permanent deletions, renames inside archives, compression and extraction commands, permission and property changes.

@@ -35,7 +35,7 @@ GNOME confines its thumbnailers this way, and glycin its image loaders. `platfor
 
 `platform/linux_preview.rs`: the parent launches one worker per request and validates its response; the worker reads the mounted document and returns only bounded pixels or text. No reusable session: a compromised decoder never sees the next document, at the cost of one launch per image.
 
-- Modes: `image`, `image-thumbnail`, `image-viewer` (`ui/image_preview.rs`, fonts loaded only for SVG), `thumbnail`, `office`, `office-text`, `office-document`, `office-search`, `audio-metadata` (JSON), `audio-cover`, `audio-cover-thumbnail`.
+- Modes: `image`, `image-thumbnail`, `image-viewer` (`ui/image_preview.rs`, fonts loaded only for SVG), `thumbnail`, `office`, `office-text`, `office-document`, `office-search`, `audio-metadata` (JSON), `file-metadata` (JSON, [batch rename](batch-rename.md)), `audio-cover`, `audio-cover-thumbnail`.
 - Caps: 512 MiB and 15 s; 1 GiB and 30 s for a Viewer image; 256 MiB for a cover. Responses bounded as on Windows (32 MiB, 256 MiB for the Viewer, 8 MiB for Office search). Canceling a search kills the worker.
 - A named pipe or folder is refused without blocking on open.
 

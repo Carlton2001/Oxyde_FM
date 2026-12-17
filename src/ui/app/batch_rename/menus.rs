@@ -1,0 +1,665 @@
+//! The window's lists and menus, one open at a time.
+use super::fields::{Side, Slot};
+use super::sources::Depth;
+use super::state::Filter;
+use super::template::token;
+use super::{labels, BatchRenameWindow};
+use crate::ui::components::dropdown::{DropdownItem, IconName};
+use crate::ui::components::input::TextInput;
+use crate::ui::format::format_size;
+use crate::ui::i18n::{I18nContext, Language, Message};
+use gpui::*;
+use oxyde_lib::commands::batch_rename::{
+    Action, Condition, DateFormat, Field, Missing, Order, Part, Scope,
+};
+use std::time::{Duration, Instant};
+
+/// A press on the button of an open list closes it, and must not open it again.
+const REOPEN: Duration = Duration::from_millis(300);
+
+pub(super) struct Menu {
+    pub id: SharedString,
+    pub items: Vec<DropdownItem>,
+    pub scroll: UniformListScrollHandle,
+    /// Under the button measured under the menu's name; else at this point.
+    pub position: Option<Point<Pixels>>,
+}
+
+type Change =
+    std::rc::Rc<dyn Fn(&mut BatchRenameWindow, &mut Window, &mut Context<BatchRenameWindow>)>;
+
+impl BatchRenameWindow {
+    fn show_menu(
+        &mut self,
+        id: SharedString,
+        position: Option<Point<Pixels>>,
+        items: Vec<DropdownItem>,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu = Some(Menu {
+            id,
+            items,
+            scroll: UniformListScrollHandle::new(),
+            position,
+        });
+        cx.notify();
+    }
+
+    /// Opens the list of the button `id`, or closes it.
+    pub(super) fn toggle_menu(&mut self, id: SharedString, cx: &mut Context<Self>) {
+        let dismissed = self.menu_dismissed.take();
+        let open = self.menu.take().is_some_and(|menu| menu.id == id);
+        let closed = dismissed.is_some_and(|(last, at)| last == id && at.elapsed() < REOPEN);
+        if open || closed {
+            cx.notify();
+            return;
+        }
+        let items = self.menu_items(&id, cx);
+        self.show_menu(id, None, items, cx);
+    }
+
+    pub(super) fn close_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(menu) = self.menu.take() {
+            self.menu_dismissed = Some((menu.id, Instant::now()));
+            cx.notify();
+        }
+    }
+
+    /// An entry that changes this window.
+    pub(super) fn item(
+        &self,
+        label: impl Into<String>,
+        cx: &Context<Self>,
+        change: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> DropdownItem {
+        let this = cx.entity().downgrade();
+        let change: Change = std::rc::Rc::new(change);
+        DropdownItem::new(label, move |window, cx| {
+            // A menu is a window of its own: the change belongs to the one under it.
+            let change = change.clone();
+            let this = this.clone();
+            let owner = crate::ui::components::popup::owner(window, cx)
+                .unwrap_or_else(|| window.window_handle());
+            cx.defer(move |cx| {
+                let _ = owner.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| change(this, window, cx));
+                });
+            });
+        })
+    }
+
+    /// An entry of a single choice.
+    fn choice(
+        &self,
+        label: impl Into<String>,
+        chosen: bool,
+        cx: &Context<Self>,
+        change: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> DropdownItem {
+        let item = self.item(label, cx, change);
+        if chosen {
+            item.icon(IconName::CheckedChoice)
+        } else {
+            item
+        }
+    }
+
+    fn menu_items(&self, id: &str, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let mut words = id.split('-').skip(1);
+        let name = words.next().unwrap_or_default();
+        let index = words.next().and_then(|word| word.parse::<usize>().ok());
+        let side = match index {
+            Some(1) => Side::Otherwise,
+            _ => Side::Action,
+        };
+        match name {
+            "rule" => self.kind_items(cx),
+            "add" => self.add_items(cx),
+            "recipes" => self.recipe_items(cx),
+            "filter" => self.filter_items(cx),
+            "scope" => self.scope_items(cx),
+            "order" => self.order_items(cx),
+            "variant" => self.variant_items(cx),
+            "field" => self.field_items(side, cx),
+            "format" => self.format_items(side, cx),
+            "missing" => self.missing_items(side, cx),
+            "source" => self.condition_field_items(index.unwrap_or(0), cx),
+            "test" => self.test_items(index.unwrap_or(0), cx),
+            _ => Vec::new(),
+        }
+    }
+
+    fn kind_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let items = labels::Kind::ALL.into_iter().map(|kind| {
+            let label = cx.i18n().text(kind.label()).to_string();
+            self.item(label, cx, move |this, window, cx| {
+                this.add_rule(kind.action(), window, cx)
+            })
+            .icon(kind.icon())
+        });
+        items.collect()
+    }
+
+    fn add_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let choose = |message, icon, folders, depth| {
+            let label = cx.i18n().text(message).to_string();
+            self.item(label, cx, move |this, window, cx| {
+                this.choose_sources(folders, depth, window, cx)
+            })
+            .icon(icon)
+        };
+        let mut items = vec![
+            choose(
+                Message::BatchAddFiles,
+                IconName::FilePlus,
+                false,
+                Depth::Itself,
+            ),
+            choose(
+                Message::BatchAddFolders,
+                IconName::FolderPlus,
+                true,
+                Depth::Itself,
+            ),
+            choose(
+                Message::BatchAddFolderFiles,
+                IconName::Files,
+                true,
+                Depth::Files,
+            ),
+            choose(
+                Message::BatchAddFolderContent,
+                IconName::FolderInput,
+                true,
+                Depth::Everything,
+            ),
+        ];
+        if !self.paths.is_empty() {
+            let label = cx.i18n().text(Message::BatchClear).to_string();
+            items.push(DropdownItem::separator());
+            items.push(
+                self.item(label, cx, |this, _, cx| this.ask_clear(cx))
+                    .icon(IconName::X),
+            );
+        }
+        items
+    }
+
+    fn filter_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let mut items = Vec::new();
+        for filter in Filter::ALL {
+            let count = self.count(filter);
+            let rare = matches!(filter, Filter::Fallback | Filter::Adapted | Filter::Manual);
+            if rare && count == 0 {
+                continue;
+            }
+            let label = cx.i18n().text(filter.label()).to_string();
+            let chosen = self.filter == filter;
+            let mut item = self.choice(label, chosen, cx, move |this, _, cx| {
+                this.set_filter(filter, cx)
+            });
+            item.badge = Some(self.number(count, cx));
+            item.is_dimmed = count == 0 && filter != Filter::All;
+            items.push(item);
+        }
+        items
+    }
+
+    pub(super) fn number(&self, count: usize, cx: &App) -> String {
+        crate::ui::format::format_number(count as u64, cx.i18n().language())
+    }
+
+    fn scope_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let scopes = [Scope::Stem, Scope::LastStem, Scope::Full, Scope::Extension];
+        let items = scopes.into_iter().map(|scope| {
+            let label = cx.i18n().text(labels::scope(scope)).to_string();
+            let chosen = self.recipe.scope == scope;
+            self.choice(label, chosen, cx, move |this, _, cx| {
+                this.recipe.scope = scope;
+                this.refresh(cx);
+            })
+        });
+        items.collect()
+    }
+
+    fn order_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let orders = [
+            Order::List,
+            Order::Name,
+            Order::Modified,
+            Order::Taken,
+            Order::Track,
+        ];
+        let items = orders.into_iter().map(|order| {
+            let label = cx.i18n().text(labels::order(order)).to_string();
+            let chosen = self.recipe.numbering.order == order;
+            self.choice(label, chosen, cx, move |this, _, cx| {
+                this.recipe.numbering.order = order;
+                this.refresh(cx);
+            })
+        });
+        items.collect()
+    }
+
+    /// The places of an added text, the removals or the cases.
+    fn variant_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let Some(action) = self.rule().map(|rule| &rule.action) else {
+            return Vec::new();
+        };
+        let actions = match labels::Kind::of(action) {
+            labels::Kind::Case => labels::CASES.to_vec(),
+            labels::Kind::Remove => labels::removals(action).to_vec(),
+            _ => {
+                let parts = action.template().cloned().unwrap_or_default();
+                let position = match action {
+                    Action::Insert { position, .. } => *position,
+                    _ => 1,
+                };
+                vec![
+                    Action::Prefix(parts.clone()),
+                    Action::Suffix(parts.clone()),
+                    Action::Insert {
+                        position,
+                        text: parts,
+                    },
+                ]
+            }
+        };
+        let items = actions.into_iter().map(|choice| {
+            let label = cx.i18n().text(labels::variant(&choice)).to_string();
+            let chosen = std::mem::discriminant(&choice) == std::mem::discriminant(action);
+            self.choice(label, chosen, cx, move |this, window, cx| {
+                if let Some(rule) = this.rule_mut() {
+                    rule.action = choice.clone();
+                }
+                this.rule_changed(window, cx);
+            })
+        });
+        items.collect()
+    }
+
+    /// Types a value at the caret of a template. From outside the window's own update:
+    /// the field tells the window what it became.
+    fn insertion(&self, label: String, text: String, side: Side) -> DropdownItem {
+        let input = self.inputs.get(&Slot::Template(side)).cloned();
+        DropdownItem::new(label, move |window, cx| {
+            let Some(input) = input.clone() else {
+                return;
+            };
+            let text = text.clone();
+            let owner = crate::ui::components::popup::owner(window, cx)
+                .unwrap_or_else(|| window.window_handle());
+            cx.defer(move |cx| {
+                let _ = owner.update(cx, |_, window, cx| {
+                    let focus = input.read(cx).focus_handle.clone();
+                    input.update(cx, |input, cx| input.insert_text(&text, window, cx));
+                    window.focus(&focus, cx);
+                });
+            });
+        })
+    }
+
+    /// The values a template can write, with those of the cursor's file.
+    fn field_items(&self, side: Side, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let i18n = cx.i18n();
+        let mut items = Vec::new();
+        for message in [Message::BatchPrevious, Message::BatchCounter] {
+            let label = i18n.text(message).to_string();
+            let text = token(&label);
+            items.push(self.insertion(label, text, side));
+        }
+        let captures = match self.rule().map(|rule| &rule.action) {
+            Some(Action::Replace {
+                search,
+                regex: true,
+                ..
+            }) if side == Side::Action => regex::Regex::new(search).ok(),
+            _ => None,
+        };
+        let captures = captures.iter().flat_map(|pattern| pattern.capture_names());
+        for (index, name) in captures.enumerate().skip(1) {
+            let text = match name {
+                Some(name) => format!("${{{name}}}"),
+                None => format!("${index}"),
+            };
+            items.push(self.insertion(text.clone(), text, side));
+        }
+        for (family, fields) in labels::FAMILIES {
+            items.push(DropdownItem::separator());
+            items.push(DropdownItem::heading(i18n.text(family).to_string()));
+            for field in fields {
+                let label = i18n.text(labels::field(*field)).to_string();
+                let text = token(&label);
+                let mut item = self.insertion(label, text, side);
+                item.badge = self.example(*field, i18n.language());
+                items.push(item);
+            }
+        }
+        items
+    }
+
+    /// The field of the cursor's file, short enough for a menu.
+    fn example(&self, field: Field, language: Language) -> Option<String> {
+        let path = self.sample.0.as_deref();
+        let text = |part: Option<&std::ffi::OsStr>| Some(part?.to_string_lossy().into_owned());
+        let read = self.sample.1.get(&field);
+        let value = match field {
+            Field::Stem => text(path?.file_stem())?,
+            Field::Extension => text(path?.extension())?,
+            Field::Size => format_size(read?.parse().ok()?, false, true, language),
+            _ if field.is_date() => DateFormat::Iso.render(read?)?,
+            _ => read?.clone(),
+        };
+        let short: String = value.chars().take(24).collect();
+        Some(if short.len() < value.len() {
+            format!("{short}…")
+        } else {
+            short
+        })
+    }
+
+    fn format_items(&self, side: Side, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let Some(Part::Date { format, .. }) = self.shown_value(side) else {
+            return Vec::new();
+        };
+        let items = DateFormat::ALL.into_iter().map(|choice| {
+            let chosen = choice == *format;
+            self.choice(labels::format(choice), chosen, cx, move |this, _, cx| {
+                this.change_value(side, |part| {
+                    if let Part::Date { format, .. } = part {
+                        *format = choice;
+                    }
+                });
+                this.refresh(cx);
+            })
+        });
+        items.collect()
+    }
+
+    fn missing_items(&self, side: Side, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let (field, current) = match self.shown_value(side) {
+            Some(Part::Date { field, missing, .. } | Part::Value { field, missing }) => {
+                (*field, missing)
+            }
+            _ => return Vec::new(),
+        };
+        // Another date replaces a date; a name or a folder replaces a text.
+        let others: &[Field] = if field.is_date() {
+            &[Field::Taken, Field::Modified, Field::Created]
+        } else {
+            &[
+                Field::Stem,
+                Field::Parent,
+                Field::Title,
+                Field::Artist,
+                Field::AlbumArtist,
+                Field::Author,
+            ]
+        };
+        let fixed = match current {
+            Missing::Literal(text) => text.clone(),
+            _ => String::new(),
+        };
+        let mut choices = vec![Missing::Error, Missing::SkipRule, Missing::Literal(fixed)];
+        let others = others.iter().filter(|other| **other != field);
+        choices.extend(others.map(|other| Missing::Use(*other)));
+        if matches!(current, Missing::Use(other) if !choices.contains(&Missing::Use(*other))) {
+            choices.push(current.clone());
+        }
+        let items = choices.into_iter().map(|choice| {
+            let chosen = choice == *current;
+            let label = labels::missing(&choice, cx.i18n());
+            self.choice(label, chosen, cx, move |this, window, cx| {
+                this.change_value(side, |part| {
+                    if let Part::Date { missing, .. } | Part::Value { missing, .. } = part {
+                        *missing = choice.clone();
+                    }
+                });
+                this.sync_fields(window, cx);
+                this.refresh(cx);
+            })
+        });
+        items.collect()
+    }
+
+    fn condition_field_items(&self, index: usize, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let condition = self.rule().and_then(|rule| rule.conditions.get(index));
+        let Some(current) = condition.map(|condition| condition.field) else {
+            return Vec::new();
+        };
+        let mut items = Vec::new();
+        for (family, (title, fields)) in labels::FAMILIES.iter().enumerate() {
+            if family > 0 {
+                items.push(DropdownItem::separator());
+            }
+            items.push(DropdownItem::heading(cx.i18n().text(*title).to_string()));
+            for field in *fields {
+                let field = *field;
+                let label = cx.i18n().text(labels::field(field)).to_string();
+                items.push(
+                    self.choice(label, field == current, cx, move |this, window, cx| {
+                        this.change_condition(index, window, cx, |condition| {
+                            let tests = labels::tests(field);
+                            let same = tests.iter().find(|test| {
+                                std::mem::discriminant(*test)
+                                    == std::mem::discriminant(&condition.test)
+                            });
+                            let test = match same {
+                                Some(_) => condition.test.clone(),
+                                None => tests[0].clone(),
+                            };
+                            *condition = Condition { field, test };
+                        });
+                    }),
+                );
+            }
+        }
+        items
+    }
+
+    fn test_items(&self, index: usize, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let Some(condition) = self.rule().and_then(|rule| rule.conditions.get(index)) else {
+            return Vec::new();
+        };
+        let typed = labels::operand(&condition.test, condition.field).unwrap_or_default();
+        let field = condition.field;
+        let items = labels::tests(field).into_iter().map(|test| {
+            let label = cx.i18n().text(labels::test(&test)).to_string();
+            let chosen = std::mem::discriminant(&test) == std::mem::discriminant(&condition.test);
+            let test = labels::with_operand(&test, field, &typed);
+            self.choice(label, chosen, cx, move |this, window, cx| {
+                this.change_condition(index, window, cx, |condition| {
+                    condition.test = test.clone();
+                });
+            })
+        });
+        items.collect()
+    }
+
+    /// The actions on a row, or on the selection holding it.
+    pub(super) fn open_row_menu(
+        &mut self,
+        row: usize,
+        position: Option<Point<Pixels>>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.publishing.is_some() {
+            return;
+        }
+        let rows = self.targets(row);
+        let i18n = cx.i18n();
+        let manual = rows
+            .iter()
+            .any(|row| self.evaluation.rows.get(*row).is_some_and(|row| row.manual));
+        let included = rows.iter().all(|row| self.is_included(*row));
+        let label = |message| i18n.text(message).to_string();
+        let mut items = vec![self
+            .item(label(Message::BatchCorrect), cx, move |this, window, cx| {
+                this.edit_name(row, window, cx)
+            })
+            .icon(IconName::Pencil)];
+        if manual {
+            let rows = rows.clone();
+            let recompute = label(Message::BatchRecompute);
+            items.push(
+                self.item(recompute, cx, move |this, _, cx| this.recompute(&rows, cx))
+                    .icon(IconName::Restore),
+            );
+        }
+        let steps = label(Message::BatchSteps);
+        items.push(
+            self.item(steps, cx, move |this, _, cx| {
+                this.steps_shown = true;
+                this.point_at(row, cx);
+            })
+            .icon(IconName::ListOrdered),
+        );
+        items.push(DropdownItem::separator());
+        let check = label(if included {
+            Message::BatchUncheck
+        } else {
+            Message::BatchCheck
+        });
+        let targets = rows.clone();
+        items.push(
+            self.item(check, cx, move |this, _, cx| {
+                this.include(&targets, !included, cx)
+            })
+            .icon(IconName::Checkbox(included)),
+        );
+        let remove = label(Message::BatchRemove);
+        items.push(
+            self.item(remove, cx, move |this, _, cx| this.remove(&rows, cx))
+                .icon(IconName::X),
+        );
+        // At the pointer, or under the row for the Menu key.
+        let place = position.or_else(|| {
+            let shown = self.visible.iter().position(|shown| *shown == row)?;
+            let scroll = self.list_scroll.0.borrow();
+            let top = scroll.base_handle.bounds().top() + scroll.base_handle.offset().y;
+            let height = crate::ui::scale::rem_pixels(super::table::ROW);
+            Some(point(
+                self.names.get().left(),
+                top + height * (shown + 1) as f32,
+            ))
+        });
+        self.show_menu("batch-row".into(), place, items, cx);
+    }
+
+    /// Cut, Copy, Paste and Select all, on a field of the window.
+    pub(super) fn open_text_menu(
+        &mut self,
+        input: Entity<TextInput>,
+        selected: bool,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let clipboard = cx.read_from_clipboard();
+        let can_paste = clipboard.and_then(|item| item.text()).is_some();
+        let mut items = Vec::new();
+        for (message, icon, enabled) in [
+            (Message::Cut, IconName::Scissors, selected),
+            (Message::Copy, IconName::Copy, selected),
+            (Message::Paste, IconName::ClipboardPaste, can_paste),
+            (Message::SelectAll, IconName::SquaresUnite, true),
+        ] {
+            if message == Message::SelectAll {
+                items.push(DropdownItem::separator());
+            }
+            let input = input.clone();
+            let label = cx.i18n().text(message).to_string();
+            let mut item = DropdownItem::new(label, move |window, cx| {
+                input.update(cx, |input, cx| match message {
+                    Message::Cut => input.cut_selected_text(window, cx),
+                    Message::Copy => input.copy_selected_text(cx),
+                    Message::Paste => input.paste_from_clipboard(window, cx),
+                    _ => input.select_all_text(cx),
+                });
+            });
+            item.icon = Some(icon);
+            item.is_dimmed = !enabled;
+            items.push(item);
+        }
+        self.show_menu("batch-text".into(), Some(position), items, cx);
+    }
+
+    /// Draws the open menu: a window of its own, or within this one where none can be.
+    pub(super) fn render_menu(
+        &self,
+        root: Stateful<Div>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        use crate::ui::components::{popup, select_menu};
+        let Some(menu) = &self.menu else {
+            return root;
+        };
+        let button = self.anchors.borrow().get(&menu.id).copied();
+        let button = button.filter(|_| menu.position.is_none());
+        let scroll = menu.scroll.clone();
+        let width = button.map(|bounds| select_menu::list_width(bounds.size.width));
+        let this = cx.entity();
+        if popup::supported(window, cx) {
+            let anchor = match button {
+                Some(bounds) => popup::PopupAnchor::element(bounds),
+                None => popup::PopupAnchor::point(menu.position.unwrap_or_default(), false),
+            };
+            popup::text_menu(
+                menu.id.clone(),
+                anchor,
+                this.clone(),
+                this,
+                menu.items.clone(),
+                scroll.clone(),
+                width.map(|width| width.as_f32()),
+                window,
+                cx,
+                move |view: &Self| {
+                    let menu = view.menu.as_ref();
+                    menu.is_some_and(|menu| std::rc::Rc::ptr_eq(&menu.scroll.0, &scroll.0))
+                },
+                |view, _, cx| view.close_menu(cx),
+            );
+            return root;
+        }
+        let width = width.unwrap_or(crate::ui::scale::rem_pixels(rems(15.0)));
+        let height = crate::ui::scale::rem_pixels(
+            crate::ui::style::MENU_ITEM_HEIGHT * menu.items.len() as f32 + rems(1.0),
+        );
+        // The root starts after the Linux shadow margin; positions are window points.
+        let shown = crate::ui::components::client_decorations::content_bounds(window);
+        let origin = match button {
+            Some(bounds) => select_menu::list_origin(bounds),
+            None => menu.position.unwrap_or_default(),
+        };
+        let most = shown.size.height.min(px(crate::ui::scale::logical(480.0)));
+        let room = shown.size.height - height.min(most);
+        let left = (origin.x - shown.origin.x).min((shown.size.width - width).max(px(0.0)));
+        let top = (origin.y - shown.origin.y).min(room.max(px(0.0)));
+        root.child(deferred(div().absolute().left(left).top(top).child(
+            crate::ui::components::dropdown::GenericDropdown {
+                id: menu.id.clone().into(),
+                items: menu.items.clone(),
+                reserve_icon_space: true,
+                is_context_menu: true,
+                shortcuts: false,
+                scroll_handle: scroll,
+                h_app: this.clone(),
+                on_drag: std::rc::Rc::new(|_, _, _, _, _| {}),
+                on_close: std::rc::Rc::new(move |_, cx| {
+                    this.update(cx, |this, cx| this.close_menu(cx));
+                }),
+                on_outside: None,
+                is_dragging: false,
+                width: Some(width.as_f32()),
+                min_width: None,
+                max_height: most.as_f32(),
+                header: None,
+                footer: None,
+                on_item_hover: None,
+                on_width_calculated: None,
+                on_hover_change: None,
+            },
+        )))
+    }
+}

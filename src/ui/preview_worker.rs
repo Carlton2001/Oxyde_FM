@@ -120,10 +120,17 @@ pub(crate) fn run_if_requested() -> bool {
         }
         #[cfg(not(target_os = "windows"))]
         {
-            if mode == "audio-metadata" {
-                let metadata = oxyde_lib::utils::audio_metadata::read(std::fs::File::open(path)?)?;
+            if mode == "audio-metadata" || mode == "file-metadata" {
+                let file = std::fs::File::open(path)?;
                 let mut output = std::io::stdout().lock();
-                serde_json::to_writer(&mut output, &metadata).map_err(std::io::Error::other)?;
+                if mode == "file-metadata" {
+                    let metadata = oxyde_lib::utils::file_metadata::read(file)?;
+                    serde_json::to_writer(&mut output, &metadata)
+                } else {
+                    let metadata = oxyde_lib::utils::audio_metadata::read(file)?;
+                    serde_json::to_writer(&mut output, &metadata)
+                }
+                .map_err(std::io::Error::other)?;
                 return output.flush();
             }
             if let Some(reply) = super::image_preview::worker_reply(&mode, path) {

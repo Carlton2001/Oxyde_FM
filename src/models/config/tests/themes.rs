@@ -94,3 +94,23 @@ fn unchanged_files_are_not_replaced_on_save() {
     permissions.set_readonly(false);
     std::fs::set_permissions(&themes, permissions).unwrap();
 }
+
+#[test]
+fn saved_recipes_survive_a_reset_and_the_configuration_s_removal() {
+    use crate::commands::batch_rename::{Action, Recipe, Rule, SavedRecipe};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let mut config = AppConfig {
+        rename_recipes: vec![SavedRecipe {
+            name: "Mine".into(),
+            recipe: Recipe::new(vec![Rule::new(Action::Lowercase)]),
+        }],
+        ..AppConfig::default()
+    };
+    let saved = config.rename_recipes.clone();
+    config.reset_preferences();
+    ConfigManager::write_to_path(&path, &config).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let restored = ConfigManager::read_from_path(&path).unwrap();
+    assert_eq!(restored.rename_recipes, saved);
+}

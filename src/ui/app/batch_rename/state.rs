@@ -1,0 +1,435 @@
+//! The list, its selection and its refreshes: every edit asks the engine again, and the
+//! answer of an older edit is dropped.
+use super::sources::{find, Depth};
+use super::{banner::Banner, BatchRenameWindow};
+use crate::ui::i18n::{I18nContext, Message};
+use gpui::*;
+use oxyde_lib::commands::batch_rename::{
+    evaluate, explain, Evaluation, Progress, Recipe, Request, RowResult,
+};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Typing goes on this long before the names follow.
+const SETTLE: Duration = Duration::from_millis(60);
+/// How often the count of files read is shown again.
+const TICK: Duration = Duration::from_millis(100);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Filter {
+    All,
+    Changed,
+    Unchanged,
+    Problems,
+    Excluded,
+    /// Names written with a fallback value.
+    Fallback,
+    /// Names with characters replaced.
+    Adapted,
+    Manual,
+}
+
+impl Filter {
+    pub(super) const ALL: [Self; 8] = [
+        Self::All,
+        Self::Changed,
+        Self::Unchanged,
+        Self::Problems,
+        Self::Excluded,
+        Self::Fallback,
+        Self::Adapted,
+        Self::Manual,
+    ];
+
+    pub(super) fn label(self) -> Message {
+        match self {
+            Self::All => Message::BatchFilterAll,
+            Self::Changed => Message::BatchFilterChanged,
+            Self::Unchanged => Message::BatchFilterUnchanged,
+            Self::Problems => Message::BatchFilterProblems,
+            Self::Excluded => Message::BatchFilterExcluded,
+            Self::Fallback => Message::BatchFilterFallback,
+            Self::Adapted => Message::BatchFilterAdapted,
+            Self::Manual => Message::BatchFilterManual,
+        }
+    }
+
+    pub(super) fn shows(self, row: &RowResult) -> bool {
+        match self {
+            Self::All => true,
+            Self::Changed => row.included && row.changed,
+            Self::Unchanged => row.included && !row.changed && row.problem.is_none(),
+            Self::Problems => row.included && row.problem.is_some(),
+            Self::Excluded => !row.included,
+            Self::Fallback => row.included && !row.substitutions.is_empty(),
+            Self::Adapted => row.included && row.adapted,
+            Self::Manual => row.manual,
+        }
+    }
+}
+
+/// The names as they are, while the engine has not answered for this list.
+fn bare(paths: &[PathBuf]) -> Vec<RowResult> {
+    let row = |path: &PathBuf| RowResult {
+        name: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        included: true,
+        ..RowResult::default()
+    };
+    paths.iter().map(row).collect()
+}
+
+impl BatchRenameWindow {
+    /// Adds entries, or the contents of folders, read off the UI thread.
+    pub(super) fn add(&mut self, given: Vec<PathBuf>, depth: Depth, cx: &mut Context<Self>) {
+        if self.publishing.is_some() || given.is_empty() {
+            return;
+        }
+        let progress = Arc::new(Progress::default());
+        let listed = self.paths.clone();
+        let task = cx.spawn({
+            let progress = progress.clone();
+            async move |this, cx| {
+                let search = async move { find(given, depth, &listed, &progress) };
+                let found = cx.background_spawn(search).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.adding = None;
+                    if let Some(found) = found {
+                        let first = this.paths.is_empty();
+                        if !found.paths.is_empty() {
+                            let mut paths = this.paths.to_vec();
+                            let mut rows = this.rows_kept(&vec![true; paths.len()]);
+                            rows.extend(bare(&found.paths));
+                            paths.extend(found.paths);
+                            this.set_list(paths, rows, cx);
+                        }
+                        if first && !this.paths.is_empty() {
+                            this.move_cursor(0, cx);
+                        }
+                        // Entries left out are told; the others are in the list.
+                        if !found.refused.is_empty() || (found.known > 0 && !first) {
+                            this.banner = Some(Banner::Left {
+                                known: found.known,
+                                refused: found.refused,
+                            });
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        });
+        self.adding = Some((progress, task));
+        cx.notify();
+    }
+
+    /// Takes rows out of the list; the files stay as they are.
+    pub(super) fn remove(&mut self, rows: &[usize], cx: &mut Context<Self>) {
+        if self.publishing.is_some() || rows.is_empty() {
+            return;
+        }
+        let mut kept = vec![true; self.paths.len()];
+        for row in rows {
+            if let Some(path) = self.paths.get(*row) {
+                kept[*row] = false;
+                self.excluded.remove(path);
+                self.manual.remove(path);
+            }
+        }
+        let next = rows.iter().min().copied().unwrap_or(0);
+        let paths = self.paths.iter().zip(&kept).filter(|(_, kept)| **kept);
+        let paths: Vec<PathBuf> = paths.map(|(path, _)| path.clone()).collect();
+        let rows = self.rows_kept(&kept);
+        self.set_list(paths, rows, cx);
+        self.selected.clear();
+        self.cursor = None;
+        if !self.paths.is_empty() {
+            let next = next.min(self.paths.len() - 1);
+            self.move_cursor(next, cx);
+        }
+    }
+
+    pub(super) fn clear(&mut self, cx: &mut Context<Self>) {
+        self.excluded.clear();
+        self.manual.clear();
+        self.selected.clear();
+        self.cursor = None;
+        self.banner = None;
+        self.set_list(Vec::new(), Vec::new(), cx);
+    }
+
+    /// The rows shown that stay, until the engine answers for the new list.
+    fn rows_kept(&self, kept: &[bool]) -> Vec<RowResult> {
+        let rows = self.evaluation.rows.iter().zip(kept);
+        rows.filter(|(_, kept)| **kept)
+            .map(|(row, _)| RowResult {
+                group: None,
+                ..row.clone()
+            })
+            .collect()
+    }
+
+    fn set_list(&mut self, paths: Vec<PathBuf>, rows: Vec<RowResult>, cx: &mut Context<Self>) {
+        self.editing = None;
+        self.paths = Arc::new(paths);
+        let mut shown = Evaluation::default();
+        shown.rows = rows;
+        self.evaluation = Arc::new(shown);
+        self.show_rows();
+        self.refresh(cx);
+    }
+
+    /// The rows the filter shows.
+    pub(super) fn show_rows(&mut self) {
+        let rows = self.evaluation.rows.iter().enumerate();
+        let shown = rows.filter(|(_, row)| self.filter.shows(row));
+        self.visible = shown.map(|(index, _)| index).collect();
+        // The last rows of a filter may leave it: show the list rather than nothing.
+        if self.visible.is_empty() && self.filter != Filter::All {
+            self.filter = Filter::All;
+            self.visible = (0..self.evaluation.rows.len()).collect();
+        }
+    }
+
+    pub(super) fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        self.filter = filter;
+        self.show_rows();
+        self.list_scroll.scroll_to_item(0, ScrollStrategy::Top);
+        cx.notify();
+    }
+
+    fn orientation(cx: &App) -> [String; 3] {
+        [
+            Message::BatchLandscape,
+            Message::BatchPortrait,
+            Message::BatchSquare,
+        ]
+        .map(|message| cx.i18n().text(message).to_string())
+    }
+
+    /// Names the list again after an edit. What was read already is not read again.
+    pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.computing = true;
+        if matches!(self.banner, Some(Banner::Extensions | Banner::Failed(_))) {
+            self.banner = None;
+        }
+        self.evaluate(cx);
+        cx.notify();
+    }
+
+    /// Checks the names against their folders again: a name may have been taken or freed
+    /// while another window was used. The names shown stay usable meanwhile.
+    pub(super) fn recheck(&mut self, cx: &mut Context<Self>) {
+        if !self.computing && self.publishing.is_none() && !self.paths.is_empty() {
+            self.evaluate(cx);
+        }
+    }
+
+    fn evaluate(&mut self, cx: &mut Context<Self>) {
+        self.progress.cancel();
+        let progress = Arc::new(Progress::default());
+        self.progress = progress.clone();
+        let request = Arc::new(Request {
+            paths: self.paths.clone(),
+            recipe: self.recipe.clone(),
+            excluded: self.excluded.clone(),
+            manual: self.manual.clone(),
+            number_duplicates: self.number_duplicates,
+            orientation: Self::orientation(cx),
+            sample: None,
+        });
+        let cache = self.cache.clone();
+        self.refresh_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            let ticking = cx.spawn({
+                let this = this.clone();
+                async move |cx| loop {
+                    cx.background_executor().timer(TICK).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            });
+            let work = {
+                let request = request.clone();
+                async move { evaluate(&request, &cache, &progress) }
+            };
+            let evaluation = cx.background_spawn(work).await;
+            drop(ticking);
+            let _ = this.update(cx, |this, cx| {
+                let Some(evaluation) = evaluation else {
+                    return;
+                };
+                this.request = request;
+                this.evaluation = Arc::new(evaluation);
+                this.computing = false;
+                this.show_rows();
+                this.refresh_steps(cx);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// How the rules made the cursor's name, while its panel is open.
+    pub(super) fn refresh_steps(&mut self, cx: &mut Context<Self>) {
+        let Some(row) = self.cursor.filter(|_| self.steps_shown) else {
+            self.steps.clear();
+            self.steps_task = None;
+            return;
+        };
+        let (request, evaluation) = (self.request.clone(), self.evaluation.clone());
+        let cache = self.cache.clone();
+        self.steps_task = Some(cx.spawn(async move |this, cx| {
+            let work = async move { explain(&request, &cache, &evaluation, row) };
+            let steps = cx.background_spawn(work).await;
+            let _ = this.update(cx, |this, cx| {
+                this.steps = steps;
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Reads one file's fields, for the examples of the field menu.
+    fn refresh_sample(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.cursor.and_then(|row| self.paths.get(row)).cloned() else {
+            return;
+        };
+        if self.sample.0.as_ref() == Some(&path) {
+            return;
+        }
+        let cache = self.cache.clone();
+        self.sample_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(TICK).await;
+            let one = Request {
+                paths: Arc::new(vec![path.clone()]),
+                recipe: Recipe::new(Vec::new()),
+                excluded: Default::default(),
+                manual: Default::default(),
+                number_duplicates: false,
+                orientation: Default::default(),
+                sample: Some(path.clone()),
+            };
+            let work = async move { evaluate(&one, &cache, &Progress::default()) };
+            let Some(evaluation) = cx.background_spawn(work).await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.sample = (Some(path), evaluation.sample);
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn is_included(&self, row: usize) -> bool {
+        let path = self.paths.get(row);
+        path.is_some_and(|path| !self.excluded.contains(path))
+    }
+
+    /// Checks or unchecks rows, with the files linked to them.
+    pub(super) fn include(&mut self, rows: &[usize], included: bool, cx: &mut Context<Self>) {
+        if self.publishing.is_some() {
+            return;
+        }
+        let states = &self.evaluation.rows;
+        let groups: std::collections::HashSet<usize> = rows
+            .iter()
+            .filter_map(|row| states.get(*row)?.group)
+            .collect();
+        let linked = states.iter().enumerate().filter(|(_, state)| {
+            let group = state.group;
+            group.is_some_and(|group| groups.contains(&group))
+        });
+        let linked: Vec<usize> = linked.map(|(row, _)| row).collect();
+        for row in rows.iter().copied().chain(linked) {
+            let Some(path) = self.paths.get(row) else {
+                continue;
+            };
+            if included {
+                self.excluded.remove(path);
+            } else {
+                self.excluded.insert(path.clone());
+            }
+        }
+        self.refresh(cx);
+    }
+
+    /// The rows an action on `row` takes: the selection holding it, else it alone.
+    pub(super) fn targets(&self, row: usize) -> Vec<usize> {
+        if !self.selected.contains(&row) {
+            return vec![row];
+        }
+        let mut rows: Vec<usize> = self.selected.iter().copied().collect();
+        rows.sort_unstable();
+        rows
+    }
+
+    /// Selects one row alone.
+    pub(super) fn move_cursor(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.selected = [row].into();
+        self.anchor = row;
+        self.point_at(row, cx);
+    }
+
+    /// Moves the cursor without touching the selection.
+    pub(super) fn point_at(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.cursor = Some(row);
+        self.refresh_steps(cx);
+        self.refresh_sample(cx);
+        cx.notify();
+    }
+
+    /// Selects the rows shown from the anchor to `row`.
+    pub(super) fn select_to(&mut self, row: usize, cx: &mut Context<Self>) {
+        let place = |row| self.visible.iter().position(|shown| *shown == row);
+        if let (Some(from), Some(to)) = (place(self.anchor), place(row)) {
+            let range = from.min(to)..=from.max(to);
+            self.selected = self.visible[range].iter().copied().collect();
+        } else {
+            self.selected = [row].into();
+        }
+        self.point_at(row, cx);
+    }
+
+    pub(super) fn reveal(&self, row: usize) {
+        if let Some(place) = self.visible.iter().position(|shown| *shown == row) {
+            self.list_scroll
+                .scroll_to_item(place, ScrollStrategy::Nearest);
+        }
+    }
+
+    pub(super) fn count(&self, filter: Filter) -> usize {
+        let rows = self.evaluation.rows.iter();
+        rows.filter(|row| filter.shows(row)).count()
+    }
+
+    /// The names shown can be published as they are.
+    pub(super) fn ready(&self) -> bool {
+        !self.computing
+            && self.adding.is_none()
+            && self.publishing.is_none()
+            && !self.evaluation.changes.is_empty()
+    }
+
+    /// Shows the first row to correct, or unfolds the rule at fault.
+    pub(super) fn go_to_problem(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let faulty = self.evaluation.recipe_error.as_ref();
+        if let Some(rule) = faulty.and_then(|error| error.rule()) {
+            self.rules_hidden = false;
+            self.unfold(Some(rule), window, cx);
+            return;
+        }
+        let first = |row: &RowResult| Filter::Problems.shows(row);
+        let Some(row) = self.evaluation.rows.iter().position(first) else {
+            return;
+        };
+        if !self.visible.contains(&row) {
+            self.set_filter(Filter::All, cx);
+        }
+        self.move_cursor(row, cx);
+        self.reveal(row);
+        window.focus(&self.table_focus, cx);
+    }
+}

@@ -37,6 +37,14 @@ impl OxydeApp {
     }
 
     pub fn execute_renommer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .state
+            .find_pane(&self.state.active_pane_id)
+            .is_some_and(|p| p.active_tab().selected_paths.len() > 1)
+        {
+            self.batch_rename_selection(window, cx);
+            return;
+        }
         let pane_id = self.state.active_pane_id.clone();
         let selected = self.state.layout.find_pane(&pane_id).and_then(|pane| {
             let tab = pane.active_tab();

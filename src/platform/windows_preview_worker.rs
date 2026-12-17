@@ -183,6 +183,9 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
             },
         );
     }
+    if mode == "file-metadata" {
+        return image_session::fields(path);
+    }
     if mode == "audio-metadata" {
         return run_audio_metadata_in(
             &std::env::current_exe()?.with_file_name("oxyde-image-worker.exe"),

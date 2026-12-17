@@ -436,8 +436,31 @@ pub(super) fn oxyde_context_menu_items_raw(
         }
     }
 
+    let selected = view
+        .state
+        .find_pane(&view.state.active_pane_id)
+        .map(|pane| pane.active_tab())
+        .filter(|tab| tab.archive_root.is_none() && tab.selected_paths.contains(&path))
+        .map_or(0, |tab| tab.selected_paths.len());
+    let multi = selected > 1;
+    if multi {
+        let handle = h_app.clone();
+        let label = i18n.text(Message::BatchRename).to_string();
+        let mut item = dropdown::DropdownItem::new(label, move |window, cx| {
+            handle.update(cx, |app, cx| app.open_batch_rename(window, cx));
+        })
+        .icon(IconName::Pencil);
+        item.badge = Some(selected.to_string());
+        items.push(item);
+    }
     items.push(crate::ui::components::dropdown::DropdownItem {
-        label: i18n.text(Message::Rename).to_string(),
+        label: i18n
+            .text(if multi {
+                Message::BatchSingle
+            } else {
+                Message::Rename
+            })
+            .to_string(),
         icon: Some(IconName::Pencil),
         badge: None,
         stay_open: false,

@@ -1,0 +1,37 @@
+# Batch rename
+
+A window that renames a whole list of files and folders by rules, with every new name shown beforehand. The engine is `commands/batch_rename/`, the window `ui/app/batch_rename/`.
+
+## Opening
+
+F2, the Rename button and the context menu open it on a multiple selection; a single selection is still renamed inline. Tools > Batch rename opens it without a selection, on an empty list to fill with the Add button or by dropping files. One window exists at a time: asking again brings it forward, and offers to add or replace when the selection is another one.
+
+A folder is added alone, with its contents, or as its contents only, recursively on request (`batch_rename/sources.rs`). Links and mount points are not walked into, an entry joins once, and what cannot be read is reported.
+
+## Recipes
+
+`Recipe` (`recipe.rs`) holds the rules and the options of the batch: scope (name, extension or both), numbering, linked files. It holds no path, result or manual correction. Rules apply from top to bottom, each on the result of the one before; conditions (all or any, with an Else) read the original entry. Any text a rule writes is a template mixing literal parts and fields: name, counter, dates, size, and the metadata below, each with its format and a fallback.
+
+Saved recipes are in `rename-recipes.json` in the data folder; import and export use the same JSON, bounded to 1 MiB and 128 rules, with a version. A file made for a later version is refused.
+
+## Metadata
+
+`utils/file_metadata` reads EXIF and XMP, audio tags, video headers and the properties of Office, OpenDocument, EPUB and PDF files, in Rust only and without decoding any image, sound or video. It reads untrusted files, so it runs only in the isolated preview worker ([Windows](previews.md#batch-rename-fields), [Linux](linux-previews.md)). A field is read only when the recipe uses it, and kept with the window (`batch::Cache`): editing a rule reads nothing again. A missing value marks the row and holds the batch, unless the template gives a fallback.
+
+## Preview
+
+`evaluate` (`batch.rs`) runs off the UI thread and writes nothing. It opens each entry to keep its identity, computes the names, then checks each folder as a whole (`conflicts.rs`) with the folder's own name rules (`FileNameRules`: reserved names, length, case): two rows with the same name, a name already taken, a name the file system refuses. Names freed by the batch itself are available, and the changes are ordered so that each target is free when its turn comes. A cycle (A to B, B to A) is reported, not renamed. Numbering duplicates is an option, off by default.
+
+The window shows the last complete answer and drops the answers of older edits. It renames exactly the changes of that answer (`Change`), never names computed again. Coming back to the window checks the names against their folders again, without disabling the button meanwhile (`recheck`).
+
+## Publication and undo
+
+`execute` (`execution.rs`) renames one entry at a time, descendants before their parents, through the entry's held handle and its held parent: an entry modified or replaced since the preview stops the batch, and the system call itself refuses an existing target (`Platform::rename_batch_item`; `RENAME_NOREPLACE` on Linux, with no fallback). At the first failure, or on Cancel, the names already changed are put back in reverse order; any that could not be are listed and stay undoable.
+
+The main window owns the running batch: closing the batch window does not stop it, and closing Oxyde waits for it. A batch is one entry of [Undo and Redo](undo.md), replayed with the same checks and without reading any metadata again. The batch does not appear in the Operations window.
+
+## Limits
+
+- Cycles are refused rather than solved with temporary names.
+- Linked files (a RAW file, its JPEG, its XMP sidecar) are kept together only among the entries of the list.
+- Entries inside archives and the trash are not renamed here.

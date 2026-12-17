@@ -47,6 +47,7 @@ mod file_operations;
 mod file_preparation;
 pub(crate) use archives::archive_extension;
 pub(crate) mod action_bar;
+mod batch_rename;
 mod context_menus;
 mod drag;
 mod new_menu;

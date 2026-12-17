@@ -269,6 +269,13 @@ impl HistoryManager {
         self.begin(Direction::Redo)
     }
 
+    /// The transaction the next undo takes back.
+    pub fn next_undo(&self) -> Option<String> {
+        let data = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let transaction = data.history.undo_stack.last()?;
+        Some(transaction.id.clone())
+    }
+
     pub fn summary(&self) -> HistorySummary {
         let data = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let undo = data.history.undo_stack.last();

@@ -122,6 +122,19 @@ fn a_cancelled_office_search_stops_before_its_worker() {
 }
 
 #[test]
+fn file_metadata_worker_reads_image_dimensions() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("photo.png");
+    png(&source, 73);
+    let bytes = run_in(&oxyde(), "file-metadata", &source).unwrap();
+    let metadata: crate::utils::file_metadata::FileMetadata =
+        serde_json::from_slice(&bytes).unwrap();
+    assert!(metadata
+        .tags
+        .contains(&("dimensions".into(), "73x73".into())));
+}
+
+#[test]
 fn audio_tags_and_a_missing_cover_come_from_the_worker() {
     let oxyde = oxyde();
     let directory = tempfile::tempdir().unwrap();

@@ -87,6 +87,24 @@ pub fn read(file: File) -> io::Result<AudioMetadata> {
         format: format(&tagged),
         ..Default::default()
     };
+    metadata.tags = texts(&tagged);
+    metadata.cover = extract_cover(&tagged, COVER_SIDE, &mut None);
+    metadata.validate()?;
+    Ok(metadata)
+}
+
+/// Texts and duration alone: no cover is decoded.
+pub fn read_text(file: File) -> io::Result<(Vec<(String, String)>, std::time::Duration)> {
+    let tagged = Probe::new(file)
+        .guess_file_type()?
+        .options(ParseOptions::new().read_properties(true))
+        .read()
+        .map_err(io::Error::other)?;
+    Ok((texts(&tagged), tagged.properties().duration()))
+}
+
+fn texts(tagged: &lofty::file::TaggedFile) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
     // Prefer the primary tag; retain additional values from other tag formats.
     let tags = tagged
         .primary_tag()
@@ -104,12 +122,12 @@ pub fn read(file: File) -> io::Result<AudioMetadata> {
             let pair = (bounded(&key), bounded(value));
             let bytes = pair.0.len() + pair.1.len();
             if !pair.1.trim().is_empty()
-                && !metadata.tags.contains(&pair)
-                && metadata.tags.len() < MAX_TAGS
+                && !found.contains(&pair)
+                && found.len() < MAX_TAGS
                 && text_bytes + bytes <= MAX_TEXT_BYTES
             {
                 text_bytes += bytes;
-                metadata.tags.push(pair);
+                found.push(pair);
             }
         }
     }
@@ -126,15 +144,13 @@ pub fn read(file: File) -> io::Result<AudioMetadata> {
         "DiscNumber",
         "DiscTotal",
     ];
-    metadata.tags.sort_by_key(|(key, _)| {
+    found.sort_by_key(|(key, _)| {
         ORDER
             .iter()
             .position(|item| *item == key)
             .unwrap_or(ORDER.len())
     });
-    metadata.cover = extract_cover(&tagged, COVER_SIDE, &mut None);
-    metadata.validate()?;
-    Ok(metadata)
+    found
 }
 
 pub fn read_cover(file: File, thumbnail: bool) -> io::Result<Option<Cover>> {

@@ -1,10 +1,13 @@
 //! One bounded LPAC session amortizes runtime staging (about 1.4 s per process)
-//! across nearby image requests. Tooltips, the Viewer and audio covers use separate sessions:
-//! a Viewer image needs a larger job, and neither waits for the other.
+//! across nearby image requests. Tooltips, the Viewer, audio covers and the fields read
+//! for batch renaming use separate sessions: a Viewer image needs a larger job, and none
+//! waits for another.
 //! A compromised decoder can retain earlier images until recycling; it gains no
 //! path access. Never reuse this session for Office, archives, PDF or video.
 use super::{native, DEADLINE, MEMORY_BYTES};
-use crate::commands::image_handle_worker::{SESSION_FLAG, SESSION_REQUESTS};
+use crate::commands::image_handle_worker::{
+    FIELDS_KIND, FIELDS_REQUESTS, SESSION_FLAG, SESSION_REQUESTS,
+};
 use crate::utils::preview_protocol::{self, ReplyKind};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -26,6 +29,7 @@ static STOPPING: AtomicBool = AtomicBool::new(false);
 static SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 static VIEWER_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 static AUDIO_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
+static FIELDS_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 /// Set by `release_viewer`: its message can find the queue full behind a request.
 static VIEWER_RELEASE: AtomicBool = AtomicBool::new(false);
 /// The other sessions are only released by their own recycling.
@@ -44,6 +48,7 @@ struct Envelope {
     max_reply: usize,
     idle: Duration,
     max_age: Duration,
+    requests: u64,
 }
 
 const PREVIEW: Envelope = Envelope {
@@ -53,6 +58,7 @@ const PREVIEW: Envelope = Envelope {
     max_reply: preview_protocol::MAX_REPLY,
     idle: Duration::from_secs(15),
     max_age: Duration::from_secs(60),
+    requests: SESSION_REQUESTS,
 };
 /// Holds the encoded source, decoded pixels and their BGRA copy at once
 /// (128 + 256 + 256 MiB). A Viewer is browsed for longer stretches, so its
@@ -65,6 +71,7 @@ const VIEWER: Envelope = Envelope {
     max_reply: preview_protocol::VIEWER_MAX_REPLY,
     idle: Duration::from_secs(60),
     max_age: Duration::from_secs(300),
+    requests: SESSION_REQUESTS,
 };
 
 const AUDIO: Envelope = Envelope {
@@ -74,9 +81,19 @@ const AUDIO: Envelope = Envelope {
     ..PREVIEW
 };
 
+/// Parsers read the headers of photos, music, videos and documents, or 64 MiB at most.
+const FIELDS: Envelope = Envelope {
+    encoded_bytes: u64::MAX,
+    max_reply: 256 * 1024,
+    requests: FIELDS_REQUESTS,
+    ..PREVIEW
+};
+
 fn envelope(kind: u8) -> Envelope {
     if kind == VIEWER_KIND {
         VIEWER
+    } else if kind == FIELDS_KIND {
+        FIELDS
     } else if kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND {
         AUDIO
     } else {
@@ -105,6 +122,8 @@ struct Service {
 fn service(kind: u8) -> io::Result<&'static Service> {
     let (cell, name, release) = if kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND {
         (&AUDIO_SERVICE, "audio-cover-session", &NO_RELEASE)
+    } else if kind == FIELDS_KIND {
+        (&FIELDS_SERVICE, "file-fields-session", &NO_RELEASE)
     } else if kind == VIEWER_KIND {
         (&VIEWER_SERVICE, "image-viewer-session", &VIEWER_RELEASE)
     } else {
@@ -149,6 +168,19 @@ pub(super) fn warm_viewer() {
         if let Ok(service) = service(VIEWER_KIND) {
             let _ = service.sender.try_send(Message::Warm);
         }
+    }
+}
+
+/// The descriptive fields of a file, as the JSON of its `FileMetadata`.
+pub(super) fn fields(path: &Path) -> io::Result<Vec<u8>> {
+    fields_reply(&run(path, FIELDS_KIND)?)
+}
+
+fn fields_reply(bytes: &[u8]) -> io::Result<Vec<u8>> {
+    match preview_protocol::decode(bytes)? {
+        preview_protocol::Reply::Text(text) => Ok(text.into_bytes()),
+        preview_protocol::Reply::Error { detail, .. } => Err(io::Error::other(detail)),
+        _ => Err(io::Error::other("Unexpected fields reply")),
     }
 }
 
@@ -225,7 +257,7 @@ fn serve_with(
                 if result.is_err()
                     || session
                         .as_ref()
-                        .is_some_and(|session| session.requests >= SESSION_REQUESTS)
+                        .is_some_and(|session| session.requests >= envelope.requests)
                 {
                     session = None;
                 }
@@ -260,7 +292,7 @@ fn serve_with(
 
 pub(super) fn shutdown() {
     STOPPING.store(true, Ordering::Release);
-    for cell in [&SERVICE, &VIEWER_SERVICE, &AUDIO_SERVICE] {
+    for cell in [&SERVICE, &VIEWER_SERVICE, &AUDIO_SERVICE, &FIELDS_SERVICE] {
         if let Some(Ok(service)) = cell.get() {
             let _ = service.sender.try_send(Message::Stop);
             if let Ok(done) = service.done.lock() {
@@ -316,7 +348,7 @@ impl Session {
     }
 
     fn reusable(&mut self) -> bool {
-        self.requests < SESSION_REQUESTS
+        self.requests < self.envelope.requests
             && self.last_used.elapsed() < self.envelope.idle
             && self.created.elapsed() < self.envelope.max_age
             && matches!(self.worker.child.try_wait(), Ok(None))
@@ -330,7 +362,7 @@ impl Session {
         deadline: Duration,
     ) -> io::Result<Vec<u8>> {
         check_deadline(started, deadline)?;
-        if self.requests >= SESSION_REQUESTS || self.worker.child.try_wait()?.is_some() {
+        if self.requests >= self.envelope.requests || self.worker.child.try_wait()?.is_some() {
             return Err(io::Error::other("Image session no longer available"));
         }
         if available(&self.output)? != 0 {
@@ -343,7 +375,7 @@ impl Session {
         request[..8].copy_from_slice(&id.to_le_bytes());
         request[8..16].copy_from_slice(&(handle.0 as usize as u64).to_le_bytes());
         request[16] = kind;
-        // At most 32 * 17 bytes are ever written to this >=4KiB pipe. Even a
+        // At most 240 * 17 bytes are ever written to this >=4KiB pipe. Even a
         // compromised child refusing to read cannot fill it and block the parent.
         self.input.write_all(&request)?;
         let mut header = [0; 12];
@@ -370,7 +402,8 @@ impl Session {
         };
         // Checked without copying the pixels: the caller decodes the reply.
         match preview_protocol::reply_kind_with(&bytes, limits)? {
-            ReplyKind::Images(frames) => {
+            ReplyKind::Text(false) if kind == FIELDS_KIND => {}
+            ReplyKind::Images(frames) if kind != FIELDS_KIND => {
                 if (kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND) && frames != 1 {
                     return Err(io::Error::other("Unexpected audio cover frame count"));
                 }
@@ -378,7 +411,7 @@ impl Session {
             ReplyKind::Text(true) if kind == AUDIO_KIND || kind == AUDIO_THUMBNAIL_KIND => {}
             // Return the typed error to the UI while ensuring the session is
             // recycled before another document is granted to it.
-            ReplyKind::Error => self.requests = SESSION_REQUESTS,
+            ReplyKind::Error => self.requests = self.envelope.requests,
             _ => return Err(io::Error::other("Unexpected image session reply")),
         }
         self.last_used = Instant::now();
@@ -481,3 +514,7 @@ mod tests;
 #[cfg(test)]
 #[path = "image_session/tests/audio.rs"]
 mod audio_tests;
+
+#[cfg(test)]
+#[path = "image_session/tests/fields.rs"]
+mod fields_tests;

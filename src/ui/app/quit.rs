@@ -22,9 +22,14 @@ pub(crate) struct QuitConfirmation {
 }
 
 impl OxydeApp {
+    /// What closing would cut short: file operations and batch renames.
+    pub(super) fn unfinished_operations(&self) -> usize {
+        self.file_ops.operation_counts().1 + oxyde_lib::commands::batch_rename::running_batches()
+    }
+
     /// Whether the main window may close now; otherwise asks first and returns false.
     pub(crate) fn may_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let active = self.file_ops.operation_counts().1;
+        let active = self.unfinished_operations();
         if active == 0 {
             return true;
         }
@@ -82,10 +87,14 @@ impl OxydeApp {
         for operation in manager.list_active_progress() {
             manager.cancel_operation(&operation.id);
         }
+        oxyde_lib::commands::batch_rename::cancel_running_batches();
         cx.spawn(async move |this, cx| {
             let started = std::time::Instant::now();
             let mut noticed = false;
-            while manager.operation_counts().1 > 0 && started.elapsed() < CANCEL_TIMEOUT {
+            let unfinished = || {
+                manager.operation_counts().1 + oxyde_lib::commands::batch_rename::running_batches()
+            };
+            while unfinished() > 0 && started.elapsed() < CANCEL_TIMEOUT {
                 cx.background_executor().timer(CANCEL_POLL).await;
                 if !noticed && started.elapsed() >= WAIT_NOTICE {
                     noticed = true;
@@ -97,7 +106,7 @@ impl OxydeApp {
                     });
                 }
             }
-            if manager.operation_counts().1 > 0 {
+            if unfinished() > 0 {
                 log::warn!("Closing with operations still ending after {CANCEL_TIMEOUT:?}");
             }
             let _ = this.update(cx, |this, cx| {

@@ -37,6 +37,30 @@ pub(super) fn spans(
         .collect()
 }
 
+/// Cuts `range` where a `‹name›` starts or ends; in one piece unless `shown`.
+pub(super) fn tokens(text: &str, range: Range<usize>, shown: bool) -> Vec<(usize, bool)> {
+    let mut pieces = Vec::new();
+    let mut start = range.start;
+    let mut search = 0;
+    while let Some(open) = text[search..].find('‹').filter(|_| shown) {
+        let open = search + open;
+        let Some(close) = text[open..].find('›') else {
+            break;
+        };
+        let close = open + close + '›'.len_utf8();
+        let (from, to) = (open.max(start), close.min(range.end));
+        if from < to {
+            pieces.push((from - start, false));
+            pieces.push((to - from, true));
+            start = to;
+        }
+        search = close;
+    }
+    pieces.push((range.end - start, false));
+    pieces.retain(|(len, _)| *len > 0);
+    pieces
+}
+
 /// Where a composition stands once the bytes of `edited` give way to `inserted` bytes, or
 /// `None` when the edit reaches into it.
 pub(super) fn shift_marked(

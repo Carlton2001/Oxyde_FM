@@ -32,7 +32,13 @@ mod context_shortcuts;
 #[derive(Clone)]
 pub enum IconName {
     Separator,
+    /// The title of the entries below; see `DropdownItem::heading`.
+    Heading,
     ListOrdered,
+    Replace,
+    Type,
+    CaseSensitive,
+    TextCursorInput,
     Funnel,
     SquaresUnite,
     SquaresExclude,
@@ -199,8 +205,12 @@ impl IconName {
             Self::Plus => "icons/plus.svg",
             Self::CirclePlus => "icons/circle-plus.svg",
             Self::X => "icons/x.svg",
-            Self::Separator => "icons/minus.svg",
+            Self::Separator | Self::Heading => "icons/minus.svg",
             Self::ListOrdered => "icons/list-ordered.svg",
+            Self::Replace => "icons/replace.svg",
+            Self::Type => "icons/type.svg",
+            Self::CaseSensitive => "icons/case-sensitive.svg",
+            Self::TextCursorInput => "icons/text-cursor-input.svg",
             Self::Funnel => "icons/funnel.svg",
             Self::CopyX => "icons/copy-x.svg",
             Self::ArrowRightToLine => "icons/arrow-right-to-line.svg",
@@ -288,6 +298,12 @@ pub struct DropdownItem {
 impl DropdownItem {
     pub fn separator() -> Self {
         Self::new("", |_, _| {}).icon(IconName::Separator)
+    }
+    /// A title over the entries that follow it: no hover, click or keyboard focus.
+    pub fn heading(label: impl Into<String>) -> Self {
+        let mut item = Self::new(label, |_, _| {}).icon(IconName::Heading);
+        item.is_dimmed = true;
+        item
     }
     pub fn new(
         label: impl Into<String>,
@@ -487,43 +503,6 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
             );
         }
 
-        // A field-only popup has no scrollbar gutter; keep its editor centered.
-        let right_padding = if self.is_context_menu && !self.items.is_empty() {
-            logical(5.0)
-        } else {
-            logical(4.0)
-        };
-        let requested_width = self
-            .width
-            .unwrap_or(calculated_width)
-            .max(self.min_width.unwrap_or(0.0) - logical(4.0) - right_padding);
-        let outer_width = (requested_width + logical(4.0) + right_padding).min(
-            (crate::ui::components::popup::available_size(window, cx)
-                .width
-                .as_f32()
-                - logical(16.0))
-            .max(1.0),
-        );
-        let width = (outer_width - logical(4.0) - right_padding).max(1.0);
-
-        // Report computed width including the menu's horizontal padding.
-        if let Some(on_width) = self.on_width_calculated.take() {
-            let origin =
-                crate::ui::components::popup::owner_point(window, cx, point(px(0.0), px(0.0)));
-            let end = crate::ui::components::popup::owner_point(
-                window,
-                cx,
-                point(px(outer_width), px(0.0)),
-            );
-            (on_width)(end.x - origin.x, cx);
-        }
-
-        let h_app_copy = self.h_app.clone();
-        let scroll_handle = self.scroll_handle.clone();
-        let base_scroll_handle = scroll_handle.0.borrow().base_handle.clone();
-        let is_dragging = self.is_dragging;
-        let on_drag = self.on_drag.clone();
-
         let item_h: f32 = crate::ui::scale::device_snapped(
             crate::ui::style::menu_item_height(),
             window.scale_factor(),
@@ -562,6 +541,47 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
             (item_count as f32 * item_h + separator_count as f32 * separator_height).min(maximum);
         let content_h = item_count as f32 * item_h + separator_count as f32 * separator_height;
         let has_scrollbar = content_h > viewport_h;
+
+        if has_scrollbar {
+            calculated_width += crate::ui::components::scrollbar::track_width();
+        }
+
+        // A field-only popup has no scrollbar gutter; keep its editor centered.
+        let right_padding = if self.is_context_menu && !self.items.is_empty() {
+            logical(5.0)
+        } else {
+            logical(4.0)
+        };
+        let requested_width = self
+            .width
+            .unwrap_or(calculated_width)
+            .max(self.min_width.unwrap_or(0.0) - logical(4.0) - right_padding);
+        let outer_width = (requested_width + logical(4.0) + right_padding).min(
+            (crate::ui::components::popup::available_size(window, cx)
+                .width
+                .as_f32()
+                - logical(16.0))
+            .max(1.0),
+        );
+        let width = (outer_width - logical(4.0) - right_padding).max(1.0);
+
+        // Report computed width including the menu's horizontal padding.
+        if let Some(on_width) = self.on_width_calculated.take() {
+            let origin =
+                crate::ui::components::popup::owner_point(window, cx, point(px(0.0), px(0.0)));
+            let end = crate::ui::components::popup::owner_point(
+                window,
+                cx,
+                point(px(outer_width), px(0.0)),
+            );
+            (on_width)(end.x - origin.x, cx);
+        }
+
+        let h_app_copy = self.h_app.clone();
+        let scroll_handle = self.scroll_handle.clone();
+        let base_scroll_handle = scroll_handle.0.borrow().base_handle.clone();
+        let is_dragging = self.is_dragging;
+        let on_drag = self.on_drag.clone();
 
         let list_w = if has_scrollbar {
             width - crate::ui::components::scrollbar::track_width()
@@ -637,6 +657,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                     let on_close_inner = on_close.clone();
                                     let stay_open = item.stay_open;
                                     let is_dimmed = item.is_dimmed;
+                                    let is_heading = matches!(item.icon, Some(IconName::Heading));
                                     let is_destructive =
                                         matches!(item.icon.as_ref(), Some(IconName::TrashPermanent))
                                             || (matches!(item.icon.as_ref(), Some(IconName::Trash))
@@ -667,7 +688,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                         .items_center()
                                         .relative()
                                         .rounded(rems(0.3125))
-                                        .when(item.is_dimmed, |d| d.opacity(0.42))
+                                        .when(item.is_dimmed && !is_heading, |d| d.opacity(0.42))
                                         .when(item.is_faded && !item.is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
                                         .when(!item.is_dimmed, |d| d.hover(|s| s.bg(item_hover)))
                                         .child(canvas(|bounds, _, _| bounds, move |bounds, _, window, cx| { measured_row.set(Some(bounds)); crate::ui::components::popup::record_row(window, cx, original_ix, bounds); }).absolute().size_full())
@@ -688,7 +709,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                             }
                                         })
                                         // Nested Shell menus omit the empty icon column.
-                                        .when(item.icon.is_some() || reserve_icon_space, |row| {
+                                        .when((item.icon.is_some() || reserve_icon_space) && !is_heading, |row| {
                                             row.child(
                                                 div()
                                                     .flex_none()
@@ -746,7 +767,7 @@ impl<T: crate::ui::components::scrollbar::ScrollbarState + 'static> RenderOnce
                                         .child(
                                             div()
                                                 .flex_1()
-                                                .text_size(rems(0.8125))
+                                                .text_size(rems(if is_heading { 0.75 } else { 0.8125 }))
                                                 .text_color(if item.is_dimmed {
                                                     theme.text_muted
                                                 } else if is_destructive {

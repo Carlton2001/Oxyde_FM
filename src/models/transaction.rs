@@ -59,6 +59,7 @@ pub struct HistoryRenamedDirectory {
 
 #[derive(Debug, Clone)]
 pub struct Transaction {
+    pub(crate) batch_rename: Option<std::sync::Arc<[crate::commands::batch_rename::Change]>>,
     pub id: String,
     pub op_type: TransactionType,
     pub details: TransactionDetails,
@@ -89,6 +90,7 @@ pub enum UndoBlock {
 impl Transaction {
     pub fn new(op_type: TransactionType, details: TransactionDetails) -> Self {
         Self {
+            batch_rename: None,
             id: uuid::Uuid::new_v4().to_string(),
             op_type,
             details,

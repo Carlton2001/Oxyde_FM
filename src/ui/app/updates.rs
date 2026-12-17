@@ -149,7 +149,7 @@ impl OxydeApp {
     /// which the close would cut short, or a file chooser, which keeps Oxyde running
     /// while the application asking waits for its answer.
     fn update_waits_for(&self) -> Option<Message> {
-        if self.file_ops.operation_counts().1 > 0 {
+        if self.unfinished_operations() > 0 {
             Some(Message::UpdateWaitsForOperations)
         } else if self.chooser_open() {
             Some(Message::UpdateWaitsForChooser)

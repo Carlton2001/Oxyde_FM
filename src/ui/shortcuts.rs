@@ -401,6 +401,7 @@ impl Command {
             (Message::CopyPath, Self::CopyPath),
             (Message::Paste, Self::Paste),
             (Message::Rename, Self::Rename),
+            (Message::BatchRename, Self::Rename),
             (Message::Delete, Self::Delete),
             (Message::Properties, Self::Properties),
             (Message::NewFolder, Self::NewFolder),

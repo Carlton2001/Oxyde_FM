@@ -19,5 +19,7 @@ pub(crate) struct TextInputOptions {
     /// A search or filter field: Escape empties it before reaching its owner.
     pub search: bool,
     pub submit_on_outside: bool,
+    /// Shows the `‹names›` in the text in the accent color: each stands for a value.
+    pub tokens: bool,
     pub initial_selection: Option<std::ops::Range<usize>>,
 }

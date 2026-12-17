@@ -1,3 +1,4 @@
+use crate::commands::batch_rename::SavedRecipe;
 use crate::models::CommandError;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -33,6 +34,13 @@ pub struct AppConfig {
     /// beside the themes and for the same reason; the disks themselves are not touched.
     #[serde(default, skip_serializing)]
     pub volume_names: std::collections::BTreeMap<String, String>,
+    /// The batch rename recipes the user saved, in `rename-recipes.json` beside the themes
+    /// and for the same reason.
+    #[serde(default, skip_serializing)]
+    pub rename_recipes: Vec<SavedRecipe>,
+    /// Width of the batch rename rules, in rems.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_rename_rules_width: Option<f32>,
     /// `ColorVision` identifier; kept by a preferences reset.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub color_vision: String,
@@ -178,6 +186,8 @@ impl Default for AppConfig {
             tool_window_placements: Default::default(),
             theme: default_theme(),
             custom_themes: Vec::new(),
+            rename_recipes: Vec::new(),
+            batch_rename_rules_width: None,
             volume_names: Default::default(),
             color_vision: String::new(),
             language: default_language(),
@@ -251,6 +261,8 @@ impl AppConfig {
         let tool_window_placements = std::mem::take(&mut self.tool_window_placements);
         let custom_themes = std::mem::take(&mut self.custom_themes);
         let volume_names = std::mem::take(&mut self.volume_names);
+        let rename_recipes = std::mem::take(&mut self.rename_recipes);
+        let batch_rename_rules_width = self.batch_rename_rules_width;
         let color_vision = std::mem::take(&mut self.color_vision);
         let pinned_order = std::mem::take(&mut self.pinned_order);
         let favorites = std::mem::take(&mut self.favorites);
@@ -269,6 +281,8 @@ impl AppConfig {
             folder_handler_before,
             custom_themes,
             volume_names,
+            rename_recipes,
+            batch_rename_rules_width,
             color_vision,
             workspace_state,
             session,
@@ -358,6 +372,11 @@ impl ConfigManager {
         config_path.with_file_name("volumes.json")
     }
 
+    /// The saved batch rename recipes, also kept outside the configuration.
+    pub fn recipes_path(config_path: &std::path::Path) -> std::path::PathBuf {
+        config_path.with_file_name("rename-recipes.json")
+    }
+
     pub fn read_from_path(path: &std::path::Path) -> Result<AppConfig, CommandError> {
         let mut config: AppConfig = match fs::read_to_string(path) {
             // Editors may save a byte order mark, which JSON does not allow.
@@ -379,10 +398,13 @@ impl ConfigManager {
         if let Some(file) = read_side_file::<VolumesFile>(&Self::volumes_path(path))? {
             config.volume_names = file.names;
         }
+        if let Some(file) = read_side_file::<RecipesFile>(&Self::recipes_path(path))? {
+            config.rename_recipes = file.recipes;
+        }
         Ok(config)
     }
 
-    /// Themes and volume names are written first, so the configuration never drops them
+    /// Themes, volume names and recipes are written first, so the configuration never drops them
     /// before they are saved.
     pub fn write_to_path(path: &std::path::Path, config: &AppConfig) -> Result<(), CommandError> {
         let themes = ThemesFile {
@@ -396,6 +418,13 @@ impl ConfigManager {
                 names: config.volume_names.clone(),
             };
             write_json(&volumes, &names)?;
+        }
+        let recipes = Self::recipes_path(path);
+        if !config.rename_recipes.is_empty() || recipes.exists() {
+            let file = RecipesFile {
+                recipes: config.rename_recipes.clone(),
+            };
+            write_json(&recipes, &file)?;
         }
         write_json(path, config)
     }
@@ -455,6 +484,12 @@ fn parse_config(content: &str, path: &std::path::Path) -> Result<AppConfig, Comm
 struct ThemesFile {
     #[serde(default)]
     themes: Vec<crate::models::custom_theme::CustomTheme>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RecipesFile {
+    #[serde(default)]
+    recipes: Vec<SavedRecipe>,
 }
 
 #[derive(Serialize, Deserialize)]

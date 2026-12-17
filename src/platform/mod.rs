@@ -1008,6 +1008,19 @@ pub trait Platform: Send + Sync {
         parent: &std::fs::File,
         destination: &std::path::Path,
     ) -> std::io::Result<()>;
+    /// Batch publication must never fall back to a check followed by a replacing rename.
+    fn rename_batch_item(
+        &self,
+        file: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+    ) -> std::io::Result<()> {
+        #[cfg(target_os = "linux")]
+        return linux_held::rename_batch_item(file, source, parent, destination);
+        #[cfg(not(target_os = "linux"))]
+        self.rename_operation_item(file, source, parent, parent, destination)
+    }
     /// Hold a copied output for verification/publication and attribute-safe cleanup on Windows.
     fn open_copied_file(
         &self,

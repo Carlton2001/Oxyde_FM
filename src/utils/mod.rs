@@ -19,6 +19,7 @@ pub mod audio_metadata;
 pub(crate) mod base64_bytes;
 pub mod change_signal;
 pub mod disk_image;
+pub mod file_metadata;
 pub mod legacy_text;
 pub mod open_regular;
 pub mod path_security;

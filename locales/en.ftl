@@ -429,6 +429,266 @@ open-file-location = Open file location
 column-location = Location
 column-state = State
 tool-duplicates = Find duplicates
+batch-rename = Batch rename…
+batch-heading = Batch rename
+batch-single = Rename this item
+batch-show-rules = Show rules
+batch-hide-rules = Hide rules
+batch-add-rule = Rule
+batch-no-rule = No rules. Add one to change the names.
+batch-move-up = Move rule up
+batch-move-down = Move rule down
+batch-delete-rule = Delete rule
+batch-rule-error = Invalid expression: { $error }
+batch-replace = Replace
+batch-add-text = Add text
+batch-remove-text = Remove text
+batch-case = Change case
+batch-clean = Clean up
+batch-compose = Compose the name
+batch-number = Number
+batch-find = Find
+batch-with = Replace with
+batch-regex = Regular expression
+batch-match-case = Match case
+batch-all = All occurrences
+batch-text = Text
+batch-new-name = Composed name
+batch-place = Place
+batch-position = Position
+batch-count = Characters
+batch-remove-what = Remove
+batch-case-choice = Case
+batch-at-start = At the start
+batch-at-end = At the end
+batch-at-position = At position
+batch-prefix = Prefix
+batch-suffix = Suffix
+batch-first = First characters
+batch-last = Last characters
+batch-before-text = Everything up to
+batch-after-text = Everything from
+batch-lower = lowercase
+batch-upper = UPPERCASE
+batch-title-case = Capitalize Each Word
+batch-sentence-case = First letter only
+batch-clean-note = Removes extra spaces at the start, at the end and between words.
+batch-separators-to-spaces = Replace _ and . with spaces
+batch-remove-accents = Remove accents
+batch-clean-spaces = Extra spaces
+batch-clean-separators = separators
+batch-clean-accents = accents
+batch-quoted = “{ $text }”
+batch-nothing-to-find = Nothing to find
+batch-no-text = No text
+batch-under-condition = with a condition
+batch-insert-field = Insert a field
+batch-previous = Incoming name
+batch-counter = Counter
+batch-start = Start
+batch-step = Step
+batch-digits = Digits
+batch-format = Format
+batch-if-missing = If the value is missing
+batch-flag = Flag the file
+batch-skip = Skip the rule
+batch-fixed-text = Fixed text
+batch-coverage = { $count ->
+    [one] Found in { $number } of { $total } files
+   *[other] Found in { $number } of { $total } files
+    }
+batch-family-file = File
+batch-family-photo = Photo
+batch-family-audio = Music
+batch-family-video = Audio and video
+batch-family-document = Document
+batch-stem = Name without extension
+batch-extension = Extension
+batch-parent = Parent folder
+batch-size = Size
+batch-modified = Modified date
+batch-created = Created date
+batch-taken = Date taken
+batch-width = Width
+batch-height = Height
+batch-dimensions = Dimensions
+batch-megapixels = Megapixels
+batch-orientation = Orientation
+batch-make = Camera make
+batch-camera = Camera model
+batch-lens = Lens
+batch-iso = ISO speed
+batch-focal = Focal length
+batch-aperture = Aperture
+batch-exposure = Exposure time
+batch-rating = Rating
+batch-keywords = Keywords
+batch-copyright = Copyright
+batch-title = Title
+batch-artist = Artist
+batch-album = Album
+batch-album-artist = Album artist
+batch-track = Track
+batch-disc = Disc
+batch-year = Year
+batch-genre = Genre
+batch-duration = Duration
+batch-author = Author
+batch-pages = Pages
+batch-landscape = landscape
+batch-portrait = portrait
+batch-square = square
+batch-add-condition = Add a condition
+batch-condition = Only if
+batch-every = All
+batch-any = Any
+batch-remove-condition = Remove condition
+batch-otherwise = Otherwise, write
+batch-add-otherwise = Add an “Otherwise”
+batch-remove-otherwise = Remove “Otherwise”
+batch-is-present = is present
+batch-is-absent = is missing
+batch-equals = equals
+batch-contains = contains
+batch-excludes = does not contain
+batch-starts-with = starts with
+batch-ends-with = ends with
+batch-at-least = is at least
+batch-below = is below
+batch-options = Options
+batch-applies-to = Applies to
+batch-scope = Name without the extension
+batch-last-suffix = Name without the last suffix
+batch-full = Full name
+batch-ext = Extension only
+batch-numbering-order = Numbering order
+batch-order-list = List order
+batch-order-name = Current name
+batch-per-folder = Restart in each folder
+batch-link-files = Keep related files together (RAW, JPEG, XMP)
+batch-number-duplicates = Add a number to duplicates
+batch-windows-names = Windows-compatible names
+batch-ruleset = Recipes
+batch-recipe = Recipe
+batch-new-recipe = New recipe
+batch-photo = Photos by date
+batch-audio = Album tracks
+batch-save = Save “{ $name }”
+batch-save-as = Save as…
+batch-save-recipe = Save recipe
+batch-delete = Delete “{ $name }”
+batch-recipe-name = Recipe name
+batch-import = Import…
+batch-import-title = Import a recipe
+batch-import-accept = Import
+batch-export = Export…
+batch-export-title = Export the recipe
+batch-export-accept = Export
+batch-unread = Cannot read the recipe: { $error }
+batch-unsaved = Recipe not exported: { $error }
+batch-add-to-list = Add to the list
+batch-add = Add
+batch-add-files = Add files…
+batch-add-folders = Add folders…
+batch-add-folder-files = Add the files of a folder…
+batch-add-folder-content = Add a folder and all its content…
+batch-clear = Clear the list
+batch-clear-manual = { $count ->
+    [one] Clearing the list erases { $number } name typed by hand.
+   *[other] Clearing the list erases { $number } names typed by hand.
+    }
+batch-empty = Drop files or folders here, or use “Add to the list”.
+batch-pending = { $count ->
+    [one] { $number } new item selected. Add it to the list?
+   *[other] { $number } new items selected. Add them to the list?
+    }
+batch-keep-list = Keep the list
+batch-refused = The selection was not added: it contains items that cannot be renamed here.
+batch-known = { $count ->
+    [one] { $number } item was already in the list.
+   *[other] { $number } items were already in the list.
+    }
+batch-not-added = { $count ->
+    [one] { $number } item could not be read.
+   *[other] { $number } items could not be read.
+    }
+batch-before = Current name
+batch-after = New name
+batch-excluded-row = Not renamed
+batch-manual = Manual
+batch-manual-help = Name typed by hand: the rules no longer change it.
+batch-adapted = Adapted
+batch-adapted-help = Characters not allowed in a file name were replaced.
+batch-fallback-help = { $field }: missing, replaced by { $other }.
+batch-correct = Correct the name
+batch-recompute = Use the rules’ name again
+batch-steps = Show the steps
+batch-steps-title = Steps of the name
+batch-step-otherwise = otherwise
+batch-step-not-met = condition not met
+batch-step-skipped = value missing, rule skipped
+batch-check = Check
+batch-uncheck = Uncheck
+batch-remove = Remove from the list
+batch-filter-all = All
+batch-filter-changed = Changed
+batch-filter-unchanged = Unchanged
+batch-filter-problems = To correct
+batch-filter-excluded = Unchecked
+batch-filter-fallback = Fallback value
+batch-filter-adapted = Adapted
+batch-filter-manual = Typed by hand
+batch-unreadable = Item cannot be read.
+batch-folder-unreadable = Folder cannot be read.
+batch-missing-field = { $field }: missing
+batch-unsupported = { $field }: not read in this kind of file
+batch-read-failed = { $field }: cannot be read
+batch-invalid-name = Name not allowed
+batch-too-long = Name too long
+batch-overflow = Counter too large
+batch-duplicate = Same name as “{ $name }”
+batch-occupied = This name already exists in the folder
+batch-case-only = This volume cannot change the case alone
+batch-cycle = Names cannot be swapped in one batch
+batch-vanished = Item not found
+batch-reading = Reading files: { $done } of { $total }
+batch-publishing = Renaming: { $done } of { $total }
+batch-problems = { $count ->
+    [one] { $number } name to correct
+   *[other] { $number } names to correct
+    }
+batch-rule-to-fix = A rule needs correcting
+batch-ready = { $count ->
+    [one] { $number } of { $total } names changes
+   *[other] { $number } of { $total } names change
+    }
+batch-apply = { $count ->
+    [one] Rename { $number } item
+   *[other] Rename { $number } items
+    }
+batch-stop = Stop
+batch-extensions = { $count ->
+    [one] The extension of { $number } file will change. The file’s format stays the same.
+   *[other] The extension of { $number } files will change. The files’ format stays the same.
+    }
+batch-confirm = Rename anyway
+batch-failed = Renaming was interrupted by an error.
+batch-stopped = Renaming stopped.
+batch-restored = { $count ->
+    [0] No name has changed.
+    [one] { $number } name was put back.
+   *[other] { $number } names were put back.
+    }
+batch-left = { $count ->
+    [one] { $number } item kept its new name:
+   *[other] { $number } items kept their new name:
+    }
+batch-stale = the item changed since the preview
+batch-done = { $count ->
+    [one] { $number } item renamed
+   *[other] { $number } items renamed
+    }
+batch-undo = Undo the renaming
 
 tabs-new-tab = New tab
 

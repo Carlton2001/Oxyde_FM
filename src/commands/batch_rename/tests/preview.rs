@@ -1,0 +1,383 @@
+use super::*;
+
+#[test]
+fn photo_preset_formats_the_selected_date_and_keeps_extension() {
+    let r = Recipe::photos_by_date(
+        "Bretagne".into(),
+        DateFormat::DayFirst,
+        Missing::Use(Field::Modified),
+    );
+    let fields = [
+        (Field::Taken, "2025-02-29"),
+        (Field::Modified, "2025-08-20"),
+    ];
+    let result = preview(&r, "photo.JPG", &fields).unwrap();
+    assert_eq!(result.name, "Bretagne 20-08-2025 001.JPG");
+    assert_eq!(result.substitutions, [(Field::Taken, Field::Modified)]);
+    let r = Recipe::photos_by_date(String::new(), DateFormat::Compact, Missing::Error);
+    assert_eq!(
+        preview(&r, "photo.jpg", &[]),
+        Err(Problem::Missing(Field::Taken))
+    );
+    assert_eq!(
+        preview(&r, "photo.jpg", &[(Field::Taken, "2024-02-29")])
+            .unwrap()
+            .name,
+        "20240229 001.jpg"
+    );
+}
+
+fn recipe(actions: Vec<Action>) -> Recipe {
+    Recipe::new(actions.into_iter().map(Rule::new).collect())
+}
+
+fn preview(r: &Recipe, name: &str, fields: &[(Field, &str)]) -> Result<Preview, Problem> {
+    let metadata = fields.iter().map(|(k, s)| (*k, s.to_string())).collect();
+    r.compile().unwrap().preview(
+        &Item {
+            name,
+            is_dir: false,
+            metadata: &metadata,
+        },
+        0,
+    )
+}
+
+fn replace(search: &str, regex: bool, replacement: Vec<Part>) -> Action {
+    Action::Replace {
+        search: search.into(),
+        regex,
+        case_sensitive: false,
+        all: true,
+        replacement,
+    }
+}
+
+#[test]
+fn photo_recipe_round_trip_and_fallback() {
+    let r = recipe(vec![
+        Action::RemovePrefix("IMG_".into()),
+        replace("_", false, vec![Part::Text("-".into())]),
+        Action::Lowercase,
+        Action::Suffix(vec![
+            Part::Text("-".into()),
+            Part::Value {
+                field: Field::Taken,
+                missing: Missing::Use(Field::Modified),
+            },
+        ]),
+    ]);
+    let restored = Recipe::from_json(&r.to_json().unwrap()).unwrap();
+    let result = preview(
+        &restored,
+        "IMG_LE_SILLON.JPG",
+        &[(Field::Modified, "2025-08-20")],
+    )
+    .unwrap();
+    assert_eq!(result.name, "le-sillon-2025-08-20.JPG");
+    assert_eq!(result.substitutions, [(Field::Taken, Field::Modified)]);
+    let result = preview(
+        &restored,
+        "IMG_LE_SILLON.JPG",
+        &[(Field::Modified, "later"), (Field::Taken, "2025-08-14")],
+    )
+    .unwrap();
+    assert_eq!(result.name, "le-sillon-2025-08-14.JPG");
+    assert!(result.substitutions.is_empty());
+}
+
+#[test]
+fn missing_fields_skip_whole_suffix_or_block() {
+    let mut r = recipe(vec![Action::Suffix(vec![
+        Part::Text("-".into()),
+        Part::Value {
+            field: Field::Taken,
+            missing: Missing::SkipRule,
+        },
+    ])]);
+    assert_eq!(preview(&r, "photo.jpg", &[]).unwrap().name, "photo.jpg");
+    r.rules[0].action = Action::Suffix(vec![Part::Value {
+        field: Field::Taken,
+        missing: Missing::Error,
+    }]);
+    assert_eq!(
+        preview(&r, "photo.jpg", &[]),
+        Err(Problem::Missing(Field::Taken))
+    );
+}
+
+#[test]
+fn preserves_hidden_names_and_compound_extensions() {
+    let mut r = recipe(vec![Action::Uppercase]);
+    for (name, expected) in [
+        (".bashrc", ".BASHRC"),
+        (".env.local", ".ENV.local"),
+        ("été.tar.Gz", "ÉTÉ.tar.Gz"),
+        ("notes", "NOTES"),
+    ] {
+        assert_eq!(preview(&r, name, &[]).unwrap().name, expected);
+    }
+    let item = Item {
+        name: "v1.txt",
+        is_dir: true,
+        metadata: &BTreeMap::new(),
+    };
+    assert_eq!(
+        r.compile().unwrap().preview(&item, 0).unwrap().name,
+        "V1.TXT"
+    );
+    r.scope = Scope::Extension;
+    assert_eq!(
+        r.compile().unwrap().preview(&item, 0).unwrap().name,
+        "v1.txt"
+    );
+    assert_eq!(preview(&r, ".bashrc", &[]).unwrap().name, ".bashrc");
+    assert_eq!(preview(&r, "é.txt", &[]).unwrap().name, "é.TXT");
+}
+
+#[test]
+fn literal_and_capture_replacements_keep_dollar_signs() {
+    let r = recipe(vec![replace(".", false, vec![Part::Text("$1".into())])]);
+    assert_eq!(preview(&r, "a.b.c.txt", &[]).unwrap().name, "a$1b$1c.txt");
+    let r = recipe(vec![replace(
+        "^(?P<family>.+), (.+)$",
+        true,
+        vec![
+            Part::Capture("2".into()),
+            Part::Text(" ".into()),
+            Part::Capture("family".into()),
+        ],
+    )]);
+    assert_eq!(
+        preview(&r, "Martin, Léa.txt", &[]).unwrap().name,
+        "Léa Martin.txt"
+    );
+}
+
+#[test]
+fn invalid_rules_are_located_before_preview() {
+    let mut r = recipe(vec![
+        replace("(", true, vec![]),
+        replace("(a)", true, vec![Part::Capture("2".into())]),
+    ]);
+    assert!(matches!(
+        r.compile(),
+        Err(RecipeError::Pattern { rule: 0, .. })
+    ));
+    r.rules[0].enabled = false;
+    assert!(matches!(
+        r.compile(),
+        Err(RecipeError::Capture { rule: 1, .. })
+    ));
+    r.version = 99;
+    assert!(matches!(r.compile(), Err(RecipeError::Version(99))));
+}
+
+#[test]
+fn all_or_any_can_use_previous_result_in_else_branch() {
+    let mut r = recipe(vec![
+        Action::Lowercase,
+        Action::Suffix(vec![Part::Text("-OK".into())]),
+    ]);
+    r.rules[1].conditions = vec![
+        Condition {
+            field: Field::Width,
+            test: Test::AtLeast(3840),
+        },
+        Condition {
+            field: Field::Taken,
+            test: Test::Present,
+        },
+    ];
+    r.rules[1].otherwise = Some(vec![Part::Current, Part::Text("-other".into())]);
+    let fields = [(Field::Width, "4096")];
+    assert_eq!(
+        preview(&r, "TEST.JPG", &fields).unwrap().name,
+        "test-other.JPG"
+    );
+    r.rules[1].any = true;
+    assert_eq!(
+        preview(&r, "TEST.JPG", &fields).unwrap().name,
+        "test-OK.JPG"
+    );
+}
+
+#[test]
+fn numbering_is_deterministic_and_checked() {
+    let plan = recipe(vec![Action::Prefix(vec![Part::Counter {
+        start: 1,
+        step: 2,
+        width: 3,
+    }])])
+    .compile()
+    .unwrap();
+    let item = Item {
+        name: "a.txt",
+        is_dir: false,
+        metadata: &BTreeMap::new(),
+    };
+    for (i, name) in [(2, "005a.txt"), (0, "001a.txt"), (500, "1001a.txt")] {
+        assert_eq!(plan.preview(&item, i).unwrap().name, name);
+    }
+    assert_eq!(plan.preview(&item, u64::MAX), Err(Problem::CounterOverflow));
+}
+
+#[test]
+fn metadata_cannot_create_paths_or_expand_unboundedly() {
+    let r = recipe(vec![Action::Compose(vec![Part::Value {
+        field: Field::Artist,
+        missing: Missing::Error,
+    }])]);
+    let result = preview(&r, "song.mp3", &[(Field::Artist, "AC/DC")]).unwrap();
+    assert_eq!(result.name, "AC-DC.mp3");
+    assert!(result.adapted);
+    let r = recipe(vec![
+        Action::Compose(vec![Part::Current, Part::Current]);
+        20
+    ]);
+    assert_eq!(preview(&r, "x", &[]), Err(Problem::TooLong));
+}
+
+#[test]
+fn names_are_cut_and_cased_by_visible_characters() {
+    let name = |action| {
+        preview(&recipe(vec![action]), "e\u{301}tE d'été_01.JPG", &[])
+            .unwrap()
+            .name
+    };
+    assert_eq!(name(Action::RemoveFirst(1)), "tE d'été_01.JPG");
+    assert_eq!(name(Action::RemoveLast(3)), "e\u{301}tE d'été.JPG");
+    assert_eq!(name(Action::RemoveLast(0)), "e\u{301}tE d'été_01.JPG");
+    assert_eq!(name(Action::RemoveBefore(" ".into())), "d'été_01.JPG");
+    assert_eq!(
+        name(Action::RemoveAfter("_".into())),
+        "e\u{301}tE d'été.JPG"
+    );
+    assert_eq!(
+        name(Action::RemoveAfter("#".into())),
+        "e\u{301}tE d'été_01.JPG"
+    );
+    let text = |text: &str| vec![Part::Text(text.into())];
+    let insert = Action::Insert {
+        position: 1,
+        text: text("-"),
+    };
+    assert_eq!(name(insert), "e\u{301}-tE d'été_01.JPG");
+    assert_eq!(name(Action::SentenceCase), "E\u{301}te d'été_01.JPG");
+    let clean = Action::Clean {
+        separators: true,
+        accents: true,
+    };
+    assert_eq!(name(clean), "etE d'ete 01.JPG");
+    let title = recipe(vec![Action::TitleCase]);
+    assert_eq!(
+        preview(&title, "l'été à LA mer.jpg", &[]).unwrap().name,
+        "L'été À La Mer.jpg"
+    );
+}
+
+#[test]
+fn an_emptied_name_is_refused_and_an_untouched_one_never_is() {
+    let remove = recipe(vec![Action::RemoveFirst(99)]);
+    assert_eq!(preview(&remove, "a.txt", &[]), Err(Problem::InvalidName));
+    let same = recipe(vec![Action::RemovePrefix("x".into())]);
+    assert_eq!(preview(&same, "CON.txt", &[]).unwrap().name, "CON.txt");
+}
+
+#[test]
+fn dates_show_only_the_time_they_hold() {
+    let date = DateFormat::DateTime;
+    assert_eq!(
+        date.render("2025-08-14 18:32:04").as_deref(),
+        Some("2025-08-14_18-32-04")
+    );
+    assert_eq!(date.render("2025-08-14"), None);
+    assert_eq!(
+        DateFormat::YearMonth.render("2025-08-14").as_deref(),
+        Some("2025-08")
+    );
+    let value = |field| {
+        vec![Part::Value {
+            field,
+            missing: Missing::Error,
+        }]
+    };
+    let fields = [
+        (Field::Modified, "2025-08-14 18:32:04"),
+        (Field::Duration, "3723"),
+    ];
+    let name = |field| {
+        let recipe = recipe(vec![Action::Compose(value(field))]);
+        preview(&recipe, "a.txt", &fields).unwrap().name
+    };
+    assert_eq!(name(Field::Modified), "2025-08-14.txt");
+    assert_eq!(name(Field::Duration), "1h02m03s.txt");
+}
+
+#[test]
+fn text_conditions_ignore_case_and_numbers_take_decimals() {
+    let holds = |test, value| {
+        let field = Field::Aperture;
+        Condition { field, test }.matches(value)
+    };
+    assert!(holds(Test::StartsWith("img".into()), Some("IMG_1")));
+    assert!(holds(Test::EndsWith("É".into()), Some("café")));
+    assert!(holds(Test::Excludes("x".into()), None));
+    assert!(!holds(Test::Contains("x".into()), None));
+    assert!(holds(Test::Below(3), Some("2.8")));
+    assert!(!holds(Test::AtLeast(3), Some("2.8")));
+}
+
+#[test]
+fn each_step_is_explained() {
+    let mut r = recipe(vec![
+        Action::Lowercase,
+        Action::Uppercase,
+        Action::Suffix(vec![Part::Value {
+            field: Field::Taken,
+            missing: Missing::SkipRule,
+        }]),
+        Action::RemoveFirst(1),
+    ]);
+    r.rules[0].enabled = false;
+    r.rules[3].conditions = vec![Condition {
+        field: Field::Stem,
+        test: Test::Contains("z".into()),
+    }];
+    let metadata = BTreeMap::new();
+    let item = Item {
+        name: "ab.txt",
+        is_dir: false,
+        metadata: &metadata,
+    };
+    let steps = r.compile().unwrap().explain(&item, Counts::default());
+    let shown: Vec<_> = steps
+        .iter()
+        .map(|step| (step.rule, step.after.as_str(), step.branch))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (1, "AB", Branch::Applied),
+            (2, "AB", Branch::Skipped),
+            (3, "AB", Branch::NotMet),
+        ]
+    );
+}
+
+#[test]
+fn recipes_of_the_first_version_still_load() {
+    let json = r#"{"version":1,"scope":"stem","rules":[{"enabled":true,"action":
+        {"suffix":[{"text":"-"},{"date":{"field":"taken","format":"iso","missing":{"use":"modified"}}}]},
+        "conditions":[{"field":"width","test":{"at_least":800}},{"field":"taken","test":"present"}]},
+        {"enabled":true,"action":"lowercase"}]}"#;
+    let mut bytes = b"\xef\xbb\xbf".to_vec();
+    bytes.extend(json.as_bytes());
+    let recipe = Recipe::from_json(&bytes).unwrap();
+    assert_eq!(recipe.rules.len(), 2);
+    assert!(!recipe.link_files);
+    assert_eq!(
+        recipe.fields(),
+        [Field::Modified, Field::Taken, Field::Width]
+    );
+}

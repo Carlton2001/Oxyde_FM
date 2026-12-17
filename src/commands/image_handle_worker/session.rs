@@ -10,13 +10,18 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
         return Err(io::Error::other("Invalid image start gate"));
     }
     let mut covers = crate::utils::audio_metadata::CoverReader::default();
-    for expected in 1..=SESSION_REQUESTS {
+    for expected in 1..=FIELDS_REQUESTS {
         let mut request = [0; 17];
         input.read_exact(&mut request)?;
         let id = u64::from_le_bytes(request[..8].try_into().unwrap());
         let handle = usize::try_from(u64::from_le_bytes(request[8..16].try_into().unwrap()))
             .map_err(io::Error::other)?;
-        if id != expected || handle == 0 || handle == usize::MAX || request[16] > 4 {
+        let allowed = match request[16] {
+            0..=4 => SESSION_REQUESTS,
+            FIELDS_KIND => FIELDS_REQUESTS,
+            _ => 0,
+        };
+        if id != expected || id > allowed || handle == 0 || handle == usize::MAX {
             return Err(io::Error::other("Invalid image session request"));
         }
         let policy = match request[16] {
@@ -29,6 +34,19 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
             _ => POLICY,
         };
         let file = unsafe { File::from_raw_handle(handle as *mut std::ffi::c_void) };
+        if request[16] == FIELDS_KIND {
+            let fields = crate::utils::file_metadata::read(file)
+                .and_then(|fields| serde_json::to_string(&fields).map_err(io::Error::other));
+            let reply = fields.map_or_else(
+                |error| Reply::Error {
+                    limit: false,
+                    detail: error.to_string(),
+                },
+                Reply::Text,
+            );
+            send_reply(&mut output, id, reply)?;
+            continue;
+        }
         if request[16] == 3 || request[16] == 4 {
             let reply = match covers.read(file, request[16] == 4) {
                 Ok(Some(cover)) => {

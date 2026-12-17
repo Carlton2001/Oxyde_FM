@@ -58,6 +58,8 @@ impl OxydeApp {
             start,
             directory: true,
             filters: Vec::new(),
+            multiple: false,
+            purpose: FileChooserPurpose::Open,
         };
         self.choose_one(choice, window, cx, chosen);
     }
@@ -80,6 +82,57 @@ impl OxydeApp {
             start,
             directory: false,
             filters,
+            multiple: false,
+            purpose: FileChooserPurpose::Open,
+        };
+        self.choose_one(choice, window, cx, chosen);
+    }
+
+    /// Opens the chooser on `start` for several files, or several folders.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn choose_entries(
+        &mut self,
+        title: String,
+        accept_label: String,
+        start: PathBuf,
+        directory: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+        chosen: impl FnOnce(&mut Self, Vec<PathBuf>, &mut Context<Self>) + 'static,
+    ) {
+        let choice = Choice {
+            title,
+            accept_label,
+            start,
+            directory,
+            filters: Vec::new(),
+            multiple: true,
+            purpose: FileChooserPurpose::Open,
+        };
+        self.choose(choice, window, cx, chosen);
+    }
+
+    /// Opens the chooser on `start` for where to save a file first called `name`, which
+    /// asks before one already there is replaced.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn choose_destination(
+        &mut self,
+        title: String,
+        accept_label: String,
+        start: PathBuf,
+        name: String,
+        window: &Window,
+        cx: &mut Context<Self>,
+        chosen: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static,
+    ) {
+        let choice = Choice {
+            title,
+            accept_label,
+            start,
+            directory: false,
+            filters: Vec::new(),
+            multiple: false,
+            purpose: FileChooserPurpose::Save { name },
         };
         self.choose_one(choice, window, cx, chosen);
     }
@@ -91,16 +144,30 @@ impl OxydeApp {
         cx: &mut Context<Self>,
         chosen: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static,
     ) {
+        self.choose(choice, window, cx, |this, paths, cx| {
+            if let Some(path) = paths.into_iter().next() {
+                chosen(this, path, cx);
+            }
+        });
+    }
+
+    fn choose(
+        &mut self,
+        choice: Choice,
+        window: &Window,
+        cx: &mut Context<Self>,
+        chosen: impl FnOnce(&mut Self, Vec<PathBuf>, &mut Context<Self>) + 'static,
+    ) {
         let (answer, answered) = oneshot::channel();
         // Never withdrawn: the sender lives until the answer, as a dropped one would
         // leave the window unopened.
         let (withdraw, withdrawn) = oneshot::channel::<()>();
         let current_filter = (!choice.filters.is_empty()).then_some(0);
         let request = FileChooserRequest {
-            purpose: FileChooserPurpose::Open,
+            purpose: choice.purpose,
             title: choice.title,
             accept_label: Some(choice.accept_label),
-            multiple: false,
+            multiple: choice.multiple,
             directory: choice.directory,
             filters: choice.filters,
             current_filter,
@@ -117,14 +184,10 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let answer = answered.await;
             drop(withdraw);
-            let Some(path) = answer
-                .ok()
-                .flatten()
-                .and_then(|answer| answer.paths.into_iter().next())
-            else {
+            let Some(answer) = answer.ok().flatten() else {
                 return;
             };
-            let _ = this.update(cx, |this, cx| chosen(this, path, cx));
+            let _ = this.update(cx, |this, cx| chosen(this, answer.paths, cx));
         })
         .detach();
     }
@@ -137,6 +200,8 @@ struct Choice {
     start: PathBuf,
     directory: bool,
     filters: Vec<FileTypeFilter>,
+    multiple: bool,
+    purpose: FileChooserPurpose,
 }
 
 /// The main window, which owns the chooser on Windows.

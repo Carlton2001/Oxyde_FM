@@ -58,6 +58,8 @@ const GROUPS: &[&[Message]] = &[
     &[], // Undo/Redo, recognised by their icons.
     &[
         Message::Rename,
+        Message::BatchRename,
+        Message::BatchSingle,
         Message::Delete,
         Message::TrashDeletePermanent,
         Message::TrashDeleteAll,
@@ -151,6 +153,8 @@ const WRITING_ACTIONS: &[Message] = &[
     Message::Compress,
     Message::OpExtractHere,
     Message::Rename,
+    Message::BatchRename,
+    Message::BatchSingle,
     Message::Delete,
     Message::TrashDeletePermanent,
 ];

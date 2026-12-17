@@ -56,6 +56,7 @@ pub(crate) fn close_secondary_windows(cx: &mut App) -> bool {
     crate::ui::app::close_dialog_windows(cx);
     // Every close runs; `|` does not stop at the first window found.
     crate::ui::app::duplicates::close_duplicate_windows(cx)
+        | crate::ui::app::batch_rename::close_windows(cx)
         | crate::ui::components::operations::close_operations_windows(cx)
         | crate::ui::app::advanced_search::close_advanced_search_windows(cx)
         | crate::ui::app::theme_window::close_theme_windows(cx)
@@ -273,6 +274,7 @@ fn close_requested(
             return false;
         }
         let _ = crate::ui::app::duplicates::close_duplicate_windows(cx)
+            | crate::ui::app::batch_rename::close_windows(cx)
             | crate::ui::app::advanced_search::close_advanced_search_windows(cx)
             | crate::ui::app::theme_window::close_theme_windows(cx);
         return true;

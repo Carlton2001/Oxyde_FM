@@ -42,7 +42,7 @@ fn run_in(executable: &Path, mode: &str, path: &Path) -> io::Result<Vec<u8>> {
         "audio-cover" | "audio-cover-thumbnail" => {
             (COVER_MEMORY_BYTES, DEADLINE, preview_protocol::MAX_REPLY)
         }
-        "audio-metadata" => (MEMORY_BYTES, DEADLINE, audio_metadata::MAX_REPLY),
+        "audio-metadata" | "file-metadata" => (MEMORY_BYTES, DEADLINE, audio_metadata::MAX_REPLY),
         // The hover decoder's ceiling: 4K HEVC references stay in the worker.
         "video-grid" => (VIEWER_MEMORY_BYTES, DEADLINE, preview_protocol::MAX_REPLY),
         _ => (MEMORY_BYTES, DEADLINE, preview_protocol::MAX_REPLY),

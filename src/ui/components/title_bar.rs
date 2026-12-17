@@ -149,33 +149,43 @@ pub fn render_title_bar(
                 };
                 use crate::ui::app::{ContextMenuContent, ContextMenuInstance};
                 use crate::ui::components::dropdown::DropdownItem;
-                let items = [Message::ToolSearch, Message::ToolDuplicates]
-                    .into_iter()
-                    .map(|message| {
-                        let search_handle = tools_handle.clone();
-                        let mut item = DropdownItem::new(
-                            cx.i18n().text(message).to_string(),
-                            move |window, cx| {
-                                if message == Message::ToolDuplicates {
-                                    search_handle
-                                        .update(cx, |view, cx| view.open_duplicates(window, cx));
-                                }
-                                if message == Message::ToolSearch {
-                                    search_handle.update(cx, |view, cx| {
-                                        view.open_advanced_search(window, cx)
-                                    });
-                                }
-                            },
-                        );
-                        if message == Message::ToolSearch {
-                            item.icon = Some(crate::ui::components::dropdown::IconName::ScanSearch);
-                        }
-                        if message == Message::ToolDuplicates {
-                            item.icon = Some(crate::ui::components::dropdown::IconName::Files);
-                        }
-                        item
-                    })
-                    .collect();
+                let items = [
+                    Message::ToolSearch,
+                    Message::ToolDuplicates,
+                    Message::BatchRename,
+                ]
+                .into_iter()
+                .map(|message| {
+                    let search_handle = tools_handle.clone();
+                    let mut item = DropdownItem::new(
+                        cx.i18n().text(message).to_string(),
+                        move |window, cx| {
+                            if message == Message::BatchRename {
+                                search_handle
+                                    .update(cx, |view, cx| view.open_batch_rename(window, cx));
+                            }
+                            if message == Message::ToolDuplicates {
+                                search_handle
+                                    .update(cx, |view, cx| view.open_duplicates(window, cx));
+                            }
+                            if message == Message::ToolSearch {
+                                search_handle
+                                    .update(cx, |view, cx| view.open_advanced_search(window, cx));
+                            }
+                        },
+                    );
+                    if message == Message::ToolSearch {
+                        item.icon = Some(crate::ui::components::dropdown::IconName::ScanSearch);
+                    }
+                    if message == Message::BatchRename {
+                        item.icon = Some(crate::ui::components::dropdown::IconName::Pencil);
+                    }
+                    if message == Message::ToolDuplicates {
+                        item.icon = Some(crate::ui::components::dropdown::IconName::Files);
+                    }
+                    item
+                })
+                .collect();
                 view.close_settings_list();
                 view.context_menus.clear();
                 view.context_menus.push(ContextMenuInstance {
