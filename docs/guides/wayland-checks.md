@@ -59,6 +59,12 @@ Fixed on the way:
 - Under X11, a menu drawn in a window stayed open when another window took the activation (the Advanced Search unit list, found open again behind the main window). It now closes then (`popup/keyboard/integrated.rs`). The unit list also checks the chosen unit, as the other lists.
 - On GNOME Shell, a file clicked after a settings drop-down kept the keyboard in the settings: the file's press stops before the root takes the focus, so the Menu key did nothing and the arrows walked the settings. A press in a file pane now gives the keyboard back to the files (`layout/pane.rs`).
 
+## Checked (2026-12-17)
+
+Batch rename, under Mutter and sway (WSL, Fedora 45): the drop-down lists and the menus of fields with the pointer and the keyboard, a list clicked then closed with Escape opened again with Space, Tab through the fields, a file dragged from the main window, the rename and its undo. Under Mutter also Tab, Shift+Tab, Ctrl+Enter and the Rename button while a name is typed, the recipes, and the expressions of Advanced Search and of the name filter.
+
+Fixed on the way: under sway, clicks near the bottom or the right edge of a tiled window went through it. sway takes the decorations over once the first frame is drawn with Oxyde's, and the input region of that frame stayed, at the size the window had then. It now leaves with the frame (`client_decorations.rs`, `pointer_area`). To check it, click the status bar of a tiled window, then toggle floating twice and click there again.
+
 ## Checked manually on GNOME Shell (2026-12-12)
 
 - After Escape, Space reopens the settings archive format, Properties group and Advanced Search size unit lists with the checked row highlighted. The arrows move from that row and Escape keeps the original value. The archive format and size unit checks used 7z and Mo respectively.

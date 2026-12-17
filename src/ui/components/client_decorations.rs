@@ -53,7 +53,12 @@ pub(crate) fn frame(
     #[cfg(target_os = "linux")]
     {
         let Decorations::Client { tiling } = window.window_decorations() else {
-            return content.into_any_element();
+            // sway takes the decorations over when it tiles a window already drawn with ours.
+            return div()
+                .size_full()
+                .child(pointer_area(None))
+                .child(content)
+                .into_any_element();
         };
         window.set_client_inset(MARGIN);
         let margin = margin(tiling);
@@ -94,22 +99,7 @@ pub(crate) fn frame(
             )
             // Only the frame and the resize band take the pointer; the rest of the shadow lets
             // clicks through to what lies beneath, as GTK does.
-            .child(
-                canvas(
-                    move |_, window, cx| {
-                        let region =
-                            input_region(content_bounds(window), tiling, window.is_resizable());
-                        let last = window.use_keyed_state("client-input-region", cx, |_, _| None);
-                        if *last.read(cx) != Some(region) {
-                            last.update(cx, |last, _| *last = Some(region));
-                            window.set_input_region(Some(&[region]));
-                        }
-                    },
-                    |_, _, _, _| (),
-                )
-                .absolute()
-                .size_0(),
-            )
+            .child(pointer_area(Some(tiling)))
             .when(window.is_resizable(), |frame| {
                 frame
                     .child(
@@ -428,6 +418,27 @@ fn band(tiling: Tiling) -> Edges<Pixels> {
         bottom: side(tiling.bottom),
         left: side(tiling.left),
     }
+}
+
+/// Limits the pointer to the frame drawn around a window tiled so. Without that frame
+/// (`None`) the whole surface takes it again: a region left from before would be the size the
+/// window had then.
+#[cfg(target_os = "linux")]
+fn pointer_area(frame: Option<Tiling>) -> impl IntoElement {
+    canvas(
+        move |_, window, cx| {
+            let region = frame
+                .map(|tiling| input_region(content_bounds(window), tiling, window.is_resizable()));
+            let last = window.use_keyed_state("client-input-region", cx, |_, _| None);
+            if *last.read(cx) != region {
+                last.update(cx, |last, _| *last = region);
+                window.set_input_region(region.as_ref().map(std::slice::from_ref));
+            }
+        },
+        |_, _, _, _| (),
+    )
+    .absolute()
+    .size_0()
 }
 
 /// Surface area taking the pointer: the frame, with its resize band when resizable.
