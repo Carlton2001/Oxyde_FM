@@ -39,5 +39,5 @@ The main window owns the running batch: closing the batch window does not stop i
 ## Limits
 
 - Cycles are refused rather than solved with temporary names.
-- Linked files (a RAW file, its JPEG, its XMP sidecar) are kept together only among the entries of the list.
+- Linked files (a RAW file, its JPEG, its XMP sidecar) are kept together only among the entries of the list. They share the name, each keeping its extension: a name typed with another one marks its row and holds the batch (`RowProblem::Suffix`).
 - Entries inside archives and the trash are not renamed here.

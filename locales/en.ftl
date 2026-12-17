@@ -656,6 +656,7 @@ batch-read-failed = { $field }: cannot be read
 batch-invalid-name = Name not allowed
 batch-too-long = Name too long
 batch-overflow = Counter too large
+batch-keep-extension = Keep the “{ $suffix }” extension: related file
 batch-duplicate = Same name as “{ $name }”
 batch-occupied = This name already exists in the folder
 batch-case-only = This volume cannot change the case alone

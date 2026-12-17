@@ -528,6 +528,12 @@ pub(super) fn problem(
         RowProblem::Name(Problem::InvalidName) => i18n.text(M::BatchInvalidName).to_string(),
         RowProblem::Name(Problem::TooLong) => i18n.text(M::BatchTooLong).to_string(),
         RowProblem::Name(Problem::CounterOverflow) => i18n.text(M::BatchOverflow).to_string(),
+        RowProblem::Suffix(suffix) => {
+            let mut args = FluentArgs::new();
+            args.set("suffix", suffix.clone());
+            i18n.text_with_args(M::BatchKeepExtension, &args)
+                .to_string()
+        }
         RowProblem::Duplicate(row) => {
             let mut args = FluentArgs::new();
             args.set("name", other(*row));

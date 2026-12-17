@@ -195,6 +195,30 @@ fn linked_files_share_a_name_a_number_and_their_fields() {
 }
 
 #[test]
+fn a_linked_file_keeps_its_extension_or_holds_the_batch() {
+    let names = ["d.jpg", "d.NEF", "d.NEF.xmp"];
+    let mut batch = Batch::new(&names, vec![Action::Uppercase]);
+    batch.request.recipe.link_files = true;
+    let paths = batch.request.paths.clone();
+    for (row, typed, suffix) in [(0, "Port.tif", ".jpg"), (2, "Port.xmp", ".NEF.xmp")] {
+        batch.request.manual = [(paths[row].clone(), typed.into())].into();
+        let result = batch.evaluate();
+        assert!(result.changes.is_empty());
+        for (other, state) in result.rows.iter().enumerate() {
+            let problem = (other == row).then(|| RowProblem::Suffix(suffix.into()));
+            assert_eq!(state.problem, problem);
+        }
+        assert!(result.rows[row].manual);
+        assert_eq!(result.rows[row].name, typed);
+        assert_eq!(result.rows[1].name, "D.NEF");
+    }
+    // Alone, the file takes the name typed.
+    batch.request.recipe.link_files = false;
+    batch.request.manual = [(paths[0].clone(), "Port.tif".into())].into();
+    assert_eq!(batch.names()[0], "Port.tif");
+}
+
+#[test]
 fn a_typed_name_is_checked_and_keeps_its_number() {
     let action = Action::Compose(vec![counter()]);
     let mut batch = Batch::new(&["a.txt", "b.txt"], vec![action]);

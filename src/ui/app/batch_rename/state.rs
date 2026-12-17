@@ -101,6 +101,7 @@ impl BatchRenameWindow {
                     if let Some(found) = found {
                         let first = this.paths.is_empty();
                         if !found.paths.is_empty() {
+                            // They join at the end: a name being typed keeps its row.
                             let mut paths = this.paths.to_vec();
                             let mut rows = this.rows_kept(&vec![true; paths.len()]);
                             rows.extend(bare(&found.paths));
@@ -139,6 +140,7 @@ impl BatchRenameWindow {
                 self.manual.remove(path);
             }
         }
+        self.editing = None;
         let next = rows.iter().min().copied().unwrap_or(0);
         let paths = self.paths.iter().zip(&kept).filter(|(_, kept)| **kept);
         let paths: Vec<PathBuf> = paths.map(|(path, _)| path.clone()).collect();
@@ -158,6 +160,7 @@ impl BatchRenameWindow {
         self.selected.clear();
         self.cursor = None;
         self.banner = None;
+        self.editing = None;
         self.set_list(Vec::new(), Vec::new(), cx);
     }
 
@@ -173,7 +176,6 @@ impl BatchRenameWindow {
     }
 
     fn set_list(&mut self, paths: Vec<PathBuf>, rows: Vec<RowResult>, cx: &mut Context<Self>) {
-        self.editing = None;
         self.paths = Arc::new(paths);
         let mut shown = Evaluation::default();
         shown.rows = rows;

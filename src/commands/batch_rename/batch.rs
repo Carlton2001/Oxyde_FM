@@ -79,6 +79,8 @@ pub enum RowProblem {
     /// Reading the file's fields failed.
     Failed(Field, String),
     Name(Problem),
+    /// The name typed for a linked file lacks this end, which is its own.
+    Suffix(String),
     /// Another row, given here, gets the same name.
     Duplicate(usize),
     Occupied,
@@ -430,7 +432,7 @@ fn propose(
             continue;
         }
         // Linked files: one shared name, each keeping what follows it.
-        let members: Vec<(usize, String)> = group
+        let mut members: Vec<(usize, String)> = group
             .iter()
             .filter_map(|row| {
                 let (_, suffix, _) = links::parts(entries[*row].as_ref()?.source.name())?;
@@ -440,6 +442,17 @@ fn propose(
         let shared = members.iter().find_map(|(row, suffix)| {
             let stem = typed(*row)?.strip_suffix(suffix.as_str())?;
             Some(stem.to_owned())
+        });
+        // A name typed without what is the file's own cannot be shared: it is shown as typed.
+        members.retain(|(row, suffix)| {
+            let Some(name) = typed(*row).filter(|name| !name.ends_with(suffix.as_str())) else {
+                return true;
+            };
+            let state = &mut result.rows[*row];
+            state.manual = true;
+            state.name.clone_from(name);
+            state.problem = Some(RowProblem::Suffix(suffix.clone()));
+            false
         });
         let manual = shared.is_some();
         let outcome = match shared {
@@ -451,7 +464,7 @@ fn propose(
         };
         match outcome {
             Err(problem) => {
-                for row in group {
+                for (row, _) in members {
                     result.rows[row].problem = Some(problem.clone());
                 }
             }

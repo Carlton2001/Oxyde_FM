@@ -839,6 +839,7 @@ batch-read-failed = { $field }: lettura impossibile
 batch-invalid-name = Nome non ammesso
 batch-too-long = Nome troppo lungo
 batch-overflow = Contatore troppo grande
+batch-keep-extension = Mantieni l’estensione «{ $suffix }»: file associato
 batch-duplicate = Stesso nome di «{ $name }»
 batch-occupied = Questo nome esiste già nella cartella
 batch-case-only = Questo volume non consente di cambiare solo le maiuscole

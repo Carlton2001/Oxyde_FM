@@ -722,6 +722,7 @@ pub enum Message {
     BatchInvalidName,
     BatchTooLong,
     BatchOverflow,
+    BatchKeepExtension,
     BatchDuplicate,
     BatchOccupied,
     BatchCaseOnly,
@@ -1943,6 +1944,7 @@ impl Message {
             Self::BatchInvalidName => "batch-invalid-name",
             Self::BatchTooLong => "batch-too-long",
             Self::BatchOverflow => "batch-overflow",
+            Self::BatchKeepExtension => "batch-keep-extension",
             Self::BatchDuplicate => "batch-duplicate",
             Self::BatchOccupied => "batch-occupied",
             Self::BatchCaseOnly => "batch-case-only",
@@ -3372,6 +3374,7 @@ mod tests {
                 Message::BatchInvalidName,
                 Message::BatchTooLong,
                 Message::BatchOverflow,
+                Message::BatchKeepExtension,
                 Message::BatchDuplicate,
                 Message::BatchOccupied,
                 Message::BatchCaseOnly,
@@ -3932,6 +3935,7 @@ mod tests {
             args.set("protocol", "SMB");
             args.set("text", "IMG_");
             args.set("field", "Date");
+            args.set("suffix", ".jpg");
             args.set("other", "Date");
             args.set("ratio", "3.2");
             args.set("codec", "HEVC");

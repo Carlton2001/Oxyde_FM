@@ -662,6 +662,7 @@ batch-read-failed = { $field } : lecture impossible
 batch-invalid-name = Nom interdit
 batch-too-long = Nom trop long
 batch-overflow = Compteur trop grand
+batch-keep-extension = Garder l’extension « { $suffix } » : fichier associé
 batch-duplicate = Même nom que « { $name } »
 batch-occupied = Ce nom existe déjà dans le dossier
 batch-case-only = Ce volume ne permet pas de changer seulement la casse
