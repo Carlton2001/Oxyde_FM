@@ -11,8 +11,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 impl BatchRenameWindow {
-    /// Renames, once a change of extension is confirmed.
-    pub(super) fn submit(&mut self, confirmed: bool, window: &Window, cx: &mut Context<Self>) {
+    /// Renames, once a change of extension is confirmed. A name still being typed counts:
+    /// it is checked with the others first.
+    pub(super) fn submit(&mut self, confirmed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.keep_name(true, window, cx);
+        if self.correcting {
+            self.rename_next = true;
+            return;
+        }
         if !self.ready() {
             return;
         }
@@ -25,7 +31,6 @@ impl BatchRenameWindow {
         }
         let changes = self.evaluation.changes.clone();
         let progress = Arc::new(Progress::default());
-        self.editing = None;
         self.menu = None;
         self.banner = None;
         self.publishing = Some(progress.clone());

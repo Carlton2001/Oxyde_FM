@@ -311,7 +311,7 @@ impl BatchRenameWindow {
                 dialog::button("batch-apply", rename, ButtonVariant::Primary)
                     .icon(ICON)
                     .focus(&self.footer_focus[2])
-                    .enabled(self.ready())
+                    .enabled(self.ready() || self.correcting || self.has_typed_name(cx))
                     .on_press(move |window, cx| {
                         let _ = submit.update(cx, |this, cx| this.submit(false, window, cx));
                     }),
@@ -377,7 +377,9 @@ impl Render for BatchRenameWindow {
                 let modifiers = event.keystroke.modifiers;
                 match event.keystroke.key.as_str() {
                     "tab" if !modifiers.control => {
-                        if modifiers.shift {
+                        if this.is_correcting(window, cx) {
+                            this.correct_next(modifiers.shift, window, cx);
+                        } else if modifiers.shift {
                             window.focus_prev(cx);
                         } else {
                             window.focus_next(cx);

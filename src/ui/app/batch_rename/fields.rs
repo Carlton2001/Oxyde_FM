@@ -34,6 +34,20 @@ pub(super) enum Slot {
     Operand(usize),
 }
 
+/// The name of one row being typed over.
+pub(super) struct Correction {
+    pub(super) row: usize,
+    /// The name the field opened with.
+    proposed: String,
+    pub(super) input: Entity<TextInput>,
+}
+
+impl Correction {
+    fn is_typed(&self, cx: &App) -> bool {
+        self.input.read(cx).content() != self.proposed
+    }
+}
+
 fn number(text: &str) -> u64 {
     text.trim().parse().unwrap_or(0)
 }
@@ -195,7 +209,7 @@ impl BatchRenameWindow {
         let this = cx.entity().downgrade();
         let (change, enter, escape, menu) = (this.clone(), this.clone(), this.clone(), this);
         let submit = std::rc::Rc::new(submit);
-        cx.new(|cx| {
+        let input = cx.new(|cx| {
             TextInput::new(
                 cx,
                 "",
@@ -224,7 +238,10 @@ impl BatchRenameWindow {
                 options,
                 window,
             )
-        })
+        });
+        // The window's Tab follows GPUI's order, which reaches a field through its handle.
+        let _ = input.read(cx).focus_handle.clone().tab_stop(true);
+        input
     }
 
     /// A field of the open rule changed.
@@ -402,36 +419,99 @@ impl BatchRenameWindow {
             ..Default::default()
         };
         let input = self.submitted_field(
-            name,
+            name.clone(),
             options,
             window,
             cx,
-            |_, _, _, _| {},
-            |this, window, cx| {
-                let Some((row, input)) = this.editing.take() else {
-                    return;
-                };
-                let name = input.read(cx).content().to_owned();
-                this.correct_name(row, name, cx);
-                window.focus(&this.table_focus, cx);
-            },
+            // The Rename button takes the name being typed into account.
+            |_, _, _, cx| cx.notify(),
+            |this, window, cx| this.keep_name(true, window, cx),
         );
         let focus = input.read(cx).focus_handle.clone();
         window.focus(&focus, cx);
-        self.editing = Some((row, input));
+        self.editing = Some(Correction {
+            row,
+            proposed: name,
+            input,
+        });
+        self.rename_next = false;
         self.move_cursor(row, cx);
+    }
+
+    /// Closes the correction and keeps the name typed. The proposed one, left as it is,
+    /// settles the problem of its row when `accepted`.
+    pub(super) fn keep_name(
+        &mut self,
+        accepted: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(correction) = self.editing.take() else {
+            return;
+        };
+        if accepted || correction.is_typed(cx) {
+            let name = correction.input.read(cx).content().to_owned();
+            self.correct_name(correction.row, name, cx);
+        }
+        window.focus(&self.table_focus, cx);
+        cx.notify();
+    }
+
+    /// Keeps the name typed and opens the correction of the next row shown, or of the one
+    /// before. Past either end, the keyboard goes back to the list.
+    pub(super) fn correct_next(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.editing.as_ref().map(|correction| correction.row) else {
+            return;
+        };
+        let mut shown = self.visible.iter().copied();
+        let next = if back {
+            shown.take_while(|shown| *shown < row).last()
+        } else {
+            shown.find(|shown| *shown > row)
+        };
+        self.keep_name(false, window, cx);
+        if let Some(next) = next {
+            self.edit_name(next, window, cx);
+            self.reveal(next);
+        }
+    }
+
+    /// The keyboard is in the correction of a name.
+    pub(super) fn is_correcting(&self, window: &Window, cx: &App) -> bool {
+        let input = self.editing.as_ref().map(|correction| &correction.input);
+        input.is_some_and(|input| input.read(cx).focus_handle.is_focused(window))
+    }
+
+    pub(super) fn has_typed_name(&self, cx: &App) -> bool {
+        let editing = self.editing.as_ref();
+        editing.is_some_and(|correction| correction.is_typed(cx))
+    }
+
+    /// A correction opened but not typed in yet shows the name its row has now: correcting
+    /// a linked file, or a rule, may have changed it since.
+    pub(super) fn follow_proposal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let editing = self.editing.as_ref();
+        let Some(correction) = editing.filter(|correction| !correction.is_typed(cx)) else {
+            return;
+        };
+        let row = correction.row;
+        let state = self.evaluation.rows.get(row);
+        if state.is_some_and(|state| state.name != correction.proposed) {
+            self.edit_name(row, window, cx);
+        }
     }
 
     /// Keeps a name typed by hand; the proposed one typed again changes nothing.
     fn correct_name(&mut self, row: usize, name: String, cx: &mut Context<Self>) {
         let proposed = self.evaluation.rows.get(row);
-        if proposed.is_some_and(|row| !row.manual && row.name == name && row.problem.is_none()) {
+        if proposed.is_some_and(|row| row.name == name && row.problem.is_none()) {
             return;
         }
         if let Some(path) = self.paths.get(row).cloned() {
             self.forget_linked(row);
             self.manual.insert(path, name);
             self.refresh(cx);
+            self.correcting = true;
         }
     }
 

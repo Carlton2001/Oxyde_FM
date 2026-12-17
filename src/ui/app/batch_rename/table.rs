@@ -216,12 +216,12 @@ impl BatchRenameWindow {
                     .child(marked(&name, old, removed)),
             );
         let after = match &self.editing {
-            Some((edited, input)) if *edited == row => div()
+            Some(correction) if correction.row == row => div()
                 .flex_1()
                 .min_w_0()
                 .h(rems(1.75))
                 .pr(rems(0.25))
-                .child(input.clone()),
+                .child(correction.input.clone()),
             _ => self.render_new_name(row, state, included, new, theme, cx),
         };
         let folder = folders.then(|| {
@@ -422,7 +422,7 @@ impl BatchRenameWindow {
         if self
             .editing
             .as_ref()
-            .is_some_and(|(edited, _)| *edited == row)
+            .is_some_and(|correction| correction.row == row)
         {
             return;
         }

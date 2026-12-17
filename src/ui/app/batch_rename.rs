@@ -46,6 +46,7 @@ const MIN_HEIGHT: f32 = 420.0;
 
 pub(super) struct BatchRenameWindow {
     owner: WeakEntity<OxydeApp>,
+    window: AnyWindowHandle,
     focus: FocusHandle,
 
     // The batch.
@@ -66,6 +67,10 @@ pub(super) struct BatchRenameWindow {
     progress: Arc<Progress>,
     /// The answer shown is behind the list or the rules.
     computing: bool,
+    /// Only a name typed by hand is missing from that answer.
+    correcting: bool,
+    /// Renaming was asked meanwhile, and starts with the answer.
+    rename_next: bool,
     refresh_task: Option<Task<()>>,
     adding: Option<(Arc<Progress>, Task<()>)>,
     /// The batch being renamed.
@@ -93,7 +98,7 @@ pub(super) struct BatchRenameWindow {
     selected: HashSet<usize>,
     cursor: Option<usize>,
     anchor: usize,
-    editing: Option<(usize, Entity<TextInput>)>,
+    editing: Option<fields::Correction>,
     /// The share of the names' width the current ones take.
     split: f32,
     resizing_split: bool,
@@ -286,6 +291,7 @@ impl BatchRenameWindow {
         let recipe = library::blank();
         let mut this = Self {
             owner,
+            window: window.window_handle(),
             focus: cx.focus_handle(),
             paths: Default::default(),
             excluded: Default::default(),
@@ -307,6 +313,8 @@ impl BatchRenameWindow {
             cache: Default::default(),
             progress: Default::default(),
             computing: false,
+            correcting: false,
+            rename_next: false,
             refresh_task: None,
             adding: None,
             publishing: None,
@@ -403,6 +411,7 @@ impl BatchRenameWindow {
         if self.menu.take().is_some() {
         } else if self.editing.take().is_some() {
             window.focus(&self.table_focus, cx);
+        } else if std::mem::take(&mut self.rename_next) {
         } else if self.naming.take().is_some() {
             window.focus(&self.focus, cx);
         } else if let Some(progress) = &self.publishing {

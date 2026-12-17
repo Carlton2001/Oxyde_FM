@@ -185,7 +185,9 @@ impl BatchRenameWindow {
     /// The rows the filter shows.
     pub(super) fn show_rows(&mut self) {
         let rows = self.evaluation.rows.iter().enumerate();
-        let shown = rows.filter(|(_, row)| self.filter.shows(row));
+        // A row being corrected stays until its field closes.
+        let edited = self.editing.as_ref().map(|correction| correction.row);
+        let shown = rows.filter(|(index, row)| self.filter.shows(row) || edited == Some(*index));
         self.visible = shown.map(|(index, _)| index).collect();
         // The last rows of a filter may leave it: show the list rather than nothing.
         if self.visible.is_empty() && self.filter != Filter::All {
@@ -213,6 +215,8 @@ impl BatchRenameWindow {
     /// Names the list again after an edit. What was read already is not read again.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.computing = true;
+        self.correcting = false;
+        self.rename_next = false;
         if matches!(
             self.banner,
             Some(Banner::Extensions | Banner::Failed(_) | Banner::Reset(_))
@@ -245,6 +249,7 @@ impl BatchRenameWindow {
             sample: None,
         });
         let cache = self.cache.clone();
+        let window = self.window;
         self.refresh_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
             let ticking = cx.spawn({
@@ -262,18 +267,29 @@ impl BatchRenameWindow {
             };
             let evaluation = cx.background_spawn(work).await;
             drop(ticking);
-            let _ = this.update(cx, |this, cx| {
-                let Some(evaluation) = evaluation else {
-                    return;
-                };
-                this.request = request;
-                this.evaluation = Arc::new(evaluation);
-                this.computing = false;
-                this.show_rows();
-                this.refresh_steps(cx);
-                cx.notify();
+            let Some(evaluation) = evaluation else {
+                return;
+            };
+            let _ = window.update(cx, |_, window, cx| {
+                this.update(cx, |this, cx| {
+                    this.request = request;
+                    this.evaluation = Arc::new(evaluation);
+                    this.evaluated(window, cx);
+                })
             });
         }));
+    }
+
+    fn evaluated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.computing = false;
+        self.correcting = false;
+        self.show_rows();
+        self.refresh_steps(cx);
+        self.follow_proposal(window, cx);
+        if std::mem::take(&mut self.rename_next) {
+            self.submit(false, window, cx);
+        }
+        cx.notify();
     }
 
     /// How the rules made the cursor's name, while its panel is open.

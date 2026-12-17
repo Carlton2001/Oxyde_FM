@@ -19,10 +19,12 @@ impl BatchRenameWindow {
             |_, _, _, _| {},
         )
         .absolute()
+        .inset_0()
         .size_full()
     }
 
-    /// Opens the list `id` on a press, or on Enter, Space and Down.
+    /// Opens the list `id` on a press, or on Enter, Space and Down. The press goes on, for
+    /// the button to take the focus: Escape on its list comes back to it.
     fn opens(
         &self,
         control: Stateful<Div>,
@@ -34,10 +36,7 @@ impl BatchRenameWindow {
             .tab_index(0)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.toggle_menu(press.clone(), cx);
-                }),
+                cx.listener(move |this, _, _, cx| this.toggle_menu(press.clone(), cx)),
             )
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if event.is_keyboard() {

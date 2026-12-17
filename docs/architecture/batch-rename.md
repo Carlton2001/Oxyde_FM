@@ -28,6 +28,8 @@ Saved recipes are in `rename-recipes.json` in the data folder; import and export
 
 The window shows the last complete answer and drops the answers of older edits. It renames exactly the changes of that answer (`Change`), never names computed again. Coming back to the window checks the names against their folders again, without disabling the button meanwhile (`recheck`).
 
+F2, Enter or a double click corrects one name in the list. Enter keeps it, Escape does not, Tab and Shift+Tab keep it and open the next or the previous row shown (`correct_next`); past either end, the keyboard goes back to the list. A field opened but not typed in follows the name its row gets meanwhile, as correcting one linked file names the others. Ctrl+Enter or the Rename button takes a name still being typed: it is checked with the others first (`keep_name`), and the rename starts with that answer only if nothing is wrong (`rename_next`). Any other edit, or Escape, cancels that rename.
+
 ## Publication and undo
 
 `execute` (`execution.rs`) renames one entry at a time, descendants before their parents, through the entry's held handle and its held parent: an entry modified or replaced since the preview stops the batch, and the system call itself refuses an existing target (`Platform::rename_batch_item`; `RENAME_NOREPLACE` on Linux, with no fallback). At the first failure, or on Cancel, the names already changed are put back in reverse order; any that could not be are listed and stay undoable.
