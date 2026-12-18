@@ -491,3 +491,65 @@ fn todays_date_is_the_plans_own() {
     let after = chrono::Local::now().format("%Y-%m-%d").to_string();
     assert!([format!("{before} a.txt"), format!("{after} a.txt")].contains(&name));
 }
+
+/// A recipe of rules, each on its own part of the name where one is given.
+fn scoped(scope: Scope, rules: Vec<(Action, Option<Scope>)>) -> Recipe {
+    let mut recipe = Recipe::new(Vec::new());
+    recipe.scope = scope;
+    for (action, own) in rules {
+        let mut rule = Rule::new(action);
+        rule.scope = own;
+        recipe.rules.push(rule);
+    }
+    recipe
+}
+
+#[test]
+fn a_rule_can_work_on_another_part_than_the_batch() {
+    let name = |recipe: &Recipe, name| preview(recipe, name, &[]).unwrap().name;
+    let recipe = scoped(
+        Scope::Stem,
+        vec![
+            (Action::Uppercase, None),
+            (Action::Lowercase, Some(Scope::Extension)),
+        ],
+    );
+    assert_eq!(name(&recipe, "Photo.JPG"), "PHOTO.jpg");
+    assert!(recipe.can_link());
+    let dots = replace(".", false, vec![Part::Text("_".into())]);
+    let recipe = scoped(
+        Scope::Stem,
+        vec![(dots.clone(), None), (Action::Uppercase, Some(Scope::Full))],
+    );
+    assert_eq!(name(&recipe, "a.b.txt"), "A_B.TXT");
+    let recipe = scoped(Scope::Stem, vec![(dots, Some(Scope::Full))]);
+    assert_eq!(name(&recipe, "a.b.txt"), "a_b_txt");
+    // A name without extension is left to the rules on its stem.
+    let recipe = scoped(
+        Scope::Extension,
+        vec![
+            (Action::Uppercase, None),
+            (
+                Action::Prefix(vec![Part::Text("x".into())]),
+                Some(Scope::Stem),
+            ),
+        ],
+    );
+    assert_eq!(name(&recipe, "readme"), "xreadme");
+    assert_eq!(name(&recipe, "notes.md"), "xnotes.MD");
+    let recipe = scoped(
+        Scope::LastStem,
+        vec![(Action::Uppercase, Some(Scope::Stem))],
+    );
+    assert_eq!(name(&recipe, "backup.tar.gz"), "BACKUP.tar.gz");
+}
+
+#[test]
+fn rules_of_another_scope_keep_their_json_tidy() {
+    let mut recipe = scoped(Scope::Stem, vec![(Action::Uppercase, None)]);
+    let json = serde_json::to_string(&recipe).unwrap();
+    assert!(!json.contains("\"scope\":null"));
+    recipe.rules[0].scope = Some(Scope::Extension);
+    let json = serde_json::to_vec(&recipe).unwrap();
+    assert_eq!(Recipe::from_json(&json).unwrap(), recipe);
+}

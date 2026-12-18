@@ -145,6 +145,9 @@ pub struct Rule {
     /// Template of the whole scoped name where the conditions do not hold.
     #[serde(default)]
     pub otherwise: Option<Vec<Part>>,
+    /// The part of the name this rule works on, when not the batch's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
 }
 
 impl Rule {
@@ -155,6 +158,7 @@ impl Rule {
             any: false,
             action,
             otherwise: None,
+            scope: None,
         }
     }
 }
@@ -632,6 +636,25 @@ impl Recipe {
     }
 
     /// Compile once per edit, never once per file. Rule indices include disabled rows.
+    /// Every rule works on the name without its extension, which files of one shot
+    /// share, or on the extension alone, which each of them keeps its own.
+    pub fn can_link(&self) -> bool {
+        let rules = self.rules.iter().filter(|rule| rule.enabled);
+        let mut scopes = rules.map(|rule| rule.scope.unwrap_or(self.scope));
+        let stems = |scope| matches!(scope, Scope::Stem | Scope::LastStem);
+        stems(self.scope) && scopes.all(|scope| stems(scope) || scope == Scope::Extension)
+    }
+
+    /// The rules working on the extension alone, which a linked file applies to its own.
+    pub(super) fn extension_rules(&self) -> Option<Self> {
+        let mut only = self.clone();
+        for rule in &mut only.rules {
+            rule.enabled &= rule.scope.unwrap_or(self.scope) == Scope::Extension;
+            rule.scope = Some(Scope::Extension);
+        }
+        only.rules.iter().any(|rule| rule.enabled).then_some(only)
+    }
+
     pub fn compile(&self) -> Result<Plan, RecipeError> {
         if self.version != Self::VERSION {
             return Err(RecipeError::Version(self.version));

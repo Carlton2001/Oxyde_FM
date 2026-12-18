@@ -5,7 +5,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{numbers, Order, Scope};
+use oxyde_lib::commands::batch_rename::{numbers, Order};
 
 impl BatchRenameWindow {
     pub(super) fn render_options(&self, cx: &mut Context<Self>) -> Div {
@@ -75,8 +75,7 @@ impl BatchRenameWindow {
             ));
         }
         // On by default, it matters only once the list holds files of one shot.
-        let stems = matches!(self.recipe.scope, Scope::Stem | Scope::LastStem);
-        if stems && self.evaluation.groups > 0 {
+        if self.recipe.can_link() && self.evaluation.groups > 0 {
             let checked = self.recipe.link_files;
             options =
                 options.child(

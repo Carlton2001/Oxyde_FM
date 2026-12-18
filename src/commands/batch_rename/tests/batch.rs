@@ -367,3 +367,29 @@ fn measure_ten_thousand_names() {
         println!("{label}: {:?}", start.elapsed());
     }
 }
+
+#[test]
+fn linked_files_keep_their_number_under_a_rule_on_extensions() {
+    let counter = Action::Suffix(vec![Part::Text(" ".into()), counter()]);
+    let mut extensions = Rule::new(Action::Lowercase);
+    extensions.scope = Some(super::super::Scope::Extension);
+    let mut batch = Batch::new(
+        &["DSC_1.NEF", "DSC_1.JPG", "DSC_1.NEF.XMP", "x.TXT"],
+        vec![counter],
+    );
+    batch.request.recipe.rules.push(extensions);
+    assert!(batch.request.recipe.can_link());
+    assert_eq!(
+        batch.names(),
+        [
+            "DSC_1 01.nef",
+            "DSC_1 01.jpg",
+            "DSC_1 01.NEF.xmp",
+            "x 02.txt"
+        ]
+    );
+    // A rule on the whole name parts them: each file is named on its own.
+    batch.request.recipe.rules[1].scope = Some(super::super::Scope::Full);
+    assert!(!batch.request.recipe.can_link());
+    assert_eq!(batch.names()[1], "dsc_1 02.jpg");
+}

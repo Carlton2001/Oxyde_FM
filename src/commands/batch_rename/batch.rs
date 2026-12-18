@@ -3,7 +3,7 @@
 use super::execution::{number_duplicates, prepare, single, Refusal, Unit};
 use super::{
     changes_extension, check_name, links, read_media, Change, Conflict, Counts, Field, Item, Media,
-    Numbering, Order, Part, Plan, Problem, Recipe, RecipeError, Scope, Source, Step,
+    Numbering, Order, Part, Plan, Problem, Recipe, RecipeError, Source, Step,
 };
 use crate::utils::compare_natural;
 use std::{
@@ -323,8 +323,7 @@ fn linked(
     });
     let mut groups = links::groups(files);
     result.groups = groups.len();
-    let stems = matches!(request.recipe.scope, Scope::Stem | Scope::LastStem);
-    if !request.recipe.link_files || !stems {
+    if !request.recipe.link_files || !request.recipe.can_link() {
         return Vec::new();
     }
     for group in &mut groups {
@@ -398,6 +397,10 @@ fn propose(
         .filter(|(row, state)| state.included && state.problem.is_none() && !grouped.contains(row));
     order.extend(alone.map(|(row, _)| vec![row]));
     numbering(request.recipe.numbering, entries, &mut order);
+    let extensions = request.recipe.extension_rules().and_then(|recipe| {
+        let plan = recipe.compile().ok()?;
+        Some(plan.with_orientation(request.orientation.clone()))
+    });
     let per_folder = request.recipe.numbering.per_folder;
     let scope = |row: usize| {
         let leader = entries[row].as_ref()?;
@@ -484,6 +487,9 @@ fn propose(
                 }
             }
             Ok((stem, substitutions, adapted)) => {
+                if let Some(extensions) = extensions.as_ref().filter(|_| !manual) {
+                    own_extensions(extensions, entries, &mut members, result);
+                }
                 for (row, _) in &members {
                     let state = &mut result.rows[*row];
                     state.manual = manual;
@@ -495,6 +501,43 @@ fn propose(
         }
     }
     units
+}
+
+/// Gives each linked file the extension the rules on extensions write for its own.
+fn own_extensions(
+    plan: &Plan,
+    entries: &[Option<Entry>],
+    members: &mut Vec<(usize, String)>,
+    result: &mut Evaluation,
+) {
+    members.retain_mut(|(row, suffix)| {
+        let Some(entry) = &entries[*row] else {
+            return true;
+        };
+        let written = with_item(entries, &[*row], |item| {
+            plan.run(item, &mut Counts::default(), None)
+        });
+        match written {
+            Ok(preview) => {
+                let old = super::split(entry.source.name(), false, true).1;
+                let new = super::split(&preview.name, false, true).1;
+                if let Some(kept) = suffix.strip_suffix(old) {
+                    // An emptied extension takes its dot along.
+                    let kept = if new.is_empty() {
+                        kept.strip_suffix('.').unwrap_or(kept)
+                    } else {
+                        kept
+                    };
+                    *suffix = format!("{kept}{new}");
+                }
+                true
+            }
+            Err(problem) => {
+                result.rows[*row].problem = Some(explained(problem, entry));
+                false
+            }
+        }
+    });
 }
 
 /// Calls the plan with the name and the fields of a row, completed by its linked files.

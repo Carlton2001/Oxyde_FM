@@ -587,6 +587,7 @@ batch-scope = Name without the extension
 batch-last-suffix = Name without the last suffix
 batch-full = Full name
 batch-ext = Extension only
+batch-as-options = As in the options
 batch-numbering-order = Numbering order
 batch-order-list = List order
 batch-order-name = Current name

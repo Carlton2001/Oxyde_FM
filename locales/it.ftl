@@ -770,6 +770,7 @@ batch-scope = Nome senza l’estensione
 batch-last-suffix = Nome senza l’ultimo suffisso
 batch-full = Nome completo
 batch-ext = Solo l’estensione
+batch-as-options = Come nelle opzioni
 batch-numbering-order = Ordine dei numeri
 batch-order-list = Ordine dell’elenco
 batch-order-name = Nome attuale

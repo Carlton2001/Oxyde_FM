@@ -19,7 +19,7 @@ pub use media::*;
 pub use names::{changes_extension, check_name};
 pub use recipe::*;
 
-use names::{adapt, split};
+use names::{adapt, split, Cut};
 
 #[derive(Debug)]
 pub struct Item<'a> {
@@ -425,22 +425,16 @@ impl Plan {
             substitutions: Vec::new(),
             adapted: false,
         };
-        let mut current = match self.scope {
-            Scope::Full => item.name,
-            Scope::Extension if extension.is_empty() => {
-                return Ok(Preview {
-                    name: item.name.to_owned(),
-                    ..Preview::default()
-                })
-            }
-            Scope::Extension => extension,
-            _ => stem,
-        }
-        .to_owned();
-        if current.len() > MAX_BYTES {
+        if item.name.len() > MAX_BYTES {
             return Err(Problem::TooLong);
         }
+        let mut cut = Cut::new(item.name, item.is_dir, self.scope);
         for (step, (index, rule, pattern)) in self.steps.iter().enumerate() {
+            let scope = rule.scope.unwrap_or(self.scope);
+            // An extension's rule leaves a name without one as it is.
+            let Some(mut current) = cut.part(scope) else {
+                continue;
+            };
             let holds = |condition: &Condition| condition.matches(row.field(condition.field));
             let applies = rule.conditions.is_empty()
                 || if rule.any {
@@ -486,18 +480,9 @@ impl Plan {
                     branch,
                 });
             }
-            current = after;
+            cut.set(scope, after);
         }
-        let name = match self.scope {
-            Scope::Extension if current.is_empty() => stem.to_owned(),
-            Scope::Extension => format!("{stem}.{current}"),
-            // An emptied name must not leave its extension as a hidden file.
-            Scope::Stem | Scope::LastStem if current.is_empty() => String::new(),
-            Scope::Stem | Scope::LastStem if !extension.is_empty() => {
-                format!("{current}.{extension}")
-            }
-            _ => current,
-        };
+        let name = cut.name();
         // A name left untouched is valid where its folder already holds it.
         if name != item.name {
             check_name(&name, self.windows_names)?;

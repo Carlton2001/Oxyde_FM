@@ -417,11 +417,28 @@ pub(super) fn summary(rule: &Rule, i18n: &I18n) -> String {
         .join(", "),
         _ => variant(),
     };
+    if let Some(scope) = rule.scope {
+        text.push_str(" · ");
+        text.push_str(i18n.text(self::scope(scope)).as_ref());
+    }
     if !rule.conditions.is_empty() {
         text.push_str(" · ");
         text.push_str(i18n.text(M::BatchUnderCondition).as_ref());
     }
     text
+}
+
+/// The part a rule works on: its own, or the one of the options, named in a menu.
+pub(super) fn rule_scope(own: Option<Scope>, batch: Option<Scope>, i18n: &I18n) -> String {
+    match (own, batch) {
+        (Some(scope), _) => i18n.text(self::scope(scope)).to_string(),
+        (None, Some(batch)) => format!(
+            "{} ({})",
+            i18n.text(M::BatchAsOptions),
+            i18n.text(self::scope(batch))
+        ),
+        (None, None) => i18n.text(M::BatchAsOptions).to_string(),
+    }
 }
 
 pub(super) fn scope(scope: Scope) -> M {

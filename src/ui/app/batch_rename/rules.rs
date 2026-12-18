@@ -224,6 +224,10 @@ impl BatchRenameWindow {
             .px(rems(0.75))
             .pb(rems(0.625));
         body = self.render_action(body, &rule.action, window, cx);
+        let label = cx.i18n().text(Message::BatchAppliesTo);
+        let shown = labels::rule_scope(rule.scope, None, cx.i18n());
+        let select = self.select("batch-rulescope", shown, cx);
+        body = body.child(labelled(label, select, theme));
         if let Some(error) = &self.evaluation.recipe_error {
             if error.rule() == Some(index) {
                 let mut args = FluentArgs::new();

@@ -120,6 +120,7 @@ impl BatchRenameWindow {
             "recipes" => self.recipe_items(cx),
             "filter" => self.filter_items(cx),
             "scope" => self.scope_items(cx),
+            "rulescope" => self.rule_scope_items(cx),
             "order" => self.order_items(cx),
             "variant" => self.variant_items(cx),
             "field" => self.field_items(side, cx),
@@ -229,6 +230,31 @@ impl BatchRenameWindow {
             })
         });
         items.collect()
+    }
+
+    /// The part the open rule works on: the options' one, or its own.
+    fn rule_scope_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let Some(current) = self.rule().map(|rule| rule.scope) else {
+            return Vec::new();
+        };
+        let scopes = [Scope::Stem, Scope::LastStem, Scope::Full, Scope::Extension];
+        let choices = std::iter::once(None).chain(scopes.map(Some));
+        let mut items = Vec::new();
+        for choice in choices {
+            let label = labels::rule_scope(choice, Some(self.recipe.scope), cx.i18n());
+            items.push(
+                self.choice(label, choice == current, cx, move |this, _, cx| {
+                    if let Some(rule) = this.rule_mut() {
+                        rule.scope = choice;
+                    }
+                    this.refresh(cx);
+                }),
+            );
+            if choice.is_none() {
+                items.push(DropdownItem::separator());
+            }
+        }
+        items
     }
 
     fn order_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
