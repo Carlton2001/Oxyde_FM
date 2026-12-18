@@ -905,6 +905,7 @@ menu-sort-descending = Descendente
 menu-sort-extension = Extensión
 
 drive-eject = Expulsar
+drive-mount = Montar
 drive-unmount = Desmontar
 drive-format = Formatear…
 
@@ -1285,6 +1286,7 @@ properties-counts = { $file_count ->
 properties-drive = Unidad
 properties-device = Dispositivo
 properties-disk = Disco
+properties-not-mounted = No montado
 properties-file-system = Sistema de archivos
 
 properties-copy-name-double-click = Doble clic para copiar el nombre

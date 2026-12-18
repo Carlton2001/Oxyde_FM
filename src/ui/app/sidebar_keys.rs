@@ -245,7 +245,9 @@ impl OxydeApp {
             SidebarItem::PinnedGroup { .. } => {
                 self.toggle_place_list_expanded(PlaceList::Pinned, cx)
             }
-            SidebarItem::Volume { volume } => self.mount_volume(volume.id.clone(), cx),
+            SidebarItem::Volume { volume } => {
+                self.mount_volume(volume.id.clone(), super::AfterMount::Open, cx)
+            }
             _ => {
                 if let Some(path) = location(item) {
                     self.sidebar_selected_path = Some(path.clone());

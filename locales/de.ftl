@@ -905,6 +905,7 @@ menu-sort-descending = Absteigend
 menu-sort-extension = Erweiterung
 
 drive-eject = Auswerfen
+drive-mount = Einhängen
 drive-unmount = Aushängen
 drive-format = Formatieren…
 
@@ -1285,6 +1286,7 @@ properties-counts = { $file_count ->
 properties-drive = Laufwerk
 properties-device = Gerät
 properties-disk = Datenträger
+properties-not-mounted = Nicht eingehängt
 properties-file-system = Dateisystem
 
 properties-copy-name-double-click = Doppelklicken, um den Namen zu kopieren

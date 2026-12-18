@@ -42,6 +42,8 @@ pub(crate) fn render(
             theme,
             cx,
         );
+    } else if let Some(drive) = dialog.drive.as_ref().filter(|_| dialog.unmounted) {
+        body = general::render_unmounted(body, drive, label_width, compact, theme, cx);
     } else if dialog.paths.len() > 1 {
         body = super::selection::render(dialog, label_width, compact, theme, cx);
     } else if let Some(p) = dialog

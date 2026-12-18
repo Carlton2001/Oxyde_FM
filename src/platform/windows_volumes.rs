@@ -1,5 +1,5 @@
 //! Windows volume domain: assembles drives, hardware queries and disk images.
-use super::{MountedDiskImage, VolumeError, Volumes};
+use super::{DriveActions, MountedDiskImage, VolumeError, Volumes};
 use crate::models::DriveInfo;
 
 pub struct WindowsVolumes;
@@ -24,8 +24,21 @@ impl Volumes for WindowsVolumes {
         super::windows_drives::watch_drive_changes(revision).map(Some)
     }
 
+    /// As Explorer: USB drives eject, local drives with a letter format.
+    fn actions(&self, drive: &DriveInfo) -> DriveActions {
+        DriveActions {
+            unmount: false,
+            eject: drive.is_usb(),
+            format: super::windows_format::letter(drive).is_some(),
+        }
+    }
+
     fn eject(&self, path: &str) -> Result<(), VolumeError> {
         super::windows_drives::eject_drive(path)
+    }
+
+    fn format(&self, drive: &DriveInfo, owner: Option<u64>) -> Result<(), VolumeError> {
+        super::windows_format::format(drive, owner)
     }
 
     fn physical_disk_id(&self, path: &std::path::Path) -> u64 {

@@ -216,20 +216,7 @@ pub(super) fn render(
     } else {
         presentation.name.to_owned()
     };
-    let copy_name = name.clone();
-    let title = div()
-        .id("properties-name")
-        .min_w_0()
-        .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
-            cx.i18n().text(Message::PropertiesCopyNameDoubleClick),
-        ))
-        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-            if event.click_count == 2 {
-                cx.write_to_clipboard(ClipboardItem::new_string(copy_name.clone()));
-            }
-            cx.stop_propagation();
-        })
-        .child(name);
+    let title = title(name, cx);
     let file_type = if p.is_broken_link {
         cx.i18n().text(Message::FileTypeBrokenLink).to_string()
     } else if p.link_target.is_some() {
@@ -262,23 +249,7 @@ pub(super) fn render(
         format_size(p.size, p.is_dir, p.is_calculated, cx.i18n().language())
     };
     let subtitle = match &dialog.drive {
-        Some(drive) => {
-            let kind = cx.i18n().text(Message::PropertiesDrive).to_string();
-            let text = match &drive.file_system {
-                Some(file_system) => format!("{kind} · {file_system}"),
-                None => kind,
-            };
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(rems(0.5))
-                .child(text)
-                .when_some(
-                    drive.media_type.as_ref().filter(|media| !media.is_empty()),
-                    |line, media| line.child(media_badge(media, theme)),
-                )
-        }
+        Some(drive) => drive_subtitle(drive, theme, cx),
         None => div().child(format!("{file_type} · {size}")),
     };
     let mut body = body
@@ -291,31 +262,14 @@ pub(super) fn render(
             space_card(drive, label_width, compact, theme, cx),
             theme,
         ));
-        // Where the volume is mounted (Linux), its device, then the physical disk.
-        let rows: Vec<(Message, String)> = [
-            (!cfg!(target_os = "windows")).then(|| (Message::ColumnLocation, drive.path.clone())),
-            drive
-                .device
-                .clone()
-                .map(|device| (Message::PropertiesDevice, device)),
-            crate::ui::format::disk_description(drive, cx.i18n())
-                .map(|disk| (Message::PropertiesDisk, disk)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if !rows.is_empty() {
-            let mut card = section::card(theme);
-            for (label, value) in rows {
-                card = card.child(row(cx.i18n().text(label), value));
-            }
-            body = body.child(section::section(
-                cx.i18n().text(Message::PropertiesSectionDetails),
-                "icons/info.svg",
-                card,
-                theme,
-            ));
-        }
+        body = body.children(drive_details(
+            drive,
+            drive.path.clone(),
+            label_width,
+            compact,
+            theme,
+            cx,
+        ));
     } else {
         let mut details = section::card(theme);
         if let Some(target) = &p.link_target {
@@ -377,6 +331,131 @@ pub(super) fn render(
         dates,
         theme,
     ))
+}
+
+/// The name, copied by a double click.
+fn title(name: String, cx: &App) -> Stateful<Div> {
+    let copy_name = name.clone();
+    div()
+        .id("properties-name")
+        .min_w_0()
+        .fixed_tooltip(crate::ui::components::tooltip::Tooltip::text(
+            cx.i18n().text(Message::PropertiesCopyNameDoubleClick),
+        ))
+        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+            if event.click_count == 2 {
+                cx.write_to_clipboard(ClipboardItem::new_string(copy_name.clone()));
+            }
+            cx.stop_propagation();
+        })
+        .child(name)
+}
+
+/// « Drive · ext4 », then the kind of disk as a badge.
+fn drive_subtitle(drive: &oxyde_lib::models::DriveInfo, theme: OxydeTheme, cx: &App) -> Div {
+    let kind = cx.i18n().text(Message::PropertiesDrive).to_string();
+    let text = match &drive.file_system {
+        Some(file_system) => format!("{kind} · {file_system}"),
+        None => kind,
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(rems(0.5))
+        .child(text)
+        .when_some(
+            drive.media_type.as_ref().filter(|media| !media.is_empty()),
+            |line, media| line.child(media_badge(media, theme)),
+        )
+}
+
+/// Where the volume is mounted (Linux), its device, then the physical disk.
+fn drive_details(
+    drive: &oxyde_lib::models::DriveInfo,
+    location: String,
+    label_width: Pixels,
+    compact: bool,
+    theme: OxydeTheme,
+    cx: &App,
+) -> Option<Div> {
+    let rows: Vec<(Message, String)> = [
+        (!cfg!(target_os = "windows")).then_some((Message::ColumnLocation, location)),
+        drive
+            .device
+            .clone()
+            .map(|device| (Message::PropertiesDevice, device)),
+        crate::ui::format::disk_description(drive, cx.i18n())
+            .map(|disk| (Message::PropertiesDisk, disk)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if rows.is_empty() {
+        return None;
+    }
+    let mut card = section::card(theme);
+    for (label, value) in rows {
+        card = card.child(section::row(
+            cx.i18n().text(label),
+            value,
+            label_width,
+            compact,
+            theme,
+        ));
+    }
+    Some(section::section(
+        cx.i18n().text(Message::PropertiesSectionDetails),
+        "icons/info.svg",
+        card,
+        theme,
+    ))
+}
+
+/// An unmounted volume: what the system knows of it without mounting it, its size
+/// but neither the space used nor dates.
+pub(super) fn render_unmounted(
+    body: Div,
+    drive: &oxyde_lib::models::DriveInfo,
+    label_width: f32,
+    compact: bool,
+    theme: OxydeTheme,
+    cx: &App,
+) -> Div {
+    let label_width = px(label_width);
+    let graphic = svg()
+        .path(crate::ui::components::icons::drive_icon_path(drive))
+        .size(rems(3.0))
+        .text_color(theme.text);
+    let title = title(crate::ui::format::drive_name(drive, cx), cx);
+    let capacity = section::card(theme).child(section::row(
+        cx.i18n().text(Message::PropertiesCapacity),
+        format_size(drive.volume_bytes, false, false, cx.i18n().language()),
+        label_width,
+        compact,
+        theme,
+    ));
+    body.gap(rems(1.25))
+        .child(section::header(
+            graphic,
+            title,
+            drive_subtitle(drive, theme, cx),
+            theme,
+        ))
+        .child(section::section(
+            cx.i18n().text(Message::PropertiesSectionSpace),
+            "icons/hard-drive.svg",
+            capacity,
+            theme,
+        ))
+        .children(drive_details(
+            drive,
+            cx.i18n().text(Message::PropertiesNotMounted).to_string(),
+            label_width,
+            compact,
+            theme,
+            cx,
+        ))
 }
 
 pub(super) fn divider(theme: OxydeTheme) -> Div {

@@ -49,6 +49,7 @@ pub enum IconName {
     Disc,
     Eject,
     Unplug,
+    Plug,
     Check,
     /// The current value of a single-choice list.
     CheckedChoice,
@@ -146,6 +147,7 @@ impl IconName {
             Self::Disc => "icons/disc.svg",
             Self::Eject => "icons/eject.svg",
             Self::Unplug => "icons/unplug.svg",
+            Self::Plug => "icons/plug.svg",
             Self::Check | IconName::CheckedChoice => "icons/check.svg",
             Self::Checkbox(_) | IconName::CheckboxMixed | IconName::CheckboxFile { .. } => {
                 "icons/square.svg"

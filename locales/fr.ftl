@@ -721,6 +721,7 @@ menu-sort-ascending = Croissant
 menu-sort-descending = Décroissant
 menu-sort-extension = Extension
 drive-eject = Éjecter
+drive-mount = Monter
 drive-unmount = Démonter
 drive-format = Formater…
 map-network-drive = Connecter un lecteur réseau
@@ -992,6 +993,7 @@ properties-counts = { $file_count ->
 properties-drive = Lecteur
 properties-device = Périphérique
 properties-disk = Disque
+properties-not-mounted = Non monté
 properties-file-system = Système de fichiers
 
 properties-copy-name-double-click = Copier le nom sur double clic

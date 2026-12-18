@@ -582,6 +582,62 @@ pub(super) fn drive_menu_with_image(
     )
 }
 
+/// An unmounted volume's menu, as Nautilus's: opening mounts it first. Properties
+/// come from what the system knows of the volume without mounting it.
+pub(super) fn volume_context_menu(
+    i18n: &I18n,
+    h: Entity<OxydeApp>,
+    volume: &oxyde_lib::platform::UnmountedVolume,
+) -> Vec<DropdownItem> {
+    use crate::ui::app::AfterMount;
+    let mount = |message: Message, icon, then| {
+        let h = h.clone();
+        let id = volume.id.clone();
+        DropdownItem::new(i18n.text(message).to_string(), move |_, app| {
+            h.update(app, |this, cx| this.mount_volume(id.clone(), then, cx));
+        })
+        .icon(icon)
+    };
+    let mut items = vec![
+        mount(Message::Open, IconName::FolderOpen, AfterMount::Open),
+        mount(
+            Message::OpenNewTab,
+            IconName::RectangleHorizontalPlus,
+            AfterMount::NewTab,
+        ),
+        mount(Message::MountDrive, IconName::Plug, AfterMount::Stay),
+    ];
+    let actions = oxyde_lib::platform::platform()
+        .volumes()
+        .actions(&volume.as_drive());
+    if actions.format {
+        let h = h.clone();
+        let id = volume.id.clone();
+        items.push(
+            DropdownItem::new(
+                i18n.text(Message::FormatDrive).to_string(),
+                move |_, app| {
+                    h.update(app, |this, cx| this.format_unmounted_volume(id.clone(), cx));
+                },
+            )
+            .icon(IconName::PaintRoller),
+        );
+    }
+    let id = volume.id.clone();
+    items.push(
+        DropdownItem::new(
+            i18n.text(Message::Properties).to_string(),
+            move |window, app| {
+                h.update(app, |this, cx| {
+                    this.open_volume_properties(id.clone(), window, cx)
+                });
+            },
+        )
+        .icon(IconName::SlidersHorizontal),
+    );
+    super::super::context_menu_sections(items, i18n)
+}
+
 /// The parent of the distributions is no folder: it has no properties or shell menu.
 pub(super) fn linux_context_menu(i18n: &I18n, h: Entity<OxydeApp>) -> Vec<DropdownItem> {
     super::super::context_menu_sections(
@@ -649,6 +705,7 @@ fn item_menu(item: &SidebarItem, h: Entity<OxydeApp>, cx: &App) -> Option<Vec<Dr
             directory_context_menu(i18n, h, node.path.clone(), marks)
         }
         SidebarItem::Linux { .. } => linux_context_menu(i18n, h),
+        SidebarItem::Volume { volume } => volume_context_menu(i18n, h, volume),
         _ => return None,
     })
 }

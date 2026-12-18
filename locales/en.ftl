@@ -715,6 +715,7 @@ menu-sort-ascending = Ascending
 menu-sort-descending = Descending
 menu-sort-extension = Extension
 drive-eject = Eject
+drive-mount = Mount
 drive-unmount = Unmount
 drive-format = Format…
 map-network-drive = Map network drive
@@ -986,6 +987,7 @@ properties-counts = { $file_count ->
 properties-drive = Drive
 properties-device = Device
 properties-disk = Disk
+properties-not-mounted = Not mounted
 properties-file-system = File system
 
 properties-copy-name-double-click = Double-click to copy the name

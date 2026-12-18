@@ -169,6 +169,16 @@ impl DriveRefreshSchedule {
     }
 }
 
+/// What follows mounting a volume from the sidebar.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AfterMount {
+    /// Opens it in the pane, as a click on its row.
+    Open,
+    NewTab,
+    /// Mounts it only, as « Mount » in its menu.
+    Stay,
+}
+
 fn merge_drive_roots(
     roots: Vec<oxyde_lib::models::DriveInfo>,
     current: &[oxyde_lib::models::DriveInfo],
@@ -276,8 +286,9 @@ impl OxydeApp {
         .detach();
     }
 
-    /// Mounts a sidebar volume in the background, then opens it in the pane active at the request.
-    pub(crate) fn mount_volume(&mut self, id: String, cx: &mut Context<Self>) {
+    /// Mounts a sidebar volume in the background, then opens it as `then` asks, in the pane
+    /// active at the request.
+    pub(crate) fn mount_volume(&mut self, id: String, then: AfterMount, cx: &mut Context<Self>) {
         self.context_menus.clear();
         if self.mounting_volume.is_some() || self.ejecting_drive {
             return;
@@ -305,14 +316,20 @@ impl OxydeApp {
                         this.places.unmounted_volumes = unmounted;
                         this.apply_drive_snapshot(drives, cx);
                         this.reconcile_watchers(cx);
-                        this.sidebar_selected_path = Some(path.clone());
-                        // The pane that asked, unless it was closed meanwhile.
-                        let pane = if this.enter_window_of_pane(&origin_pane) {
-                            origin_pane
-                        } else {
-                            this.state.active_pane_id.clone()
-                        };
-                        this.navigate_to(&pane, path, cx);
+                        if then != AfterMount::Stay {
+                            this.sidebar_selected_path = Some(path.clone());
+                            // The pane that asked, unless it was closed meanwhile.
+                            let pane = if this.enter_window_of_pane(&origin_pane) {
+                                origin_pane
+                            } else {
+                                this.state.active_pane_id.clone()
+                            };
+                            if then == AfterMount::NewTab {
+                                this.add_tab(&pane, path, false, cx);
+                            } else {
+                                this.navigate_to(&pane, path, cx);
+                            }
+                        }
                         None
                     }
                     // The user dismissed the authentication dialog.

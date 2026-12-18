@@ -48,6 +48,8 @@ pub(crate) struct PropertiesDialog {
     revision: u64,
     properties: Option<FileProperties>,
     drive: Option<DriveInfo>,
+    /// An unmounted volume, described by `drive` alone: no file to load.
+    unmounted: bool,
     calculating: bool,
     error: Option<String>,
     /// The window's own stop: Enter there applies, as the default button.

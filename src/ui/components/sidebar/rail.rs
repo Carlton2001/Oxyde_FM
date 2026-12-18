@@ -87,11 +87,14 @@ pub(super) fn render_sidebar_rail(
             SidebarItem::Favorite { .. } => continue,
             _ => {}
         }
-        // An unmounted volume mounts on a click, as its row in the tree.
+        // An unmounted volume mounts on a click, as its row in the tree, and has its menu.
         if let SidebarItem::Volume { volume } = item {
             let label = super::volume_row::name(volume, cx);
             let id = volume.id.clone();
             let mount = handle.clone();
+            let menu = handle.clone();
+            let menu_item = item.clone();
+            let menu_open = view.sidebar_menu_on(item);
             let icon = if volume.removable {
                 "icons/usb.svg"
             } else {
@@ -107,13 +110,27 @@ pub(super) fn render_sidebar_rail(
                     theme,
                     false,
                     scale,
-                    move |_, _, cx| mount.update(cx, |this, cx| this.mount_volume(id.clone(), cx)),
+                    move |_, _, cx| {
+                        mount.update(cx, |this, cx| {
+                            this.mount_volume(id.clone(), crate::ui::app::AfterMount::Open, cx)
+                        })
+                    },
                     cx,
                 )
+                .on_mouse_down(MouseButton::Right, move |event, _, cx| {
+                    cx.stop_propagation();
+                    menu.update(cx, |this, _| this.pinned_rail_open = None);
+                    super::menus::open_item_menu(&menu_item, menu.clone(), event.position, cx);
+                })
                 // Muted, as its row in the tree, apart from the mounted drives.
                 .child(
                     crate::ui::elements::bar_button::icon(icon, theme.text_muted).size(rems(scale)),
                 )
+                .when(menu_open, |d| {
+                    d.relative()
+                        .bg(theme.control_hover)
+                        .child(super::selection_outline(theme.accent))
+                })
                 .w_full()
                 .h(row),
             );

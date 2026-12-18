@@ -2086,6 +2086,8 @@ mod windows_executables;
 #[cfg(target_os = "windows")]
 mod windows_fixed_dialog;
 #[cfg(target_os = "windows")]
+mod windows_format;
+#[cfg(target_os = "windows")]
 mod windows_hover_window;
 #[cfg(target_os = "windows")]
 mod windows_icon_bitmap;

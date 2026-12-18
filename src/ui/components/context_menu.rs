@@ -37,6 +37,7 @@ const GROUPS: &[&[Message]] = &[
         Message::UnpinQuickAccess,
         Message::AddFavorite,
         Message::RemoveFavorite,
+        Message::MountDrive,
         Message::UnmountDrive,
         Message::EjectDrive,
         Message::TrashRestore,

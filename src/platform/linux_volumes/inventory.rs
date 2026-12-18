@@ -95,15 +95,9 @@ pub(super) fn mounted(blocks: &[Block], session: &Session) -> Vec<DriveInfo> {
                 volume_bytes: block.size,
                 volume_id: volume_id(block),
                 device: (!block.device.is_empty()).then(|| block.device.clone()),
-                disk_model: block
-                    .drive
-                    .as_ref()
-                    .map(|drive| drive.model.clone())
-                    .filter(|model| !model.is_empty()),
+                disk_model: disk_model(block),
                 media_type: media_type(block).map(str::to_string),
-                physical_id: disk_of(block, blocks)
-                    .map(|disk| disk.device.clone())
-                    .filter(|device| !device.is_empty()),
+                physical_id: physical_id(block, blocks),
             })
         })
         .collect();
@@ -144,6 +138,10 @@ pub(super) fn unmounted(blocks: &[Block], session: &Session) -> Vec<UnmountedVol
                 .is_some_and(|drive| drive.removable || drive.usb),
             file_system: file_system(&block.id_type, &block.id_version),
             volume_id: volume_id(block),
+            device: (!block.device.is_empty()).then(|| block.device.clone()),
+            disk_model: disk_model(block),
+            media_type: media_type(block).map(str::to_string),
+            physical_id: physical_id(block, blocks),
         })
         .collect::<Vec<_>>();
     // Internal volumes first, then removable ones, each group by name, as mounted drives.
@@ -195,6 +193,20 @@ fn media_type(block: &Block) -> Option<&'static str> {
         (false, false, true) => "SSD",
         (false, false, false) => "HDD",
     })
+}
+
+fn disk_model(block: &Block) -> Option<String> {
+    block
+        .drive
+        .as_ref()
+        .map(|drive| drive.model.clone())
+        .filter(|model| !model.is_empty())
+}
+
+fn physical_id(block: &Block, blocks: &[Block]) -> Option<String> {
+    disk_of(block, blocks)
+        .map(|disk| disk.device.clone())
+        .filter(|device| !device.is_empty())
 }
 
 /// The whole disk holding `block`: its partition table's block, else the block itself when

@@ -12,6 +12,7 @@ mod cards;
 pub(crate) mod disk_images;
 mod drive_format;
 mod drive_watchers;
+pub(crate) use drive_watchers::AfterMount;
 mod group_selection;
 mod grouping;
 pub mod layout;

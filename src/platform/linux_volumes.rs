@@ -133,10 +133,12 @@ impl Volumes for LinuxVolumes {
         if !udisks::available() || drive.path == "/" || drive.drive_type == "remote" {
             return DriveActions::default();
         }
+        // An unmounted volume (`UnmountedVolume::as_drive`) has nothing to release.
+        let mounted = !drive.path.is_empty();
         let eject = matches!(drive.drive_type.as_str(), "removable" | "cdrom");
         DriveActions {
-            unmount: !eject,
-            eject,
+            unmount: mounted && !eject,
+            eject: mounted && eject,
             format: drive.device.is_some() && format::available(),
         }
     }
@@ -169,7 +171,7 @@ impl Volumes for LinuxVolumes {
         actions::eject(path)
     }
 
-    fn format(&self, drive: &DriveInfo) -> Result<(), VolumeError> {
+    fn format(&self, drive: &DriveInfo, _owner: Option<u64>) -> Result<(), VolumeError> {
         if !self.actions(drive).format {
             return Err(VolumeError::Other("This volume cannot be formatted".into()));
         }

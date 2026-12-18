@@ -443,3 +443,52 @@ fn volumes_name_their_disk_device_and_media_as_windows_does() {
         ]
     );
 }
+
+#[test]
+fn unmounted_volumes_describe_their_device_and_disk_for_their_properties() {
+    let mut disk = block("/dev/nvme1n1", "", false, None, internal());
+    disk.partitioned = true;
+    disk.drive.as_mut().unwrap().model = "Corsair MP600 CORE XT".into();
+    let mut data = block(
+        "/dev/nvme1n1p4",
+        "Data",
+        false,
+        Some(&[]),
+        disk.drive.clone().unwrap(),
+    );
+    data.partition_of = Some(disk.object.clone());
+    data.size = 500_000_000_000;
+    data.id_type = "ext4".into();
+    let key = block("/dev/sda1", "Key", false, Some(&[]), usb_key());
+    let blocks = vec![disk, data, key];
+
+    let volumes = unmounted(&blocks, &session());
+    let data = volumes[0].as_drive();
+    assert_eq!(
+        (
+            data.path.as_str(),
+            data.drive_type.as_str(),
+            data.device.as_deref(),
+            data.physical_id.as_deref(),
+            data.disk_model.as_deref(),
+            data.media_type.as_deref(),
+            data.file_system.as_deref(),
+            data.volume_bytes,
+        ),
+        (
+            "",
+            "fixed",
+            Some("/dev/nvme1n1p4"),
+            Some("/dev/nvme1n1"),
+            Some("Corsair MP600 CORE XT"),
+            Some("SSD"),
+            Some("ext4"),
+            500_000_000_000,
+        )
+    );
+    let key = volumes[1].as_drive();
+    assert_eq!(
+        (key.drive_type.as_str(), key.media_type.as_deref()),
+        ("removable", Some("USB"))
+    );
+}

@@ -98,6 +98,49 @@ impl OxydeApp {
             .detach();
             return;
         }
+        let drive = self
+            .places
+            .drives
+            .iter()
+            .find(|drive| crate::ui::paths::paths_match(&drive.path, &path))
+            .cloned();
+        self.open_properties_window(paths, drive, false, window, cx);
+    }
+
+    /// Properties of an unmounted volume of the sidebar, from what the system knows of it
+    /// without mounting it: no space used nor dates.
+    pub(crate) fn open_volume_properties(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.context_menus.clear();
+        let Some(drive) = self
+            .places
+            .unmounted_volumes
+            .iter()
+            .find(|volume| volume.id == id)
+            .map(oxyde_lib::platform::UnmountedVolume::as_drive)
+        else {
+            cx.notify();
+            return;
+        };
+        // Names the window, which has no file to load, so that it comes forward again.
+        self.open_properties_window(vec![format!("volume:{id}")], Some(drive), true, window, cx);
+    }
+
+    fn open_properties_window(
+        &mut self,
+        paths: Vec<String>,
+        drive: Option<oxyde_lib::models::DriveInfo>,
+        unmounted: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(path) = paths.first().cloned() else {
+            return;
+        };
         // The same items' Properties already open come forward, measured once.
         for open in cx.windows() {
             let Some(open) = open.downcast::<PropertiesWindow>() else {
@@ -116,12 +159,6 @@ impl OxydeApp {
         }
         let owner = cx.entity().downgrade();
         let owner_window = window.window_handle();
-        let drive = self
-            .places
-            .drives
-            .iter()
-            .find(|drive| crate::ui::paths::paths_match(&drive.path, &path))
-            .cloned();
         let title = cx.i18n().text(Message::Properties);
         let origin = window.bounds().origin + point(px(48.0), px(48.0));
         let native_owner = raw_window_handle::HasWindowHandle::window_handle(window)
@@ -211,6 +248,7 @@ impl OxydeApp {
                                 revision: 0,
                                 properties: None,
                                 drive,
+                                unmounted,
                                 calculating: false,
                                 error: None,
                                 focus,
@@ -236,7 +274,9 @@ impl OxydeApp {
                                 false,
                             )),
                         };
-                        if paths.len() > 1 {
+                        if unmounted {
+                            // Everything shown is in `drive`.
+                        } else if paths.len() > 1 {
                             view.load_selection(paths, cx);
                         } else {
                             view.load(path, cx);

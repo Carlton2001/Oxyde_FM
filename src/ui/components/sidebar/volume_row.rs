@@ -1,6 +1,7 @@
-//! Unmounted volume row: dimmed after the mounted drives; a left click mounts it.
+//! Unmounted volume row: dimmed after the mounted drives; a left click mounts and opens
+//! it, a right click opens its menu.
 use super::sidebar_item_height;
-use crate::ui::app::OxydeApp;
+use crate::ui::app::{AfterMount, OxydeApp};
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::I18nContext;
@@ -57,7 +58,16 @@ pub(super) fn render(
         })
         .on_mouse_down(MouseButton::Left, {
             let h = h.clone();
-            move |_, _, cx| h.update(cx, |this, cx| this.mount_volume(id.clone(), cx))
+            move |_, _, cx| {
+                h.update(cx, |this, cx| {
+                    this.mount_volume(id.clone(), AfterMount::Open, cx)
+                })
+            }
+        })
+        .on_mouse_down(MouseButton::Right, {
+            let h = h.clone();
+            let entry = item.clone();
+            move |event, _, cx| super::menus::open_item_menu(&entry, h.clone(), event.position, cx)
         })
         // Keeps the label aligned with the drives, which have a chevron.
         .child(div().w_4().h_4().mr_1().flex_shrink_0())

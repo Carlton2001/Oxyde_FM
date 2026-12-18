@@ -21,6 +21,40 @@ pub struct UnmountedVolume {
     pub file_system: Option<String>,
     /// Filesystem UUID, as `DriveInfo::volume_id`.
     pub volume_id: Option<String>,
+    /// As `DriveInfo`: the volume's device node, its disk's model, kind and device.
+    pub device: Option<String>,
+    pub disk_model: Option<String>,
+    pub media_type: Option<String>,
+    pub physical_id: Option<String>,
+}
+
+impl UnmountedVolume {
+    /// The volume as the drive list would show it mounted, with no mount point nor
+    /// measured space: for its menu's actions and its properties.
+    pub fn as_drive(&self) -> DriveInfo {
+        let drive_type = if self.media_type.as_deref() == Some("CD/DVD") {
+            "cdrom"
+        } else if self.removable {
+            "removable"
+        } else {
+            "fixed"
+        };
+        DriveInfo {
+            path: String::new(),
+            label: self.label.clone(),
+            drive_type: drive_type.into(),
+            total_bytes: 0,
+            free_bytes: 0,
+            media_type: self.media_type.clone(),
+            physical_id: self.physical_id.clone(),
+            remote_path: None,
+            file_system: self.file_system.clone(),
+            volume_bytes: self.size,
+            volume_id: self.volume_id.clone(),
+            device: self.device.clone(),
+            disk_model: self.disk_model.clone(),
+        }
+    }
 }
 
 /// Where writes are refused, read in the background and consulted while rendering.
@@ -117,9 +151,10 @@ pub trait Volumes: Send + Sync {
         Err(VolumeError::Other("Unmounting is not supported".into()))
     }
     fn eject(&self, path: &str) -> Result<(), VolumeError>;
-    /// Opens the system's format dialog for a drive whose `actions` offer `format`; the
-    /// dialog asks for confirmation and unmounts the volume itself.
-    fn format(&self, _drive: &DriveInfo) -> Result<(), VolumeError> {
+    /// Opens the system's format dialog for a drive whose `actions` offer `format`, mounted
+    /// or `UnmountedVolume::as_drive`, over the native window `owner` when the system
+    /// parents it. The dialog confirms, unmounts and formats; this may block until it closes.
+    fn format(&self, _drive: &DriveInfo, _owner: Option<u64>) -> Result<(), VolumeError> {
         Err(VolumeError::Other("Formatting is not supported".into()))
     }
     fn physical_disk_id(&self, path: &std::path::Path) -> u64;
