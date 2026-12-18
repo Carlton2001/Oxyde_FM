@@ -10,6 +10,7 @@ pub mod filters;
 pub(crate) use filters::GridMenuKind;
 mod cards;
 pub(crate) mod disk_images;
+mod drive_format;
 mod drive_watchers;
 mod group_selection;
 mod grouping;

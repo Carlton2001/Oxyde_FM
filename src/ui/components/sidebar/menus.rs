@@ -267,6 +267,20 @@ fn drive_context_menu_raw(
             .icon(IconName::Pencil),
         );
     }
+    // Last before Properties, as in Nautilus, since it erases the volume.
+    if actions.format {
+        let h = h.clone();
+        let path = path.clone();
+        releases.push(
+            DropdownItem::new(
+                i18n.text(Message::FormatDrive).to_string(),
+                move |_, app| {
+                    h.update(app, |this, cx| this.format_drive(path.clone(), cx));
+                },
+            )
+            .icon(IconName::PaintRoller),
+        );
+    }
     items.extend(sidebar_tree_actions(i18n, h, path, None));
     let index = items
         .iter()

@@ -906,6 +906,7 @@ menu-sort-extension = Estensione
 
 drive-eject = Espelli
 drive-unmount = Smonta
+drive-format = Formatta…
 
 map-network-drive = Connetti unità di rete
 
@@ -1010,6 +1011,7 @@ open-with-default = Predefinita
 
 drive-eject-failed = Impossibile espellere l’unità. Un’altra applicazione potrebbe usarla. { $detail }
 drive-unmount-failed = Impossibile smontare il volume. Un’altra applicazione potrebbe usarlo. { $detail }
+drive-format-failed = Impossibile aprire Dischi per formattare il volume. { $detail }
 drive-holders = Aperto in: { $applications }.
 drive-mount-failed = Impossibile montare il volume. { $detail }
 drive-mount-hibernated = Windows non è stato arrestato completamente (ibernazione o avvio rapido), quindi questo volume resta bloccato. Arresta completamente Windows, quindi riprova.

@@ -7,6 +7,8 @@ use crate::models::DriveInfo;
 pub struct DriveActions {
     pub unmount: bool,
     pub eject: bool,
+    /// The system's disk utility can format the volume, as Nautilus offers it.
+    pub format: bool,
 }
 
 /// A filesystem the system knows but has not mounted; `id` is what `mount` takes.
@@ -101,6 +103,7 @@ pub trait Volumes: Send + Sync {
         DriveActions {
             unmount: false,
             eject: drive.is_usb(),
+            format: false,
         }
     }
     fn unmounted(&self) -> Vec<UnmountedVolume> {
@@ -114,6 +117,11 @@ pub trait Volumes: Send + Sync {
         Err(VolumeError::Other("Unmounting is not supported".into()))
     }
     fn eject(&self, path: &str) -> Result<(), VolumeError>;
+    /// Opens the system's format dialog for a drive whose `actions` offer `format`; the
+    /// dialog asks for confirmation and unmounts the volume itself.
+    fn format(&self, _drive: &DriveInfo) -> Result<(), VolumeError> {
+        Err(VolumeError::Other("Formatting is not supported".into()))
+    }
     fn physical_disk_id(&self, path: &std::path::Path) -> u64;
     fn is_ssd(&self, path: &std::path::Path) -> bool;
     fn mounted_disk_images(&self) -> Result<Vec<MountedDiskImage>, String>;

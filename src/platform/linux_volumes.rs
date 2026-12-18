@@ -8,6 +8,7 @@ use crate::models::DriveInfo;
 mod actions;
 mod disks;
 mod fallback;
+mod format;
 mod holders;
 mod images;
 mod inventory;
@@ -67,6 +68,7 @@ impl Volumes for LinuxVolumes {
         let table = mounts::table();
         let mut drives = match udisks::blocks() {
             Ok(blocks) => {
+                format::probe();
                 let mut drives = inventory::mounted(&blocks, &inventory::Session::current());
                 drives.extend(fallback::remote(&table));
                 drives.extend(gvfs_shares());
@@ -119,12 +121,13 @@ impl Volumes for LinuxVolumes {
     }
 
     /// As GTK's places sidebar: a removable or optical drive is ejected, another volume
-    /// unmounted. Without UDisks2, the mount table offers neither.
+    /// unmounted. Without UDisks2, the mount table offers neither. As Nautilus, a volume
+    /// with a device can be formatted when Disks is there.
     fn actions(&self, drive: &DriveInfo) -> DriveActions {
         if gvfs_share(&drive.path) {
             return DriveActions {
                 unmount: true,
-                eject: false,
+                ..DriveActions::default()
             };
         }
         if !udisks::available() || drive.path == "/" || drive.drive_type == "remote" {
@@ -134,6 +137,7 @@ impl Volumes for LinuxVolumes {
         DriveActions {
             unmount: !eject,
             eject,
+            format: drive.device.is_some() && format::available(),
         }
     }
 
@@ -163,6 +167,13 @@ impl Volumes for LinuxVolumes {
 
     fn eject(&self, path: &str) -> Result<(), VolumeError> {
         actions::eject(path)
+    }
+
+    fn format(&self, drive: &DriveInfo) -> Result<(), VolumeError> {
+        if !self.actions(drive).format {
+            return Err(VolumeError::Other("This volume cannot be formatted".into()));
+        }
+        format::open(drive.device.as_deref().unwrap_or_default())
     }
 
     fn physical_disk_id(&self, path: &std::path::Path) -> u64 {

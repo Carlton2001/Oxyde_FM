@@ -906,6 +906,7 @@ menu-sort-extension = Erweiterung
 
 drive-eject = Auswerfen
 drive-unmount = Aushängen
+drive-format = Formatieren…
 
 map-network-drive = Netzlaufwerk verbinden
 
@@ -1010,6 +1011,7 @@ open-with-default = Standard
 
 drive-eject-failed = Laufwerk konnte nicht ausgeworfen werden. Eine andere Anwendung verwendet es möglicherweise. { $detail }
 drive-unmount-failed = Datenträger konnte nicht ausgehängt werden. Eine andere Anwendung verwendet ihn möglicherweise. { $detail }
+drive-format-failed = Laufwerke konnte nicht geöffnet werden, um den Datenträger zu formatieren. { $detail }
 drive-holders = Geöffnet in: { $applications }.
 drive-mount-failed = Datenträger konnte nicht eingehängt werden. { $detail }
 drive-mount-hibernated = Windows wurde nicht vollständig heruntergefahren (Ruhezustand oder Schnellstart), daher bleibt dieser Datenträger gesperrt. Fahren Sie Windows vollständig herunter und versuchen Sie es erneut.

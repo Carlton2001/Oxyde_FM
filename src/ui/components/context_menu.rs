@@ -63,6 +63,7 @@ const GROUPS: &[&[Message]] = &[
         Message::Delete,
         Message::TrashDeletePermanent,
         Message::TrashDeleteAll,
+        Message::FormatDrive,
     ],
     &[Message::SortBy, Message::FilterBy],
     &[Message::Properties],
