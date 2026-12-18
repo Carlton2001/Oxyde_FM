@@ -9,8 +9,8 @@ use gpui::prelude::*;
 use gpui::*;
 use std::rc::Rc;
 
-/// Read one character at a time, so a little larger than the entries' text.
-const PATTERN_SIZE: Rems = rems(0.9375);
+/// The size of the entries' text, so a pattern and its label read as one line.
+const PATTERN_SIZE: Rems = rems(0.8125);
 
 /// The keys of an entry whose command the keyboard reaches on the menu's target.
 /// Delete in the trash deletes for good, so it shows the plain key there.
