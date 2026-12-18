@@ -5,7 +5,7 @@ use super::{banner::Banner, BatchRenameWindow};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
 use oxyde_lib::commands::batch_rename::{
-    evaluate, explain, Evaluation, Progress, Recipe, Request, RowResult,
+    evaluate, explain, Evaluation, Progress, Recipe, Request, RowProblem, RowResult,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -158,6 +158,43 @@ impl BatchRenameWindow {
         if !self.paths.is_empty() {
             let next = next.min(self.paths.len() - 1);
             self.move_cursor(next, cx);
+        }
+    }
+
+    /// Moves rows together beside `target`: before it going up, after it going down.
+    pub(super) fn move_rows(&mut self, rows: &[usize], target: usize, cx: &mut Context<Self>) {
+        if self.publishing.is_some() || self.editing.is_some() {
+            return;
+        }
+        let Some(order) = moved(self.paths.len(), rows, target) else {
+            return;
+        };
+        let mut place = vec![0; order.len()];
+        for (new, old) in order.iter().enumerate() {
+            place[*old] = new;
+        }
+        let paths = order.iter().map(|old| self.paths[*old].clone()).collect();
+        let shown = order
+            .iter()
+            .filter_map(|old| self.evaluation.rows.get(*old));
+        let rows = shown
+            .map(|row| RowResult {
+                group: None,
+                problem: match &row.problem {
+                    Some(RowProblem::Duplicate(other)) => {
+                        Some(RowProblem::Duplicate(place[*other]))
+                    }
+                    problem => problem.clone(),
+                },
+                ..row.clone()
+            })
+            .collect();
+        self.selected = self.selected.iter().map(|row| place[*row]).collect();
+        self.cursor = self.cursor.map(|row| place[row]);
+        self.anchor = place.get(self.anchor).copied().unwrap_or(0);
+        self.set_list(paths, rows, cx);
+        if let Some(cursor) = self.cursor {
+            self.reveal(cursor);
         }
     }
 
@@ -461,3 +498,29 @@ impl BatchRenameWindow {
         window.focus(&self.table_focus, cx);
     }
 }
+
+/// The list's order once `rows` move together beside `target`, as the former place of
+/// each row; `None` when nothing moves.
+pub(super) fn moved(count: usize, rows: &[usize], target: usize) -> Option<Vec<usize>> {
+    let mut rows: Vec<usize> = rows.iter().copied().filter(|row| *row < count).collect();
+    rows.sort_unstable();
+    rows.dedup();
+    let last = *rows.last()?;
+    if target >= count || rows.contains(&target) {
+        return None;
+    }
+    let mut order: Vec<usize> = (0..count)
+        .filter(|row| rows.binary_search(row).is_err())
+        .collect();
+    let at = order.iter().position(|row| *row == target)?;
+    let at = match target > last {
+        true => at + 1,
+        false => at,
+    };
+    order.splice(at..at, rows);
+    (order != (0..count).collect::<Vec<_>>()).then_some(order)
+}
+
+#[cfg(test)]
+#[path = "tests/state.rs"]
+mod tests;

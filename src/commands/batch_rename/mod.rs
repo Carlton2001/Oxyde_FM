@@ -34,6 +34,8 @@ pub enum Problem {
     InvalidName,
     TooLong,
     CounterOverflow,
+    /// Counting down went below zero, or below a for letters.
+    CounterUnderflow,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -71,6 +73,8 @@ pub enum Branch {
 pub(super) struct Counts {
     base: u64,
     used: Vec<[u64; 2]>,
+    /// The last position counters may reach here, for their automatic width.
+    last: u64,
 }
 
 impl Counts {
@@ -129,6 +133,7 @@ struct Row<'a> {
     directory: bool,
     metadata: &'a BTreeMap<Field, String>,
     position: Option<u64>,
+    last: u64,
     /// The rule being applied wrote a counter.
     numbered: bool,
     substitutions: Vec<(Field, Field)>,
@@ -188,16 +193,32 @@ impl Row<'_> {
                         append(out, value.as_str())?;
                     }
                 }
-                Part::Counter { start, step, width } => {
-                    let number = self
-                        .position
-                        .and_then(|position| position.checked_mul(*step))
-                        .and_then(|offset| start.checked_add(offset))
-                        .ok_or(Problem::CounterOverflow)?;
-                    append(
-                        out,
-                        &format!("{number:0width$}", width = usize::from(*width)),
-                    )?;
+                Part::Counter {
+                    start,
+                    step,
+                    width,
+                    style,
+                } => {
+                    let at = |position: u64| {
+                        let offset = i128::from(position) * i128::from(*step);
+                        let number = i128::from(*start) + offset;
+                        u64::try_from(number).map_err(|_| match number < 0 {
+                            true => Problem::CounterUnderflow,
+                            false => Problem::CounterOverflow,
+                        })
+                    };
+                    let number = at(self.position.ok_or(Problem::CounterOverflow)?)?;
+                    let width = match *width {
+                        // The widest of the first and the last numbers.
+                        0 => [*start, at(self.last).unwrap_or(0)]
+                            .iter()
+                            .map(|number| number.to_string().len())
+                            .max()
+                            .unwrap_or(1),
+                        width => usize::from(width),
+                    };
+                    let text = style.render(number, width);
+                    append(out, &text.ok_or(Problem::CounterUnderflow)?)?;
                     self.numbered = true;
                 }
                 Part::Value { field, missing } | Part::Date { field, missing, .. } => {
@@ -390,6 +411,7 @@ impl Plan {
             directory: item.is_dir,
             metadata: item.metadata,
             position: None,
+            last: counts.last.max(counts.base),
             numbered: false,
             substitutions: Vec::new(),
             adapted: false,

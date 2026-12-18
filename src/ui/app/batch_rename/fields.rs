@@ -52,6 +52,14 @@ fn number(text: &str) -> u64 {
     text.trim().parse().unwrap_or(0)
 }
 
+/// A step as typed: down when negative, never zero.
+fn step(text: &str) -> i64 {
+    match text.trim().parse() {
+        Ok(0) | Err(_) => 1,
+        Ok(step) => step,
+    }
+}
+
 /// A count of characters as typed, within what the rule takes.
 fn count(text: &str) -> u32 {
     number(text).min(255) as u32
@@ -110,7 +118,11 @@ impl BatchRenameWindow {
                 _ => None,
             },
             (Slot::Width(side), _) => match self.shown_value(side)? {
-                Part::Counter { width, .. } => Some(width.to_string()),
+                // Letters have no width; empty for the one that fits the last number.
+                Part::Counter { width, style, .. } if style.is_digits() => match width {
+                    0 => Some(String::new()),
+                    width => Some(width.to_string()),
+                },
                 _ => None,
             },
             (Slot::Fixed(side), _) => match self.shown_value(side)? {
@@ -154,8 +166,12 @@ impl BatchRenameWindow {
     /// A field says what its slot holds, a number being typed included.
     fn agrees(slot: Slot, shown: &str, wanted: &str) -> bool {
         match slot {
-            Slot::Count | Slot::Position | Slot::Start(_) | Slot::Step(_) | Slot::Width(_) => {
+            Slot::Count | Slot::Position | Slot::Start(_) | Slot::Width(_) => {
                 shown == wanted || (shown.trim().is_empty() && matches!(wanted, "0" | "1"))
+            }
+            // A minus sign alone is a step down being typed.
+            Slot::Step(_) => {
+                shown == wanted || (matches!(shown.trim(), "" | "-" | "0") && wanted == "1")
             }
             _ => shown == wanted,
         }
@@ -189,6 +205,10 @@ impl BatchRenameWindow {
                 self.text_field(text, options, window, cx, move |this, text, window, cx| {
                     this.typed(slot, text, window, cx);
                 });
+            if let Slot::Width(_) = slot {
+                let auto = cx.i18n().text(crate::ui::i18n::Message::BatchAuto);
+                input.update(cx, |input, cx| input.set_placeholder(auto, cx));
+            }
             self.inputs.insert(slot, input);
         }
         cx.notify();
@@ -259,10 +279,17 @@ impl BatchRenameWindow {
             Slot::Template(side) => return self.template_typed(side, text, window, cx),
             Slot::Start(side) | Slot::Step(side) | Slot::Width(side) | Slot::Fixed(side) => {
                 self.change_value(side, |part| match part {
-                    Part::Counter { start, step, width } => match slot {
+                    Part::Counter {
+                        start,
+                        step: by,
+                        width,
+                        style,
+                    } => match slot {
+                        // Letters begin at a.
+                        Slot::Start(_) if !style.is_digits() => *start = number(text).max(1),
                         Slot::Start(_) => *start = number(text),
-                        Slot::Step(_) => *step = number(text).max(1),
-                        _ => *width = number(text).clamp(1, 20) as u8,
+                        Slot::Step(_) => *by = step(text),
+                        _ => *width = number(text).min(20) as u8,
                     },
                     Part::Value { missing, .. } | Part::Date { missing, .. } => {
                         *missing = Missing::Literal(text.to_owned());

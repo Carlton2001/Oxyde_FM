@@ -17,7 +17,7 @@ use oxyde_lib::commands::batch_rename::{Action, Condition, Field, Part, Rule, Te
 /// A rule dragged to another place.
 struct DraggedRule(usize);
 
-struct DraggedTitle(SharedString);
+pub(super) struct DraggedTitle(pub(super) SharedString);
 
 impl Render for DraggedTitle {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::commands::batch_rename::{DateFormat, Field, Missing};
+use oxyde_lib::commands::batch_rename::{CounterStyle, DateFormat, Field, Missing};
 
 struct Plain;
 
@@ -34,6 +34,7 @@ fn counter() -> Part {
         start: 1,
         step: 1,
         width: 3,
+        style: CounterStyle::Digits,
     }
 }
 

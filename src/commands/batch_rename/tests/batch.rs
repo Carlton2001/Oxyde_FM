@@ -1,4 +1,4 @@
-use super::super::{Action, Missing, Order, Part, Rule};
+use super::super::{Action, CounterStyle, Missing, Order, Part, Rule};
 use super::*;
 use std::fs;
 
@@ -65,6 +65,7 @@ fn counter() -> Part {
         start: 1,
         step: 1,
         width: 2,
+        style: CounterStyle::Digits,
     }
 }
 
@@ -150,6 +151,89 @@ fn files_without_the_field_are_numbered_last() {
     batch.media("b.jpg", &[(Field::Taken, "2025-08-14 10:00:00")]);
     batch.media("c.jpg", &[(Field::Taken, "2025-08-14 09:00:00")]);
     assert_eq!(batch.names(), ["03.jpg", "02.jpg", "01.jpg"]);
+}
+
+#[test]
+fn a_descending_order_keeps_files_without_the_field_last() {
+    let action = Action::Compose(vec![counter()]);
+    let mut batch = Batch::new(&["a.jpg", "b.jpg", "c.jpg"], vec![action]);
+    batch.request.recipe.numbering.order = Order::Taken;
+    batch.request.recipe.numbering.descending = true;
+    batch.media("a.jpg", &[]);
+    batch.media("b.jpg", &[(Field::Taken, "2025-08-14 10:00:00")]);
+    batch.media("c.jpg", &[(Field::Taken, "2025-08-14 09:00:00")]);
+    assert_eq!(batch.names(), ["03.jpg", "01.jpg", "02.jpg"]);
+}
+
+#[test]
+fn counters_can_follow_sizes() {
+    let action = Action::Compose(vec![counter()]);
+    let mut batch = Batch::new(&["a.txt", "b.txt", "c.txt"], vec![action]);
+    for (name, size) in [("a.txt", 30), ("b.txt", 9), ("c.txt", 200)] {
+        fs::write(batch.root.path().join(name), vec![b'x'; size]).unwrap();
+    }
+    batch.request.recipe.numbering.order = Order::Size;
+    assert_eq!(batch.names(), ["02.txt", "01.txt", "03.txt"]);
+    batch.request.recipe.numbering.descending = true;
+    assert_eq!(batch.names(), ["02.txt", "03.txt", "01.txt"]);
+}
+
+/// A counter of the given step, width and style.
+fn counting(start: u64, step: i64, width: u8, style: CounterStyle) -> Action {
+    let counter = Part::Counter {
+        start,
+        step,
+        width,
+        style,
+    };
+    Action::Compose(vec![counter])
+}
+
+#[test]
+fn an_automatic_width_fits_the_last_number_of_each_counter() {
+    let mut names: Vec<String> = (0..10).map(|index| format!("one/{index}.txt")).collect();
+    names.extend(["two/a.txt".into(), "two/b.txt".into()]);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let action = counting(1, 1, 0, CounterStyle::Digits);
+    let mut batch = Batch::new(&names, vec![action]);
+    let numbered = batch.names();
+    assert_eq!(numbered[0], "01.txt");
+    assert_eq!(numbered[11], "12.txt");
+    batch.request.recipe.numbering.per_folder = true;
+    let numbered = batch.names();
+    assert_eq!(numbered[9], "10.txt");
+    assert_eq!(numbered[10..], ["1.txt", "2.txt"]);
+}
+
+#[test]
+fn a_counter_counts_down_and_stops_below_zero() {
+    let action = counting(2, -1, 0, CounterStyle::Digits);
+    let batch = Batch::new(&["a.txt", "b.txt", "c.txt", "d.txt"], vec![action]);
+    let result = batch.evaluate();
+    let names: Vec<&str> = result.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names[..3], ["2.txt", "1.txt", "0.txt"]);
+    assert_eq!(
+        result.rows[3].problem,
+        Some(RowProblem::Name(Problem::CounterUnderflow))
+    );
+}
+
+#[test]
+fn a_counter_of_letters_goes_on_after_z() {
+    let names: Vec<String> = (0..28).map(|index| format!("{index:02}.txt")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let action = counting(1, 1, 3, CounterStyle::Lower);
+    let mut batch = Batch::new(&names, vec![action]);
+    let numbered = batch.names();
+    assert_eq!(numbered[..2], ["a.txt", "b.txt"]);
+    assert_eq!(numbered[25..], ["z.txt", "aa.txt", "ab.txt"]);
+    batch.request.recipe.rules[0].action = counting(2, -1, 3, CounterStyle::Upper);
+    let result = batch.evaluate();
+    assert_eq!(result.rows[1].name, "A.txt");
+    assert_eq!(
+        result.rows[2].problem,
+        Some(RowProblem::Name(Problem::CounterUnderflow))
+    );
 }
 
 #[test]

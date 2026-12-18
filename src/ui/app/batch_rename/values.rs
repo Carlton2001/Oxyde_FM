@@ -69,7 +69,11 @@ impl BatchRenameWindow {
             return body;
         }
         let options = match value {
-            Part::Counter { .. } => {
+            Part::Counter { style, .. } => {
+                let label = cx.i18n().text(Message::BatchCounterStyle);
+                let id = format!("batch-style-{}", side as usize);
+                let select = self.select(id, labels::style(style), cx);
+                let options = options.child(labelled(label, select, theme));
                 let fields = [
                     self.field(Slot::Start(side), Message::BatchStart, cx),
                     self.field(Slot::Step(side), Message::BatchStep, cx),

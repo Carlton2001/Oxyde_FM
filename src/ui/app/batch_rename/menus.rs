@@ -11,7 +11,7 @@ use crate::ui::format::format_size;
 use crate::ui::i18n::{FluentArgs, I18nContext, Language, Message};
 use gpui::*;
 use oxyde_lib::commands::batch_rename::{
-    Action, Condition, DateFormat, Field, Missing, Numbers, Order, Part, Scope,
+    Action, Condition, CounterStyle, DateFormat, Field, Missing, Numbers, Order, Part, Scope,
 };
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -130,6 +130,7 @@ impl BatchRenameWindow {
                     regex_field::help_items(Syntax::Replace, input, &self.owner, cx)
                 }),
             "format" => self.format_items(side, cx),
+            "style" => self.style_items(side, cx),
             "missing" => self.missing_items(side, cx),
             "source" => self.condition_field_items(index.unwrap_or(0), cx),
             "test" => self.test_items(index.unwrap_or(0), cx),
@@ -236,6 +237,8 @@ impl BatchRenameWindow {
             Order::Name,
             Order::Modified,
             Order::Taken,
+            Order::Created,
+            Order::Size,
             Order::Track,
         ];
         let items = orders.into_iter().map(|order| {
@@ -421,6 +424,38 @@ impl BatchRenameWindow {
                 });
                 this.refresh(cx);
             })
+        });
+        items.collect()
+    }
+
+    fn style_items(&self, side: Side, cx: &Context<Self>) -> Vec<DropdownItem> {
+        let Some(Part::Counter { style, .. }) = self.shown_value(side) else {
+            return Vec::new();
+        };
+        let styles = [
+            CounterStyle::Digits,
+            CounterStyle::Lower,
+            CounterStyle::Upper,
+        ];
+        let items = styles.into_iter().map(|choice| {
+            let chosen = choice == *style;
+            self.choice(
+                labels::style(choice),
+                chosen,
+                cx,
+                move |this, window, cx| {
+                    this.change_value(side, |part| {
+                        if let Part::Counter { style, start, .. } = part {
+                            *style = choice;
+                            if !choice.is_digits() {
+                                *start = (*start).max(1);
+                            }
+                        }
+                    });
+                    this.sync_fields(window, cx);
+                    this.refresh(cx);
+                },
+            )
         });
         items.collect()
     }

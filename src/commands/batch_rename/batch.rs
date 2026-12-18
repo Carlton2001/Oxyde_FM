@@ -3,7 +3,7 @@
 use super::execution::{number_duplicates, prepare, single, Refusal, Unit};
 use super::{
     changes_extension, check_name, links, read_media, Change, Conflict, Counts, Field, Item, Media,
-    Order, Part, Plan, Problem, Recipe, RecipeError, Scope, Source, Step,
+    Numbering, Order, Part, Plan, Problem, Recipe, RecipeError, Scope, Source, Step,
 };
 use crate::utils::compare_natural;
 use std::{
@@ -342,7 +342,8 @@ fn linked(
 }
 
 /// Puts the rows in the order counters follow.
-fn numbering(order: Order, entries: &[Option<Entry>], units: &mut [Vec<usize>]) {
+fn numbering(numbering: Numbering, entries: &[Option<Entry>], units: &mut [Vec<usize>]) {
+    let order = numbering.order;
     let place = |unit: &Vec<usize>| unit.iter().copied().min();
     // The disc of a track, then the value itself.
     let key = |row: usize| -> [Option<String>; 2] {
@@ -369,11 +370,14 @@ fn numbering(order: Order, entries: &[Option<Entry>], units: &mut [Vec<usize>]) 
         _ => Compare::Equal,
     };
     keyed.sort_by(|(left, first), (right, second)| {
-        // Files without the field come last.
-        (left[1].is_none().cmp(&right[1].is_none()))
-            .then_with(|| compare(&left[0], &right[0]))
+        let ordered = compare(&left[0], &right[0])
             .then_with(|| compare(&left[1], &right[1]))
-            .then_with(|| place(first).cmp(&place(second)))
+            .then_with(|| place(first).cmp(&place(second)));
+        // Files without the field come last, whichever the direction.
+        (left[1].is_none().cmp(&right[1].is_none())).then(match numbering.descending {
+            true => ordered.reverse(),
+            false => ordered,
+        })
     });
     for (unit, (_, sorted)) in units.iter_mut().zip(keyed) {
         *unit = sorted;
@@ -393,16 +397,27 @@ fn propose(
     let alone = rows
         .filter(|(row, state)| state.included && state.problem.is_none() && !grouped.contains(row));
     order.extend(alone.map(|(row, _)| vec![row]));
-    numbering(request.recipe.numbering.order, entries, &mut order);
+    numbering(request.recipe.numbering, entries, &mut order);
+    let per_folder = request.recipe.numbering.per_folder;
+    let scope = |row: usize| {
+        let leader = entries[row].as_ref()?;
+        Some(per_folder.then(|| leader.source.folder()))
+    };
+    // How far each counter may go, for the width that fits its last number.
+    let mut sizes: HashMap<Option<&Path>, u64> = HashMap::new();
+    for folder in order.iter().filter_map(|group| scope(group[0])) {
+        *sizes.entry(folder).or_default() += 1;
+    }
     let mut counters: HashMap<Option<&Path>, Counts> = HashMap::new();
     let mut units = Vec::with_capacity(order.len());
     for group in order {
-        let Some(leader) = &entries[group[0]] else {
+        let (Some(leader), Some(folder)) = (&entries[group[0]], scope(group[0])) else {
             continue;
         };
-        let per_folder = request.recipe.numbering.per_folder;
-        let folder = per_folder.then(|| leader.source.folder());
-        let counts = counters.entry(folder).or_default();
+        let counts = counters.entry(folder).or_insert_with(|| Counts {
+            last: sizes.get(&folder).map_or(0, |size| size.saturating_sub(1)),
+            ..Counts::default()
+        });
         for row in &group {
             result.traces[*row] = Some((group[0], counts.clone()));
         }

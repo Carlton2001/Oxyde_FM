@@ -1,5 +1,5 @@
 //! The list's keyboard, as the main window's lists: the arrows move and Shift extends,
-//! Space checks, F2 corrects.
+//! Space checks, F2 corrects, Alt+↑ and Alt+↓ move rows.
 use super::BatchRenameWindow;
 use gpui::*;
 
@@ -28,6 +28,10 @@ impl BatchRenameWindow {
             .cursor
             .and_then(|row| self.visible.iter().position(|shown| *shown == row));
         let from = place.unwrap_or(0);
+        if modifiers.alt && matches!(key.key.as_str(), "up" | "down") {
+            self.move_by_key(key.key == "up", cx);
+            return true;
+        }
         let target = match key.key.as_str() {
             "down" if place.is_none() => Some(0),
             "up" => Some(from.saturating_sub(1)),
@@ -97,5 +101,26 @@ impl BatchRenameWindow {
             _ => return false,
         }
         true
+    }
+
+    /// Alt+↑ and Alt+↓: the cursor's rows go past the row shown beside them.
+    fn move_by_key(&mut self, up: bool, cx: &mut Context<Self>) {
+        let Some(cursor) = self.cursor else {
+            return;
+        };
+        let rows = self.targets(cursor);
+        let places = rows
+            .iter()
+            .filter_map(|row| self.visible.iter().position(|shown| shown == row));
+        let (first, last) = places.fold((usize::MAX, 0), |(first, last), place| {
+            (first.min(place), last.max(place))
+        });
+        let beside = match up {
+            true => first.checked_sub(1),
+            false => last.checked_add(1),
+        };
+        if let Some(target) = beside.and_then(|place| self.visible.get(place)) {
+            self.move_rows(&rows, *target, cx);
+        }
     }
 }

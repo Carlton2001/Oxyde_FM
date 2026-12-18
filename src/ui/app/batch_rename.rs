@@ -98,6 +98,8 @@ pub(super) struct BatchRenameWindow {
     selected: HashSet<usize>,
     cursor: Option<usize>,
     anchor: usize,
+    /// A row pressed in a selection, selected alone once released unless dragged.
+    pressed: Option<usize>,
     editing: Option<fields::Correction>,
     /// The share of the names' width the current ones take.
     split: f32,
@@ -349,6 +351,7 @@ impl BatchRenameWindow {
             selected: Default::default(),
             cursor: None,
             anchor: 0,
+            pressed: None,
             editing: None,
             split: 0.45,
             resizing_split: false,

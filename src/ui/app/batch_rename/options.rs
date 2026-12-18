@@ -5,7 +5,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{numbers, Scope};
+use oxyde_lib::commands::batch_rename::{numbers, Order, Scope};
 
 impl BatchRenameWindow {
     pub(super) fn render_options(&self, cx: &mut Context<Self>) -> Div {
@@ -19,7 +19,8 @@ impl BatchRenameWindow {
             text(Message::BatchNumberingOrder),
             text(labels::order(self.recipe.numbering.order)),
         );
-        let (folders, linked, duplicates, windows) = (
+        let (descending_label, folders, linked, duplicates, windows) = (
+            text(Message::BatchDescending),
             text(Message::BatchPerFolder),
             text(Message::BatchLinkFiles),
             text(Message::BatchNumberDuplicates),
@@ -42,6 +43,21 @@ impl BatchRenameWindow {
         if numbered {
             let order = self.select("batch-order", order, cx);
             options = options.child(labelled(order_label, order, theme));
+        }
+        // The list's own order is reversed by moving its rows.
+        let descending = self.recipe.numbering.descending;
+        if numbered && (descending || self.recipe.numbering.order != Order::List) {
+            options = options.child(self.check(
+                "batch-descending",
+                descending_label,
+                descending,
+                cx,
+                |this, _, cx| {
+                    let numbering = &mut this.recipe.numbering;
+                    numbering.descending = !numbering.descending;
+                    this.refresh(cx);
+                },
+            ));
         }
         // Folders matter once the list has several.
         if numbered && (self.recipe.numbering.per_folder || self.several_folders()) {

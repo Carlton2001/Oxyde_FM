@@ -59,6 +59,41 @@ impl Draft {
     }
 }
 
+/// How a counter writes its number.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CounterStyle {
+    #[default]
+    Digits,
+    /// a to z, then aa: 1 is a.
+    Lower,
+    Upper,
+}
+
+impl CounterStyle {
+    pub fn is_digits(&self) -> bool {
+        *self == Self::Digits
+    }
+
+    /// `None` for letters below 1, which have none.
+    pub fn render(self, number: u64, width: usize) -> Option<String> {
+        let first = match self {
+            Self::Digits => return Some(format!("{number:0width$}")),
+            Self::Lower => b'a',
+            Self::Upper => b'A',
+        };
+        let mut letters = Vec::new();
+        let mut rest = number;
+        while rest > 0 {
+            rest -= 1;
+            letters.push(first + (rest % 26) as u8);
+            rest /= 26;
+        }
+        letters.reverse();
+        (!letters.is_empty()).then(|| letters.into_iter().map(char::from).collect())
+    }
+}
+
 /// Where counters take their order from; the list itself never moves.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,6 +101,9 @@ pub struct Numbering {
     pub order: Order,
     /// Counters start again in each folder.
     pub per_folder: bool,
+    /// From the last to the first; files without the value stay last.
+    #[serde(default)]
+    pub descending: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -77,12 +115,16 @@ pub enum Order {
     Modified,
     Taken,
     Track,
+    Size,
+    Created,
 }
 
 impl Order {
     pub fn field(self) -> Option<Field> {
         match self {
             Self::List | Self::Name => None,
+            Self::Size => Some(Field::Size),
+            Self::Created => Some(Field::Created),
             Self::Modified => Some(Field::Modified),
             Self::Taken => Some(Field::Taken),
             Self::Track => Some(Field::Track),
@@ -280,8 +322,12 @@ pub enum Part {
     Capture(String),
     Counter {
         start: u64,
-        step: u64,
+        /// Negative to count down.
+        step: i64,
+        /// Digits at least; 0 fits the largest number the batch may write.
         width: u8,
+        #[serde(default, skip_serializing_if = "CounterStyle::is_digits")]
+        style: CounterStyle,
     },
     Value {
         field: Field,
@@ -505,6 +551,7 @@ impl Recipe {
                 start: 1,
                 step: 1,
                 width: 3,
+                style: CounterStyle::Digits,
             },
         ]);
         let mut recipe = Self::new(vec![Rule::new(Action::Compose(parts))]);

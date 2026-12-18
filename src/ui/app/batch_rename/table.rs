@@ -13,6 +13,9 @@ use oxyde_lib::commands::batch_rename::RowResult;
 use oxyde_lib::utils::path_text;
 use std::ops::Range;
 
+/// Rows dragged to another place of the list.
+struct DraggedRows(Vec<usize>);
+
 /// Room for the correction field in a row.
 pub(super) const ROW: Rems = rems(2.0);
 const CHECK: Rems = rems(2.25);
@@ -215,6 +218,20 @@ impl BatchRenameWindow {
                     .truncate()
                     .child(marked(&name, old, removed)),
             );
+        let edited = self.editing.as_ref().map(|correction| correction.row);
+        let dragged = (edited.is_none() && self.publishing.is_none()).then(|| {
+            let rows = self.targets(row);
+            let title: SharedString = match rows.len() {
+                1 => name.to_string().into(),
+                count => {
+                    let mut args = crate::ui::i18n::FluentArgs::new();
+                    args.set("count", count);
+                    args.set("number", self.number(count, cx));
+                    cx.i18n().text_with_args(Message::DragItems, &args)
+                }
+            };
+            (DraggedRows(rows), title)
+        });
         let after = match &self.editing {
             Some(correction) if correction.row == row => div()
                 .flex_1()
@@ -261,6 +278,25 @@ impl BatchRenameWindow {
                         this.press_row(row, event, window, cx)
                     }),
                 )
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if this.pressed.take() == Some(row) {
+                            this.move_cursor(row, cx);
+                        }
+                    }),
+                )
+                .when_some(dragged, |line, (rows, title)| {
+                    line.on_drag(rows, move |_, _, _, cx| {
+                        let title = title.clone();
+                        cx.new(|_| super::rules::DraggedTitle(title))
+                    })
+                })
+                .drag_over::<DraggedRows>(move |style, _, _, _| style.border_color(theme.accent))
+                .on_drop(cx.listener(move |this, dragged: &DraggedRows, _, cx| {
+                    this.pressed = None;
+                    this.move_rows(&dragged.0, row, cx);
+                }))
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -427,6 +463,7 @@ impl BatchRenameWindow {
             return;
         }
         window.focus(&self.table_focus, cx);
+        self.pressed = None;
         if event.click_count == 2 {
             cx.stop_propagation();
             window.prevent_default();
@@ -437,6 +474,11 @@ impl BatchRenameWindow {
             if !self.selected.remove(&row) {
                 self.selected.insert(row);
             }
+            self.anchor = row;
+            self.point_at(row, cx);
+        } else if self.selected.contains(&row) && self.selected.len() > 1 {
+            // The selection stays for a drag; a click alone selects the row on release.
+            self.pressed = Some(row);
             self.anchor = row;
             self.point_at(row, cx);
         } else {

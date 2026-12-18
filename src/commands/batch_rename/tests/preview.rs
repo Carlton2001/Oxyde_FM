@@ -208,6 +208,7 @@ fn numbering_is_deterministic_and_checked() {
         start: 1,
         step: 2,
         width: 3,
+        style: CounterStyle::Digits,
     }])])
     .compile()
     .unwrap();

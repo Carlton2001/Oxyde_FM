@@ -3,8 +3,8 @@ use super::template::{display, Names};
 use crate::ui::components::dropdown::IconName;
 use crate::ui::i18n::{FluentArgs, I18n, Message as M};
 use oxyde_lib::commands::batch_rename::{
-    readable, Action, Branch, DateFormat, Field, Missing, Numbers, Order, Part, Problem,
-    RowProblem, Rule, Scope, Test,
+    readable, Action, Branch, CounterStyle, DateFormat, Field, Missing, Numbers, Order, Part,
+    Problem, RowProblem, Rule, Scope, Test,
 };
 
 /// The families of the field menu, in their order. A field is in each family whose files
@@ -141,6 +141,7 @@ pub(super) fn counter() -> Part {
         start: 1,
         step: 1,
         width: 3,
+        style: CounterStyle::Digits,
     }
 }
 
@@ -434,7 +435,15 @@ pub(super) fn order(order: Order) -> M {
         Order::Modified => M::BatchModified,
         Order::Taken => M::BatchTaken,
         Order::Track => M::BatchTrack,
+        Order::Size => M::BatchSize,
+        Order::Created => M::BatchCreated,
     }
+}
+
+/// A counter's style by its first three values.
+pub(super) fn style(style: CounterStyle) -> String {
+    let values = (1..=3).filter_map(|number| style.render(number, 1));
+    values.collect::<Vec<_>>().join(", ")
 }
 
 /// A date format by its result on one day.
@@ -574,6 +583,7 @@ pub(super) fn problem(
         RowProblem::Name(Problem::InvalidName) => i18n.text(M::BatchInvalidName).to_string(),
         RowProblem::Name(Problem::TooLong) => i18n.text(M::BatchTooLong).to_string(),
         RowProblem::Name(Problem::CounterOverflow) => i18n.text(M::BatchOverflow).to_string(),
+        RowProblem::Name(Problem::CounterUnderflow) => i18n.text(M::BatchUnderflow).to_string(),
         RowProblem::Suffix(suffix) => {
             let mut args = FluentArgs::new();
             args.set("suffix", suffix.clone());
