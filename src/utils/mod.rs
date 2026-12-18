@@ -28,6 +28,7 @@ pub mod preview;
 pub mod preview_protocol;
 pub(crate) mod tar_members;
 pub(crate) mod visibility;
+pub use visibility::ShownEntries;
 
 pub mod hardware {
     pub fn is_network_path(path: &std::path::Path) -> bool {

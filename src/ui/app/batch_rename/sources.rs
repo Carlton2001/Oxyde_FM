@@ -1,7 +1,7 @@
 //! What joins the list: the entries given, or the contents of folders. Runs off the UI
 //! thread; entries that cannot be read are reported, never dropped silently.
 use oxyde_lib::commands::batch_rename::Progress;
-use oxyde_lib::utils::compare_natural;
+use oxyde_lib::utils::{compare_natural, ShownEntries};
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,20 +23,25 @@ pub(super) struct Found {
     pub paths: Vec<PathBuf>,
     /// Entries already in the list.
     pub known: usize,
+    /// Entries of the folders walked that the panel hides, as it shows hidden files or not.
+    pub hidden: usize,
     pub refused: Vec<(PathBuf, String)>,
 }
 
-/// `None` when stopped.
+/// `None` when stopped. `shown` is whether the panel shows hidden and system entries: a
+/// folder walked gives what the panel would, the entries given joining in any case.
 pub(super) fn find(
     given: Vec<PathBuf>,
     depth: Depth,
     listed: &[PathBuf],
+    shown: (bool, bool),
     progress: &Progress,
 ) -> Option<Found> {
     let mut search = Search {
         seen: listed.iter().cloned().collect(),
         walked: HashSet::new(),
         found: Found::default(),
+        shown,
         progress,
     };
     for path in given {
@@ -65,6 +70,7 @@ struct Search<'a> {
     /// Folders walked whole: one given with a folder holding it is read once.
     walked: HashSet<PathBuf>,
     found: Found,
+    shown: (bool, bool),
     progress: &'a Progress,
 }
 
@@ -106,11 +112,21 @@ impl Search<'_> {
         };
         let mut files = Vec::new();
         let mut folders = Vec::new();
+        // A hidden folder is not entered: what it holds is hidden too.
+        let shown = ShownEntries::load(folder, self.shown.0, self.shown.1);
         for entry in entries {
-            let kind = entry.and_then(|entry| Ok((entry.path(), entry.file_type()?)));
+            let kind = entry.and_then(|entry| Ok((entry.path(), entry.metadata()?)));
             match kind {
-                Ok((path, kind)) if kind.is_dir() => folders.push(path),
-                Ok((path, _)) => files.push(path),
+                Ok((path, metadata)) => {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    if !shown.shows(&metadata, &name) {
+                        self.found.hidden += 1;
+                    } else if metadata.is_dir() {
+                        folders.push(path);
+                    } else {
+                        files.push(path);
+                    }
+                }
                 Err(error) => {
                     let refused = (folder.to_path_buf(), error.to_string());
                     self.found.refused.push(refused);

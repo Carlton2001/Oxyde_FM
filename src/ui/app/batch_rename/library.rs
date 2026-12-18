@@ -7,7 +7,7 @@ use crate::ui::components::input::{InputAppearance, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
 use oxyde_lib::commands::batch_rename::{
-    Action, DateFormat, Field, Missing, Order, Part, Recipe, Rule, SavedRecipe,
+    Action, DateFormat, Draft, Field, Missing, Order, Part, Recipe, Rule, SavedRecipe,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -136,6 +136,24 @@ impl BatchRenameWindow {
         let edited = !self.excluded.is_empty() || !self.manual.is_empty();
         let composed = self.recipe != blank() || self.recipe_name.is_some();
         self.publishing.is_none() && (edited || composed || self.number_duplicates)
+    }
+
+    /// Keeps the rules and options for the next window, where they differ from a new one's.
+    pub(super) fn keep_draft(&self, cx: &mut Context<Self>) {
+        let draft = (self.recipe != blank()
+            || self.recipe_name.is_some()
+            || self.number_duplicates)
+            .then(|| Draft {
+                recipe: self.recipe.clone(),
+                name: self.recipe_name.clone(),
+                number_duplicates: self.number_duplicates,
+            });
+        let _ = self.owner.update(cx, |owner, cx| {
+            if owner.config.rename_draft != draft {
+                owner.config.rename_draft = draft;
+                owner.save_preferences(cx);
+            }
+        });
     }
 
     /// Back to the window as it opens, with its list. The banner can put everything back.

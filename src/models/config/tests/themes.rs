@@ -97,7 +97,7 @@ fn unchanged_files_are_not_replaced_on_save() {
 
 #[test]
 fn saved_recipes_survive_a_reset_and_the_configuration_s_removal() {
-    use crate::commands::batch_rename::{Action, Recipe, Rule, SavedRecipe};
+    use crate::commands::batch_rename::{Action, Draft, Recipe, Rule, SavedRecipe};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
     let mut config = AppConfig {
@@ -107,10 +107,30 @@ fn saved_recipes_survive_a_reset_and_the_configuration_s_removal() {
         }],
         ..AppConfig::default()
     };
+    config.rename_draft = Some(Draft {
+        recipe: Recipe::new(vec![Rule::new(Action::Uppercase)]),
+        name: None,
+        number_duplicates: true,
+    });
     let saved = config.rename_recipes.clone();
+    let draft = config.rename_draft.clone();
     config.reset_preferences();
     ConfigManager::write_to_path(&path, &config).unwrap();
     std::fs::remove_file(&path).unwrap();
     let restored = ConfigManager::read_from_path(&path).unwrap();
     assert_eq!(restored.rename_recipes, saved);
+    assert_eq!(restored.rename_draft, draft);
+}
+
+#[test]
+fn a_draft_this_version_cannot_read_loses_only_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let recipes = ConfigManager::recipes_path(&path);
+    let json = r#"{"recipes":[{"name":"Mine","recipe":{"version":1,"scope":"stem","rules":[]}}],
+        "draft":{"recipe":{"version":2,"scope":"stem","rules":[],"later":true}}}"#;
+    std::fs::write(&recipes, json).unwrap();
+    let config = ConfigManager::read_from_path(&path).unwrap();
+    assert_eq!(config.rename_recipes.len(), 1);
+    assert_eq!(config.rename_draft, None);
 }

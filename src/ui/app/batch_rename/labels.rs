@@ -118,6 +118,7 @@ pub(super) fn field(field: Field) -> M {
         Field::Duration => M::BatchDuration,
         Field::Author => M::BatchAuthor,
         Field::Pages => M::BatchPages,
+        Field::Kind => M::BatchKind,
     }
 }
 
@@ -433,13 +434,15 @@ pub(super) fn test(test: &Test) -> M {
         Test::EndsWith(_) => M::BatchEndsWith,
         Test::AtLeast(_) => M::BatchAtLeast,
         Test::Below(_) => M::BatchBelow,
+        Test::File => M::BatchIsFile,
+        Test::Folder => M::BatchIsFolder,
     }
 }
 
 /// The value a test compares with, as typed; `None` where it needs none.
 pub(super) fn operand(condition: &Test, field: Field) -> Option<String> {
     match condition {
-        Test::Present | Test::Absent => None,
+        Test::Present | Test::Absent | Test::File | Test::Folder => None,
         Test::Equals(text)
         | Test::Contains(text)
         | Test::Excludes(text)
@@ -468,11 +471,16 @@ pub(super) fn with_operand(condition: &Test, field: Field, text: &str) -> Test {
         Test::EndsWith(_) => Test::EndsWith(text.into()),
         Test::AtLeast(_) => Test::AtLeast(number()),
         Test::Below(_) => Test::Below(number()),
+        Test::File => Test::File,
+        Test::Folder => Test::Folder,
     }
 }
 
 /// The tests that make sense for a field.
 pub(super) fn tests(field: Field) -> Vec<Test> {
+    if field == Field::Kind {
+        return vec![Test::File, Test::Folder];
+    }
     let mut tests = Vec::new();
     if !matches!(field, Field::Stem | Field::Parent) {
         tests.extend([Test::Present, Test::Absent]);

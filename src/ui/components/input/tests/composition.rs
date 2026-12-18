@@ -1,4 +1,4 @@
-use super::{commit, compose, replace, shift_marked, spans, Span};
+use super::{commit, compose, marks, replace, shift_marked, spans, Span};
 
 /// Runs input method updates the way Windows sends them: each composition update without
 /// a range, then the result without a range.
@@ -141,4 +141,15 @@ fn a_growing_text_keeps_its_content_and_room_to_grow_without_moving() {
     replace(&mut content, 0..0, "ab");
     assert_eq!(content, "abwrong horse battery staple, and more");
     assert_eq!((content.as_ptr(), content.capacity()), (buffer, capacity));
+}
+
+#[test]
+fn marks_cut_a_piece_where_each_shown_space_starts_and_ends() {
+    // `a··b` with two-byte dots at 1 and 3, then a piece starting inside the second.
+    assert_eq!(
+        marks(0..6, &[1, 3], 2),
+        [(1, false), (2, true), (2, true), (1, false)]
+    );
+    assert_eq!(marks(4..6, &[1, 3], 2), [(1, true), (1, false)]);
+    assert_eq!(marks(0..3, &[], 2), [(3, false)]);
 }

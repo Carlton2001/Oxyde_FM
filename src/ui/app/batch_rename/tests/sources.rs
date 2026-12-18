@@ -20,8 +20,18 @@ fn names(found: &Found, root: &Path) -> Vec<String> {
     found.paths.iter().map(relative).collect()
 }
 
+/// Hidden and system entries shown, as in a panel showing them.
+const ALL: (bool, bool) = (true, true);
+
 fn find_in(root: &Path, depth: Depth, listed: &[PathBuf]) -> Found {
-    find(vec![root.join("a")], depth, listed, &Progress::default()).unwrap()
+    find(
+        vec![root.join("a")],
+        depth,
+        listed,
+        ALL,
+        &Progress::default(),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -51,7 +61,7 @@ fn the_content_of_listed_folders_joins_once() {
     // A folder and one it holds, both selected, in either order.
     let (sub, listed) = (a.join("sub"), [a.clone(), a.join("sub")]);
     for given in [vec![a.clone(), sub.clone()], vec![sub, a]] {
-        let found = find(given, Depth::Content, &listed, &Progress::default()).unwrap();
+        let found = find(given, Depth::Content, &listed, ALL, &Progress::default()).unwrap();
         assert_eq!((found.paths.len(), found.known), (3, 1));
     }
 }
@@ -64,7 +74,7 @@ fn entries_already_listed_are_counted_and_missing_ones_reported() {
     assert_eq!((found.paths.len(), found.known), (1, 1));
     let missing = root.path().join("absent");
     let given = vec![missing.clone(), root.path().join("a")];
-    let found = find(given, Depth::Itself, &[], &Progress::default()).unwrap();
+    let found = find(given, Depth::Itself, &[], ALL, &Progress::default()).unwrap();
     assert_eq!(found.paths.len(), 1);
     assert_eq!(found.refused[0].0, missing);
 }
@@ -75,7 +85,7 @@ fn a_stopped_search_gives_nothing() {
     let progress = Progress::default();
     progress.cancel();
     let given = vec![root.path().join("a")];
-    assert!(find(given, Depth::Everything, &[], &progress).is_none());
+    assert!(find(given, Depth::Everything, &[], ALL, &progress).is_none());
 }
 
 #[cfg(unix)]
@@ -87,4 +97,38 @@ fn links_to_folders_are_entries_and_are_not_followed() {
     let found = find_in(root.path(), Depth::Everything, &[]);
     assert_eq!(found.paths.len(), 6);
     assert!(found.paths.contains(&link));
+}
+
+#[cfg(unix)]
+#[test]
+fn folders_walked_give_what_the_panel_shows() {
+    let root = tree();
+    let a = root.path().join("a");
+    std::fs::create_dir_all(a.join(".git").join("objects")).unwrap();
+    std::fs::write(a.join(".git").join("HEAD"), "").unwrap();
+    std::fs::write(a.join("sub").join(".DS_Store"), "").unwrap();
+    let progress = Progress::default();
+    let found = find(
+        vec![a.clone()],
+        Depth::Everything,
+        &[],
+        (false, false),
+        &progress,
+    );
+    let found = found.unwrap();
+    assert_eq!(
+        (names(&found, root.path()), found.hidden),
+        (
+            ["a", "a/b 2.txt", "a/b 10.txt", "a/sub", "a/sub/c.txt"]
+                .map(String::from)
+                .to_vec(),
+            2
+        )
+    );
+    let found = find_in(root.path(), Depth::Everything, &[]);
+    assert_eq!((found.paths.len(), found.hidden), (9, 0));
+    // A hidden entry given itself joins.
+    let given = vec![a.join(".git")];
+    let found = find(given, Depth::Itself, &[], (false, false), &progress).unwrap();
+    assert_eq!((found.paths.len(), found.hidden), (1, 0));
 }

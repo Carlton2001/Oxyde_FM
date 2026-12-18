@@ -61,6 +61,24 @@ pub(super) fn tokens(text: &str, range: Range<usize>, shown: bool) -> Vec<(usize
     pieces
 }
 
+/// Cuts `range` around the marks it holds, each `width` bytes from a start in `marks`;
+/// `true` for a mark.
+pub(super) fn marks(range: Range<usize>, marks: &[usize], width: usize) -> Vec<(usize, bool)> {
+    let mut pieces = Vec::new();
+    let mut start = range.start;
+    for &mark in marks {
+        let (from, to) = (mark.max(start), (mark + width).min(range.end));
+        if from < to {
+            pieces.push((from - start, false));
+            pieces.push((to - from, true));
+            start = to;
+        }
+    }
+    pieces.push((range.end - start, false));
+    pieces.retain(|(len, _)| *len > 0);
+    pieces
+}
+
 /// Where a composition stands once the bytes of `edited` give way to `inserted` bytes, or
 /// `None` when the edit reaches into it.
 pub(super) fn shift_marked(

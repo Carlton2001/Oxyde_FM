@@ -164,6 +164,25 @@ fn a_rule_numbers_only_the_files_it_applies_to() {
 }
 
 #[test]
+fn a_kind_condition_numbers_the_files_and_leaves_the_folders() {
+    use super::super::{Condition, Test};
+    let action = Action::Suffix(vec![counter()]);
+    let mut batch = Batch::new(&["a.txt", "c.txt"], vec![action]);
+    let folder = batch.root.path().join("b");
+    fs::create_dir(&folder).unwrap();
+    let mut paths = batch.request.paths.to_vec();
+    paths.insert(1, folder);
+    batch.request.paths = Arc::new(paths);
+    batch.request.recipe.rules[0].conditions = vec![Condition {
+        field: Field::Kind,
+        test: Test::File,
+    }];
+    assert_eq!(batch.names(), ["a01.txt", "b", "c02.txt"]);
+    batch.request.recipe.rules[0].conditions[0].test = Test::Folder;
+    assert_eq!(batch.names(), ["a.txt", "b01", "c.txt"]);
+}
+
+#[test]
 fn linked_files_share_a_name_a_number_and_their_fields() {
     let action = Action::Compose(vec![value(Field::Taken), Part::Text(" ".into()), counter()]);
     let names = ["d.jpg", "d.NEF", "d.NEF.xmp", "e.jpg", "notes.txt"];

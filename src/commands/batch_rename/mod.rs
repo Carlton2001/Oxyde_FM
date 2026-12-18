@@ -126,6 +126,7 @@ struct Row<'a> {
     plan: &'a Plan,
     original: &'a str,
     extension: &'a str,
+    directory: bool,
     metadata: &'a BTreeMap<Field, String>,
     position: Option<u64>,
     /// The rule being applied wrote a counter.
@@ -139,6 +140,11 @@ impl Row<'_> {
         match field {
             Field::Stem => Some(self.original),
             Field::Extension => Some(self.extension),
+            Field::Kind => Some(if self.directory {
+                KIND_FOLDER
+            } else {
+                KIND_FILE
+            }),
             _ => self.metadata.get(&field).map(String::as_str),
         }
         .filter(|value| !value.trim().is_empty())
@@ -367,6 +373,7 @@ impl Plan {
             plan: self,
             original: stem,
             extension,
+            directory: item.is_dir,
             metadata: item.metadata,
             position: None,
             numbered: false,

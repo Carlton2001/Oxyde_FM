@@ -58,8 +58,9 @@ impl BatchRenameWindow {
                 },
             ));
         }
+        // On by default, it matters only once the list holds files of one shot.
         let stems = matches!(self.recipe.scope, Scope::Stem | Scope::LastStem);
-        if stems && (self.recipe.link_files || self.evaluation.groups > 0) {
+        if stems && self.evaluation.groups > 0 {
             let checked = self.recipe.link_files;
             options =
                 options.child(

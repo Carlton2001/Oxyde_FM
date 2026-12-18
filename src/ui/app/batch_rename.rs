@@ -274,7 +274,10 @@ impl BatchRenameWindow {
             if super::file_chooser::keeps_open_for_chooser(&closing, id, cx) {
                 return false;
             }
-            let _ = this.update(cx, |this, _| this.stop_reading());
+            let _ = this.update(cx, |this, cx| {
+                this.stop_reading();
+                this.keep_draft(cx);
+            });
             crate::ui::components::tool_window::close_transients(window, cx);
             true
         });
@@ -288,7 +291,18 @@ impl BatchRenameWindow {
                 cx.observe_release_in(&main, window, |this, _, window, cx| this.leave(window, cx)),
             );
         }
-        let recipe = library::blank();
+        // The rules of the window last closed come back; the list never does.
+        let draft = owner.upgrade().and_then(|owner| {
+            let config = &owner.read(cx).config;
+            let mut draft = config.rename_draft.clone()?;
+            let saved = |name: &String| config.rename_recipes.iter().any(|it| &it.name == name);
+            draft.name = draft.name.filter(saved);
+            Some(draft)
+        });
+        let recipe = draft
+            .as_ref()
+            .map_or_else(library::blank, |it| it.recipe.clone());
+        let number_duplicates = draft.as_ref().is_some_and(|it| it.number_duplicates);
         let mut this = Self {
             owner,
             window: window.window_handle(),
@@ -296,7 +310,7 @@ impl BatchRenameWindow {
             paths: Default::default(),
             excluded: Default::default(),
             manual: Default::default(),
-            number_duplicates: false,
+            number_duplicates,
             request: Arc::new(Request {
                 paths: Default::default(),
                 recipe: recipe.clone(),
@@ -307,7 +321,7 @@ impl BatchRenameWindow {
                 sample: None,
             }),
             recipe,
-            recipe_name: None,
+            recipe_name: draft.and_then(|draft| draft.name),
             proposed_name: String::new(),
             evaluation: Default::default(),
             cache: Default::default(),
@@ -356,7 +370,9 @@ impl BatchRenameWindow {
             rem_px: 16.0,
             _subscriptions: subscriptions,
         };
-        this.unfold(Some(0), window, cx);
+        // One rule shows its settings at once; several show their list.
+        let open = (this.recipe.rules.len() == 1).then_some(0);
+        this.unfold(open, window, cx);
         this
     }
 
@@ -393,6 +409,7 @@ impl BatchRenameWindow {
 
     fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_reading();
+        self.keep_draft(cx);
         crate::ui::components::tool_window::close_transients(window, cx);
         window.remove_window();
     }

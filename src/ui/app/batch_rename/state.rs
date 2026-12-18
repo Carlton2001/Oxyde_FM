@@ -91,10 +91,15 @@ impl BatchRenameWindow {
         }
         let progress = Arc::new(Progress::default());
         let listed = self.paths.clone();
+        let owner = self.owner.upgrade();
+        let shown = owner.map_or((false, false), |owner| {
+            let owner = owner.read(cx);
+            (owner.show_hidden, owner.show_system)
+        });
         let task = cx.spawn({
             let progress = progress.clone();
             async move |this, cx| {
-                let search = async move { find(given, depth, &listed, &progress) };
+                let search = async move { find(given, depth, &listed, shown, &progress) };
                 let found = cx.background_spawn(search).await;
                 let _ = this.update(cx, |this, cx| {
                     this.adding = None;
@@ -112,9 +117,11 @@ impl BatchRenameWindow {
                             this.move_cursor(0, cx);
                         }
                         // Entries left out are told; the others are in the list.
-                        if !found.refused.is_empty() || (found.known > 0 && !first) {
+                        let known = found.known > 0 && !first;
+                        if !found.refused.is_empty() || known || found.hidden > 0 {
                             this.banner = Some(Banner::Left {
                                 known: found.known,
+                                hidden: found.hidden,
                                 refused: found.refused,
                             });
                         }

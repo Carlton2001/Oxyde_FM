@@ -723,6 +723,7 @@ batch-genre = Genere
 batch-duration = Durata
 batch-author = Autore
 batch-pages = Pagine
+batch-kind = Tipo
 batch-landscape = orizzontale
 batch-portrait = verticale
 batch-square = quadrato
@@ -743,6 +744,8 @@ batch-starts-with = inizia con
 batch-ends-with = finisce con
 batch-at-least = è almeno
 batch-below = è inferiore a
+batch-is-file = è un file
+batch-is-folder = è una cartella
 batch-options = Opzioni
 batch-applies-to = Si applica a
 batch-scope = Nome senza l’estensione
@@ -804,6 +807,10 @@ batch-known = { $count ->
 batch-not-added = { $count ->
     [one] { $number } elemento non è stato letto.
    *[other] { $number } elementi non sono stati letti.
+    }
+batch-hidden-skipped = { $count ->
+    [one] { $number } elemento nascosto non è stato aggiunto, perché il riquadro lo nasconde.
+   *[other] { $number } elementi nascosti non sono stati aggiunti, perché il riquadro li nasconde.
     }
 batch-before = Nome attuale
 batch-after = Nuovo nome

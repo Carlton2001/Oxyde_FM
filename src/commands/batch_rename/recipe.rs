@@ -40,6 +40,25 @@ pub struct SavedRecipe {
     pub recipe: Recipe,
 }
 
+/// The rules and options of the window last closed, given back at the next opening.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Draft {
+    pub recipe: Recipe,
+    /// The saved recipe they came from.
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub number_duplicates: bool,
+}
+
+impl Draft {
+    /// `None` for a draft this version cannot read: it is dropped, never refused whole.
+    pub fn from_value(value: serde_json::Value) -> Option<Self> {
+        let draft: Self = serde_json::from_value(value).ok()?;
+        (draft.recipe.version == Recipe::VERSION).then_some(draft)
+    }
+}
+
 /// Where counters take their order from; the list itself never moves.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -201,6 +220,8 @@ pub enum Field {
     Duration,
     Author,
     Pages,
+    /// File or folder: tested by conditions, never written in a name.
+    Kind,
 }
 
 impl Field {
@@ -219,6 +240,7 @@ impl Field {
                 | Self::Size
                 | Self::Modified
                 | Self::Created
+                | Self::Kind
         )
     }
 }
@@ -323,6 +345,10 @@ pub enum Missing {
     Use(Field),
 }
 
+/// The values of `Field::Kind`.
+pub(super) const KIND_FILE: &str = "file";
+pub(super) const KIND_FOLDER: &str = "folder";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
@@ -343,6 +369,9 @@ pub enum Test {
     EndsWith(String),
     AtLeast(u64),
     Below(u64),
+    /// The entry is a file, a link included; tests `Field::Kind`.
+    File,
+    Folder,
 }
 
 impl Condition {
@@ -359,6 +388,8 @@ impl Condition {
             Test::EndsWith(other) => value.is_some() && text().ends_with(&other.to_lowercase()),
             Test::AtLeast(limit) => number().is_some_and(|value| value >= *limit as f64),
             Test::Below(limit) => number().is_some_and(|value| value < *limit as f64),
+            Test::File => value == Some(KIND_FILE),
+            Test::Folder => value == Some(KIND_FOLDER),
         }
     }
 }
@@ -425,7 +456,8 @@ impl Recipe {
             scope: Scope::Stem,
             rules,
             numbering: Numbering::default(),
-            link_files: false,
+            // A shot's files part only when asked: alone, a file is not affected.
+            link_files: true,
             windows_names: false,
         }
     }

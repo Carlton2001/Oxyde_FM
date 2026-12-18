@@ -4,15 +4,15 @@ A window that renames a whole list of files and folders by rules, with every new
 
 ## Opening
 
-F2, the Rename button and the context menu open it on a multiple selection; a single selection is still renamed inline. Tools > Batch rename opens it without a selection, on an empty list to fill with the Add button or by dropping files. One window exists at a time: asking again brings it forward, and offers to add or replace when the selection is another one. Its place and size are saved under a key of its own, since the prompt renaming one item has the same icon; it first opens tall enough for an unfolded rule and the options, within the display.
+F2, the Rename button and the context menu open it on a multiple selection; a single selection is still renamed inline. Tools > Batch rename opens it without a selection, on an empty list to fill with the Add button or by dropping files. One window exists at a time: asking again brings it forward, and offers to add or replace when the selection is another one. It opens with the rules and options of the window last closed, however it was closed (`Draft`, kept in `rename-recipes.json`); the list, unchecked rows and corrections never come back, and Reset gives a new window's rules. Its place and size are saved under a key of its own, since the prompt renaming one item has the same icon; it first opens tall enough for an unfolded rule and the options, within the display.
 
-A folder is added alone, with its contents, or as its contents only, recursively on request (`batch_rename/sources.rs`). The context menu of a listed folder adds all it contains. Links and mount points are not walked into, an entry joins once, and what cannot be read is reported.
+A folder is added alone, with its contents, or as its contents only, recursively on request (`batch_rename/sources.rs`). The context menu of a listed folder adds all it contains. Links and mount points are not walked into, an entry joins once, and what cannot be read is reported. A folder walked gives what the panel shows: hidden and system entries are left out unless the panel shows them, a hidden folder is not entered, and their number is told. An entry given itself joins in any case.
 
 ## Recipes
 
-`Recipe` (`recipe.rs`) holds the rules and the options of the batch: scope (name, extension or both), numbering, linked files. It holds no path, result or manual correction. Rules apply from top to bottom, each on the result of the one before; conditions (all or any, with an Else) read the original entry. Any text a rule writes is a template mixing literal parts and fields: name, counter, dates, size, and the metadata below, each with its format and a fallback.
+`Recipe` (`recipe.rs`) holds the rules and the options of the batch: scope (name, extension or both), numbering, linked files. It holds no path, result or manual correction. Rules apply from top to bottom, each on the result of the one before; conditions (all or any, with an Else) read the original entry. The condition Type (file or folder) is tested, never written in a name: a numbering rule for files only leaves folders out of its counter. Any text a rule writes is a template mixing literal parts and fields: name, counter, dates, size, and the metadata below, each with its format and a fallback.
 
-The menus of fields group them in four families that fold. Those of the kinds of files listed, and of the field in use, are open at first; the others stay within reach, since a list may grow and a recipe is made for later lists. In a template field a name is one block: an edit that could cut two names starting alike is read where it cuts neither (`template.rs`).
+The menus of fields group them in four families that fold. Those of the kinds of files listed, and of the field in use, are open at first; the others stay within reach, since a list may grow and a recipe is made for later lists. In a template field a name is one block: an edit that could cut two names starting alike is read where it cuts neither (`template.rs`). Its spaces show as muted dots, so that a separator such as the one before the counter can be seen; the text itself keeps spaces.
 
 Reset puts back the rules, options, unchecked rows and corrections of a new window and keeps the list. Its banner undoes it until the next edit.
 
@@ -39,5 +39,5 @@ The main window owns the running batch: closing the batch window does not stop i
 ## Limits
 
 - Cycles are refused rather than solved with temporary names.
-- Linked files (a RAW file, its JPEG, its XMP sidecar) are kept together only among the entries of the list. They share the name, each keeping its extension: a name typed with another one marks its row and holds the batch (`RowProblem::Suffix`).
+- Linked files (a RAW file, its JPEG, its XMP sidecar) are kept together only among the entries of the list. The option is on in a new recipe and shows only when the list holds such files. They share the name, each keeping its extension: a name typed with another one marks its row and holds the batch (`RowProblem::Suffix`).
 - Entries inside archives and the trash are not renamed here.

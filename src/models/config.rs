@@ -1,4 +1,4 @@
-use crate::commands::batch_rename::SavedRecipe;
+use crate::commands::batch_rename::{Draft, SavedRecipe};
 use crate::models::CommandError;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -38,6 +38,9 @@ pub struct AppConfig {
     /// and for the same reason.
     #[serde(default, skip_serializing)]
     pub rename_recipes: Vec<SavedRecipe>,
+    /// What the batch rename window had when last closed, in `rename-recipes.json` too.
+    #[serde(default, skip_serializing)]
+    pub rename_draft: Option<Draft>,
     /// Width of the batch rename rules, in rems.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_rename_rules_width: Option<f32>,
@@ -187,6 +190,7 @@ impl Default for AppConfig {
             theme: default_theme(),
             custom_themes: Vec::new(),
             rename_recipes: Vec::new(),
+            rename_draft: None,
             batch_rename_rules_width: None,
             volume_names: Default::default(),
             color_vision: String::new(),
@@ -262,6 +266,7 @@ impl AppConfig {
         let custom_themes = std::mem::take(&mut self.custom_themes);
         let volume_names = std::mem::take(&mut self.volume_names);
         let rename_recipes = std::mem::take(&mut self.rename_recipes);
+        let rename_draft = self.rename_draft.take();
         let batch_rename_rules_width = self.batch_rename_rules_width;
         let color_vision = std::mem::take(&mut self.color_vision);
         let pinned_order = std::mem::take(&mut self.pinned_order);
@@ -282,6 +287,7 @@ impl AppConfig {
             custom_themes,
             volume_names,
             rename_recipes,
+            rename_draft,
             batch_rename_rules_width,
             color_vision,
             workspace_state,
@@ -400,6 +406,7 @@ impl ConfigManager {
         }
         if let Some(file) = read_side_file::<RecipesFile>(&Self::recipes_path(path))? {
             config.rename_recipes = file.recipes;
+            config.rename_draft = file.draft.and_then(Draft::from_value);
         }
         Ok(config)
     }
@@ -420,9 +427,11 @@ impl ConfigManager {
             write_json(&volumes, &names)?;
         }
         let recipes = Self::recipes_path(path);
-        if !config.rename_recipes.is_empty() || recipes.exists() {
+        if !config.rename_recipes.is_empty() || config.rename_draft.is_some() || recipes.exists() {
+            let draft = config.rename_draft.as_ref();
             let file = RecipesFile {
                 recipes: config.rename_recipes.clone(),
+                draft: draft.and_then(|draft| serde_json::to_value(draft).ok()),
             };
             write_json(&recipes, &file)?;
         }
@@ -490,6 +499,9 @@ struct ThemesFile {
 struct RecipesFile {
     #[serde(default)]
     recipes: Vec<SavedRecipe>,
+    /// Read apart from the recipes: a draft another version wrote loses only itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    draft: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize)]

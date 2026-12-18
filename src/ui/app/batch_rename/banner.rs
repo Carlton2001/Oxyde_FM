@@ -23,6 +23,8 @@ pub(super) enum Banner {
     /// Entries that did not join the list.
     Left {
         known: usize,
+        /// Hidden as the panel hides them, in the folders walked.
+        hidden: usize,
         refused: Vec<(PathBuf, String)>,
     },
     /// The batch changes extensions: asked once, with examples.
@@ -137,11 +139,18 @@ impl BatchRenameWindow {
                 buttons.push(dismiss(Message::Close));
                 text(Message::BatchRefused)
             }
-            Banner::Left { known, refused } => {
+            Banner::Left {
+                known,
+                hidden,
+                refused,
+            } => {
                 buttons.push(dismiss(Message::Close));
                 let mut lines = Vec::new();
                 if *known > 0 {
                     lines.push(counted(Message::BatchKnown, *known).to_string());
+                }
+                if *hidden > 0 {
+                    lines.push(counted(Message::BatchHiddenSkipped, *hidden).to_string());
                 }
                 if !refused.is_empty() {
                     lines.push(counted(Message::BatchNotAdded, refused.len()).to_string());

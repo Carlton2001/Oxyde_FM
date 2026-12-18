@@ -108,6 +108,31 @@ fn masked_display_index(content: &str, byte: usize) -> usize {
     content[..byte].chars().count() * MASK.len_utf8()
 }
 
+/// A space of a template field, shown as a dot: a separator typed there stays in sight.
+const SPACE_MARK: char = '·';
+
+fn spaced_display_index(content: &str, byte: usize) -> usize {
+    let spaces = content.as_bytes()[..byte]
+        .iter()
+        .filter(|it| **it == b' ')
+        .count();
+    byte + spaces * (SPACE_MARK.len_utf8() - 1)
+}
+
+fn spaced_byte_index(content: &str, index: usize) -> usize {
+    let mut shown = 0;
+    for (byte, character) in content.char_indices() {
+        if shown >= index {
+            return byte;
+        }
+        shown += match character {
+            ' ' => SPACE_MARK.len_utf8(),
+            character => character.len_utf8(),
+        };
+    }
+    content.len()
+}
+
 fn completion_parts(text: &str) -> Option<(String, String, char)> {
     if text.contains("://") || text.starts_with("::{") {
         return None;
@@ -290,9 +315,16 @@ impl TextInput {
     fn display_index(&self, byte: usize) -> usize {
         if self.password {
             masked_display_index(&self.content, byte)
+        } else if self.shows_spaces() {
+            spaced_display_index(&self.content, byte)
         } else {
             byte
         }
+    }
+
+    /// Spaces show as dots in a template, where a value's separator is often one.
+    fn shows_spaces(&self) -> bool {
+        self.options.tokens && !self.password
     }
     pub fn set_placeholder(&mut self, placeholder: SharedString, cx: &mut Context<Self>) {
         if self.placeholder == placeholder {
@@ -468,6 +500,8 @@ impl TextInput {
         let index = line.closest_index_for_x(position.x - bounds.left() + self.horizontal_offset);
         if self.password {
             masked_byte_index(&self.content, index)
+        } else if self.shows_spaces() {
+            spaced_byte_index(&self.content, index)
         } else {
             // The layout may predate the last keystroke: never land inside a character.
             self.content.floor_char_boundary(index)
@@ -1046,6 +1080,8 @@ impl EntityInputHandler for TextInput {
         let index = line.closest_index_for_x(point.x - bounds.left() + self.horizontal_offset);
         let byte_index = if self.password {
             masked_byte_index(&self.content, index)
+        } else if self.shows_spaces() {
+            spaced_byte_index(&self.content, index)
         } else {
             index
         };
@@ -1100,6 +1136,11 @@ impl Element for TextInputElement {
                 MASK.to_string()
                     .repeat(input.content.chars().count())
                     .into()
+            } else if input.shows_spaces() {
+                input
+                    .content
+                    .replace(' ', SPACE_MARK.encode_utf8(&mut [0; 4]))
+                    .into()
             } else {
                 input.content.clone().into()
             }
@@ -1116,11 +1157,14 @@ impl Element for TextInputElement {
         };
 
         let accent = cx.theme().accent;
-        let run = |len: usize, selected: bool, composing: bool, token: bool| {
+        let muted = cx.theme().text_muted;
+        let run = |len: usize, selected: bool, composing: bool, token: bool, mark: bool| {
             let color = if selected {
                 selection_foreground
             } else if token {
                 accent
+            } else if mark {
+                muted
             } else {
                 color
             };
@@ -1137,29 +1181,51 @@ impl Element for TextInputElement {
                 strikethrough: None,
             }
         };
-        let runs: Vec<TextRun> = if input.content.is_empty() {
-            vec![run(content.len(), false, false, false)]
-        } else {
-            let marked = input
-                .marked_range
-                .as_ref()
-                .map(|range| input.display_index(range.start)..input.display_index(range.end));
-            composition::spans(content.len(), &selected_range, marked.as_ref())
-                .into_iter()
-                .scan(0, |start, span| {
-                    let range = *start..*start + span.len;
-                    *start = range.end;
-                    Some((range, span))
-                })
-                .flat_map(|(range, span)| {
-                    let tokens = input.options.tokens && !input.password;
-                    composition::tokens(&input.content, range, tokens)
-                        .into_iter()
-                        .map(move |(len, token)| (len, span.selected, span.composing, token))
-                })
-                .map(|(len, selected, composing, token)| run(len, selected, composing, token))
-                .collect()
-        };
+        let runs: Vec<TextRun> =
+            if input.content.is_empty() {
+                vec![run(content.len(), false, false, false, false)]
+            } else {
+                // Where each space's dot starts in the line shown.
+                let marks: Vec<usize> = if input.shows_spaces() {
+                    let spaces = input.content.match_indices(' ');
+                    spaces.map(|(byte, _)| input.display_index(byte)).collect()
+                } else {
+                    Vec::new()
+                };
+                let marked = input
+                    .marked_range
+                    .as_ref()
+                    .map(|range| input.display_index(range.start)..input.display_index(range.end));
+                composition::spans(content.len(), &selected_range, marked.as_ref())
+                    .into_iter()
+                    .scan(0, |start, span| {
+                        let range = *start..*start + span.len;
+                        *start = range.end;
+                        Some((range, span))
+                    })
+                    .flat_map(|(range, span)| {
+                        let tokens = input.options.tokens && !input.password;
+                        let mut start = range.start;
+                        let mut pieces = Vec::new();
+                        for (len, token) in composition::tokens(&content, range, tokens) {
+                            let piece = start..start + len;
+                            start += len;
+                            if token {
+                                pieces.push((len, span.selected, span.composing, true, false));
+                                continue;
+                            }
+                            let marked = composition::marks(piece, &marks, SPACE_MARK.len_utf8());
+                            pieces.extend(marked.into_iter().map(|(len, mark)| {
+                                (len, span.selected, span.composing, false, mark)
+                            }));
+                        }
+                        pieces
+                    })
+                    .map(|(len, selected, composing, token, mark)| {
+                        run(len, selected, composing, token, mark)
+                    })
+                    .collect()
+            };
 
         let line = window.text_system().shape_line(
             content.clone(),
@@ -1289,6 +1355,10 @@ impl Focusable for TextInput {
         self.focus_handle.clone()
     }
 }
+
+#[cfg(test)]
+#[path = "input/tests/spaces.rs"]
+mod spaces_tests;
 
 #[cfg(test)]
 mod password_tests {

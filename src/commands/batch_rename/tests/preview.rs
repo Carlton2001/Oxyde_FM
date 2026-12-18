@@ -381,3 +381,23 @@ fn recipes_of_the_first_version_still_load() {
         [Field::Modified, Field::Taken, Field::Width]
     );
 }
+
+#[test]
+fn a_new_recipe_keeps_files_of_one_shot_together() {
+    assert!(Recipe::new(Vec::new()).link_files);
+}
+
+#[test]
+fn a_draft_of_another_version_is_dropped() {
+    let draft = Draft {
+        recipe: recipe(vec![Action::Uppercase]),
+        name: Some("Photos".into()),
+        number_duplicates: true,
+    };
+    let value = serde_json::to_value(&draft).unwrap();
+    assert_eq!(Draft::from_value(value.clone()), Some(draft));
+    let mut later = value;
+    later["recipe"]["version"] = 2.into();
+    assert_eq!(Draft::from_value(later), None);
+    assert_eq!(Draft::from_value(serde_json::json!({ "recipe": 3 })), None);
+}

@@ -456,29 +456,28 @@ impl BatchRenameWindow {
         let Some(current) = condition.map(|condition| condition.field) else {
             return Vec::new();
         };
-        let mut items = Vec::new();
+        let pick = |field: Field| {
+            let label = cx.i18n().text(labels::field(field)).to_string();
+            self.choice(label, field == current, cx, move |this, window, cx| {
+                this.change_condition(index, window, cx, |condition| {
+                    let tests = labels::tests(field);
+                    let same = tests.iter().find(|test| {
+                        std::mem::discriminant(*test) == std::mem::discriminant(&condition.test)
+                    });
+                    let test = match same {
+                        Some(_) => condition.test.clone(),
+                        None => tests[0].clone(),
+                    };
+                    *condition = Condition { field, test };
+                });
+            })
+        };
+        // Whether an entry is a file or a folder is tested, never written: no family has it.
+        let mut items = vec![pick(Field::Kind), DropdownItem::separator()];
         for (family, open) in self.open_families(Some(current)).into_iter().enumerate() {
             let fields = labels::FAMILIES[family].1;
             items.push(self.family_item(family, open, cx));
-            for field in fields.iter().copied().filter(|_| open) {
-                let label = cx.i18n().text(labels::field(field)).to_string();
-                items.push(
-                    self.choice(label, field == current, cx, move |this, window, cx| {
-                        this.change_condition(index, window, cx, |condition| {
-                            let tests = labels::tests(field);
-                            let same = tests.iter().find(|test| {
-                                std::mem::discriminant(*test)
-                                    == std::mem::discriminant(&condition.test)
-                            });
-                            let test = match same {
-                                Some(_) => condition.test.clone(),
-                                None => tests[0].clone(),
-                            };
-                            *condition = Condition { field, test };
-                        });
-                    }),
-                );
-            }
+            items.extend(fields.iter().copied().filter(|_| open).map(pick));
         }
         items
     }

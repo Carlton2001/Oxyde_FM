@@ -546,6 +546,7 @@ batch-genre = Genre
 batch-duration = Durée
 batch-author = Auteur
 batch-pages = Pages
+batch-kind = Type
 batch-landscape = paysage
 batch-portrait = portrait
 batch-square = carré
@@ -566,6 +567,8 @@ batch-starts-with = commence par
 batch-ends-with = finit par
 batch-at-least = est au moins
 batch-below = est inférieur à
+batch-is-file = est un fichier
+batch-is-folder = est un dossier
 batch-options = Options
 batch-applies-to = S’applique à
 batch-scope = Nom sans l’extension
@@ -627,6 +630,10 @@ batch-known = { $count ->
 batch-not-added = { $count ->
     [one] { $number } élément n’a pas pu être lu.
    *[other] { $number } éléments n’ont pas pu être lus.
+    }
+batch-hidden-skipped = { $count ->
+    [one] { $number } élément caché n’a pas été ajouté, comme le volet le masque.
+   *[other] { $number } éléments cachés n’ont pas été ajoutés, comme le volet les masque.
     }
 batch-before = Nom actuel
 batch-after = Nouveau nom

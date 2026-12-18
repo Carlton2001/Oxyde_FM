@@ -27,6 +27,29 @@ impl DirectoryAttributes {
     }
 }
 
+/// The entries of one folder a panel shows, for walks outside the listing.
+pub struct ShownEntries {
+    attributes: DirectoryAttributes,
+    show_hidden: bool,
+    show_system: bool,
+}
+
+impl ShownEntries {
+    pub fn load(directory: &std::path::Path, show_hidden: bool, show_system: bool) -> Self {
+        Self {
+            attributes: DirectoryAttributes::load(directory),
+            show_hidden,
+            show_system,
+        }
+    }
+
+    /// `metadata` is the entry's own, a link not followed.
+    pub fn shows(&self, metadata: &std::fs::Metadata, name: &str) -> bool {
+        let (hidden, system, _) = self.attributes.of(metadata, name);
+        is_visible(hidden, system, self.show_hidden, self.show_system)
+    }
+}
+
 /// Folders whose attributes one walk keeps, so a huge tree does not grow the cache without end.
 const MAX_CACHED_DIRECTORIES: usize = 4096;
 
