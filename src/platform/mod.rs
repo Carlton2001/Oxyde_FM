@@ -87,7 +87,8 @@ pub enum SystemExecutable {
 /// Opaque identity of an opened file or directory. Keep a handle alive while comparing it
 /// across an operation so a deleted file's identifier cannot be reused. On Windows, `kind`
 /// gives the source: 1 the 128-bit file ID, 2 the 64-bit index, 3 a volume root without ID,
-/// 4 the path, on a network volume that provides no ID (WebDAV).
+/// 4 the path, on a network volume that provides no ID (WebDAV). On Linux, 3 is the inode
+/// and 5 the inode of a folder whose creation time renames inside it reset (exFAT).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct FileIdentity {
     volume: u64,
@@ -99,6 +100,11 @@ impl FileIdentity {
     /// Derived from the path (kind 4): it follows the name, not the object.
     pub(crate) fn is_path(&self) -> bool {
         self.kind == 4
+    }
+
+    /// Whether the object's creation time can change under it, so it proves nothing.
+    pub(crate) fn creation_moves(&self) -> bool {
+        self.kind == 5
     }
 }
 

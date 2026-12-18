@@ -133,3 +133,40 @@ fn a_stopped_batch_renames_nothing_and_is_counted_while_running() {
     drop(registered);
     assert!(path.exists());
 }
+
+/// A writable folder on exFAT, whose folders take a new creation time on each rename
+/// inside them: `OXYDE_TEST_EXFAT=<folder>`.
+#[test]
+fn an_exfat_folder_renames_and_rolls_back_a_whole_batch() {
+    let Some(folder) = std::env::var_os("OXYDE_TEST_EXFAT") else {
+        return;
+    };
+    let root = tempfile::tempdir_in(folder).unwrap();
+    let paths = ["a", "b", "c"].map(|n| root.path().join(n));
+    for p in &paths {
+        fs::write(p, "old").unwrap()
+    }
+    let sources = paths.clone().map(|p| Source::capture(p).unwrap());
+    // exFAT counts creation times in hundredths of a second: a rename must fall later.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let changes = prepare(&[(0, &sources[0], "x"), (1, &sources[1], "y")]).unwrap();
+    let history = HistoryManager::new();
+    execute(changes, &history, &Progress::default()).unwrap();
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(crate::commands::ops::undo_last_action(&history))
+        .unwrap();
+    assert!(paths[0].exists() && paths[1].exists());
+    // A late name stops the batch at its last row: the others are put back.
+    let changes = prepare(&[
+        (0, &sources[0], "x"),
+        (1, &sources[1], "y"),
+        (2, &sources[2], "z"),
+    ])
+    .unwrap();
+    fs::write(root.path().join("z"), "new").unwrap();
+    let failure = execute(changes, &HistoryManager::new(), &Progress::default()).unwrap_err();
+    assert!(failure.left.is_empty(), "{failure:?}");
+    assert!(paths.iter().all(|p| p.exists()));
+}

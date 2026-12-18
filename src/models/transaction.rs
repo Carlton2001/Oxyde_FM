@@ -130,7 +130,8 @@ impl HistoryFileIdentity {
         let identity = crate::platform::platform().file_identity(file)?;
         // The WebDAV redirector applies a copied creation date only once the file is
         // closed: on a volume identified by path, the date would change under the proof.
-        if identity.is_path() {
+        // An exFAT folder takes a new creation date on each rename inside it.
+        if identity.is_path() || identity.creation_moves() {
             return Ok(Self {
                 identity,
                 created: None,

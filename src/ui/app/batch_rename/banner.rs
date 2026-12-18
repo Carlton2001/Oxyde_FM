@@ -222,8 +222,13 @@ impl BatchRenameWindow {
                 } else {
                     Message::BatchFailed
                 };
-                let restored = counted(Message::BatchRestored, report.restored);
-                format!("{} {restored}", text(title)).into()
+                // "No name changed" would contradict the names left changed below.
+                if report.restored == 0 && !report.left.is_empty() {
+                    text(title)
+                } else {
+                    let restored = counted(Message::BatchRestored, report.restored);
+                    format!("{} {restored}", text(title)).into()
+                }
             }
             Banner::Unread(error) => {
                 buttons.push(dismiss(Message::Close));

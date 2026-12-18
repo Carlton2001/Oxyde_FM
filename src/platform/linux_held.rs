@@ -245,8 +245,9 @@ fn remove_entry(
 
 /// exFAT gives a folder a new creation time whenever an entry is renamed into it, which
 /// would void the folder's history proof: there, the entry checked just before is
-/// unlinked directly, leaving a short window for a substitution.
-fn renames_reset_creation(parent: &File) -> bool {
+/// unlinked directly, leaving a short window for a substitution, and a folder's
+/// identity leaves its creation time out.
+pub(super) fn renames_reset_creation(parent: &File) -> bool {
     const EXFAT_SUPER_MAGIC: u64 = 0x2011_BAB0;
     rustix::fs::fstatfs(parent).is_ok_and(|stat| stat.f_type as u64 == EXFAT_SUPER_MAGIC)
 }

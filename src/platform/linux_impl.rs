@@ -80,10 +80,15 @@ impl Platform for LinuxPlatform {
         let metadata = file.metadata()?;
         let mut value = [0u8; 16];
         value[..8].copy_from_slice(&metadata.ino().to_le_bytes());
+        let kind = if metadata.is_dir() && super::linux_held::renames_reset_creation(file) {
+            5
+        } else {
+            3
+        };
         Ok(super::FileIdentity {
             volume: metadata.dev(),
             value,
-            kind: 3,
+            kind,
         })
     }
     fn system_executable(
