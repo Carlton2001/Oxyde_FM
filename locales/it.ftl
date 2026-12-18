@@ -637,6 +637,12 @@ batch-case = Cambia maiuscole
 batch-clean = Pulisci
 batch-compose = Componi il nome
 batch-number = Numera
+batch-pad = Completa i numeri
+batch-numbers = Numeri
+batch-numbers-all = Tutti i numeri
+batch-numbers-first = Il primo numero
+batch-numbers-last = L’ultimo numero
+batch-pad-summary = { $numbers }, { $digits } cifre
 batch-find = Cerca
 batch-with = Sostituisci con
 batch-match-case = Maiuscole/minuscole
@@ -651,6 +657,12 @@ batch-case-choice = Maiuscole
 batch-at-start = All’inizio
 batch-at-end = Alla fine
 batch-at-position = Alla posizione
+batch-at-position-from-end = Alla posizione dalla fine
+batch-remove-at = Caratteri in una posizione
+batch-remove-at-summary = { $count ->
+    [one] { $count } carattere alla posizione { $position }
+   *[other] { $count } caratteri alla posizione { $position }
+    }
 batch-prefix = Il prefisso
 batch-suffix = Il suffisso
 batch-first = I primi caratteri

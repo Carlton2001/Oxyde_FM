@@ -3,8 +3,8 @@ use super::template::{display, Names};
 use crate::ui::components::dropdown::IconName;
 use crate::ui::i18n::{FluentArgs, I18n, Message as M};
 use oxyde_lib::commands::batch_rename::{
-    readable, Action, Branch, DateFormat, Field, Missing, Order, Part, Problem, RowProblem, Rule,
-    Scope, Test,
+    readable, Action, Branch, DateFormat, Field, Missing, Numbers, Order, Part, Problem,
+    RowProblem, Rule, Scope, Test,
 };
 
 /// The families of the field menu, in their order. A field is in each family whose files
@@ -179,10 +179,11 @@ pub(super) enum Kind {
     Clean,
     Compose,
     Number,
+    Pad,
 }
 
 impl Kind {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Replace,
         Self::Add,
         Self::Remove,
@@ -190,6 +191,7 @@ impl Kind {
         Self::Clean,
         Self::Compose,
         Self::Number,
+        Self::Pad,
     ];
 
     pub(super) fn icon(self) -> IconName {
@@ -201,6 +203,7 @@ impl Kind {
             Self::Clean => IconName::BrushCleaning,
             Self::Compose => IconName::TextCursorInput,
             Self::Number => IconName::ListOrdered,
+            Self::Pad => IconName::Hash,
         }
     }
 
@@ -208,7 +211,11 @@ impl Kind {
         match action {
             Action::Replace { .. } => Self::Replace,
             Action::Compose(_) => Self::Compose,
-            Action::Prefix(parts) | Action::Suffix(parts) | Action::Insert { text: parts, .. } => {
+            Action::PadNumbers { .. } => Self::Pad,
+            Action::Prefix(parts)
+            | Action::Suffix(parts)
+            | Action::Insert { text: parts, .. }
+            | Action::InsertFromEnd { text: parts, .. } => {
                 // A counter with its separator is numbering, whatever its place.
                 let others = |part: &Part| !matches!(part, Part::Text(_) | Part::Counter { .. });
                 let counts = |part: &Part| matches!(part, Part::Counter { .. });
@@ -235,6 +242,7 @@ impl Kind {
             Self::Clean => M::BatchClean,
             Self::Compose => M::BatchCompose,
             Self::Number => M::BatchNumber,
+            Self::Pad => M::BatchPad,
         }
     }
 
@@ -256,12 +264,16 @@ impl Kind {
             },
             Self::Compose => Action::Compose(vec![Part::Current]),
             Self::Number => Action::Suffix(vec![Part::Text(" ".into()), counter()]),
+            Self::Pad => Action::PadNumbers {
+                width: 3,
+                which: Numbers::All,
+            },
         }
     }
 }
 
 /// The choices of a "Remove" rule, with the text or the number each keeps.
-pub(super) fn removals(action: &Action) -> [Action; 6] {
+pub(super) fn removals(action: &Action) -> [Action; 7] {
     let text = match action {
         Action::RemovePrefix(text)
         | Action::RemoveSuffix(text)
@@ -271,6 +283,11 @@ pub(super) fn removals(action: &Action) -> [Action; 6] {
     };
     let count = match action {
         Action::RemoveFirst(count) | Action::RemoveLast(count) => *count,
+        Action::RemoveAt { count, .. } => *count,
+        _ => 1,
+    };
+    let position = match action {
+        Action::RemoveAt { position, .. } => *position,
         _ => 1,
     };
     [
@@ -278,6 +295,7 @@ pub(super) fn removals(action: &Action) -> [Action; 6] {
         Action::RemoveSuffix(text.clone()),
         Action::RemoveFirst(count),
         Action::RemoveLast(count),
+        Action::RemoveAt { position, count },
         Action::RemoveBefore(text.clone()),
         Action::RemoveAfter(text),
     ]
@@ -297,6 +315,7 @@ pub(super) fn variant(action: &Action) -> M {
         Action::RemoveSuffix(_) => M::BatchSuffix,
         Action::RemoveFirst(_) => M::BatchFirst,
         Action::RemoveLast(_) => M::BatchLast,
+        Action::RemoveAt { .. } => M::BatchRemoveAt,
         Action::RemoveBefore(_) => M::BatchBeforeText,
         Action::RemoveAfter(_) => M::BatchAfterText,
         Action::Uppercase => M::BatchUpper,
@@ -305,6 +324,12 @@ pub(super) fn variant(action: &Action) -> M {
         Action::Prefix(_) => M::BatchAtStart,
         Action::Suffix(_) => M::BatchAtEnd,
         Action::Insert { .. } => M::BatchAtPosition,
+        Action::InsertFromEnd { .. } => M::BatchAtPositionFromEnd,
+        Action::PadNumbers { which, .. } => match which {
+            Numbers::All => M::BatchNumbersAll,
+            Numbers::First => M::BatchNumbersFirst,
+            Numbers::Last => M::BatchNumbersLast,
+        },
         _ => M::BatchLower,
     }
 }
@@ -349,10 +374,23 @@ pub(super) fn summary(rule: &Rule, i18n: &I18n) -> String {
         Action::RemoveFirst(count) | Action::RemoveLast(count) => {
             format!("{} {count}", variant())
         }
+        Action::RemoveAt { position, count } => {
+            let mut args = FluentArgs::new();
+            args.set("count", *count);
+            args.set("position", *position);
+            i18n.text_with_args(M::BatchRemoveAtSummary, &args)
+                .to_string()
+        }
+        Action::PadNumbers { width, .. } => {
+            let mut args = FluentArgs::new();
+            args.set("numbers", variant());
+            args.set("digits", *width);
+            i18n.text_with_args(M::BatchPadSummary, &args).to_string()
+        }
         Action::Prefix(parts) | Action::Suffix(parts) => {
             format!("{} {}", variant(), quoted(&display(parts, false, i18n)))
         }
-        Action::Insert { position, text } => format!(
+        Action::Insert { position, text } | Action::InsertFromEnd { position, text } => format!(
             "{} {position} {}",
             variant(),
             quoted(&display(text, false, i18n))

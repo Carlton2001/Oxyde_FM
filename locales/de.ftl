@@ -637,6 +637,12 @@ batch-case = Schreibweise ändern
 batch-clean = Bereinigen
 batch-compose = Namen zusammensetzen
 batch-number = Nummerieren
+batch-pad = Zahlen auffüllen
+batch-numbers = Zahlen
+batch-numbers-all = Alle Zahlen
+batch-numbers-first = Erste Zahl
+batch-numbers-last = Letzte Zahl
+batch-pad-summary = { $numbers }, { $digits } Stellen
 batch-find = Suchen
 batch-with = Ersetzen durch
 batch-match-case = Groß-/Kleinschreibung beachten
@@ -651,6 +657,12 @@ batch-case-choice = Schreibweise
 batch-at-start = Am Anfang
 batch-at-end = Am Ende
 batch-at-position = An Stelle
+batch-at-position-from-end = An Stelle vom Ende
+batch-remove-at = Zeichen an einer Stelle
+batch-remove-at-summary = { $count ->
+    [one] { $count } Zeichen an Stelle { $position }
+   *[other] { $count } Zeichen an Stelle { $position }
+    }
 batch-prefix = Präfix
 batch-suffix = Suffix
 batch-first = Erste Zeichen

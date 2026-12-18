@@ -542,6 +542,12 @@ pub enum Message {
     BatchClean,
     BatchCompose,
     BatchNumber,
+    BatchPad,
+    BatchNumbers,
+    BatchNumbersAll,
+    BatchNumbersFirst,
+    BatchNumbersLast,
+    BatchPadSummary,
     BatchFind,
     BatchWith,
     BatchMatchCase,
@@ -556,6 +562,9 @@ pub enum Message {
     BatchAtStart,
     BatchAtEnd,
     BatchAtPosition,
+    BatchAtPositionFromEnd,
+    BatchRemoveAt,
+    BatchRemoveAtSummary,
     BatchPrefix,
     BatchSuffix,
     BatchFirst,
@@ -1772,6 +1781,12 @@ impl Message {
             Self::BatchClean => "batch-clean",
             Self::BatchCompose => "batch-compose",
             Self::BatchNumber => "batch-number",
+            Self::BatchPad => "batch-pad",
+            Self::BatchNumbers => "batch-numbers",
+            Self::BatchNumbersAll => "batch-numbers-all",
+            Self::BatchNumbersFirst => "batch-numbers-first",
+            Self::BatchNumbersLast => "batch-numbers-last",
+            Self::BatchPadSummary => "batch-pad-summary",
             Self::BatchFind => "batch-find",
             Self::BatchWith => "batch-with",
             Self::BatchMatchCase => "batch-match-case",
@@ -1786,6 +1801,9 @@ impl Message {
             Self::BatchAtStart => "batch-at-start",
             Self::BatchAtEnd => "batch-at-end",
             Self::BatchAtPosition => "batch-at-position",
+            Self::BatchAtPositionFromEnd => "batch-at-position-from-end",
+            Self::BatchRemoveAt => "batch-remove-at",
+            Self::BatchRemoveAtSummary => "batch-remove-at-summary",
             Self::BatchPrefix => "batch-prefix",
             Self::BatchSuffix => "batch-suffix",
             Self::BatchFirst => "batch-first",
@@ -3210,6 +3228,12 @@ mod tests {
                 Message::BatchClean,
                 Message::BatchCompose,
                 Message::BatchNumber,
+                Message::BatchPad,
+                Message::BatchNumbers,
+                Message::BatchNumbersAll,
+                Message::BatchNumbersFirst,
+                Message::BatchNumbersLast,
+                Message::BatchPadSummary,
                 Message::BatchFind,
                 Message::BatchWith,
                 Message::BatchMatchCase,
@@ -3224,6 +3248,9 @@ mod tests {
                 Message::BatchAtStart,
                 Message::BatchAtEnd,
                 Message::BatchAtPosition,
+                Message::BatchAtPositionFromEnd,
+                Message::BatchRemoveAt,
+                Message::BatchRemoveAtSummary,
                 Message::BatchPrefix,
                 Message::BatchSuffix,
                 Message::BatchFirst,
@@ -3963,6 +3990,9 @@ mod tests {
             args.set("other", "Date");
             args.set("ratio", "3.2");
             args.set("codec", "HEVC");
+            args.set("numbers", "Tous");
+            args.set("digits", 3);
+            args.set("position", 4);
             for message in messages {
                 let pattern = i18n
                     .active

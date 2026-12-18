@@ -460,6 +460,12 @@ batch-case = Modifier la casse
 batch-clean = Nettoyer
 batch-compose = Composer le nom
 batch-number = Numéroter
+batch-pad = Compléter les nombres
+batch-numbers = Nombres
+batch-numbers-all = Tous les nombres
+batch-numbers-first = Le premier nombre
+batch-numbers-last = Le dernier nombre
+batch-pad-summary = { $numbers }, { $digits } chiffres
 batch-find = Rechercher
 batch-with = Remplacer par
 batch-match-case = Respecter la casse
@@ -474,6 +480,12 @@ batch-case-choice = Casse
 batch-at-start = Au début
 batch-at-end = À la fin
 batch-at-position = À la position
+batch-at-position-from-end = À la position depuis la fin
+batch-remove-at = Des caractères à une position
+batch-remove-at-summary = { $count ->
+    [one] { $count } caractère à la position { $position }
+   *[other] { $count } caractères à la position { $position }
+    }
 batch-prefix = Le préfixe
 batch-suffix = Le suffixe
 batch-first = Les premiers caractères

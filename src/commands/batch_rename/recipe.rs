@@ -127,11 +127,21 @@ pub enum Action {
         position: u32,
         text: Vec<Part>,
     },
+    /// Inserts before the last `position` characters.
+    InsertFromEnd {
+        position: u32,
+        text: Vec<Part>,
+    },
     Compose(Vec<Part>),
     RemovePrefix(String),
     RemoveSuffix(String),
     RemoveFirst(u32),
     RemoveLast(u32),
+    /// Removes `count` characters after the first `position`.
+    RemoveAt {
+        position: u32,
+        count: u32,
+    },
     /// Removes the text up to the first delimiter, itself included.
     RemoveBefore(String),
     /// Removes the text from the last delimiter, itself included.
@@ -153,6 +163,20 @@ pub enum Action {
         all: bool,
         replacement: Vec<Part>,
     },
+    /// Writes numbers already in the name with `width` digits at least.
+    PadNumbers {
+        width: u8,
+        which: Numbers,
+    },
+}
+
+/// The numbers of a name a rule changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Numbers {
+    All,
+    First,
+    Last,
 }
 
 impl Action {
@@ -163,6 +187,7 @@ impl Action {
             | Self::Suffix(parts)
             | Self::Compose(parts)
             | Self::Insert { text: parts, .. }
+            | Self::InsertFromEnd { text: parts, .. }
             | Self::Replace {
                 replacement: parts, ..
             } => Some(parts),
@@ -176,6 +201,7 @@ impl Action {
             | Self::Suffix(parts)
             | Self::Compose(parts)
             | Self::Insert { text: parts, .. }
+            | Self::InsertFromEnd { text: parts, .. }
             | Self::Replace {
                 replacement: parts, ..
             } => Some(parts),

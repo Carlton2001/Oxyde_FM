@@ -434,22 +434,36 @@ impl BatchRenameWindow {
                 text(match kind {
                     Kind::Case => Message::BatchCaseChoice,
                     Kind::Remove => Message::BatchRemoveWhat,
+                    Kind::Pad => Message::BatchNumbers,
                     _ => Message::BatchPlace,
                 }),
                 text(labels::variant(action)),
             );
             let select = self.select("batch-variant", shown, cx);
             let choice = labelled(label, select, theme).flex_1();
-            let number = self
-                .field(Slot::Position, Message::BatchPosition, cx)
-                .or_else(|| self.field(Slot::Count, Message::BatchCount, cx));
-            body = body.child(
-                div()
-                    .flex()
-                    .gap(rems(0.5))
-                    .child(choice)
-                    .children(number.map(|number| number.w(rems(6.0)).flex_none())),
-            );
+            let count = match kind {
+                Kind::Pad => Message::BatchDigits,
+                _ => Message::BatchCount,
+            };
+            let numbers = [
+                self.field(Slot::Position, Message::BatchPosition, cx),
+                self.field(Slot::Count, count, cx),
+            ];
+            let numbers: Vec<Div> = numbers.into_iter().flatten().collect();
+            // Two numbers go under the choice, where both have room.
+            if numbers.len() > 1 {
+                body = body.child(choice).child(
+                    div()
+                        .flex()
+                        .gap(rems(0.5))
+                        .children(numbers.into_iter().map(|number| number.flex_1())),
+                );
+            } else {
+                let numbers = numbers
+                    .into_iter()
+                    .map(|number| number.w(rems(6.0)).flex_none());
+                body = body.child(div().flex().gap(rems(0.5)).child(choice).children(numbers));
+            }
         }
         body = body.children(self.field(Slot::Text, Message::BatchText, cx));
         let label = match kind {

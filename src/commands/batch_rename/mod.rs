@@ -266,6 +266,14 @@ impl Row<'_> {
             Action::RemoveLast(count) => {
                 return Ok(Some(text::remove_last(input, *count).to_owned()))
             }
+            Action::RemoveAt { position, count } => {
+                let start = text::grapheme_index(input, *position);
+                let end = start + text::grapheme_index(&input[start..], *count);
+                out = format!("{}{}", &input[..start], &input[end..]);
+            }
+            Action::PadNumbers { width, which } => {
+                out = text::pad_numbers(input, usize::from(*width), *which)
+            }
             Action::RemoveBefore(delimiter) | Action::RemoveAfter(delimiter)
                 if delimiter.is_empty() =>
             {
@@ -286,10 +294,16 @@ impl Row<'_> {
                     return Ok(None);
                 }
             }
-            Action::Prefix(parts) | Action::Suffix(parts) | Action::Insert { text: parts, .. } => {
+            Action::Prefix(parts)
+            | Action::Suffix(parts)
+            | Action::Insert { text: parts, .. }
+            | Action::InsertFromEnd { text: parts, .. } => {
                 let at = match action {
                     Action::Prefix(_) => 0,
                     Action::Insert { position, .. } => text::grapheme_index(input, *position),
+                    Action::InsertFromEnd { position, .. } => {
+                        text::remove_last(input, *position).len()
+                    }
                     _ => input.len(),
                 };
                 append(&mut out, &input[..at])?;

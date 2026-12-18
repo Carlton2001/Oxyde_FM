@@ -11,7 +11,7 @@ use crate::ui::format::format_size;
 use crate::ui::i18n::{FluentArgs, I18nContext, Language, Message};
 use gpui::*;
 use oxyde_lib::commands::batch_rename::{
-    Action, Condition, DateFormat, Field, Missing, Order, Part, Scope,
+    Action, Condition, DateFormat, Field, Missing, Numbers, Order, Part, Scope,
 };
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -257,16 +257,31 @@ impl BatchRenameWindow {
         let actions = match labels::Kind::of(action) {
             labels::Kind::Case => labels::CASES.to_vec(),
             labels::Kind::Remove => labels::removals(action).to_vec(),
+            labels::Kind::Pad => {
+                let width = match action {
+                    Action::PadNumbers { width, .. } => *width,
+                    _ => 3,
+                };
+                [Numbers::All, Numbers::First, Numbers::Last]
+                    .map(|which| Action::PadNumbers { width, which })
+                    .to_vec()
+            }
             _ => {
                 let parts = action.template().cloned().unwrap_or_default();
                 let position = match action {
-                    Action::Insert { position, .. } => *position,
+                    Action::Insert { position, .. } | Action::InsertFromEnd { position, .. } => {
+                        *position
+                    }
                     _ => 1,
                 };
                 vec![
                     Action::Prefix(parts.clone()),
                     Action::Suffix(parts.clone()),
                     Action::Insert {
+                        position,
+                        text: parts.clone(),
+                    },
+                    Action::InsertFromEnd {
                         position,
                         text: parts,
                     },
@@ -275,7 +290,12 @@ impl BatchRenameWindow {
         };
         let items = actions.into_iter().map(|choice| {
             let label = cx.i18n().text(labels::variant(&choice)).to_string();
-            let chosen = std::mem::discriminant(&choice) == std::mem::discriminant(action);
+            let chosen = match (&choice, action) {
+                (Action::PadNumbers { which, .. }, Action::PadNumbers { which: shown, .. }) => {
+                    which == shown
+                }
+                _ => std::mem::discriminant(&choice) == std::mem::discriminant(action),
+            };
             self.choice(label, chosen, cx, move |this, window, cx| {
                 if let Some(rule) = this.rule_mut() {
                     rule.action = choice.clone();

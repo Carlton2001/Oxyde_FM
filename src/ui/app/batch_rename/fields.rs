@@ -84,10 +84,19 @@ impl BatchRenameWindow {
                 | Action::RemoveBefore(text)
                 | Action::RemoveAfter(text),
             ) => Some(text.clone()),
-            (Slot::Count, Action::RemoveFirst(count) | Action::RemoveLast(count)) => {
-                Some(count.to_string())
-            }
-            (Slot::Position, Action::Insert { position, .. }) => Some(position.to_string()),
+            (
+                Slot::Count,
+                Action::RemoveFirst(count)
+                | Action::RemoveLast(count)
+                | Action::RemoveAt { count, .. },
+            ) => Some(count.to_string()),
+            (Slot::Count, Action::PadNumbers { width, .. }) => Some(width.to_string()),
+            (
+                Slot::Position,
+                Action::Insert { position, .. }
+                | Action::InsertFromEnd { position, .. }
+                | Action::RemoveAt { position, .. },
+            ) => Some(position.to_string()),
             (Slot::Template(side), _) => {
                 let template = self.templates[side as usize].as_ref()?;
                 Some(template.text().to_owned())
@@ -280,7 +289,17 @@ impl BatchRenameWindow {
                     | Action::RemoveBefore(value)
                     | Action::RemoveAfter(value) => *value = text.to_owned(),
                     Action::RemoveFirst(value) | Action::RemoveLast(value) => *value = count(text),
-                    Action::Insert { position, .. } => *position = count(text),
+                    Action::RemoveAt {
+                        position,
+                        count: value,
+                    } => match slot {
+                        Slot::Position => *position = count(text),
+                        _ => *value = count(text),
+                    },
+                    Action::Insert { position, .. } | Action::InsertFromEnd { position, .. } => {
+                        *position = count(text)
+                    }
+                    Action::PadNumbers { width, .. } => *width = number(text).clamp(1, 20) as u8,
                     _ => {}
                 }
             }

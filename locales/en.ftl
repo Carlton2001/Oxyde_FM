@@ -454,6 +454,12 @@ batch-case = Change case
 batch-clean = Clean up
 batch-compose = Compose the name
 batch-number = Number
+batch-pad = Pad numbers
+batch-numbers = Numbers
+batch-numbers-all = All numbers
+batch-numbers-first = First number
+batch-numbers-last = Last number
+batch-pad-summary = { $numbers }, { $digits } digits
 batch-find = Find
 batch-with = Replace with
 batch-match-case = Match case
@@ -468,6 +474,12 @@ batch-case-choice = Case
 batch-at-start = At the start
 batch-at-end = At the end
 batch-at-position = At position
+batch-at-position-from-end = At position from the end
+batch-remove-at = Characters at a position
+batch-remove-at-summary = { $count ->
+    [one] { $count } character at position { $position }
+   *[other] { $count } characters at position { $position }
+    }
 batch-prefix = Prefix
 batch-suffix = Suffix
 batch-first = First characters

@@ -1,4 +1,5 @@
 //! Transformations of a name that need no data from the file.
+use super::Numbers;
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -65,10 +66,82 @@ pub(super) fn clean(text: &str, separators: bool, accents: bool) -> String {
     if !accents {
         return joined;
     }
+    let mut plain = String::with_capacity(joined.len());
+    for character in joined.chars() {
+        match latin(character) {
+            Some(letters) => plain.push_str(letters),
+            None => plain.push(character),
+        }
+    }
     // Only Latin, Greek and Cyrillic marks: other scripts change letters with theirs.
-    joined
+    plain
         .nfd()
         .filter(|character| !matches!(character, '\u{300}'..='\u{36f}'))
         .nfc()
         .collect()
+}
+
+/// Latin letters that carry their mark inside, which decomposing does not take off.
+fn latin(character: char) -> Option<&'static str> {
+    Some(match character {
+        'ø' => "o",
+        'Ø' => "O",
+        'ł' => "l",
+        'Ł' => "L",
+        'đ' | 'ð' => "d",
+        'Đ' | 'Ð' => "D",
+        'ħ' => "h",
+        'Ħ' => "H",
+        'ŧ' => "t",
+        'Ŧ' => "T",
+        'ı' => "i",
+        'ŀ' => "l",
+        'Ŀ' => "L",
+        'ſ' => "s",
+        'ƒ' => "f",
+        'ĸ' => "k",
+        'œ' => "oe",
+        'Œ' => "OE",
+        'æ' => "ae",
+        'Æ' => "AE",
+        'ß' => "ss",
+        'ẞ' => "SS",
+        'þ' => "th",
+        'Þ' => "TH",
+        _ => return None,
+    })
+}
+
+/// Each run of ASCII digits chosen, with leading zeros up to `width` digits.
+pub(super) fn pad_numbers(text: &str, width: usize, which: Numbers) -> String {
+    let runs: Vec<(usize, usize)> = {
+        let mut runs = Vec::new();
+        let mut start = None;
+        for (index, byte) in text.bytes().enumerate().chain([(text.len(), b' ')]) {
+            match (byte.is_ascii_digit(), start) {
+                (true, None) => start = Some(index),
+                (false, Some(from)) => {
+                    runs.push((from, index));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        runs
+    };
+    let chosen = match which {
+        Numbers::All => &runs[..],
+        Numbers::First => &runs[..runs.len().min(1)],
+        Numbers::Last => &runs[runs.len().saturating_sub(1)..],
+    };
+    let mut out = String::with_capacity(text.len() + width);
+    let mut end = 0;
+    for &(from, to) in chosen {
+        out.push_str(&text[end..from]);
+        out.extend(std::iter::repeat_n('0', width.saturating_sub(to - from)));
+        out.push_str(&text[from..to]);
+        end = to;
+    }
+    out.push_str(&text[end..]);
+    out
 }

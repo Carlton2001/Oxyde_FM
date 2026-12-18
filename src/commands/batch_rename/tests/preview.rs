@@ -401,3 +401,50 @@ fn a_draft_of_another_version_is_dropped() {
     assert_eq!(Draft::from_value(later), None);
     assert_eq!(Draft::from_value(serde_json::json!({ "recipe": 3 })), None);
 }
+
+#[test]
+fn text_is_inserted_and_removed_at_a_position_counted_in_characters() {
+    let insert = |position| Action::InsertFromEnd {
+        position,
+        text: vec![Part::Text("-".into())],
+    };
+    let remove = |position, count| Action::RemoveAt { position, count };
+    for (action, expected) in [
+        (insert(2), "été-25.txt"),
+        (insert(0), "été25-.txt"),
+        (insert(9), "-été25.txt"),
+        (remove(1, 2), "é25.txt"),
+        (remove(3, 9), "été.txt"),
+        (remove(9, 1), "été25.txt"),
+    ] {
+        let name = preview(&recipe(vec![action.clone()]), "été25.txt", &[]);
+        assert_eq!(name.unwrap().name, expected, "{action:?}");
+    }
+}
+
+#[test]
+fn numbers_in_the_name_are_padded_as_chosen() {
+    let pad = |which| Action::PadNumbers { width: 3, which };
+    for (which, expected) in [
+        (Numbers::All, "img001_v002 (1234).jpg"),
+        (Numbers::First, "img001_v2 (1234).jpg"),
+        (Numbers::Last, "img1_v2 (1234).jpg"),
+    ] {
+        let name = preview(&recipe(vec![pad(which)]), "img1_v2 (1234).jpg", &[]);
+        assert_eq!(name.unwrap().name, expected);
+    }
+    let name = preview(&recipe(vec![pad(Numbers::Last)]), "track 7.mp3", &[]);
+    assert_eq!(name.unwrap().name, "track 007.mp3");
+    let name = preview(&recipe(vec![pad(Numbers::All)]), "notes.txt", &[]);
+    assert_eq!(name.unwrap().name, "notes.txt");
+}
+
+#[test]
+fn removing_accents_also_spells_out_latin_letters_with_inner_marks() {
+    let clean = Action::Clean {
+        separators: false,
+        accents: true,
+    };
+    let name = preview(&recipe(vec![clean]), "Łódź Ærø Œuvre Straße þorn.txt", &[]);
+    assert_eq!(name.unwrap().name, "Lodz AEro OEuvre Strasse thorn.txt");
+}

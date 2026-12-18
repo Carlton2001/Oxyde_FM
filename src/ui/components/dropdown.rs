@@ -39,6 +39,7 @@ pub enum IconName {
     /// What the entry types, in its place in the monospace face: a pattern of an expression.
     Pattern(&'static str),
     ListOrdered,
+    Hash,
     Replace,
     Type,
     CaseSensitive,
@@ -218,6 +219,7 @@ impl IconName {
             Self::Separator => "icons/minus.svg",
             Self::Pattern(_) => "icons/regex.svg",
             Self::ListOrdered => "icons/list-ordered.svg",
+            Self::Hash => "icons/hash.svg",
             Self::Replace => "icons/replace.svg",
             Self::Type => "icons/type.svg",
             Self::CaseSensitive => "icons/case-sensitive.svg",
