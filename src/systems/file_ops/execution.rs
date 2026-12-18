@@ -72,6 +72,7 @@ impl FileOperationManager {
                 FileOpType::Compress => Self::perform_compress(&op_clone, sources, destination),
                 FileOpType::Extract => Self::perform_extract(&op_clone, sources, destination),
                 FileOpType::NewFolder => Self::perform_new_folder(&op_clone, destination),
+                FileOpType::Format => Self::perform_format(&op_clone),
             }
         })
         .await;
@@ -134,6 +135,8 @@ impl FileOperationManager {
                     FileOpType::Delete => None,
                     // A folder created in an archive was never undone.
                     FileOpType::Compress | FileOpType::Extract | FileOpType::NewFolder => None,
+                    // Nothing undoes a format.
+                    FileOpType::Format => None,
                 }
             };
 

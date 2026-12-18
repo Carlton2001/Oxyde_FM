@@ -694,9 +694,52 @@ pub(crate) fn recovery_cause_is_explained(cause: &str) -> bool {
         || TransferDestinationCollision::from_message(cause).is_some()
 }
 
+/// Why a format failed, in the interface's language.
+pub fn format_failure(
+    failure: &oxyde_lib::commands::volume_format::FormatFailure,
+    i18n: &crate::ui::i18n::I18n,
+) -> String {
+    use crate::ui::i18n::Message;
+    use oxyde_lib::commands::volume_format::FormatFailure;
+    let message = match failure {
+        FormatFailure::Busy(programs) if !programs.is_empty() => {
+            let mut args = crate::ui::i18n::FluentArgs::new();
+            args.set("applications", programs.join(", "));
+            return format!(
+                "{} {}",
+                i18n.text(Message::FormatFailureBusy),
+                i18n.text_with_args(Message::DriveHolders, &args)
+            );
+        }
+        FormatFailure::Busy(_) => Message::FormatFailureBusy,
+        FormatFailure::Capacity { usable, total } => {
+            let mut args = crate::ui::i18n::FluentArgs::new();
+            args.set("usable", format_size(*usable, false, true, i18n.language()));
+            args.set("total", format_size(*total, false, true, i18n.language()));
+            return i18n
+                .text_with_args(Message::FormatFailureCapacity, &args)
+                .to_string();
+        }
+        FormatFailure::WriteProtected => Message::FormatFailureWriteProtected,
+        FormatFailure::NoMedia => Message::FormatFailureNoMedia,
+        FormatFailure::AccessDenied => Message::FormatFailureAccessDenied,
+        FormatFailure::Replaced => Message::FormatFailureReplaced,
+        FormatFailure::Size => Message::FormatFailureSize,
+        FormatFailure::Label => Message::FormatFailureLabel,
+        FormatFailure::Cancelled => Message::OpsCancelled,
+        FormatFailure::Other(detail) => return detail.clone(),
+    };
+    i18n.text(message).to_string()
+}
+
 pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
     use crate::ui::i18n::{FluentArgs, Message};
     use oxyde_lib::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+    if let Some((failure, _)) =
+        oxyde_lib::commands::volume_format::FormatFailure::from_message(detail)
+    {
+        return format_failure(&failure, i18n);
+    }
     if let Some(batch) = oxyde_lib::models::error::DeleteBatchFailure::from_message(detail) {
         let mut args = FluentArgs::new();
         args.set(

@@ -219,7 +219,7 @@ impl Render for OperationsPanelView {
         }
         self.measure_items(window, cx);
         let detail = match &operation {
-            // A new folder in an archive has no items to list.
+            // A new folder in an archive and a format have no items to list.
             Some(operation) => div()
                 .flex_1()
                 .min_w_0()
@@ -229,8 +229,11 @@ impl Render for OperationsPanelView {
                 .child(self.render_heading(operation, cx))
                 .child(self.render_overview(operation, cx))
                 .children(
-                    (operation.op_type != FileOpType::NewFolder)
-                        .then(|| self.render_items(operation, system, window, cx)),
+                    (!matches!(
+                        operation.op_type,
+                        FileOpType::NewFolder | FileOpType::Format
+                    ))
+                    .then(|| self.render_items(operation, system, window, cx)),
                 ),
             None => self.render_empty(cx),
         };

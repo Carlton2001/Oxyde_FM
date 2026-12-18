@@ -1,5 +1,8 @@
 //! Windows volume domain: assembles drives, hardware queries and disk images.
 use super::{DriveActions, MountedDiskImage, VolumeError, Volumes};
+use crate::commands::volume_format::{
+    FormatFailure, FormatProgress, FormatRequest, FormatTarget, VolumeUsers,
+};
 use crate::models::DriveInfo;
 
 pub struct WindowsVolumes;
@@ -24,12 +27,14 @@ impl Volumes for WindowsVolumes {
         super::windows_drives::watch_drive_changes(revision).map(Some)
     }
 
-    /// As Explorer: USB drives eject, local drives with a letter format.
+    /// As Explorer: USB drives eject, local drives with a letter format, removable ones
+    /// in Oxyde's window and the others in Disk Management.
     fn actions(&self, drive: &DriveInfo) -> DriveActions {
         DriveActions {
             unmount: false,
             eject: drive.is_usb(),
             format: super::windows_format::letter(drive).is_some(),
+            own_format: super::windows_format::own(drive),
         }
     }
 
@@ -38,7 +43,23 @@ impl Volumes for WindowsVolumes {
     }
 
     fn format(&self, drive: &DriveInfo, owner: Option<u64>) -> Result<(), VolumeError> {
-        super::windows_format::format(drive, owner)
+        super::windows_format::open_disk_management(drive, owner)
+    }
+
+    fn format_target(&self, drive: &DriveInfo) -> Result<FormatTarget, VolumeError> {
+        super::windows_format::target(drive)
+    }
+
+    fn format_volume(
+        &self,
+        request: &FormatRequest,
+        progress: &dyn FormatProgress,
+    ) -> Result<(), FormatFailure> {
+        super::windows_format::format_volume(request, progress)
+    }
+
+    fn format_users(&self, root: &str) -> VolumeUsers {
+        super::windows_format::format_users(root)
     }
 
     fn physical_disk_id(&self, path: &std::path::Path) -> u64 {

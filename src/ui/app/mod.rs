@@ -10,7 +10,7 @@ pub mod filters;
 pub(crate) use filters::GridMenuKind;
 mod cards;
 pub(crate) mod disk_images;
-mod drive_format;
+pub(crate) mod drive_format;
 mod drive_watchers;
 pub(crate) use drive_watchers::AfterMount;
 mod group_selection;
@@ -413,6 +413,9 @@ pub struct OxydeApp {
     pub(crate) network_force_confirmation: Option<network::NetworkForceConfirmation>,
     pub(crate) quit_confirmation: Option<quit::QuitConfirmation>,
     pub(crate) open_many: Option<open_many::OpenManyConfirmation>,
+    /// Oxyde's Format window for a removable volume (Windows).
+    pub(crate) format_prompt: Option<drive_format::FormatPrompt>,
+    pub(crate) format_prompt_revision: u64,
     pub(crate) network_force_focus_pending: bool,
     pub(crate) network_focus_restore: bool,
     pub _subscriptions: Vec<Subscription>,
@@ -834,6 +837,8 @@ impl OxydeApp {
             network_dialog_revision: 0,
             network_force_confirmation: None,
             open_many: None,
+            format_prompt: None,
+            format_prompt_revision: 0,
             quit_confirmation: None,
             network_force_focus_pending: false,
             network_focus_restore: false,

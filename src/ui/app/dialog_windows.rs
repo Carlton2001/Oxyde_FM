@@ -41,12 +41,13 @@ pub(super) enum DialogKind {
     Notice,
     QuitConfirmation,
     OpenMany,
+    Format,
 }
 
-pub(super) const DIALOG_KINDS: usize = 13;
+pub(super) const DIALOG_KINDS: usize = 14;
 
 impl DialogKind {
-    pub(super) const FIXED: [Self; 11] = [
+    pub(super) const FIXED: [Self; 12] = [
         Self::Rename,
         Self::Network,
         Self::NetworkForce,
@@ -58,6 +59,7 @@ impl DialogKind {
         Self::Notice,
         Self::QuitConfirmation,
         Self::OpenMany,
+        Self::Format,
     ];
 
     fn index(self) -> usize {
@@ -82,6 +84,7 @@ impl DialogKind {
             Self::Notice => "icons/circle-x.svg",
             Self::QuitConfirmation => "icons/triangle-exclamation-point.svg",
             Self::OpenMany => "icons/folder-open.svg",
+            Self::Format => "icons/paint-roller.svg",
         }
     }
 }

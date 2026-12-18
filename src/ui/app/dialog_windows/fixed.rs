@@ -1,5 +1,5 @@
 //! Dialogs locked over the main window: rename, compression, network drives, remote
-//! credentials, « Open With », confirmations and operation notices.
+//! credentials, « Open With », formatting, confirmations and operation notices.
 use super::DialogKind;
 use crate::ui::app::OxydeApp;
 use gpui::prelude::*;
@@ -22,6 +22,7 @@ impl DialogKind {
             | Self::RemoteLogin
             | Self::ArchivePassword
             | Self::OpenWith => 30.0,
+            Self::Format => 32.0,
             _ => 27.5,
         }
     }
@@ -42,6 +43,7 @@ impl DialogKind {
             Self::Notice => app.file_operation_notice.is_some(),
             Self::QuitConfirmation => app.quit_confirmation.is_some(),
             Self::OpenMany => app.open_many.is_some(),
+            Self::Format => app.format_prompt.is_some(),
             Self::Trash | Self::Conflict => false,
         }
     }
@@ -88,6 +90,11 @@ impl DialogKind {
             Self::QuitConfirmation => app.quit_confirmation.as_ref().map(|c| c.focus.clone()),
             // Opening is not destructive: Enter does what was asked, as in GNOME and Windows.
             Self::OpenMany => app.open_many.as_ref().map(|c| c.confirm_focus.clone()),
+            // The usage first, as it sets the fields under it.
+            Self::Format => app
+                .format_prompt
+                .as_ref()
+                .map(|prompt| prompt.controls[0].clone()),
             _ => None,
         }
     }
@@ -135,6 +142,7 @@ impl DialogKind {
                 app.resolve_quit_confirmation(false, window, cx);
             }
             Self::OpenMany => app.resolve_open_many(false, window, cx),
+            Self::Format => app.cancel_format_prompt(cx),
             Self::Trash | Self::Conflict => {}
         }
         cx.notify();
@@ -155,6 +163,7 @@ impl DialogKind {
             Self::Notice => app.dismiss_notice(),
             Self::QuitConfirmation => app.quit_confirmation = None,
             Self::OpenMany => app.open_many = None,
+            Self::Format => app.format_prompt = None,
             Self::Trash | Self::Conflict => {}
         }
     }
@@ -208,6 +217,8 @@ impl DialogKind {
                 crate::ui::components::open_many_confirmation::render(app, owner, window, cx)
                     .into_any_element()
             }
+            Self::Format => crate::ui::components::format_dialog::render(app, owner, window, cx)
+                .into_any_element(),
             Self::Trash | Self::Conflict => div().into_any_element(),
         }
     }

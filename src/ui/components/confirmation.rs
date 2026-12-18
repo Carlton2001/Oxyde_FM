@@ -74,29 +74,30 @@ pub(crate) fn body(
                         .children(details),
                 ),
         )
-        .when_some(warning, |body, warning| {
-            body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.5))
-                    .px(rems(0.75))
-                    .py(rems(0.5))
-                    .rounded_md()
-                    .border(rems(0.0625))
-                    .border_color(theme.warning_border)
-                    .bg(theme.warning_background)
-                    .text_color(theme.warning_text)
-                    .child(
-                        svg()
-                            .path("icons/triangle-exclamation-point.svg")
-                            .size(rems(0.875))
-                            .flex_none()
-                            .text_color(theme.warning_text),
-                    )
-                    .child(div().flex_1().min_w_0().child(warning)),
-            )
-        })
+        .when_some(warning, |body, text| body.child(self::warning(text, theme)))
+}
+
+/// What an action cannot undo, in the warning's colors.
+pub(crate) fn warning(text: SharedString, theme: OxydeTheme) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(rems(0.5))
+        .px(rems(0.75))
+        .py(rems(0.5))
+        .rounded_md()
+        .border(rems(0.0625))
+        .border_color(theme.warning_border)
+        .bg(theme.warning_background)
+        .text_color(theme.warning_text)
+        .child(
+            svg()
+                .path("icons/triangle-exclamation-point.svg")
+                .size(rems(0.875))
+                .flex_none()
+                .text_color(theme.warning_text),
+        )
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 /// A secondary line under the question.

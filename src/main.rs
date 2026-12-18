@@ -208,6 +208,10 @@ fn main() {
     if crate::ui::preview_worker::run_if_requested() {
         return;
     }
+    #[cfg(target_os = "windows")]
+    if oxyde_lib::platform::run_format_helper_if_requested() {
+        return;
+    }
     let idle_gpus = oxyde_lib::platform::platform().prefer_display_gpu();
     let open_file_limit = oxyde_lib::platform::platform().raise_open_file_limit();
     if let Err(error) = oxyde_lib::app_paths::initialize() {

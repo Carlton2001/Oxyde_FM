@@ -1,5 +1,8 @@
 //! Volume domain: drive inventory, change notifications, ejection and disk images.
 use super::MountedDiskImage;
+use crate::commands::volume_format::{
+    FormatFailure, FormatProgress, FormatRequest, FormatTarget, VolumeUsers,
+};
 use crate::models::DriveInfo;
 
 /// What the drive menu offers for a volume.
@@ -7,8 +10,12 @@ use crate::models::DriveInfo;
 pub struct DriveActions {
     pub unmount: bool,
     pub eject: bool,
-    /// The system's disk utility can format the volume, as Nautilus offers it.
+    /// The volume can be formatted: by the system's disk utility, as Nautilus offers it,
+    /// or by Oxyde's own window when `own_format`.
     pub format: bool,
+    /// Oxyde's Format window formats it (`format_target`, `format_volume`), rather than
+    /// the system's utility `format` opens.
+    pub own_format: bool,
 }
 
 /// A filesystem the system knows but has not mounted; `id` is what `mount` takes.
@@ -138,6 +145,7 @@ pub trait Volumes: Send + Sync {
             unmount: false,
             eject: drive.is_usb(),
             format: false,
+            own_format: false,
         }
     }
     fn unmounted(&self) -> Vec<UnmountedVolume> {
@@ -156,6 +164,22 @@ pub trait Volumes: Send + Sync {
     /// parents it. The dialog confirms, unmounts and formats; this may block until it closes.
     fn format(&self, _drive: &DriveInfo, _owner: Option<u64>) -> Result<(), VolumeError> {
         Err(VolumeError::Other("Formatting is not supported".into()))
+    }
+    /// What Oxyde's Format window shows of a drive whose `actions` offer `own_format`.
+    fn format_target(&self, drive: &DriveInfo) -> Result<FormatTarget, VolumeError> {
+        Err(VolumeError::Other(drive.path.clone()))
+    }
+    /// Formats as the window asked, reporting to `progress`; blocks until done.
+    fn format_volume(
+        &self,
+        _request: &FormatRequest,
+        _progress: &dyn FormatProgress,
+    ) -> Result<(), FormatFailure> {
+        Err(FormatFailure::Other("Formatting is not supported".into()))
+    }
+    /// The programs that would keep `root` from being formatted now; blocks briefly.
+    fn format_users(&self, _root: &str) -> VolumeUsers {
+        VolumeUsers::default()
     }
     fn physical_disk_id(&self, path: &std::path::Path) -> u64;
     fn is_ssd(&self, path: &std::path::Path) -> bool;

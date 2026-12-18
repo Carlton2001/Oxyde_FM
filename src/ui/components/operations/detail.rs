@@ -55,6 +55,7 @@ pub(super) fn kind(op_type: &FileOpType) -> (Message, &'static str) {
         FileOpType::Compress => (Message::OpCompress, "icons/archive.svg"),
         FileOpType::Extract => (Message::OpExtract, "icons/archive-arrow-down.svg"),
         FileOpType::NewFolder => (Message::OpNewFolder, "icons/folder-plus.svg"),
+        FileOpType::Format => (Message::OpFormat, "icons/paint-roller.svg"),
     }
 }
 

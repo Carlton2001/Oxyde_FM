@@ -16,6 +16,7 @@ mod copy;
 mod delete;
 mod execution;
 mod extract;
+mod format;
 mod new_folder;
 mod scheduler;
 mod summaries;
@@ -57,6 +58,8 @@ pub enum FileOpType {
     Extract,
     /// A folder created inside an archive, which rewrites the archive.
     NewFolder,
+    /// A removable volume formatted from Oxyde's Format window.
+    Format,
 }
 
 #[derive(Debug, Clone)]
@@ -149,6 +152,8 @@ pub struct FileOperation {
     execution_started: bool,
     /// The copy of a Redo, which runs in place of a transfer.
     redo_copy: Option<history_redo::RedoCopy>,
+    /// What a format writes, for `FileOpType::Format`.
+    volume_format: Option<Arc<crate::commands::volume_format::FormatRequest>>,
 }
 
 impl FileOperation {
@@ -234,6 +239,7 @@ impl FileOperation {
             resume_requested: self.resume_requested,
             execution_started: self.execution_started,
             redo_copy: None,
+            volume_format: self.volume_format.clone(),
         }
     }
 
@@ -313,6 +319,7 @@ impl FileOperation {
             resume_requested: false,
             execution_started: false,
             redo_copy: None,
+            volume_format: None,
         }
     }
 

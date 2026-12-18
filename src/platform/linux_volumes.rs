@@ -140,6 +140,7 @@ impl Volumes for LinuxVolumes {
             unmount: mounted && !eject,
             eject: mounted && eject,
             format: drive.device.is_some() && format::available(),
+            own_format: false,
         }
     }
 

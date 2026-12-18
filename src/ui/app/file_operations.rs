@@ -531,6 +531,7 @@ impl OxydeApp {
                                         FileOpType::Delete => Message::ToastDeleteCompleted,
                                         FileOpType::Compress => Message::ToastCompressCompleted,
                                         FileOpType::Extract => Message::ToastExtractCompleted,
+                                        FileOpType::Format => Message::ToastFormatCompleted,
                                         // A new folder is renamed at once, without a notification.
                                         FileOpType::NewFolder => {
                                             this.archive_folder_created(&op_id, cx);

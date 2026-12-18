@@ -33,6 +33,19 @@ struct Notice {
 }
 
 fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
+    if let Some((failure, _)) =
+        oxyde_lib::commands::volume_format::FormatFailure::from_message(detail)
+    {
+        return Notice {
+            title: i18n.text(Message::FormatFailedTitle),
+            heading: i18n.text(Message::FormatFailedHeading),
+            note: None,
+            cause: Some(crate::ui::format::format_failure(&failure, i18n)),
+            locations: Vec::new(),
+            more: None,
+            hint: Some(i18n.text(Message::FormatFailedHint)),
+        };
+    }
     if let Some(recovery) = ArchiveRecoveryFailure::from_message(detail) {
         let more = (recovery.omitted > 0).then(|| {
             let mut args = FluentArgs::new();

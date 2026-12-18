@@ -2230,6 +2230,13 @@ pub(crate) fn finish_failed_worker_shutdown() -> Result<(), String> {
     windows_impl::shutdown_with(1)
 }
 
+/// The elevated Oxyde a whole-disk reset starts (`--format-disk`) resets the disk and
+/// exits; whether this process was that one.
+#[cfg(target_os = "windows")]
+pub fn run_format_helper_if_requested() -> bool {
+    windows_format::run_helper_if_requested()
+}
+
 /// Internal worker dispatch; never called by the UI to bypass process isolation.
 pub fn local_preview_worker_reply(
     mode: &str,

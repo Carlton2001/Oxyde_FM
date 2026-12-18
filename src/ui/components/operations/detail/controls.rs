@@ -8,7 +8,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::{FileOperationManager, OpStatus, OperationDetail};
+use oxyde_lib::systems::file_ops::{FileOpType, FileOperationManager, OpStatus, OperationDetail};
 use std::sync::Arc;
 
 /// A footer button with its icon and label; `active` keeps a toggle selected. `focus`
@@ -94,6 +94,8 @@ pub(in super::super) fn render(
         ));
     }
     let can_start = matches!(operation.status, OpStatus::Paused | OpStatus::Queued);
+    // A format runs in one system call: it can wait its turn, not pause nor speed up.
+    let adjustable = operation.op_type != FileOpType::Format;
     let turbo = operation.turbo;
     let (pause_id, turbo_id) = (id.clone(), id.clone());
     row.child(command(
@@ -109,7 +111,7 @@ pub(in super::super) fn render(
             } else {
                 Message::OpsPause
             }),
-            true,
+            adjustable || can_start,
             false,
             &focus[0],
             cx,
@@ -117,7 +119,9 @@ pub(in super::super) fn render(
         manager.clone(),
         app.clone(),
         move |manager| {
-            manager.set_paused(&pause_id, !can_start);
+            if adjustable || can_start {
+                manager.set_paused(&pause_id, !can_start);
+            }
         },
     ))
     // Turbo is a toggle: its button stays selected while it is on.
@@ -130,7 +134,7 @@ pub(in super::super) fn render(
                 "icons/zap-off.svg"
             },
             i18n.text(Message::OpsTurbo),
-            true,
+            adjustable,
             turbo,
             &focus[1],
             cx,
@@ -143,7 +147,9 @@ pub(in super::super) fn render(
         manager.clone(),
         app.clone(),
         move |manager| {
-            manager.set_turbo(&turbo_id, !turbo);
+            if adjustable {
+                manager.set_turbo(&turbo_id, !turbo);
+            }
         },
     ))
     .child(command(

@@ -9,6 +9,7 @@ mod context_menu;
 pub(crate) mod dialog;
 pub mod dropdown;
 pub mod file_list;
+pub(crate) mod format_dialog;
 mod history_actions;
 pub mod icons;
 pub mod input;
