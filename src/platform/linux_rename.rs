@@ -28,6 +28,29 @@ pub(super) fn exclusive(
     rustix::fs::renameat(from_parent, from, parent, to).map_err(io::Error::from)
 }
 
+/// `NFS_SUPER_MAGIC`: the client refuses every rename flag.
+const NFS: i64 = 0x6969;
+
+/// FUSE servers known to refuse `RENAME_NOREPLACE`: sshfs, and block devices (ntfs-3g,
+/// exfat-fuse). Others are only known when a rename fails.
+fn refusing_fuse(kind: &str) -> bool {
+    kind == "fuseblk" || kind == "fuse.sshfs"
+}
+
+/// Whether `RENAME_NOREPLACE` can be expected to work in `directory`.
+#[allow(
+    clippy::unnecessary_cast,
+    reason = "`f_type` is narrower on 32-bit targets"
+)]
+pub(super) fn exclusive_supported(directory: &File) -> bool {
+    use super::linux_file_names::{fuse_type, FUSE};
+    match rustix::fs::fstatfs(directory).map(|status| status.f_type as i64) {
+        Ok(NFS) => false,
+        Ok(FUSE) => !fuse_type(directory).is_some_and(|kind| refusing_fuse(&kind)),
+        _ => true,
+    }
+}
+
 /// Whether a rename between these folders stays on one mount of one file system,
 /// so that the kernel accepts it instead of refusing it with `EXDEV`. Btrfs
 /// subvolumes share a mount but not a device, bind mounts the reverse.

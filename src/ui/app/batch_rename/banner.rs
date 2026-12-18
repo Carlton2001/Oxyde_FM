@@ -47,6 +47,7 @@ pub(super) enum Banner {
 pub(super) struct Report {
     cancelled: bool,
     stale: bool,
+    unprotected: bool,
     error: String,
     path: String,
     restored: usize,
@@ -69,6 +70,7 @@ impl Report {
         Self {
             cancelled: failure.cancelled(),
             stale: failure.stale(),
+            unprotected: failure.unprotected(),
             error: failure.error.to_string(),
             path: shown(&failure.path),
             restored: failure.restored,
@@ -247,12 +249,15 @@ impl BatchRenameWindow {
                     Message::BatchFailed
                 };
                 // "No name changed" would contradict the names left changed below.
-                if report.restored == 0 && !report.left.is_empty() {
-                    text(title)
-                } else {
+                let mut title = text(title).to_string();
+                if report.restored > 0 || report.left.is_empty() {
                     let restored = counted(Message::BatchRestored, report.restored);
-                    format!("{} {restored}", text(title)).into()
+                    title = format!("{title} {restored}");
                 }
+                if report.unprotected && !report.cancelled {
+                    title = format!("{title} {}", text(Message::BatchUnprotectedDetail));
+                }
+                title.into()
             }
             Banner::Unread(error) => {
                 buttons.push(dismiss(Message::Close));

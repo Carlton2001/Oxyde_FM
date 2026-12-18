@@ -787,6 +787,9 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
             }
         };
     }
+    if oxyde_lib::models::error::ExclusiveRenameUnavailable::from_message(detail) {
+        return i18n.text(Message::BatchUnprotected).to_string();
+    }
     if oxyde_lib::models::error::DeleteAccessDenied::from_message(detail) {
         return i18n.text(Message::ShellDeleteAccessDenied).to_string();
     }

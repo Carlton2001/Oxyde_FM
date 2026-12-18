@@ -372,9 +372,11 @@ impl BatchRenameWindow {
                 let name = path.and_then(|path| path.file_name()).unwrap_or_default();
                 name.to_string_lossy().into_owned()
             };
-            SharedString::from(labels::problem(problem, other, i18n))
+            let text = SharedString::from(labels::problem(problem, other, i18n));
+            let detail = labels::problem_detail(problem, i18n).map(SharedString::from);
+            (text.clone(), detail.unwrap_or(text))
         });
-        if let Some(problem) = problem {
+        if let Some((problem, detail)) = problem {
             let path = self.paths.get(row).and_then(|path| path.file_name());
             let proposed = path.is_some_and(|name| name.to_string_lossy() != state.name);
             return after
@@ -395,8 +397,8 @@ impl BatchRenameWindow {
                         .min_w_0()
                         .flex_1()
                         .text_color(theme.error)
-                        .child(div().truncate().child(problem.clone()))
-                        .fixed_tooltip(Tooltip::text(problem)),
+                        .child(div().truncate().child(problem))
+                        .fixed_tooltip(Tooltip::text(detail)),
                 );
         }
         let added = HighlightStyle {

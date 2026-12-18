@@ -89,6 +89,8 @@ pub enum RowProblem {
     /// No longer in its folder under this name.
     Vanished,
     Folder(String),
+    /// Its folder's file system cannot rename without risking to replace a file.
+    Unprotected,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -641,6 +643,7 @@ fn publishable(
             for (row, refusal) in refusals {
                 let problem = match refusal {
                     Refusal::Folder(error) => RowProblem::Folder(error),
+                    Refusal::Unprotected => RowProblem::Unprotected,
                     Refusal::Conflict(conflict) => match conflict {
                         Conflict::MissingSource(_) | Conflict::AmbiguousSource(_) => {
                             RowProblem::Vanished

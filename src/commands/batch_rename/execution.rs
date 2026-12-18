@@ -157,6 +157,8 @@ impl Source {
 #[derive(Clone, Debug)]
 pub(super) enum Refusal {
     Folder(String),
+    /// The file system cannot rename without risking to replace a file.
+    Unprotected,
     Conflict(Conflict),
 }
 
@@ -179,6 +181,10 @@ pub(super) fn prepare(
             .iter()
             .map(|(_, source, name)| (source.name(), *name))
             .collect();
+        if !exclusive(&group[0].1.path) {
+            refusals.extend(group.iter().map(|(row, ..)| (*row, Refusal::Unprotected)));
+            continue;
+        }
         let order = listing(&group[0].1.path, folder).map(|(rules, entries)| {
             directory_order(rules, entries.iter().map(|name| name.as_os_str()), &pairs)
         });
@@ -226,6 +232,13 @@ pub(super) fn prepare(
     } else {
         Err(refusals)
     }
+}
+
+/// Known in advance on some file systems; others fail at the first rename, which the
+/// failure explains the same way. A folder that cannot be held is reported by its listing.
+fn exclusive(item: &Path) -> bool {
+    let parents = HeldParents::new(item).ok();
+    parents.is_none_or(|parents| platform().exclusive_rename(parents.directory()))
 }
 
 fn listing(item: &Path, folder: &Path) -> io::Result<(FileNameRules, Vec<OsString>)> {
@@ -321,6 +334,11 @@ impl Failure {
     /// An entry was modified or replaced since the preview.
     pub fn stale(&self) -> bool {
         self.error.kind() == io::ErrorKind::InvalidData
+    }
+
+    /// The file system cannot rename without risking to replace a file.
+    pub fn unprotected(&self) -> bool {
+        crate::models::error::ExclusiveRenameUnavailable::from_message(&self.error.to_string())
     }
 }
 

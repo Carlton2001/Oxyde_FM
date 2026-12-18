@@ -367,13 +367,19 @@ pub(super) fn rename_batch_item(
     if entry(parent, name)? != expected {
         return Err(changed(name));
     }
-    rustix::fs::renameat_with(
+    match rustix::fs::renameat_with(
         parent,
         name,
         parent,
         target,
         rustix::fs::RenameFlags::NOREPLACE,
-    )?;
+    ) {
+        Err(Errno::INVAL) => Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            crate::models::error::ExclusiveRenameUnavailable,
+        )),
+        result => result.map_err(io::Error::from),
+    }?;
     confirm(expected, parent, name, parent, target)
 }
 

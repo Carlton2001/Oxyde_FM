@@ -7,6 +7,7 @@ rename-name-placeholder = Nome del file
 rename-error-empty-name = Il nome non può essere vuoto.
 
 rename-error-already-exists = Qui esiste già un file o una cartella con questo nome.
+rename-error-case-only = Questo volume ignora le maiuscole: rinomini prima con un altro nome.
 
 rename-error-not-found = L’elemento da rinominare non esiste più o non è accessibile.
 
@@ -882,7 +883,10 @@ batch-underflow = Contatore sotto zero
 batch-keep-extension = Mantieni l’estensione «{ $suffix }»: file associato
 batch-duplicate = Stesso nome di «{ $name }»
 batch-occupied = Questo nome esiste già nella cartella
-batch-case-only = Questo volume non consente di cambiare solo le maiuscole
+batch-case-only = Cambiano solo le maiuscole, e questo volume non le distingue
+batch-case-only-detail = Questo volume, come FAT o exFAT, non distingue le maiuscole dalle minuscole: il vecchio e il nuovo nome vi sono lo stesso nome, e Linux non cambierebbe nulla. Passi prima da un altro nome, per esempio con un secondo lotto.
+batch-unprotected = Questo volume non può rinominare senza rischiare di sovrascrivere un file
+batch-unprotected-detail = Su questo volume (NFS, sshfs, NTFS tramite ntfs-3g…), Linux non può garantire che un file comparso nel frattempo con il nuovo nome non venga sovrascritto. La rinomina in blocco non corre questo rischio: rinomini questi elementi uno per uno.
 batch-cycle = I nomi non si possono scambiare in un solo blocco
 batch-vanished = Elemento non trovato
 batch-reading = Lettura dei file: { $done } di { $total }

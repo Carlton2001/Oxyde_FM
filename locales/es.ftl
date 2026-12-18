@@ -7,6 +7,7 @@ rename-name-placeholder = Nombre del archivo
 rename-error-empty-name = El nombre no puede estar vacío.
 
 rename-error-already-exists = Ya existe aquí un archivo o una carpeta con este nombre.
+rename-error-case-only = Este volumen ignora las mayúsculas: renombre primero con otro nombre.
 
 rename-error-not-found = El elemento que se va a renombrar ya no existe o no está accesible.
 
@@ -882,7 +883,10 @@ batch-underflow = Contador por debajo de cero
 batch-keep-extension = Mantener la extensión «{ $suffix }»: archivo asociado
 batch-duplicate = Mismo nombre que «{ $name }»
 batch-occupied = Este nombre ya existe en la carpeta
-batch-case-only = Este volumen no permite cambiar solo las mayúsculas
+batch-case-only = Solo cambian las mayúsculas, y este volumen no las distingue
+batch-case-only-detail = Este volumen, como FAT o exFAT, no distingue mayúsculas de minúsculas: el nombre antiguo y el nuevo son allí el mismo nombre, y Linux no cambiaría nada. Pase antes por otro nombre, por ejemplo con un segundo lote.
+batch-unprotected = Este volumen no puede renombrar sin riesgo de sobrescribir un archivo
+batch-unprotected-detail = En este volumen (NFS, sshfs, NTFS mediante ntfs-3g…), Linux no puede garantizar que un archivo aparecido entretanto con el nuevo nombre no se sobrescriba. El renombrado por lotes no asume ese riesgo: renombre estos elementos uno por uno.
 batch-cycle = No se pueden intercambiar nombres en un solo lote
 batch-vanished = Elemento no encontrado
 batch-reading = Leyendo archivos: { $done } de { $total }

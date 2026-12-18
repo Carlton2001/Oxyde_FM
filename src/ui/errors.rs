@@ -143,6 +143,9 @@ pub fn rename_message(error: &CommandError) -> Message {
         }
         None => {}
     }
+    if oxyde_lib::models::error::CaseOnlyRenameIgnored::from_message(&error.to_string()) {
+        return Message::RenameCaseOnly;
+    }
     match error {
         CommandError::IoError(message) if already_exists(message) => Message::RenameAlreadyExists,
         CommandError::PathNotFound(_) => Message::RenameNotFound,

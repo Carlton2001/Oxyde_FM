@@ -170,3 +170,38 @@ fn an_exfat_folder_renames_and_rolls_back_a_whole_batch() {
     assert!(failure.left.is_empty(), "{failure:?}");
     assert!(paths.iter().all(|p| p.exists()));
 }
+
+/// Where `RENAME_NOREPLACE` is refused (NFS, sshfs, fuse2fs…), the batch is refused in
+/// the preview or fails at its first rename, explained, and nothing changes:
+/// `OXYDE_TEST_UNPROTECTED=<mount>[:<mount>…]`.
+#[test]
+fn a_file_system_without_exclusive_rename_changes_no_name() {
+    let Some(mounts) = std::env::var_os("OXYDE_TEST_UNPROTECTED") else {
+        return;
+    };
+    for mount in std::env::split_paths(&mounts) {
+        let root = tempfile::tempdir_in(&mount).unwrap();
+        let paths = ["a", "b"].map(|name| root.path().join(name));
+        for path in &paths {
+            fs::write(path, "kept").unwrap();
+        }
+        let [a, b] = paths.clone().map(|path| Source::capture(path).unwrap());
+        match prepare(&[(0, &a, "x"), (1, &b, "y")]) {
+            Err(refusals) => assert!(
+                refusals
+                    .iter()
+                    .all(|(_, refusal)| matches!(refusal, Refusal::Unprotected)),
+                "{}: {refusals:?}",
+                mount.display()
+            ),
+            Ok(changes) => {
+                let failure =
+                    execute(changes, &HistoryManager::new(), &Progress::default()).unwrap_err();
+                assert!(failure.unprotected(), "{}: {failure:?}", mount.display());
+                assert!(failure.left.is_empty());
+            }
+        }
+        assert!(paths.iter().all(|path| path.exists()));
+        assert!(!root.path().join("x").exists() && !root.path().join("y").exists());
+    }
+}

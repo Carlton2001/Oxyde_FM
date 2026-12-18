@@ -39,6 +39,37 @@ impl MountNotEntered {
     }
 }
 
+/// The file system cannot rename without replacing an entry that takes the name
+/// meanwhile (NFS, most FUSE servers): batches refuse that risk.
+#[derive(Debug)]
+pub struct ExclusiveRenameUnavailable;
+impl fmt::Display for ExclusiveRenameUnavailable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Exclusive rename unavailable on this file system")
+    }
+}
+impl std::error::Error for ExclusiveRenameUnavailable {}
+impl ExclusiveRenameUnavailable {
+    pub fn from_message(message: &str) -> bool {
+        message.contains("Exclusive rename unavailable on this file system")
+    }
+}
+
+/// A rename changing only the case, on a file system that sees both names as one.
+#[derive(Debug)]
+pub struct CaseOnlyRenameIgnored;
+impl fmt::Display for CaseOnlyRenameIgnored {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Case-only rename ignored by this file system")
+    }
+}
+impl std::error::Error for CaseOnlyRenameIgnored {}
+impl CaseOnlyRenameIgnored {
+    pub fn from_message(message: &str) -> bool {
+        message.contains("Case-only rename ignored by this file system")
+    }
+}
+
 /// A listing given up on a server that did not answer in time; the read is left behind.
 #[derive(Debug)]
 pub struct ServerNoAnswer {

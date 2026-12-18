@@ -600,6 +600,11 @@ pub trait Platform: Send + Sync {
 
     /// Name comparison of an existing directory; newly created children inherit it.
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<FileNameRules>;
+    /// Whether a rename in this folder can refuse, atomically, a name taken meanwhile.
+    /// `false` where the file system is known to refuse it (batches then explain why).
+    fn exclusive_rename(&self, _directory: &std::fs::File) -> bool {
+        true
+    }
     /// Background-only, scoped to one listing or search. Only metadata is queried.
     fn cloud_status_probe(&self, _directory: &std::path::Path) -> Option<CloudStatusProbe> {
         None

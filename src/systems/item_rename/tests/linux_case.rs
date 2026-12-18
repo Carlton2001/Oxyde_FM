@@ -19,6 +19,9 @@ fn a_case_only_rename_on_a_caseless_system_is_refused_without_effect() {
             "{}: {error}",
             mount.display()
         );
+        assert!(crate::models::error::CaseOnlyRenameIgnored::from_message(
+            &error.to_string()
+        ));
         let names: Vec<_> = std::fs::read_dir(root.path())
             .unwrap()
             .map(|entry| entry.unwrap().file_name())

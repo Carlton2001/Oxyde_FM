@@ -7,6 +7,7 @@ rename-name-placeholder = Dateiname
 rename-error-empty-name = Der Name darf nicht leer sein.
 
 rename-error-already-exists = Hier existiert bereits eine Datei oder ein Ordner mit diesem Namen.
+rename-error-case-only = Dieses Volume ignoriert die Schreibweise: Benennen Sie zuerst in einen anderen Namen um.
 
 rename-error-not-found = Das umzubenennende Element existiert nicht mehr oder ist nicht mehr zugänglich.
 
@@ -882,7 +883,10 @@ batch-underflow = Zähler unter null
 batch-keep-extension = Erweiterung „{ $suffix }“ beibehalten: zugehörige Datei
 batch-duplicate = Gleicher Name wie „{ $name }“
 batch-occupied = Dieser Name ist im Ordner bereits vorhanden
-batch-case-only = Dieses Volume erlaubt keine reine Änderung der Schreibweise
+batch-case-only = Nur die Schreibweise ändert sich, und dieses Volume unterscheidet sie nicht
+batch-case-only-detail = Dieses Volume unterscheidet wie FAT oder exFAT nicht zwischen Groß- und Kleinschreibung: Alter und neuer Name sind dort derselbe Name, und Linux würde nichts ändern. Benennen Sie zuerst in einen anderen Namen um, zum Beispiel mit einem zweiten Durchgang.
+batch-unprotected = Dieses Volume kann nicht umbenennen, ohne das Überschreiben einer Datei zu riskieren
+batch-unprotected-detail = Auf diesem Volume (NFS, sshfs, NTFS über ntfs-3g…) kann Linux nicht garantieren, dass eine inzwischen unter dem neuen Namen entstandene Datei nicht überschrieben wird. Die Stapelumbenennung geht dieses Risiko nicht ein: Benennen Sie diese Elemente einzeln um.
 batch-cycle = Namen können nicht in einem Durchgang getauscht werden
 batch-vanished = Element nicht gefunden
 batch-reading = Dateien werden gelesen: { $done } von { $total }

@@ -47,26 +47,27 @@ pub(crate) fn rename_captured_with_checkpoint(
             return Err(history_failure(&source, true));
         }
     }
-    match platform().track_source_item(destination_parents.directory(), &destination) {
-        Ok(target)
-            if !same_case_only_entry(
-                &file,
-                &target,
-                &parents,
-                destination_parents,
-                &source,
-                &destination,
-            )? =>
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "Rename target already exists",
-            ));
-        }
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
+    let case_only =
+        match platform().track_source_item(destination_parents.directory(), &destination) {
+            Ok(target)
+                if !same_case_only_entry(
+                    &file,
+                    &target,
+                    &parents,
+                    destination_parents,
+                    &source,
+                    &destination,
+                )? =>
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "Rename target already exists",
+                ));
+            }
+            Ok(_) => true,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error),
+        };
     checkpoint()?;
     for parent in [parents.directory(), destination_parents.directory()] {
         let metadata = parent.metadata()?;
@@ -85,7 +86,13 @@ pub(crate) fn rename_captured_with_checkpoint(
             &destination,
         )
         .map_err(|error| {
-            if error.kind() == io::ErrorKind::AlreadyExists {
+            // Linux sees both spellings as the same name there and changes nothing.
+            if case_only && error.kind() == io::ErrorKind::AlreadyExists {
+                io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    crate::models::error::CaseOnlyRenameIgnored,
+                )
+            } else if error.kind() == io::ErrorKind::AlreadyExists {
                 // Keep the existing translated conflict message independent of OS locale.
                 io::Error::new(io::ErrorKind::AlreadyExists, "Rename target already exists")
             } else {

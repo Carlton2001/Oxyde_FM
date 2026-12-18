@@ -621,7 +621,18 @@ pub(super) fn problem(
         RowProblem::CaseOnly => i18n.text(M::BatchCaseOnly).to_string(),
         RowProblem::Cycle => i18n.text(M::BatchCycle).to_string(),
         RowProblem::Vanished => i18n.text(M::BatchVanished).to_string(),
+        RowProblem::Unprotected => i18n.text(M::BatchUnprotected).to_string(),
     }
+}
+
+/// Why a file system refuses, for the problems it alone causes.
+pub(super) fn problem_detail(problem: &RowProblem, i18n: &I18n) -> Option<String> {
+    let message = match problem {
+        RowProblem::CaseOnly => M::BatchCaseOnlyDetail,
+        RowProblem::Unprotected => M::BatchUnprotectedDetail,
+        _ => return None,
+    };
+    Some(i18n.text(message).to_string())
 }
 
 /// Why a step left the name as it was, when its rule did not simply apply.

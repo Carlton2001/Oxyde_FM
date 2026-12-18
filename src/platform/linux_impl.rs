@@ -23,6 +23,9 @@ impl Platform for LinuxPlatform {
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<super::FileNameRules> {
         super::linux_file_names::rules(directory)
     }
+    fn exclusive_rename(&self, directory: &std::fs::File) -> bool {
+        super::linux_rename::exclusive_supported(directory)
+    }
     fn retained_file_path(
         &self,
         _file: &std::fs::File,

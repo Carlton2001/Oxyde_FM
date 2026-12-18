@@ -24,7 +24,7 @@ const CASELESS: [i64; 6] = [
 ];
 
 /// `FUSE_SUPER_MAGIC`: the mount table tells which file system serves it.
-const FUSE: i64 = 0x6573_5546;
+pub(super) const FUSE: i64 = 0x6573_5546;
 
 pub(super) fn rules(directory: &File) -> io::Result<FileNameRules> {
     if casefold(directory) {
@@ -41,7 +41,7 @@ pub(super) fn rules(directory: &File) -> io::Result<FileNameRules> {
 }
 
 /// The FUSE file system type of the mount holding `directory`, from the mount table.
-fn fuse_type(directory: &File) -> Option<String> {
+pub(super) fn fuse_type(directory: &File) -> Option<String> {
     let status = rustix::fs::statx(
         directory,
         "",
