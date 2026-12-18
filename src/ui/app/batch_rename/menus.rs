@@ -681,6 +681,30 @@ impl BatchRenameWindow {
             self.item(remove, cx, move |this, _, cx| this.remove(&rows, cx))
                 .icon(IconName::X),
         );
+        // A list of names, for the rows selected or all those shown.
+        items.push(DropdownItem::separator());
+        let pasted = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .is_some();
+        let (copy, paste, import) = (
+            label(Message::BatchCopyNames),
+            label(Message::BatchPasteNames),
+            label(Message::BatchImportNames),
+        );
+        items.push(
+            self.item(copy, cx, |this, _, cx| this.copy_names(cx))
+                .icon(IconName::Copy),
+        );
+        let mut paste = self
+            .item(paste, cx, |this, _, cx| this.paste_names(cx))
+            .icon(IconName::ClipboardPaste);
+        paste.is_dimmed = !pasted;
+        items.push(paste);
+        items.push(
+            self.item(import, cx, |this, window, cx| this.import_names(window, cx))
+                .icon(IconName::FileInput),
+        );
         // At the pointer, or under the row for the Menu key.
         let place = position.or_else(|| {
             let shown = self.visible.iter().position(|shown| *shown == row)?;

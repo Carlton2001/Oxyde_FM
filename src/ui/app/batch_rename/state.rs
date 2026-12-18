@@ -265,7 +265,7 @@ impl BatchRenameWindow {
         self.rename_next = false;
         if matches!(
             self.banner,
-            Some(Banner::Extensions | Banner::Failed(_) | Banner::Reset(_))
+            Some(Banner::Extensions | Banner::Failed(_) | Banner::Reset(_) | Banner::Names { .. })
         ) {
             self.banner = None;
         }

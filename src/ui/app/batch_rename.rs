@@ -10,6 +10,7 @@ mod keyboard;
 mod labels;
 mod library;
 mod menus;
+mod names_list;
 mod options;
 mod publish;
 mod render;

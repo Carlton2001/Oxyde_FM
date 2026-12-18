@@ -673,6 +673,18 @@ batch-step-skipped = valeur absente, règle ignorée
 batch-check = Cocher
 batch-uncheck = Décocher
 batch-remove = Retirer de la liste
+batch-copy-names = Copier les noms (actuel, nouveau)
+batch-paste-names = Coller des noms
+batch-import-names = Importer des noms…
+batch-import-names-title = Importer une liste de noms
+batch-names-ignored = { $count ->
+    [one] { $number } ligne de la liste ne correspond à aucun fichier : elle a été ignorée.
+   *[other] { $number } lignes de la liste ne correspondent à aucun fichier : elles ont été ignorées.
+    }
+batch-names-short = { $count ->
+    [one] { $number } fichier n’a pas reçu de nom de la liste.
+   *[other] { $number } fichiers n’ont pas reçu de nom de la liste.
+    }
 batch-filter-all = Tous
 batch-filter-changed = Modifiés
 batch-filter-unchanged = Inchangés

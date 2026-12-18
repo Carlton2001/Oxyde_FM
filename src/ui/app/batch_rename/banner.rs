@@ -34,6 +34,11 @@ pub(super) enum Banner {
     /// The rules, options and corrections went back to those of a new window.
     Reset(Box<Composed>),
     Failed(Report),
+    /// Lines of a list of names that found no row, and rows that found no line.
+    Names {
+        ignored: usize,
+        short: usize,
+    },
     Unread(String),
     Unsaved(String),
 }
@@ -134,6 +139,16 @@ impl BatchRenameWindow {
                     }),
                 ));
                 counted(Message::BatchPending, paths.len())
+            }
+            Banner::Names { ignored, short } => {
+                buttons.push(dismiss(Message::Close));
+                let lines = [
+                    (*ignored, Message::BatchNamesIgnored),
+                    (*short, Message::BatchNamesShort),
+                ];
+                let lines = lines.into_iter().filter(|(count, _)| *count > 0);
+                let lines = lines.map(|(count, message)| counted(message, count).to_string());
+                lines.collect::<Vec<_>>().join(" ").into()
             }
             Banner::Refused => {
                 buttons.push(dismiss(Message::Close));

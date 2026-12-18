@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 /// A little over what a recipe may weigh: the rest is not read.
-const MAX_FILE: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_FILE: u64 = 2 * 1024 * 1024;
 
 /// What the window opens with: one rule, which changes nothing yet.
 pub(super) fn blank() -> Recipe {
@@ -266,7 +266,7 @@ impl BatchRenameWindow {
     }
 
     /// Where a chooser starts: the folder of the list, else the panel's.
-    fn start(&self, cx: &App) -> PathBuf {
+    pub(super) fn start(&self, cx: &App) -> PathBuf {
         let listed = self.paths.first().and_then(|path| path.parent());
         if let Some(folder) = listed {
             return folder.to_path_buf();

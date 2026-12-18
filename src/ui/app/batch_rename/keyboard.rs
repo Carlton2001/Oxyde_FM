@@ -55,6 +55,8 @@ impl BatchRenameWindow {
             return true;
         }
         match (key.key.as_str(), modifiers.control) {
+            ("c", true) => self.copy_names(cx),
+            ("v", true) => self.paste_names(cx),
             ("a", true) => {
                 self.selected = self.visible.iter().copied().collect();
                 cx.notify();
