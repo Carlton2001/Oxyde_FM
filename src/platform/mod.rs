@@ -2190,6 +2190,8 @@ mod windows_shell_properties;
 #[cfg(target_os = "windows")]
 mod windows_shell_selection;
 #[cfg(target_os = "windows")]
+mod windows_terminal;
+#[cfg(target_os = "windows")]
 mod windows_trash;
 
 #[cfg(not(target_os = "windows"))]

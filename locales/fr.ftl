@@ -139,6 +139,7 @@ cloud-availability-failed = Impossible de modifier la disponibilité des éléme
 menu-open = Ouvrir
 menu-open-new-tab = Ouvrir dans un nouvel onglet
 menu-open-terminal = Ouvrir dans la console
+menu-open-terminal-windows = Ouvrir dans le Terminal
 menu-pin-quick-access = Épingler à l’accès rapide
 menu-unpin-quick-access = Désépingler de l’accès rapide
 menu-add-favorite = Ajouter aux favoris

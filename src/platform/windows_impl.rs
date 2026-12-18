@@ -241,6 +241,12 @@ impl Platform for WindowsPlatform {
     fn withdraw_from_folder_menus(&self) {
         super::windows_folder_handler::withdraw_menu()
     }
+    fn offers_terminal(&self) -> bool {
+        super::windows_terminal::offers()
+    }
+    fn open_terminal(&self, path: &str) -> Result<(), String> {
+        super::windows_terminal::open(path)
+    }
     fn offers_open_with(&self) -> bool {
         true
     }

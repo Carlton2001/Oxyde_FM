@@ -133,6 +133,7 @@ cloud-availability-failed = Could not change the availability of the cloud items
 menu-open = Open
 menu-open-new-tab = Open in new tab
 menu-open-terminal = Open in Console
+menu-open-terminal-windows = Open in Terminal
 menu-pin-quick-access = Pin to Quick Access
 menu-unpin-quick-access = Unpin from Quick Access
 menu-add-favorite = Add to Favorites

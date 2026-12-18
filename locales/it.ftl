@@ -179,6 +179,7 @@ menu-open = Apri
 
 menu-open-new-tab = Apri in nuova scheda
 menu-open-terminal = Apri nella console
+menu-open-terminal-windows = Apri nel Terminale
 
 menu-pin-quick-access = Aggiungi ad Accesso rapido
 

@@ -1511,7 +1511,11 @@ impl Message {
             Self::CloudAvailabilityFailed => "cloud-availability-failed",
             Self::Open => "menu-open",
             Self::OpenNewTab => "menu-open-new-tab",
+            #[cfg(not(target_os = "windows"))]
             Self::OpenTerminal => "menu-open-terminal",
+            // Windows Terminal's own name for its entry in File Explorer's menu.
+            #[cfg(target_os = "windows")]
+            Self::OpenTerminal => "menu-open-terminal-windows",
             Self::PinQuickAccess => "menu-pin-quick-access",
             Self::UnpinQuickAccess => "menu-unpin-quick-access",
             Self::AddFavorite => "menu-add-favorite",

@@ -167,9 +167,11 @@ impl<'a> Reader<'a> {
             return None;
         }
         // "Open in Oxyde" (`windows_folder_handler/menu.rs`) means nothing inside Oxyde,
-        // and Oxyde's menu has its own Open With, submenu included.
+        // and Oxyde's menu has its own Open With, submenu included, and Open in Terminal.
         if verb.as_deref().is_some_and(|verb| {
-            verb.eq_ignore_ascii_case("Oxyde") || verb.eq_ignore_ascii_case("openas")
+            verb.eq_ignore_ascii_case("Oxyde")
+                || verb.eq_ignore_ascii_case("openas")
+                || super::super::windows_terminal::is_open_terminal_verb(verb)
         }) {
             return None;
         }
