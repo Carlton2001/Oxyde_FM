@@ -516,38 +516,9 @@ impl TextInput {
             self.selection_reversed = false;
             return;
         }
-        if self.content.is_empty() {
-            self.selected_range = 0..0;
-            self.selection_anchor = 0;
-            return;
-        }
-        let chars: Vec<(usize, char)> = self.content.char_indices().collect();
-        let char_index = chars
-            .iter()
-            .position(|(start, character)| {
-                let end = *start + character.len_utf8();
-                byte_index >= *start && byte_index < end
-            })
-            .unwrap_or_else(|| chars.len().saturating_sub(1));
-        let is_word = |character: char| character.is_alphanumeric() || character == '_';
-        let selected_char = chars[char_index].1;
-        let mut start = char_index;
-        let mut end = char_index + 1;
-        if is_word(selected_char) {
-            while start > 0 && is_word(chars[start - 1].1) {
-                start -= 1;
-            }
-            while end < chars.len() && is_word(chars[end].1) {
-                end += 1;
-            }
-        }
-        let byte_start = chars[start].0;
-        let byte_end = chars
-            .get(end)
-            .map(|(offset, _)| *offset)
-            .unwrap_or(self.content.len());
-        self.selected_range = byte_start..byte_end;
-        self.selection_anchor = byte_start;
+        let word = selection::word_around(&self.content, byte_index);
+        self.selection_anchor = word.start;
+        self.selected_range = word;
         self.selection_reversed = false;
     }
 
@@ -562,6 +533,8 @@ impl TextInput {
         cx.stop_propagation();
         window.focus(&self.focus_handle, cx);
         let index = self.byte_index_for_position(event.position);
+        // A drag whose release went unseen ends here, word mode included.
+        self.end_drag();
         if event.click_count >= 3 {
             self.selected_range = 0..self.content.len();
             self.selection_anchor = 0;
@@ -569,7 +542,7 @@ impl TextInput {
             self.is_selecting = false;
         } else if event.click_count == 2 {
             self.select_word_at(index);
-            self.is_selecting = false;
+            self.start_word_drag();
         } else if event.modifiers.shift {
             let anchor = self.selection_anchor;
             self.selected_range = anchor.min(index)..anchor.max(index);

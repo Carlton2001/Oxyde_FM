@@ -1,7 +1,8 @@
 //! Extending the selection, as native fields do: Shift with the arrows, Home or End
 //! moves its free end from the fixed one; a drag follows the pointer even outside the
 //! field and, past its edge, keeps selecting while the text scrolls, faster the farther
-//! the pointer goes. The caret stays in view through `horizontal_scroll_offset`.
+//! the pointer goes. After a double click it extends by whole words. The caret stays in
+//! view through `horizontal_scroll_offset`.
 use super::TextInput;
 use crate::ui::scale::rem_pixels;
 use gpui::*;
@@ -25,6 +26,8 @@ pub(super) fn bindings() -> [KeyBinding; 4] {
 pub(super) struct Drag {
     pointer: Option<Point<Pixels>>,
     autoscroll: Option<Task<()>>,
+    /// The word a double click selected: the drag then extends by whole words.
+    word: Option<Range<usize>>,
 }
 
 /// Between two steps of a drag past an edge.
@@ -48,6 +51,46 @@ fn next_boundary(text: &str, index: usize) -> usize {
         .map(|(i, _)| i)
         .find(|i| *i > index)
         .unwrap_or(text.len())
+}
+
+/// The word around `index` (letters, digits and `_`), else the single character there;
+/// past the end, the last one.
+pub(super) fn word_around(text: &str, index: usize) -> Range<usize> {
+    let is_word = |character: char| character.is_alphanumeric() || character == '_';
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let Some(at) = chars
+        .iter()
+        .position(|(start, character)| index >= *start && index < start + character.len_utf8())
+        .or_else(|| chars.len().checked_sub(1))
+    else {
+        return 0..0;
+    };
+    let (mut start, mut end) = (at, at + 1);
+    if is_word(chars[at].1) {
+        while start > 0 && is_word(chars[start - 1].1) {
+            start -= 1;
+        }
+        while end < chars.len() && is_word(chars[end].1) {
+            end += 1;
+        }
+    }
+    chars[start].0..chars.get(end).map_or(text.len(), |(offset, _)| *offset)
+}
+
+/// The anchor and caret of a drag from a double-clicked `word` to `index`: the word
+/// stays selected, and the selection grows to whole words on the side of the pointer.
+fn word_drag(text: &str, word: &Range<usize>, index: usize) -> (usize, usize) {
+    if index < word.start {
+        (word.end, word_around(text, index).start)
+    } else if index > word.end {
+        // The character before the caret is the one the pointer is over.
+        (
+            word.start,
+            word_around(text, previous_boundary(text, index)).end,
+        )
+    } else {
+        (word.start, word.end)
+    }
 }
 
 /// Characters selected per tick past an edge: one at the edge, one more per rem beyond.
@@ -111,6 +154,21 @@ impl TextInput {
         self.extend_to(self.content.len(), cx);
     }
 
+    /// Starts a drag from the word a double click just selected.
+    pub(super) fn start_word_drag(&mut self) {
+        self.is_selecting = true;
+        self.drag.word = Some(self.selected_range.clone());
+    }
+
+    /// Moves the dragged end of the selection to `index`, by words after a double click.
+    fn drag_to(&mut self, index: usize) {
+        let (anchor, caret) = match &self.drag.word {
+            Some(word) => word_drag(&self.content, word, index),
+            None => (self.selection_anchor, index),
+        };
+        self.select_span(anchor, caret);
+    }
+
     pub(super) fn end_drag(&mut self) {
         self.is_selecting = false;
         self.drag = Drag::default();
@@ -133,7 +191,7 @@ impl TextInput {
         if !outside || self.drag.autoscroll.is_none() {
             let x = event.position.x.clamp(bounds.left(), bounds.right());
             let index = self.byte_index_for_position(point(x, event.position.y));
-            self.select_span(self.selection_anchor, index);
+            self.drag_to(index);
             self.cursor_visible = self.selected_range.is_empty();
         }
         if outside && self.drag.autoscroll.is_none() {
@@ -175,7 +233,7 @@ impl TextInput {
                 next_boundary(&self.content, caret)
             };
         }
-        self.select_span(self.selection_anchor, caret);
+        self.drag_to(caret);
         self.cursor_visible = self.selected_range.is_empty();
         cx.notify();
         true
