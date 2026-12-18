@@ -354,10 +354,18 @@ impl BatchRenameWindow {
         let i18n = cx.i18n();
         let slot = Slot::Template(side);
         let mut items = Vec::new();
-        for message in [Message::BatchPrevious, Message::BatchCounter] {
+        for message in [
+            Message::BatchPrevious,
+            Message::BatchCounter,
+            Message::BatchToday,
+        ] {
             let label = i18n.text(message).to_string();
             let text = token(&label);
-            items.push(self.insertion(label, text, slot));
+            let mut item = self.insertion(label, text, slot);
+            if message == Message::BatchToday {
+                item.badge = Some(chrono::Local::now().format("%Y-%m-%d").to_string());
+            }
+            items.push(item);
         }
         let captures = match self.rule().map(|rule| &rule.action) {
             Some(Action::Replace {
@@ -414,18 +422,35 @@ impl BatchRenameWindow {
         let Some(Part::Date { format, .. }) = self.shown_value(side) else {
             return Vec::new();
         };
-        let items = DateFormat::ALL.into_iter().map(|choice| {
+        let custom = format!("{}…", cx.i18n().text(Message::BatchCustomFormat));
+        let choices = DateFormat::ALL
+            .into_iter()
+            .map(|choice| (labels::format(choice), choice));
+        let choices: Vec<_> = choices.chain([(custom, DateFormat::Custom)]).collect();
+        let mut items = Vec::new();
+        for (label, choice) in choices {
+            if choice == DateFormat::Custom {
+                items.push(DropdownItem::separator());
+            }
             let chosen = choice == *format;
-            self.choice(labels::format(choice), chosen, cx, move |this, _, cx| {
+            items.push(self.choice(label, chosen, cx, move |this, window, cx| {
                 this.change_value(side, |part| {
-                    if let Part::Date { format, .. } = part {
+                    if let Part::Date {
+                        format, pattern, ..
+                    } = part
+                    {
+                        // A custom format starts from the one it replaces.
+                        if choice == DateFormat::Custom && pattern.is_empty() {
+                            *pattern = format.pattern().to_owned();
+                        }
                         *format = choice;
                     }
                 });
+                this.sync_fields(window, cx);
                 this.refresh(cx);
-            })
-        });
-        items.collect()
+            }));
+        }
+        items
     }
 
     fn style_items(&self, side: Side, cx: &Context<Self>) -> Vec<DropdownItem> {
@@ -469,7 +494,7 @@ impl BatchRenameWindow {
         };
         // Another date replaces a date; a name or a folder replaces a text.
         let others: &[Field] = if field.is_date() {
-            &[Field::Taken, Field::Modified, Field::Created]
+            &[Field::Taken, Field::Modified, Field::Created, Field::Today]
         } else {
             &[
                 Field::Stem,

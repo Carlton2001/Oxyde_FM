@@ -100,6 +100,8 @@ pub struct Plan {
     windows_names: bool,
     /// Landscape, portrait and square as written in names.
     orientation: [String; 3],
+    /// When the plan was made, as `Field::Today` gives it.
+    today: String,
     steps: Vec<(usize, Rule, Option<Regex>)>,
 }
 
@@ -150,6 +152,7 @@ impl Row<'_> {
             } else {
                 KIND_FILE
             }),
+            Field::Today => Some(self.plan.today.as_str()),
             _ => self.metadata.get(&field).map(String::as_str),
         }
         .filter(|value| !value.trim().is_empty())
@@ -159,6 +162,11 @@ impl Row<'_> {
     fn written(&self, field: Field, part: &Part) -> Option<String> {
         let value = self.field(field)?;
         Some(match part {
+            Part::Date {
+                format: DateFormat::Custom,
+                pattern,
+                ..
+            } => DateFormat::custom(pattern, value)?,
             Part::Date { format, .. } => format.render(value)?,
             // A date without a format keeps its day: a time holds colons.
             _ if field.is_date() => value.get(..10).unwrap_or(value).to_owned(),
@@ -370,6 +378,7 @@ impl Plan {
             scope,
             windows_names,
             orientation: ["Landscape", "Portrait", "Square"].map(str::to_owned),
+            today: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             steps,
         }
     }

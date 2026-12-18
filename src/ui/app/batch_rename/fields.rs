@@ -1,11 +1,11 @@
 //! The text fields of the rule unfolded. Each is a slot: what it edits, whatever the
 //! rule's kind. A slot that remains keeps its field, its caret and its undo history.
 use super::template::{Names, Template};
-use super::{labels, BatchRenameWindow};
+use super::{date_pattern, labels, BatchRenameWindow};
 use crate::ui::components::input::{TextInput, TextInputOptions};
-use crate::ui::i18n::I18nContext;
+use crate::ui::i18n::{I18nContext, Language};
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{Action, Missing, Part, Rule};
+use oxyde_lib::commands::batch_rename::{Action, DateFormat, Missing, Part, Rule};
 use std::path::PathBuf;
 
 /// The template a rule writes, or the one written where its conditions do not hold.
@@ -29,6 +29,8 @@ pub(super) enum Slot {
     Start(Side),
     Step(Side),
     Width(Side),
+    /// A custom date format, in the letters of the interface's language.
+    Pattern(Side),
     /// The text written where the value is missing.
     Fixed(Side),
     Operand(usize),
@@ -81,7 +83,7 @@ impl BatchRenameWindow {
     }
 
     /// What a slot's field should hold; `None` where the rule has no such slot.
-    fn slot_text(&self, slot: Slot) -> Option<String> {
+    fn slot_text(&self, slot: Slot, language: Language) -> Option<String> {
         let rule = self.rule()?;
         match (slot, &rule.action) {
             (Slot::Search, Action::Replace { search, .. }) => Some(search.clone()),
@@ -125,6 +127,14 @@ impl BatchRenameWindow {
                 },
                 _ => None,
             },
+            (Slot::Pattern(side), _) => match self.shown_value(side)? {
+                Part::Date {
+                    format: DateFormat::Custom,
+                    pattern,
+                    ..
+                } => Some(date_pattern::typed(pattern, language)),
+                _ => None,
+            },
             (Slot::Fixed(side), _) => match self.shown_value(side)? {
                 Part::Value {
                     missing: Missing::Literal(text),
@@ -144,7 +154,7 @@ impl BatchRenameWindow {
         }
     }
 
-    fn slots(&self) -> Vec<(Slot, String)> {
+    fn slots(&self, language: Language) -> Vec<(Slot, String)> {
         let mut slots = vec![Slot::Search, Slot::Text, Slot::Count, Slot::Position];
         for side in Side::BOTH {
             slots.extend([
@@ -152,6 +162,7 @@ impl BatchRenameWindow {
                 Slot::Start(side),
                 Slot::Step(side),
                 Slot::Width(side),
+                Slot::Pattern(side),
                 Slot::Fixed(side),
             ]);
         }
@@ -159,7 +170,7 @@ impl BatchRenameWindow {
         slots.extend((0..conditions).map(Slot::Operand));
         slots
             .into_iter()
-            .filter_map(|slot| Some((slot, self.slot_text(slot)?)))
+            .filter_map(|slot| Some((slot, self.slot_text(slot, language)?)))
             .collect()
     }
 
@@ -179,7 +190,7 @@ impl BatchRenameWindow {
 
     /// Gives each slot of the open rule its field. Not from within a field's own update.
     pub(super) fn sync_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let slots = self.slots();
+        let slots = self.slots(cx.i18n().language());
         self.inputs
             .retain(|slot, _| slots.iter().any(|(kept, _)| kept == slot));
         for (slot, text) in slots {
@@ -295,6 +306,14 @@ impl BatchRenameWindow {
                         *missing = Missing::Literal(text.to_owned());
                     }
                     _ => {}
+                });
+            }
+            Slot::Pattern(side) => {
+                let kept = date_pattern::kept(text, cx.i18n().language());
+                self.change_value(side, |part| {
+                    if let Part::Date { pattern, .. } = part {
+                        *pattern = kept;
+                    }
                 });
             }
             Slot::Operand(index) => {

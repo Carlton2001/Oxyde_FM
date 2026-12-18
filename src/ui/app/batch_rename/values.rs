@@ -8,7 +8,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{Field, Part};
+use oxyde_lib::commands::batch_rename::{DateFormat, Field, Part};
 
 impl BatchRenameWindow {
     pub(super) fn render_value(&self, body: Div, side: Side, cx: &mut Context<Self>) -> Div {
@@ -89,11 +89,28 @@ impl BatchRenameWindow {
                 field,
                 format,
                 missing,
+                ..
             } => {
                 let label = cx.i18n().text(Message::BatchFormat);
                 let id = format!("batch-format-{}", side as usize);
-                let select = self.select(id, labels::format(format), cx);
-                let options = options.child(labelled(label, select, theme));
+                let shown = match format {
+                    DateFormat::Custom => cx.i18n().text(Message::BatchCustomFormat).to_string(),
+                    format => labels::format(format),
+                };
+                let select = self.select(id, shown, cx);
+                let mut options = options.child(labelled(label, select, theme));
+                if let Some(input) = self.inputs.get(&Slot::Pattern(side)).cloned() {
+                    let label = cx.i18n().text(Message::BatchPattern);
+                    let help = cx.i18n().text(Message::BatchPatternHelp);
+                    options = options
+                        .child(labelled(label, div().child(input), theme))
+                        .child(
+                            div()
+                                .text_size(rems(0.75))
+                                .text_color(theme.text_muted)
+                                .child(help),
+                        );
+                }
                 self.render_missing(options, side, field, &missing, cx)
             }
             Part::Value { field, missing } => {
@@ -113,7 +130,10 @@ impl BatchRenameWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         // Every entry has a name, a folder and a date of change.
-        if matches!(field, Field::Stem | Field::Parent | Field::Modified) {
+        if matches!(
+            field,
+            Field::Stem | Field::Parent | Field::Modified | Field::Today
+        ) {
             return options;
         }
         let theme = *cx.theme();

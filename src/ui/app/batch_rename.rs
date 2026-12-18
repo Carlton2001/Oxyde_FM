@@ -3,6 +3,7 @@
 //! the UI thread; the window only shows its last answer, and renames exactly that.
 mod banner;
 mod controls;
+mod date_pattern;
 mod differences;
 mod fields;
 mod keyboard;

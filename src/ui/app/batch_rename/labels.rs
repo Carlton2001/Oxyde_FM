@@ -119,6 +119,7 @@ pub(super) fn field(field: Field) -> M {
         Field::Author => M::BatchAuthor,
         Field::Pages => M::BatchPages,
         Field::Kind => M::BatchKind,
+        Field::Today => M::BatchToday,
     }
 }
 
@@ -129,6 +130,7 @@ pub(super) fn part(field: Field) -> Part {
         Part::Date {
             field,
             format: DateFormat::Iso,
+            pattern: String::new(),
             missing,
         }
     } else {
@@ -162,6 +164,9 @@ impl Names for I18n {
         }
         if name == self.text(M::BatchCounter).as_ref() {
             return Some(counter());
+        }
+        if name == self.text(M::BatchToday).as_ref() {
+            return Some(part(Field::Today));
         }
         let mut fields = FAMILIES.iter().flat_map(|(_, fields)| fields.iter());
         fields

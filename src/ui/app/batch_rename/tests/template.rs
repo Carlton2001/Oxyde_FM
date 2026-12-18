@@ -25,6 +25,7 @@ fn date(format: DateFormat) -> Part {
     Part::Date {
         field: Field::Taken,
         format,
+        pattern: String::new(),
         missing: Missing::Error,
     }
 }

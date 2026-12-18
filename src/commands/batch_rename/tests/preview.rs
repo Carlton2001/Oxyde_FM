@@ -449,3 +449,45 @@ fn removing_accents_also_spells_out_latin_letters_with_inner_marks() {
     let name = preview(&recipe(vec![clean]), "Łódź Ærø Œuvre Straße þorn.txt", &[]);
     assert_eq!(name.unwrap().name, "Lodz AEro OEuvre Strasse thorn.txt");
 }
+
+#[test]
+fn a_custom_date_format_writes_its_pattern() {
+    let custom = |pattern: &str, value| DateFormat::custom(pattern, value);
+    let value = "2025-08-04 07:05:09";
+    assert_eq!(custom("%Y.%m.%d", value).as_deref(), Some("2025.08.04"));
+    assert_eq!(
+        custom("%y%m%d_%Hh%M-%S", value).as_deref(),
+        Some("250804_07h05-09")
+    );
+    // Codes it does not know and a lone percent sign stay as they are.
+    assert_eq!(custom("100%% %q %", value).as_deref(), Some("100% %q %"));
+    assert_eq!(custom("%H", "2025-08-04"), None);
+    assert_eq!(custom("%Y", "not a date"), None);
+    let date = Part::Date {
+        field: Field::Taken,
+        format: DateFormat::Custom,
+        pattern: "%d-%m".into(),
+        missing: Missing::Error,
+    };
+    let recipe = recipe(vec![Action::Compose(vec![date])]);
+    let fields = [(Field::Taken, value)];
+    assert_eq!(
+        preview(&recipe, "a.jpg", &fields).unwrap().name,
+        "04-08.jpg"
+    );
+}
+
+#[test]
+fn todays_date_is_the_plans_own() {
+    let before = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let today = Part::Date {
+        field: Field::Today,
+        format: DateFormat::Iso,
+        pattern: String::new(),
+        missing: Missing::Error,
+    };
+    let recipe = recipe(vec![Action::Prefix(vec![today, Part::Text(" ".into())])]);
+    let name = preview(&recipe, "a.txt", &[]).unwrap().name;
+    let after = chrono::Local::now().format("%Y-%m-%d").to_string();
+    assert!([format!("{before} a.txt"), format!("{after} a.txt")].contains(&name));
+}

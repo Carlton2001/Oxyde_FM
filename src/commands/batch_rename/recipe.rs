@@ -290,12 +290,17 @@ pub enum Field {
     Pages,
     /// File or folder: tested by conditions, never written in a name.
     Kind,
+    /// The date and time of the preview, written in names, never tested.
+    Today,
 }
 
 impl Field {
     /// Dates are kept as `YYYY-MM-DD`, with ` HH:MM:SS` where the source gives a time.
     pub fn is_date(self) -> bool {
-        matches!(self, Self::Modified | Self::Created | Self::Taken)
+        matches!(
+            self,
+            Self::Modified | Self::Created | Self::Taken | Self::Today
+        )
     }
 
     /// Known without opening the file's content.
@@ -309,6 +314,7 @@ impl Field {
                 | Self::Modified
                 | Self::Created
                 | Self::Kind
+                | Self::Today
         )
     }
 }
@@ -336,6 +342,9 @@ pub enum Part {
     Date {
         field: Field,
         format: DateFormat,
+        /// Read by a custom format, kept by the others for when it comes back.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        pattern: String,
         missing: Missing,
     },
 }
@@ -368,6 +377,8 @@ pub enum DateFormat {
     DateTime,
     CompactTime,
     Time,
+    /// The pattern of its part.
+    Custom,
 }
 
 impl DateFormat {
@@ -382,28 +393,55 @@ impl DateFormat {
         Self::Time,
     ];
 
-    /// `None` where the value is no date, or lacks the time this format shows.
-    pub fn render(self, value: &str) -> Option<String> {
-        // The metadata reader supplies calendar values, with no timezone conversion.
-        let date = chrono::NaiveDate::parse_from_str(value.get(..10)?, "%Y-%m-%d").ok()?;
-        let format = match self {
-            Self::Iso => "%Y-%m-%d",
+    /// The pattern of a format, as `custom` reads it; a custom one starts as ISO.
+    pub fn pattern(self) -> &'static str {
+        match self {
+            Self::Iso | Self::Custom => "%Y-%m-%d",
             Self::DayFirst => "%d-%m-%Y",
             Self::Compact => "%Y%m%d",
             Self::Year => "%Y",
             Self::YearMonth => "%Y-%m",
-            Self::DateTime | Self::CompactTime | Self::Time => {
-                let time =
-                    chrono::NaiveTime::parse_from_str(value.get(10..)?.trim(), "%H:%M:%S").ok()?;
-                let format = match self {
-                    Self::DateTime => "%Y-%m-%d_%H-%M-%S",
-                    Self::CompactTime => "%Y%m%d_%H%M%S",
-                    _ => "%H-%M-%S",
-                };
-                return Some(date.and_time(time).format(format).to_string());
+            Self::DateTime => "%Y-%m-%d_%H-%M-%S",
+            Self::CompactTime => "%Y%m%d_%H%M%S",
+            Self::Time => "%H-%M-%S",
+        }
+    }
+
+    /// `None` where the value is no date, or lacks the time this format shows.
+    pub fn render(self, value: &str) -> Option<String> {
+        Self::custom(self.pattern(), value)
+    }
+
+    /// Writes a date by a pattern of `%Y`, `%y`, `%m`, `%d`, `%H`, `%M` and `%S`, `%%` for
+    /// a percent sign; any other text is kept as it is. `None` where the value is no date,
+    /// or lacks the time the pattern shows.
+    pub fn custom(pattern: &str, value: &str) -> Option<String> {
+        use chrono::{Datelike, Timelike};
+        // The metadata reader supplies calendar values, with no timezone conversion.
+        let date = chrono::NaiveDate::parse_from_str(value.get(..10)?, "%Y-%m-%d").ok()?;
+        let time = || chrono::NaiveTime::parse_from_str(value.get(10..)?.trim(), "%H:%M:%S").ok();
+        let mut out = String::with_capacity(pattern.len() + 8);
+        let mut chars = pattern.chars();
+        while let Some(char) = chars.next() {
+            if char != '%' {
+                out.push(char);
+                continue;
             }
-        };
-        Some(date.format(format).to_string())
+            let number = match chars.next() {
+                Some('Y') => format!("{:04}", date.year()),
+                Some('y') => format!("{:02}", date.year().rem_euclid(100)),
+                Some('m') => format!("{:02}", date.month()),
+                Some('d') => format!("{:02}", date.day()),
+                Some('H') => format!("{:02}", time()?.hour()),
+                Some('M') => format!("{:02}", time()?.minute()),
+                Some('S') => format!("{:02}", time()?.second()),
+                Some('%') => "%".to_owned(),
+                Some(other) => format!("%{other}"),
+                None => "%".to_owned(),
+            };
+            out.push_str(&number);
+        }
+        Some(out)
     }
 }
 
@@ -544,6 +582,7 @@ impl Recipe {
             Part::Date {
                 field: Field::Taken,
                 format,
+                pattern: String::new(),
                 missing,
             },
             Part::Text(" ".into()),
