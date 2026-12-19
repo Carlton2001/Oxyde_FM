@@ -4104,7 +4104,7 @@ dependencies = [
 
 [[package]]
 name = "oxyde"
-version = "2.3.2"
+version = "2.3.3"
 dependencies = [
  "async-io",
  "base64",
