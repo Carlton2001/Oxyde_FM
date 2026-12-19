@@ -1,6 +1,7 @@
 //! Oxyde's Format window for a removable volume (Windows): the drive, what it is for, then
 //! the format's fields. The usage at the top fills the fields under it, which stay
 //! editable. Formatting runs as an operation once the window closes.
+mod layout;
 mod lists;
 
 use crate::ui::app::drive_format::{FormatMenu, FormatPrompt, CANCEL, QUICK, SUBMIT, VERIFY};
@@ -39,12 +40,15 @@ fn drive_name(prompt: &FormatPrompt) -> String {
 fn description(prompt: &FormatPrompt, i18n: &I18n) -> Vec<String> {
     let language = i18n.language();
     let Some(target) = &prompt.target else {
-        return vec![i18n
-            .text(match prompt.read_error {
-                Some(_) => Message::FormatReadFailed,
-                None => Message::FormatReading,
-            })
-            .to_string()];
+        return match prompt.read_error {
+            Some(_) => vec![i18n.text(Message::FormatReadFailed).to_string()],
+            // The disk's and the partition's lines take their place while they are read:
+            // the window does not grow when they come.
+            None => vec![
+                i18n.text(Message::FormatReading).to_string(),
+                "\u{a0}".to_string(),
+            ],
+        };
     };
     let mut disk = Vec::new();
     if let Some(model) = target
@@ -299,6 +303,9 @@ pub(crate) fn render(
             None,
             theme,
         ));
+    if let Some(bar) = layout::bar(prompt, i18n, theme) {
+        body = body.child(bar);
+    }
     if let Some(error) = &prompt.read_error {
         body = body.child(alert(error.clone().into(), theme));
     }

@@ -3,6 +3,7 @@
 //! (`Volumes::format_volume`); Linux leaves formatting to its disk utility.
 pub mod capacity;
 pub mod fat32;
+pub mod layout;
 
 use serde::{Deserialize, Serialize};
 
@@ -284,6 +285,8 @@ pub struct FormatTarget {
     pub other_volumes: Vec<String>,
     /// The medium refuses writes (a locked SD card).
     pub write_protected: bool,
+    /// Every partition of the disk, this volume's included; empty when unread.
+    pub partitions: Vec<layout::DiskPartition>,
 }
 
 impl FormatTarget {

@@ -1072,6 +1072,8 @@ format-other-volumes = El disco también contiene { $volumes }, que { $count ->
         [one] queda intacto
        *[other] quedan intactos
     }.
+format-layout-free = No asignado
+format-layout-partition = Partición
 format-usage = Uso
 format-usage-universal = Universal
 format-usage-universal-hint = Windows, macOS, Linux y la mayoría de los dispositivos recientes, archivos de cualquier tamaño.

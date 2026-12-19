@@ -849,6 +849,8 @@ format-other-volumes = The disk also holds { $volumes }, which { $count ->
         [one] stays
        *[other] stay
     } untouched.
+format-layout-free = Unallocated
+format-layout-partition = Partition
 format-usage = Use
 format-usage-universal = Universal
 format-usage-universal-hint = Windows, macOS, Linux and most recent devices, files of any size.

@@ -63,12 +63,20 @@ pub(super) fn target(
     let partition = volume
         .query::<PARTITION_INFORMATION_EX>(IOCTL_DISK_GET_PARTITION_INFO_EX)
         .ok();
-    let geometry = disk_number
-        .and_then(|number| Device::open(&format!(r"\\.\PhysicalDrive{number}"), 0).ok())
-        .and_then(|disk| {
-            disk.query::<DISK_GEOMETRY_EX>(IOCTL_DISK_GET_DRIVE_GEOMETRY_EX)
-                .ok()
-        });
+    let disk =
+        disk_number.and_then(|number| Device::open(&format!(r"\\.\PhysicalDrive{number}"), 0).ok());
+    let geometry = disk.as_ref().and_then(|disk| {
+        disk.query::<DISK_GEOMETRY_EX>(IOCTL_DISK_GET_DRIVE_GEOMETRY_EX)
+            .ok()
+    });
+    let partitions = disk
+        .as_ref()
+        .zip(disk_number)
+        .map(|(disk, number)| {
+            let current = partition.map(|partition| partition.StartingOffset.max(0) as u64);
+            super::partitions::read(disk, number, current)
+        })
+        .unwrap_or_default();
     let scheme = partition.and_then(|partition| match partition.PartitionStyle {
         PARTITION_STYLE_MBR => Some(PartitionScheme::Mbr),
         PARTITION_STYLE_GPT => Some(PartitionScheme::Gpt),
@@ -94,6 +102,7 @@ pub(super) fn target(
             .map(|number| other_volumes(letter, number))
             .unwrap_or_default(),
         write_protected: volume.control(IOCTL_DISK_IS_WRITABLE).is_err(),
+        partitions,
     })
 }
 

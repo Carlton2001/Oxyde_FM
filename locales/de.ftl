@@ -1072,6 +1072,8 @@ format-other-volumes = Der Datenträger enthält auch { $volumes }, { $count ->
         [one] das unverändert bleibt
        *[other] die unverändert bleiben
     }.
+format-layout-free = Nicht zugeordnet
+format-layout-partition = Partition
 format-usage = Verwendung
 format-usage-universal = Universell
 format-usage-universal-hint = Windows, macOS, Linux und die meisten neueren Geräte, Dateien beliebiger Größe.

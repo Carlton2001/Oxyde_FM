@@ -6,6 +6,7 @@ mod elevated;
 mod fmifs;
 mod holders;
 mod lock;
+mod partitions;
 mod probe;
 mod raw;
 mod sectors;

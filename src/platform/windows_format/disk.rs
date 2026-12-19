@@ -159,7 +159,7 @@ fn volumes_on(number: u32) -> Vec<VolumeName> {
         .collect()
 }
 
-fn all_volumes() -> Vec<VolumeName> {
+pub(super) fn all_volumes() -> Vec<VolumeName> {
     let mut names = Vec::new();
     let mut buffer = [0u16; 260];
     // SAFETY: the buffer's length bounds each copy; the search is closed below.
@@ -183,7 +183,7 @@ fn all_volumes() -> Vec<VolumeName> {
 }
 
 /// Disk, offset and length of each extent of volume `name`.
-fn extents(name: &VolumeName) -> Option<Vec<(u32, u64, u64)>> {
+pub(super) fn extents(name: &VolumeName) -> Option<Vec<(u32, u64, u64)>> {
     let volume = Device::open(&name.device(), 0).ok()?;
     let bytes = volume
         .query_bytes(IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, 4096)
