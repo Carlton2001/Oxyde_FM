@@ -289,16 +289,6 @@ pub struct FormatTarget {
     pub partitions: Vec<layout::DiskPartition>,
 }
 
-impl FormatTarget {
-    /// The volume leaves most of its disk unused: a stick written with a disc image, or
-    /// split in partitions. Formatting it formats only this part.
-    pub fn leaves_disk_unused(&self) -> bool {
-        self.disk_bytes > 0
-            && self.volume_bytes > 0
-            && self.volume_bytes.saturating_mul(10) < self.disk_bytes.saturating_mul(9)
-    }
-}
-
 /// Who keeps a volume from being locked, Oxyde itself left out.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VolumeUsers {

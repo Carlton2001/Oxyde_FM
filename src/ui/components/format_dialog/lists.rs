@@ -29,15 +29,30 @@ pub(super) fn usage_label(usage: Usage) -> Message {
     }
 }
 
-/// What the usage is for, or what the format chosen by hand gives.
-pub(super) fn usage_hint(usage: Usage, file_system: FileSystem) -> Message {
-    match (usage, file_system) {
-        (Usage::Universal, _) => Message::FormatUsageUniversalHint,
-        (Usage::Devices, _) => Message::FormatUsageDevicesHint,
-        (Usage::Windows, _) => Message::FormatUsageWindowsHint,
-        (Usage::Custom, FileSystem::ExFat) => Message::FormatExfatHint,
-        (Usage::Custom, FileSystem::Fat32) => Message::FormatFat32Hint,
-        (Usage::Custom, FileSystem::Ntfs) => Message::FormatNtfsHint,
+/// What a usage is for, under it in its list.
+fn usage_detail(usage: Usage) -> Option<Message> {
+    match usage {
+        Usage::Universal => Some(Message::FormatUsageUniversalHint),
+        Usage::Devices => Some(Message::FormatUsageDevicesHint),
+        Usage::Windows => Some(Message::FormatUsageWindowsHint),
+        Usage::Custom => None,
+    }
+}
+
+/// What a file system gives, under it in its list.
+fn file_system_detail(file_system: FileSystem) -> Message {
+    match file_system {
+        FileSystem::ExFat => Message::FormatExfatHint,
+        FileSystem::Fat32 => Message::FormatFat32Hint,
+        FileSystem::Ntfs => Message::FormatNtfsHint,
+    }
+}
+
+/// What a disk reset's partition scheme suits, under it in its list.
+fn scheme_detail(scheme: PartitionScheme) -> Message {
+    match scheme {
+        PartitionScheme::Mbr => Message::FormatPartitionsMbrHint,
+        PartitionScheme::Gpt => Message::FormatPartitionsGptHint,
     }
 }
 
@@ -199,10 +214,12 @@ pub(super) fn open_list(
     )
 }
 
-/// One choice: its label, an optional note at its right, and what it does.
+/// One choice: its label, an optional note at its right, an optional line under it
+/// telling what it is for, and what it does.
 struct Choice {
     label: SharedString,
     note: Option<SharedString>,
+    detail: Option<SharedString>,
     chosen: bool,
     enabled: bool,
     pick: Rc<dyn Fn(&mut FormatPrompt)>,
@@ -220,6 +237,7 @@ fn entries(prompt: &FormatPrompt, menu: FormatMenu, cx: &App) -> Vec<Choice> {
             let mut items = vec![Choice {
                 label: i18n.text(Message::FormatPartitionsKeep),
                 note: Some(i18n.text(Message::FormatPartitionsKeepNote)),
+                detail: None,
                 chosen: prompt.partitions.is_none(),
                 enabled: true,
                 pick: Rc::new(|prompt| prompt.choose_partitions(None)),
@@ -227,6 +245,7 @@ fn entries(prompt: &FormatPrompt, menu: FormatMenu, cx: &App) -> Vec<Choice> {
             items.extend(PartitionScheme::ALL.into_iter().map(|scheme| Choice {
                 label: i18n.text(partitions_label(Some(scheme))),
                 note: Some(i18n.text(Message::FormatPartitionsResetNote)),
+                detail: Some(i18n.text(scheme_detail(scheme))),
                 chosen: prompt.partitions == Some(scheme),
                 enabled: prompt.can_reset_disk() && scheme.fits(disk.0, disk.1),
                 pick: Rc::new(move |prompt| prompt.choose_partitions(Some(scheme))),
@@ -240,6 +259,7 @@ fn entries(prompt: &FormatPrompt, menu: FormatMenu, cx: &App) -> Vec<Choice> {
                 Choice {
                     label: i18n.text(usage_label(usage)),
                     note: Some(system.name().into()),
+                    detail: usage_detail(usage).map(|message| i18n.text(message)),
                     chosen: prompt.usage == usage,
                     enabled: system.fits(volume),
                     pick: Rc::new(move |prompt| prompt.choose_usage(usage)),
@@ -253,6 +273,7 @@ fn entries(prompt: &FormatPrompt, menu: FormatMenu, cx: &App) -> Vec<Choice> {
                 // Windows itself stops at 32 GB: Oxyde writes those volumes.
                 note: (system == FileSystem::Fat32 && volume > FAT32_SYSTEM_LIMIT)
                     .then(|| i18n.text(Message::FormatFat32Large)),
+                detail: Some(i18n.text(file_system_detail(system))),
                 chosen: prompt.file_system == system,
                 enabled: system.fits(volume),
                 pick: Rc::new(move |prompt| prompt.choose_file_system(system)),
@@ -270,6 +291,7 @@ fn entries(prompt: &FormatPrompt, menu: FormatMenu, cx: &App) -> Vec<Choice> {
                     i18n.text_with_args(Message::FormatClusterDefault, &args)
                 },
                 note: None,
+                detail: None,
                 chosen: prompt.cluster.is_none(),
                 enabled: true,
                 pick: Rc::new(|prompt| prompt.choose_cluster(None)),
@@ -280,6 +302,7 @@ fn entries(prompt: &FormatPrompt, menu: FormatMenu, cx: &App) -> Vec<Choice> {
                     .map(|bytes| Choice {
                         label: cluster_text(bytes, language).into(),
                         note: None,
+                        detail: None,
                         chosen: prompt.cluster == Some(bytes),
                         enabled: true,
                         pick: Rc::new(move |prompt| prompt.choose_cluster(Some(bytes))),
@@ -323,22 +346,52 @@ fn choices(
             })
         };
         let click = pick.clone();
+        let detail = entry.detail.clone();
+        let described = detail.is_some();
         let row = select_menu::choice(
             div().id(("format-choice", index)),
             theme,
             entry.chosen,
             entry.enabled,
         )
-        .child(div().flex_1().min_w_0().truncate().child(entry.label))
-        .when_some(entry.note, |row, note| {
-            row.child(
-                div()
-                    .flex_none()
-                    .text_size(rems(0.6875))
-                    .text_color(theme.text_muted)
-                    .child(note),
-            )
-        });
+        // A described entry grows to hold its line; the note stays on the label's.
+        .when(detail.is_some(), |row| {
+            row.h_auto().py(rems(0.375)).items_start()
+        })
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(rems(0.5))
+                        // As high as the check, which then centers on the label.
+                        .when(described, |line| line.h(rems(1.0)).line_height(rems(1.0)))
+                        .child(div().flex_1().min_w_0().truncate().child(entry.label))
+                        .when_some(entry.note, |line, note| {
+                            line.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(rems(0.6875))
+                                    .text_color(theme.text_muted)
+                                    .child(note),
+                            )
+                        }),
+                )
+                .when_some(detail, |label, detail| {
+                    label.child(
+                        div()
+                            .mt(rems(0.125))
+                            .text_size(rems(0.75))
+                            .text_color(theme.text_muted)
+                            .child(detail),
+                    )
+                }),
+        );
         list = list.child(if entry.enabled {
             popup::keyboard::item(
                 row.on_click(move |_, window, cx| {

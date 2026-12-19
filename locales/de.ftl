@@ -1067,24 +1067,19 @@ format-volume-description = { $scheme ->
        *[other] { $scheme }-Partition mit { $size }
     } · { $system }
 format-write-protected = Das Medium ist schreibgeschützt und kann nicht formatiert werden.
-format-disk-unused = Dieses Volume belegt nur { $volume } eines Datenträgers mit { $disk }: Formatieren gibt den Rest des Datenträgers nicht frei. Wählen Sie eine einzige Partition, um ihn zurückzugewinnen.
-format-other-volumes = Der Datenträger enthält auch { $volumes }, { $count ->
-        [one] das unverändert bleibt
-       *[other] die unverändert bleiben
-    }.
 format-layout-free = Nicht zugeordnet
 format-layout-partition = Partition
 format-usage = Verwendung
 format-usage-universal = Universell
 format-usage-universal-hint = Windows, macOS, Linux und die meisten neueren Geräte, Dateien beliebiger Größe.
 format-usage-devices = Geräte
-format-usage-devices-hint = Autoradios, Fernseher, Konsolen, 3D-Drucker, BIOS: überall lesbar, Dateien bis 4 GB.
+format-usage-devices-hint = Autoradios, Fernseher, Konsolen, 3D-Drucker, BIOS: überall lesbar, Dateien bis 4 GB.
 format-usage-windows = Windows
 format-usage-windows-hint = Nur Windows, mit Berechtigungen und Journal; macOS liest es, ohne zu schreiben.
 format-usage-custom = Benutzerdefiniert
-format-exfat-hint = exFAT: Dateien beliebiger Größe, lesbar unter Windows, macOS, Linux und auf den meisten neueren Geräten.
-format-fat32-hint = FAT32: überall lesbar, Dateien bis 4 GB.
-format-ntfs-hint = NTFS: Berechtigungen und Journal für Windows; macOS liest es, ohne zu schreiben.
+format-exfat-hint = Dateien beliebiger Größe, lesbar unter Windows, macOS, Linux und auf den meisten neueren Geräten.
+format-fat32-hint = Überall lesbar, Dateien bis 4 GB.
+format-ntfs-hint = Berechtigungen und Journal für Windows; macOS liest es, ohne zu schreiben.
 format-fat32-large = von Oxyde geschrieben
 format-file-system = Dateisystem
 format-cluster = Größe der Zuordnungseinheit
@@ -1102,8 +1097,9 @@ format-partitions-keep = Die des Datenträgers behalten
 format-partitions-keep-note = dieses Volume
 format-partitions-mbr = Eine einzige, MBR
 format-partitions-gpt = Eine einzige, GPT
+format-partitions-mbr-hint = Von allen Geräten lesbar, bis 2 TB.
+format-partitions-gpt-hint = Über 2 TB; manche älteren Geräte können es nicht lesen.
 format-partitions-reset-note = ganzer Datenträger
-format-partitions-hint = Löscht die Partitionstabelle und alle Volumes des Datenträgers, auch ein ISO-Abbild oder Ventoy, und legt dann ein einziges Volume über den ganzen Datenträger an. Windows fragt nach der Erlaubnis eines Administrators.
 format-disk-warning = Alle Daten auf dem Datenträger { $disk } werden gelöscht.
 format-action = Formatieren
 format-force-action = Trotzdem formatieren

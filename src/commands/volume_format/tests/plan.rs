@@ -97,22 +97,6 @@ fn failures_survive_the_status_text() {
 }
 
 #[test]
-fn an_image_written_stick_leaves_its_disk_unused() {
-    let target = FormatTarget {
-        volume_bytes: 4 * MIB,
-        disk_bytes: 16 * GIB,
-        ..Default::default()
-    };
-    assert!(target.leaves_disk_unused());
-    let target = FormatTarget {
-        volume_bytes: 16 * GIB - MIB,
-        disk_bytes: 16 * GIB,
-        ..Default::default()
-    };
-    assert!(!target.leaves_disk_unused());
-}
-
-#[test]
 fn a_disk_reset_leaves_a_mebibyte_at_each_end() {
     let disk = 15_502_147_584;
     let (offset, length) = disk_partition(disk);

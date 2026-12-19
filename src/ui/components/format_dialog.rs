@@ -6,6 +6,7 @@ mod lists;
 
 use crate::ui::app::drive_format::{FormatMenu, FormatPrompt, CANCEL, QUICK, SUBMIT, VERIFY};
 use crate::ui::app::OxydeApp;
+use crate::ui::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::ui::components::{
     confirmation::{self, Tone},
     dialog,
@@ -36,19 +37,17 @@ fn drive_name(prompt: &FormatPrompt) -> String {
     }
 }
 
-/// The disk's make, bus and size, then the partition holding the volume.
+/// The disk's make, bus, size and partition scheme. The drawing under it shows the
+/// partitions; without one, a line tells the volume's.
 fn description(prompt: &FormatPrompt, i18n: &I18n) -> Vec<String> {
     let language = i18n.language();
     let Some(target) = &prompt.target else {
-        return match prompt.read_error {
-            Some(_) => vec![i18n.text(Message::FormatReadFailed).to_string()],
-            // The disk's and the partition's lines take their place while they are read:
-            // the window does not grow when they come.
-            None => vec![
-                i18n.text(Message::FormatReading).to_string(),
-                "\u{a0}".to_string(),
-            ],
-        };
+        return vec![i18n
+            .text(match prompt.read_error {
+                Some(_) => Message::FormatReadFailed,
+                None => Message::FormatReading,
+            })
+            .to_string()];
     };
     let mut disk = Vec::new();
     if let Some(model) = target
@@ -64,7 +63,19 @@ fn description(prompt: &FormatPrompt, i18n: &I18n) -> Vec<String> {
     if target.disk_bytes > 0 {
         disk.push(format_size(target.disk_bytes, false, true, language));
     }
+    let scheme = match target.scheme {
+        Some(PartitionScheme::Mbr) => "MBR",
+        Some(PartitionScheme::Gpt) => "GPT",
+        None => "",
+    };
     let mut lines = Vec::new();
+    if !target.partitions.is_empty() {
+        if !scheme.is_empty() {
+            disk.push(scheme.into());
+        }
+        lines.push(disk.join(" · "));
+        return lines;
+    }
     if !disk.is_empty() {
         lines.push(disk.join(" · "));
     }
@@ -73,14 +84,7 @@ fn description(prompt: &FormatPrompt, i18n: &I18n) -> Vec<String> {
         "system",
         target.file_system.clone().unwrap_or_else(|| "RAW".into()),
     );
-    args.set(
-        "scheme",
-        match target.scheme {
-            Some(PartitionScheme::Mbr) => "MBR",
-            Some(PartitionScheme::Gpt) => "GPT",
-            None => "",
-        },
-    );
+    args.set("scheme", scheme);
     args.set(
         "size",
         format_size(target.volume_bytes, false, true, language),
@@ -92,36 +96,16 @@ fn description(prompt: &FormatPrompt, i18n: &I18n) -> Vec<String> {
     lines
 }
 
-/// What the window must tell before formatting: a medium refusing writes, a volume
-/// leaving most of its disk aside, the disk's other volumes.
+/// What the window must tell before formatting: a medium refusing writes. The drawing
+/// shows the rest of the disk and what the format erases.
 fn notes(prompt: &FormatPrompt, i18n: &I18n) -> Vec<SharedString> {
-    let Some(target) = &prompt.target else {
-        return Vec::new();
-    };
-    let language = i18n.language();
-    let mut notes = Vec::new();
-    if target.write_protected {
-        notes.push(i18n.text(Message::FormatWriteProtected));
-    }
-    if target.leaves_disk_unused() {
-        let mut args = FluentArgs::new();
-        args.set(
-            "volume",
-            format_size(target.volume_bytes, false, true, language),
-        );
-        args.set(
-            "disk",
-            format_size(target.disk_bytes, false, true, language),
-        );
-        notes.push(i18n.text_with_args(Message::FormatDiskUnused, &args));
-    }
-    if !target.other_volumes.is_empty() {
-        let mut args = FluentArgs::new();
-        args.set("volumes", target.other_volumes.join(", "));
-        args.set("count", target.other_volumes.len() as i64);
-        notes.push(i18n.text_with_args(Message::FormatOtherVolumes, &args));
-    }
-    notes
+    prompt
+        .target
+        .as_ref()
+        .filter(|target| target.write_protected)
+        .map(|_| i18n.text(Message::FormatWriteProtected))
+        .into_iter()
+        .collect()
 }
 
 fn note(text: SharedString, theme: OxydeTheme) -> Div {
@@ -196,14 +180,6 @@ fn label_error(text: SharedString, theme: OxydeTheme) -> Div {
         .child(div().flex_1().min_w_0().child(text))
 }
 
-fn hint(text: SharedString, theme: OxydeTheme) -> Div {
-    div()
-        .pl(LABEL_WIDTH + rems(0.75))
-        .text_size(rems(0.75))
-        .text_color(theme.text_muted)
-        .child(text)
-}
-
 fn label_problem(prompt: &FormatPrompt, i18n: &I18n) -> Option<SharedString> {
     let mut args = FluentArgs::new();
     args.set("system", prompt.file_system.name());
@@ -232,6 +208,7 @@ fn check_row(
     id: &'static str,
     control: usize,
     text: SharedString,
+    explanation: SharedString,
     prompt: &FormatPrompt,
     handle: &Entity<OxydeApp>,
     window: &Window,
@@ -246,6 +223,8 @@ fn check_row(
     let click = handle.clone();
     div()
         .id(id)
+        // What the option does, kept out of the window until asked.
+        .native_tooltip(Tooltip::text(explanation))
         .track_focus(&focus)
         .flex()
         .items_center()
@@ -354,14 +333,7 @@ pub(crate) fn render(
             Message::FormatPartitions,
             partitions.into_any_element(),
         ))
-        .when(prompt.partitions.is_some(), |body| {
-            body.child(hint(i18n.text(Message::FormatPartitionsHint), theme))
-        })
         .child(row(Message::FormatUsage, usage.into_any_element()))
-        .child(hint(
-            i18n.text(lists::usage_hint(prompt.usage, prompt.file_system)),
-            theme,
-        ))
         .child(row(Message::FormatFileSystem, system.into_any_element()))
         .child(row(Message::FormatCluster, cluster.into_any_element()))
         .child(row(
@@ -376,26 +348,22 @@ pub(crate) fn render(
             "format-quick",
             QUICK,
             i18n.text(Message::FormatQuick),
+            i18n.text(Message::FormatFullHint),
             prompt,
             &handle,
             window,
             theme,
         ))
-        .when(!prompt.quick, |body| {
-            body.child(hint(i18n.text(Message::FormatFullHint), theme))
-        })
         .child(check_row(
             "format-verify",
             VERIFY,
             i18n.text(Message::FormatVerify),
+            i18n.text(Message::FormatVerifyHint),
             prompt,
             &handle,
             window,
             theme,
-        ))
-        .when(prompt.verify, |body| {
-            body.child(hint(i18n.text(Message::FormatVerifyHint), theme))
-        });
+        ));
     if let Some(users) = prompt.users.as_ref().filter(|users| users.busy()) {
         let text = if users.programs.is_empty() {
             i18n.text(Message::FormatInUseUnknown)
@@ -468,6 +436,10 @@ pub(crate) fn render(
             Tone::Danger.variant(),
         )
         .focus(&prompt.controls[SUBMIT])
+        // A disk reset asks for an administrator: Windows marks such buttons a shield.
+        .when(prompt.partitions.is_some(), |button| {
+            button.icon("icons/shield.svg")
+        })
         .enabled(ready && !prompt.checking)
         .on_press(move |_, cx| submit.update(cx, |view, cx| view.submit_format_prompt(cx))),
     );

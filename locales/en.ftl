@@ -844,24 +844,19 @@ format-volume-description = { $scheme ->
        *[other] { $size } { $scheme } partition
     } · { $system }
 format-write-protected = The medium is write-protected: it cannot be formatted.
-format-disk-unused = This volume takes only { $volume } of a { $disk } disk: formatting it does not reclaim the rest of the disk. Choose a single partition to reclaim it.
-format-other-volumes = The disk also holds { $volumes }, which { $count ->
-        [one] stays
-       *[other] stay
-    } untouched.
 format-layout-free = Unallocated
 format-layout-partition = Partition
 format-usage = Use
 format-usage-universal = Universal
 format-usage-universal-hint = Windows, macOS, Linux and most recent devices, files of any size.
 format-usage-devices = Devices
-format-usage-devices-hint = Car radios, TVs, consoles, 3D printers, BIOS: read everywhere, files up to 4 GB.
+format-usage-devices-hint = Car radios, TVs, consoles, 3D printers, BIOS: read everywhere, files up to 4 GB.
 format-usage-windows = Windows
 format-usage-windows-hint = Windows only, with permissions and journaling; macOS reads it without writing.
 format-usage-custom = Custom
-format-exfat-hint = exFAT: files of any size, read by Windows, macOS, Linux and most recent devices.
-format-fat32-hint = FAT32: read everywhere, files up to 4 GB.
-format-ntfs-hint = NTFS: permissions and journaling for Windows; macOS reads it without writing.
+format-exfat-hint = Files of any size, read by Windows, macOS, Linux and most recent devices.
+format-fat32-hint = Read everywhere, files up to 4 GB.
+format-ntfs-hint = Permissions and journaling for Windows; macOS reads it without writing.
 format-fat32-large = written by Oxyde
 format-file-system = File system
 format-cluster = Allocation unit size
@@ -879,8 +874,9 @@ format-partitions-keep = Keep the disk’s
 format-partitions-keep-note = this volume
 format-partitions-mbr = A single one, MBR
 format-partitions-gpt = A single one, GPT
+format-partitions-mbr-hint = Read by every device, up to 2 TB.
+format-partitions-gpt-hint = Beyond 2 TB; some older devices cannot read it.
 format-partitions-reset-note = whole disk
-format-partitions-hint = Erases the partition table and every volume of the disk, an ISO image or Ventoy included, then makes a single volume over the whole disk. Windows will ask for an administrator’s permission.
 format-disk-warning = All data on disk { $disk } will be erased.
 format-action = Format
 format-force-action = Format anyway
