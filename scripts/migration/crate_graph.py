@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -69,7 +69,8 @@ def strip_source(text: str) -> str:
             j = i + 1
             while j < n and text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
-            if text[i + 1:j] not in CFG_WORDS:  # cfg values stay readable
+            # cfg values and paths given to attributes (serde "with") stay readable
+            if text[i + 1:j] not in CFG_WORDS and not ATTRIBUTE_PATH.fullmatch(text[i + 1:j]):
                 blank(i + 1, j)
             i = j + 1
         elif c == "'":
@@ -85,6 +86,7 @@ def strip_source(text: str) -> str:
 
 
 CFG_WORDS = {"windows", "linux", "macos"}
+ATTRIBUTE_PATH = re.compile(r"(?:crate|super|self)(?:::[A-Za-z_][A-Za-z0-9_]*)+")
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|::|#!?\[|[{}()\[\];,<>*=!&]|\S")
 
 
@@ -138,7 +140,8 @@ class Module:
     top: str | None  # top-level item in file for inline modules
     children: dict = field(default_factory=dict)
     items: dict = field(default_factory=dict)  # name -> list[Item]
-    uses: dict = field(default_factory=dict)  # binding -> (abs path, pub, line, item)
+    uses: dict = field(default_factory=dict)  # binding -> (abs path, pub, item)
+    variants: dict = field(default_factory=dict)  # binding -> [(abs path, pub, item)] under distinct cfg
     globs: list = field(default_factory=list)  # (abs prefix, pub)
     body: list = field(default_factory=list)  # list[Item]
 
@@ -165,21 +168,91 @@ def parse_attr(toks: list[Tok], i: int) -> tuple[int, str]:
     return j, ""
 
 
+def parse_cfg(toks: list[str], i: int):
+    """Parse one cfg predicate of space-separated attribute tokens."""
+    t = toks[i]
+    if t in ("all", "any", "not") and i + 1 < len(toks) and toks[i + 1] == "(":
+        i, args = i + 2, []
+        while toks[i] != ")":
+            node, i = parse_cfg(toks, i)
+            args.append(node)
+            if toks[i] == ",":
+                i += 1
+        return (t, args), i + 1
+    if i + 1 < len(toks) and toks[i + 1] == "=":
+        j, value = i + 2, []
+        if j < len(toks) and toks[j] == '"':
+            j += 1
+            while toks[j] != '"':
+                value.append(toks[j])
+                j += 1
+            j += 1
+        return ("kv", t, " ".join(value)), j
+    return ("word", t), i + 1
+
+
+def cfg_leaves(node, out: list) -> list:
+    if node[0] in ("all", "any", "not"):
+        for n in node[1]:
+            cfg_leaves(n, out)
+    elif cfg_leaf(node, "windows", False) is None and node not in out:
+        out.append(node)
+    return out
+
+
+def cfg_leaf(node, os: str, test: bool):
+    """Value of a leaf for one target, None when it does not depend on it."""
+    if node[0] == "word":
+        return {"test": test, "windows": os == "windows", "unix": os == "linux"}.get(node[1])
+    if node[1] == "target_os" and node[2]:
+        return os == node[2]
+    if node[1] == "target_family" and node[2]:
+        return {"windows": "windows", "linux": "unix"}[os] == node[2]
+    return None
+
+
+def cfg_eval(node, os: str, test: bool, unknown: dict) -> bool:
+    if node[0] == "all":
+        return all(cfg_eval(n, os, test, unknown) for n in node[1])
+    if node[0] == "any":
+        return any(cfg_eval(n, os, test, unknown) for n in node[1])
+    if node[0] == "not":
+        return not cfg_eval(node[1][0], os, test, unknown)
+    value = cfg_leaf(node, os, test)
+    return unknown[node] if value is None else value
+
+
+OSES = ("windows", "linux")
+
+
 def cfg_of(attr: str, raw_path: str | None) -> Attr:
+    """Evaluate a cfg attribute for Windows and Linux, with and without test.
+
+    Unknown predicates (features, target_env...) may take either value: an
+    item is test-only when no assignment activates it outside tests, and
+    targets one OS when no assignment activates it on the other.
+    """
     a = Attr()
-    if attr.startswith("#[ cfg (") or attr.startswith("#[cfg("):
-        body = attr
-        test = re.search(r"\btest\b", body)
-        if test and "not ( test" not in body and "any (" not in body:
-            a.test = True
-        if "any (" in body and "windows" in body and ("linux" in body or "unix" in body):
-            pass
-        elif re.search(r'not \( target_os = \s*windows|not \( windows', body) or 'not ( target_os = ' in body and "windows" in body:
-            a.target = "linux"
-        elif re.search(r"target_os = \s*linux|\bunix\b", body) or ('target_os =' in body and '"linux"' in body):
-            a.target = "linux"
-        elif "windows" in body:
-            a.target = "windows"
+    toks = attr.split()
+    if toks[:3] == ["#[", "cfg", "("] and toks[-2:] == [")", "]"]:
+        try:
+            node, end = parse_cfg(toks[3:-2], 0)
+        except IndexError:
+            node, end = None, 0
+        if node is not None and end == len(toks) - 5:
+            leaves = cfg_leaves(node, [])
+            active = set()
+            for bits in range(1 << len(leaves)):
+                unknown = {leaf: bool(bits >> k & 1) for k, leaf in enumerate(leaves)}
+                for os in OSES:
+                    for test in (False, True):
+                        if cfg_eval(node, os, test, unknown):
+                            active.add((os, test))
+            prod = {os for os, test in active if not test}
+            a.test = bool(active) and not prod
+            on = prod or {os for os, _ in active}
+            if len(on) == 1:
+                a.target = next(iter(on))
     if raw_path is not None:
         a.path = raw_path
     return a
@@ -409,7 +482,19 @@ class Workspace:
         base = PurePosixPath(rel).parent
         if not mod_rs:
             base = base / PurePosixPath(rel).stem
-        self.parse_block(module, toks, 0, len(toks), rel, base, PurePosixPath(rel).parent, None)
+        start = self.inner_attributes(module, toks)
+        self.parse_block(module, toks, start, len(toks), rel, base, PurePosixPath(rel).parent, None)
+
+    def inner_attributes(self, module: Module, toks: list[Tok]) -> int:
+        """Apply the leading #![cfg] of a file to its module; return the body start."""
+        i = 0
+        while i < len(toks) and toks[i].text == "#![":
+            j, text = parse_attr(toks, i)
+            c = cfg_of("#[" + text[3:], None)
+            module.test = module.test or c.test
+            module.target = module.target or c.target
+            i = j
+        return i
 
     def parse_block(self, module, toks, start, end, rel, base, attr_base, top):
         for attrs, vis, kind, k, e, s in split_items(toks, start, end):
@@ -439,6 +524,7 @@ class Workspace:
                     if binding is None:
                         module.globs.append((absolute, vis, item))
                     else:
+                        module.variants.setdefault(binding, []).append((absolute, vis, item))
                         module.uses[binding] = (absolute, vis, item)
             elif kind == "mod":
                 child_name = toks[k + 1].text
@@ -482,7 +568,8 @@ class Workspace:
         self.modules.append(module)
         p = PurePosixPath(rel)
         base = p.parent  # rustc: a #[path] file owns its directory
-        self.parse_block(module, toks, 0, len(toks), rel, base, p.parent, None)
+        start = self.inner_attributes(module, toks)
+        self.parse_block(module, toks, start, len(toks), rel, base, p.parent, None)
 
     def absolute(self, module: Module, path: list[str]) -> list | None:
         """Absolute (root module, segments) of a path written in module."""
@@ -555,14 +642,17 @@ DEFINING = {"fn", "let", "mut", "struct", "enum", "type", "trait", "const", "sta
 RUST_WORDS = set("as break const continue crate else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while async await dyn Some None Ok Err Option Result Vec String Box".split())
 
 
-def statement_test_tokens(toks: list[Tok]) -> set[int]:
-    """Token indexes under a statement-level #[cfg(test)] inside an item."""
+def statement_cfg(toks: list[Tok]) -> tuple[set[int], dict[int, str]]:
+    """Token indexes under a statement-level cfg inside an item: test-only
+    indexes, and the OS of indexes gated to one target."""
     out: set[int] = set()
+    targets: dict[int, str] = {}
     i = 1
     while i < len(toks):
         if toks[i].text == "#[":
             j, text = parse_attr(toks, i)
-            if cfg_of(text, None).test:
+            c = cfg_of(text, None)
+            if c.test or c.target:
                 depth, k = 0, j
                 while k < len(toks):
                     t = toks[k].text
@@ -579,11 +669,23 @@ def statement_test_tokens(toks: list[Tok]) -> set[int]:
                         k += 1
                         break
                     k += 1
-                out.update(range(j, k))
+                if c.test:
+                    out.update(range(j, k))
+                if c.target:
+                    for x in range(j, k):
+                        targets.setdefault(x, c.target)
             i = j
         else:
             i += 1
-    return out
+    return out, targets
+
+
+def local_reference(toks: list[Tok], i: int, j: int) -> bool:
+    """Whether the bare name toks[i] (path ending before j) can name a sibling item."""
+    if i == 0 or toks[i - 1].text in DEFINING or toks[i - 1].text in (".", "'", "$"):
+        return False
+    # field and parameter names, named arguments and struct literal fields
+    return not (j == i + 1 and j < len(toks) and toks[j].text == ":")
 
 
 def references(ws: Workspace, item: Item):
@@ -591,46 +693,50 @@ def references(ws: Workspace, item: Item):
     module = item.module
     toks = item.toks
     seen = set()
-    test_toks = statement_test_tokens(toks)
+    test_toks, stmt_targets = statement_cfg(toks)
     i = 0
     while i < len(toks):
         t = toks[i].text
-        if IDENT.match(t) and not (i and toks[i - 1].text in ("::", '"')):
+        if IDENT.match(t) and not (i and (toks[i - 1].text == "::" or toks[i - 1].text == '"' and t in CFG_WORDS)):
             path = [t]
             j = i + 1
             while j + 1 < len(toks) and toks[j].text == "::" and IDENT.match(toks[j + 1].text):
                 path.append(toks[j + 1].text)
                 j += 2
-            target = None
+            targets = []
             head = path[0]
             if head in ("crate", "super", "self", "oxyde_lib"):
                 # visibility restrictions, receivers and bare roots name no item
-                target = ws.absolute(module, path) if len(path) > 1 else None
-            else:
-                m = module
-                while m is not None:
-                    if head in m.uses:
-                        absolute, _, _ = m.uses[head]
-                        target = [absolute[0], absolute[1] + path[1:]] if absolute[0] != "extern" else ["extern", absolute[1] + path[1:]]
-                        break
-                    if head in m.children and len(path) > 1:
-                        target = [m, path]
-                        break
-                    break
-                if target is None and len(path) > 1 and head in EXTERN_NAMES and head not in module.items:
-                    target = ["extern", path]
-            if target is not None:
+                if len(path) > 1:
+                    targets.append(ws.absolute(module, path))
+            elif head in module.uses:
+                # a binding declared under several cfg: every variant the item compiles with
+                variants = module.variants.get(head) or [module.uses[head]]
+                where = stmt_targets.get(i) or item.target
+                for absolute, _, use in variants:
+                    if use.target is None or where is None or use.target == where:
+                        targets.append([absolute[0], absolute[1] + path[1:]])
+            elif head in module.children and len(path) > 1:
+                targets.append([module, path])
+            elif head in module.items and head != item.name and local_reference(toks, i, j):
+                # a sibling item of the same module, named without a path
+                targets.append([module, path])
+            elif len(path) > 1 and head in EXTERN_NAMES and head not in module.items:
+                targets.append(["extern", path])
+            for target in targets:
+                if target is None:
+                    continue
                 if target[0] == "extern":
-                    yield (toks[i].line, "extern", target[1][0], i in test_toks)
+                    yield (toks[i].line, "extern", target[1][0], i in test_toks, stmt_targets.get(i))
                 else:
                     r = ws.resolve(target[0], target[1])
                     if r and r[0] != "extern":
                         key = (r[0].file, r[1], toks[i].line)
                         if key not in seen:
                             seen.add(key)
-                            yield (toks[i].line, r[0], r[1], i in test_toks)
+                            yield (toks[i].line, r[0], r[1], i in test_toks, stmt_targets.get(i))
                     elif r:
-                        yield (toks[i].line, "extern", r[1], i in test_toks)
+                        yield (toks[i].line, "extern", r[1], i in test_toks, stmt_targets.get(i))
             i = j
         else:
             i += 1
@@ -668,7 +774,7 @@ def references(ws: Workspace, item: Item):
                     key = (r[0].file, r[1], tok.line)
                     if key not in seen:
                         seen.add(key)
-                        yield (tok.line, r[0], r[1], i in test_toks)
+                        yield (tok.line, r[0], r[1], i in test_toks, stmt_targets.get(i))
                 break
 
 
@@ -768,7 +874,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dump", type=Path, help="write every violating reference, one per line")
     parser.add_argument("--items", nargs="*", help="list top-level items of files with their users and targets")
     parser.add_argument("--self-test", action="store_true", help="check the analysis on a synthetic tree")
+    parser.add_argument("--freeze", action="store_true", help="record the references the transformations cover")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     if args.self_test:
         return self_test()
 
@@ -827,7 +937,9 @@ def main(argv: list[str] | None = None) -> int:
                 target_of[(m.file, it.top)].add(it.target)
 
     def crate_for(module: Module, top: str | None, want: str | None = None) -> str | None:
-        base = crate_base(module, top)
+        base, explicit = crate_base(module, top)
+        if explicit:
+            return base  # an item named in a split keeps its crate whatever its cfg
         m = module
         while m.top is not None and m.parent is not None and m.parent.file == m.file:
             m = m.parent
@@ -848,7 +960,7 @@ def main(argv: list[str] | None = None) -> int:
             m = m.parent
             while m.top is not None and m.parent is not None and m.parent.file == m.file:
                 m = m.parent
-        return mapping.crate_of(m.file, top)
+        return mapping.crate_of(m.file, top), top in mapping.splits.get(m.file, {}).get("items", {})
 
     def item_vis(module: Module, name: str | None) -> str:
         if name is None:
@@ -875,7 +987,7 @@ def main(argv: list[str] | None = None) -> int:
     used_edges = set()
     for module in ws.modules:
         for item in module.body:
-            src = crate_for(module, item.top)
+            src = crate_for(module, item.top, item.target)
             if src is None:
                 continue
             kind = "dev" if item.test or is_test_path(module.file) else "prod"
@@ -895,7 +1007,7 @@ def main(argv: list[str] | None = None) -> int:
                                 reexports[(src, dst)].append((module.file, item.line, ".".join(path)))
                 continue
             item_kind = kind
-            for line, target, name, stmt_test in references(ws, item):
+            for line, target, name, stmt_test, stmt_target in references(ws, item):
                 kind = "dev" if stmt_test else item_kind
                 if target == "extern":
                     if name in extern_known:
@@ -903,11 +1015,11 @@ def main(argv: list[str] | None = None) -> int:
                         if kind == "prod" and name in forbidden_third.get(src, ()):
                             change = mapping.change_for(src, "extern", module.file, "extern " + name)
                             if change is not None:
-                                planned[change["id"]].append((module.file, line, f"{src} → {name}", "prod"))
+                                planned[change["id"]].append((module.file, line, f"{src} → {name}", "prod", src))
                             else:
                                 third_violations.append((src, name, module.file, line))
                     continue
-                dst = crate_for(target, top_of(target, name) if name else target.top, item.target or module.target)
+                dst = crate_for(target, top_of(target, name) if name else target.top, stmt_target or item.target or module.target)
                 if args.items is not None:
                     dtop = top_of(target, name) if name else target.top
                     inbound[(target.file, dtop)].add((src, kind))
@@ -931,7 +1043,7 @@ def main(argv: list[str] | None = None) -> int:
                 if bad is not None:
                     change = mapping.change_for(src, dst, module.file, symbol, kind)
                     if change is not None:
-                        planned[change["id"]].append((module.file, line, f"{src} → {dst} : {symbol}", kind))
+                        planned[change["id"]].append((module.file, line, f"{src} → {dst} : {symbol}", kind, src))
                     else:
                         bad[0][bad[1]].append(entry)
                 if kind == "prod" or True:
@@ -979,7 +1091,7 @@ def main(argv: list[str] | None = None) -> int:
         if found:
             change = mapping.change_for(src, tc if tc not in ("extern", None) else None, module.file, "impl " + found[3])
             if change is not None:
-                planned[change["id"]].append((module.file, item.line, f"impl {found[2]} {found[3]} ({src})", "prod"))
+                planned[change["id"]].append((module.file, item.line, f"impl {found[2]} {found[3]} ({src})", "prod", src))
             else:
                 impl_violations.append(found)
 
@@ -1019,26 +1131,57 @@ def main(argv: list[str] | None = None) -> int:
                 flag = "T" if it.test else " "
                 print(f"  {flag} {it.kind:6} {top:34} L{it.line:<5} users={','.join(users) or '-'}{' tests=' + ','.join(tusers) if tusers else ''}  needs={' '.join(outs[:10]) or '-'}")
         return 0
+    stale = [c["id"] for c in mapping.changes if not planned.get(c["id"]) and not c.get("structural")]
+    unused_edges = [(c, d) for c, spec in crates.items() for d in spec.get("deps", [])
+                    if (c, d) not in used_edges and d not in spec.get("pending", {})]
+    allowed_unreached = config.get("unreached", {}).get("allow", [])
+    stray = [f for f in unreached if not any(fnmatch.fnmatchcase(f, x) for x in allowed_unreached)]
+    # a transformation must be done before its source crate is extracted
+    changes = {c["id"]: c for c in mapping.changes}
+    order = sorted({(cid, src, crates[src]["lot"]) for cid, entries in planned.items() for *_, src in entries
+                    if src in crates and lot_key(changes[cid]["lot"]) > lot_key(crates[src]["lot"])})
+    # covered references are frozen: a new one, or one that disappeared, needs --freeze
+    current = sorted(f"{cid}\t{kind}\t{f}\t{d}" for cid, entries in planned.items() for f, _, d, kind, _ in entries)
+    baseline_file = CONFIG.with_name("planned-references.tsv")
+    if args.freeze:
+        baseline_file.write_text("".join(x + "\n" for x in current), encoding="utf-8", newline="\n")
+    baseline = baseline_file.read_text(encoding="utf-8").splitlines() if baseline_file.exists() else []
+    added = sorted((Counter(current) - Counter(baseline)).elements())
+    removed = sorted((Counter(baseline) - Counter(current)).elements())
+    checks = {"stale": stale, "unused": unused_edges, "stray": stray, "order": order, "added": added, "removed": removed}
+
     if args.dump:
         lines = []
         for label, table in (("prod", prod), ("later", later), ("dev", dev)):
             for key, entries in sorted(table.items()):
                 for f, l, sym in sorted(set(entries)):
                     lines.append(f"{label}\t{' -> '.join(key[:2])}\t{key[2] if len(key) > 2 else ''}\t{f}:{l}\t{sym}")
+        lines += [f"unassigned\t\t\t{f}\t" for f in unassigned]
+        lines += [f"split\t\t\t{f}\t{','.join(m)}" for f, m in split_unknown]
+        lines += [f"third\t{c} -> {lib}\t\t{f}:{l}\t{lib}" for c, lib, f, l in third_violations]
+        lines += [f"impl\t{r[4]} -> {r[5]}\t\t{r[0]}:{r[1]}\t{r[2]}" for r in impl_violations]
+        lines += [f"unused\t{c} -> {d}\t\t\t" for c, d in unused_edges]
+        lines += [f"stray\t\t\t{f}\t" for f in stray]
+        lines += [f"stale\t\t\t\t{c}" for c in stale]
+        lines += [f"order\t{src}\tlot {lot}\t\t{cid}" for cid, src, lot in order]
+        lines += [f"added\t\t\t\t{x}" for x in added] + [f"removed\t\t\t\t{x}" for x in removed]
         args.dump.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report = render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, later, visibility,
-                    reexports, third, third_violations, impl_violations, paths, mapping, planned, used_edges)
+                    reexports, third, third_violations, impl_violations, paths, mapping, planned, used_edges, checks)
     if args.report:
-        args.report.write_text(report, encoding="utf-8")
+        args.report.write_text(report, encoding="utf-8", newline="\n")
     else:
         sys.stdout.write(report)
-    stale = [c["id"] for c in mapping.changes if not planned.get(c["id"]) and not c.get("structural")]
-    unused_edges = [(c, d) for c, spec in crates.items() for d in spec.get("deps", [])
-                    if (c, d) not in used_edges and d not in spec.get("pending", {})]
-    failures = len(unused_edges) + len(unassigned) + len(split_unknown) + len(prod) + len(later) + len(third_violations) + len(impl_violations) + len(stale) + len(dev)
+    failures = (len(unused_edges) + len(unassigned) + len(split_unknown) + len(prod) + len(later) + len(third_violations)
+                + len(impl_violations) + len(stale) + len(dev) + len(stray) + len(order) + len(added) + len(removed))
     print(f"violations: unused-edges={len(unused_edges)} unassigned={len(unassigned)} split={len(split_unknown)} prod={len(prod)} "
           f"later={len(later)} gpui={len(third_violations)} impl={len(impl_violations)} dev={len(dev)} "
+          f"unreached={len(stray)} order={len(order)} frozen=+{len(added)}/-{len(removed)} "
           f"visibility={sum(len(v) for v in visibility.values())} planned={sum(len(v) for v in planned.values())} stale={len(stale)}", file=sys.stderr)
+    for x in added[:20]:
+        print("not frozen:", x.replace("\t", " | "), file=sys.stderr)
+    for x in removed[:20]:
+        print("gone:", x.replace("\t", " | "), file=sys.stderr)
     return 1 if args.check and failures else 0
 
 
@@ -1073,7 +1216,7 @@ def fmt_entries(entries, limit=6):
 
 
 def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, later, visibility, reexports,
-           third, third_violations, impl_violations, paths, mapping, planned, used_edges) -> str:
+           third, third_violations, impl_violations, paths, mapping, planned, used_edges, checks) -> str:
     if GIT:
         sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
         dirty = subprocess.check_output(["git", "status", "--porcelain", "--", "src", "tests", "examples"], cwd=ROOT, text=True).strip()
@@ -1088,7 +1231,7 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
     w("| Contrôle | Résultat |")
     w("|---|---:|")
     w(f"| Fichiers Rust suivis sous src, tests et examples | {len(files)} |")
-    w(f"| Fichiers hors de l'arbre des modules | {len(unreached)} |")
+    w(f"| Fichiers hors de l'arbre des modules / non autorisés | {len(unreached)} / {len(checks['stray'])} |")
     w(f"| Fichiers de production sans crate cible | {len(unassigned)} |")
     w(f"| Fichiers découpés avec éléments non affectés | {len(split_unknown)} |")
     w(f"| Arêtes de production hors matrice | {len(prod)} |")
@@ -1098,8 +1241,11 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
     w(f"| Arêtes de tests à déplacer ou à autoriser | {len(dev)} |")
     w(f"| Références de production vers un élément non public d'une autre crate | {sum(len(v) for v in visibility.values())} |")
     w(f"| Transformations planifiées / références couvertes | {len(mapping.changes)} / {sum(len(v) for v in planned.values())} |")
-    stale = [c["id"] for c in mapping.changes if not planned.get(c["id"]) and not c.get("structural")]
+    stale = checks["stale"]
     w(f"| Transformations sans référence correspondante | {len(stale)}{' : ' + ', '.join(stale) if stale else ''} |")
+    order = checks["order"]
+    w(f"| Transformations prévues après l'extraction de leur crate source | {len(order)}{' : ' + ', '.join(sorted({o[0] for o in order})) if order else ''} |")
+    w(f"| Références couvertes absentes de l'inventaire figé / disparues | {len(checks['added'])} / {len(checks['removed'])} |")
     w("")
     w("## Transformations planifiées")
     w("")
@@ -1110,7 +1256,7 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
     for c in mapping.changes:
         entries = planned.get(c["id"], [])
         p = sum(1 for e in entries if e[3] == "prod")
-        examples = ", ".join(f"`{f}:{l}` {d}" for f, l, d, _ in sorted(entries)[:4])
+        examples = ", ".join(f"`{f}:{l}` {d}" for f, l, d, *_ in sorted(entries)[:4])
         more = f" (+{len(entries) - 4})" if len(entries) > 4 else ""
         w(f"| {c['id']} | {c['lot']} | {c['action']} | {p}/{len(entries) - p} | {examples}{more} |")
     w("")
@@ -1228,7 +1374,13 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
 
 
 SELF_TEST_FILES = {
-    "src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\n#[cfg(target_os = \"windows\")]\nmod w;\n",
+    "src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\npub mod g;\npub mod s;\n"
+                  "#[path = \"../extra/u.rs\"]\npub mod u;\n"
+                  "#[cfg(target_os = \"windows\")]\nmod w;\n#[cfg(target_os = \"linux\")]\nmod l;\n"
+                  "#[cfg(not(target_os = \"windows\"))]\nuse l::Impl as Current;\n"
+                  "#[cfg(target_os = \"windows\")]\nuse w::Impl as Current;\n"
+                  "pub fn current() -> Current { Current }\n"
+                  "pub fn stmt() {\n    #[cfg(target_os = \"windows\")]\n    {\n        let _x: Current = Current;\n    }\n}\n",
     "src/a.rs": "use crate::b::Thing;\npub trait Marker {}\npub fn f() -> Thing { crate::b::make() }\n"
                 "pub(crate) fn hidden() {}\n"
                 "impl std::fmt::Display for crate::b::Thing {\n"
@@ -1236,9 +1388,16 @@ SELF_TEST_FILES = {
                 "#[cfg(test)]\n#[path = \"a/tests/t.rs\"]\nmod tests;\n",
     "src/a/tests/t.rs": "#[test]\nfn t() { crate::b::make(); }\n",
     "src/b.rs": "pub struct Thing;\npub fn make() -> Thing {\n    #[cfg(test)]\n    crate::a::hidden();\n    Thing\n}\n"
-                "pub use self::inner::*;\nmod inner { pub fn deep() {} }\nimpl crate::a::Marker for Thing {}\n",
-    "src/e.rs": "pub fn early() { crate::a::f(); }\n",
-    "src/w.rs": "pub fn only() { crate::b::deep(); crate::a::hidden(); }\n",
+                "pub use self::inner::*;\nmod inner { pub fn deep() {} }\nimpl crate::a::Marker for Thing {}\n"
+                "pub struct Wire {\n    #[serde(with = \"crate::a::hidden\")]\n    pub field: u8,\n}\n",
+    "src/e.rs": "pub fn early() { crate::a::f(); }\nimpl crate::b::Thing {\n    pub fn extra(&self) {}\n}\n",
+    "src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n}\n",
+    "src/s.rs": "pub struct Shared;\npub fn low_fn() -> Shared { Shared }\npub fn forgotten() {}\n",
+    "src/w.rs": "pub struct Impl;\npub fn only() { crate::b::deep(); crate::a::hidden(); }\n",
+    "src/l.rs": "pub struct Impl;\n",
+    "src/stray.rs": "pub fn nobody() {}\n",
+    "src/allowed.rs": "pub fn compiled_apart() {}\n",
+    "extra/u.rs": "pub fn unmapped() {}\n",
 }
 
 SELF_TEST_CONFIG = """
@@ -1248,12 +1407,18 @@ deps = ["high"]
 [crates.low]
 lot = "1"
 deps = []
+forbid = ["gpui"]
 [crates.high]
 lot = "2"
 deps = ["low"]
 [crates.native]
 lot = "3"
-deps = ["low", "high"]
+deps = ["low", "high", "early"]
+[crates.nativel]
+lot = "3"
+deps = []
+[unreached]
+allow = ["src/allowed.rs"]
 [[rule]]
 path = "src/*"
 crate = "high"
@@ -1261,12 +1426,19 @@ crate = "high"
 path = "src/b.rs"
 crate = "low"
 [[rule]]
+path = "src/g.rs"
+crate = "low"
+[[rule]]
 path = "src/e.rs"
 crate = "early"
+[[split]]
+file = "src/s.rs"
+items = { Shared = "high", low_fn = "low" }
 [[target_split]]
 path = "src/*"
 crate = "high"
 windows = "native"
+linux = "nativel"
 [[change]]
 id = "C1"
 lot = "1"
@@ -1278,46 +1450,105 @@ id = "C2"
 lot = "1"
 symbols = ["nothing"]
 action = "stale"
+[[change]]
+id = "C3"
+lot = "3"
+from = "low"
+symbols = ["s::Shared"]
+action = "planned after the extraction of low"
+"""
+
+CLEAN_FILES = {
+    "src/lib.rs": "pub mod a;\npub mod b;\n",
+    "src/a.rs": "pub fn f() { crate::b::g(); }\n",
+    "src/b.rs": "pub fn g() {}\n",
+}
+
+CLEAN_CONFIG = """
+[crates.top]
+lot = "2"
+deps = ["base"]
+[crates.base]
+lot = "1"
+deps = []
+[[rule]]
+path = "src/*"
+crate = "top"
+[[rule]]
+path = "src/b.rs"
+crate = "base"
 """
 
 
-def self_test() -> int:
-    """Run the analysis on a synthetic tree and compare with known answers."""
+def run_tree(base: Path, files: dict, config: str, *extra: str) -> tuple[int, list[list[str]], str]:
+    """Run the analysis on a synthetic tree; return exit code, dump rows and report."""
     import io
-    import tempfile
     global ROOT, CONFIG, GIT
+    for rel, text in files.items():
+        (base / rel).parent.mkdir(parents=True, exist_ok=True)
+        (base / rel).write_text(text, encoding="utf-8")
+    (base / "Cargo.toml").write_text("[package]\nname = 'x'\n", encoding="utf-8")
+    (base / "map.toml").write_text(config, encoding="utf-8")
     saved = ROOT, CONFIG, GIT
+    ROOT, CONFIG, GIT = base, base / "map.toml", False
+    dump, report_file = base / "dump.tsv", base / "r.md"
+    old_err, sys.stderr = sys.stderr, io.StringIO()
+    try:
+        code = main(["--dump", str(dump), "--report", str(report_file), "--check", *extra])
+    finally:
+        sys.stderr = old_err
+        ROOT, CONFIG, GIT = saved
+    rows = [line.split("\t") for line in dump.read_text(encoding="utf-8").splitlines() if line]
+    return code, rows, report_file.read_text(encoding="utf-8")
+
+
+def self_test() -> int:
+    """Check every failure of --check on a synthetic tree, then a clean tree."""
+    import tempfile
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
-        base = Path(tmp)
-        for rel, text in SELF_TEST_FILES.items():
-            (base / rel).parent.mkdir(parents=True, exist_ok=True)
-            (base / rel).write_text(text, encoding="utf-8")
-        (base / "Cargo.toml").write_text("[package]\nname = 'x'\n", encoding="utf-8")
-        (base / "map.toml").write_text(SELF_TEST_CONFIG, encoding="utf-8")
-        ROOT, CONFIG, GIT = base, base / "map.toml", False
-        try:
-            dump, report_file = base / "dump.tsv", base / "r.md"
-            old_err, sys.stderr = sys.stderr, io.StringIO()
-            try:
-                code = main(["--dump", str(dump), "--report", str(report_file), "--check"])
-            finally:
-                sys.stderr = old_err
-            rows = {(c[0], c[1], c[4]) for c in (line.split("\t") for line in dump.read_text().splitlines() if line)}
-            report = report_file.read_text(encoding="utf-8")
-            expectations = [
-                (("dev", "low -> high", "a::hidden") in rows, "statement-level cfg(test) reference reported as a test cycle"),
-                (("later", "early -> high", "a::f") in rows, "allowed edge towards a crate extracted later"),
-                (not any(r[0] == "prod" for r in rows), "the planned change C1 covers low -> high a::Marker"),
-                ("| Impl contraires à la règle orpheline ou inhérentes hors crate | 1 |" in report, "foreign trait for a type of another crate"),
-                ("Transformations sans référence correspondante | 1 : C2" in report, "stale change"),
-                ("| native → high | 1 | `a::hidden` |" in report, "pub(crate) item used by the windows-only module"),
-                ("`b::inner::deep`" in report, "glob re-export resolved through a private module"),
-                (code == 1, "--check fails"),
-            ]
-            failures = [label for ok, label in expectations if not ok]
-        finally:
-            ROOT, CONFIG, GIT = saved
+        base = Path(tmp) / "faulty"
+        code, rows, report = run_tree(base, SELF_TEST_FILES, SELF_TEST_CONFIG)
+
+        def has(label, edge=None, sym=None, at=None):
+            return any(r[0] == label and (edge is None or r[1] == edge) and (sym is None or r[4] == sym)
+                       and (at is None or r[3] == at) for r in rows)
+
+        lib_stmt = f"src/lib.rs:{SELF_TEST_FILES['src/lib.rs'].splitlines().index('        let _x: Current = Current;') + 1}"
+        expectations = [
+            (has("dev", "low -> high", "a::hidden"), "statement-level cfg(test) reference reported as a test cycle"),
+            (has("later", "early -> high", "a::f"), "allowed edge towards a crate extracted later"),
+            (not has("prod", sym="a::Marker"), "the planned change C1 covers low -> high a::Marker"),
+            (has("prod", "low -> high", "a::f", "src/g.rs:3"), "production edge outside the matrix"),
+            (has("prod", "low -> high", "a::hidden", "src/b.rs:11"), "path given to a serde attribute"),
+            (has("prod", "high -> native", "w::Impl") and has("prod", "high -> nativel", "l::Impl"),
+             "use bindings under distinct cfg, cfg(target_os = \"linux\")"),
+            (has("prod", "high -> native", "w::Impl", lib_stmt) and not has("prod", "high -> nativel", at=lib_stmt),
+             "statement-level cfg(target_os) selects the use variant"),
+            (has("impl", sym="std::fmt::Display for crate::b::Thing"), "foreign trait for a type of another crate"),
+            (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),
+            (has("third", "low -> gpui"), "forbidden third-party library"),
+            (has("unassigned", at="extra/u.rs"), "production file without target crate"),
+            (any(r[0] == "split" and r[3] == "src/s.rs" and r[4] == "forgotten" for r in rows), "split file with an unassigned item"),
+            (has("unused", "native -> early"), "allowed edge without use"),
+            (has("stray", at="src/stray.rs") and not has("stray", at="src/allowed.rs"), "file outside the module tree"),
+            (has("stale", sym="C2"), "stale change"),
+            (has("order", sym="C3"), "bare sibling reference covered by a change planned after its source crate"),
+            (has("added"), "covered references absent from the frozen inventory"),
+            ("| native → high | 1 | `a::hidden` |" in report, "pub(crate) item used by the windows-only module"),
+            ("`b::inner::deep`" in report, "glob re-export resolved through a private module"),
+            (code == 1, "--check fails"),
+        ]
+        run_tree(base, {}, SELF_TEST_CONFIG, "--freeze")
+        _, rows, _ = run_tree(base, {}, SELF_TEST_CONFIG)
+        expectations.append((not has("added") and not has("removed"), "frozen inventory matches after --freeze"))
+        frozen = base / "planned-references.tsv"
+        frozen.write_text(frozen.read_text(encoding="utf-8") + "C1\tprod\tsrc/gone.rs\tlow → high : a::Marker\n", encoding="utf-8")
+        _, rows, _ = run_tree(base, {}, SELF_TEST_CONFIG)
+        expectations.append((has("removed"), "frozen reference that disappeared"))
+        code, rows, _ = run_tree(Path(tmp) / "clean", CLEAN_FILES, CLEAN_CONFIG)
+        expectations.append((code == 0 and not rows, "clean tree passes"))
+        failures = [label for ok, label in expectations if not ok]
     for f in failures:
         print("self-test failed:", f, file=sys.stderr)
     print("self-test:", "ok" if not failures else "FAILED", file=sys.stderr)

@@ -35,7 +35,7 @@ forbid = ["gpui"]
 
 [crates.preview-protocol]
 lot = "5a"
-deps = []
+deps = ["core"]
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
 
 [crates.platform-api]
@@ -129,6 +129,11 @@ deps = ["platform-windows"]
 lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
 pending = { platform-linux = "C06", worker-runtime = "C13", archive = "C16" }
+
+# Standalone adversarial programs that the tests compile with rustc; they are
+# not modules of any crate (tests/README.md).
+[unreached]
+allow = ["tests/support/forged_tar_worker.rs", "tests/support/sandbox_probe.rs"]
 
 # ------------------------------------------------------------------ files
 
@@ -433,7 +438,7 @@ items = { hardware = "platform-api", get_file_attributes = "platform-api" }
 [[split]]
 file = "src/utils/visibility.rs"
 default = "core"
-items = { DirectoryAttributes = "platform-api" }
+items = { DirectoryAttributes = "platform-api", ShownEntries = "platform-api", WalkAttributes = "platform-api", MAX_CACHED_DIRECTORIES = "platform-api" }
 
 [[split]]
 file = "src/utils/archive_codec.rs"
@@ -463,7 +468,7 @@ items = { Policy = "preview-protocol", POLICY = "preview-protocol", VIEWER_POLIC
 [[split]]
 file = "src/utils/audio_metadata.rs"
 default = "preview"
-items = { MAX_REPLY = "preview-protocol", MAX_TAGS = "preview-protocol", MAX_VALUE = "preview-protocol", MAX_TEXT_BYTES = "preview-protocol", COVER_SIDE = "preview-protocol", AudioMetadata = "preview-protocol", AudioFormat = "preview-protocol" }
+items = { MAX_REPLY = "preview-protocol", MAX_TAGS = "preview-protocol", MAX_VALUE = "preview-protocol", MAX_TEXT_BYTES = "preview-protocol", COVER_SIDE = "preview-protocol", AudioMetadata = "preview-protocol", AudioFormat = "preview-protocol", Cover = "preview-protocol" }
 
 [[split]]
 file = "src/utils/office_document/search.rs"
@@ -473,7 +478,7 @@ items = { MAX_TEXT = "preview-protocol", MAX_SOURCE = "preview-protocol" }
 [[split]]
 file = "src/commands/archive.rs"
 default = "archive"
-items = { list_archive_contents_local = "archive-codec", index_archive_contents_local = "archive-codec", list_indexed_metadata = "archive-codec", directory_entries = "archive-codec", DIRECTORY_NOT_FOUND = "archive-codec", list_seven_zip = "archive-codec", virtual_entry_path = "archive-codec", safe_iso_component = "archive-codec" }
+items = { list_archive_contents_local = "archive-codec", index_archive_contents_local = "archive-codec", list_indexed_metadata = "archive-codec", directory_entries = "archive-protocol", DIRECTORY_NOT_FOUND = "archive-protocol", list_seven_zip = "archive-codec", virtual_entry_path = "archive-codec", safe_iso_component = "archive-codec" }
 
 [[split]]
 file = "src/commands/archive_io_worker.rs"
@@ -553,7 +558,14 @@ items = { DocumentTemplate = "platform-api", DocumentTemplates = "platform-api" 
 [[split]]
 file = "src/platform/windows_new_registrations.rs"
 default = "platform-windows"
-items = { ShellNewTemplate = "platform-api" }
+items = { ShellNewTemplate = "platform-api", Contents = "platform-api" }
+
+# Pure path helpers of is_network_path; an item named in a split keeps its
+# crate even under cfg(target_os = "windows").
+[[split]]
+file = "src/platform/hardware.rs"
+default = "platform-api"
+items = { plain_path = "platform-api", drive_letter = "platform-api" }
 
 [[split]]
 file = "src/platform/windows_shell/new_menu.rs"
@@ -602,15 +614,14 @@ lot = "4"
 from = "archive-codec"
 to = "archive"
 symbols = ["utils::archive_password::for_archive"]
-action = "Les lecteurs reçoivent le secret de la requête au lieu de consulter le stockage des mots de passe"
+action = "Les lecteurs reçoivent le secret de la requête au lieu de consulter le stockage des mots de passe ; WORKER disparaît"
 
 [[change]]
 id = "C06"
 lot = "6a"
 from = "platform-api"
-to = "platform-windows"
 files = ["src/platform/mod.rs"]
-symbols = ["platform::windows_impl::WindowsPlatform"]
+symbols = ["platform::windows_impl::WindowsPlatform", "platform::linux_impl::LinuxPlatform"]
 action = "platform() lit une instance installée une fois par oxyde avant l'aiguillage des modes ; les tests l'installent par dépendance de développement"
 
 [[change]]
@@ -638,7 +649,7 @@ action = "Le repli de stream_trash_entries passe chez l'appelant métier"
 
 [[change]]
 id = "C10"
-lot = "6c"
+lot = "6a"
 from = "platform-api"
 files = ["src/platform/thumbnails.rs"]
 symbols = ["utils::image_preview_decode::ico_mask::*", "utils::office_preview::*", "extern zip"]
@@ -677,8 +688,8 @@ action = "Le vidage du cache d'icônes et la copie de texte passent par des mét
 id = "C15"
 lot = "7a"
 from = "rename"
-symbols = ["commands::batch_rename::execution::prepare", "platform::file_names::FileNameRules"]
-action = "Scinder l'évaluation de batch.rs : oxyde-rename reçoit la normalisation des noms et l'appelant prépare les sources"
+symbols = ["commands::batch_rename::execution::prepare", "commands::batch_rename::execution::Source", "commands::batch_rename::execution::listing", "platform::file_names::FileNameRules"]
+action = "Scinder l'évaluation de batch.rs : oxyde-rename reçoit la normalisation des noms ; l'appelant prépare les sources et fournit à number_duplicates les noms pris de chaque dossier"
 
 [[change]]
 id = "C16"
@@ -701,6 +712,15 @@ from = "archive"
 to = "fs"
 symbols = ["impl FileOperationManager"]
 action = "Les méthodes d'archives de FileOperationManager (compress, extract, archive_transfer) deviennent l'implémentation du contrat dans oxyde-archive"
+
+[[change]]
+id = "C20"
+lot = "3"
+from = "archive-protocol"
+to = "archive"
+files = ["src/utils/archive_password.rs"]
+symbols = ["utils::archive_password::WORKER"]
+action = "receive renvoie le secret reçu ; l'entrée du worker le conserve dans WORKER (façade) jusqu'à C05"
 
 [[change]]
 id = "C19"

@@ -8,6 +8,7 @@ Suivi de la migration du package racine vers 21 crates. Ce dossier est temporair
 | [progress.md](progress.md) | Journal : état des lots, alertes ouvertes, entrées datées par sous-lot | À chaque ouverture, fin, revue ou suspension d'un lot |
 | [crate-graph.md](crate-graph.md) | Rapport généré du graphe des crates cibles. Ne pas modifier à la main | Régénéré à chaque fin de lot et après toute modification de `crate-map.toml` |
 | [`scripts/migration/crate-map.toml`](../../scripts/migration/crate-map.toml) | Source de vérité : destination de chaque élément, matrice des dépendances, registre des transformations | Dans le même commit que le code qu'il décrit |
+| [`scripts/migration/planned-references.tsv`](../../scripts/migration/planned-references.tsv) | Inventaire figé des références couvertes par les transformations. Ne pas modifier à la main | Par `--freeze`, dans le même commit que le code ou la carte qui le change |
 | [`scripts/migration/crate_graph.py`](../../scripts/migration/crate_graph.py) | Analyse et contrôle du graphe | Avec ses auto-tests |
 
 À venir, au lot 0 : `scripts/migration/test_inventory.py`, l'inventaire des tests par cible, puis `tests.json` et `perf.json` par SHA et OS. Les captures brutes et les mesures restent hors de Git (artefacts CI et copie durable hors de `target/`) ; le journal donne leur emplacement et leur SHA.
@@ -18,9 +19,10 @@ Suivi de la migration du package racine vers 21 crates. Ce dossier est temporair
 python scripts/migration/crate_graph.py --self-test
 python scripts/migration/crate_graph.py --check --report docs/migration/crate-graph.md
 python scripts/migration/crate_graph.py --items src/chemin/fichier.rs   # utilisateurs et besoins de chaque élément
+python scripts/migration/crate_graph.py --freeze --report docs/migration/crate-graph.md   # refige l'inventaire des références couvertes
 ~~~
 
-`--check` sort avec le code 1 à la première violation. Le compteur `visibility` est informatif : il diminue à mesure que les extractions élargissent les visibilités.
+`--check` analyse tout l'arbre et sort avec le code 1 s'il reste une violation ; `--dump FICHIER` liste chacune. Le compteur `visibility` est informatif : il diminue à mesure que les extractions élargissent les visibilités.
 
 ## Reprendre le travail
 

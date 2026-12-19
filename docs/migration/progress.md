@@ -12,13 +12,13 @@ Statuts : à faire, en cours, en revue, validé, suspendu. Un lot n'est validé 
 | 1 — Pilotes | à faire | | | | | | C01 |
 | 2 — Workspace | à faire | | | | | | |
 | 2b — Noyau | à faire | | | | | | T03 |
-| 3 — Contrat archives | à faire | | | | | | C02, C03, T02 |
+| 3 — Contrat archives | à faire | | | | | | C02, C03, C20, T02 |
 | 4 — Codecs archives | à faire | | | | | | C04, C05, T01 |
 | 5a — Protocole des aperçus | à faire | | | | | | |
 | 5b — Décodage des aperçus | à faire | | | | | | |
-| 6a — Contrats et chemins | à faire | | | | | | C06 à C09, C12, C14, T05 |
+| 6a — Contrats et chemins | à faire | | | | | | C06 à C10, C12, C14, T05 |
 | 6b — Processus auxiliaires | à faire | | | | | | C13 |
-| 6c — Lecteurs hors natives | à faire | | | | | | C10, C11 |
+| 6c — Lecteurs hors natives | à faire | | | | | | C11 |
 | 6d — Implémentations natives | à faire | | | | | | T06 |
 | 7a — Renommage et configuration | à faire | | | | | | C15 |
 | 7b — Séparation du moteur | à faire | | | | | | C16 à C18 |
@@ -56,6 +56,17 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-19 — Préparation — revue de l'outil et du plan, corrections
+
+- Responsable, modèle et effort : Claude Opus 5.5 (le plan prévoyait GPT-6.3 Astra high), revue en lecture seule puis corrections dans la même conversation, à la demande de l'utilisateur.
+- SHA de départ : `3e64c3ea`, à jour avec main `f7650f6c` (5 commits d'avance, aucun de retard).
+- Revue : l'outil annonçait 0 violation, mais l'analyse en masquait. (A) `cfg(target_os = "linux")` et `not(target_os = "linux")` n'étaient pas reconnus, `not(unix)` était lu comme Linux, `#![cfg]` de fichier et `cfg` d'instruction hors `test` étaient ignorés. (B) Les noms nus d'éléments du même module n'étaient jamais suivis, ce qui cachait 8 arêtes interdites. (C) Les `use` du même nom sous des `cfg` différents s'écrasaient, ce qui cachait le `CurrentPlatform` Linux. (D) Les transformations définies par arête ou par dossier (C16, C17, C19, T01, T02, T04 à T06) couvraient toute référence future. (E) Rien ne vérifiait qu'une transformation précède l'extraction de sa crate source ; C10 était prévu au lot 6c pour platform-api, extrait au lot 6a. (F) Les fichiers hors de l'arbre ne faisaient pas échouer le contrôle. (G) Le self-test ne couvrait qu'une partie des cas d'échec. Les chemins des attributs `serde(with = "…")` étaient aussi invisibles. L'affirmation de C01 a été vérifiée : les lanceurs Windows visent les exécutables dédiés.
+- Travail fait : évaluation complète des `cfg` (Windows et Linux, avec et sans test) sur éléments, fichiers, instructions et variantes de `use` ; références par nom nu et par chemin d'attribut ; contrôle d'ordre des transformations ; inventaire figé `scripts/migration/planned-references.tsv` (`--freeze`) ; liste `[unreached]` ; self-test couvrant chaque cas d'échec, un arbre propre et des mutations ; sortie UTF-8 sur la console Windows.
+- Décisions de découpage pour les 8 arêtes révélées : `directory_entries` et `DIRECTORY_NOT_FOUND` → archive-protocol (parent et codec) ; `receive` renvoie le secret au lieu de remplir `WORKER` (nouvelle C20, lot 3) ; `ShownEntries` et `WalkAttributes` → platform-api avec `DirectoryAttributes` ; `plain_path` et `drive_letter` restent dans platform-api (un élément nommé dans un découpage garde sa crate malgré son `cfg`) ; `Contents` suit ShellNewTemplate dans platform-api ; `Cover` → preview-protocol, qui dépend désormais d'oxyde-core pour `base64_bytes` (prérequis du lot 5a : 2b) ; C15 couvre aussi `Source` et `listing` dans `number_duplicates` ; C06 couvre LinuxPlatform ; C13 couvre l'appel à `platform()` de `finish_archive_worker_shutdown`. C10 passe au lot 6a.
+- Graphe : `--self-test` OK, et il échoue si l'on retire l'évaluation des `cfg` ou les noms nus ; `--check` sans violation sur 1 475 fichiers, 26 transformations couvrant 271 références (79 de production, 192 de tests), toutes figées ; 334 éléments à rendre publics (1 443 références) ; 31 fichiers découpés ; rapport régénéré.
+- Revue des corrections : en attente, dans une conversation distincte, sur le diff depuis `3e64c3ea`.
+- Point de reprise : revue des corrections, puis lot 0.
 
 ### 2026-12-19 — Préparation — plan vérifié par l'outil de graphe
 
