@@ -15,6 +15,7 @@
 | `sync-mden-syntax.ps1` | Copy MDen's `mden-syntax` crate into `vendor/mden-syntax`, or with `-Check` compare the copy |
 | `install-cargo-about.ps1`, `update-third-party-licenses.ps1`, `third-party-notices.hbs` | License notices |
 | `audit-security.ps1`, `install-cargo-audit.ps1` | RustSec audit |
+| `migration/crate_graph.py`, `migration/crate-map.toml` | Workspace migration: target crate of every item and check of the dependency graph, see [docs/migration](../docs/migration/README.md) |
 
 `tests/` holds PowerShell tests of these scripts, and `tests/install-sim/` simulates `packaging/linux/install.sh` on chosen systems.
 

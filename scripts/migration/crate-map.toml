@@ -1,0 +1,750 @@
+# Target crate of every production item of the root package, the allowed
+# internal dependencies and the planned transformations that remove the
+# remaining forbidden references. Read by scripts/migration/crate_graph.py.
+#
+# [crates.<name>]   lot of creation, allowed production dependencies (deps),
+#                   extra dependencies allowed to tests only (dev), forbidden
+#                   third-party libraries (forbid).
+# [[rule]]          glob on the repository path; the last matching rule wins.
+#                   A separate test file follows the module that declares it.
+# [[split]]         a file whose top-level items go to different crates. Items
+#                   are named as declared; "impl Type" moves an impl block
+#                   away from its type.
+# [[target_split]]  items gated to one OS in a shared file go to that OS crate.
+# [[change]]        a planned transformation: references matching from/to,
+#                   files and symbols are expected until its lot, and the
+#                   check fails on any forbidden reference outside them.
+
+# ------------------------------------------------------------------ crates
+
+[crates.core]
+lot = "2b"
+deps = []
+forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
+
+[crates.archive-protocol]
+lot = "3"
+deps = ["core"]
+forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
+
+[crates.archive-codec]
+lot = "4"
+deps = ["core", "archive-protocol"]
+dev = ["platform-api", "platform-windows", "platform-linux"]
+forbid = ["gpui"]
+
+[crates.preview-protocol]
+lot = "5a"
+deps = []
+forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
+
+[crates.platform-api]
+lot = "6a"
+deps = ["core", "archive-protocol", "preview-protocol"]
+forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
+
+[crates.worker-runtime]
+lot = "6b"
+deps = []
+forbid = ["gpui"]
+
+[crates.platform-windows]
+lot = "6d"
+deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
+pending = { worker-runtime = "C13" }
+forbid = ["gpui"]
+
+[crates.platform-linux]
+lot = "6d"
+deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
+pending = { worker-runtime = "C13" }
+forbid = ["gpui"]
+
+[crates.preview]
+lot = "5b"
+deps = ["core", "preview-protocol"]
+
+[crates.rename]
+lot = "7a"
+deps = ["core"]
+forbid = ["gpui"]
+
+[crates.config]
+lot = "7a"
+deps = ["core", "rename", "platform-api"]
+dev = ["platform-windows", "platform-linux"]
+forbid = ["gpui"]
+
+[crates.fs]
+lot = "7c"
+deps = ["core", "platform-api", "rename"]
+dev = ["platform-windows", "platform-linux"]
+forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
+
+[crates.archive]
+lot = "7d"
+deps = ["core", "platform-api", "fs", "archive-protocol"]
+dev = ["platform-windows", "platform-linux", "archive-codec"]
+forbid = ["gpui"]
+
+[crates.search]
+lot = "7d"
+deps = ["core", "platform-api", "archive"]
+dev = ["platform-windows", "platform-linux", "archive-codec", "archive-protocol"]
+forbid = ["gpui"]
+
+[crates.integration-tests]
+lot = "8"
+deps = []
+dev = ["core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "search", "rename", "archive", "archive-codec", "archive-protocol", "preview", "preview-protocol"]
+
+[crates.ui]
+lot = "9"
+deps = ["core", "config", "platform-api", "worker-runtime", "fs", "archive", "archive-protocol", "preview", "preview-protocol", "search", "rename"]
+dev = ["platform-windows", "platform-linux"]
+pending = { worker-runtime = "C13" }
+
+[crates.archive-io-worker]
+lot = "10"
+deps = ["worker-runtime", "archive-codec", "archive-protocol"]
+forbid = ["gpui"]
+
+# The Linux list worker opens the archive itself inside its sandbox, through
+# HeldParents and Platform::open_archive_source, as today.
+[crates.archive-list-worker]
+lot = "10"
+deps = ["core", "worker-runtime", "archive-codec", "archive-protocol", "platform-api", "platform-linux"]
+pending = { platform-linux = "C06" }
+forbid = ["gpui"]
+
+[crates.image-worker]
+lot = "10"
+deps = ["worker-runtime", "preview", "preview-protocol"]
+
+[crates.folder-launcher]
+lot = "10"
+deps = ["platform-windows"]
+
+[crates.oxyde]
+lot = "11"
+deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
+pending = { platform-linux = "C06", worker-runtime = "C13", archive = "C16" }
+
+# ------------------------------------------------------------------ files
+
+[[rule]]
+path = "src/*"
+crate = "oxyde"
+
+[[rule]]
+path = "src/app_paths.rs"
+crate = "platform-api"
+
+[[rule]]
+path = "src/ui/*"
+crate = "ui"
+
+[[rule]]
+path = "src/ui/image_preview/svg.rs"
+crate = "preview"
+
+[[rule]]
+path = "src/bin/oxyde-archive-io-worker.rs"
+crate = "archive-io-worker"
+
+[[rule]]
+path = "src/bin/oxyde-archive-list-worker.rs"
+crate = "archive-list-worker"
+
+[[rule]]
+path = "src/bin/oxyde-image-worker.rs"
+crate = "image-worker"
+
+[[rule]]
+path = "src/bin/oxyde-folder-launcher.rs"
+crate = "folder-launcher"
+
+[[rule]]
+path = "tests/*"
+crate = "integration-tests"
+
+[[rule]]
+path = "examples/archive_*"
+crate = "archive"
+
+[[rule]]
+path = "examples/copy_concurrency_benchmark.rs"
+crate = "fs"
+
+[[rule]]
+path = "examples/delete_tree_benchmark.rs"
+crate = "fs"
+
+[[rule]]
+path = "examples/generate_application_icons.rs"
+crate = "oxyde"
+
+# models
+[[rule]]
+path = "src/models/*"
+crate = "core"
+
+[[rule]]
+path = "src/models/config*"
+crate = "config"
+
+[[rule]]
+path = "src/models/preferences.rs"
+crate = "config"
+
+[[rule]]
+path = "src/models/custom_theme.rs"
+crate = "config"
+
+[[rule]]
+path = "src/models/history.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/models/transaction.rs"
+crate = "fs"
+
+# commands
+[[rule]]
+path = "src/commands/*"
+crate = "fs"
+
+[[rule]]
+path = "src/commands/archive*"
+crate = "archive-codec"
+
+[[rule]]
+path = "src/commands/archive.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/commands/archive_probe.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/commands/archive_handle_worker.rs"
+crate = "archive-list-worker"
+
+[[rule]]
+path = "src/commands/archive_worker.rs"
+crate = "archive-list-worker"
+
+[[rule]]
+path = "src/commands/archive_io_worker.rs"
+crate = "archive-io-worker"
+
+[[rule]]
+path = "src/commands/image_handle_worker*"
+crate = "image-worker"
+
+[[rule]]
+path = "src/commands/audio_handle_worker.rs"
+crate = "image-worker"
+
+[[rule]]
+path = "src/commands/office_handle_worker.rs"
+crate = "image-worker"
+
+[[rule]]
+path = "src/commands/icon_session_worker.rs"
+crate = "oxyde"
+
+[[rule]]
+path = "src/commands/batch_rename/*"
+crate = "rename"
+
+[[rule]]
+path = "src/commands/batch_rename/execution.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/commands/duplicates*"
+crate = "search"
+
+[[rule]]
+path = "src/commands/search*"
+crate = "search"
+
+[[rule]]
+path = "src/commands/volume_format*"
+crate = "platform-api"
+
+[[rule]]
+path = "src/commands/volume_format/fat32.rs"
+crate = "platform-windows"
+
+[[rule]]
+path = "src/commands/volume_format/capacity.rs"
+crate = "platform-windows"
+
+# systems
+[[rule]]
+path = "src/systems/*"
+crate = "fs"
+
+[[rule]]
+path = "src/systems/archive*"
+crate = "archive"
+
+[[rule]]
+path = "src/systems/compression_*"
+crate = "archive"
+
+[[rule]]
+path = "src/systems/archive_recovery.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/systems/archive_move_sources.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/systems/file_ops/compress.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/systems/file_ops/extract.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/systems/file_ops/archive_transfer.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/systems/copy_diagnostics.rs"
+crate = "platform-api"
+
+[[rule]]
+path = "src/systems/copy_stages.rs"
+crate = "platform-api"
+
+[[rule]]
+path = "src/systems/copy_durability.rs"
+crate = "platform-api"
+
+[[rule]]
+path = "src/systems/quick_access_watcher.rs"
+crate = "platform-api"
+
+[[rule]]
+path = "src/systems/updates.rs"
+crate = "oxyde"
+
+# utils
+[[rule]]
+path = "src/utils/*"
+crate = "core"
+
+[[rule]]
+path = "src/utils/archive_*"
+crate = "archive-protocol"
+
+[[rule]]
+path = "src/utils/archive_volumes.rs"
+crate = "core"
+
+[[rule]]
+path = "src/utils/archive_mutation_test.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/utils/tar_fidelity.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/utils/tar_members.rs"
+crate = "archive-codec"
+
+[[rule]]
+path = "src/utils/audio_metadata*"
+crate = "preview"
+
+[[rule]]
+path = "src/utils/file_metadata*"
+crate = "preview"
+
+[[rule]]
+path = "src/utils/office_*"
+crate = "preview"
+
+[[rule]]
+path = "src/utils/image_preview_decode*"
+crate = "preview"
+
+[[rule]]
+path = "src/utils/preview.rs"
+crate = "preview"
+
+[[rule]]
+path = "src/utils/preview_protocol.rs"
+crate = "preview-protocol"
+
+# platform
+[[rule]]
+path = "src/platform/*"
+crate = "platform-api"
+
+[[rule]]
+path = "src/platform/windows_*"
+crate = "platform-windows"
+
+[[rule]]
+path = "src/platform/linux_*"
+crate = "platform-linux"
+
+[[rule]]
+path = "src/platform/worker_test_support.rs"
+crate = "platform-windows"
+
+[[target_split]]
+path = "src/platform/*"
+except = ["src/platform/windows_*", "src/platform/linux_*"]
+crate = "platform-api"
+windows = "platform-windows"
+linux = "platform-linux"
+
+# ------------------------------------------------------------------ splits
+
+[[split]]
+file = "src/models/preferences.rs"
+default = "config"
+items = { Language = "core" }
+
+[[split]]
+file = "src/models/transaction.rs"
+default = "fs"
+items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "platform-api", HistoryMoveIdentity = "platform-api", HistoryLinkIdentity = "platform-api", HistoryDeletedItem = "platform-api" }
+
+[[split]]
+file = "src/models/file_entry.rs"
+default = "core"
+items = { get_file_entry_from_path = "platform-api", file_entry_from_metadata = "platform-api" }
+
+[[split]]
+file = "src/utils/mod.rs"
+default = "core"
+items = { hardware = "platform-api", get_file_attributes = "platform-api" }
+
+[[split]]
+file = "src/utils/visibility.rs"
+default = "core"
+items = { DirectoryAttributes = "platform-api" }
+
+[[split]]
+file = "src/utils/archive_codec.rs"
+default = "archive-codec"
+items = { Codec = "core", "impl Codec" = "archive-codec" }
+
+[[split]]
+file = "src/utils/archive_io_protocol.rs"
+default = "archive-protocol"
+items = { worker_executable = "platform-api", with_worker_executable_for_tests = "platform-api", static = "platform-api", MAX_VOLUMES = "core" }
+
+[[split]]
+file = "src/utils/archive_password.rs"
+default = "archive-protocol"
+items = { Store = "archive", store = "archive", WORKER = "archive", key = "archive", remember = "archive", remember_as = "archive", forget = "archive", forget_in = "archive", for_archive = "archive", zip_failure = "archive-codec", seven_failure = "archive-codec" }
+
+[[split]]
+file = "src/utils/archive_security.rs"
+default = "archive-protocol"
+items = { ExtractionRoot = "platform-api", ExtractionDestination = "platform-api" }
+
+[[split]]
+file = "src/utils/image_preview_decode.rs"
+default = "preview"
+items = { Policy = "preview-protocol", POLICY = "preview-protocol", VIEWER_POLICY = "preview-protocol", MAX_NATURAL_SIDE = "preview-protocol", MAX_SVG_SIDE = "preview-protocol" }
+
+[[split]]
+file = "src/utils/audio_metadata.rs"
+default = "preview"
+items = { MAX_REPLY = "preview-protocol", MAX_TAGS = "preview-protocol", MAX_VALUE = "preview-protocol", MAX_TEXT_BYTES = "preview-protocol", COVER_SIDE = "preview-protocol", AudioMetadata = "preview-protocol", AudioFormat = "preview-protocol" }
+
+[[split]]
+file = "src/utils/office_document/search.rs"
+default = "preview"
+items = { MAX_TEXT = "preview-protocol", MAX_SOURCE = "preview-protocol" }
+
+[[split]]
+file = "src/commands/archive.rs"
+default = "archive"
+items = { list_archive_contents_local = "archive-codec", index_archive_contents_local = "archive-codec", list_indexed_metadata = "archive-codec", directory_entries = "archive-codec", DIRECTORY_NOT_FOUND = "archive-codec", list_seven_zip = "archive-codec", virtual_entry_path = "archive-codec", safe_iso_component = "archive-codec" }
+
+[[split]]
+file = "src/commands/archive_io_worker.rs"
+default = "archive-io-worker"
+items = { FLAG = "archive-protocol", error_frame = "archive-protocol" }
+
+[[split]]
+file = "src/commands/archive_handle_worker.rs"
+default = "archive-list-worker"
+items = { FLAG = "archive-protocol" }
+
+[[split]]
+file = "src/commands/image_handle_worker.rs"
+default = "image-worker"
+items = { FLAG = "preview-protocol", THUMBNAIL_FLAG = "preview-protocol", VIEWER_FLAG = "preview-protocol", SESSION_FLAG = "preview-protocol", SESSION_REQUESTS = "preview-protocol", FIELDS_KIND = "preview-protocol", FIELDS_REQUESTS = "preview-protocol" }
+
+[[split]]
+file = "src/commands/audio_handle_worker.rs"
+default = "image-worker"
+items = { FLAG = "preview-protocol" }
+
+[[split]]
+file = "src/commands/office_handle_worker.rs"
+default = "image-worker"
+items = { FLAG = "preview-protocol", SEARCH_FLAG = "preview-protocol" }
+
+[[split]]
+file = "src/commands/icon_session_worker.rs"
+default = "oxyde"
+items = { FLAG = "preview-protocol", MAX_INPUT = "preview-protocol", MAX_REPLY = "preview-protocol", MAX_REQUESTS = "preview-protocol" }
+
+[[split]]
+file = "src/commands/io.rs"
+default = "fs"
+items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted_until = "archive", list_dir_impl = "archive", list_dir_blocking = "archive", rename_item_controlled = "archive", rename_item_controlled_with_identity = "archive", validate_rename_target = "archive", validate_rename_shape = "archive", is_network_server = "platform-api" }
+
+[[split]]
+file = "src/commands/ops.rs"
+default = "fs"
+items = { TrashSystemConfig = "platform-api" }
+
+[[split]]
+file = "src/commands/batch_rename/execution.rs"
+default = "fs"
+items = { Refusal = "rename", Unit = "rename", single = "rename", number_duplicates = "rename" }
+
+[[split]]
+file = "src/commands/batch_rename/media.rs"
+default = "rename"
+items = { read_media = "ui", fields = "ui" }
+
+[[split]]
+file = "src/systems/path_parents.rs"
+default = "platform-api"
+items = { move_selected_file_with_parents = "fs", move_opened_file = "fs", path_identity_after_move = "fs", remove = "fs" }
+
+[[split]]
+file = "src/systems/history_delete.rs"
+default = "fs"
+items = { failure = "core" }
+
+[[split]]
+file = "src/platform/mod.rs"
+default = "platform-api"
+items = { finish_archive_worker_shutdown = "worker-runtime", finish_failed_worker_shutdown = "worker-runtime" }
+
+[[split]]
+file = "src/platform/linux_trash.rs"
+default = "platform-linux"
+items = { TrashRetention = "platform-api", KdeTrashLimits = "platform-api", KdeLimitAction = "platform-api" }
+
+[[split]]
+file = "src/platform/linux_templates.rs"
+default = "platform-linux"
+items = { DocumentTemplate = "platform-api", DocumentTemplates = "platform-api" }
+
+[[split]]
+file = "src/platform/windows_new_registrations.rs"
+default = "platform-windows"
+items = { ShellNewTemplate = "platform-api" }
+
+[[split]]
+file = "src/platform/windows_shell/new_menu.rs"
+default = "platform-windows"
+items = { ShellNewCommand = "platform-api", ShellNewEntry = "platform-api" }
+
+# ------------------------------------------------------------------ changes
+# C changes cover production references, T changes test references. "lot" is
+# the lot that performs the change; the reference must be gone before the
+# source crate is extracted.
+
+[[change]]
+id = "C01"
+lot = "1"
+from = "oxyde"
+symbols = ["commands::archive_io_worker::run_if_requested", "commands::archive_worker::run_if_requested"]
+action = "Retirer de main.rs les modes archives Windows d'oxyde.exe, sans appelant depuis 35a0db3e (commit de comportement isolé)"
+
+[[change]]
+id = "C02"
+lot = "3"
+from = "archive-protocol"
+files = ["src/utils/archive_password.rs"]
+symbols = ["extern sevenz_rust2"]
+action = "Remplacer ArchiveSecret::seven par une conversion dans oxyde-archive-codec"
+
+[[change]]
+id = "C03"
+lot = "3"
+from = "archive-codec"
+to = "core"
+symbols = ["impl Codec"]
+action = "Codec reste un identifiant dans oxyde-core ; decoder et encoder deviennent des fonctions d'oxyde-archive-codec"
+
+[[change]]
+id = "C04"
+lot = "4"
+from = "archive-codec"
+to = "platform-api"
+files = ["src/commands/archive_iso_open.rs", "src/commands/archive_metadata.rs", "src/commands/archive_seven_open.rs"]
+action = "Les lecteurs reçoivent un fichier déjà ouvert ; l'ouverture par HeldParents et Platform::open_archive_source passe chez l'appelant (worker de liste Linux, tests du parent)"
+
+[[change]]
+id = "C05"
+lot = "4"
+from = "archive-codec"
+to = "archive"
+symbols = ["utils::archive_password::for_archive"]
+action = "Les lecteurs reçoivent le secret de la requête au lieu de consulter le stockage des mots de passe"
+
+[[change]]
+id = "C06"
+lot = "6a"
+from = "platform-api"
+to = "platform-windows"
+files = ["src/platform/mod.rs"]
+symbols = ["platform::windows_impl::WindowsPlatform"]
+action = "platform() lit une instance installée une fois par oxyde avant l'aiguillage des modes ; les tests l'installent par dépendance de développement"
+
+[[change]]
+id = "C07"
+lot = "6a"
+from = "platform-api"
+files = ["src/platform/file_names.rs"]
+action = "FileNameRules expose un constructeur public ; chaque implémentation native fournit sa fonction de normalisation"
+
+[[change]]
+id = "C08"
+lot = "6a"
+from = "platform-api"
+files = ["src/platform/mod.rs"]
+symbols = ["platform::linux_held::rename_batch_item", "platform::thumbnails::*"]
+action = "Les méthodes par défaut du trait Platform qui appellent du code natif deviennent des méthodes implémentées par chaque cible"
+
+[[change]]
+id = "C09"
+lot = "6a"
+from = "platform-api"
+to = "fs"
+symbols = ["commands::ops::linux_trash::list_trash_unsorted"]
+action = "Le repli de stream_trash_entries passe chez l'appelant métier"
+
+[[change]]
+id = "C10"
+lot = "6c"
+from = "platform-api"
+files = ["src/platform/thumbnails.rs"]
+symbols = ["utils::image_preview_decode::ico_mask::*", "utils::office_preview::*", "extern zip"]
+action = "Le traitement ICO et la lecture Office de thumbnails.rs passent aux lecteurs d'oxyde-preview, appelés par la façade"
+
+[[change]]
+id = "C11"
+lot = "6c"
+to = "preview"
+files = ["src/platform/linux_*", "src/platform/windows_*"]
+action = "Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées"
+
+[[change]]
+id = "C12"
+lot = "6a"
+to = "archive"
+files = ["src/platform/linux_*", "src/platform/windows_*"]
+symbols = ["utils::archive_password::for_archive"]
+action = "Le transport natif reçoit le secret de la requête au lieu de consulter le stockage"
+
+[[change]]
+id = "C13"
+lot = "6b"
+symbols = ["platform::windows_impl::WindowsPlatform", "platform::windows_impl::shutdown_with", "platform::platform"]
+files = ["src/platform/mod.rs", "src/commands/archive_io_worker.rs"]
+action = "oxyde-worker-runtime porte l'initialisation confinée et l'arrêt des workers, appelés par les implémentations natives sans seconde copie"
+
+[[change]]
+id = "C14"
+lot = "6a"
+to = "platform-windows"
+symbols = ["platform::icons::*", "platform::clipboard::*"]
+action = "Le vidage du cache d'icônes et la copie de texte passent par des méthodes du trait Platform"
+
+[[change]]
+id = "C15"
+lot = "7a"
+from = "rename"
+symbols = ["commands::batch_rename::execution::prepare", "platform::file_names::FileNameRules"]
+action = "Scinder l'évaluation de batch.rs : oxyde-rename reçoit la normalisation des noms et l'appelant prépare les sources"
+
+[[change]]
+id = "C16"
+lot = "7b"
+from = "fs"
+to = "archive"
+action = "Contrat des opérations d'archives défini par oxyde-fs et implémenté par oxyde-archive : sources et destinations virtuelles, gardes opaques à la place d'OwnedTree"
+
+[[change]]
+id = "C17"
+lot = "7b"
+from = "fs"
+to = "archive-protocol"
+action = "FileOperation porte un contexte opaque à la place d'ArchiveSecret ; limites et budgets d'archives restent derrière le contrat"
+
+[[change]]
+id = "C18"
+lot = "7b"
+from = "archive"
+to = "fs"
+symbols = ["impl FileOperationManager"]
+action = "Les méthodes d'archives de FileOperationManager (compress, extract, archive_transfer) deviennent l'implémentation du contrat dans oxyde-archive"
+
+[[change]]
+id = "C19"
+lot = "9"
+from = "ui"
+to = "oxyde"
+action = "Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au démarrage"
+
+# Tests. They stay in the façade until both crates exist, then move to the
+# crate that consumes the other one.
+
+[[change]]
+id = "T01"
+lot = "4"
+from = "archive-codec"
+action = "Les tests des lecteurs qui écrivent sur disque ou lisent par chemin restent dans la façade, puis rejoignent les tests d'oxyde-archive au lot 7d"
+
+[[change]]
+id = "T02"
+lot = "3"
+from = "archive-protocol"
+action = "Les tests du stockage des mots de passe et d'ExtractionRoot suivent leur code (oxyde-archive, oxyde-platform-api)"
+
+[[change]]
+id = "T03"
+lot = "2b"
+from = "core"
+to = "platform-api"
+action = "Les tests de construction de FileEntry et d'attributs suivent ces fonctions dans oxyde-platform-api"
+
+[[change]]
+id = "T04"
+lot = "7c"
+from = "fs"
+action = "Les tests du moteur qui créent ou lisent de vraies archives rejoignent les tests d'oxyde-archive"
+
+[[change]]
+id = "T05"
+lot = "6a"
+from = "platform-api"
+action = "Les tests de platform-api qui utilisent le moteur ou des fonctions Windows suivent leur consommateur ou leur cible"
+
+[[change]]
+id = "T06"
+lot = "6d"
+files = ["src/platform/*"]
+action = "Les tests natifs qui exercent le moteur, les archives ou les lecteurs rejoignent les tests de leur consommateur, avec l'implémentation native en dépendance de développement"
