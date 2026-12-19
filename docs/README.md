@@ -60,6 +60,10 @@ Linux:
 [Protections and limits](security/status.md),
 [retained dependencies and audit](security/dependencies.md).
 
+## Workspace migration
+
+[Migration to a Cargo workspace](migration/README.md) (French, temporary): plan, progress log, generated crate graph. Removed when the migration closes.
+
 ## Maintaining these docs
 
 - English, `kebab-case` file names. `guides/` holds procedures, `architecture/` current contracts, `diagnostics/` problem-solving, `security/` guarantees and decisions.
