@@ -1,6 +1,10 @@
 # Bash scripts must remain runnable from WSL after a Windows checkout.
 /scripts/*.sh text eol=lf
+/scripts/migration/*.sh text eol=lf
 /scripts/*.py text eol=lf
+# Keep the benchmark driver and probe hashes stable across checkouts.
+/scripts/migration/*.py text eol=lf
+/scripts/migration/*.rs text eol=lf
 # Packaging files are read on Linux only.
 /packaging/linux/** text eol=lf
 /packaging/linux/**/*.png binary

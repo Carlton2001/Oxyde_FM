@@ -8,7 +8,7 @@ Statuts : à faire, en cours, en revue, validé, suspendu. Un lot n'est validé 
 
 | Lot | Statut | SHA de départ | SHA validé | Windows | Linux | Revue | Transformations retirées |
 |---|---|---|---|---|---|---|---|
-| 0 — Référence | à faire | | | | | | |
+| 0 — Référence | en cours | `88d9c79f` | | Inventaire ×2, imports, mesures et interface | Fedora WSL2 et WSLg, 0-R7 ouverte | en attente | aucune |
 | 1 — Pilotes | à faire | | | | | | C01 |
 | 2 — Workspace | à faire | | | | | | |
 | 2b — Noyau | à faire | | | | | | T03 |
@@ -36,7 +36,7 @@ Identifiant du risque (R1 à R8 du plan), lot, reproduction, lots suspendus. Dé
 
 | Alerte | Risque | Lot | Description et reproduction | Lots suspendus |
 |---|---|---|---|---|
-| | | | | |
+| 0-R7 | R7 | 0 | Fedora WSL2 : dispersion de 21,94 % pour `copy/build_s` dans `build1`, mémoire des enfants et durée d'extraction variables entre `runtime3` et `runtime4`. Reproduction dans la dernière entrée. Calibrer sur un banc Linux stable avant le pilote. | 1 et suivants |
 
 ## Entrées
 
@@ -56,6 +56,65 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-19 — Lot 0 — compilation, interface et deuxième contrôle de la variabilité
+
+- Codex, GPT-6.3 Astra, high. Référence applicative `88d9c79fde8dd6d184ed072a963489c53593ac54`, 7/0 face à main avant commit. Les changements du lot concernent les scripts et la documentation. Aucun déplacement de code. Revue indépendante laissée en attente pour une conversation distincte à la demande de l'utilisateur.
+- [Protocole et commandes](README.md#constructions-et-interface). Preuves sous `$HOME/Oxyde-migration/88d9c79fde8dd6d184ed072a963489c53593ac54/`, sous-dossiers `windows` et `linux` sur le poste Windows. Exécutables Linux conservés dans le même répertoire relatif côté Fedora. Les chronométrages des deux OS sont séquentiels. Les compilations préparatoires des sondes graphiques se chevauchent et sont exclues des mesures.
+- Construction Windows, `build1` : 3 cibles neuves et 64 passages incrémentaux (quatre modules, copies A et B, une chauffe et sept mesures par copie). Médianes propres de 133,40 s pour check, 258,61 s pour build après check et 212,16 s pour compiler les deux harnais. Les 11 tests du protocole et les 9 tests de barre d'actions correspondent à `run3/tests.json`. Aucun dépassement du seuil de 10 % au contrôle.
+- Construction Fedora WSL2, `build1` : même protocole, 67 passages. Médianes propres de 78,05 s, 209,02 s et 84,76 s respectivement. `baseline_check.py build1/perf.json --inventory run2/tests.json` confirme les 20 tests et renvoie 2 pour la seule durée de build incrémental de la copie. Médianes de 7,16 et 8,48 s. Sur B, les sept valeurs s'étendent de 6,53 à 20,71 s et le MAD relatif atteint 21,94 %. Conserver les valeurs brutes pour 0-R7. Reprendre cette mesure sur un banc Linux stable avant toute comparaison de versions.
+- Interface Windows : le premier essai échoue au transfert intervolume D vers C, corrigé dans le collecteur. Les séries `ui2` et `ui3` signalent une fenêtre déjà détruite pendant le rappel GPUI. Fermeture décalée de 200 ms après la dernière mesure dans la sonde. Sur `ui4` et `ui5` (binaire `ui-bin3`), les 64 lancements vont au bout et les deux contrôles internes puis `--previous` passent. Dans `ui5`, médianes A/B en ms : 160,04/158,69 au premier lancement, 158,35/158,71 à la relance, environ 33,3 par trame et 66,5 pour l'aperçu. Les erreurs « window not found » ont disparu. Le backend Windows de GPUI journalise encore des handles invalides après la demande de fermeture (`platform.rs`, lignes 480 et 494), aucun avant. Aucune modification du backend.
+- Interface Fedora WSLg : 64 lancements terminés (`ui-bin2`), sans erreur de fermeture. Portail `org.freedesktop.portal.Desktop` absent. Première série `ui1` à 5,12 % sur le délai de relance. La seconde `ui2` et la comparaison à `ui1` passent. Médianes A/B en ms dans `ui2` : 1 112/1 116 au premier lancement, 1 152/1 100 à la relance, environ 16,7 par trame et 33,4 pour l'aperçu. Ces résultats caractérisent le bureau virtualisé.
+- Reproduction de 0-R7 : sous Fedora, deux répétitions de `runtime_perf.py` sur `dist5` avec `taskset -c 4-7` et `affinity-environment.txt`. Depuis le dossier des preuves Linux, passer à `runtime_check.py` les arguments `runtime4/perf.json --previous runtime3/perf.json --scenario image --scenario compress --scenario extract`. Sortie 2, voir `affinity-check.log`. L'image passe. Les pics RSS des enfants sur la compression et l'extraction dépassent encore 5 % entre séries, ainsi que la durée et le débit d'extraction. Même SHA et mêmes binaires, aucune régression applicative établie. Seuil conservé.
+- Contrôles : 17 tests d'inventaire, 10 des mesures de workers et moteurs et 8 des mesures de compilation et d'interface réussis par OS. Les deux inventaires de chaque OS concordent toujours. Les commandes `cargo check` des constructions propres ne signalent aucun avertissement du projet. `cargo fmt`, `cargo fmt --all --check`, rustfmt sur les deux sondes et les auto-tests des deux graphes réussis. Rapport du graphe identique à l'ouverture, aucune violation.
+- Revue à préparer en lecture seule : examiner le diff depuis `88d9c79f`, les tests négatifs des contrôles, le graphe et les preuves archivées. Relire les captures avec `test_inventory.py compare`, `baseline_check.py` et `runtime_check.py`. Aucune recompilation de référence nécessaire pour cette relecture. Le lot 1 reste suspendu en attendant la revue, la résolution de 0-R7 et la validation Linux native.
+
+| Capture | SHA-256 de `perf.json` |
+|---|---|
+| `windows/build1` | `4f482e63ceba36ff8c85669bbb876e4bd4f67c359e18b1c1d78d2d4da1e467ae` |
+| `windows/ui4` | `dd899a9961487fbd93768dd869de74b2156f72af5ecafe2939db6d816eca4edf` |
+| `windows/ui5` | `43bab0c9f36533841b244fa1649587f23d5f0b6c093a711972ebbeda436022d8` |
+| `linux/build1` | `db24c25e09b772242919e0a092b442434511bd72252e8ba083020a78e5b6ff64` |
+| `linux/ui1` | `900709bf9c3a1895a68428a305cbef1a6962b8d6f1cb6077f04dacd3076e2c1b` |
+| `linux/ui2` | `04564e10cec8b4acab68c0d60a1c4f571e917814af1843907a76398f633035c3` |
+| `linux/runtime3` | `731f18631e8b37f7da97ccdf1584df9f99d2b6e69fde39e6bf217d8b0a9b661e` |
+| `linux/runtime4` | `eab65d3f9a06a930dfa7743a73ff5d4352c0238afc6cba76b2cb28dfca81452f` |
+
+### 2026-12-19 — Lot 0 — imports de distribution, workers et moteurs
+
+- Codex, GPT-6.3 Astra, high. Même SHA applicatif `88d9c79fde8dd6d184ed072a963489c53593ac54`, toujours 7/0 face à main. Outillage et documentation locaux. Aucun changement de code applicatif, de manifest, de verrou ni de transformation. Revue indépendante en attente.
+- Preuves dans `$HOME/Oxyde-migration/88d9c79fde8dd6d184ed072a963489c53593ac54/` sous Windows, sous-dossiers `windows` et `linux`. Binaires Linux conservés côté Fedora au même chemin relatif. Les [commandes et conventions](README.md#mesures-des-workers-et-moteurs) décrivent la collecte. Les premiers essais de sonde ont permis de corriger la sélection des bibliothèques Cargo, l'initialisation du profil portable et la destination d'extraction. Les premières constructions se chevauchaient et ne constituent pas des temps de référence.
+- Distribution Windows : `windows/dist3/release.json`, cinq exécutables, DLL de dialogue et PDFium. Les deux workers d'archives ont les mêmes cinq imports directs. LNK4104 persiste sur les deux exports COM de la DLL. `scripts/build-distribution.ps1 -SkipBuild` exécuté hors ligne dans une exportation isolée du SHA, avec les binaires mesurés. Inno Setup et ZIP portable construits sans installation ni publication. Les six fichiers binaires du ZIP ont les mêmes SHA-256 que ceux mesurés. Voir `distribution.log` et `distribution-hashes.txt`.
+- Distribution Linux : `linux/dist5/release.json`, trois exécutables compilés sous Fedora 45 WSL2 puis traités avec `strip`. Les workers d'archives importent le chargeur ELF, libc et libgcc_s, avec libm en plus pour le worker d'E/S. Aucun paquet installé. Les mesures ne couvrent pas les paquets DEB, RPM ou le bureau natif.
+- Séries complètes : `runtime1/perf.json` par OS, 128 échantillons chacun dont 16 chauffes, 8 scénarios, mêmes empreintes des corpus entre OS. Les réponses et contenus ont tous été vérifiés. Séries exécutées séparément, sur deux copies A et B des mêmes binaires, avec profil vide par appel et cache OS non purgé. Les pics de mémoire incluent le client dans le job Windows et le lanceur dans la mesure des enfants Linux. Conserver cette limite lors des comparaisons.
+- Windows : seule `copy-small` dépasse le seuil interne de bruit. Médianes 21,70 et 21,07 s, MAD relatif maximal de durée 12,2 %. Pour `runtime2`, relecture des 10 000 empreintes en parallèle hors chronomètre, mêmes exécutables et corpus. Médianes 18,87 et 18,48 s. Les scripts de la première série sont conservés dans `tools-initial/`. Le changement de méthode interdit d'attribuer l'écart à Oxyde.
+- Windows, confirmation à méthode constante : `runtime_check.py runtime3/perf.json --previous runtime2/perf.json --scenario copy-small` renvoie 0. Dans `runtime3`, les médianes de durée sont de 18,47 et 18,48 s, avec un MAD relatif inférieur à 1 %. L'écart maximal entre les médianes de durée des deux séries pour une même copie est de 2,1 %. Voir `windows/repeat-check.log`.
+- Linux : la première série dépasse 5 % pour le pic RSS des enfants sur `image`, `compress` et `extract`. Répétition de ces trois scénarios dans `runtime2`. Contrôle interne réussi, mais `runtime_check.py runtime2/perf.json --previous runtime1/perf.json --scenario image --scenario compress --scenario extract` renvoie 2 pour ces pics et la latence image. Les pics sont proches de 2,3 à 2,6 Mo. Les mesures WSL ne justifient pas de relever le seuil.
+- Contrôles finaux : les 10 tests de `runtime_perf_checks.py` passent sur chaque OS. Après les derniers ajustements du script de construction, les empreintes, tailles et imports des binaires sont identiques aux relevés initiaux (`dist3` et `dist4` sous Windows, `dist5` et `dist6` sous Linux). Sous Windows, `cargo check --offline --locked`, le formatage du projet et de la sonde, les 17 tests d'inventaire et le test du graphe des workers passent. `crate_graph.py --check` reproduit le rapport d'ouverture à l'identique.
+- Reprise : lot 0, alerte 0-R7. Stabiliser les mesures sensibles sur un banc dédié et compléter la référence Linux native. Il reste les séries de constructions propres et incrémentales, les mesures d'interface et la revue indépendante. Ne pas commencer le lot 1.
+
+| Capture | SHA-256 de `perf.json` |
+|---|---|
+| `windows/runtime1` | `8058b8911bea1f3bc0ea1aaa8c49e22b2249b2ce9427cd1179a4bc220b296303` |
+| `windows/runtime2` | `95592e4ef01a2248381b8efb12ec3e739aeb45953153ca43dad3add658a9da31` |
+| `windows/runtime3` | `37ebf131da194f7c1a76b2d6e5a6686030ce92edd7a0af464818395828317efd` |
+| `linux/runtime1` | `ce1b017f2039dfbd47a99879b60fdb626652fd6da5fcf183df11c510b69d393e` |
+| `linux/runtime2` | `02cb3dd2ad6511522038b2a7f9e1f500fefac97a9ba6a90d79d91dafc1c46351` |
+
+### 2026-12-19 — Lot 0 — ouverture, graphe et inventaire par cible
+
+- Responsable, modèle et effort : Codex, GPT-6.3 Astra, high. Revue indépendante en attente.
+- Départ : `88d9c79fde8dd6d184ed072a963489c53593ac54`, arbre propre, `git rev-list --left-right --count HEAD...main` = 7/0. Aucun écart applicatif avec main `f7650f6c`. Outils et documentation en cours, aucun déplacement de code.
+- Graphe : `crate_graph.py --self-test` et `--check` réussis. Rapport régénéré, seul le SHA change. 1 475 fichiers, 0 violation, 26 transformations couvrant 288 références, 1 451 références de visibilité. Aucun changement de la carte ou du registre figé.
+- Sondage manuel : tirage de trois lignes par table non vide avec `random.Random("88d9c79f")`, dans l'ordre du rapport, deux lignes seulement pour les fichiers hors modules. Vérifications dans les sources et la carte, sans écart. C13, C08, C12, les deux programmes compilés séparément, dépendances de platform-api, core et archive-list-worker, visibilités search → core, platform-api → core et ui → config, réexportations de run, CopyStage et FileEntry, usages de sevenz_rust2, image et gpui_platform, chemins de la clé Linux et des catalogues fr/it, affectations fs, fichiers découpés et preview-protocol. Détail du tirage dans `windows/sample.txt`.
+- Contrôles : `test_inventory_checks.py` vérifie les codes de sortie du comparateur et la lecture des résultats. `worker_graph.py --self-test` construit un workspace fictif local, extrait chacun des deux workers en premier et vérifie le rejet de GPUI transitif en production et son acceptation en dépendance de test. Sur le dépôt réel, les deux workers partagent encore le package racine.
+- Les 17 tests de l'inventaire et les deux contrôles du graphe passent sur les deux OS avec Rust 1.100.0. Les rapports du graphe sont identiques (SHA-256 `80e95ccf519625adb092d344063d52fbacdac75c0ea65be917c7eaff5d4985e5`). `cargo fmt --all --check` passe sous Windows.
+- Linux : Fedora 45 WSL2, copie du SHA sur le système de fichiers Linux. Deux passages de `bash scripts/migration/test-linux.sh` (run1 et run2). `compare run1/tests.json run1/tests.json run2/tests.json` réussi. 2 003 découverts, 1 986 réussis, 17 ignorés. Dont 15 tests preview_jobs isolés et 12 tests actifs de linux_archive_workers. SHA-256 commun des deux inventaires : `859ee71a250396d265b58876e8a8a3422d5861c93d691b25bad0ab75fea39148`. Les 10 tests de `platform::linux_sandbox::tests` rejoués avec `--nocapture` réussissent sans signaler de cas sauté.
+- Windows : PDFium chromium/8206 vérifié hors ligne. `cargo check --offline --locked` et vérification de toutes les cibles sans avertissement. L'édition de liens de la DLL signale LNK4104 pour DllCanUnloadNow et DllGetClassObject. Première capture (run1) écartée. La bibliothèque réussit, mais `system_directories_ignore_environment_overrides` se relance avec `--exact` et imprime son bilan dans celui du parent. Le lecteur exige désormais deux succès du même nom et vérifie le nombre de tests filtrés. Relecture de `006.stdout` réussie (1 488 scénarios comptés une seule fois) et test de non-régression ajouté.
+- Windows après correction : deux passages de `./scripts/test-windows.ps1 -Offline -Inventory <dossier>` (run2 et run3). `compare run2/tests.json run2/tests.json run3/tests.json` réussi. 2 458 découverts, 2 392 réussis, 66 ignorés. Dont 33 tests du pipeline d'archives, les lancements réels sous LPAC et 4 tests du package de la DLL. SHA-256 commun des deux inventaires : `91afe419a47a922d4498f2798c9f2ed08979fa852ff34c320eb680582b42a4e8`.
+- Imports de développement : `dumpbin /imports` sur les cinq exécutables Windows et les deux DLL, `readelf -d` sur les trois exécutables Linux, avec empreintes dans `imports-debug/`. Ces relevés du profil dev restent distincts des preuves de distribution. Les compilations sur les deux OS se chevauchent, leurs durées ne servent pas à calibrer les performances.
+- Preuves : `$HOME/Oxyde-migration/88d9c79fde8dd6d184ed072a963489c53593ac54/` dans chaque OS, sous-dossier `windows` ou `linux`. Journaux de préparation, environnement, flux bruts numérotés et rapports du graphe hors de Git et de `target/`. Copie des preuves Linux dans le même dossier côté Windows.
+- Point de reprise : rester au lot 0. Compléter les mesures de performances et leur répétition, les imports des binaires de distribution et les preuves natives manquantes avant la revue. WSL ne valide ni le bureau, ni le GPU, ni les volumes Linux. Aucun pilote avant validation du lot.
 
 ### 2026-12-19 — Préparation — revue indépendante des corrections
 

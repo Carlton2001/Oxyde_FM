@@ -1,0 +1,29 @@
+# Empty libtest harnesses are exceptions, never a fallback for an unknown target.
+[empty.windows]
+"oxyde/test/linux_archive_workers" = "cfg(target_os = linux)"
+"oxyde/bin/copy_benchmark" = "CLI only, benchmark engine tested in the library"
+"oxyde/bin/oxyde-archive-io-worker" = "Entry point only, exercised by integration tests"
+"oxyde/bin/oxyde-archive-list-worker" = "Entry point only, exercised by integration tests"
+"oxyde/bin/oxyde-folder-launcher" = "Windows launcher delegates to the library"
+"oxyde/bin/oxyde-image-worker" = "Windows worker exercised by preview_worker"
+"oxyde/doc/oxyde_lib" = "No runnable documentation examples"
+
+[empty.linux]
+"oxyde/test/archive_io_pipeline" = "cfg(target_os = windows)"
+"oxyde/test/archive_io_worker" = "cfg(target_os = windows)"
+"oxyde/test/archive_listing_worker" = "cfg(target_os = windows)"
+"oxyde/test/archive_path_resolution" = "cfg(target_os = windows)"
+"oxyde/test/preview_worker" = "cfg(target_os = windows)"
+"oxyde/test/search_office" = "cfg(target_os = windows)"
+"oxyde/test/transfer_destination_collisions" = "cfg(target_os = windows)"
+"oxyde/bin/copy_benchmark" = "CLI only, benchmark engine tested in the library"
+"oxyde/bin/oxyde-archive-io-worker" = "Entry point only, exercised by integration tests"
+"oxyde/bin/oxyde-archive-list-worker" = "Entry point only, exercised by integration tests"
+"oxyde/bin/oxyde-folder-launcher" = "Empty main outside Windows"
+"oxyde/bin/oxyde-image-worker" = "Empty main outside Windows"
+"oxyde/doc/oxyde_lib" = "No runnable documentation examples"
+
+# One table per source SHA and OS. Keys and values use package/kind/target/qualified_name.
+# [moves.<full source SHA>.windows]
+# "oxyde/bin/oxyde/ui::example" = "oxyde-ui/lib/oxyde_ui/example"
+[moves]

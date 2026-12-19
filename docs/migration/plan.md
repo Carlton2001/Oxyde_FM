@@ -112,7 +112,7 @@ Le rapport liste chaque référence concernée avec son emplacement. Les identif
 
 ## Sécurisation de la migration
 
-Les cinq dispositifs suivants sont à mettre en place au lot 0. Le contrôle du graphe (dispositif 4) existe déjà ; les autres ne sont pas encore exécutés. Aucun déplacement de code avant validation des références natives Windows et Linux et des tests négatifs des contrôles.
+Les cinq dispositifs suivants sont à mettre en place au lot 0. Le [journal](progress.md) indique les contrôles exécutés et les validations restantes. Aucun déplacement de code avant validation des références natives Windows et Linux et des tests négatifs des contrôles.
 
 **Base Git.** La branche t3/reorganiser-en-crates part de main f7650f6c (v2.3.3) et n'y ajoute que ce plan, l'outil de graphe et son rapport. L'écart avec la révision auditée ac71f984 ne touche que la version et les notices. Avant les mesures, vérifier git status et git rev-list --left-right --count HEAD...main. Si main a avancé, fusionner main dans la branche de migration, rejouer crate_graph.py --check et isoler les changements amont avant de reprendre. Consigner le SHA réellement testé.
 
