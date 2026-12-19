@@ -69,8 +69,9 @@ def strip_source(text: str) -> str:
             j = i + 1
             while j < n and text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
-            # cfg values and paths given to attributes (serde "with") stay readable
-            if text[i + 1:j] not in CFG_WORDS and not ATTRIBUTE_PATH.fullmatch(text[i + 1:j]):
+            # cfg values and function paths given to serde attributes stay readable
+            value = text[i + 1:j]
+            if value not in CFG_WORDS and not (SERDE_PATH.fullmatch(value) and SERDE_KEY.search(text, max(0, i - 40), i)):
                 blank(i + 1, j)
             i = j + 1
         elif c == "'":
@@ -85,8 +86,11 @@ def strip_source(text: str) -> str:
     return "".join(out)
 
 
-CFG_WORDS = {"windows", "linux", "macos"}
-ATTRIBUTE_PATH = re.compile(r"(?:crate|super|self)(?:::[A-Za-z_][A-Za-z0-9_]*)+")
+CFG_WORDS = {"windows", "linux", "macos", "unix"}
+# serde resolves the function paths of these keys from the scope of the item,
+# so a bare name there designates a sibling item or a use binding
+SERDE_KEY = re.compile(r"\b(?:with|serialize_with|deserialize_with|default|skip_serializing_if|getter)\s*=\s*$")
+SERDE_PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*")
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|::|#!?\[|[{}()\[\];,<>*=!&]|\S")
 
 
@@ -622,6 +626,34 @@ class Workspace:
             return (node, seg)
         return (node, None)
 
+    def resolve_all(self, start: Module, segs: list[str], where: str | None, depth: int = 0) -> list:
+        """Like resolve, but follow every cfg variant of a use binding that a
+        reference compiled for `where` (an OS or None for both) can reach."""
+        node, i = start, 0
+        while i < len(segs):
+            seg = segs[i]
+            if seg in node.children:
+                node = node.children[seg]
+                i += 1
+                continue
+            if depth < 12 and seg in node.uses and seg not in node.items:
+                variants = node.variants.get(seg) or [node.uses[seg]]
+                kept = [v for v in variants if v[2].target is None or where is None or v[2].target == where]
+                out, keys = [], set()
+                for target, _, _ in kept or variants:
+                    if target[0] == "extern":
+                        found = [("extern", target[1][0])]
+                    else:
+                        found = self.resolve_all(target[0], target[1] + segs[i + 1:], where, depth + 1)
+                    for r in found:
+                        key = (id(r[0]), r[1])
+                        if key not in keys:
+                            keys.add(key)
+                            out.append(r)
+                return out
+            return [self.resolve(node, segs[i:], depth)]
+        return [(node, None)]
+
 
 def _normalize(parts):
     out = []
@@ -705,6 +737,7 @@ def references(ws: Workspace, item: Item):
                 j += 2
             targets = []
             head = path[0]
+            where = stmt_targets.get(i) or item.target
             if head in ("crate", "super", "self", "oxyde_lib"):
                 # visibility restrictions, receivers and bare roots name no item
                 if len(path) > 1:
@@ -712,7 +745,6 @@ def references(ws: Workspace, item: Item):
             elif head in module.uses:
                 # a binding declared under several cfg: every variant the item compiles with
                 variants = module.variants.get(head) or [module.uses[head]]
-                where = stmt_targets.get(i) or item.target
                 for absolute, _, use in variants:
                     if use.target is None or where is None or use.target == where:
                         targets.append([absolute[0], absolute[1] + path[1:]])
@@ -728,8 +760,8 @@ def references(ws: Workspace, item: Item):
                     continue
                 if target[0] == "extern":
                     yield (toks[i].line, "extern", target[1][0], i in test_toks, stmt_targets.get(i))
-                else:
-                    r = ws.resolve(target[0], target[1])
+                    continue
+                for r in ws.resolve_all(target[0], target[1], where):
                     if r and r[0] != "extern":
                         key = (r[0].file, r[1], toks[i].line)
                         if key not in seen:
@@ -951,6 +983,14 @@ def main(argv: list[str] | None = None) -> int:
             target = next(iter(variants)) or target
         return mapping.by_target(module.file, base, target)
 
+    def crates_for(module: Module, top: str | None, want: str | None) -> list:
+        """Crates a reference compiled for `want` reaches: one per OS when the
+        name is defined once per target and the reference compiles on both."""
+        variants = target_of.get((module.file, top), set())
+        if want not in variants and len(variants) > 1 and None not in variants and not crate_base(module, top)[1]:
+            return sorted({crate_for(module, top, v) for v in variants}, key=str)
+        return [crate_for(module, top, want)]
+
     def crate_base(module: Module, top: str | None) -> str | None:
         # a separate test file follows the module that declares it
         m = module
@@ -1019,38 +1059,38 @@ def main(argv: list[str] | None = None) -> int:
                             else:
                                 third_violations.append((src, name, module.file, line))
                     continue
-                dst = crate_for(target, top_of(target, name) if name else target.top, stmt_target or item.target or module.target)
-                if args.items is not None:
-                    dtop = top_of(target, name) if name else target.top
-                    inbound[(target.file, dtop)].add((src, kind))
-                    outbound[(module.file, item.top)].add((dst, kind, "::".join(target.path() + ([name] if name else []))))
-                if dst is None or dst == src:
-                    continue
+                dtop = top_of(target, name) if name else target.top
                 symbol = "::".join(target.path() + ([name] if name else []))
-                entry = (module.file, line, symbol)
-                tgt = item.target or module.target or "any"
-                bad = None
-                if kind == "prod":
-                    used_edges.add((src, dst))
-                    if dst not in crates[src].get("deps", []):
-                        bad = prod, (src, dst, tgt)
-                    elif lot_key(crates[dst]["lot"]) > lot_key(crates[src]["lot"]):
-                        bad = later, (src, dst)
-                elif src in reach.get(dst, set()) or (dst not in crates[src].get("deps", []) and dst not in crates[src].get("dev", [])):
-                    bad = dev, (src, dst, tgt)
-                elif lot_key(crates[dst]["lot"]) > lot_key(crates[src]["lot"]) and src != "integration-tests":
-                    bad = dev, (src, dst, "lot " + crates[dst]["lot"])
-                if bad is not None:
-                    change = mapping.change_for(src, dst, module.file, symbol, kind)
-                    if change is not None:
-                        planned[change["id"]].append((module.file, line, f"{src} → {dst} : {symbol}", kind, src))
-                    else:
-                        bad[0][bad[1]].append(entry)
-                if kind == "prod" or True:
-                    vis = item_vis(target, name)
-                    chain = module_vis_chain(target)
-                    if (vis not in ("pub", "module", "?") or chain != "pub") and kind == "prod":
-                        visibility[(src, dst)].append((module.file, line, symbol, vis if vis not in ("pub",) else "mod " + chain))
+                for dst in crates_for(target, dtop, stmt_target or item.target or module.target):
+                    if args.items is not None:
+                        inbound[(target.file, dtop)].add((src, kind))
+                        outbound[(module.file, item.top)].add((dst, kind, symbol))
+                    if dst is None or dst == src:
+                        continue
+                    entry = (module.file, line, symbol)
+                    tgt = item.target or module.target or "any"
+                    bad = None
+                    if kind == "prod":
+                        used_edges.add((src, dst))
+                        if dst not in crates[src].get("deps", []):
+                            bad = prod, (src, dst, tgt)
+                        elif lot_key(crates[dst]["lot"]) > lot_key(crates[src]["lot"]):
+                            bad = later, (src, dst)
+                    elif src in reach.get(dst, set()) or (dst not in crates[src].get("deps", []) and dst not in crates[src].get("dev", [])):
+                        bad = dev, (src, dst, tgt)
+                    elif lot_key(crates[dst]["lot"]) > lot_key(crates[src]["lot"]) and src != "integration-tests":
+                        bad = dev, (src, dst, "lot " + crates[dst]["lot"])
+                    if bad is not None:
+                        change = mapping.change_for(src, dst, module.file, symbol, kind)
+                        if change is not None:
+                            planned[change["id"]].append((module.file, line, f"{src} → {dst} : {symbol}", kind, src))
+                        else:
+                            bad[0][bad[1]].append(entry)
+                    if kind == "prod":
+                        vis = item_vis(target, name)
+                        chain = module_vis_chain(target)
+                        if vis not in ("pub", "module", "?") or chain != "pub":
+                            visibility[(src, dst)].append((module.file, line, symbol, vis if vis not in ("pub",) else "mod " + chain))
             if item.kind == "impl" and not item.test:
                 ty, trait, idents = impl_names(item.header)
                 impls.append((module, item, src, ty, trait, idents))
@@ -1374,13 +1414,15 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
 
 
 SELF_TEST_FILES = {
-    "src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\npub mod g;\npub mod s;\n"
+    "src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\npub mod g;\npub mod s;\npub mod fl;\npub mod nu;\npub mod dual;\n"
                   "#[path = \"../extra/u.rs\"]\npub mod u;\n"
                   "#[cfg(target_os = \"windows\")]\nmod w;\n#[cfg(target_os = \"linux\")]\nmod l;\n"
                   "#[cfg(not(target_os = \"windows\"))]\nuse l::Impl as Current;\n"
                   "#[cfg(target_os = \"windows\")]\nuse w::Impl as Current;\n"
                   "pub fn current() -> Current { Current }\n"
-                  "pub fn stmt() {\n    #[cfg(target_os = \"windows\")]\n    {\n        let _x: Current = Current;\n    }\n}\n",
+                  "pub fn stmt() {\n    #[cfg(target_os = \"windows\")]\n    {\n        let _x: Current = Current;\n    }\n}\n"
+                  "pub fn both() { crate::dual::run(); }\n"
+                  "pub fn only_linux() {\n    #[cfg(target_os = \"linux\")]\n    crate::dual::run();\n}\n",
     "src/a.rs": "use crate::b::Thing;\npub trait Marker {}\npub fn f() -> Thing { crate::b::make() }\n"
                 "pub(crate) fn hidden() {}\n"
                 "impl std::fmt::Display for crate::b::Thing {\n"
@@ -1391,8 +1433,15 @@ SELF_TEST_FILES = {
                 "pub use self::inner::*;\nmod inner { pub fn deep() {} }\nimpl crate::a::Marker for Thing {}\n"
                 "pub struct Wire {\n    #[serde(with = \"crate::a::hidden\")]\n    pub field: u8,\n}\n",
     "src/e.rs": "pub fn early() { crate::a::f(); }\nimpl crate::b::Thing {\n    pub fn extra(&self) {}\n}\n",
-    "src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n}\n",
-    "src/s.rs": "pub struct Shared;\npub fn low_fn() -> Shared { Shared }\npub fn forgotten() {}\n",
+    "src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n}\npub fn via() { let _ = crate::Current; }\n",
+    "src/s.rs": "pub struct Shared;\npub fn low_fn() -> Shared { Shared }\npub fn forgotten() {}\n"
+                "#[cfg(target_os = \"windows\")]\npub fn kept() { crate::w::only(); }\n"
+                "pub struct LowWire {\n    #[serde(default = \"shared_default\")]\n    pub v: u8,\n}\n"
+                "pub fn shared_default() -> u8 { 0 }\n",
+    "src/fl.rs": "#![cfg(target_os = \"linux\")]\npub fn on_linux() { crate::a::f(); }\n",
+    "src/nu.rs": "#[cfg(unix)]\npub fn un() { crate::a::f(); }\n#[cfg(not(unix))]\npub fn nu() { crate::a::f(); }\n"
+                 "#[cfg(target_family = \"unix\")]\npub fn fam() { crate::a::f(); }\n",
+    "src/dual.rs": "#[cfg(target_os = \"windows\")]\npub fn run() {}\n#[cfg(target_os = \"linux\")]\npub fn run() { crate::a::f(); }\n",
     "src/w.rs": "pub struct Impl;\npub fn only() { crate::b::deep(); crate::a::hidden(); }\n",
     "src/l.rs": "pub struct Impl;\n",
     "src/stray.rs": "pub fn nobody() {}\n",
@@ -1433,7 +1482,7 @@ path = "src/e.rs"
 crate = "early"
 [[split]]
 file = "src/s.rs"
-items = { Shared = "high", low_fn = "low" }
+items = { Shared = "high", low_fn = "low", kept = "high", LowWire = "low", shared_default = "high" }
 [[target_split]]
 path = "src/*"
 crate = "high"
@@ -1514,7 +1563,12 @@ def self_test() -> int:
             return any(r[0] == label and (edge is None or r[1] == edge) and (sym is None or r[4] == sym)
                        and (at is None or r[3] == at) for r in rows)
 
-        lib_stmt = f"src/lib.rs:{SELF_TEST_FILES['src/lib.rs'].splitlines().index('        let _x: Current = Current;') + 1}"
+        def at(file, text):
+            return f"{file}:{SELF_TEST_FILES[file].splitlines().index(text) + 1}"
+
+        lib_stmt = at("src/lib.rs", "        let _x: Current = Current;")
+        both, linux_only = at("src/lib.rs", "pub fn both() { crate::dual::run(); }"), at("src/lib.rs", "    crate::dual::run();")
+        via = at("src/g.rs", "pub fn via() { let _ = crate::Current; }")
         expectations = [
             (has("dev", "low -> high", "a::hidden"), "statement-level cfg(test) reference reported as a test cycle"),
             (has("later", "early -> high", "a::f"), "allowed edge towards a crate extracted later"),
@@ -1525,6 +1579,21 @@ def self_test() -> int:
              "use bindings under distinct cfg, cfg(target_os = \"linux\")"),
             (has("prod", "high -> native", "w::Impl", lib_stmt) and not has("prod", "high -> nativel", at=lib_stmt),
              "statement-level cfg(target_os) selects the use variant"),
+            (has("prod", "nativel -> high", "a::f", "src/fl.rs:2"), "file-level #![cfg(target_os)]"),
+            (has("prod", "nativel -> high", "a::f", "src/nu.rs:2") and not has("prod", "nativel -> high", at="src/nu.rs:4"),
+             "cfg(unix) is Linux, cfg(not(unix)) is Windows"),
+            (has("prod", "nativel -> high", "a::f", "src/nu.rs:6"), "cfg(target_family = \"unix\")"),
+            (has("prod", "nativel -> high", "a::f", "src/dual.rs:4"), "source item of one OS among variants of the same name"),
+            (has("prod", "high -> native", "dual::run", both) and has("prod", "high -> nativel", "dual::run", both),
+             "reference compiled on both OS to a name defined once per OS"),
+            (has("prod", "high -> nativel", "dual::run", linux_only) and not has("prod", "high -> native", at=linux_only),
+             "statement-level cfg(target_os) selects the destination variant"),
+            (has("prod", "low -> native", "w::Impl", via) and has("prod", "low -> nativel", "l::Impl", via),
+             "every cfg variant of a use reached through another module"),
+            (has("prod", "high -> native", "w::only", at("src/s.rs", "pub fn kept() { crate::w::only(); }")),
+             "an item named in a split keeps its crate despite its cfg"),
+            (has("prod", "low -> high", "s::shared_default"), "bare function name given to a serde attribute"),
+            (not has("order", sym="C1"), "a change planned in the lot of its source crate is in time"),
             (has("impl", sym="std::fmt::Display for crate::b::Thing"), "foreign trait for a type of another crate"),
             (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),
             (has("third", "low -> gpui"), "forbidden third-party library"),

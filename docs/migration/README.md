@@ -24,6 +24,12 @@ python scripts/migration/crate_graph.py --freeze --report docs/migration/crate-g
 
 `--check` analyse tout l'arbre et sort avec le code 1 s'il reste une violation ; `--dump FICHIER` liste chacune. Le compteur `visibility` est informatif : il diminue à mesure que les extractions élargissent les visibilités.
 
+### Règles de l'outil
+
+- Appliquer une transformation, même en partie, fait disparaître des références couvertes : relancer `--freeze` dans le même commit et justifier l'écart dans le journal. Quand elle n'en couvre plus aucune, retirer son `[[change]]` de crate-map.toml dans ce commit, sinon `--check` la signale comme périmée.
+- L'inventaire figé ne retient pas les numéros de ligne : déplacer du code à l'intérieur d'un fichier ne demande pas `--freeze`, le déplacer vers un autre fichier si.
+- Toute règle d'analyse ajoutée ou modifiée dans crate_graph.py reçoit un cas dans `--self-test`, et l'on vérifie que ce cas échoue quand on neutralise la règle (mutation à la main, non commitée). Un compteur à zéro sur le vrai arbre ne prouve pas que la règle fonctionne.
+
 ## Reprendre le travail
 
 1. Lire l'état des lots et les alertes ouvertes dans [progress.md](progress.md), puis la dernière entrée.

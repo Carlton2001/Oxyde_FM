@@ -52,13 +52,13 @@ forbid = ["gpui"]
 lot = "6d"
 deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
 pending = { worker-runtime = "C13" }
-forbid = ["gpui"]
+forbid = ["gpui", "zip"]
 
 [crates.platform-linux]
 lot = "6d"
 deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
 pending = { worker-runtime = "C13" }
-forbid = ["gpui"]
+forbid = ["gpui", "zip"]
 
 [crates.preview]
 lot = "5b"
@@ -644,16 +644,15 @@ id = "C09"
 lot = "6a"
 from = "platform-api"
 to = "fs"
-symbols = ["commands::ops::linux_trash::list_trash_unsorted"]
+symbols = ["commands::ops::linux_trash::list_trash_unsorted", "commands::ops::trash_listing::list_trash_unsorted"]
 action = "Le repli de stream_trash_entries passe chez l'appelant métier"
 
 [[change]]
 id = "C10"
 lot = "6a"
-from = "platform-api"
 files = ["src/platform/thumbnails.rs"]
 symbols = ["utils::image_preview_decode::ico_mask::*", "utils::office_preview::*", "extern zip"]
-action = "Le traitement ICO et la lecture Office de thumbnails.rs passent aux lecteurs d'oxyde-preview, appelés par la façade"
+action = "Le traitement ICO et la lecture Office de thumbnails.rs, ZIP compris (aussi dans ses fonctions propres à chaque OS), passent aux lecteurs d'oxyde-preview, appelés par la façade"
 
 [[change]]
 id = "C11"
