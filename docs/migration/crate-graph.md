@@ -1,10 +1,10 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur de17652f avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur 119e13ea avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
-| Fichiers Rust suivis sous src, tests, examples et crates | 1508 |
+| Fichiers Rust suivis sous src, tests, examples et crates | 1518 |
 | Fichiers hors de l'arbre des modules / non autorisés | 2 / 0 |
 | Fichiers de production sans crate cible | 0 |
 | Fichiers découpés avec éléments non affectés | 0 |
@@ -13,7 +13,7 @@ Généré par `scripts/migration/crate_graph.py` sur de17652f avec `scripts/migr
 | Impl contraires à la règle orpheline ou inhérentes hors crate | 0 |
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
-| Références de production vers un élément non public d'une autre crate | 1296 |
+| Références de production vers un élément non public d'une autre crate | 1280 |
 | Transformations planifiées / références couvertes | 17 / 176 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
@@ -30,7 +30,7 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 | C08 | 6a | Les méthodes par défaut du trait Platform qui appellent du code natif deviennent des méthodes implémentées par chaque cible | 6/0 | `src/platform/mod.rs:1031` platform-api → platform-linux : platform::linux_held::rename_batch_item, `src/platform/mod.rs:1515` platform-api → platform-linux : platform::thumbnails::get_pdf_thumbnail_raw, `src/platform/mod.rs:1515` platform-api → platform-windows : platform::thumbnails::get_pdf_thumbnail_raw, `src/platform/mod.rs:1524` platform-api → platform-windows : platform::thumbnails::get_pdf_grid_thumbnail_raw (+2) |
 | C09 | 6a | Le repli de stream_trash_entries passe chez l'appelant métier | 2/0 | `src/platform/mod.rs:1292` platform-api → fs : commands::ops::linux_trash::list_trash_unsorted, `src/platform/mod.rs:1292` platform-api → fs : commands::ops::trash_listing::list_trash_unsorted |
 | C10 | 6a | Le traitement ICO et la lecture Office de thumbnails.rs, ZIP compris (aussi dans ses fonctions propres à chaque OS), passent aux lecteurs d'oxyde-preview, appelés par la façade | 4/0 | `src/platform/thumbnails.rs:92` platform-api → preview : utils::image_preview_decode::ico_mask::apply_legacy_mask, `src/platform/thumbnails.rs:310` platform-linux → zip, `src/platform/thumbnails.rs:766` platform-windows → zip, `src/platform/thumbnails.rs:823` platform-api → preview : utils::office_preview::text |
-| C11 | 6c | Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées | 3/0 | `src/platform/linux_preview.rs:137` platform-linux → preview : utils::office_preview::document, `src/platform/linux_preview.rs:166` platform-linux → preview : utils::office_document::search::extract, `src/platform/linux_preview.rs:184` platform-linux → preview : utils::audio_metadata::read_cover |
+| C11 | 6c | Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées | 3/0 | `src/platform/linux_preview.rs:130` platform-linux → preview : utils::office_preview::document, `src/platform/linux_preview.rs:160` platform-linux → preview : utils::office_document::search::extract, `src/platform/linux_preview.rs:172` platform-linux → preview : utils::audio_metadata::read_cover |
 | C12 | 6a | Le transport natif reçoit le secret de la requête au lieu de consulter le stockage | 2/0 | `src/platform/linux_archive_list.rs:138` platform-linux → archive : utils::archive_password::for_archive, `src/platform/windows_archive_worker.rs:146` platform-windows → archive : utils::archive_password::for_archive |
 | C13 | 6b | oxyde-worker-runtime porte l'initialisation confinée et l'arrêt des workers, appelés par les implémentations natives sans seconde copie | 4/0 | `src/commands/archive_io_worker.rs:104` archive-io-worker → platform-api : platform::platform, `src/platform/mod.rs:2217` worker-runtime → platform-windows : platform::windows_impl::WindowsPlatform, `src/platform/mod.rs:2221` worker-runtime → platform-api : platform::platform, `src/platform/mod.rs:2230` worker-runtime → platform-windows : platform::windows_impl::shutdown_with |
 | C14 | 6a | Le vidage du cache d'icônes et la copie de texte passent par des méthodes du trait Platform | 3/0 | `src/commands/system.rs:23` fs → platform-windows : platform::icons::pause_cache_writes, `src/commands/system.rs:26` fs → platform-windows : platform::icons::purge_icon_cache, `src/ui/components/top_bar.rs:585` ui → platform-windows : platform::clipboard::set_clipboard_text |
@@ -131,10 +131,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | platform-api → preview | 1 | `utils::image_preview_decode::ico_mask::apply_legacy_mask` |
 | platform-linux → platform-api | 55 | `platform::file_clipboard::FileClipboard`, `platform::file_names::FileNameRules`, `platform::hardware::is_network_path`, `platform::linux_templates::DocumentTemplate`, `platform::linux_templates::DocumentTemplates`, `platform::linux_trash::KdeLimitAction`, `platform::linux_trash::KdeTrashLimits`, `platform::linux_trash::TrashRetention` … |
 | platform-linux → preview | 1 | `utils::office_document::search::extract` |
-| platform-linux → preview-protocol | 2 | `utils::office_document::search::MAX_SOURCE`, `utils::office_document::search::MAX_TEXT` |
 | platform-windows → platform-api | 63 | `platform::CloudStatusProbe`, `platform::file_clipboard::FileClipboard`, `platform::file_drag::DropStaging`, `platform::file_drag::FileDragFeedback`, `platform::file_drag::FileDragItems`, `platform::file_drag::FileDropEffect`, `platform::file_drag::FileDropPhase`, `platform::file_drag::NativeFileDrop` … |
-| platform-windows → preview-protocol | 2 | `utils::office_document::search::MAX_SOURCE`, `utils::office_document::search::MAX_TEXT` |
-| preview → preview-protocol | 6 | `utils::audio_metadata::COVER_SIDE`, `utils::audio_metadata::MAX_TAGS`, `utils::audio_metadata::MAX_TEXT_BYTES`, `utils::audio_metadata::MAX_VALUE`, `utils::office_document::search::MAX_SOURCE`, `utils::office_document::search::MAX_TEXT` |
 | rename → fs | 3 | `commands::batch_rename::execution::Source`, `commands::batch_rename::execution::listing`, `commands::batch_rename::execution::prepare` |
 | rename → platform-api | 1 | `platform::file_names::FileNameRules` |
 | search → archive | 1 | `commands::archive::index_archive_contents` |
@@ -162,6 +159,8 @@ Références de production entre crates distinctes vers un élément ou un modul
 | config → core | 1 : `src/models/preferences.rs:171` oxyde_core.models.preferences.Language |
 | fs → core | 1 : `src/systems/history_delete.rs:3` crate.models.error.history_delete_failure |
 | fs → platform-api | 1 : `src/systems/file_ops.rs:23` crate.systems.copy_stages.CopyStage |
+| image-worker → preview-protocol | 10 : `src/commands/audio_handle_worker.rs:9` oxyde_preview_protocol.modes.audio.FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FIELDS_KIND, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FIELDS_REQUESTS, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.SESSION_FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.SESSION_REQUESTS (+4) |
+| oxyde → preview-protocol | 4 : `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.FLAG, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_INPUT, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REPLY, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REQUESTS |
 | platform-api → archive-codec | 1 : `src/utils/mod.rs:14` oxyde_archive_codec.utils.archive_codec |
 | platform-api → archive-protocol | 8 : `src/utils/mod.rs:3` oxyde_archive_protocol.utils.archive_io_failure, `src/utils/mod.rs:6` oxyde_archive_protocol.utils.archive_io_state, `src/utils/mod.rs:7` oxyde_archive_protocol.utils.archive_io_stream, `src/utils/mod.rs:8` oxyde_archive_protocol.utils.archive_limits, `src/utils/mod.rs:9` oxyde_archive_protocol.utils.archive_listing_protocol, `src/utils/archive_io_protocol.rs:1` oxyde_archive_protocol.utils.archive_io_protocol (+2) |
 | platform-api → config | 2 : `src/models/mod.rs:13` config.AppConfig, `src/models/mod.rs:13` config.ConfigManager |
@@ -169,6 +168,8 @@ Références de production entre crates distinctes vers un élément ou un modul
 | platform-api → fs | 4 : `src/models/mod.rs:19` history.HistoryManager, `src/models/mod.rs:20` transaction.Transaction, `src/models/mod.rs:20` transaction.TransactionDetails, `src/models/mod.rs:20` transaction.TransactionType |
 | platform-api → platform-windows | 1 : `src/platform/mod.rs:2362` windows_folder_launcher.run |
 | platform-windows → platform-api | 1 : `src/platform/windows_preview_quota.rs:13` super.preview_cache_names.recognized |
+| platform-windows → preview-protocol | 5 : `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_THUMBNAIL_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.IMAGE_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.THUMBNAIL_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.VIEWER_KIND |
+| preview → preview-protocol | 11 : `src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.AudioFormat, `src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.AudioMetadata, `src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.Cover, `src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.MAX_REPLY, `src/utils/image_preview_decode.rs:9` oxyde_preview_protocol.policy.Policy, `src/utils/image_preview_decode.rs:9` oxyde_preview_protocol.policy.MAX_NATURAL_SIDE (+5) |
 | rename → fs | 1 : `src/commands/batch_rename/mod.rs:17` execution |
 | ui → config | 5 : `src/ui/format.rs:3` oxyde_lib.models.preferences.DateFormat, `src/ui/theme.rs:7` oxyde_lib.models.custom_theme.CustomTheme, `src/ui/theme.rs:7` oxyde_lib.models.custom_theme.ThemeChoice, `src/ui/theme.rs:8` oxyde_lib.models.preferences.ColorVision, `src/ui/theme.rs:8` oxyde_lib.models.preferences.ThemeId |
 | ui → core | 2 : `src/ui/app/mod.rs:7` oxyde_lib.models.FileEntry, `src/ui/i18n.rs:9` oxyde_lib.models.preferences.Language |
@@ -180,12 +181,12 @@ Références de production entre crates distinctes vers un élément ou un modul
 | core | base64, libc, serde, serde_json, tokio, windows | futures, tempfile |
 | archive-protocol | log, oxyde_core, serde, serde_json, zeroize | — |
 | archive-codec | blake3, bzip2, chrono, flate2, lz4_flex, lzma_rust2, oxyde_archive_protocol, oxyde_core, rars, sevenz_rust2, tar, zip, zstd | — |
-| preview-protocol | image | — |
+| preview-protocol | image | serde_json |
 | platform-api | blake3, dirs, futures, image, log, notify, raw_window_handle, serde_json, tempfile, tokio, trash, windows | — |
 | worker-runtime | — | — |
 | platform-windows | blake3, futures, image, log, raw_window_handle, roxmltree, serde_json, tempfile, trash, uuid, windows, zeroize, zip | lazy_static, lofty, once_cell, tokio |
 | platform-linux | async_io, base64, blake3, blocking, chrono, dirs, flate2, futures, glob, image, libc, libloading, log, percent_encoding, raw_window_handle, rustix, serde, tar, tempfile, trash, uuid, wayland_client, wayland_protocols, zbus, zeroize, zip | rars, serde_json, sevenz_rust2, walkdir, zstd |
-| preview | blake3, chrono, flate2, gpui, image, lofty, log, regex, roxmltree, usvg, zip | serde_json, tempfile |
+| preview | blake3, chrono, flate2, gpui, image, lofty, log, regex, roxmltree, usvg, zip | tempfile |
 | rename | chrono, regex, serde_json | tempfile |
 | config | log, serde, serde_json, tempfile | — |
 | fs | blake3, chrono, env_logger, futures, jwalk, log, rayon, rustix, serde_json, tokio, trash, uuid, walkdir | dirs, libc, tempfile, zip |
@@ -230,23 +231,23 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | core | 19 | 2675 |
 | archive-protocol | 10 | 2857 |
 | archive-codec | 17 | 3755 |
-| preview-protocol | 1 | 413 |
-| platform-api | 29 | 4767 |
-| platform-windows | 136 | 33452 |
-| platform-linux | 81 | 16444 |
-| preview | 12 | 1914 |
+| preview-protocol | 7 | 801 |
+| platform-api | 29 | 4750 |
+| platform-windows | 136 | 33439 |
+| platform-linux | 81 | 16434 |
+| preview | 15 | 2801 |
 | rename | 7 | 2433 |
 | config | 4 | 1184 |
 | fs | 57 | 15810 |
 | archive | 27 | 9789 |
 | search | 7 | 2204 |
-| ui | 449 | 125442 |
+| ui | 449 | 125446 |
 | archive-io-worker | 2 | 188 |
 | archive-list-worker | 3 | 271 |
-| image-worker | 2 | 115 |
+| image-worker | 5 | 319 |
 | folder-launcher | 1 | 8 |
-| oxyde | 5 | 883 |
-| découpé | 19 | 8671 |
+| oxyde | 6 | 941 |
+| découpé | 12 | 7397 |
 
-Fichiers découpés : `src/commands/audio_handle_worker.rs`, `src/commands/batch_rename/execution.rs`, `src/commands/batch_rename/media.rs`, `src/commands/icon_session_worker.rs`, `src/commands/image_handle_worker.rs`, `src/commands/io.rs`, `src/commands/office_handle_worker.rs`, `src/commands/ops.rs`, `src/models/transaction.rs`, `src/platform/hardware.rs`, `src/platform/linux_templates.rs`, `src/platform/linux_trash.rs`, `src/platform/mod.rs`, `src/platform/windows_new_registrations.rs`, `src/platform/windows_shell/new_menu.rs`, `src/systems/path_parents.rs`, `src/utils/audio_metadata.rs`, `src/utils/image_preview_decode.rs`, `src/utils/office_document/search.rs`.
+Fichiers découpés : `src/commands/batch_rename/execution.rs`, `src/commands/batch_rename/media.rs`, `src/commands/io.rs`, `src/commands/ops.rs`, `src/models/transaction.rs`, `src/platform/hardware.rs`, `src/platform/linux_templates.rs`, `src/platform/linux_trash.rs`, `src/platform/mod.rs`, `src/platform/windows_new_registrations.rs`, `src/platform/windows_shell/new_menu.rs`, `src/systems/path_parents.rs`.
 

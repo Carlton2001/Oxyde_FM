@@ -16,7 +16,7 @@ La carte initiale propose 21 crates. Les frontières peuvent évoluer selon les 
 | [`scripts/migration/crate_graph.py`](../../scripts/migration/crate_graph.py) | Analyse et contrôle du graphe | Avec ses auto-tests |
 | [`test_inventory.py`](../../scripts/migration/test_inventory.py) et [ses tests](../../scripts/migration/test_inventory_checks.py) | Découverte, exécution et comparaison des scénarios par cible Cargo | Avec les scripts natifs |
 | [`test-inventory.toml`](../../scripts/migration/test-inventory.toml) | Cibles vides justifiées par OS et correspondances de noms par référence | Avec chaque déplacement de tests |
-| [`worker_graph.py`](../../scripts/migration/worker_graph.py) | Contrôle de GPUI dans les dépendances de production des packages déjà extraits | Avec la matrice des dépendances |
+| [`worker_graph.py`](../../scripts/migration/worker_graph.py) | Contrôle des membres et des dépendances Cargo, dont GPUI et les bibliothèques interdites aux protocoles | Avec la matrice des dépendances |
 | [`release_probe.py`](../../scripts/migration/release_probe.py) et [client Rust](../../scripts/migration/runtime_probe.rs) | Compilation des binaires de distribution, relevé des imports et préparation du client de mesure | À chaque changement des exécutables ou de leur résolution |
 | [`runtime_perf.py`](../../scripts/migration/runtime_perf.py), [contrôle](../../scripts/migration/runtime_check.py) et [tests](../../scripts/migration/runtime_perf_checks.py) | Mesures des workers et moteurs sur corpus vérifié | Selon le risque et à la recette |
 | [`build_perf.py`](../../scripts/migration/build_perf.py) | Constructions propres et incrémentales | Diagnostic facultatif hors migration, coûteux |
@@ -40,6 +40,8 @@ python scripts/migration/test_inventory_checks.py
 Pour une analyse ciblée, utiliser `python scripts/migration/crate_graph.py --items src/chemin/fichier.rs`. L’option `--freeze` modifie l’inventaire. Ne l’utiliser qu’après examen des références dont le changement est justifié, puis vérifier le diff et rejouer `--check`.
 
 `--check` analyse tout l'arbre et sort avec le code 1 s'il reste une violation ; `--dump FICHIER` liste chacune. Le compteur `visibility` est informatif : il diminue à mesure que les extractions élargissent les visibilités.
+
+Pour les aperçus, distinguer la carte des sources du graphe Cargo. La carte rattache encore l’API historique de `src/utils/preview_protocol.rs` au contrat des aperçus. Ce fichier de la façade convertit les tampons de `image::Frame` et maintient les imports des variantes de `Reply`. Le package `oxyde-preview-protocol` manipule uniquement des pixels bruts. La clé `forbid_resolved` de la carte permet à `worker_graph.py` de refuser `image` dans le package même si l’adaptateur en a besoin. Le contrôle inclut les dépendances de construction et de test et les fonctionnalités activées par les autres membres. Pour rejouer les trames de référence, utiliser `cargo test --offline --locked -p oxyde-preview-protocol` puis `cargo test --offline --locked --lib utils::preview_protocol::` pour l’adaptateur.
 
 ### Inventaire natif
 

@@ -55,7 +55,7 @@ def build(directory, root):
                 libdirs.add(path.parent)
                 if event["profile"]["opt_level"] == "0":
                     continue
-                if name != "oxyde_lib" and not event["package_id"].endswith(f"#{name}@{versions.get(name)}"):
+                if name not in ("oxyde_lib", "oxyde_preview_protocol") and not event["package_id"].endswith(f"#{name}@{versions.get(name)}"):
                     continue
                 libs.setdefault(name, set()).add(path)
     if binaries.keys() != set(BINS):
@@ -83,6 +83,10 @@ def compile_probe(directory, libs, libdirs, native, root):
             required.append("windows")
         else:
             required += ["dirs", "libc", "libloading", "rustix", "log"]
+            # The copied Linux launcher uses the shared flag since lot 5a.
+            # Older reference exports have neither the import nor the member.
+            if "oxyde_preview_protocol" in libs:
+                required.append("oxyde_preview_protocol")
             source = root / LAYOUT["platform"]
             for name in LAYOUT["linux_modules"]:
                 copy = shutil.copytree if (source / name).is_dir() else shutil.copyfile
