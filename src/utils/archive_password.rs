@@ -201,5 +201,9 @@ pub(crate) fn seven_failure(
 }
 
 #[cfg(test)]
+#[path = "archive_password/tests/compatibility.rs"]
+mod compatibility;
+
+#[cfg(test)]
 #[path = "archive_password/tests/password_tests.rs"]
 mod tests;

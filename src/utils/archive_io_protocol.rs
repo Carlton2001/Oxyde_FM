@@ -536,6 +536,10 @@ impl Wire {
 }
 
 #[cfg(test)]
+#[path = "archive_io_protocol/tests/compatibility.rs"]
+mod compatibility;
+
+#[cfg(test)]
 #[path = "archive_io_protocol/tests/streams.rs"]
 mod stream_tests;
 
