@@ -114,7 +114,11 @@ pub(super) fn index_in(
 /// Checks the remembered password on the navigation slot: the user waits for it.
 pub(super) fn verify(path: &Path) -> Result<(), CommandError> {
     let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut command = Command::new(executable()?);
+    verify_in(&executable()?, path)
+}
+
+pub(super) fn verify_in(executable: &Path, path: &Path) -> Result<(), CommandError> {
+    let mut command = Command::new(executable);
     command
         .arg(crate::commands::archive_handle_worker::FLAG)
         .arg(archive_listing_protocol::VERIFY_MODE)

@@ -48,25 +48,24 @@ pub fn run_if_requested() -> bool {
                 .map_err(crate::models::CommandError::from)
                 .and_then(|file| super::archive_verify::verify_file(&path, file, secret.as_ref()))
                 .map(|()| Vec::new())
-        } else if index {
-            with_archive_source(&path, |file| {
-                super::archive::index_archive_contents_local(&path, file, secret.as_ref(), &|| {
-                    Ok(())
-                })
-            })
         } else {
-            crate::utils::archive_security::relative_archive_path(&internal)
-                .map_err(crate::models::CommandError::from)
-                .and_then(|_| {
-                    with_archive_source(&path, |file| {
-                        super::archive::list_archive_contents_local(
-                            &path,
-                            file,
-                            &internal,
-                            secret.as_ref(),
-                        )
-                    })
-                })
+            with_archive_source(&path, (!index).then_some(internal.as_str()), |file| {
+                if index {
+                    super::archive::index_archive_contents_local(
+                        &path,
+                        file,
+                        secret.as_ref(),
+                        &|| Ok(()),
+                    )
+                } else {
+                    super::archive::list_archive_contents_local(
+                        &path,
+                        file,
+                        &internal,
+                        secret.as_ref(),
+                    )
+                }
+            })
         };
         let encode = |result, output: &mut std::io::StdoutLock<'_>| {
             if index {

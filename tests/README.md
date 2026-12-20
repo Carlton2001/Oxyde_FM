@@ -13,6 +13,7 @@ After `cargo check --offline --locked` and the binary build, run the relevant co
 ```sh
 # Both platforms
 cargo test --offline --locked -p oxyde-archive-protocol
+cargo test --offline --locked -p oxyde-archive-codec
 cargo test --offline --locked --lib archive -- --test-threads=1
 cargo test --offline --locked --lib sandbox -- --test-threads=1
 cargo test --offline --locked --bin oxyde archive -- --test-threads=1
@@ -30,7 +31,7 @@ For a single scenario, put its name after the test target and before `--`. Check
 
 - The archive, ISO reader, framed codec, search, workspace, file operation and Windows disk image tests share the image from `support/iso.rs`. Unit tests use the private `test_iso_image` adapter. Include the same source with `#[cfg(test)]` and `#[path]` as consumers leave the root package.
 - Windows platform, file engine and archive tests share `support/windows_reparse.rs`. The Windows-only test adapter resolves PowerShell through Platform. Consumers need the Windows APIs only on that target.
-- The in-memory broker, limits and encode/decode helpers belong to the codec tests, including their password and round-trip submodules. They exercise the production exchange, wire and admission state. The 7z block CRC generator belongs to the reader tests and supplies the framed decoder too.
+- The codec and the façade include the same in-memory broker from `support/archive_broker.rs` under `cfg(test)`. Round trips and admission checks run in the codec. Disk-backed ISO, 7z CRC, password and large ZIP fixtures stay in the façade and call the public framed entry point.
 - `support/protected_archives.rs` exercises the installed worker protocols through both native integration harnesses. The harnesses supply the executable and operation helpers.
 
 ## Integration targets

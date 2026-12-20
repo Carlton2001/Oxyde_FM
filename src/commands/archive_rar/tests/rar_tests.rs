@@ -50,7 +50,7 @@ fn members_list_with_their_paths_sizes_and_folders() {
     );
     assert_eq!(note.size, 14);
     assert!(files.iter().any(|file| file.name == "docs" && file.is_dir));
-    assert_eq!(verify(File::open(&path).unwrap(), None, 1024), None);
+    verify_file(&path, File::open(&path).unwrap(), None).unwrap();
 }
 
 #[test]
@@ -76,11 +76,13 @@ fn encrypted_headers_need_the_password_to_list_and_content_to_verify() {
         )
     };
     let check = |path: &Path| {
-        verify(
+        verify_file(
+            path,
             File::open(path).unwrap(),
             crate::utils::archive_password::for_archive(path).as_ref(),
-            1024,
         )
+        .err()
+        .map(|error| ArchivePasswordFailure::from_message(&error.to_string()).unwrap())
     };
     assert_eq!(
         refusal(list(&locked)),

@@ -44,7 +44,7 @@ fn copy_extents(input: &mut dyn Read, output: &mut File, budget: &ArchiveBudget)
 
 #[cfg(test)]
 fn list_iso(archive: &Path, internal: &str) -> Result<Vec<FileEntry>, CommandError> {
-    crate::utils::archive_security::with_archive_source(archive, |file| {
+    crate::utils::archive_security::with_archive_source(archive, Some(internal), |file| {
         list_iso_file(archive, file, internal)
     })
 }

@@ -12,8 +12,20 @@ pub use oxyde_archive_protocol::utils::archive_security::{
 /// Keep all parent guards alive through parsing, including in local unit tests.
 pub(crate) fn with_archive_source<T>(
     path: &Path,
+    directory: Option<&str>,
     parse: impl FnOnce(File) -> Result<T, crate::models::CommandError>,
 ) -> Result<T, crate::models::CommandError> {
+    if let Some(internal) = directory {
+        relative_archive_path(internal)?;
+    }
+    if crate::utils::archive::ArchiveFormat::from_path(path).is_none() {
+        let message = if directory.is_some() {
+            "Unsupported archive format"
+        } else {
+            "Unsupported archive search format"
+        };
+        return Err(crate::models::CommandError::ArchiveError(message.into()));
+    }
     let parents = crate::systems::path_parents::HeldParents::new(path)?;
     let resolved = parents.resolved_path(path)?;
     parse(platform().open_archive_source(&resolved, false)?)

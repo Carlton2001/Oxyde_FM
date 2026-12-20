@@ -1,3 +1,4 @@
+use super::{archive_metadata::indexed_file, archive_verify::verify_file};
 use crate::{
     models::{error::ArchivePasswordFailure, CommandError, FileEntry},
     utils::{
@@ -5,7 +6,6 @@ use crate::{
         archive_password::{self, ArchiveSecret},
     },
 };
-use oxyde_archive_codec::commands::archive_rar::{indexed_file, verify};
 use std::{fs::File, path::Path};
 
 #[path = "archive_rar/tests/rar_tests.rs"]

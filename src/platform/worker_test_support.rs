@@ -86,6 +86,10 @@ pub mod archive_listing {
     ) -> Result<Vec<FileEntry>, CommandError> {
         native::run_in(executable, path, internal, deadline, &|| Ok(()))
     }
+    pub fn verify_in(executable: &Path, path: &Path) -> Result<(), CommandError> {
+        native::verify_in(executable, path)
+    }
+
     pub fn index_in(
         executable: &Path,
         path: &Path,

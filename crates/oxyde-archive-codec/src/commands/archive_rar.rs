@@ -90,7 +90,7 @@ fn member_name(meta: &rars::ArchiveMemberMeta, set: bool) -> Result<String, Comm
 }
 
 /// Every member, for navigation and name search. Encrypted headers need the password.
-pub fn indexed_file(
+pub(super) fn indexed_file(
     path: &Path,
     file: File,
     secret: Option<&ArchiveSecret>,
@@ -162,7 +162,7 @@ impl Write for Sample {
 
 /// The request password against the smallest encrypted member, up to `sample`
 /// bytes; `None` when it opens the archive or the archive is left to the action.
-pub fn verify(
+pub(super) fn verify(
     file: File,
     secret: Option<&ArchiveSecret>,
     sample: u64,

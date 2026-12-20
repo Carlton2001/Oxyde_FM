@@ -16,7 +16,7 @@ pub fn to_zip(time: Option<Timestamp>) -> Option<zip::DateTime> {
 }
 
 /// The member's modification date, or `None` when it records none.
-pub fn from_zip<R: Read>(file: &zip::read::ZipFile<'_, R>) -> Option<Timestamp> {
+pub(crate) fn from_zip<R: Read>(file: &zip::read::ZipFile<'_, R>) -> Option<Timestamp> {
     let utc = file.extra_data_fields().find_map(|field| match field {
         zip::ExtraField::Ntfs(ntfs) if ntfs.mtime() != 0 => {
             let ticks = ntfs.mtime();

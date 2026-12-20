@@ -24,34 +24,39 @@ fn encrypted_seven_zip_headers_list_with_the_remembered_password() {
     std::fs::write(source.join("docs/note.txt"), b"safe").unwrap();
     let archive = directory.path().join("locked.7z");
     sevenz_rust2::compress_to_path_encrypted(&source, &archive, "correct horse".into()).unwrap();
+    check_passwords(&archive, true);
+}
+
+fn check_passwords(archive: &Path, encrypted_headers: bool) {
     let verified = || {
-        verify_in(&worker(), &archive, DEADLINE)
+        verify_in(&worker(), archive, DEADLINE)
             .err()
             .and_then(|error| ArchivePasswordFailure::from_message(&error.to_string()))
     };
-    assert_eq!(
-        refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))),
-        Some(ArchivePasswordFailure::Required)
-    );
+    if encrypted_headers {
+        assert_eq!(
+            refusal(list_in(&worker(), archive, "", DEADLINE, &|| Ok(()))),
+            Some(ArchivePasswordFailure::Required)
+        );
+    }
     assert_eq!(verified(), Some(ArchivePasswordFailure::Required));
-    remember(&archive, ArchiveSecret::new("wrong".into()).unwrap());
-    assert_eq!(
-        refusal(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(()))),
-        Some(ArchivePasswordFailure::Wrong)
-    );
+    remember(archive, ArchiveSecret::new("wrong".into()).unwrap());
+    if encrypted_headers {
+        assert_eq!(
+            refusal(list_in(&worker(), archive, "", DEADLINE, &|| Ok(()))),
+            Some(ArchivePasswordFailure::Wrong)
+        );
+    }
     assert_eq!(verified(), Some(ArchivePasswordFailure::Wrong));
-    remember(
-        &archive,
-        ArchiveSecret::new("correct horse".into()).unwrap(),
-    );
-    assert_eq!(verified(), None);
-    let nested = list_in(&worker(), &archive, "docs", DEADLINE, &|| Ok(())).unwrap();
+    remember(archive, ArchiveSecret::new("correct horse".into()).unwrap());
+    verify_in(&worker(), archive, DEADLINE).unwrap();
+    let nested = list_in(&worker(), archive, "docs", DEADLINE, &|| Ok(())).unwrap();
     assert_eq!(nested[0].name, "note.txt");
-    let all = index_in(&worker(), &archive, DEADLINE, &|| Ok(())).unwrap();
+    let all = index_in(&worker(), archive, DEADLINE, &|| Ok(())).unwrap();
     assert!(all
         .iter()
         .any(|entry| Path::new(&entry.path) == archive.join("docs/note.txt")));
-    forget(&archive);
+    forget(archive);
 }
 
 #[test]
@@ -89,4 +94,25 @@ fn rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password() {
         .iter()
         .any(|entry| Path::new(&entry.path) == archive.join("docs/note.txt")));
     forget(&archive);
+}
+
+#[test]
+fn encrypted_zip_verification_distinguishes_missing_and_wrong_secrets() {
+    use std::io::Write;
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("locked.zip");
+    let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    writer
+        .add_directory("docs/", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    writer
+        .start_file(
+            "docs/note.txt",
+            zip::write::SimpleFileOptions::default()
+                .with_aes_encryption(zip::AesMode::Aes256, "correct horse"),
+        )
+        .unwrap();
+    writer.write_all(b"safe").unwrap();
+    drop(writer.finish().unwrap());
+    check_passwords(&archive, false);
 }

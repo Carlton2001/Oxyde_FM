@@ -20,6 +20,25 @@ fn check_listing(archive: &Path, member: &str) {
         .any(|entry| entry.name == member && !entry.is_dir));
 }
 
+#[cfg(target_os = "windows")]
+fn check_verification(
+    archive: &Path,
+    expected: Option<oxyde_lib::models::error::ArchivePasswordFailure>,
+) {
+    use oxyde_lib::models::error::ArchivePasswordFailure;
+    let result = oxyde_lib::platform::worker_test_support::archive_listing::verify_in(
+        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
+        archive,
+    );
+    match expected {
+        None => result.unwrap(),
+        Some(kind) => assert_eq!(
+            ArchivePasswordFailure::from_message(&result.unwrap_err().to_string()),
+            Some(kind)
+        ),
+    }
+}
+
 /// Encrypted ZIP (AES-256) and 7z extract and open only with the remembered password.
 pub(super) fn encrypted_archives_extract_and_open_with_their_password() {
     use oxyde_lib::models::error::ArchivePasswordFailure;
@@ -62,7 +81,11 @@ pub(super) fn encrypted_archives_extract_and_open_with_their_password() {
                 "{archive:?}"
             );
             assert!(!target.join("note.txt").exists());
+            #[cfg(target_os = "windows")]
+            check_verification(&archive, Some(ArchivePasswordFailure::Required));
             remember(&archive, ArchiveSecret::new("wrong".into()).unwrap());
+            #[cfg(target_os = "windows")]
+            check_verification(&archive, Some(ArchivePasswordFailure::Wrong));
             assert_eq!(
                 refusal(extract(&target).unwrap_err()),
                 Some(ArchivePasswordFailure::Wrong),
@@ -72,6 +95,8 @@ pub(super) fn encrypted_archives_extract_and_open_with_their_password() {
                 &archive,
                 ArchiveSecret::new("correct horse".into()).unwrap(),
             );
+            #[cfg(target_os = "windows")]
+            check_verification(&archive, None);
             #[cfg(target_os = "windows")]
             check_listing(&archive, "note.txt");
             extract(&target).unwrap();
@@ -214,7 +239,11 @@ pub(super) fn rar_archives_extract_and_open_with_or_without_password() {
                 let refusal = ArchivePasswordFailure::from_message(&extract().unwrap_err());
                 assert_eq!(refusal, Some(ArchivePasswordFailure::Required), "{name}");
                 assert!(!target.join("last.txt").exists(), "{name}");
+                #[cfg(target_os = "windows")]
+                check_verification(&archive, Some(ArchivePasswordFailure::Required));
                 remember(&archive, ArchiveSecret::new("wrong".into()).unwrap());
+                #[cfg(target_os = "windows")]
+                check_verification(&archive, Some(ArchivePasswordFailure::Wrong));
                 assert_eq!(
                     ArchivePasswordFailure::from_message(&extract().unwrap_err()),
                     Some(ArchivePasswordFailure::Wrong),
@@ -225,6 +254,8 @@ pub(super) fn rar_archives_extract_and_open_with_or_without_password() {
                     ArchiveSecret::new("correct horse".into()).unwrap(),
                 );
             }
+            #[cfg(target_os = "windows")]
+            check_verification(&archive, None);
             #[cfg(target_os = "windows")]
             check_listing(&archive, "last.txt");
             extract().unwrap();

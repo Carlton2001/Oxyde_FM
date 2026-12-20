@@ -551,3 +551,17 @@ fn listing_a_folder_the_archive_no_longer_has_fails() {
     assert_eq!(list("implicit").unwrap().len(), 1);
     assert!(list("gone").is_err());
 }
+
+#[test]
+fn unknown_formats_are_rejected_before_opening_the_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("missing.unknown");
+    let list = list_archive_contents(path.to_string_lossy().into_owned(), String::new());
+    assert!(
+        matches!(list, Err(CommandError::ArchiveError(message)) if message == "Unsupported archive format")
+    );
+    let index = index_archive_contents(&path, &|| Ok(()));
+    assert!(
+        matches!(index, Err(CommandError::ArchiveError(message)) if message == "Unsupported archive search format")
+    );
+}

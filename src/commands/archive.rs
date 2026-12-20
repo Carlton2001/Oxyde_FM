@@ -175,8 +175,7 @@ pub fn list_archive_contents_checked(
     {
         checkpoint()?;
         let path = validate_path(&archive_path)?;
-        relative_archive_path(&internal_path)?;
-        crate::utils::archive_security::with_archive_source(&path, |file| {
+        crate::utils::archive_security::with_archive_source(&path, Some(&internal_path), |file| {
             list_archive_contents_local(
                 &path,
                 file,
@@ -205,7 +204,7 @@ pub(crate) fn index_archive_contents(
 ) -> Result<Vec<FileEntry>, CommandError> {
     #[cfg(test)]
     {
-        crate::utils::archive_security::with_archive_source(path, |file| {
+        crate::utils::archive_security::with_archive_source(path, None, |file| {
             index_archive_contents_local(
                 path,
                 file,
