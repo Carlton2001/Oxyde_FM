@@ -1,0 +1,19 @@
+# Inputs that move during extraction. Resolve paths within each private export.
+common = ["oxyde", "oxyde-archive-io-worker", "oxyde-archive-list-worker"]
+windows = ["oxyde-image-worker", "oxyde-folder-launcher"]
+linux_modules = ["linux_worker.rs", "linux_sandbox.rs", "linux_library.rs", "linux_sandbox"]
+platform = "src/platform"
+app = "src/ui/app"
+main = "src/main.rs"
+grid = "src/ui/components/file_list/grid.rs"
+window = "vendor/gpui/src/window.rs"
+
+[edits]
+ui = "src/ui/app/mod.rs"
+copy = "src/systems/file_copy.rs"
+protocol = "src/utils/archive_listing_protocol.rs"
+native = "src/platform/{os}_file_copy.rs"
+
+[filters]
+oxyde_lib = "utils::archive_listing_protocol::"
+oxyde = "ui::app::action_bar::"

@@ -1,5 +1,10 @@
 # Empty libtest harnesses are exceptions, never a fallback for an unknown target.
 [empty.windows]
+"oxyde/example/archive_compression_benchmark" = "Benchmark CLI"
+"oxyde/example/archive_extraction_benchmark" = "Benchmark CLI"
+"oxyde/example/copy_concurrency_benchmark" = "Benchmark CLI"
+"oxyde/example/delete_tree_benchmark" = "Benchmark CLI"
+"oxyde/example/generate_application_icons" = "Icon generator CLI"
 "oxyde/test/linux_archive_workers" = "cfg(target_os = linux)"
 "oxyde/bin/copy_benchmark" = "CLI only, benchmark engine tested in the library"
 "oxyde/bin/oxyde-archive-io-worker" = "Entry point only, exercised by integration tests"
@@ -27,3 +32,20 @@
 # [moves.<full source SHA>.windows]
 # "oxyde/bin/oxyde/ui::example" = "oxyde-ui/lib/oxyde_ui/example"
 [moves]
+
+# Same reference and OS keys as moves. Values must explain each change.
+# [added.<full source SHA>.windows]
+# "oxyde/bin/oxyde/ui::new_test" = "Cover the new contract"
+[added]
+[removed]
+
+# Explicit opt-in only. Generated fixtures, second writable volume required.
+[fixtures]
+windows = [
+    "oxyde/lib/oxyde_lib/commands::ops::trash_restore_tests::native_restore_conflict_preserves_existing_file_and_trash_item",
+    "oxyde/lib/oxyde_lib/systems::file_ops::tests::move_history::native_cross_volume_move_history_roundtrip",
+    "oxyde/lib/oxyde_lib/platform::windows_preview_worker::icon_session::pdf_tests::pdf_preview_session_rejects_invalid_documents_and_malformed_request_lengths",
+]
+linux = [
+    "oxyde/lib/oxyde_lib/systems::file_ops::tests::move_history::native_cross_volume_move_of_several_batches_removes_every_source_and_undoes",
+]

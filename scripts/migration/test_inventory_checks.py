@@ -3,7 +3,9 @@ import copy
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import test_inventory as inventory
@@ -123,6 +125,71 @@ class Capture(unittest.TestCase):
         self.assertEqual(found["b/lib/b"], ["-p", "b", "--lib"])
         self.assertEqual(found["b/doc/b"], ["-p", "b", "--doc"])
         self.assertIsNone(found["b/example/tool"])
+
+        self.assertEqual(dict(inventory.targets(metadata, True))["a/example/tool"],
+                         ["-p", "a", "--example", "tool"])
+
+    def test_script_change(self):
+        data = sample()
+        data.update(schema=2, scripts=inventory.scripts("windows"), compiled_examples=[])
+        for row in data["targets"][0]["tests"]:
+            row["nocapture"] = False
+        candidate = copy.deepcopy(data)
+        candidate["scripts"].pop(next(iter(candidate["scripts"])))
+        with self.assertRaisesRegex(ValueError, "script scenarios"):
+            inventory.compare(data, candidate, tomllib.loads(inventory.POLICY.read_text()))
+
+    def test_justified_changes(self):
+        data = sample()
+        candidate = copy.deepcopy(data)
+        candidate["targets"][0]["tests"][0]["name"] = "ui::c"
+        policy = tomllib.loads(inventory.POLICY.read_text())
+        policy["removed"][data["sha"]] = {"windows": {"oxyde/bin/oxyde/ui::a": "obsolete"}}
+        policy["added"][data["sha"]] = {"windows": {"oxyde/bin/oxyde/ui::c": "new contract"}}
+        inventory.compare(data, candidate, policy)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            inventory.compare(data, data, policy)
+        policy["added"][data["sha"]]["windows"]["oxyde/bin/oxyde/ui::c"] = " "
+        with self.assertRaisesRegex(ValueError, "justification"):
+            inventory.compare(data, candidate, policy)
+
+    def test_ignored_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fixtures"
+            policy = {"fixtures": {"linux": ["pkg/lib/pkg/fixture"]}}
+            streams = ["a" * 40, "fixture: test\nother: test", "fixture: test",
+                       "running 1 test\ntest fixture ... ok\ntest result: ok. 1 passed; 0 failed; "
+                       "0 ignored; 0 measured; 1 filtered out; finished in 0.01s", "a" * 40]
+            with patch.object(inventory.platform, "system", return_value="Linux"), \
+                    patch.dict(inventory.os.environ, OXYDE_TEST_SECOND_VOLUME=tmp), \
+                    patch.object(inventory, "check_volumes"), \
+                    patch.object(inventory.Recorder, "run", side_effect=streams) as run:
+                inventory.fixtures(path, policy)
+            self.assertIn("--exact", run.call_args_list[-2].args)
+            self.assertIn("--ignored", run.call_args_list[-2].args)
+            self.assertTrue((path / "fixtures.json").is_file())
+
+    def test_strict_pass(self):
+        outputs = iter([
+            "linux_sandbox::a: test\nb: test\n", "",
+            "running 1 test\ntest b ... ok\ntest result: ok. 1 passed; 0 failed; "
+            "0 ignored; 0 measured; 1 filtered out; finished in 0.01s",
+            "running 1 test\ntest linux_sandbox::a ... ok\ntest result: ok. 1 passed; 0 failed; "
+            "0 ignored; 0 measured; 1 filtered out; finished in 0.01s",
+        ])
+        commands = []
+
+        def run(*args):
+            commands.append(args)
+            return next(outputs)
+
+        self.assertEqual(len(inventory.run_harness(run, ["cargo", "test"], True)), 2)
+        self.assertIn("--nocapture", commands[-1])
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = inventory.Recorder(Path(tmp) / "run")
+            with self.assertRaisesRegex(ValueError, "skipped prerequisite"):
+                recorder.run(sys.executable, "-c", "import sys; print('skipped: codec', file=sys.stderr)",
+                             "--nocapture")
 
     def test_isolated_execution(self):
         outputs = iter([

@@ -14,7 +14,8 @@ pub(super) struct Run {
     requested: Option<Instant>,
     preview: Option<Instant>,
     scroll: Vec<f64>,
-    offset: f32,
+    draw: Vec<f64>,
+    first_row: usize,
 }
 
 fn elapsed(start: Instant) -> f64 {
@@ -32,6 +33,7 @@ impl Run {
                     RESULT.set(serde_json::json!({
                         "ready_ms": self.ready.unwrap().duration_since(*START.get().unwrap()).as_secs_f64() * 1000.0,
                         "scroll_ms": self.scroll,
+                        "draw_ms": self.draw,
                         "preview_ms": elapsed(start),
                         "width": this.list_width,
                         "height": this.list_height,
@@ -48,11 +50,15 @@ impl Run {
                     return false;
                 }
                 let offset = scroll.offset().y.as_f32();
+                let Some((first_row, draw_ms)) = window.migration_draw.take() else {
+                    return false;
+                };
                 if let Some(requested) = self.requested {
-                    if offset >= self.offset {
+                    if first_row <= self.first_row {
                         return false;
                     }
                     self.scroll.push(elapsed(requested));
+                    self.draw.push(draw_ms);
                 } else {
                     self.ready = Some(Instant::now());
                     assert_eq!(tab.filtered_files()[0].name, "00000.txt");
@@ -63,7 +69,7 @@ impl Run {
                     this.open_viewer(cx);
                 } else {
                     self.requested = Some(Instant::now());
-                    self.offset = offset;
+                    self.first_row = first_row;
                     scroll.set_offset(point(px(0.), px(offset - 200.)));
                     cx.notify();
                 }

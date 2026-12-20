@@ -14,18 +14,15 @@ import tempfile
 import zipfile
 import zlib
 
-from release_probe import PROBE, WINDOWS, digest
+import release_check
+from perf_protocol import WINDOWS, context, digest, environment, order, require, validate_versions
+from release_probe import PROBE
 
 WORKERS = ("list", "image", "office")
 ENGINES = ("copy-small", "copy-large", "search", "compress", "extract")
 SCENARIOS = WORKERS + ENGINES
 COUNT = 10_000
 MIB = 1 << 20
-
-
-def require(condition, detail):
-    if not condition:
-        raise ValueError(detail)
 
 
 def png():
@@ -116,6 +113,12 @@ def verify(scenario, dest, expected):
         require(manifest(dest) == expected, f"wrong {scenario} contents")
 
 
+def throughput(scenario, ms):
+    size = {"copy-small": COUNT * 128, "copy-large": 1024 * MIB, "search": COUNT * 128,
+            "compress": 128 * 4096, "extract": 128 * 4096}[scenario]
+    return size / MIB * 1000 / ms
+
+
 def run_once(client, scenario, source, expected, temp):
     with tempfile.TemporaryDirectory(dir=temp) as work:
         work = Path(work)
@@ -142,9 +145,7 @@ def run_once(client, scenario, source, expected, temp):
         if second:
             metrics[names[1]] = second
         if scenario in ENGINES:
-            size = {"copy-small": COUNT * 128, "copy-large": 1024 * MIB, "search": COUNT * 128,
-                    "compress": 128 * 4096, "extract": 128 * 4096}[scenario]
-            metrics["mib_per_s"] = size / MIB * 1e9 / ns
+            metrics["mib_per_s"] = throughput(scenario, metrics["ms"])
         return metrics
 
 
@@ -181,20 +182,26 @@ def stage(directory, target):
     return info
 
 
-def capture(directories, output, scratch, environment, scenarios):
+def capture(directories, output, scratch, machine_file, scenarios, *, direct=False):
     require(len(scenarios) == len(set(scenarios)), "duplicate scenario")
     require(len(directories) in (2, 3), "supply two or three releases, baseline first")
     output.mkdir(parents=True, exist_ok=False)
-    labels = ["A", "B", "C"][:len(directories)]
-    info = {"os": platform.platform(), "machine": environment.read_text(encoding="utf-8"),
+    require(not direct or len(directories) == 2, "--direct expects baseline and candidate")
+    labels = "AC" if direct else "ABC"[:len(directories)]
+    info = {**context(), "os": platform.platform(), "machine": environment(machine_file.read_text(encoding="utf-8-sig")),
             "scratch": str(scratch), "cache": "fresh portable profile, OS cache not flushed",
             "python": platform.python_version(), "zlib": zlib.ZLIB_RUNTIME_VERSION,
             "driver_sha256": digest(Path(__file__)),
             "versions": {}, "scenarios": {}}
+    if direct:
+        info["direct"] = True
     with tempfile.TemporaryDirectory(dir=scratch) as root:
         base = Path(root)
         for label, directory in zip(labels, directories):
             info["versions"][label] = stage(directory, base / label)
+        validate_versions(info, "rustc", "probe_source", "driver", "build")
+        for version in info["versions"].values():
+            release_check.validate(version)
         inputs = corpus(base, scenarios)
         with (output / "samples.jsonl").open("x", encoding="utf-8") as log:
             for scenario in scenarios:
@@ -204,7 +211,7 @@ def capture(directories, output, scratch, environment, scenarios):
                 checksum = hashlib.sha256(json.dumps(original, sort_keys=True).encode()).hexdigest()
                 rows = []
                 for number in range(8):
-                    for label in labels:
+                    for label in order(labels, number):
                         metrics = run_once(base / label / PROBE, scenario, source, expected, base)
                         row = {"scenario": scenario, "label": label, "round": number, "metrics": metrics}
                         print(json.dumps(row), file=log, flush=True)
@@ -219,9 +226,10 @@ def capture(directories, output, scratch, environment, scenarios):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("release", type=Path, nargs="+")
+    parser.add_argument("--direct", action="store_true", help="compare baseline and candidate only")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     parser.add_argument("--environment", type=Path, required=True)
     parser.add_argument("--scenario", action="append", choices=SCENARIOS)
     args = parser.parse_args()
-    capture(args.release, args.out, args.scratch.resolve(), args.environment, args.scenario or SCENARIOS)
+    capture(args.release, args.out, args.scratch.resolve(), args.environment, args.scenario or SCENARIOS, direct=args.direct)

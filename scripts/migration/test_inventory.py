@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import platform
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -16,6 +19,16 @@ POLICY = Path(__file__).with_name("test-inventory.toml")
 DIALOG = "shell/oxyde-file-dialog/Cargo.toml"
 CARGO = ["--offline", "--locked"]
 PREVIEW = "preview_jobs"
+STRICT = ("linux_sandbox::", "linux_media::", "linux_video::")
+
+
+def scripts(system, root=ROOT):
+    pattern = "*.tests.ps1" if system == "windows" else "install-sim/scenarios/*.sh"
+    found = {p.relative_to(root).as_posix(): hashlib.sha256(
+        p.read_text(encoding="utf-8").encode()).hexdigest()
+        for p in sorted((root / "scripts/tests").glob(pattern))}
+    require(found, "no script scenarios discovered")
+    return found
 
 
 def require(condition, message):
@@ -43,10 +56,12 @@ class Recorder:
         stem.with_suffix(".stderr").write_bytes(result.stderr)
         write_json(stem.with_suffix(".json"), {"argv": args, "exit": result.returncode})
         require(result.returncode == 0, f"{args} failed ({result.returncode}), see {stem}.stderr and .stdout")
+        if "--nocapture" in args:
+            require(b"skipped:" not in result.stderr + result.stdout, f"skipped prerequisite: see {stem}")
         return result.stdout.decode("utf-8")
 
 
-def targets(metadata):
+def targets(metadata, all_examples=False):
     members = set(metadata["workspace_members"])
     for package in metadata["packages"]:
         if package["id"] not in members:
@@ -63,7 +78,7 @@ def targets(metadata):
             prefix = ["-p", package["name"]]
             selector = ["--lib"] if kind == "lib" else ["--" + kind, name]
             key = f"{package['name']}/{kind}/{name}"
-            if target["test"]:
+            if target["test"] or (kind == "example" and all_examples):
                 yield key, prefix + selector
             else:
                 require(kind == "example", f"unhandled non-test target: {key}")
@@ -134,13 +149,22 @@ def run_harness(run, args, linux):
     ignored = listing(invoke("--list", "--format", "terse", "--ignored"))
     require(ignored <= names, f"unknown ignored tests: {ignored - names}")
     isolated = {name for name in names if linux and PREVIEW in name}
+    strict = {name for name in names if linux and any(token in name for token in STRICT)}
+    require(not strict & isolated, "conflicting isolated passes")
     options = ["--skip", PREVIEW] if linux else ["--test-threads=1"]
-    executed = results(invoke(*options), names - isolated, len(isolated))
+    if strict:
+        for token in STRICT:
+            options.extend(["--skip", token])
+    executed = results(invoke(*options), names - isolated - strict, len(isolated | strict))
+    if strict:
+        # Keep libtest output parseable and inspect stderr for missing native prerequisites.
+        executed.update(results(invoke(*STRICT, "--nocapture", "--test-threads=1"), strict,
+                                len(names - strict)))
     if isolated:
         executed.update(results(invoke(PREVIEW), isolated, len(names - isolated)))
     return [
         {"name": name, "ignored": name in ignored, "result": executed[name],
-         "isolated": name in isolated}
+         "isolated": name in isolated, "nocapture": name in strict}
         for name in sorted(names)
     ]
 
@@ -153,7 +177,7 @@ def capture(path, policy):
     rustc = run("rustc", "-vV")
     host = re.search(r"^host: (\S+)\r?$", rustc, re.M)[1]
     require(system in host, f"non-native toolchain: {host}")
-    data = {"schema": 1, "sha": sha, "os": system, "host": host,
+    data = {"schema": 2, "scripts": scripts(system), "sha": sha, "os": system, "host": host,
             "toolchain": rustc, "profile": "test", "features": "default",
             "targets": [], "compiled_examples": []}
     manifests = [None, DIALOG] if system == "windows" else [None]
@@ -162,7 +186,7 @@ def capture(path, policy):
         metadata = json.loads(run("cargo", "metadata", *CARGO, "--no-deps", "--format-version", "1", *flags))
         if manifest:
             flags += ["--target-dir", "target"]
-        for key, selector in targets(metadata):
+        for key, selector in targets(metadata, system == "windows" and not manifest):
             if selector is None:
                 # The native scripts check all targets before capture.
                 data["compiled_examples"].append(key)
@@ -177,7 +201,7 @@ def capture(path, policy):
 
 
 def validate(data, policy):
-    require(data["schema"] == 1 and re.fullmatch("[0-9a-f]{40}", data["sha"]), "invalid schema or SHA")
+    require(data["schema"] in (1, 2) and re.fullmatch("[0-9a-f]{40}", data["sha"]), "invalid schema or SHA")
     for field in ("os", "host", "toolchain", "profile", "features"):
         require(isinstance(data[field], str) and data[field], f"missing {field}")
     system = data["os"]
@@ -201,6 +225,9 @@ def validate(data, policy):
                     f"missing or incorrect execution: {full}")
             separate = system == "linux" and PREVIEW in name
             require(row["isolated"] is separate, f"incorrect preview pass: {full}")
+            if data["schema"] == 2:
+                strict = system == "linux" and any(token in name for token in STRICT)
+                require(row["nocapture"] is strict, f"incorrect prerequisite pass: {full}")
             isolated += separate and not ignored
             tests[full] = ignored
     require(tests, "empty inventory")
@@ -208,6 +235,17 @@ def validate(data, policy):
     examples = data["compiled_examples"]
     require(isinstance(examples, list) and all(re.fullmatch(r"[^/]+/example/[^/]+", e) for e in examples)
             and len(set(examples)) == len(examples) and seen.isdisjoint(examples), "invalid examples")
+    if data["schema"] == 2:
+        require(data["scripts"] and all(re.fullmatch(r"scripts/tests/[^.].*", k)
+                and re.fullmatch("[0-9a-f]{64}", v) for k, v in data["scripts"].items()),
+                "invalid script inventory")
+        if system == "linux":
+            for token in STRICT:
+                require(any(token in key and not ignored for key, ignored in tests.items()),
+                        f"missing active {token} tests")
+        else:
+            require(all(key.startswith("oxyde-file-dialog/") for key in examples),
+                    "unexecuted Windows example")
     return tests
 
 
@@ -216,8 +254,28 @@ def compare(reference, candidate, policy):
     new = validate(candidate, policy)
     for field in ("os", "host", "toolchain", "profile", "features"):
         require(reference[field] == candidate[field], f"incompatible {field}")
-    moves = policy["moves"].get(reference["sha"], {}).get(reference["os"], {})
+    require(reference["schema"] == candidate["schema"], "incompatible schema, recapture both inventories")
+    if reference["schema"] == 2:
+        require(reference["scripts"] == candidate["scripts"], "script scenarios changed, review separately")
+
+    def rules(section):
+        return policy.get(section, {}).get(reference["sha"], {}).get(reference["os"], {})
+
+    moves = rules("moves")
+    added, removed = rules("added"), rules("removed")
+    for section in (added, removed):
+        require(all(isinstance(reason, str) and reason.strip() for reason in section.values()),
+                "missing justification")
     require(moves.keys() <= old.keys(), f"unknown move sources: {moves.keys() - old.keys()}")
+    require(added.keys() <= new.keys() - old.keys() and removed.keys() <= old.keys() - new.keys(),
+            "stale test exception")
+    require(not (removed.keys() & moves.keys() or added.keys() & set(moves.values())),
+            "move overlaps test exception")
+    require(not any(new[name] for name in added), "new ignored test")
+    for name in removed:
+        del old[name]
+    for name in added:
+        old[name] = False
     mapped = {moves.get(name, name): value for name, value in old.items()}
     require(len(mapped) == len(old), "rename collision")
     errors = []
@@ -233,6 +291,10 @@ def compare(reference, candidate, policy):
         return {t["target"] for t in data["targets"] if not t["tests"]}
 
     changed = empty_targets(reference) ^ empty_targets(candidate)
+    # A justified first/last test may change an existing empty harness.
+    common = {t["target"] for t in reference["targets"]} & {t["target"] for t in candidate["targets"]}
+    declared = {"/".join(key.split("/", 3)[:3]) for key in (*added, *removed, *moves, *moves.values())}
+    changed -= common & declared
     if changed:
         errors.append(f"changed empty targets: {sorted(changed)}")
     examples = set(reference["compiled_examples"]) ^ set(candidate["compiled_examples"])
@@ -242,11 +304,43 @@ def compare(reference, candidate, policy):
     print(f"{reference['sha'][:8]} -> {candidate['sha'][:8]}: {len(new)} tests, {sum(new.values())} ignored")
 
 
+def check_volumes():
+    second = Path(os.environ["OXYDE_TEST_SECOND_VOLUME"])
+    require(second.is_absolute() and second.is_dir()
+            and second.stat().st_dev != Path(tempfile.gettempdir()).stat().st_dev,
+            "fixtures require a second volume distinct from TEMP")
+
+
+def fixtures(path, policy):
+    system = platform.system().lower()
+    check_volumes()
+    if system == "windows":
+        worker = Path(os.environ["OXYDE_TEST_PDF_WORKER"])
+        require(worker.is_absolute() and worker.is_file(), "missing PDF worker")
+    run = Recorder(path).run
+    sha = run("git", "rev-parse", "HEAD").strip()
+    passed = []
+    for key in policy["fixtures"][system]:
+        package, kind, target, name = key.split("/", 3)
+        selector = ["--lib"] if kind == "lib" else ["--" + kind, target]
+        args = ["cargo", "test", *CARGO, "-p", package, *selector, "--"]
+        names = listing(run(*args, "--list", "--format", "terse"))
+        ignored = listing(run(*args, "--list", "--format", "terse", "--ignored"))
+        require(name in ignored <= names, f"missing ignored fixture: {key}")
+        output = run(*args, "--ignored", "--exact", name, "--test-threads=1", "--nocapture")
+        require(results(output, {name}, len(names) - 1) == {name: "ok"}, f"fixture failed: {key}")
+        passed.append(key)
+    require(passed and len(passed) == len(set(passed)), "empty or duplicate fixture selection")
+    require(run("git", "rev-parse", "HEAD").strip() == sha, "HEAD changed during fixtures")
+    write_json(path / "fixtures.json", dict(sha=sha, os=system, passed=passed))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--policy", type=Path, default=POLICY)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("capture").add_argument("directory", type=Path)
+    commands.add_parser("fixtures").add_argument("directory", type=Path)
     diff = commands.add_parser("compare")
     for arg in ("baseline", "previous", "candidate"):
         diff.add_argument(arg, type=Path)
@@ -254,6 +348,8 @@ def main():
     policy = tomllib.loads(args.policy.read_text(encoding="utf-8"))
     if args.command == "capture":
         capture(args.directory, policy)
+    elif args.command == "fixtures":
+        fixtures(args.directory, policy)
     else:
         candidate = json.loads(args.candidate.read_text(encoding="utf-8"))
         for path in (args.baseline, args.previous):

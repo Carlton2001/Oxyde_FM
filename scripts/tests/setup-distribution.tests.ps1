@@ -16,7 +16,8 @@ New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 $variables = @('RUNNER_TOOL_CACHE', 'RUSTUP_HOME', 'RUSTUP_TOOLCHAIN', 'GITHUB_ENV')
 $savedEnvironment = @{}
 foreach ($name in $variables) { $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name) }
-$toolchain = '1.98.1-x86_64-pc-windows-msvc'
+$expectedVersion = '1.100.0'
+$toolchain = "$expectedVersion-x86_64-pc-windows-msvc"
 $state = [pscustomobject]@{ GlobalVersion = ''; InstallFails = $false; ListFails = $false; ExtraToolchain = $false; Calls = @() }
 
 function rustup {
@@ -107,9 +108,9 @@ try {
         $installed = @(rustup toolchain list --quiet)
         $rustVersion = & rustc -V
         if ($LASTEXITCODE -ne 0 -or $installed.Count -ne 1 -or $installed[0] -ne $toolchain -or
-            $rustVersion -notlike 'rustc 1.98.1 *') { throw 'Real isolated Rustup selection failed.' }
+            $rustVersion -notlike "rustc $expectedVersion *") { throw 'Real isolated Rustup selection failed.' }
         $cargoVersion = & cargo -V
-        if ($LASTEXITCODE -ne 0 -or $cargoVersion -notlike 'cargo 1.98.1 *') {
+        if ($LASTEXITCODE -ne 0 -or $cargoVersion -notlike "cargo $expectedVersion *") {
             throw 'Cargo did not use the isolated toolchain.'
         }
         $sysroot = & rustc --print sysroot

@@ -347,16 +347,20 @@ fn native_cross_volume_move_history_roundtrip() {
                 .unwrap(),
             modified
         );
-        // A27: the files have already crossed volumes when this original
-        // empty directory is recreated. Its replacement by a foreign file
-        // must roll back the whole Undo and keep the history retryable.
+        // The source was removed by Move. Undo must reject a replacement
+        // root before restoring any descendants, and remain retryable.
         let blocker = source.join("nested/empty");
         std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
         std::fs::write(&blocker, b"foreign directory blocker").unwrap();
         let error = crate::commands::ops::undo_last_action(&history)
             .await
             .unwrap_err();
-        assert!(error.to_string().contains("Not a directory"), "{error}");
+        assert!(
+            matches!(&error, crate::models::CommandError::HistoryMove(failure)
+                if failure.issue == crate::models::error::HistoryMoveIssue::Changed
+                    && failure.detail == source.to_string_lossy()),
+            "{error}"
+        );
         assert_eq!(history.get_state().undo_stack.len(), 1);
         assert!(history.get_state().redo_stack.is_empty());
         assert_eq!(
@@ -371,6 +375,8 @@ fn native_cross_volume_move_history_roundtrip() {
         );
         assert!(destination.join("nested/empty").is_dir());
         std::fs::remove_file(blocker).unwrap();
+        std::fs::remove_dir(source.join("nested")).unwrap();
+        std::fs::remove_dir(&source).unwrap();
         for cycle in 0..2 {
             crate::commands::ops::undo_last_action(&history)
                 .await
