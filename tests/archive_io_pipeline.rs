@@ -39,6 +39,27 @@ fn native<T>(run: impl FnOnce() -> T) -> T {
 fn operation(kind: FileOpType) -> Arc<Mutex<FileOperation>> {
     Arc::new(Mutex::new(FileOperation::new(kind, vec![], None, None)))
 }
+#[path = "support/protected_archives.rs"]
+mod protected_archives;
+
+#[test]
+fn encrypted_archives_extract_and_open_with_their_password() {
+    let _slot = slot();
+    protected_archives::encrypted_archives_extract_and_open_with_their_password();
+}
+
+#[test]
+fn protected_archives_are_created_and_rebuilt_encrypted() {
+    let _slot = slot();
+    protected_archives::protected_archives_are_created_and_rebuilt_encrypted();
+}
+
+#[test]
+fn rar_archives_extract_and_open_with_or_without_password() {
+    let _slot = slot();
+    protected_archives::rar_archives_extract_and_open_with_or_without_password();
+}
+
 fn assert_no_cache_entries(base: &Path) {
     let mut names: Vec<_> = fs::read_dir(base.join("oxyde-archive-open/v2"))
         .unwrap()

@@ -72,7 +72,7 @@ def check(root, triple, members_only=False):
     if owners.keys() != WORKERS:
         raise ValueError(f"missing worker: {WORKERS - owners.keys()}")
 
-    def tree(package=None, inverse=False):
+    def tree(package=None, inverse=False, edges="normal"):
         selection = ["-p", package] if package else ["--workspace"]
         for name, flags in features.items():
             if not package or name == package:
@@ -80,7 +80,7 @@ def check(root, triple, members_only=False):
                     selection.extend(["--features", f"{name}/{flag}"])
         if inverse:
             selection.extend(["-i", "gpui"])
-        text = cargo(root, "tree", *selection, "--target", triple, "-e", "normal",
+        text = cargo(root, "tree", *selection, "--target", triple, "-e", edges,
                      "--prefix", "none", "--format", "{p}")
         result = {line.split()[0] for line in text.splitlines() if line.strip()}
         expected = {"gpui"} if inverse else ({package} if package else members.keys())
@@ -97,9 +97,13 @@ def check(root, triple, members_only=False):
         if not image and not forbidden:
             continue
         dependencies = tree(name)
-        if name == "oxyde-core":
-            banned = {dep.replace("_", "-") for dep in policies[name]["forbid"]}
-            unexpected = (dependencies - {name}) & (banned | members.keys())
+        if name in {"oxyde-core", "oxyde-archive-protocol"}:
+            # Building the contract's own tests must not require its consumers or codecs.
+            banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
+            allowed = {name} | {"oxyde-" + dep for dep in policies[name]["deps"]}
+            resolved = dependencies | tree(name, edges="normal,build,dev")
+            unexpected = {dep for dep in resolved
+                          if dep.replace("-", "_") in banned or (dep in members and dep not in allowed)}
             if unexpected:
                 violations.append(f"{name}: {sorted(unexpected)}")
         isolated = "gpui" in dependencies
@@ -121,7 +125,7 @@ def self_test(triple):
     # Local non-member dependencies avoid a synthetic workspace member named gpui.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", *WORKERS):
+        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", "oxyde-archive-protocol", *WORKERS):
             (root / folder / "src").mkdir(parents=True)
             (root / folder / "src/lib.rs").touch()
             (root / folder / "src/main.rs").touch()
@@ -146,6 +150,7 @@ def self_test(triple):
                 deps = {"direct": 'gpui={path="../gpui"}', "unified": 'bridge={path="../bridge"}',
                         "compression": 'bridge={path="../bridge",features=["flate2"]}',
                         "indirect": 'bridge={path="../bridge",features=["gpui"]}',
+                        "dev-codec": '[dev-dependencies]\nbridge={path="../bridge",features=["flate2"]}',
                         "dev": '[dev-dependencies]\ngpui={path="../gpui"}'}
                 version = 'version="1.0.0"' if mode == "fixed" else "version.workspace=true"
                 (root / extracted / "Cargo.toml").write_text(
@@ -157,6 +162,9 @@ def self_test(triple):
             raise ValueError("unexpected rejection of shared root")
         if resolve("oxyde-core", "clean") or not resolve("oxyde-core", "compression"):
             raise ValueError("wrong decision for indirect compression in oxyde-core")
+        for mode in ("clean", "compression", "dev-codec", "dev"):
+            if bool(resolve("oxyde-archive-protocol", mode)) != (mode != "clean"):
+                raise ValueError(f"wrong decision for archive protocol: {mode}")
         for worker in sorted(WORKERS - {IMAGE}):
             for mode in ("dev", "direct", "indirect", "unified"):
                 found = resolve(worker, mode)
