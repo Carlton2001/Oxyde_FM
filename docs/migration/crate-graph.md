@@ -1,10 +1,10 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 97db0827 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur de17652f avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
-| Fichiers Rust suivis sous src, tests, examples et crates | 1495 |
+| Fichiers Rust suivis sous src, tests, examples et crates | 1508 |
 | Fichiers hors de l'arbre des modules / non autorisés | 2 / 0 |
 | Fichiers de production sans crate cible | 0 |
 | Fichiers découpés avec éléments non affectés | 0 |
@@ -13,8 +13,8 @@ Généré par `scripts/migration/crate_graph.py` sur 97db0827 avec `scripts/migr
 | Impl contraires à la règle orpheline ou inhérentes hors crate | 0 |
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
-| Références de production vers un élément non public d'une autre crate | 1308 |
-| Transformations planifiées / références couvertes | 20 / 253 |
+| Références de production vers un élément non public d'une autre crate | 1296 |
+| Transformations planifiées / références couvertes | 17 / 176 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
 | Références couvertes absentes de l'inventaire figé / disparues | 0 / 0 |
@@ -25,15 +25,13 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 
 | Id | Lot | Transformation | Références (prod/tests) | Exemples |
 |---|---|---|---:|---|
-| C04 | 4 | Les lecteurs reçoivent un fichier déjà ouvert ; l'ouverture par HeldParents et Platform::open_archive_source passe chez l'appelant (worker de liste Linux, tests du parent) | 6/0 | `src/commands/archive_iso_open.rs:486` archive-codec → platform-api : systems::path_parents::HeldParents, `src/commands/archive_iso_open.rs:490` archive-codec → platform-api : platform::platform, `src/commands/archive_metadata.rs:104` archive-codec → platform-api : systems::path_parents::HeldParents, `src/commands/archive_metadata.rs:106` archive-codec → platform-api : platform::platform (+2) |
-| C05 | 4 | Les lecteurs reçoivent le secret de la requête au lieu de consulter le stockage des mots de passe ; WORKER disparaît | 5/0 | `src/commands/archive_rar.rs:97` archive-codec → archive : utils::archive_password::for_archive, `src/commands/archive_rar.rs:162` archive-codec → archive : utils::archive_password::for_archive, `src/commands/archive_seven_open.rs:123` archive-codec → archive : utils::archive_password::for_archive, `src/commands/archive_verify.rs:19` archive-codec → archive : utils::archive_password::for_archive (+1) |
 | C06 | 6a | platform() lit une instance installée une fois par oxyde avant l'aiguillage des modes ; les tests l'installent par dépendance de développement | 4/0 | `src/platform/mod.rs:2208` platform-api → platform-linux : platform::linux_impl::LinuxPlatform, `src/platform/mod.rs:2208` platform-api → platform-windows : platform::windows_impl::WindowsPlatform, `src/platform/mod.rs:2209` platform-api → platform-linux : platform::linux_impl::LinuxPlatform, `src/platform/mod.rs:2209` platform-api → platform-windows : platform::windows_impl::WindowsPlatform |
 | C07 | 6a | FileNameRules expose un constructeur public ; chaque implémentation native fournit sa fonction de normalisation | 3/0 | `src/platform/file_names.rs:19` platform-api → platform-windows : platform::windows_file_names::fold, `src/platform/file_names.rs:26` platform-api → platform-linux : platform::linux_file_names::upcase, `src/platform/file_names.rs:33` platform-api → platform-linux : platform::linux_file_names::casefold_key |
 | C08 | 6a | Les méthodes par défaut du trait Platform qui appellent du code natif deviennent des méthodes implémentées par chaque cible | 6/0 | `src/platform/mod.rs:1031` platform-api → platform-linux : platform::linux_held::rename_batch_item, `src/platform/mod.rs:1515` platform-api → platform-linux : platform::thumbnails::get_pdf_thumbnail_raw, `src/platform/mod.rs:1515` platform-api → platform-windows : platform::thumbnails::get_pdf_thumbnail_raw, `src/platform/mod.rs:1524` platform-api → platform-windows : platform::thumbnails::get_pdf_grid_thumbnail_raw (+2) |
 | C09 | 6a | Le repli de stream_trash_entries passe chez l'appelant métier | 2/0 | `src/platform/mod.rs:1292` platform-api → fs : commands::ops::linux_trash::list_trash_unsorted, `src/platform/mod.rs:1292` platform-api → fs : commands::ops::trash_listing::list_trash_unsorted |
 | C10 | 6a | Le traitement ICO et la lecture Office de thumbnails.rs, ZIP compris (aussi dans ses fonctions propres à chaque OS), passent aux lecteurs d'oxyde-preview, appelés par la façade | 4/0 | `src/platform/thumbnails.rs:92` platform-api → preview : utils::image_preview_decode::ico_mask::apply_legacy_mask, `src/platform/thumbnails.rs:310` platform-linux → zip, `src/platform/thumbnails.rs:766` platform-windows → zip, `src/platform/thumbnails.rs:823` platform-api → preview : utils::office_preview::text |
 | C11 | 6c | Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées | 3/0 | `src/platform/linux_preview.rs:137` platform-linux → preview : utils::office_preview::document, `src/platform/linux_preview.rs:166` platform-linux → preview : utils::office_document::search::extract, `src/platform/linux_preview.rs:184` platform-linux → preview : utils::audio_metadata::read_cover |
-| C12 | 6a | Le transport natif reçoit le secret de la requête au lieu de consulter le stockage | 2/0 | `src/platform/linux_archive_list.rs:138` platform-linux → archive : utils::archive_password::for_archive, `src/platform/windows_archive_worker.rs:142` platform-windows → archive : utils::archive_password::for_archive |
+| C12 | 6a | Le transport natif reçoit le secret de la requête au lieu de consulter le stockage | 2/0 | `src/platform/linux_archive_list.rs:138` platform-linux → archive : utils::archive_password::for_archive, `src/platform/windows_archive_worker.rs:146` platform-windows → archive : utils::archive_password::for_archive |
 | C13 | 6b | oxyde-worker-runtime porte l'initialisation confinée et l'arrêt des workers, appelés par les implémentations natives sans seconde copie | 4/0 | `src/commands/archive_io_worker.rs:104` archive-io-worker → platform-api : platform::platform, `src/platform/mod.rs:2217` worker-runtime → platform-windows : platform::windows_impl::WindowsPlatform, `src/platform/mod.rs:2221` worker-runtime → platform-api : platform::platform, `src/platform/mod.rs:2230` worker-runtime → platform-windows : platform::windows_impl::shutdown_with |
 | C14 | 6a | Le vidage du cache d'icônes et la copie de texte passent par des méthodes du trait Platform | 3/0 | `src/commands/system.rs:23` fs → platform-windows : platform::icons::pause_cache_writes, `src/commands/system.rs:26` fs → platform-windows : platform::icons::purge_icon_cache, `src/ui/components/top_bar.rs:585` ui → platform-windows : platform::clipboard::set_clipboard_text |
 | C15 | 7a | Scinder l'évaluation de batch.rs : oxyde-rename reçoit la normalisation des noms ; l'appelant prépare les sources et fournit à number_duplicates les noms pris de chaque dossier | 5/0 | `src/commands/batch_rename/batch.rs:635` rename → fs : commands::batch_rename::execution::prepare, `src/commands/batch_rename/conflicts.rs:22` rename → platform-api : platform::file_names::FileNameRules, `src/commands/batch_rename/execution.rs:270` rename → fs : commands::batch_rename::execution::Source, `src/commands/batch_rename/execution.rs:284` rename → fs : commands::batch_rename::execution::Source (+1) |
@@ -41,10 +39,9 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 | C17 | 7b | FileOperation porte un contexte opaque à la place d'ArchiveSecret ; limites et budgets d'archives restent derrière le contrat | 4/0 | `src/systems/file_ops.rs:109` fs → archive-protocol : utils::archive_password::ArchiveSecret, `src/systems/file_ops/copy.rs:261` fs → archive-protocol : utils::archive_limits::ArchiveBudget, `src/systems/file_ops/copy.rs:261` fs → archive-protocol : utils::archive_limits::ArchiveLimits, `src/systems/file_ops/copy.rs:467` fs → archive-protocol : utils::archive_io_protocol::MAX_NAME |
 | C18 | 7b | Les méthodes d'archives de FileOperationManager (compress, extract, archive_transfer) deviennent l'implémentation du contrat dans oxyde-archive | 3/0 | `src/systems/file_ops/archive_transfer.rs:8` impl inherent FileOperationManager (archive), `src/systems/file_ops/compress.rs:28` impl inherent FileOperationManager (archive), `src/systems/file_ops/extract.rs:11` impl inherent FileOperationManager (archive) |
 | C19 | 9 | Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au démarrage | 15/0 | `src/ui/app/main_windows/lifecycle.rs:320` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:850` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:858` ui → oxyde : trace_shutdown_stage, `src/ui/app/mod.rs:862` ui → oxyde : trace_shutdown_stage (+11) |
-| T01 | 4 | Les tests des lecteurs qui écrivent sur disque ou lisent par chemin restent dans la façade, puis rejoignent les tests d'oxyde-archive au lot 7d | 0/66 | `src/commands/archive_io_codec.rs:1095` archive-codec → archive : commands::archive::iso::iso_fixture, `src/commands/archive_iso_open.rs:531` archive-codec → platform-api : utils::archive_security::ExtractionRoot, `src/commands/archive_iso_open.rs:547` archive-codec → platform-api : platform::platform, `src/commands/archive_iso_open.rs:550` archive-codec → platform-api : platform::platform (+62) |
 | T04 | 7c | Les tests du moteur qui créent ou lisent de vraies archives rejoignent les tests d'oxyde-archive | 0/53 | `src/commands/io.rs:980` fs → archive : commands::io::list_dir, `src/commands/io.rs:994` fs → archive : commands::io::list_dir, `src/commands/io.rs:1011` fs → archive : systems::archive_workspace::mutation_operation, `src/commands/io.rs:1017` fs → archive : commands::io::list_dir (+49) |
 | T05 | 6a | Les tests de platform-api qui utilisent le moteur ou des fonctions Windows suivent leur consommateur ou leur cible | 0/25 | `src/app_paths/tests/storage.rs:95` platform-api → fs : commands::system::clear_app_cache, `src/commands/volume_format/tests/plan.rs:93` platform-api → platform-windows : commands::volume_format::capacity, `src/commands/volume_format/tests/plan.rs:94` platform-api → platform-windows : commands::volume_format::capacity, `src/platform/thread_priority/tests/transitions.rs:34` platform-api → platform-linux : platform::thread_priority::tests::expect_native (+21) |
-| T06 | 6d | Les tests natifs qui exercent le moteur, les archives ou les lecteurs rejoignent les tests de leur consommateur, avec l'implémentation native en dépendance de développement | 0/28 | `src/platform/linux_archive_list/tests/passwords.rs:37` platform-linux → archive : utils::archive_password::remember, `src/platform/linux_archive_list/tests/passwords.rs:43` platform-linux → archive : utils::archive_password::remember, `src/platform/linux_archive_list/tests/passwords.rs:54` platform-linux → archive : utils::archive_password::forget, `src/platform/linux_archive_list/tests/passwords.rs:72` platform-linux → archive : utils::archive_password::remember (+24) |
+| T06 | 6d | Les tests natifs qui exercent le moteur, les archives ou les lecteurs rejoignent les tests de leur consommateur, avec l'implémentation native en dépendance de développement | 0/28 | `src/platform/linux_archive_list/tests/passwords.rs:43` platform-linux → archive : utils::archive_password::remember, `src/platform/linux_archive_list/tests/passwords.rs:51` platform-linux → archive : utils::archive_password::remember, `src/platform/linux_archive_list/tests/passwords.rs:59` platform-linux → archive : utils::archive_password::forget, `src/platform/linux_archive_list/tests/passwords.rs:77` platform-linux → archive : utils::archive_password::remember (+24) |
 
 ## Fichiers hors de l'arbre des modules
 
@@ -117,10 +114,8 @@ Références de production entre crates distinctes vers un élément ou un modul
 |---|---:|---|
 | archive → fs | 17 | `commands::io::read_local_entries`, `commands::io::sort_file_entries`, `commands::ops::linux_trash::list_trash_unsorted`, `commands::ops::trash_listing::list_trash_unsorted`, `systems::archive_move_sources::ArchiveMoveSources`, `systems::archive_recovery::published`, `systems::archive_recovery::retained`, `systems::archive_recovery::scope` … |
 | archive → platform-api | 1 | `systems::path_parents::HeldParents` |
-| archive-codec → archive | 1 | `utils::archive_password::WORKER` |
-| archive-codec → platform-api | 1 | `systems::path_parents::HeldParents` |
 | archive-io-worker → worker-runtime | 1 | `platform::finish_archive_worker_shutdown` |
-| archive-list-worker → archive-codec | 7 | `commands::archive::index_archive_contents_local`, `commands::archive::list_archive_contents_local`, `commands::archive_iso_open::indexed_file`, `commands::archive_metadata::indexed_file`, `commands::archive_seven_open::indexed_file`, `commands::archive_verify::verify_file`, `utils::archive_password::install_worker_secret` |
+| archive-list-worker → platform-api | 1 | `utils::archive_security::with_archive_source` |
 | archive-list-worker → worker-runtime | 1 | `platform::finish_archive_worker_shutdown` |
 | config → rename | 2 | `commands::batch_rename::batch::Draft`, `commands::batch_rename::batch::SavedRecipe` |
 | folder-launcher → platform-windows | 1 | `platform::windows_folder_launcher::run` |
@@ -157,16 +152,17 @@ Références de production entre crates distinctes vers un élément ou un modul
 
 | Crate qui réexporte → crate d'origine | Réexportations |
 |---|---|
-| archive → archive-codec | 6 : `src/commands/archive.rs:4` super.archive_iso_open.extract_iso_file_for_open, `src/commands/archive.rs:7` super.archive_seven_open.extract_seven_file_for_open, `src/commands/archive.rs:9` super.archive_tar_open.extract_tar_file_for_open, `src/utils/archive_password.rs:4` super.archive_codec.password.seven_failure, `src/utils/archive_password.rs:4` super.archive_codec.password.seven_password, `src/utils/archive_password.rs:4` super.archive_codec.password.zip_failure |
-| archive → archive-protocol | 6 : `src/commands/archive.rs:17` crate.utils.archive_listing_protocol.directory_entries, `src/commands/archive.rs:17` crate.utils.archive_listing_protocol.DIRECTORY_NOT_FOUND, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.receive, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.send, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.ArchiveSecret, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.MAX_BYTES |
-| archive → core | 3 : `src/commands/archive.rs:12` crate.utils.archive.is_archive, `src/commands/archive.rs:12` crate.utils.archive.split_virtual_path, `src/commands/archive.rs:12` crate.utils.archive.ArchiveFormat |
-| archive-codec → core | 1 : `src/utils/archive_codec.rs:4` oxyde_core.utils.archive_codec.Codec |
+| archive → archive-codec | 12 : `src/commands/archive.rs:28` oxyde_archive_codec.commands.archive.index_archive_contents_local, `src/commands/archive.rs:28` oxyde_archive_codec.commands.archive.list_archive_contents_local, `src/commands/archive_io_codec.rs:10` oxyde_archive_codec.commands.archive_io_codec.run, `src/commands/archive_io_codec.rs:12` oxyde_archive_codec.commands.archive_io_codec.zip_time, `src/commands/archive_iso_open.rs:3` oxyde_archive_codec.commands.archive_iso_open.indexed_file, `src/commands/archive_metadata.rs:10` oxyde_archive_codec.commands.archive_metadata.indexed_file (+6) |
+| archive → archive-protocol | 5 : `src/commands/archive.rs:21` crate.utils.archive_listing_protocol.DIRECTORY_NOT_FOUND, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.receive, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.send, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.ArchiveSecret, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.MAX_BYTES |
+| archive → core | 3 : `src/commands/archive.rs:11` crate.utils.archive.is_archive, `src/commands/archive.rs:11` crate.utils.archive.split_virtual_path, `src/commands/archive.rs:11` crate.utils.archive.ArchiveFormat |
+| archive-codec → core | 1 : `crates/oxyde-archive-codec/src/utils/archive_codec.rs:4` oxyde_core.utils.archive_codec.Codec |
 | archive-io-worker → archive-protocol | 2 : `src/commands/archive_io_worker.rs:2` crate.utils.archive_io_failure.error_frame, `src/commands/archive_io_worker.rs:3` crate.utils.archive_io_protocol.FLAG |
-| archive-list-worker → archive-protocol | 1 : `src/commands/archive_handle_worker.rs:13` crate.utils.archive_listing_protocol.HANDLE_FLAG |
+| archive-list-worker → archive-protocol | 1 : `src/commands/archive_handle_worker.rs:14` crate.utils.archive_listing_protocol.HANDLE_FLAG |
 | archive-protocol → core | 1 : `crates/oxyde-archive-protocol/src/utils/archive_io_protocol.rs:83` oxyde_core.utils.archive_volumes.MAX_VOLUMES |
 | config → core | 1 : `src/models/preferences.rs:171` oxyde_core.models.preferences.Language |
 | fs → core | 1 : `src/systems/history_delete.rs:3` crate.models.error.history_delete_failure |
 | fs → platform-api | 1 : `src/systems/file_ops.rs:23` crate.systems.copy_stages.CopyStage |
+| platform-api → archive-codec | 1 : `src/utils/mod.rs:14` oxyde_archive_codec.utils.archive_codec |
 | platform-api → archive-protocol | 8 : `src/utils/mod.rs:3` oxyde_archive_protocol.utils.archive_io_failure, `src/utils/mod.rs:6` oxyde_archive_protocol.utils.archive_io_state, `src/utils/mod.rs:7` oxyde_archive_protocol.utils.archive_io_stream, `src/utils/mod.rs:8` oxyde_archive_protocol.utils.archive_limits, `src/utils/mod.rs:9` oxyde_archive_protocol.utils.archive_listing_protocol, `src/utils/archive_io_protocol.rs:1` oxyde_archive_protocol.utils.archive_io_protocol (+2) |
 | platform-api → config | 2 : `src/models/mod.rs:13` config.AppConfig, `src/models/mod.rs:13` config.ConfigManager |
 | platform-api → core | 35 : `src/models/mod.rs:1` oxyde_core.models.application, `src/models/mod.rs:3` oxyde_core.models.error, `src/models/mod.rs:6` oxyde_core.models.permissions, `src/models/mod.rs:14` file_entry.CloudAvailability, `src/models/mod.rs:14` file_entry.CloudStatus, `src/models/mod.rs:14` file_entry.ConflictAction (+29) |
@@ -183,7 +179,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 |---|---|---|
 | core | base64, libc, serde, serde_json, tokio, windows | futures, tempfile |
 | archive-protocol | log, oxyde_core, serde, serde_json, zeroize | — |
-| archive-codec | blake3, bzip2, chrono, flate2, lz4_flex, lzma_rust2, rars, sevenz_rust2, tar, zip, zstd | tempfile |
+| archive-codec | blake3, bzip2, chrono, flate2, lz4_flex, lzma_rust2, oxyde_archive_protocol, oxyde_core, rars, sevenz_rust2, tar, zip, zstd | — |
 | preview-protocol | image | — |
 | platform-api | blake3, dirs, futures, image, log, notify, raw_window_handle, serde_json, tempfile, tokio, trash, windows | — |
 | worker-runtime | — | — |
@@ -193,7 +189,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | rename | chrono, regex, serde_json | tempfile |
 | config | log, serde, serde_json, tempfile | — |
 | fs | blake3, chrono, env_logger, futures, jwalk, log, rayon, rustix, serde_json, tokio, trash, uuid, walkdir | dirs, libc, tempfile, zip |
-| archive | blake3, env_logger, libc, log, rustix, serde_json, sevenz_rust2, tar, tempfile, tokio, uuid, walkdir, zip, zstd | bzip2, flate2, lzma_rust2 |
+| archive | blake3, env_logger, libc, log, rustix, serde_json, sevenz_rust2, tar, tempfile, tokio, uuid, walkdir, zip, zstd | bzip2, flate2, lzma_rust2, oxyde_core, rars |
 | search | blake3, dashmap, glob, jwalk, log, regex, regex_automata, tempfile, tokio, unicode_normalization, walkdir | bzip2, flate2, lzma_rust2, sevenz_rust2, tar, zip, zstd |
 | integration-tests | — | bzip2, flate2, image, lz4_flex, lzma_rust2, rars, sevenz_rust2, tar, tempfile, tokio, walkdir, windows, zip, zstd |
 | ui | blake3, chrono, dirs, fluent_bundle, futures, glob, gpui, image, log, mden_syntax, notify, percent_encoding, pulldown_cmark, raw_window_handle, regex, rustix, serde_json, tempfile, tokio, unic_langid, uuid, zeroize | env_logger, flate2, gpui_platform, libc, syntect, two_face, zip |
@@ -209,6 +205,8 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 
 | Emplacement | Crate cible | Code |
 |---|---|---|
+| `crates/oxyde-archive-codec/src/commands/archive_io_codec/encode.rs:2` | archive-codec | `#[path = "parallel.rs"]` |
+| `crates/oxyde-archive-codec/src/commands/archive_iso_open.rs:10` | archive-codec | `#[path = "archive_iso_open/rock_ridge.rs"]` |
 | `src/platform/linux_signature.rs:10` | platform-linux | `const PACKAGE_KEY: &str = include_str!("../../packaging/linux/signing/oxyde-packages.asc");` |
 | `src/platform/windows_pointer.rs:57` | platform-windows | `include_bytes!("../../assets/cursors/hand-grab.cur")` |
 | `src/platform/windows_pointer.rs:59` | platform-windows | `include_bytes!("../../assets/cursors/search.cur")` |
@@ -231,24 +229,24 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 |---|---:|---:|
 | core | 19 | 2675 |
 | archive-protocol | 10 | 2857 |
-| archive-codec | 13 | 5548 |
+| archive-codec | 17 | 3755 |
 | preview-protocol | 1 | 413 |
-| platform-api | 29 | 4744 |
-| platform-windows | 136 | 33444 |
+| platform-api | 29 | 4767 |
+| platform-windows | 136 | 33452 |
 | platform-linux | 81 | 16444 |
 | preview | 12 | 1914 |
 | rename | 7 | 2433 |
 | config | 4 | 1184 |
-| fs | 57 | 15808 |
-| archive | 20 | 7282 |
+| fs | 57 | 15810 |
+| archive | 27 | 9789 |
 | search | 7 | 2204 |
 | ui | 449 | 125442 |
 | archive-io-worker | 2 | 188 |
-| archive-list-worker | 3 | 243 |
+| archive-list-worker | 3 | 271 |
 | image-worker | 2 | 115 |
 | folder-launcher | 1 | 8 |
 | oxyde | 5 | 883 |
-| découpé | 21 | 9368 |
+| découpé | 19 | 8671 |
 
-Fichiers découpés : `src/commands/archive.rs`, `src/commands/audio_handle_worker.rs`, `src/commands/batch_rename/execution.rs`, `src/commands/batch_rename/media.rs`, `src/commands/icon_session_worker.rs`, `src/commands/image_handle_worker.rs`, `src/commands/io.rs`, `src/commands/office_handle_worker.rs`, `src/commands/ops.rs`, `src/models/transaction.rs`, `src/platform/hardware.rs`, `src/platform/linux_templates.rs`, `src/platform/linux_trash.rs`, `src/platform/mod.rs`, `src/platform/windows_new_registrations.rs`, `src/platform/windows_shell/new_menu.rs`, `src/systems/path_parents.rs`, `src/utils/archive_password.rs`, `src/utils/audio_metadata.rs`, `src/utils/image_preview_decode.rs`, `src/utils/office_document/search.rs`.
+Fichiers découpés : `src/commands/audio_handle_worker.rs`, `src/commands/batch_rename/execution.rs`, `src/commands/batch_rename/media.rs`, `src/commands/icon_session_worker.rs`, `src/commands/image_handle_worker.rs`, `src/commands/io.rs`, `src/commands/office_handle_worker.rs`, `src/commands/ops.rs`, `src/models/transaction.rs`, `src/platform/hardware.rs`, `src/platform/linux_templates.rs`, `src/platform/linux_trash.rs`, `src/platform/mod.rs`, `src/platform/windows_new_registrations.rs`, `src/platform/windows_shell/new_menu.rs`, `src/systems/path_parents.rs`, `src/utils/audio_metadata.rs`, `src/utils/image_preview_decode.rs`, `src/utils/office_document/search.rs`.
 
