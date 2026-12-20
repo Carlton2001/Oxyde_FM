@@ -4178,12 +4178,18 @@ dependencies = [
 name = "oxyde-archive-codec"
 version = "2.3.3"
 dependencies = [
+ "bzip2",
  "chrono",
+ "flate2",
+ "lz4_flex",
+ "lzma-rust2",
  "oxyde-archive-protocol",
  "oxyde-core",
  "rars",
  "sevenz-rust2",
+ "tar",
  "zip",
+ "zstd",
 ]
 
 [[package]]

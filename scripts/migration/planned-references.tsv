@@ -69,11 +69,6 @@ C19	prod	src/ui/app/updates.rs	ui → oxyde : systems::updates::discard
 C19	prod	src/ui/app/updates.rs	ui → oxyde : systems::updates::download
 C19	prod	src/ui/app/updates.rs	ui → oxyde : systems::updates::launch
 T01	dev	src/commands/archive_io_codec.rs	archive-codec → archive : commands::archive::iso::iso_fixture
-T01	dev	src/commands/archive_metadata.rs	archive-codec → archive : commands::archive::list_archive_contents
-T01	dev	src/commands/archive_metadata.rs	archive-codec → archive : utils::archive_password::for_archive
-T01	dev	src/commands/archive_metadata.rs	archive-codec → platform-api : platform::platform
-T01	dev	src/commands/archive_metadata.rs	archive-codec → platform-api : systems::path_parents::HeldParents
-T01	dev	src/commands/archive_metadata/tests/streams.rs	archive-codec → archive : commands::archive::list_archive_contents
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : platform::platform
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : platform::platform
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : platform::platform
@@ -93,7 +88,6 @@ T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → arch
 T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
 T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
 T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password::for_archive
-T01	dev	src/utils/tar_members/tests/members.rs	archive-codec → archive : utils::tar_fidelity::scan
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir

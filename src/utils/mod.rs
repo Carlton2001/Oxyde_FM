@@ -11,7 +11,7 @@ pub use oxyde_archive_protocol::utils::archive_listing_protocol;
 pub mod archive_mutation_test;
 #[doc(hidden)]
 pub use archive_limits::ArchiveLimits;
-pub mod archive_codec;
+pub use oxyde_archive_codec::utils::archive_codec;
 pub mod archive_password;
 pub mod archive_security;
 pub use oxyde_core::utils::archive_volumes;

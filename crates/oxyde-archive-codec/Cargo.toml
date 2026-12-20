@@ -12,3 +12,9 @@ zip = { version = "9.0.4", features = ["chrono"] }
 sevenz-rust2 = "0.25.0"
 rars = { version = "0.13.2", default-features = false, features = ["encryption"] }
 chrono = { version = "0.4.43", features = ["serde"] }
+tar = "0.4.40"
+flate2 = "1.0.30"
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
+zstd = { version = "0.14.0", features = ["zstdmt"] }
+bzip2 = "0.6.1"
+lz4_flex = "0.14.0"

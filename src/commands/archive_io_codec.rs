@@ -13,7 +13,7 @@ use std::time::Duration;
 
 mod encode;
 use encode::encode;
-pub(crate) mod zip_time;
+pub(crate) use oxyde_archive_codec::commands::archive_io_codec::zip_time;
 
 use oxyde_archive_codec::commands::archive_io_codec::{notify, request};
 

@@ -248,6 +248,10 @@ path = "src/commands/archive_rar*"
 crate = "archive"
 
 [[rule]]
+path = "src/commands/archive_metadata*"
+crate = "archive"
+
+[[rule]]
 path = "src/commands/archive.rs"
 crate = "archive"
 
@@ -387,7 +391,7 @@ crate = "archive"
 
 [[rule]]
 path = "src/utils/tar_members.rs"
-crate = "archive-codec"
+crate = "archive"
 
 [[rule]]
 path = "src/utils/audio_metadata*"
