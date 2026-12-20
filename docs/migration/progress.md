@@ -10,7 +10,7 @@ La dernière décision et le tableau ci-dessous font foi. Les consignes de repri
 |---|---|---|---|---|---|---|---|
 | 0 — Référence | Validé pour le pilote | `88d9c79f` | Référence produit `88d9c79f`, outillage local | 2 392 réussis, 66 ignorés | Fedora WSL2, 1 986 réussis, 17 ignorés | Revue initiale défavorable, corrections contrôlées localement | aucune |
 | 1 — Pilotes | Validé | `ef73cf59` | `e479740d` | 47 réussis pour le pilote, 406 réussis et 2 ignorés pour C01 | 305 réussis, 3 ignorés | Revue indépendante favorable de C01 | C01 |
-| 2 — Workspace | à faire | | | | | | |
+| 2 — Workspace | Validé | `f3fd1d24` | `7c1cfb95` | 2 392 réussis, 66 ignorés | Fedora WSL2, 1 986 réussis, 17 ignorés | Relecture locale | aucune |
 | 2b — Noyau | à faire | | | | | | T03 |
 | 3 — Contrat archives | à faire | | | | | | C02, C03, C20, T02 |
 | 4 — Codecs archives | à faire | | | | | | C04, C05, T01 |
@@ -59,6 +59,18 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-20 — Lot 2 — workspace Cargo
+
+Codex, GPT-6.3 Astra, medium. Relecture locale de `f3fd1d24` → `7c1cfb95`. Aucun changement Rust ni de verrou. Cargo 1.100 inclut aussi mden-syntax si le membre explicite est « . ». La liste des membres supplémentaires reste donc vide. Le package racine implicite est le seul membre et le seul choix par défaut. Ajouter chaque nouveau chemin explicitement dès le lot 2b.
+
+- Cargo confirme oxyde 2.3.3, six binaires, cinq exemples et neuf suites d’intégration. Les ressources Windows portent la même version. Les huit cas de détection de publication passent. Dans un dépôt temporaire, bump-version a fait passer deux membres de 2.3.3 à 2.3.4 en laissant intacte une version de dépendance antérieure dans le fichier.
+- `cargo fmt --all --check`, auto-tests et contrôles des graphes réussis. Rapport régénéré, aucune violation, 25 transformations et 286 références inchangées. Vérification des membres, de la version et des dépendances internes en CI, avec contrôle du graphe natif sur chaque OS.
+- Windows — `scripts/test-windows.ps1 -Offline` avec DLL séparée, 2 392 réussites et 66 tests ignorés, hors double comptage du sous-processus. Avertissement de liaison historique 0-R5. Journal local `target/lot2-windows.log`.
+- Fedora WSL2 — `check-linux.sh --offline`, construction des binaires et tests du workspace hors ligne avec verrou. 1 986 réussites et 17 tests ignorés, dont 15 réussites preview_jobs isolées, confirmées avec le filtre sur tout le workspace. Journaux `~/Oxyde-migration/lot2.BFsY2n/{linux,preview}.log`.
+- Fichiers YAML analysés localement. Distribution et CI distante non exécutées. Les notices générées hors ligne omettaient des mentions de droits. Conservation des notices existantes à dépendances constantes. La distribution les régénère avec les manifests des membres.
+
+**Décision.** Lot 2 validé. Reprendre au lot 2b, extraction d’oxyde-core et traitement de T03. Garder les appels à Platform dans la façade.
 
 ### 2026-12-20 — Lot 1 — revue indépendante de C01 et clôture
 
