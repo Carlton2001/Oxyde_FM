@@ -578,13 +578,6 @@ items = { ShellNewCommand = "platform-api", ShellNewEntry = "platform-api" }
 # source crate is extracted.
 
 [[change]]
-id = "C01"
-lot = "1"
-from = "oxyde"
-symbols = ["commands::archive_io_worker::run_if_requested", "commands::archive_worker::run_if_requested"]
-action = "Retirer de main.rs les modes archives Windows d'oxyde.exe, sans appelant depuis 35a0db3e (commit de comportement isolé)"
-
-[[change]]
 id = "C02"
 lot = "3"
 from = "archive-protocol"

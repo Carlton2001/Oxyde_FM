@@ -1,5 +1,3 @@
-C01	prod	src/main.rs	oxyde → archive-io-worker : commands::archive_io_worker::run_if_requested
-C01	prod	src/main.rs	oxyde → archive-list-worker : commands::archive_worker::run_if_requested
 C02	prod	src/utils/archive_password.rs	archive-protocol → sevenz_rust2
 C02	prod	src/utils/archive_password.rs	archive-protocol → sevenz_rust2
 C03	prod	src/utils/archive_codec.rs	impl inherent Codec (archive-codec)

@@ -197,14 +197,6 @@ fn main() {
     if oxyde_lib::commands::icon_session_worker::run_if_requested() {
         return;
     }
-    #[cfg(target_os = "windows")]
-    if oxyde_lib::commands::archive_io_worker::run_if_requested() {
-        return;
-    }
-    #[cfg(target_os = "windows")]
-    if oxyde_lib::commands::archive_worker::run_if_requested() {
-        return;
-    }
     if crate::ui::preview_worker::run_if_requested() {
         return;
     }
