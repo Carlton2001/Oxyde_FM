@@ -806,18 +806,21 @@ pub trait Platform: Send + Sync {
     fn list_archive_directory(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         internal: &str,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
     fn index_archive_contents(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
     /// Checks the password remembered for an encrypted archive in a confined worker.
     fn verify_archive_password(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     ) -> Result<(), crate::models::CommandError>;
     fn initialize_preview_worker(&self) -> std::io::Result<()> {
         Ok(())
@@ -1283,15 +1286,12 @@ pub trait Platform: Send + Sync {
     fn list_trash_entries(&self) -> Result<Option<Vec<crate::models::TrashEntry>>, String> {
         Ok(None)
     }
-    /// Return false when the display request has been cancelled.
+    /// None means this target needs the caller's complete listing.
     fn stream_trash_entries(
         &self,
-        emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool,
-    ) -> Result<(), String> {
-        let entries =
-            crate::commands::ops::list_trash_unsorted().map_err(|error| error.to_string())?;
-        emit(entries);
-        Ok(())
+        _emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool,
+    ) -> Option<Result<(), String>> {
+        None
     }
     fn restore_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String>;
     #[cfg(target_os = "windows")]
@@ -1342,6 +1342,12 @@ pub trait Platform: Send + Sync {
 
     /// Resolve a cache source without I/O; identify directories and preserve special entries.
     fn file_icon_source(&self, path: &str, is_dir: bool, preserve_path: bool) -> String;
+    #[cfg(target_os = "windows")]
+    fn pause_icon_cache_writes(&self) -> Box<dyn std::any::Any>;
+    #[cfg(target_os = "windows")]
+    fn purge_icon_cache(&self);
+    #[cfg(target_os = "windows")]
+    fn set_clipboard_text(&self, text: String) -> Result<(), crate::models::CommandError>;
     /// Load native icons on a background worker.
     fn file_icon(&self, path: String, large: bool) -> Result<image::RgbaImage, String>;
 

@@ -33,13 +33,13 @@ pub(super) fn rules(directory: &File) -> io::Result<FileNameRules> {
     };
     match result {
         Ok(()) if info.Flags & 1 != 0 => Ok(FileNameRules::sensitive()),
-        Ok(()) => Ok(FileNameRules::windows_insensitive()),
+        Ok(()) => Ok(FileNameRules::new(fold)),
         Err(error) => {
             let code = (error.code().0 as u32 & 0xffff) as i32;
             // Older Windows/filesystem drivers without this information class
             // use the ordinary case-insensitive Windows namespace.
             if matches!(code, 1 | 50 | 87) {
-                Ok(FileNameRules::windows_insensitive())
+                Ok(FileNameRules::new(fold))
             } else {
                 Err(io::Error::from_raw_os_error(code))
             }

@@ -59,6 +59,16 @@ pub(crate) fn item_with_correct_restore_name(item: &trash::TrashItem) -> trash::
     item
 }
 
+pub fn stream_trash_entries(
+    emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool,
+) -> Result<(), String> {
+    if let Some(result) = crate::platform::platform().stream_trash_entries(emit) {
+        return result;
+    }
+    emit(list_trash_unsorted().map_err(|error| error.to_string())?);
+    Ok(())
+}
+
 #[cfg(target_os = "windows")]
 mod trash_listing;
 #[cfg(target_os = "windows")]

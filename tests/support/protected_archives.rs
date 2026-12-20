@@ -8,9 +8,10 @@ use std::{fs, io::Write, path::Path};
 
 #[cfg(target_os = "windows")]
 fn check_listing(archive: &Path, member: &str) {
-    let entries = oxyde_lib::platform::worker_test_support::archive_listing::run_in(
+    let entries = oxyde_lib::platform::worker_test_support::archive_listing::run_with_secret(
         Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
         archive,
+        oxyde_lib::utils::archive_password::for_archive(archive).as_ref(),
         "",
         std::time::Duration::from_secs(120),
     )
@@ -26,9 +27,10 @@ fn check_verification(
     expected: Option<oxyde_lib::models::error::ArchivePasswordFailure>,
 ) {
     use oxyde_lib::models::error::ArchivePasswordFailure;
-    let result = oxyde_lib::platform::worker_test_support::archive_listing::verify_in(
+    let result = oxyde_lib::platform::worker_test_support::archive_listing::verify_with_secret(
         Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
         archive,
+        oxyde_lib::utils::archive_password::for_archive(archive).as_ref(),
     );
     match expected {
         None => result.unwrap(),

@@ -2,17 +2,12 @@ C06	prod	src/platform/mod.rs	platform-api → platform-linux : platform::linux_i
 C06	prod	src/platform/mod.rs	platform-api → platform-linux : platform::linux_impl::LinuxPlatform
 C06	prod	src/platform/mod.rs	platform-api → platform-windows : platform::windows_impl::WindowsPlatform
 C06	prod	src/platform/mod.rs	platform-api → platform-windows : platform::windows_impl::WindowsPlatform
-C07	prod	src/platform/file_names.rs	platform-api → platform-linux : platform::linux_file_names::casefold_key
-C07	prod	src/platform/file_names.rs	platform-api → platform-linux : platform::linux_file_names::upcase
-C07	prod	src/platform/file_names.rs	platform-api → platform-windows : platform::windows_file_names::fold
 C08	prod	src/platform/mod.rs	platform-api → platform-linux : platform::linux_held::rename_batch_item
 C08	prod	src/platform/mod.rs	platform-api → platform-linux : platform::thumbnails::get_pdf_thumbnail_raw
 C08	prod	src/platform/mod.rs	platform-api → platform-linux : platform::thumbnails::stream_video_frames_sync
 C08	prod	src/platform/mod.rs	platform-api → platform-windows : platform::thumbnails::get_pdf_grid_thumbnail_raw
 C08	prod	src/platform/mod.rs	platform-api → platform-windows : platform::thumbnails::get_pdf_thumbnail_raw
 C08	prod	src/platform/mod.rs	platform-api → platform-windows : platform::thumbnails::stream_video_frames_sync
-C09	prod	src/platform/mod.rs	platform-api → fs : commands::ops::linux_trash::list_trash_unsorted
-C09	prod	src/platform/mod.rs	platform-api → fs : commands::ops::trash_listing::list_trash_unsorted
 C10	prod	src/platform/thumbnails.rs	platform-api → preview : utils::image_preview_decode::ico_mask::apply_legacy_mask
 C10	prod	src/platform/thumbnails.rs	platform-api → preview : utils::office_preview::text
 C10	prod	src/platform/thumbnails.rs	platform-linux → zip
@@ -20,15 +15,10 @@ C10	prod	src/platform/thumbnails.rs	platform-windows → zip
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::audio_metadata::read_cover
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_document::search::extract
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_preview::document
-C12	prod	src/platform/linux_archive_list.rs	platform-linux → archive : utils::archive_password::for_archive
-C12	prod	src/platform/windows_archive_worker.rs	platform-windows → archive : utils::archive_password::for_archive
 C13	prod	src/commands/archive_io_worker.rs	archive-io-worker → platform-api : platform::platform
 C13	prod	src/platform/mod.rs	worker-runtime → platform-api : platform::platform
 C13	prod	src/platform/mod.rs	worker-runtime → platform-windows : platform::windows_impl::WindowsPlatform
 C13	prod	src/platform/mod.rs	worker-runtime → platform-windows : platform::windows_impl::shutdown_with
-C14	prod	src/commands/system.rs	fs → platform-windows : platform::icons::pause_cache_writes
-C14	prod	src/commands/system.rs	fs → platform-windows : platform::icons::purge_icon_cache
-C14	prod	src/ui/components/top_bar.rs	ui → platform-windows : platform::clipboard::set_clipboard_text
 C15	prod	src/commands/batch_rename/batch.rs	rename → fs : commands::batch_rename::execution::prepare
 C15	prod	src/commands/batch_rename/conflicts.rs	rename → platform-api : platform::file_names::FileNameRules
 C15	prod	src/commands/batch_rename/execution.rs	rename → fs : commands::batch_rename::execution::Source
@@ -146,6 +136,7 @@ T05	dev	src/systems/path_parents.rs	platform-api → fs : systems::path_parents:
 T05	dev	src/systems/path_parents/tests/parallel.rs	platform-api → fs : systems::path_parents::remove
 T05	dev	src/systems/path_parents/tests/parallel.rs	platform-api → fs : systems::path_parents::remove
 T05	dev	src/systems/path_parents/tests/parallel.rs	platform-api → fs : systems::path_parents::remove
+T06	dev	src/platform/linux_archive_list/tests/passwords.rs	platform-linux → archive : utils::archive_password::for_archive
 T06	dev	src/platform/linux_archive_list/tests/passwords.rs	platform-linux → archive : utils::archive_password::forget
 T06	dev	src/platform/linux_archive_list/tests/passwords.rs	platform-linux → archive : utils::archive_password::forget
 T06	dev	src/platform/linux_archive_list/tests/passwords.rs	platform-linux → archive : utils::archive_password::remember

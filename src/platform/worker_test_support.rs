@@ -84,10 +84,26 @@ pub mod archive_listing {
         internal: &str,
         deadline: Duration,
     ) -> Result<Vec<FileEntry>, CommandError> {
-        native::run_in(executable, path, internal, deadline, &|| Ok(()))
+        run_with_secret(executable, path, None, internal, deadline)
+    }
+    pub fn run_with_secret(
+        executable: &Path,
+        path: &Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+        internal: &str,
+        deadline: Duration,
+    ) -> Result<Vec<FileEntry>, CommandError> {
+        native::run_in(executable, path, secret, internal, deadline, &|| Ok(()))
     }
     pub fn verify_in(executable: &Path, path: &Path) -> Result<(), CommandError> {
-        native::verify_in(executable, path)
+        native::verify_in(executable, path, None)
+    }
+    pub fn verify_with_secret(
+        executable: &Path,
+        path: &Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    ) -> Result<(), CommandError> {
+        native::verify_in(executable, path, secret)
     }
 
     pub fn index_in(
@@ -96,7 +112,7 @@ pub mod archive_listing {
         deadline: Duration,
         checkpoint: &dyn Fn() -> io::Result<()>,
     ) -> Result<Vec<FileEntry>, CommandError> {
-        native::index_in(executable, path, deadline, checkpoint)
+        native::index_in(executable, path, None, deadline, checkpoint)
     }
     pub fn supervise(
         command: Command,

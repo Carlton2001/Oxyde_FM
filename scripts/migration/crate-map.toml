@@ -481,27 +481,12 @@ symbols = ["platform::windows_impl::WindowsPlatform", "platform::linux_impl::Lin
 action = "platform() lit une instance installée une fois par oxyde avant l'aiguillage des modes ; les tests l'installent par dépendance de développement"
 
 [[change]]
-id = "C07"
-lot = "6a"
-from = "platform-api"
-files = ["src/platform/file_names.rs"]
-action = "FileNameRules expose un constructeur public ; chaque implémentation native fournit sa fonction de normalisation"
-
-[[change]]
 id = "C08"
 lot = "6a"
 from = "platform-api"
 files = ["src/platform/mod.rs"]
 symbols = ["platform::linux_held::rename_batch_item", "platform::thumbnails::*"]
 action = "Les méthodes par défaut du trait Platform qui appellent du code natif deviennent des méthodes implémentées par chaque cible"
-
-[[change]]
-id = "C09"
-lot = "6a"
-from = "platform-api"
-to = "fs"
-symbols = ["commands::ops::linux_trash::list_trash_unsorted", "commands::ops::trash_listing::list_trash_unsorted"]
-action = "Le repli de stream_trash_entries passe chez l'appelant métier"
 
 [[change]]
 id = "C10"
@@ -518,26 +503,11 @@ files = ["src/platform/linux_*", "src/platform/windows_*"]
 action = "Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées"
 
 [[change]]
-id = "C12"
-lot = "6a"
-to = "archive"
-files = ["src/platform/linux_*", "src/platform/windows_*"]
-symbols = ["utils::archive_password::for_archive"]
-action = "Le transport natif reçoit le secret de la requête au lieu de consulter le stockage"
-
-[[change]]
 id = "C13"
 lot = "6b"
 symbols = ["platform::windows_impl::WindowsPlatform", "platform::windows_impl::shutdown_with", "platform::platform"]
 files = ["src/platform/mod.rs", "src/commands/archive_io_worker.rs"]
 action = "oxyde-worker-runtime porte l'initialisation confinée et l'arrêt des workers, appelés par les implémentations natives sans seconde copie"
-
-[[change]]
-id = "C14"
-lot = "6a"
-to = "platform-windows"
-symbols = ["platform::icons::*", "platform::clipboard::*"]
-action = "Le vidage du cache d'icônes et la copie de texte passent par des méthodes du trait Platform"
 
 [[change]]
 id = "C15"

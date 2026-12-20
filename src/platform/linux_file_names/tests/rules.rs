@@ -15,7 +15,7 @@ fn an_ordinary_folder_keeps_names_apart() {
 
 #[test]
 fn caseless_systems_upcase_one_character_for_one() {
-    let rules = FileNameRules::linux_caseless();
+    let rules = FileNameRules::new(upcase);
     assert_eq!(key(rules, "abc.txt"), key(rules, "ABC.txt"));
     assert_eq!(key(rules, "été.txt"), key(rules, "ÉTÉ.txt"));
     // « ß » has no one-character capital: it stays itself, as FAT and NTFS keep it.
@@ -26,7 +26,7 @@ fn caseless_systems_upcase_one_character_for_one() {
 
 #[test]
 fn casefold_ignores_case_and_normalization() {
-    let rules = FileNameRules::linux_casefold();
+    let rules = FileNameRules::new(casefold_key);
     assert_eq!(key(rules, "Été"), key(rules, "e\u{301}te\u{301}"));
     assert_eq!(key(rules, "straße"), key(rules, "STRASSE"));
     assert_ne!(key(rules, "a"), key(rules, "b"));

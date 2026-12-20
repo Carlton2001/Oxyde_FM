@@ -28,13 +28,13 @@ pub(super) const FUSE: i64 = 0x6573_5546;
 
 pub(super) fn rules(directory: &File) -> io::Result<FileNameRules> {
     if casefold(directory) {
-        return Ok(FileNameRules::linux_casefold());
+        return Ok(FileNameRules::new(casefold_key));
     }
     let kind = rustix::fs::fstatfs(directory)?.f_type as i64;
     let caseless = CASELESS.contains(&kind)
         || (kind == FUSE && fuse_type(directory).is_some_and(|kind| caseless_fuse(&kind)));
     Ok(if caseless {
-        FileNameRules::linux_caseless()
+        FileNameRules::new(upcase)
     } else {
         FileNameRules::sensitive()
     })

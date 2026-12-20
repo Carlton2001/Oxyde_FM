@@ -25,12 +25,11 @@ impl OxydeApp {
                 let (sender, mut receiver) = tokio::sync::mpsc::channel(2);
                 tokio::task::spawn_blocking(move || {
                     let mut first = true;
-                    let result =
-                        oxyde_lib::platform::platform().stream_trash_entries(&mut |batch| {
-                            let replace = first;
-                            first = false;
-                            sender.blocking_send(Update::Batch(batch, replace)).is_ok()
-                        });
+                    let result = oxyde_lib::commands::ops::stream_trash_entries(&mut |batch| {
+                        let replace = first;
+                        first = false;
+                        sender.blocking_send(Update::Batch(batch, replace)).is_ok()
+                    });
                     let result = if let Err(error) = result {
                         log::warn!(
                             "Progressive trash listing failed, retrying complete listing: {error}"

@@ -692,8 +692,8 @@ impl Platform for WindowsPlatform {
     fn stream_trash_entries(
         &self,
         emit: &mut dyn FnMut(Vec<crate::models::TrashEntry>) -> bool,
-    ) -> Result<(), String> {
-        super::windows_trash::listing::stream(emit)
+    ) -> Option<Result<(), String>> {
+        Some(super::windows_trash::listing::stream(emit))
     }
     fn restore_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String> {
         super::windows_trash_restore::restore(items)
@@ -866,6 +866,15 @@ impl Platform for WindowsPlatform {
         super::network::disconnect_network_drive(path, force)
     }
 
+    fn pause_icon_cache_writes(&self) -> Box<dyn std::any::Any> {
+        Box::new(super::icons::pause_cache_writes())
+    }
+    fn purge_icon_cache(&self) {
+        super::icons::purge_icon_cache()
+    }
+    fn set_clipboard_text(&self, text: String) -> Result<(), crate::models::CommandError> {
+        super::clipboard::set_clipboard_text(text)
+    }
     fn file_icon_source(&self, path: &str, is_dir: bool, preserve_path: bool) -> String {
         super::windows_icon_source::source(path, is_dir, preserve_path)
     }
@@ -1154,23 +1163,26 @@ impl Platform for WindowsPlatform {
     fn list_archive_directory(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         internal: &str,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
-        super::windows_archive_worker::run(path, internal, checkpoint)
+        super::windows_archive_worker::run(path, secret, internal, checkpoint)
     }
     fn index_archive_contents(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
-        super::windows_archive_worker::index(path, checkpoint)
+        super::windows_archive_worker::index(path, secret, checkpoint)
     }
     fn verify_archive_password(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     ) -> Result<(), crate::models::CommandError> {
-        super::windows_archive_worker::verify(path)
+        super::windows_archive_worker::verify(path, secret)
     }
 
     fn initialize_preview_worker(&self) -> std::io::Result<()> {

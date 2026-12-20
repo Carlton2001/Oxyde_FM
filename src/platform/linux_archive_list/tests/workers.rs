@@ -36,15 +36,15 @@ fn listings_and_indexes_come_from_the_worker_with_real_paths() {
         writer.write_all(b"safe").unwrap();
     }
     writer.finish().unwrap();
-    let root = list_in(&worker(), &archive, "", DEADLINE, &|| Ok(())).unwrap();
+    let root = list_in(&worker(), &archive, None, "", DEADLINE, &|| Ok(())).unwrap();
     assert_eq!(root.len(), 2);
-    let nested = list_in(&worker(), &archive, "docs", DEADLINE, &|| Ok(())).unwrap();
+    let nested = list_in(&worker(), &archive, None, "docs", DEADLINE, &|| Ok(())).unwrap();
     assert_eq!(
         nested[0].path,
         archive.join("docs/école.txt").to_string_lossy()
     );
     assert_eq!(nested[0].size, 4);
-    let all = index_in(&worker(), &archive, DEADLINE, &|| Ok(())).unwrap();
+    let all = index_in(&worker(), &archive, None, DEADLINE, &|| Ok(())).unwrap();
     assert!(all
         .iter()
         .any(|entry| Path::new(&entry.path) == archive.join("docs/école.txt")));
@@ -65,7 +65,7 @@ fn compressed_tars_and_seven_zip_keep_their_format_in_the_sandbox() {
         let path = directory.path().join(name);
         std::fs::write(&path, bytes).unwrap();
         assert_eq!(
-            list_in(&worker(), &path, "docs", DEADLINE, &|| Ok(())).unwrap()[0].name,
+            list_in(&worker(), &path, None, "docs", DEADLINE, &|| Ok(())).unwrap()[0].name,
             "note.txt",
             "{name}"
         );
@@ -81,7 +81,7 @@ fn compressed_tars_and_seven_zip_keep_their_format_in_the_sandbox() {
         .unwrap();
     writer.finish().unwrap();
     assert_eq!(
-        index_in(&worker(), &path, DEADLINE, &|| Ok(())).unwrap()[0].name,
+        index_in(&worker(), &path, None, DEADLINE, &|| Ok(())).unwrap()[0].name,
         "note.txt"
     );
 }
@@ -96,10 +96,10 @@ fn a_hostile_name_or_damaged_archive_is_refused() {
         .unwrap();
     writer.write_all(b"safe").unwrap();
     writer.finish().unwrap();
-    assert!(list_in(&worker(), &archive, "", DEADLINE, &|| Ok(())).is_err());
+    assert!(list_in(&worker(), &archive, None, "", DEADLINE, &|| Ok(())).is_err());
     let damaged = directory.path().join("cassé.zip");
     std::fs::write(&damaged, b"PK not an archive").unwrap();
-    assert!(list_in(&worker(), &damaged, "", DEADLINE, &|| Ok(())).is_err());
+    assert!(list_in(&worker(), &damaged, None, "", DEADLINE, &|| Ok(())).is_err());
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn cancellation_interrupts_the_search_before_the_worker() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("a.tar");
     std::fs::write(&path, tar(&["note.txt"])).unwrap();
-    let error = index_in(&worker(), &path, DEADLINE, &|| {
+    let error = index_in(&worker(), &path, None, DEADLINE, &|| {
         Err(io::ErrorKind::Interrupted.into())
     })
     .unwrap_err();
@@ -122,8 +122,8 @@ fn a_single_compressed_file_keeps_its_member_name_outside_the_sandbox() {
     gzip.write_all(b"line\n").unwrap();
     std::fs::write(&path, gzip.finish().unwrap()).unwrap();
     for entries in [
-        list_in(&worker(), &path, "", DEADLINE, &|| Ok(())).unwrap(),
-        index_in(&worker(), &path, DEADLINE, &|| Ok(())).unwrap(),
+        list_in(&worker(), &path, None, "", DEADLINE, &|| Ok(())).unwrap(),
+        index_in(&worker(), &path, None, DEADLINE, &|| Ok(())).unwrap(),
     ] {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].name, "journal -- école.log");

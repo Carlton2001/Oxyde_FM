@@ -62,7 +62,10 @@ pub fn verify_archive_password(path: &Path) -> Result<(), CommandError> {
         if crate::utils::archive_volumes::is_rar_volume_set(path) {
             return crate::systems::archive_volumes::index_rar_set(path, &|| Ok(())).map(drop);
         }
-        platform().verify_archive_password(path)
+        platform().verify_archive_password(
+            path,
+            crate::utils::archive_password::for_archive(path).as_ref(),
+        )
     }
 }
 
@@ -192,7 +195,12 @@ pub fn list_archive_contents_checked(
             let entries = crate::systems::archive_volumes::index_rar_set(&path, checkpoint)?;
             return directory_entries(&path, &internal_path, entries);
         }
-        platform().list_archive_directory(&path, &internal_path, checkpoint)
+        platform().list_archive_directory(
+            &path,
+            crate::utils::archive_password::for_archive(&path).as_ref(),
+            &internal_path,
+            checkpoint,
+        )
     }
 }
 
@@ -218,7 +226,11 @@ pub(crate) fn index_archive_contents(
         if crate::utils::archive_volumes::is_rar_volume_set(path) {
             return crate::systems::archive_volumes::index_rar_set(path, checkpoint);
         }
-        platform().index_archive_contents(path, checkpoint)
+        platform().index_archive_contents(
+            path,
+            crate::utils::archive_password::for_archive(path).as_ref(),
+            checkpoint,
+        )
     }
 }
 

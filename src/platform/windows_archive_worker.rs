@@ -19,16 +19,18 @@ fn failed() -> CommandError {
 /// a listing the user left no longer holds the slot for the next one.
 pub(super) fn run(
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     internal: &str,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let _slot = admission(&SLOT, checkpoint)?;
     let executable = executable()?;
-    run_in(&executable, path, internal, DEADLINE, checkpoint)
+    run_in(&executable, path, secret, internal, DEADLINE, checkpoint)
 }
 pub(super) fn run_in(
     executable: &Path,
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     internal: &str,
     deadline: Duration,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
@@ -39,7 +41,7 @@ pub(super) fn run_in(
         .arg(archive_listing_protocol::DIRECTORY_MODE)
         .arg(path)
         .arg(internal);
-    let bytes = confined(command, path, deadline, checkpoint)?;
+    let bytes = confined(command, path, secret, deadline, checkpoint)?;
     archive_listing_protocol::decode(&bytes, path, internal)
 }
 pub(super) fn supervise(
@@ -90,15 +92,17 @@ fn admission(
 }
 pub(super) fn index(
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let _slot = admission(&SEARCH_SLOT, checkpoint)?;
     let executable = executable()?;
-    index_in(&executable, path, DEADLINE, checkpoint)
+    index_in(&executable, path, secret, DEADLINE, checkpoint)
 }
 pub(super) fn index_in(
     executable: &Path,
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     deadline: Duration,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
@@ -108,23 +112,30 @@ pub(super) fn index_in(
         .arg(archive_listing_protocol::INDEX_MODE)
         .arg(path)
         .arg("");
-    let bytes = confined(command, path, deadline, checkpoint)?;
+    let bytes = confined(command, path, secret, deadline, checkpoint)?;
     archive_listing_protocol::decode_index(&bytes, path, checkpoint)
 }
 /// Checks the remembered password on the navigation slot: the user waits for it.
-pub(super) fn verify(path: &Path) -> Result<(), CommandError> {
+pub(super) fn verify(
+    path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+) -> Result<(), CommandError> {
     let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    verify_in(&executable()?, path)
+    verify_in(&executable()?, path, secret)
 }
 
-pub(super) fn verify_in(executable: &Path, path: &Path) -> Result<(), CommandError> {
+pub(super) fn verify_in(
+    executable: &Path,
+    path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+) -> Result<(), CommandError> {
     let mut command = Command::new(executable);
     command
         .arg(crate::commands::archive_handle_worker::FLAG)
         .arg(archive_listing_protocol::VERIFY_MODE)
         .arg(path)
         .arg("");
-    let bytes = confined(command, path, DEADLINE, &|| Ok(()))?;
+    let bytes = confined(command, path, secret, DEADLINE, &|| Ok(()))?;
     archive_listing_protocol::decode_index(&bytes, path, &|| Ok(())).map(drop)
 }
 fn executable() -> Result<std::path::PathBuf, CommandError> {
@@ -135,17 +146,15 @@ fn executable() -> Result<std::path::PathBuf, CommandError> {
 fn confined(
     command: Command,
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     deadline: Duration,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<Vec<u8>, CommandError> {
     checkpoint()?;
     let source = crate::platform::platform().retain_archive_source(path)?;
     let mut request = zeroize::Zeroizing::new(Vec::new());
-    crate::utils::archive_password::send(
-        &mut *request,
-        crate::utils::archive_password::for_archive(path).as_ref(),
-    )
-    .map_err(|_| failed())?;
+    oxyde_archive_protocol::utils::archive_password::send(&mut *request, secret)
+        .map_err(|_| failed())?;
     super::windows_preview_worker::supervise_source_with_input(
         command,
         &source.file,
@@ -212,8 +221,11 @@ pub(super) fn supervise_index(
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Both tests check the availability of the same process-wide slots.
+    static ADMISSION_TEST: Mutex<()> = Mutex::new(());
     #[test]
     fn cancellation_interrupts_search_admission_while_navigation_slot_stays_available() {
+        let _test = ADMISSION_TEST.lock().unwrap();
         let slot = SEARCH_SLOT.lock().unwrap();
         assert!(SLOT.try_lock().is_ok());
         let calls = std::cell::Cell::new(0);
@@ -246,10 +258,11 @@ mod tests {
     }
     #[test]
     fn a_listing_the_user_left_stops_waiting_for_the_navigation_slot() {
+        let _test = ADMISSION_TEST.lock().unwrap();
         let slot = SLOT.lock().unwrap();
         let left = || Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "left"));
         let started = std::time::Instant::now();
-        assert!(run(Path::new(r"C:\absent.zip"), "", &left).is_err());
+        assert!(run(Path::new(r"C:\absent.zip"), None, "", &left).is_err());
         assert!(started.elapsed() < Duration::from_secs(5));
         drop(slot);
     }

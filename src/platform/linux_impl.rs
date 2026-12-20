@@ -47,23 +47,26 @@ impl Platform for LinuxPlatform {
     fn index_archive_contents(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
-        super::linux_archive_list::index(path, checkpoint)
+        super::linux_archive_list::index(path, secret, checkpoint)
     }
     fn list_archive_directory(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         internal: &str,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
-        super::linux_archive_list::list(path, internal, checkpoint)
+        super::linux_archive_list::list(path, secret, internal, checkpoint)
     }
     fn verify_archive_password(
         &self,
         path: &std::path::Path,
+        secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     ) -> Result<(), crate::models::CommandError> {
-        super::linux_archive_list::verify(path)
+        super::linux_archive_list::verify(path, secret)
     }
     fn open_archive_source(
         &self,

@@ -45,35 +45,54 @@ fn admission(
 /// A listing the user left stops waiting and stops its worker, freeing the slot.
 pub(super) fn list(
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     internal: &str,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let _slot = admission(&SLOT, checkpoint)?;
-    list_in(&executable()?, path, internal, DEADLINE, checkpoint)
+    list_in(&executable()?, path, secret, internal, DEADLINE, checkpoint)
 }
 
 pub(super) fn index(
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let _slot = admission(&SEARCH_SLOT, checkpoint)?;
-    index_in(&executable()?, path, DEADLINE, checkpoint)
+    index_in(&executable()?, path, secret, DEADLINE, checkpoint)
 }
 
 /// Checks the remembered password on the navigation slot: the user waits for it.
-pub(super) fn verify(path: &Path) -> Result<(), CommandError> {
+pub(super) fn verify(
+    path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+) -> Result<(), CommandError> {
     let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    verify_in(&executable()?, path, DEADLINE)
+    verify_in(&executable()?, path, secret, DEADLINE)
 }
 
-fn verify_in(executable: &Path, path: &Path, deadline: Duration) -> Result<(), CommandError> {
-    let bytes = confined(executable, VERIFY_FLAG, None, path, deadline, &|| Ok(()))?;
+fn verify_in(
+    executable: &Path,
+    path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    deadline: Duration,
+) -> Result<(), CommandError> {
+    let bytes = confined(
+        executable,
+        VERIFY_FLAG,
+        None,
+        path,
+        secret,
+        deadline,
+        &|| Ok(()),
+    )?;
     archive_listing_protocol::decode_index(&bytes, path, &|| Ok(())).map(drop)
 }
 
 fn list_in(
     executable: &Path,
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     internal: &str,
     deadline: Duration,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -83,6 +102,7 @@ fn list_in(
         LIST_FLAG,
         Some(internal),
         path,
+        secret,
         deadline,
         checkpoint,
     )?;
@@ -106,10 +126,13 @@ fn stream_member(path: &Path, mut entries: Vec<FileEntry>) -> Vec<FileEntry> {
 fn index_in(
     executable: &Path,
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     deadline: Duration,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    let bytes = confined(executable, INDEX_FLAG, None, path, deadline, checkpoint)?;
+    let bytes = confined(
+        executable, INDEX_FLAG, None, path, secret, deadline, checkpoint,
+    )?;
     archive_listing_protocol::decode_index(&bytes, path, checkpoint)
         .map(|entries| stream_member(path, entries))
 }
@@ -119,6 +142,7 @@ fn confined(
     flag: &str,
     internal: Option<&str>,
     path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     deadline: Duration,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<u8>, CommandError> {
@@ -135,9 +159,8 @@ fn confined(
         },
     )
     .and_then(|mut worker| {
-        let secret = crate::utils::archive_password::for_archive(path);
         let mut frame = Vec::new();
-        crate::utils::archive_password::send(&mut frame, secret.as_ref())?;
+        oxyde_archive_protocol::utils::archive_password::send(&mut frame, secret)?;
         worker.send(&zeroize::Zeroizing::new(frame))?;
         Ok(worker)
     })
