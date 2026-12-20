@@ -9,7 +9,7 @@ La dernière décision et le tableau ci-dessous font foi. Les consignes de repri
 | Lot | Statut | SHA de départ | SHA validé | Windows | Linux | Revue | Transformations retirées |
 |---|---|---|---|---|---|---|---|
 | 0 — Référence | Validé pour le pilote | `88d9c79f` | Référence produit `88d9c79f`, outillage local | 2 392 réussis, 66 ignorés | Fedora WSL2, 1 986 réussis, 17 ignorés | Revue initiale défavorable, corrections contrôlées localement | aucune |
-| 1 — Pilotes | Contrôles ciblés réussis | `ef73cf59` | `e479740d` localement | 47 pilote, 406 réussis et 2 ignorés pour C01 | 305 réussis, 3 ignorés | C01 à revoir indépendamment | C01 |
+| 1 — Pilotes | Validé | `ef73cf59` | `e479740d` | 47 réussis pour le pilote, 406 réussis et 2 ignorés pour C01 | 305 réussis, 3 ignorés | Revue indépendante favorable de C01 | C01 |
 | 2 — Workspace | à faire | | | | | | |
 | 2b — Noyau | à faire | | | | | | T03 |
 | 3 — Contrat archives | à faire | | | | | | C02, C03, C20, T02 |
@@ -59,6 +59,16 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-20 — Lot 1 — revue indépendante de C01 et clôture
+
+Codex, GPT-6.3 Astra, medium. Revue de `38d304d0..e479740d` sur la branche à `f3a8ca13`. Aucun appelant ni contrat public identifié pour les modes archives retirés d’oxyde.exe. Les lanceurs Windows ciblent les deux workers dédiés, toujours livrés. Les protocoles IPC et le confinement restent inchangés.
+
+- Graphe régénéré sans violation, identique au rapport versionné au SHA près (286 références planifiées).
+- Windows — `cargo fmt --check`, `cargo check --offline --locked` et construction des binaires réussis. Les 47 tests déplacés et les suites ciblées de C01 ont été rejoués. Les 455 résultats correspondent au lot 0 (`run4`), dont 453 réussites et 2 tests ignorés. Sorties dans `target/review-c01-*`.
+- Fedora WSL2 — contrôle des sources et des journaux existants de `~/Oxyde-migration/lot1.oGUJWr`, sans nouvelle exécution. Les 305 réussites et 3 tests ignorés correspondent au lot 0 (`run2`).
+
+**Décision.** Avis favorable sans correction. Lot 1 validé. Reprendre au lot 2, création du workspace Cargo.
 
 ### 2026-12-20 — Lot 1 — pilote et retrait de C01
 
