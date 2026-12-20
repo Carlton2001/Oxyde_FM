@@ -49,9 +49,6 @@ impl ArchiveSecret {
         }
         Ok(())
     }
-    pub(crate) fn seven(&self) -> sevenz_rust2::Password {
-        sevenz_rust2::Password::from(self.expose())
-    }
 }
 
 impl std::fmt::Debug for ArchiveSecret {
@@ -144,15 +141,15 @@ pub fn send(output: &mut impl Write, secret: Option<&ArchiveSecret>) -> io::Resu
     output.flush()
 }
 
-/// Worker side: reads the parent's frame and makes it the process's only password.
-pub fn receive(input: &mut impl Read) -> io::Result<()> {
-    let secret = read_frame(input)?;
+/// Temporary adapter until the readers take the request's secret directly (C05).
+pub(crate) fn install_worker_secret(secret: Option<ArchiveSecret>) -> io::Result<()> {
     WORKER
         .set(secret)
         .map_err(|_| io::Error::other("Archive password already received"))
 }
 
-fn read_frame(input: &mut impl Read) -> io::Result<Option<ArchiveSecret>> {
+/// Read exactly one bounded password after the worker start gate.
+pub fn receive(input: &mut impl Read) -> io::Result<Option<ArchiveSecret>> {
     let mut length = [0; 2];
     input.read_exact(&mut length)?;
     let length = u16::from_le_bytes(length) as usize;
@@ -172,6 +169,10 @@ fn read_frame(input: &mut impl Read) -> io::Result<Option<ArchiveSecret>> {
         .and_then(|text| ArchiveSecret::new(text.to_owned()))
         .map(Some)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid archive password"))
+}
+
+pub(crate) fn seven_password(secret: &ArchiveSecret) -> sevenz_rust2::Password {
+    sevenz_rust2::Password::from(secret.expose())
 }
 
 /// A ZIP refusal caused by encryption, or `None` for any other error.

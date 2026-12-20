@@ -88,7 +88,10 @@ fn zip(file: File, secret: Option<&ArchiveSecret>) -> Option<ArchivePasswordFail
 
 fn seven(file: File, secret: Option<&ArchiveSecret>) -> Option<ArchivePasswordFailure> {
     let tried = secret.is_some();
-    let password = secret.map_or_else(sevenz_rust2::Password::empty, ArchiveSecret::seven);
+    let password = secret.map_or_else(
+        sevenz_rust2::Password::empty,
+        archive_password::seven_password,
+    );
     let mut source = BufReader::new(file);
     let archive = match sevenz_rust2::Archive::read(&mut source, &password) {
         Ok(archive) => archive,

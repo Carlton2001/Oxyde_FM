@@ -121,9 +121,10 @@ pub(super) fn indexed_file(
     };
     // Encrypted headers hide even the names: listing needs the password too.
     let secret = crate::utils::archive_password::for_archive(archive_path);
-    let password = secret
-        .as_ref()
-        .map_or_else(Password::empty, |secret| secret.seven());
+    let password = secret.as_ref().map_or_else(
+        Password::empty,
+        crate::utils::archive_password::seven_password,
+    );
     let archive = Archive::read(&mut source, &password)
         .map_err(|error| archive_error_with(error, secret.is_some()))?;
     budget.check_entry_count(archive.files.len())?;

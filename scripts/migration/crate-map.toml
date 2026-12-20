@@ -432,7 +432,7 @@ items = { worker_executable = "platform-api", with_worker_executable_for_tests =
 [[split]]
 file = "src/utils/archive_password.rs"
 default = "archive-protocol"
-items = { Store = "archive", store = "archive", WORKER = "archive", key = "archive", remember = "archive", remember_as = "archive", forget = "archive", forget_in = "archive", for_archive = "archive", zip_failure = "archive-codec", seven_failure = "archive-codec" }
+items = { Store = "archive", store = "archive", WORKER = "archive", key = "archive", remember = "archive", remember_as = "archive", forget = "archive", forget_in = "archive", for_archive = "archive", install_worker_secret = "archive-codec", seven_password = "archive-codec", zip_failure = "archive-codec", seven_failure = "archive-codec" }
 
 [[split]]
 file = "src/utils/archive_security.rs"
@@ -552,14 +552,6 @@ items = { ShellNewCommand = "platform-api", ShellNewEntry = "platform-api" }
 # source crate is extracted.
 
 [[change]]
-id = "C02"
-lot = "3"
-from = "archive-protocol"
-files = ["src/utils/archive_password.rs"]
-symbols = ["extern sevenz_rust2"]
-action = "Remplacer ArchiveSecret::seven par une conversion dans oxyde-archive-codec"
-
-[[change]]
 id = "C04"
 lot = "4"
 from = "archive-codec"
@@ -572,7 +564,7 @@ id = "C05"
 lot = "4"
 from = "archive-codec"
 to = "archive"
-symbols = ["utils::archive_password::for_archive"]
+symbols = ["utils::archive_password::for_archive", "utils::archive_password::WORKER"]
 action = "Les lecteurs reçoivent le secret de la requête au lieu de consulter le stockage des mots de passe ; WORKER disparaît"
 
 [[change]]
@@ -670,15 +662,6 @@ from = "archive"
 to = "fs"
 symbols = ["impl FileOperationManager"]
 action = "Les méthodes d'archives de FileOperationManager (compress, extract, archive_transfer) deviennent l'implémentation du contrat dans oxyde-archive"
-
-[[change]]
-id = "C20"
-lot = "3"
-from = "archive-protocol"
-to = "archive"
-files = ["src/utils/archive_password.rs"]
-symbols = ["utils::archive_password::WORKER"]
-action = "receive renvoie le secret reçu ; l'entrée du worker le conserve dans WORKER (façade) jusqu'à C05"
 
 [[change]]
 id = "C19"

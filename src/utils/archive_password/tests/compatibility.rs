@@ -10,11 +10,11 @@ fn listing_secret_has_a_little_endian_byte_length_and_requires_the_entire_body()
         assert!(&bytes[2..] == value.as_bytes());
         for end in 0..bytes.len() {
             assert_eq!(
-                read_frame(&mut &bytes[..end]).unwrap_err().kind(),
+                receive(&mut &bytes[..end]).unwrap_err().kind(),
                 io::ErrorKind::UnexpectedEof
             );
         }
-        assert_eq!(read_frame(&mut bytes.as_slice()).unwrap(), secret);
+        assert_eq!(receive(&mut bytes.as_slice()).unwrap(), secret);
     }
     assert!(ArchiveSecret::new("é".repeat(513)).is_none());
 }

@@ -22,7 +22,8 @@ pub fn run_if_requested() -> bool {
         if gate != [0xA7] {
             return Err(std::io::Error::other("Invalid archive start gate"));
         }
-        crate::utils::archive_password::receive(&mut std::io::stdin())?;
+        let secret = crate::utils::archive_password::receive(&mut std::io::stdin())?;
+        crate::utils::archive_password::install_worker_secret(secret)?;
         #[cfg(not(target_os = "windows"))]
         crate::platform::platform().initialize_preview_worker()?;
         let archive = arguments

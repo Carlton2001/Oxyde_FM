@@ -1,5 +1,3 @@
-C02	prod	src/utils/archive_password.rs	archive-protocol → sevenz_rust2
-C02	prod	src/utils/archive_password.rs	archive-protocol → sevenz_rust2
 C04	prod	src/commands/archive_iso_open.rs	archive-codec → platform-api : platform::platform
 C04	prod	src/commands/archive_iso_open.rs	archive-codec → platform-api : systems::path_parents::HeldParents
 C04	prod	src/commands/archive_metadata.rs	archive-codec → platform-api : platform::platform
@@ -10,6 +8,7 @@ C05	prod	src/commands/archive_rar.rs	archive-codec → archive : utils::archive_
 C05	prod	src/commands/archive_rar.rs	archive-codec → archive : utils::archive_password::for_archive
 C05	prod	src/commands/archive_seven_open.rs	archive-codec → archive : utils::archive_password::for_archive
 C05	prod	src/commands/archive_verify.rs	archive-codec → archive : utils::archive_password::for_archive
+C05	prod	src/utils/archive_password.rs	archive-codec → archive : utils::archive_password::WORKER
 C06	prod	src/platform/mod.rs	platform-api → platform-linux : platform::linux_impl::LinuxPlatform
 C06	prod	src/platform/mod.rs	platform-api → platform-linux : platform::linux_impl::LinuxPlatform
 C06	prod	src/platform/mod.rs	platform-api → platform-windows : platform::windows_impl::WindowsPlatform
@@ -80,7 +79,6 @@ C19	prod	src/ui/app/updates.rs	ui → oxyde : systems::updates::check
 C19	prod	src/ui/app/updates.rs	ui → oxyde : systems::updates::discard
 C19	prod	src/ui/app/updates.rs	ui → oxyde : systems::updates::download
 C19	prod	src/ui/app/updates.rs	ui → oxyde : systems::updates::launch
-C20	prod	src/utils/archive_password.rs	archive-protocol → archive : utils::archive_password::WORKER
 T01	dev	src/commands/archive_io_codec.rs	archive-codec → archive : commands::archive::iso::iso_fixture
 T01	dev	src/commands/archive_iso_open.rs	archive-codec → archive : commands::archive::iso::iso_fixture
 T01	dev	src/commands/archive_iso_open.rs	archive-codec → archive : commands::archive::iso::iso_fixture

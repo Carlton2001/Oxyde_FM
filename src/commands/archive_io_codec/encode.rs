@@ -43,7 +43,10 @@ pub(super) fn encode<T: Exchange>(
         let mut methods = Vec::new();
         if let Some(password) = password {
             methods.push(
-                sevenz_rust2::encoder_options::AesEncoderOptions::new(password.seven()).into(),
+                sevenz_rust2::encoder_options::AesEncoderOptions::new(
+                    archive_password::seven_password(password),
+                )
+                .into(),
             );
         }
         methods.push(seven_options(level, turbo).into());

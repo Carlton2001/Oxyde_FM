@@ -438,7 +438,10 @@ fn decode_seven<T: Exchange>(
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
-    let password = secret.map_or_else(sevenz_rust2::Password::empty, ArchiveSecret::seven);
+    let password = secret.map_or_else(
+        sevenz_rust2::Password::empty,
+        archive_password::seven_password,
+    );
     let archive_error =
         |error| super::archive_seven_open::archive_error_with(error, secret.is_some());
     let mut source = Reader::new(connection.clone(), 0, size);
