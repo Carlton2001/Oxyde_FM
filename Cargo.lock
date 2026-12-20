@@ -4177,6 +4177,7 @@ dependencies = [
 name = "oxyde-archive-protocol"
 version = "2.3.3"
 dependencies = [
+ "log",
  "oxyde-core",
  "serde",
  "serde_json",

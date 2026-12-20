@@ -3,13 +3,54 @@
 use crate::models::error::{
     ArchiveLimitFailure, ArchiveLimitKind, ArchivePasswordFailure, ArchiveSourceConflict,
 };
-use crate::utils::archive_io_protocol::{invalid, FailureKind, Frame, Message, Operation};
+use crate::utils::archive_io_protocol::{
+    invalid, FailureKind, Frame, Message, Operation, MAX_ERROR,
+};
 use std::io;
 
-pub(crate) fn cancelled() -> io::Error {
+pub fn error_frame(error: &crate::models::CommandError) -> Frame {
+    let detail = error.to_string();
+    let (cause, limit) = if let crate::models::CommandError::ArchivePassword(failure) = error {
+        (
+            match failure {
+                ArchivePasswordFailure::Required => FailureKind::PasswordRequired,
+                ArchivePasswordFailure::Wrong => FailureKind::PasswordWrong,
+            },
+            0,
+        )
+    } else if let Some(failure) = ArchiveLimitFailure::from_message(&detail) {
+        (
+            match failure.kind {
+                ArchiveLimitKind::Bytes => FailureKind::Bytes,
+                ArchiveLimitKind::SourceBytes => FailureKind::SourceBytes,
+                ArchiveLimitKind::EncodedBytes => FailureKind::EncodedBytes,
+                ArchiveLimitKind::Entries => FailureKind::Entries,
+                ArchiveLimitKind::Depth => FailureKind::Depth,
+                ArchiveLimitKind::Seconds => FailureKind::Seconds,
+                ArchiveLimitKind::Decoded => FailureKind::Decoded,
+            },
+            failure.limit,
+        )
+    } else if ArchiveSourceConflict::from_message(&detail) {
+        (FailureKind::SourceChanged, 0)
+    } else {
+        (FailureKind::Corrupt, 0)
+    };
+    let mut end = detail.len().min(MAX_ERROR);
+    while !detail.is_char_boundary(end) {
+        end -= 1;
+    }
+    Frame::new(Message::Failure {
+        cause,
+        limit,
+        detail: detail[..end].to_owned(),
+    })
+}
+
+pub fn cancelled() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "Operation cancelled")
 }
-pub(crate) fn failure(frame: &Frame) -> io::Error {
+fn failure(frame: &Frame) -> io::Error {
     let Message::Failure {
         cause,
         limit,
@@ -54,7 +95,7 @@ pub(crate) fn failure(frame: &Frame) -> io::Error {
     }
 }
 
-pub(crate) fn checked_failure(frame: &Frame, operation: &Operation) -> io::Error {
+pub fn checked_failure(frame: &Frame, operation: &Operation) -> io::Error {
     let error = failure(frame);
     let Some(mut value) = ArchiveLimitFailure::from_message(&error.to_string()) else {
         return error;

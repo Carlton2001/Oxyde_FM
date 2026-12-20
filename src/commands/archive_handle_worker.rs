@@ -10,7 +10,7 @@ use std::{
     path::Path,
 };
 
-pub const FLAG: &str = "--oxyde-archive-handle-worker-v1";
+pub use crate::utils::archive_listing_protocol::HANDLE_FLAG as FLAG;
 
 fn indexed(path: &Path, file: File) -> Result<Vec<FileEntry>, CommandError> {
     match ArchiveFormat::from_path(path) {
@@ -117,15 +117,17 @@ pub fn run_if_requested() -> bool {
         }
         let file = unsafe { File::from_raw_handle(handle as *mut std::ffi::c_void) };
         let path = Path::new(&archive);
-        let entries = if mode == "verify" {
+        let entries = if mode == archive_listing_protocol::VERIFY_MODE {
             super::archive_verify::verify_file(path, file).map(|()| Vec::new())
         } else {
             indexed(path, file)
         };
         let mut output = io::stdout().lock();
-        let encoded = if mode == "index" || mode == "verify" {
+        let encoded = if mode == archive_listing_protocol::INDEX_MODE
+            || mode == archive_listing_protocol::VERIFY_MODE
+        {
             archive_listing_protocol::encode_index(entries, path, &mut output)
-        } else if mode == "directory" {
+        } else if mode == archive_listing_protocol::DIRECTORY_MODE {
             archive_listing_protocol::encode(
                 entries.and_then(|entries| directory(path, &internal, entries)),
                 &mut output,
@@ -135,7 +137,9 @@ pub fn run_if_requested() -> bool {
         };
         if let Err(error) = encoded {
             let failed = Err(CommandError::ArchiveError(error.to_string()));
-            if mode == "index" || mode == "verify" {
+            if mode == archive_listing_protocol::INDEX_MODE
+                || mode == archive_listing_protocol::VERIFY_MODE
+            {
                 archive_listing_protocol::encode_index(failed, path, &mut output)?;
             } else {
                 archive_listing_protocol::encode(failed, &mut output)?;

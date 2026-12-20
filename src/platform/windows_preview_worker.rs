@@ -420,7 +420,7 @@ pub(super) fn supervise_source_with_input(
     let timeout_detail = if command
         .get_args()
         .next()
-        .is_some_and(|flag| flag == "--oxyde-archive-handle-worker-v1")
+        .is_some_and(|flag| flag == crate::utils::archive_listing_protocol::HANDLE_FLAG)
     {
         "Archive metadata worker timed out"
     } else {

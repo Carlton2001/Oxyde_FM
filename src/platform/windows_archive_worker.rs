@@ -36,7 +36,7 @@ pub(super) fn run_in(
     let mut command = Command::new(executable);
     command
         .arg(crate::commands::archive_handle_worker::FLAG)
-        .arg("directory")
+        .arg(archive_listing_protocol::DIRECTORY_MODE)
         .arg(path)
         .arg(internal);
     let bytes = confined(command, path, deadline, checkpoint)?;
@@ -105,7 +105,7 @@ pub(super) fn index_in(
     let mut command = Command::new(executable);
     command
         .arg(crate::commands::archive_handle_worker::FLAG)
-        .arg("index")
+        .arg(archive_listing_protocol::INDEX_MODE)
         .arg(path)
         .arg("");
     let bytes = confined(command, path, deadline, checkpoint)?;
@@ -117,7 +117,7 @@ pub(super) fn verify(path: &Path) -> Result<(), CommandError> {
     let mut command = Command::new(executable()?);
     command
         .arg(crate::commands::archive_handle_worker::FLAG)
-        .arg("verify")
+        .arg(archive_listing_protocol::VERIFY_MODE)
         .arg(path)
         .arg("");
     let bytes = confined(command, path, DEADLINE, &|| Ok(()))?;

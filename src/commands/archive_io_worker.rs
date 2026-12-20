@@ -1,13 +1,10 @@
 //! Headless codec dispatch: no native paths, user state, caches, or GPUI.
-use crate::models::error::{
-    ArchiveLimitFailure, ArchiveLimitKind, ArchivePasswordFailure, ArchiveSourceConflict,
-};
-use crate::utils::archive_io_protocol::{invalid, FailureKind, Frame, Message, Wire, MAX_ERROR};
+pub use crate::utils::archive_io_failure::error_frame;
+pub use crate::utils::archive_io_protocol::FLAG;
+use crate::utils::archive_io_protocol::{invalid, Frame, Message, Wire};
 use crate::utils::archive_io_stream::Exchange;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
-
-pub const FLAG: &str = "--oxyde-archive-io-worker-v1";
 
 pub struct Client<R, W> {
     input: R,
@@ -89,45 +86,6 @@ impl<R: Read, W: Write> Exchange for Client<R, W> {
     fn turbo(&self) -> bool {
         self.turbo
     }
-}
-
-pub fn error_frame(error: &crate::models::CommandError) -> Frame {
-    let detail = error.to_string();
-    let (cause, limit) = if let crate::models::CommandError::ArchivePassword(failure) = error {
-        (
-            match failure {
-                ArchivePasswordFailure::Required => FailureKind::PasswordRequired,
-                ArchivePasswordFailure::Wrong => FailureKind::PasswordWrong,
-            },
-            0,
-        )
-    } else if let Some(failure) = ArchiveLimitFailure::from_message(&detail) {
-        (
-            match failure.kind {
-                ArchiveLimitKind::Bytes => FailureKind::Bytes,
-                ArchiveLimitKind::SourceBytes => FailureKind::SourceBytes,
-                ArchiveLimitKind::EncodedBytes => FailureKind::EncodedBytes,
-                ArchiveLimitKind::Entries => FailureKind::Entries,
-                ArchiveLimitKind::Depth => FailureKind::Depth,
-                ArchiveLimitKind::Seconds => FailureKind::Seconds,
-                ArchiveLimitKind::Decoded => FailureKind::Decoded,
-            },
-            failure.limit,
-        )
-    } else if ArchiveSourceConflict::from_message(&detail) {
-        (FailureKind::SourceChanged, 0)
-    } else {
-        (FailureKind::Corrupt, 0)
-    };
-    let mut end = detail.len().min(MAX_ERROR);
-    while !detail.is_char_boundary(end) {
-        end -= 1;
-    }
-    Frame::new(Message::Failure {
-        cause,
-        limit,
-        detail: detail[..end].to_owned(),
-    })
 }
 
 pub fn run_if_requested() -> bool {

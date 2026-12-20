@@ -1,5 +1,5 @@
 use super::*;
-use crate::utils::archive_codec::Codec;
+use oxyde_core::utils::archive_codec::Codec;
 
 fn start(format: Format, stream_name: Option<&str>) -> io::Result<()> {
     Frame::new(Message::Start {

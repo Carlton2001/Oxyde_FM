@@ -1,6 +1,6 @@
 use super::*;
-use crate::commands::archive_io_worker::error_frame;
 use crate::models::error::ArchivePasswordFailure;
+use crate::utils::archive_io_failure::error_frame;
 use crate::utils::{archive_listing_protocol as listing, archive_password::ArchiveSecret};
 use std::path::Path;
 use zeroize::Zeroizing;

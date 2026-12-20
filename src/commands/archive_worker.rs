@@ -5,13 +5,13 @@ use std::io::{Read, Write};
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
     let (index, verify) = match arguments.next().as_deref() {
-        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-list-worker-v1") => {
+        Some(flag) if flag == std::ffi::OsStr::new(archive_listing_protocol::LIST_FLAG) => {
             (false, false)
         }
-        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-index-worker-v1") => {
+        Some(flag) if flag == std::ffi::OsStr::new(archive_listing_protocol::INDEX_FLAG) => {
             (true, false)
         }
-        Some(flag) if flag == std::ffi::OsStr::new("--oxyde-archive-verify-worker-v1") => {
+        Some(flag) if flag == std::ffi::OsStr::new(archive_listing_protocol::VERIFY_FLAG) => {
             (true, true)
         }
         _ => return false,

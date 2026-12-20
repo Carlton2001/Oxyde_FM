@@ -14,6 +14,7 @@ pub use crate::utils::archive::{is_archive, split_virtual_path, ArchiveFormat};
 use crate::utils::archive_limits::BudgetReader;
 #[cfg(test)]
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
+pub(crate) use crate::utils::archive_listing_protocol::{directory_entries, DIRECTORY_NOT_FOUND};
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::archive_security::ExtractionRoot;
@@ -279,53 +280,6 @@ fn list_indexed_metadata(
         super::archive_metadata::indexed_files(path, &|| Ok(()))?,
     )
 }
-
-/// The direct children of `internal_prefix` in a whole index; deeper members show as folders.
-fn directory_entries(
-    path: &Path,
-    internal_prefix: &str,
-    entries: Vec<FileEntry>,
-) -> Result<Vec<FileEntry>, CommandError> {
-    let relative_prefix = relative_archive_path(internal_prefix)?;
-    let mut seen = HashSet::new();
-    let mut files = Vec::new();
-    // A folder that the archive no longer has is an error, not an empty listing.
-    let mut found = relative_prefix.as_os_str().is_empty();
-    for mut entry in entries {
-        let relative = Path::new(&entry.path)
-            .strip_prefix(path)
-            .map_err(|_| CommandError::ArchiveError("Invalid archive entry path".into()))?;
-        let Ok(relative) = relative.strip_prefix(&relative_prefix) else {
-            continue;
-        };
-        found = true;
-        let mut parts = relative.components();
-        let Some(first) = parts.next() else {
-            continue;
-        };
-        let name = first.as_os_str().to_string_lossy().into_owned();
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        entry.is_dir |= parts.next().is_some();
-        if entry.is_dir {
-            entry.size = 0;
-        }
-        entry.path = path
-            .join(&relative_prefix)
-            .join(&name)
-            .to_string_lossy()
-            .into_owned();
-        entry.name = name;
-        files.push(entry);
-    }
-    if !found {
-        return Err(CommandError::ArchiveError(DIRECTORY_NOT_FOUND.into()));
-    }
-    Ok(files)
-}
-
-pub(crate) const DIRECTORY_NOT_FOUND: &str = "Archive directory not found";
 
 fn list_seven_zip(path: &Path, internal_prefix: &str) -> Result<Vec<FileEntry>, CommandError> {
     let mut entries = Vec::new();

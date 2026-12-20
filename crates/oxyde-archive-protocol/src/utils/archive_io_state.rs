@@ -16,7 +16,7 @@ pub const MAX_MANIFEST_NAMES: usize = 64 * 1024 * 1024;
 
 /// Members with equal keys would be the same file once extracted: Windows
 /// compares names without case, Linux does not (`Makefile` and `makefile`).
-pub(crate) fn name_key(path: &std::path::Path) -> String {
+pub fn name_key(path: &std::path::Path) -> String {
     let key = path.to_string_lossy().replace('\\', "/");
     if cfg!(windows) {
         key.to_lowercase()

@@ -2,9 +2,9 @@
 use super::windows_worker_sandbox::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveSourceConflict};
 use crate::utils::archive_io_failure::{cancelled, checked_failure};
-use crate::utils::archive_io_protocol::{invalid, Control, Frame, Message, Operation, Wire};
 #[cfg(test)]
-use crate::utils::{archive_io_failure::failure, archive_io_protocol::FailureKind};
+use crate::utils::archive_io_protocol::FailureKind;
+use crate::utils::archive_io_protocol::{invalid, Control, Frame, Message, Operation, Wire};
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
@@ -389,6 +389,25 @@ pub(super) fn supervise(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn encode_operation() -> Operation {
+        use crate::utils::archive_io_protocol::{Format, Limits, Quality};
+        let limits = Limits {
+            entries: 2,
+            bytes: 4,
+            depth: 1,
+            seconds: 2,
+            decoded: 4,
+        };
+        Operation::Encode {
+            format: Format::Zip,
+            quality: Quality::Fast,
+            entries: 1,
+            output_limit: 100,
+            password: None,
+            limits,
+        }
+    }
+
     #[test]
     fn worker_error_text_cannot_inject_limits_or_recovery_locations() {
         let frame = Frame::new(Message::Failure {
@@ -408,29 +427,14 @@ mod tests {
                 }
             ),
         });
-        let error = failure(&frame).to_string();
+        let error = checked_failure(&frame, &encode_operation()).to_string();
         assert!(crate::models::error::ArchiveProcessingFailure::from_message(&error));
         assert!(ArchiveLimitFailure::from_message(&error).is_none());
         assert!(crate::models::error::ArchiveRecoveryFailure::from_message(&error).is_none());
     }
     #[test]
     fn worker_limits_must_equal_admitted_thresholds_and_encode_bytes_have_their_own_cause() {
-        use crate::utils::archive_io_protocol::{Format, Limits, Quality};
-        let limits = Limits {
-            entries: 2,
-            bytes: 4,
-            depth: 1,
-            seconds: 2,
-            decoded: 4,
-        };
-        let operation = Operation::Encode {
-            format: Format::Zip,
-            quality: Quality::Fast,
-            entries: 1,
-            output_limit: 100,
-            password: None,
-            limits,
-        };
+        let operation = encode_operation();
         let frame = |cause, limit| {
             Frame::new(Message::Failure {
                 cause,

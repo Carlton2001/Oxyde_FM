@@ -354,14 +354,6 @@ path = "src/utils/*"
 crate = "platform-api"
 
 [[rule]]
-path = "src/utils/archive_*"
-crate = "archive-protocol"
-
-[[rule]]
-path = "src/utils/archive_security.rs"
-crate = "platform-api"
-
-[[rule]]
 path = "src/utils/archive_codec*"
 crate = "archive-codec"
 
@@ -433,11 +425,6 @@ default = "fs"
 items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "platform-api", HistoryMoveIdentity = "platform-api", HistoryLinkIdentity = "platform-api", HistoryDeletedItem = "platform-api" }
 
 [[split]]
-file = "src/utils/archive_io_protocol.rs"
-default = "archive-protocol"
-items = { worker_executable = "platform-api", with_worker_executable_for_tests = "platform-api", static = "platform-api" }
-
-[[split]]
 file = "src/utils/archive_password.rs"
 default = "archive"
 items = { install_worker_secret = "archive-codec" }
@@ -460,17 +447,7 @@ items = { MAX_TEXT = "preview-protocol", MAX_SOURCE = "preview-protocol" }
 [[split]]
 file = "src/commands/archive.rs"
 default = "archive"
-items = { list_archive_contents_local = "archive-codec", index_archive_contents_local = "archive-codec", list_indexed_metadata = "archive-codec", directory_entries = "archive-protocol", DIRECTORY_NOT_FOUND = "archive-protocol", list_seven_zip = "archive-codec", virtual_entry_path = "archive-codec", safe_iso_component = "archive-codec" }
-
-[[split]]
-file = "src/commands/archive_io_worker.rs"
-default = "archive-io-worker"
-items = { FLAG = "archive-protocol", error_frame = "archive-protocol" }
-
-[[split]]
-file = "src/commands/archive_handle_worker.rs"
-default = "archive-list-worker"
-items = { FLAG = "archive-protocol" }
+items = { list_archive_contents_local = "archive-codec", index_archive_contents_local = "archive-codec", list_indexed_metadata = "archive-codec", list_seven_zip = "archive-codec", virtual_entry_path = "archive-codec", safe_iso_component = "archive-codec" }
 
 [[split]]
 file = "src/commands/image_handle_worker.rs"

@@ -64,12 +64,24 @@ fn decode_with(
     (result, broker)
 }
 
+fn parent_failure(frame: &Frame) -> io::Error {
+    let operation = Operation::Decode {
+        format: Format::Zip,
+        source_size: 1,
+        selected: None,
+        stream_name: None,
+        password: None,
+        volumes: vec![],
+        manifest_only: false,
+        limits: limits(1024),
+    };
+    crate::utils::archive_io_failure::checked_failure(frame, &operation)
+}
+
 /// The refusal as the parent receives it, through the worker's failure frame.
 fn refusal(result: Result<(), CommandError>) -> Option<ArchivePasswordFailure> {
     let frame = super::super::super::archive_io_worker::error_frame(&result.unwrap_err());
-    ArchivePasswordFailure::from_message(
-        &crate::utils::archive_io_failure::failure(&frame).to_string(),
-    )
+    ArchivePasswordFailure::from_message(&parent_failure(&frame).to_string())
 }
 
 #[test]
@@ -112,7 +124,7 @@ fn a_refusal_travels_as_its_own_failure_kind() {
         ArchivePasswordFailure::Wrong,
     ] {
         let frame = super::super::super::archive_io_worker::error_frame(&failure.into());
-        let error = crate::utils::archive_io_failure::failure(&frame);
+        let error = parent_failure(&frame);
         assert_eq!(
             ArchivePasswordFailure::from_message(&error.to_string()),
             Some(failure)
@@ -223,7 +235,7 @@ fn a_refusal_named_in_a_worker_text_travels_as_damage() {
         ArchivePasswordFailure::Required
     ));
     let frame = super::super::super::archive_io_worker::error_frame(&quoted);
-    let error = crate::utils::archive_io_failure::failure(&frame);
+    let error = parent_failure(&frame);
     assert_eq!(
         ArchivePasswordFailure::from_message(&error.to_string()),
         None

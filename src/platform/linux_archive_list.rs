@@ -4,6 +4,7 @@ use super::linux_sandbox::Profile;
 use super::linux_worker::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure};
 use crate::models::{CommandError, FileEntry};
+use crate::utils::archive_listing_protocol::{INDEX_FLAG, LIST_FLAG, VERIFY_FLAG};
 use crate::utils::{archive::ArchiveFormat, archive_listing_protocol};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,9 +13,6 @@ use std::time::{Duration, Instant};
 
 const MEMORY_BYTES: u64 = 512 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(120);
-const LIST_FLAG: &str = "--oxyde-archive-list-worker-v1";
-const INDEX_FLAG: &str = "--oxyde-archive-index-worker-v1";
-const VERIFY_FLAG: &str = "--oxyde-archive-verify-worker-v1";
 // Independent admissions: a long search never delays navigation.
 static SLOT: Mutex<()> = Mutex::new(());
 static SEARCH_SLOT: Mutex<()> = Mutex::new(());
