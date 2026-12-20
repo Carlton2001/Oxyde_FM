@@ -146,6 +146,10 @@ crate = "oxyde"
 
 [[rule]]
 path = "src/app_paths.rs"
+crate = "fs"
+
+[[rule]]
+path = "crates/oxyde-platform-api/src/*"
 crate = "platform-api"
 
 [[rule]]
@@ -333,19 +337,7 @@ path = "src/systems/file_ops/archive_transfer.rs"
 crate = "archive"
 
 [[rule]]
-path = "src/systems/copy_diagnostics.rs"
-crate = "platform-api"
-
-[[rule]]
-path = "src/systems/copy_stages.rs"
-crate = "platform-api"
-
-[[rule]]
 path = "src/systems/copy_durability.rs"
-crate = "platform-api"
-
-[[rule]]
-path = "src/systems/quick_access_watcher.rs"
 crate = "platform-api"
 
 [[rule]]
@@ -414,11 +406,6 @@ items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "plat
 file = "src/commands/io.rs"
 default = "fs"
 items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted_until = "archive", list_dir_impl = "archive", list_dir_blocking = "archive", rename_item_controlled = "archive", rename_item_controlled_with_identity = "archive", validate_rename_target = "archive", validate_rename_shape = "archive", is_network_server = "platform-api" }
-
-[[split]]
-file = "src/commands/ops.rs"
-default = "fs"
-items = { TrashSystemConfig = "platform-api" }
 
 [[split]]
 file = "src/commands/batch_rename/execution.rs"

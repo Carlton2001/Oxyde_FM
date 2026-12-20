@@ -1,12 +1,12 @@
 use std::fs::Metadata;
 
 pub(crate) use oxyde_archive_protocol::utils::archive_io_failure;
-pub use oxyde_core::utils::archive;
-pub mod archive_io_protocol;
 pub use oxyde_archive_protocol::utils::archive_io_state;
 pub use oxyde_archive_protocol::utils::archive_io_stream;
 pub(crate) use oxyde_archive_protocol::utils::archive_limits;
 pub use oxyde_archive_protocol::utils::archive_listing_protocol;
+pub use oxyde_core::utils::archive;
+pub use oxyde_platform_api::utils::archive_io_protocol;
 #[doc(hidden)]
 pub mod archive_mutation_test;
 #[doc(hidden)]

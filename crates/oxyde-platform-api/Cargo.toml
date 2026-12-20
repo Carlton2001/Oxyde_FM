@@ -1,0 +1,15 @@
+[package]
+name = "oxyde-platform-api"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+oxyde-core = { path = "../oxyde-core" }
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+dirs = "7.0.0"
+log = "0.4"
+notify = "9.0.0"
+serde = { version = "1", features = ["derive"] }
+tempfile = "3.10"

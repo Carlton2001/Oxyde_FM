@@ -111,9 +111,6 @@ T04	dev	src/systems/file_ops/tests/real_archive_directories.rs	fs → archive : 
 T04	dev	src/systems/file_ops/tests/retry.rs	fs → archive : systems::archive_workspace
 T04	dev	src/systems/item_rename/tests/case_only.rs	fs → archive : commands::io::rename_item_controlled_with_identity
 T04	dev	src/systems/item_rename/tests/case_only.rs	fs → archive : commands::io::rename_item_controlled_with_identity
-T05	dev	src/app_paths/tests/storage.rs	platform-api → fs : commands::system::clear_app_cache
-T05	dev	src/commands/volume_format/tests/plan.rs	platform-api → platform-windows : commands::volume_format::capacity
-T05	dev	src/commands/volume_format/tests/plan.rs	platform-api → platform-windows : commands::volume_format::capacity
 T05	dev	src/platform/thread_priority/tests/transitions.rs	platform-api → platform-linux : platform::thread_priority::tests::expect_native
 T05	dev	src/platform/thread_priority/tests/transitions.rs	platform-api → platform-linux : platform::thread_priority::tests::expect_native
 T05	dev	src/platform/thread_priority/tests/transitions.rs	platform-api → platform-linux : platform::thread_priority::tests::expect_native

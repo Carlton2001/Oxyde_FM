@@ -221,15 +221,7 @@ pub fn is_self_transfer(source: &std::path::Path, target_dir: &std::path::Path) 
     })
 }
 
-#[derive(Debug, Clone)]
-pub struct TrashSystemConfig {
-    pub drive_path: String,
-    pub max_size_mb: u64,
-    /// Whether the drive deletes permanently, by its own setting or by policy.
-    pub nuke_on_delete: bool,
-    /// The « Do not move deleted files to the Recycle Bin » policy decides for every drive.
-    pub forced_by_policy: bool,
-}
+pub use oxyde_platform_api::commands::ops::TrashSystemConfig;
 
 #[cfg(target_os = "windows")]
 pub async fn get_total_recycle_bin_usage() -> Result<(u64, u64), CommandError> {

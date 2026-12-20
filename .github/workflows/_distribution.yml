@@ -26,7 +26,15 @@ jobs:
           }
       - name: Test portable storage
         # Match the distribution profile and target to reuse compiled dependencies.
-        run: cargo test --locked --release --target x86_64-pc-windows-msvc --lib app_paths::tests -- --test-threads=1
+        shell: pwsh
+        run: |
+          foreach ($package in 'oxyde-platform-api', 'oxyde') {
+            $result = cargo test --locked --release --target x86_64-pc-windows-msvc -p $package --lib app_paths::tests:: -- --test-threads=1
+            $result
+            if ($LASTEXITCODE -ne 0 -or -not ($result -match '^test result: ok\. [1-9][0-9]* passed;')) {
+              throw "Portable storage tests missing or failed in $package"
+            }
+          }
       - name: Build setup and portable ZIP
         shell: pwsh
         run: ./scripts/build-distribution.ps1

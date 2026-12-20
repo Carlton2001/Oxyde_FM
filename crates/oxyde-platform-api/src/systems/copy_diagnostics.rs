@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 const TARGET: &str = "oxyde_lib::copy_timing";
 
 #[derive(Clone, Copy)]
-pub(crate) enum Phase {
+pub enum Phase {
     Native,
     Flush,
     Hash,
@@ -79,7 +79,7 @@ thread_local! {
 }
 
 /// Copies and their native callbacks stay on the same OS thread.
-pub(crate) struct WorkerScope(Option<(String, usize)>);
+pub struct WorkerScope(Option<(String, usize)>);
 impl WorkerScope {
     pub fn enter(operation: String, worker: usize) -> Self {
         Self(WORKER.with(|current| current.replace(Some((operation, worker)))))
@@ -91,7 +91,7 @@ impl Drop for WorkerScope {
     }
 }
 
-pub(crate) struct Timer {
+pub struct Timer {
     phase: Phase,
     started: Instant,
     pause_before: Duration,
@@ -129,7 +129,7 @@ impl Drop for Timer {
     }
 }
 
-pub(crate) struct FileTiming {
+pub struct FileTiming {
     started: Instant,
     source: std::path::PathBuf,
     destination: std::path::PathBuf,

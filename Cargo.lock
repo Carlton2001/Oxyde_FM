@@ -4138,6 +4138,7 @@ dependencies = [
  "oxyde-archive-codec",
  "oxyde-archive-protocol",
  "oxyde-core",
+ "oxyde-platform-api",
  "oxyde-preview",
  "oxyde-preview-protocol",
  "percent-encoding",
@@ -4217,6 +4218,19 @@ dependencies = [
  "tokio",
  "unicode-normalization",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "oxyde-platform-api"
+version = "2.3.3"
+dependencies = [
+ "dirs 7.0.0",
+ "log",
+ "notify",
+ "oxyde-archive-protocol",
+ "oxyde-core",
+ "serde",
+ "tempfile",
 ]
 
 [[package]]

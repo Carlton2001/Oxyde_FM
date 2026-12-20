@@ -28,7 +28,7 @@ const STAGES: [CopyStage; 4] = [
 
 /// One operation's stages: the workers in each, and the bytes read back so far.
 #[derive(Default, Debug)]
-pub(crate) struct CopyStages {
+pub struct CopyStages {
     active: [AtomicUsize; 4],
     verified: AtomicU64,
 }
@@ -79,7 +79,7 @@ thread_local! {
 }
 
 /// The stages this thread's copies report to, until dropped.
-pub(crate) struct Scope(Option<Arc<CopyStages>>);
+pub struct Scope(Option<Arc<CopyStages>>);
 
 impl Scope {
     pub fn enter(stages: Option<Arc<CopyStages>>) -> Self {
@@ -94,17 +94,17 @@ impl Drop for Scope {
 }
 
 /// The stages this thread reports to, for a helper thread to carry.
-pub(crate) fn current() -> Option<Arc<CopyStages>> {
+pub fn current() -> Option<Arc<CopyStages>> {
     CURRENT.with(|current| current.borrow().clone())
 }
 
 /// This thread's operation in `stage` until the guard drops; nothing without one.
-pub(crate) fn enter(stage: CopyStage) -> StageGuard {
+pub fn enter(stage: CopyStage) -> StageGuard {
     current().map_or(StageGuard(None), |stages| stages.enter(stage))
 }
 
 /// `bytes` more read back and found as written.
-pub(crate) fn verified(bytes: u64) {
+pub fn verified(bytes: u64) {
     CURRENT.with(|current| {
         if let Some(stages) = current.borrow().as_ref() {
             stages.add_verified(bytes);
@@ -112,7 +112,7 @@ pub(crate) fn verified(bytes: u64) {
     });
 }
 
-pub(crate) struct StageGuard(Option<(Arc<CopyStages>, CopyStage)>);
+pub struct StageGuard(Option<(Arc<CopyStages>, CopyStage)>);
 
 impl Drop for StageGuard {
     fn drop(&mut self) {

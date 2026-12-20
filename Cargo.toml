@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 # Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
-members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview"]
+members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api"]
 default-members = ["."]
 exclude = [
     "shell/oxyde-file-dialog",
@@ -60,6 +60,7 @@ name = "oxyde_lib"
 embed-resource = "3.0.11"
 
 [dependencies]
+oxyde-platform-api = { path = "crates/oxyde-platform-api" }
 oxyde-archive-codec = { path = "crates/oxyde-archive-codec" }
 oxyde-archive-protocol = { path = "crates/oxyde-archive-protocol" }
 oxyde-core = { path = "crates/oxyde-core" }
