@@ -2,9 +2,13 @@ use super::*;
 use std::io::{Cursor, Write};
 
 fn refusal(path: &Path) -> Option<ArchivePasswordFailure> {
-    verify_file(path, File::open(path).unwrap())
-        .err()
-        .and_then(|error| ArchivePasswordFailure::from_message(&error.to_string()))
+    verify_file(
+        path,
+        File::open(path).unwrap(),
+        crate::utils::archive_password::for_archive(path).as_ref(),
+    )
+    .err()
+    .and_then(|error| ArchivePasswordFailure::from_message(&error.to_string()))
 }
 
 #[test]

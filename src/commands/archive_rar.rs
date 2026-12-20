@@ -6,7 +6,9 @@ use crate::models::{CommandError, FileEntry};
 use crate::utils::archive_io_protocol::{invalid, Entry, Frame, Message, Timestamp, MAX_BLOCK};
 use crate::utils::archive_io_stream::{Connection, Exchange, Reader, WindowReader};
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
-use crate::utils::archive_password::{self, ArchiveSecret};
+#[cfg(test)]
+use crate::utils::archive_password;
+use crate::utils::archive_password::ArchiveSecret;
 use crate::utils::archive_security::relative_archive_path;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, Write};
@@ -89,13 +91,13 @@ fn member_name(meta: &rars::ArchiveMemberMeta, set: bool) -> Result<String, Comm
 pub(super) fn indexed_file(
     path: &Path,
     file: File,
+    secret: Option<&ArchiveSecret>,
     limits: ArchiveLimits,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let budget = ArchiveBudget::new(limits);
     budget.checkpoint(checkpoint)?;
-    let secret = archive_password::for_archive(path);
-    let archive = parse(BufReader::new(file), secret.as_ref(), limits)?;
+    let archive = parse(BufReader::new(file), secret, limits)?;
     let origin = Arc::new(path.to_path_buf());
     let mut files = Vec::new();
     for member in archive.members() {
@@ -156,16 +158,15 @@ impl Write for Sample {
     }
 }
 
-/// The remembered password against the smallest encrypted member, up to `sample`
+/// The request password against the smallest encrypted member, up to `sample`
 /// bytes; `None` when it opens the archive or the archive is left to the action.
-pub(super) fn verify(path: &Path, file: File, sample: u64) -> Option<ArchivePasswordFailure> {
-    let secret = archive_password::for_archive(path);
+pub(super) fn verify(
+    file: File,
+    secret: Option<&ArchiveSecret>,
+    sample: u64,
+) -> Option<ArchivePasswordFailure> {
     let refusal = |error: CommandError| ArchivePasswordFailure::from_message(&error.to_string());
-    let archive = match parse(
-        BufReader::new(file),
-        secret.as_ref(),
-        ArchiveLimits::LISTING,
-    ) {
+    let archive = match parse(BufReader::new(file), secret, ArchiveLimits::LISTING) {
         Ok(archive) => archive,
         Err(error) => return refusal(error),
     };
@@ -184,20 +185,19 @@ pub(super) fn verify(path: &Path, file: File, sample: u64) -> Option<ArchivePass
         return Some(ArchivePasswordFailure::Required);
     }
     let mut index = 0;
-    let result =
-        archive.extract_with_control(options(secret.as_ref(), ArchiveLimits::LISTING), |member| {
-            let current = index;
-            index += 1;
-            Ok(if current == chosen {
-                rars::ExtractionDecision::Extract(Box::new(Sample { left: sample }))
-            } else if current > chosen {
-                rars::ExtractionDecision::Stop
-            } else if solid && !member.meta.is_directory {
-                rars::ExtractionDecision::Extract(Box::new(io::sink()))
-            } else {
-                rars::ExtractionDecision::Skip
-            })
-        });
+    let result = archive.extract_with_control(options(secret, ArchiveLimits::LISTING), |member| {
+        let current = index;
+        index += 1;
+        Ok(if current == chosen {
+            rars::ExtractionDecision::Extract(Box::new(Sample { left: sample }))
+        } else if current > chosen {
+            rars::ExtractionDecision::Stop
+        } else if solid && !member.meta.is_directory {
+            rars::ExtractionDecision::Extract(Box::new(io::sink()))
+        } else {
+            rars::ExtractionDecision::Skip
+        })
+    });
     match result {
         Ok(_) => None,
         Err(error) if error.to_string().contains("Sample complete") => None,

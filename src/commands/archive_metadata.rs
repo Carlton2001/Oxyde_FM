@@ -1,9 +1,12 @@
 //! Validated metadata for ZIP/TAR navigation and name search. No output files.
 use crate::models::{CommandError, FileEntry};
+#[cfg(test)]
 use crate::platform::platform;
+#[cfg(test)]
 use crate::systems::path_parents::HeldParents;
 use crate::utils::archive::ArchiveFormat;
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits, BudgetReader};
+use crate::utils::archive_password::ArchiveSecret;
 use crate::utils::archive_security::relative_archive_path;
 use std::{
     fs::File,
@@ -89,6 +92,7 @@ fn member(
     }))
 }
 
+#[cfg(test)]
 pub(super) fn indexed_files(
     path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -96,6 +100,7 @@ pub(super) fn indexed_files(
     indexed_with_limits(path, ArchiveLimits::LISTING, checkpoint)
 }
 
+#[cfg(test)]
 fn indexed_with_limits(
     path: &Path,
     limits: ArchiveLimits,
@@ -104,7 +109,13 @@ fn indexed_with_limits(
     let parents = HeldParents::new(path)?;
     let resolved = parents.resolved_path(path)?;
     let file = platform().open_archive_source(&resolved, false)?;
-    indexed_file(path, file, limits, checkpoint)
+    indexed_file(
+        path,
+        file,
+        crate::utils::archive_password::for_archive(path).as_ref(),
+        limits,
+        checkpoint,
+    )
 }
 
 /// The isolated worker receives the selected read-only object, never opens a
@@ -112,6 +123,7 @@ fn indexed_with_limits(
 pub(super) fn indexed_file(
     path: &Path,
     file: File,
+    secret: Option<&ArchiveSecret>,
     limits: ArchiveLimits,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
@@ -119,7 +131,7 @@ pub(super) fn indexed_file(
     let archive_origin = std::sync::Arc::new(path.to_path_buf());
     budget.checkpoint(checkpoint)?;
     if ArchiveFormat::from_path(path) == Some(ArchiveFormat::Rar) {
-        return super::archive_rar::indexed_file(path, file, limits, checkpoint);
+        return super::archive_rar::indexed_file(path, file, secret, limits, checkpoint);
     }
     let format = ArchiveFormat::from_path(path)
         .filter(|format| {

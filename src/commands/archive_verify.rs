@@ -15,12 +15,15 @@ const SAMPLE: u64 = 1024 * 1024;
 
 /// `Ok` when the password opens the archive, or when it needs none; a damaged archive
 /// is left to the action, which reports it.
-pub(crate) fn verify_file(path: &Path, file: File) -> Result<(), CommandError> {
-    let secret = archive_password::for_archive(path);
+pub(crate) fn verify_file(
+    path: &Path,
+    file: File,
+    secret: Option<&ArchiveSecret>,
+) -> Result<(), CommandError> {
     let refusal = match ArchiveFormat::from_path(path) {
-        Some(ArchiveFormat::Zip) => zip(file, secret.as_ref()),
-        Some(ArchiveFormat::SevenZip) => seven(file, secret.as_ref()),
-        Some(ArchiveFormat::Rar) => super::archive_rar::verify(path, file, SAMPLE),
+        Some(ArchiveFormat::Zip) => zip(file, secret),
+        Some(ArchiveFormat::SevenZip) => seven(file, secret),
+        Some(ArchiveFormat::Rar) => super::archive_rar::verify(file, secret, SAMPLE),
         _ => None,
     };
     refusal.map_or(Ok(()), |failure| Err(failure.into()))

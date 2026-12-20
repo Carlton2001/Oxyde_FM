@@ -2,7 +2,6 @@
 use super::archive_iso_open::extract_iso;
 #[cfg(test)]
 pub(crate) use super::archive_iso_open::extract_iso_file_for_open;
-use super::archive_iso_open::list_iso;
 #[cfg(test)]
 pub(crate) use super::archive_seven_open::extract_seven_file_for_open;
 #[cfg(test)]
@@ -11,10 +10,12 @@ use crate::models::{CommandError, FileEntry};
 use crate::platform::platform;
 pub use crate::utils::archive::{is_archive, split_virtual_path, ArchiveFormat};
 #[cfg(test)]
-use crate::utils::archive_limits::BudgetReader;
+use crate::utils::archive_limits::ArchiveBudget;
+use crate::utils::archive_limits::ArchiveLimits;
 #[cfg(test)]
-use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
+use crate::utils::archive_limits::BudgetReader;
 pub(crate) use crate::utils::archive_listing_protocol::{directory_entries, DIRECTORY_NOT_FOUND};
+use crate::utils::archive_password::ArchiveSecret;
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::archive_security::ExtractionRoot;
@@ -23,7 +24,8 @@ use crate::utils::path_security::validate_path;
 use log::info;
 use std::collections::HashSet;
 #[cfg(test)]
-use std::fs::{self, File};
+use std::fs;
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 #[cfg(test)]
@@ -42,7 +44,11 @@ pub fn create_archive_directory_with_quality(
 pub fn verify_archive_password(path: &Path) -> Result<(), CommandError> {
     #[cfg(test)]
     {
-        super::archive_verify::verify_file(path, std::fs::File::open(path)?)
+        super::archive_verify::verify_file(
+            path,
+            File::open(path)?,
+            crate::utils::archive_password::for_archive(path).as_ref(),
+        )
     }
     #[cfg(not(test))]
     {
@@ -162,7 +168,16 @@ pub fn list_archive_contents_checked(
     #[cfg(test)]
     {
         checkpoint()?;
-        list_archive_contents_local(archive_path, internal_path)
+        let path = validate_path(&archive_path)?;
+        relative_archive_path(&internal_path)?;
+        crate::utils::archive_security::with_archive_source(&path, |file| {
+            list_archive_contents_local(
+                &path,
+                file,
+                &internal_path,
+                crate::utils::archive_password::for_archive(&path).as_ref(),
+            )
+        })
     }
     #[cfg(not(test))]
     {
@@ -176,29 +191,29 @@ pub fn list_archive_contents_checked(
     }
 }
 
-/// Parser entry used inside the headless worker, and directly on Linux.
+/// Parse the supplied source under its logical name.
 pub(crate) fn list_archive_contents_local(
-    archive_path: String,
-    internal_path: String,
+    path: &Path,
+    file: File,
+    internal_path: &str,
+    secret: Option<&ArchiveSecret>,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    let path_buf = validate_path(&archive_path)?;
-    let path = path_buf.as_path();
-    relative_archive_path(&internal_path)?;
+    relative_archive_path(internal_path)?;
     let format = ArchiveFormat::from_path(path).ok_or(CommandError::ArchiveError(
         "Unsupported archive format".to_string(),
     ))?;
 
     match format {
-        ArchiveFormat::SevenZip => list_seven_zip(path, &internal_path),
+        ArchiveFormat::SevenZip => list_seven_zip(path, file, internal_path, secret),
         format
             if matches!(
                 format,
                 ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)
             ) || format.is_tar() =>
         {
-            list_indexed_metadata(path, &internal_path)
+            list_indexed_metadata(path, file, internal_path, secret)
         }
-        ArchiveFormat::Iso => list_iso(path, &internal_path),
+        ArchiveFormat::Iso => super::archive_iso_open::list_iso_file(path, file, internal_path),
         _ => Err(CommandError::ArchiveError(
             "Unsupported archive format".to_string(),
         )),
@@ -220,7 +235,14 @@ pub(crate) fn index_archive_contents(
 ) -> Result<Vec<FileEntry>, CommandError> {
     #[cfg(test)]
     {
-        index_archive_contents_local(path, checkpoint)
+        crate::utils::archive_security::with_archive_source(path, |file| {
+            index_archive_contents_local(
+                path,
+                file,
+                crate::utils::archive_password::for_archive(path).as_ref(),
+                checkpoint,
+            )
+        })
     }
     #[cfg(not(test))]
     {
@@ -251,6 +273,8 @@ pub fn index_archive_for_preview(
 
 pub(crate) fn index_archive_contents_local(
     path: &Path,
+    file: File,
+    secret: Option<&ArchiveSecret>,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     match ArchiveFormat::from_path(path) {
@@ -260,10 +284,22 @@ pub(crate) fn index_archive_contents_local(
                 ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)
             ) || format.is_tar() =>
         {
-            super::archive_metadata::indexed_files(path, checkpoint)
+            super::archive_metadata::indexed_file(
+                path,
+                file,
+                secret,
+                ArchiveLimits::LISTING,
+                checkpoint,
+            )
         }
-        Some(ArchiveFormat::SevenZip) => super::archive_seven_open::indexed_files(path, checkpoint),
-        Some(ArchiveFormat::Iso) => super::archive_iso_open::indexed_files(path, checkpoint),
+        Some(ArchiveFormat::SevenZip) => super::archive_seven_open::indexed_file(
+            path,
+            file,
+            secret,
+            ArchiveLimits::LISTING,
+            checkpoint,
+        ),
+        Some(ArchiveFormat::Iso) => super::archive_iso_open::indexed_file(path, file, checkpoint),
         _ => Err(CommandError::ArchiveError(
             "Unsupported archive search format".into(),
         )),
@@ -272,16 +308,25 @@ pub(crate) fn index_archive_contents_local(
 
 fn list_indexed_metadata(
     path: &Path,
+    file: File,
     internal_prefix: &str,
+    secret: Option<&ArchiveSecret>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     directory_entries(
         path,
         internal_prefix,
-        super::archive_metadata::indexed_files(path, &|| Ok(()))?,
+        super::archive_metadata::indexed_file(path, file, secret, ArchiveLimits::LISTING, &|| {
+            Ok(())
+        })?,
     )
 }
 
-fn list_seven_zip(path: &Path, internal_prefix: &str) -> Result<Vec<FileEntry>, CommandError> {
+fn list_seven_zip(
+    path: &Path,
+    file: File,
+    internal_prefix: &str,
+    secret: Option<&ArchiveSecret>,
+) -> Result<Vec<FileEntry>, CommandError> {
     let mut entries = Vec::new();
     let archive_origin = std::sync::Arc::new(path.to_path_buf());
     let normalized = relative_archive_path(internal_prefix)?
@@ -296,7 +341,13 @@ fn list_seven_zip(path: &Path, internal_prefix: &str) -> Result<Vec<FileEntry>, 
     let mut found = normalized.is_empty();
 
     // Listing needs only the 7z header; do not decompress every file while navigating.
-    for entry in super::archive_seven_open::indexed_files(path, &|| Ok(()))? {
+    for entry in super::archive_seven_open::indexed_file(
+        path,
+        file,
+        secret,
+        ArchiveLimits::LISTING,
+        &|| Ok(()),
+    )? {
         let name = Path::new(&entry.path)
             .strip_prefix(path)
             .map_err(|_| CommandError::ArchiveError("Invalid archive entry path".into()))?

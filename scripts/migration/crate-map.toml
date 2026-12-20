@@ -354,6 +354,10 @@ path = "src/utils/*"
 crate = "platform-api"
 
 [[rule]]
+path = "src/utils/archive_password.rs"
+crate = "archive"
+
+[[rule]]
 path = "src/utils/archive_codec*"
 crate = "archive-codec"
 
@@ -423,11 +427,6 @@ linux = "platform-linux"
 file = "src/models/transaction.rs"
 default = "fs"
 items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "platform-api", HistoryMoveIdentity = "platform-api", HistoryLinkIdentity = "platform-api", HistoryDeletedItem = "platform-api" }
-
-[[split]]
-file = "src/utils/archive_password.rs"
-default = "archive"
-items = { install_worker_secret = "archive-codec" }
 
 [[split]]
 file = "src/utils/image_preview_decode.rs"
@@ -530,22 +529,6 @@ items = { ShellNewCommand = "platform-api", ShellNewEntry = "platform-api" }
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C04"
-lot = "4"
-from = "archive-codec"
-to = "platform-api"
-files = ["src/commands/archive_iso_open.rs", "src/commands/archive_metadata.rs", "src/commands/archive_seven_open.rs"]
-action = "Les lecteurs reçoivent un fichier déjà ouvert ; l'ouverture par HeldParents et Platform::open_archive_source passe chez l'appelant (worker de liste Linux, tests du parent)"
-
-[[change]]
-id = "C05"
-lot = "4"
-from = "archive-codec"
-to = "archive"
-symbols = ["utils::archive_password::for_archive", "utils::archive_password::WORKER"]
-action = "Les lecteurs reçoivent le secret de la requête au lieu de consulter le stockage des mots de passe ; WORKER disparaît"
 
 [[change]]
 id = "C06"

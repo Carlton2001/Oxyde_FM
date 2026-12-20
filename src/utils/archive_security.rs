@@ -9,6 +9,16 @@ pub use oxyde_archive_protocol::utils::archive_security::{
     relative_archive_path, reserved_windows_name,
 };
 
+/// Keep all parent guards alive through parsing, including in local unit tests.
+pub(crate) fn with_archive_source<T>(
+    path: &Path,
+    parse: impl FnOnce(File) -> Result<T, crate::models::CommandError>,
+) -> Result<T, crate::models::CommandError> {
+    let parents = crate::systems::path_parents::HeldParents::new(path)?;
+    let resolved = parents.resolved_path(path)?;
+    parse(platform().open_archive_source(&resolved, false)?)
+}
+
 /// Holds the absolute root and its ancestors against replacement on Windows.
 pub struct ExtractionRoot {
     path: PathBuf,

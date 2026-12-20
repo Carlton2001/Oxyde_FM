@@ -6,7 +6,6 @@ pub use oxyde_archive_protocol::utils::archive_password::{
     receive, send, ArchiveSecret, MAX_BYTES,
 };
 use std::collections::HashMap;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -17,9 +16,6 @@ fn store() -> &'static Mutex<Store> {
     static STORE: OnceLock<Mutex<Store>> = OnceLock::new();
     STORE.get_or_init(Default::default)
 }
-
-/// The one password a worker process received for its request.
-static WORKER: OnceLock<Option<ArchiveSecret>> = OnceLock::new();
 
 /// The archive as the store knows it. Operations open a canonical path, which Windows
 /// writes `\\?\C:\…`, while the dialog names the displayed one: both find the same entry.
@@ -72,23 +68,13 @@ fn forget_in(store: &mut Store, key: &Path) {
     }
 }
 
-/// The password to try for `archive`: the worker's own, or the one remembered.
+/// The password remembered by the parent.
 pub fn for_archive(archive: &Path) -> Option<ArchiveSecret> {
-    if let Some(secret) = WORKER.get() {
-        return secret.clone();
-    }
     store()
         .lock()
         .ok()?
         .get(&key(archive))
         .map(|(secret, _)| secret.clone())
-}
-
-/// Temporary adapter until the readers take the request's secret directly (C05).
-pub(crate) fn install_worker_secret(secret: Option<ArchiveSecret>) -> io::Result<()> {
-    WORKER
-        .set(secret)
-        .map_err(|_| io::Error::other("Archive password already received"))
 }
 
 #[cfg(test)]

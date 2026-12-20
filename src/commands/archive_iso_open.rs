@@ -1,7 +1,9 @@
 //! Bounded ISO indexing shared by navigation, search and extraction.
 use super::archive::safe_iso_component;
 use crate::models::{CommandError, FileEntry};
+#[cfg(test)]
 use crate::platform::platform;
+#[cfg(test)]
 use crate::systems::path_parents::HeldParents;
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits, BudgetReader};
 use crate::utils::archive_security::relative_archive_path;
@@ -479,17 +481,11 @@ fn copy_extents<R: Read + Seek>(
     Ok(())
 }
 
-pub(super) fn indexed_files(
-    archive: &Path,
-    checkpoint: &dyn Fn() -> io::Result<()>,
-) -> Result<Vec<FileEntry>, CommandError> {
-    let parents = HeldParents::new(archive)?;
-    let source = parents.resolved_path(archive)?;
-    indexed_file(
-        archive,
-        platform().open_archive_source(&source, false)?,
-        checkpoint,
-    )
+#[cfg(test)]
+fn list_iso(archive: &Path, internal: &str) -> Result<Vec<FileEntry>, CommandError> {
+    crate::utils::archive_security::with_archive_source(archive, |file| {
+        list_iso_file(archive, file, internal)
+    })
 }
 pub(super) fn indexed_file(
     archive: &Path,
@@ -508,9 +504,13 @@ pub(super) fn indexed_file(
         .collect()
 }
 
-pub(super) fn list_iso(archive: &Path, internal: &str) -> Result<Vec<FileEntry>, CommandError> {
+pub(super) fn list_iso_file(
+    archive: &Path,
+    file: File,
+    internal: &str,
+) -> Result<Vec<FileEntry>, CommandError> {
     let requested = relative_archive_path(internal)?;
-    let entries = indexed_files(archive, &|| Ok(()))?;
+    let entries = indexed_file(archive, file, &|| Ok(()))?;
     if !requested.as_os_str().is_empty()
         && !entries
             .iter()

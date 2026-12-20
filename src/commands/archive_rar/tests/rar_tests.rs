@@ -38,6 +38,7 @@ fn members_list_with_their_paths_sizes_and_folders() {
     let files = indexed_file(
         &path,
         File::open(&path).unwrap(),
+        None,
         ArchiveLimits::LISTING,
         &|| Ok(()),
     )
@@ -49,7 +50,7 @@ fn members_list_with_their_paths_sizes_and_folders() {
     );
     assert_eq!(note.size, 14);
     assert!(files.iter().any(|file| file.name == "docs" && file.is_dir));
-    assert_eq!(verify(&path, File::open(&path).unwrap(), 1024), None);
+    assert_eq!(verify(File::open(&path).unwrap(), None, 1024), None);
 }
 
 #[test]
@@ -69,11 +70,18 @@ fn encrypted_headers_need_the_password_to_list_and_content_to_verify() {
         indexed_file(
             path,
             File::open(path).unwrap(),
+            crate::utils::archive_password::for_archive(path).as_ref(),
             ArchiveLimits::LISTING,
             &|| Ok(()),
         )
     };
-    let check = |path: &Path| verify(path, File::open(path).unwrap(), 1024);
+    let check = |path: &Path| {
+        verify(
+            File::open(path).unwrap(),
+            crate::utils::archive_password::for_archive(path).as_ref(),
+            1024,
+        )
+    };
     assert_eq!(
         refusal(list(&locked)),
         Some(ArchivePasswordFailure::Required)
@@ -108,6 +116,7 @@ fn links_are_refused() {
     assert!(indexed_file(
         &path,
         File::open(&path).unwrap(),
+        None,
         ArchiveLimits::LISTING,
         &|| Ok(())
     )

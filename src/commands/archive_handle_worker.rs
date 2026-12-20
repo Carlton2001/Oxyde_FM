@@ -1,5 +1,6 @@
 //! Metadata parser with one inherited read-only file and three IPC handles.
 use crate::models::{CommandError, FileEntry};
+use crate::utils::archive_password::ArchiveSecret;
 use crate::utils::{
     archive::ArchiveFormat, archive_limits::ArchiveLimits, archive_listing_protocol,
     archive_security::relative_archive_path,
@@ -12,7 +13,11 @@ use std::{
 
 pub use crate::utils::archive_listing_protocol::HANDLE_FLAG as FLAG;
 
-fn indexed(path: &Path, file: File) -> Result<Vec<FileEntry>, CommandError> {
+fn indexed(
+    path: &Path,
+    file: File,
+    secret: Option<&ArchiveSecret>,
+) -> Result<Vec<FileEntry>, CommandError> {
     match ArchiveFormat::from_path(path) {
         Some(format)
             if matches!(
@@ -20,11 +25,21 @@ fn indexed(path: &Path, file: File) -> Result<Vec<FileEntry>, CommandError> {
                 ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)
             ) || format.is_tar() =>
         {
-            super::archive_metadata::indexed_file(path, file, ArchiveLimits::LISTING, &|| Ok(()))
+            super::archive_metadata::indexed_file(
+                path,
+                file,
+                secret,
+                ArchiveLimits::LISTING,
+                &|| Ok(()),
+            )
         }
-        Some(ArchiveFormat::SevenZip) => {
-            super::archive_seven_open::indexed_file(path, file, ArchiveLimits::LISTING, &|| Ok(()))
-        }
+        Some(ArchiveFormat::SevenZip) => super::archive_seven_open::indexed_file(
+            path,
+            file,
+            secret,
+            ArchiveLimits::LISTING,
+            &|| Ok(()),
+        ),
         Some(ArchiveFormat::Iso) => super::archive_iso_open::indexed_file(path, file, &|| Ok(())),
         _ => Err(CommandError::ArchiveError(
             "Unsupported archive metadata format".into(),
@@ -92,7 +107,6 @@ pub fn run_if_requested() -> bool {
             return Err(io::Error::other("Invalid metadata start gate"));
         }
         let secret = crate::utils::archive_password::receive(&mut io::stdin())?;
-        crate::utils::archive_password::install_worker_secret(secret)?;
         let mode = arguments
             .next()
             .ok_or_else(|| io::Error::other("Missing metadata mode"))?;
@@ -118,9 +132,9 @@ pub fn run_if_requested() -> bool {
         let file = unsafe { File::from_raw_handle(handle as *mut std::ffi::c_void) };
         let path = Path::new(&archive);
         let entries = if mode == archive_listing_protocol::VERIFY_MODE {
-            super::archive_verify::verify_file(path, file).map(|()| Vec::new())
+            super::archive_verify::verify_file(path, file, secret.as_ref()).map(|()| Vec::new())
         } else {
-            indexed(path, file)
+            indexed(path, file, secret.as_ref())
         };
         let mut output = io::stdout().lock();
         let encoded = if mode == archive_listing_protocol::INDEX_MODE

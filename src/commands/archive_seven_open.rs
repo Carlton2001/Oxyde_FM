@@ -1,8 +1,11 @@
 //! Shared 7z metadata checks and targeted decoding of the selected compression block.
 use crate::models::{CommandError, FileEntry};
+#[cfg(test)]
 use crate::platform::platform;
+#[cfg(test)]
 use crate::systems::path_parents::HeldParents;
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
+use crate::utils::archive_password::ArchiveSecret;
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::{archive_limits::BudgetReader, archive_security::ExtractionRoot};
@@ -86,6 +89,7 @@ pub(super) fn validate_entry_type(entry: &ArchiveEntry) -> io::Result<()> {
 }
 
 /// Names and sizes come from the header, without constructing content decoders.
+#[cfg(test)]
 pub(super) fn indexed_files(
     archive_path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -93,6 +97,7 @@ pub(super) fn indexed_files(
     indexed_with_limits(archive_path, ArchiveLimits::LISTING, checkpoint)
 }
 
+#[cfg(test)]
 fn indexed_with_limits(
     archive_path: &Path,
     limits: ArchiveLimits,
@@ -103,6 +108,7 @@ fn indexed_with_limits(
     indexed_file(
         archive_path,
         platform().open_archive_source(&resolved, false)?,
+        crate::utils::archive_password::for_archive(archive_path).as_ref(),
         limits,
         checkpoint,
     )
@@ -110,6 +116,7 @@ fn indexed_with_limits(
 pub(super) fn indexed_file(
     archive_path: &Path,
     file: File,
+    secret: Option<&ArchiveSecret>,
     limits: ArchiveLimits,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
@@ -120,8 +127,7 @@ pub(super) fn indexed_file(
         checkpoint,
     };
     // Encrypted headers hide even the names: listing needs the password too.
-    let secret = crate::utils::archive_password::for_archive(archive_path);
-    let password = secret.as_ref().map_or_else(
+    let password = secret.map_or_else(
         Password::empty,
         crate::utils::archive_password::seven_password,
     );

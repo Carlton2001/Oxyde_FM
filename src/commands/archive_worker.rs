@@ -2,6 +2,8 @@
 use crate::utils::archive_listing_protocol;
 use std::io::{Read, Write};
 
+use crate::utils::archive_security::with_archive_source;
+
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
     let (index, verify) = match arguments.next().as_deref() {
@@ -23,7 +25,6 @@ pub fn run_if_requested() -> bool {
             return Err(std::io::Error::other("Invalid archive start gate"));
         }
         let secret = crate::utils::archive_password::receive(&mut std::io::stdin())?;
-        crate::utils::archive_password::install_worker_secret(secret)?;
         #[cfg(not(target_os = "windows"))]
         crate::platform::platform().initialize_preview_worker()?;
         let archive = arguments
@@ -46,12 +47,27 @@ pub fn run_if_requested() -> bool {
         let result = if verify {
             std::fs::File::open(&path)
                 .map_err(crate::models::CommandError::from)
-                .and_then(|file| super::archive_verify::verify_file(&path, file))
+                .and_then(|file| super::archive_verify::verify_file(&path, file, secret.as_ref()))
                 .map(|()| Vec::new())
         } else if index {
-            super::archive::index_archive_contents_local(&path, &|| Ok(()))
+            with_archive_source(&path, |file| {
+                super::archive::index_archive_contents_local(&path, file, secret.as_ref(), &|| {
+                    Ok(())
+                })
+            })
         } else {
-            super::archive::list_archive_contents_local(archive, internal)
+            crate::utils::archive_security::relative_archive_path(&internal)
+                .map_err(crate::models::CommandError::from)
+                .and_then(|_| {
+                    with_archive_source(&path, |file| {
+                        super::archive::list_archive_contents_local(
+                            &path,
+                            file,
+                            &internal,
+                            secret.as_ref(),
+                        )
+                    })
+                })
         };
         let encode = |result, output: &mut std::io::StdoutLock<'_>| {
             if index {
