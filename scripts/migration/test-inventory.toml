@@ -694,7 +694,7 @@
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
-"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
+"oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -738,7 +738,7 @@
 
 [added.93375c2b6f72ce378096cbb32cada0064cf166a0.windows]
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
-"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
+"oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -780,7 +780,7 @@
 
 [added.97db08270015b2fa145e1933e69662c68ed1031f.windows]
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
-"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
+"oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -899,7 +899,7 @@
 
 [added.de17652ff07519799eb21c393859aeabb732a7c4.windows]
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
-"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
+"oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -1009,7 +1009,7 @@
 
 [added.119e13ea1c3f71f73dae186584cf5460e74c835e.windows]
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
-"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
+"oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 
 [added.119e13ea1c3f71f73dae186584cf5460e74c835e.linux]
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."

@@ -49,7 +49,7 @@ Sur 1 475 fichiers, le relevé de 36aef927 (sources de f7650f6c) ne laisse aucun
 | oxyde-archive | Implémentation du contrat d'archives d'oxyde-fs, orchestration parent, stockage des mots de passe en mémoire, espace virtuel (listage et renommage compris), sonde, validation, mutations et récupération des archives |
 | oxyde-archive-codec | Lecteurs et écrivains de formats sur fichiers ouverts et flux, adaptation aux bibliothèques de compression et conversion de leurs erreurs |
 | oxyde-archive-protocol | Trames, identifiants de messages et d'options des workers, transport des secrets, limites, budgets, état d'extraction, erreurs de transport, validation lexicale des noms et découpage d'un index en contenu de dossier (`directory_entries`) |
-| oxyde-preview | Décodage, lecteurs de métadonnées fichier, audio et Office, adaptateur SVG (GPUI). Sans dépendance à Platform. Cache et sessions de vue restent dans oxyde-ui |
+| oxyde-preview | Décodage, lecteurs de métadonnées fichier, audio et Office, adaptateur SVG avec rendu fourni par l’appelant. Sans dépendance à GPUI ni à Platform. Cache et sessions de vue restent dans oxyde-ui |
 | oxyde-preview-protocol | Messages, politiques et limites de décodage, types audio sérialisés (pochette comprise), constantes des modes des workers d'aperçu et d'icônes |
 | oxyde-archive-io-worker, oxyde-archive-list-worker | Entrées des processus confinés pour les flux et les listes. Le worker de liste Linux ouvre l'archive dans son bac à sable par HeldParents et l'implémentation Linux, comme aujourd'hui |
 | oxyde-image-worker | Modes image, Office et audio sous Windows. Conserver le comportement actuel sur Linux |
@@ -71,7 +71,7 @@ oxyde-image-worker → oxyde-preview → oxyde-preview-protocol → oxyde-core
 implémentations natives, oxyde-ui, workers → oxyde-worker-runtime
 ~~~
 
-L'application installe les services natifs pour les consommateurs. Les implémentations ne remontent ni vers l'interface ni vers les moteurs. Les protocoles restent indépendants de GPUI, des bibliothèques de compression, du lancement des processus et du stockage. Seul oxyde-preview, parmi les bibliothèques, utilise GPUI, pour le rendu SVG du worker image Windows.
+L'application installe les services natifs pour les consommateurs. Les implémentations ne remontent ni vers l'interface ni vers les moteurs. Les protocoles restent indépendants de GPUI, des bibliothèques de compression, du lancement des processus et du stockage. L’interface et le worker image Windows fournissent le rendu SVG de GPUI à oxyde-preview. Les lecteurs restent indépendants de GPUI, même quand les fonctionnalités du workspace sont unifiées.
 
 Chaque extraction livre un README court indiquant API, dépendances autorisées, invariants et filtres de test. Ajouter un AGENTS.md local seulement pour les consignes propres au domaine. Garder les règles communes à la racine.
 
@@ -200,7 +200,7 @@ Au lot 0, rejouer `python scripts/migration/crate_graph.py --self-test` et `--ch
 | Étape | Contrôle obligatoire |
 |---|---|
 | Dès le lot 0, sur les deux OS | Relever les imports natifs des binaires livrés et vérifier le lancement confiné. Répéter après chaque changement concerné. Tant qu'un worker appartient au package racine, son graphe Cargo est partagé avec l'application qui utilise GPUI. crate_graph.py vérifie déjà qu'aucun code destiné aux protocoles, au codec, à worker-runtime, aux implémentations natives, aux moteurs ni aux workers d'archives n'utilise GPUI. |
-| Dès chaque extraction de bibliothèque | Refuser GPUI direct ou transitif dans les protocoles, le codec, worker-runtime et les implémentations natives (le worker de liste Linux dépend de platform-linux). Vérifier le graphe de production par cible avec `cargo tree --offline --locked -p <package> --target <triple> -e normal`. |
+| Dès chaque extraction de bibliothèque | Refuser GPUI direct ou transitif dans les protocoles, oxyde-preview, le codec, worker-runtime et les implémentations natives (le worker de liste Linux dépend de platform-linux). Vérifier le graphe de production par cible avec `cargo tree --offline --locked -p <package> --target <triple> -e normal`. |
 | Lot 10, worker par worker | Dès la création de chaque package de worker d'archives, lui appliquer aussi l'interdiction de GPUI et maintenir le contrôle des imports du binaire livré. Vérifier le worker image séparément avec ses fonctionnalités réelles, dont le rendu SVG sous Windows. |
 
 Refuser un membre inconnu de la carte. Vérifier aussi les chemins inverses vers GPUI dans le graphe unifié de production du workspace avec les fonctionnalités requises par les binaires. Une fois le worker image extrait, vérifier la présence de GPUI pour le SVG Windows et son absence pour le programme vide Linux.

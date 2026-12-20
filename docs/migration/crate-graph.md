@@ -1,6 +1,6 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 10ad326b (sources modifiées) avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur e4540b68 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
@@ -176,24 +176,24 @@ Références de production entre crates distinctes vers un élément ou un modul
 | Crate | Production | Tests seulement |
 |---|---|---|
 | core | base64, libc, serde, serde_json, tokio, windows | futures, tempfile |
-| archive-protocol | log, oxyde_core, serde, serde_json, zeroize | — |
-| archive-codec | blake3, bzip2, chrono, flate2, lz4_flex, lzma_rust2, oxyde_archive_protocol, oxyde_core, rars, sevenz_rust2, tar, zip, zstd | — |
+| archive-protocol | log, serde, serde_json, zeroize | — |
+| archive-codec | blake3, bzip2, chrono, flate2, lz4_flex, lzma_rust2, rars, sevenz_rust2, tar, zip, zstd | — |
 | preview-protocol | image | serde_json |
-| platform-api | blake3, dirs, futures, image, log, notify, oxyde_preview_protocol, raw_window_handle, serde_json, tempfile, tokio, trash, windows | — |
+| platform-api | blake3, dirs, futures, image, log, notify, raw_window_handle, serde_json, tempfile, tokio, trash, windows | — |
 | worker-runtime | — | — |
-| platform-windows | blake3, futures, image, log, oxyde_preview_protocol, raw_window_handle, roxmltree, serde_json, tempfile, trash, uuid, windows, zeroize, zip | lazy_static, lofty, once_cell, tokio |
-| platform-linux | async_io, base64, blake3, blocking, chrono, dirs, flate2, futures, glob, image, libc, libloading, log, oxyde_preview_protocol, percent_encoding, raw_window_handle, rustix, serde, tar, tempfile, trash, uuid, wayland_client, wayland_protocols, zbus, zeroize, zip | rars, serde_json, sevenz_rust2, walkdir, zstd |
-| preview | blake3, chrono, flate2, image, lofty, log, oxyde_preview_protocol, regex, roxmltree, zip | tempfile |
+| platform-windows | blake3, futures, image, log, raw_window_handle, roxmltree, serde_json, tempfile, trash, uuid, windows, zeroize, zip | lazy_static, lofty, once_cell, tokio |
+| platform-linux | async_io, base64, blake3, blocking, chrono, dirs, flate2, futures, glob, image, libc, libloading, log, percent_encoding, raw_window_handle, rustix, serde, tar, tempfile, trash, uuid, wayland_client, wayland_protocols, zbus, zeroize, zip | rars, serde_json, sevenz_rust2, walkdir, zstd |
+| preview | blake3, chrono, exif, flate2, image, lofty, log, regex, roxmltree, usvg, zip | tempfile |
 | rename | chrono, regex, serde_json | tempfile |
 | config | log, serde, serde_json, tempfile | — |
 | fs | blake3, chrono, env_logger, futures, jwalk, log, rayon, rustix, serde_json, tokio, trash, uuid, walkdir | dirs, libc, tempfile, zip |
-| archive | blake3, env_logger, libc, log, rustix, serde_json, sevenz_rust2, tar, tempfile, tokio, uuid, walkdir, zip, zstd | bzip2, flate2, lzma_rust2, oxyde_core, rars |
+| archive | blake3, env_logger, libc, log, rustix, serde_json, sevenz_rust2, tar, tempfile, tokio, uuid, walkdir, zip, zstd | bzip2, flate2, lzma_rust2, rars |
 | search | blake3, dashmap, glob, jwalk, log, regex, regex_automata, tempfile, tokio, unicode_normalization, walkdir | bzip2, flate2, lzma_rust2, sevenz_rust2, tar, zip, zstd |
 | integration-tests | — | bzip2, flate2, image, lz4_flex, lzma_rust2, rars, sevenz_rust2, tar, tempfile, tokio, walkdir, windows, zip, zstd |
-| ui | blake3, chrono, dirs, fluent_bundle, futures, glob, gpui, image, log, mden_syntax, notify, oxyde_preview_protocol, percent_encoding, pulldown_cmark, raw_window_handle, regex, rustix, serde_json, tempfile, tokio, unic_langid, uuid, zeroize | env_logger, flate2, gpui_platform, libc, syntect, two_face, zip |
+| ui | blake3, chrono, dirs, fluent_bundle, futures, glob, gpui, image, log, mden_syntax, notify, percent_encoding, pulldown_cmark, raw_window_handle, regex, rustix, serde_json, tempfile, tokio, unic_langid, uuid, zeroize | env_logger, flate2, gpui_platform, libc, syntect, two_face, zip |
 | archive-io-worker | uuid | — |
 | archive-list-worker | — | — |
-| image-worker | gpui, image, oxyde_preview_protocol, serde_json | — |
+| image-worker | gpui, image, serde_json | — |
 | folder-launcher | — | — |
 | oxyde | base64, env_logger, gpui, gpui_platform, image, log, minisign_verify, serde_json, tempfile, tokio, walkdir | — |
 

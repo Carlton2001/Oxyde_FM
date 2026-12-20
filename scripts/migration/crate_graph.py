@@ -963,7 +963,7 @@ def main(argv: list[str] | None = None) -> int:
     third = defaultdict(lambda: defaultdict(set))
     third_violations = []
     impls = []
-    extern_known = {n.replace("-", "_") for n in cargo_dependencies()}
+    extern_known = {n.replace("-", "_") for n in cargo_dependencies()} - ws.roots.keys()
     EXTERN_NAMES.update(extern_known)
 
     target_of = defaultdict(set)
@@ -1247,9 +1247,16 @@ def cargo_dependencies() -> set[str]:
             for name, spec in table.get(key, {}).items():
                 names.add(spec.get("package", name) if isinstance(spec, dict) else name)
                 names.add(name)
-    collect(data)
-    for target in data.get("target", {}).values():
-        collect(target)
+    # A reader's dependencies can disappear from the facade after extraction.
+    manifests = [data]
+    for member in data.get("workspace", {}).get("members", []):
+        manifests.append(tomllib.loads((ROOT / member / "Cargo.toml").read_text(encoding="utf-8")))
+    for manifest in manifests:
+        collect(manifest)
+        for target in manifest.get("target", {}).values():
+            collect(target)
+    if "kamadak-exif" in names:
+        names.add("exif")
     return names | {"gpui", "std", "core", "alloc"} - {"std", "core", "alloc"}
 
 
@@ -1437,7 +1444,7 @@ SELF_TEST_FILES = {
                 "pub use self::inner::*;\nmod inner { pub fn deep() {} }\nimpl crate::a::Marker for Thing {}\n"
                 "pub struct Wire {\n    #[serde(with = \"crate::a::hidden\")]\n    pub field: u8,\n}\n",
     "src/e.rs": "pub fn early() { crate::a::f(); }\nimpl crate::b::Thing {\n    pub fn extra(&self) {}\n}\n",
-    "src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n}\npub fn via() { let _ = crate::Current; }\n",
+    "src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n    exif::read();\n}\npub fn via() { let _ = crate::Current; }\n",
     "src/s.rs": "pub struct Shared;\npub fn low_fn() -> Shared { Shared }\npub fn forgotten() {}\n"
                 "#[cfg(target_os = \"windows\")]\npub fn kept() { crate::w::only(); }\n"
                 "pub struct LowWire {\n    #[serde(default = \"shared_default\")]\n    pub v: u8,\n}\n"
@@ -1460,7 +1467,7 @@ deps = ["high"]
 [crates.low]
 lot = "1"
 deps = []
-forbid = ["gpui"]
+forbid = ["gpui", "exif"]
 [crates.high]
 lot = "2"
 deps = ["low"]
@@ -1540,7 +1547,9 @@ def run_tree(base: Path, files: dict, config: str, *extra: str) -> tuple[int, li
     for rel, text in files.items():
         (base / rel).parent.mkdir(parents=True, exist_ok=True)
         (base / rel).write_text(text, encoding="utf-8")
-    (base / "Cargo.toml").write_text("[package]\nname = 'x'\n", encoding="utf-8")
+    (base / "Cargo.toml").write_text("[package]\nname = 'x'\n[workspace]\nmembers = ['reader']\n", encoding="utf-8")
+    (base / "reader").mkdir(exist_ok=True)
+    (base / "reader/Cargo.toml").write_text("[dependencies]\nkamadak-exif = '0.6'\n", encoding="utf-8")
     (base / "map.toml").write_text(config, encoding="utf-8")
     saved = ROOT, CONFIG, GIT
     ROOT, CONFIG, GIT = base, base / "map.toml", False
@@ -1601,6 +1610,7 @@ def self_test() -> int:
             (has("impl", sym="std::fmt::Display for crate::b::Thing"), "foreign trait for a type of another crate"),
             (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),
             (has("third", "low -> gpui"), "forbidden third-party library"),
+            (has("third", "low -> exif"), "dependency declared only by a workspace member"),
             (has("unassigned", at="extra/u.rs"), "production file without target crate"),
             (any(r[0] == "split" and r[3] == "src/s.rs" and r[4] == "forgotten" for r in rows), "split file with an unassigned item"),
             (has("unused", "native -> early"), "allowed edge without use"),

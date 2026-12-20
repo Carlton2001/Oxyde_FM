@@ -43,6 +43,8 @@ Pour une analyse ciblée, utiliser `python scripts/migration/crate_graph.py --it
 
 Pour les aperçus, distinguer la carte des sources du graphe Cargo. La carte rattache encore l’API historique de `src/utils/preview_protocol.rs` au contrat des aperçus. Ce fichier de la façade convertit les tampons de `image::Frame` et maintient les imports des variantes de `Reply`. Le package `oxyde-preview-protocol` manipule uniquement des pixels bruts. La clé `forbid_resolved` de la carte permet à `worker_graph.py` de refuser `image` dans le package même si l’adaptateur en a besoin. Le contrôle inclut les dépendances de construction et de test et les fonctionnalités activées par les autres membres. Pour rejouer les trames de référence, utiliser `cargo test --offline --locked -p oxyde-preview-protocol` puis `cargo test --offline --locked --lib utils::preview_protocol::` pour l’adaptateur.
 
+Tester les lecteurs séparément avec `cargo test --offline --locked -p oxyde-preview`. Le rendu GPUI est fourni par les appelants. Les tests de la crate contrôlent le contrat du tampon SVG. Les scénarios `image_preview_svg` du binaire oxyde et les workers natifs exercent le rendu lui-même. `worker_graph.py` contrôle les deux crates d’aperçu en isolation et après unification, y compris les dépendances de construction et de test.
+
 ### Inventaire natif
 
 Depuis la racine, avec Python 3.11 ou ultérieur et les dépendances en cache, choisir la commande de l'OS. Chaque passe demande un dossier neuf hors de `target/`. Garder aussi le journal du script natif pour les préparatifs, notamment PDFium et la DLL sous Windows.
