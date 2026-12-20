@@ -6,7 +6,8 @@ use std::{
     os::windows::io::FromRawHandle,
 };
 
-pub const FLAG: &str = "--oxyde-audio-metadata-handle-worker-v1";
+pub use oxyde_preview_protocol::modes::audio::FLAG;
+
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
     if arguments.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {

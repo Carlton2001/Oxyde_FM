@@ -1,0 +1,13 @@
+[package]
+name = "oxyde-preview-protocol"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+oxyde-core = { path = "../oxyde-core" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

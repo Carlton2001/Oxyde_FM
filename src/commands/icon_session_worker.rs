@@ -2,10 +2,7 @@
 use crate::utils::preview_protocol;
 use std::io::{self, Read, Write};
 
-pub const FLAG: &str = "--oxyde-icon-session-worker-v1";
-pub const MAX_INPUT: usize = 4095; // At most the capacity of the parent's stdin pipe, minus its gate.
-pub const MAX_REPLY: usize = 1024 * 1024;
-pub const MAX_REQUESTS: u64 = 64;
+pub use oxyde_preview_protocol::modes::icon::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
 
 pub fn run_if_requested() -> bool {
     if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new(FLAG)) {

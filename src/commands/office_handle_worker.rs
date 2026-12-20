@@ -9,8 +9,8 @@ use std::{
     os::windows::io::FromRawHandle,
 };
 
-pub const FLAG: &str = "--oxyde-office-text-handle-worker-v1";
-pub const SEARCH_FLAG: &str = "--oxyde-office-search-handle-worker-v1";
+pub use oxyde_preview_protocol::modes::office::{FLAG, SEARCH_FLAG};
+
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
     let flag = arguments.next();

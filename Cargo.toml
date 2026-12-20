@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 # Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
-members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec"]
+members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol"]
 default-members = ["."]
 exclude = [
     "shell/oxyde-file-dialog",
@@ -63,6 +63,7 @@ embed-resource = "3.0.11"
 oxyde-archive-codec = { path = "crates/oxyde-archive-codec" }
 oxyde-archive-protocol = { path = "crates/oxyde-archive-protocol" }
 oxyde-core = { path = "crates/oxyde-core" }
+oxyde-preview-protocol = { path = "crates/oxyde-preview-protocol" }
 roxmltree = "0.21"
 # Keep both GPUI crates on the same Zed stable release; the crates.io release
 # has the same version number but an older API.

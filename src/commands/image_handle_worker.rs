@@ -9,17 +9,10 @@ use std::{
     os::windows::io::FromRawHandle,
 };
 
-pub const FLAG: &str = "--oxyde-image-handle-worker-v1";
-pub const THUMBNAIL_FLAG: &str = "--oxyde-thumbnail-handle-worker-v1";
-/// Full-resolution Viewer image in its own, larger resource job.
-pub const VIEWER_FLAG: &str = "--oxyde-viewer-image-handle-worker-v1";
-pub const SESSION_FLAG: &str = "--oxyde-image-session-worker-v1";
-pub const SESSION_REQUESTS: u64 = 32;
-/// The descriptive fields of a file, for batch renaming: short texts, no pixels.
-pub const FIELDS_KIND: u8 = 5;
-/// A batch reads hundreds of files: starting a process for every 32 would take most of
-/// the time. Their requests still fit in the pipe together (17 bytes each, 4 KiB).
-pub const FIELDS_REQUESTS: u64 = 240;
+pub use oxyde_preview_protocol::modes::image::{
+    FIELDS_KIND, FIELDS_REQUESTS, FLAG, SESSION_FLAG, SESSION_REQUESTS, THUMBNAIL_FLAG, VIEWER_FLAG,
+};
+
 mod session;
 pub fn run_if_requested(svg: &image_preview_decode::SvgDecoder<'_>) -> bool {
     let mut arguments = std::env::args_os().skip(1);

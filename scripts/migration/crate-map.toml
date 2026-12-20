@@ -201,6 +201,10 @@ crate = "archive-codec"
 path = "crates/oxyde-archive-protocol/src/*"
 crate = "archive-protocol"
 
+[[rule]]
+path = "crates/oxyde-preview-protocol/src/*"
+crate = "preview-protocol"
+
 # models
 [[rule]]
 path = "src/models/*"
@@ -422,39 +426,9 @@ default = "fs"
 items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "platform-api", HistoryMoveIdentity = "platform-api", HistoryLinkIdentity = "platform-api", HistoryDeletedItem = "platform-api" }
 
 [[split]]
-file = "src/utils/image_preview_decode.rs"
-default = "preview"
-items = { Policy = "preview-protocol", POLICY = "preview-protocol", VIEWER_POLICY = "preview-protocol", MAX_NATURAL_SIDE = "preview-protocol", MAX_SVG_SIDE = "preview-protocol" }
-
-[[split]]
-file = "src/utils/audio_metadata.rs"
-default = "preview"
-items = { MAX_REPLY = "preview-protocol", MAX_TAGS = "preview-protocol", MAX_VALUE = "preview-protocol", MAX_TEXT_BYTES = "preview-protocol", COVER_SIDE = "preview-protocol", AudioMetadata = "preview-protocol", AudioFormat = "preview-protocol", Cover = "preview-protocol" }
-
-[[split]]
 file = "src/utils/office_document/search.rs"
 default = "preview"
 items = { MAX_TEXT = "preview-protocol", MAX_SOURCE = "preview-protocol" }
-
-[[split]]
-file = "src/commands/image_handle_worker.rs"
-default = "image-worker"
-items = { FLAG = "preview-protocol", THUMBNAIL_FLAG = "preview-protocol", VIEWER_FLAG = "preview-protocol", SESSION_FLAG = "preview-protocol", SESSION_REQUESTS = "preview-protocol", FIELDS_KIND = "preview-protocol", FIELDS_REQUESTS = "preview-protocol" }
-
-[[split]]
-file = "src/commands/audio_handle_worker.rs"
-default = "image-worker"
-items = { FLAG = "preview-protocol" }
-
-[[split]]
-file = "src/commands/office_handle_worker.rs"
-default = "image-worker"
-items = { FLAG = "preview-protocol", SEARCH_FLAG = "preview-protocol" }
-
-[[split]]
-file = "src/commands/icon_session_worker.rs"
-default = "oxyde"
-items = { FLAG = "preview-protocol", MAX_INPUT = "preview-protocol", MAX_REPLY = "preview-protocol", MAX_REQUESTS = "preview-protocol" }
 
 [[split]]
 file = "src/commands/io.rs"
