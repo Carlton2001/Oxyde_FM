@@ -411,3 +411,7 @@ mod tests {
         assert!(decode(&vec![0; MAX_REPLY + 1]).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "preview_protocol/tests/compatibility.rs"]
+mod compatibility;

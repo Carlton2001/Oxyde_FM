@@ -281,3 +281,7 @@ fn bounded(value: &str) -> String {
 #[cfg(test)]
 #[path = "audio_metadata/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "audio_metadata/tests/compatibility.rs"]
+mod compatibility;
