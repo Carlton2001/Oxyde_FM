@@ -11,8 +11,8 @@ La dernière décision et le tableau ci-dessous font foi. Les consignes de repri
 | 0 — Référence | Validé pour le pilote | `88d9c79f` | Référence produit `88d9c79f`, outillage local | 2 392 réussis, 66 ignorés | Fedora WSL2, 1 986 réussis, 17 ignorés | Revue initiale défavorable, corrections contrôlées localement | aucune |
 | 1 — Pilotes | Validé | `ef73cf59` | `e479740d` | 47 réussis pour le pilote, 406 réussis et 2 ignorés pour C01 | 305 réussis, 3 ignorés | Revue indépendante favorable de C01 | C01 |
 | 2 — Workspace | Validé | `f3fd1d24` | `7c1cfb95` | 2 392 réussis, 66 ignorés | Fedora WSL2, 1 986 réussis, 17 ignorés | Relecture locale | aucune |
-| 2b — Noyau | à faire | | | | | | T03 |
-| 3 — Contrat archives | à faire | | | | | | C02, C03, C20, T02 |
+| 2b — Noyau | Validé | `9fa571f5` | `93375c2b` | 2 393 réussis, 66 ignorés | Fedora WSL2, 1 987 réussis, 17 ignorés | Relecture locale | T03, C03 |
+| 3 — Contrat archives | à faire | | | | | | C02, C20, T02 |
 | 4 — Codecs archives | à faire | | | | | | C04, C05, T01 |
 | 5a — Protocole des aperçus | à faire | | | | | | |
 | 5b — Décodage des aperçus | à faire | | | | | | |
@@ -59,6 +59,22 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-20 — Lot 2b — extraction d’oxyde-core
+
+Codex, GPT-6.3 Astra, medium. Relecture locale de `9fa571f5` → `93375c2b`. La façade reste le package par défaut et réexporte les types et modules historiques. Le noyau hérite de la version du workspace et ne se publie pas. Aucun nouveau paquet tiers dans le verrou.
+
+- T03 retire 15 références de tests. La construction de FileEntry, les attributs de dossier, le matériel et leurs tests restent dans la façade jusqu’à oxyde-platform-api. Les fonctions standard de fichiers affectées au noyau par la carte, notamment `open_regular` et la détection des volumes RAR, y restent. Aucun appel à Platform dans le noyau.
+- C03 a dû avancer du lot 3 au lot 2b. Rust exige que les méthodes inhérentes soient définies dans la crate du type. `Codec` garde la reconnaissance des suffixes et la capacité d’écriture. Les appels à `decoder` et `encoder` passent par les fonctions libres de `utils::archive_codec`. Aucun changement des trames, des limites ni des options des codecs.
+- Pour éviter que les fonctionnalités de décodage d’`image` activées par la façade ne ramènent la compression dans le graphe unifié, `MenuIcon` conserve le tampon BGRA et ses dimensions. Ses méthodes `new`, `pixels` et `rendered` ont changé de signature. L’interface construit l’image au premier rendu. Le nouveau doctest vérifie la longueur, l’ordre des octets et le partage du cache.
+- `cargo fmt --all --check`, auto-tests des deux graphes et 21 contrôles du comparateur réussis. `crate_graph.py --check` inclut les bibliothèques de crates/ et suit les réexportations. Rapport régénéré, aucune violation, 23 transformations et 270 références. Seules C03 et T03 ont quitté le registre. Le contrôle Cargo refuse aussi une compression transitive, vérifiée par un cas négatif via flate2.
+- Sur les deux OS, `cargo check --offline --locked --workspace --all-targets`, construction explicite des binaires et inventaires natifs. Vérification des arbres Cargo du noyau isolé, avec dépendances de test et de construction, et dans le workspace unifié en production. Aucun autre membre, GPUI ni bibliothèque de compression. Imports directs des workers release identiques au lot 0 avec dumpbin pour les trois workers Windows et readelf pour les deux workers Linux. Lancement confiné couvert par les intégrations.
+- Windows — `scripts/test-windows.ps1 -Offline -Inventory`, DLL séparée incluse. 2 393 réussites et 66 ignorés. Avertissement de liaison historique 0-R5. Le comparateur strict s’arrête sur l’empreinte de `detect-release-commit.tests.ps1`, modifié au lot 2 pour le workspace. Les empreintes des scripts correspondent toutes à `7c1cfb95`. Les huit scénarios de détection et la suite setup-distribution sans téléchargement passent séparément. Comparaison des inventaires Rust validés par `test_inventory.validate` avec la correspondance versionnée, sans modifier les captures (voir `2b-compare.py` et `comparison.txt` dans les preuves).
+- Fedora 45 WSL2 — `bash scripts/migration/test-linux.sh`, 1 987 réussites et 17 ignorés. Les 15 preview_jobs isolés et les 21 scénarios à prérequis surveillés passent. Avertissement Vulkan dzn sous WSLg. Pas de validation du bureau Linux natif.
+- Sur chaque OS, 43 tests changent de package en gardant leur nom Rust. Le registre de correspondance couvre le lot 0 (Windows run4, Linux run2). Le lot 2 disposait de journaux et non de tests.json. Comparaison séparée des triplets cible, nom et résultat extraits de ces journaux. Aucun scénario perdu ni nouvel ignoré. Le seul ajout est le doctest MenuIcon.
+- Preuves hors Git dans `~/Oxyde-migration/93375c2b6f72ce378096cbb32cada0064cf166a0/` sous Windows, sous-dossiers windows et linux, chacun avec native1.log, run1/tests.json, flux bruts, arbres et imports. Originaux Linux au même chemin relatif sous Fedora. Ni distribution complète, ni contrôle visuel, ni mesures de performances à cette étape.
+
+**Décision.** Lot 2b validé. Reprendre au lot 3 avec les fixtures partagées avant les déplacements, puis C02, C20 et T02. C03 est déjà traité. Prévoir la revue indépendante des changements sensibles du protocole.
 
 ### 2026-12-20 — Lot 2 — workspace Cargo
 

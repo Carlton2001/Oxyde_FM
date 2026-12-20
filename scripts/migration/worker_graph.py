@@ -121,19 +121,20 @@ def self_test(triple):
     # Local non-member dependencies avoid a synthetic workspace member named gpui.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in (".", "bridge", "gpui", *WORKERS):
+        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", *WORKERS):
             (root / folder / "src").mkdir(parents=True)
             (root / folder / "src/lib.rs").touch()
             (root / folder / "src/main.rs").touch()
         (root / "gpui/Cargo.toml").write_text('[package]\nname="gpui"\nversion="1.0.0"\n')
+        (root / "flate2/Cargo.toml").write_text('[package]\nname="flate2"\nversion="1.0.0"\n')
         (root / "bridge/Cargo.toml").write_text(
             '[package]\nname="bridge"\nversion="1.0.0"\n[dependencies]\n'
-            'gpui={path="../gpui",optional=true}\n')
+            'gpui={path="../gpui",optional=true}\nflate2={path="../flate2",optional=true}\n')
 
         def resolve(extracted=None, mode="dev"):
             member = f'"{extracted}"' if extracted else ""
             manifest = ('[package]\nname="oxyde"\nversion.workspace=true\n[workspace.package]\nversion="1.0.0"\n[workspace]\nresolver="2"\n'
-                        f'members=[{member}]\nexclude=["gpui","bridge"]\n'
+                        f'members=[{member}]\nexclude=["gpui","bridge","flate2"]\n'
                         '[dependencies]\ngpui={path="gpui"}\n')
             if mode == "unified":
                 manifest += 'bridge={path="bridge",features=["gpui"]}\n'
@@ -143,6 +144,7 @@ def self_test(triple):
             if extracted:
                 name = "typo" if mode == "typo" else extracted
                 deps = {"direct": 'gpui={path="../gpui"}', "unified": 'bridge={path="../bridge"}',
+                        "compression": 'bridge={path="../bridge",features=["flate2"]}',
                         "indirect": 'bridge={path="../bridge",features=["gpui"]}',
                         "dev": '[dev-dependencies]\ngpui={path="../gpui"}'}
                 version = 'version="1.0.0"' if mode == "fixed" else "version.workspace=true"
@@ -153,6 +155,8 @@ def self_test(triple):
 
         if resolve():
             raise ValueError("unexpected rejection of shared root")
+        if resolve("oxyde-core", "clean") or not resolve("oxyde-core", "compression"):
+            raise ValueError("wrong decision for indirect compression in oxyde-core")
         for worker in sorted(WORKERS - {IMAGE}):
             for mode in ("dev", "direct", "indirect", "unified"):
                 found = resolve(worker, mode)
