@@ -65,6 +65,7 @@ forbid = ["gpui", "zip"]
 [crates.preview]
 lot = "5b"
 deps = ["core", "preview-protocol"]
+forbid = ["gpui"]
 
 [crates.rename]
 lot = "7a"
@@ -152,7 +153,7 @@ path = "src/ui/*"
 crate = "ui"
 
 [[rule]]
-path = "src/ui/image_preview/svg.rs"
+path = "crates/oxyde-preview/src/*"
 crate = "preview"
 
 [[rule]]
@@ -382,14 +383,6 @@ crate = "preview"
 
 [[rule]]
 path = "src/utils/office_*"
-crate = "preview"
-
-[[rule]]
-path = "src/utils/image_preview_decode*"
-crate = "preview"
-
-[[rule]]
-path = "src/utils/preview.rs"
 crate = "preview"
 
 # Historical API for the wire contract. The image::Frame adapter remains in

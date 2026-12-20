@@ -34,6 +34,13 @@
 [moves]
 
 [moves.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
@@ -145,6 +152,13 @@
 "oxyde/lib/oxyde_lib/utils::path_text::verbatim_tests::extended_length_prefixes_give_way_to_the_usual_forms" = "oxyde-core/lib/oxyde_core/utils::path_text::verbatim_tests::extended_length_prefixes_give_way_to_the_usual_forms"
 
 [moves.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
@@ -259,6 +273,13 @@
 # [added.<full source SHA>.windows]
 # "oxyde/bin/oxyde/ui::new_test" = "Cover the new contract"
 [moves.93375c2b6f72ce378096cbb32cada0064cf166a0.windows]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
@@ -327,6 +348,13 @@
 "oxyde/lib/oxyde_lib/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components" = "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components"
 
 [moves.93375c2b6f72ce378096cbb32cada0064cf166a0.linux]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
@@ -395,6 +423,13 @@
 "oxyde/lib/oxyde_lib/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components" = "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components"
 
 [moves.97db08270015b2fa145e1933e69662c68ed1031f.windows]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
@@ -423,6 +458,13 @@
 "oxyde/lib/oxyde_lib/utils::archive_codec::tests::single_file_suffixes_name_their_codec" = "oxyde-archive-codec/lib/oxyde_archive_codec/utils::archive_codec::tests::single_file_suffixes_name_their_codec"
 
 [moves.97db08270015b2fa145e1933e69662c68ed1031f.linux]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
@@ -453,6 +495,7 @@
 [added]
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -474,6 +517,7 @@
 "oxyde-core/doc/oxyde_core/crates\\oxyde-core\\src\\models\\file_entry.rs - models::file_entry::MenuIcon::new (line 293)" = "Verify BGRA length, channel order and shared MenuIcon rendering after removing image from core."
 
 [added.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -493,6 +537,7 @@
 "oxyde-core/doc/oxyde_core/crates/oxyde-core/src/models/file_entry.rs - models::file_entry::MenuIcon::new (line 293)" = "Verify BGRA length, channel order and shared MenuIcon rendering after removing image from core."
 
 [added.93375c2b6f72ce378096cbb32cada0064cf166a0.windows]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -513,6 +558,7 @@
 "oxyde/test/archive_io_pipeline/rar_archives_extract_and_open_with_or_without_password" = "Run the protected archive scenario with Windows LPAC workers."
 
 [added.93375c2b6f72ce378096cbb32cada0064cf166a0.linux]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -531,6 +577,7 @@
 "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_password::compatibility::listing_secret_has_a_little_endian_byte_length_and_requires_the_entire_body" = "Pin version-one bytes and reject truncated archive frames."
 
 [added.97db08270015b2fa145e1933e69662c68ed1031f.windows]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -544,6 +591,7 @@
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 
 [added.97db08270015b2fa145e1933e69662c68ed1031f.linux]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -558,14 +606,29 @@
 "oxyde/lib/oxyde_lib/platform::linux_archive_list::password_tests::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "Exercise ZIP password refusals in the confined Linux metadata worker after C05."
 
 [moves.de17652ff07519799eb21c393859aeabb732a7c4.windows]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 
 [moves.de17652ff07519799eb21c393859aeabb732a7c4.linux]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 
 [added.de17652ff07519799eb21c393859aeabb732a7c4.windows]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -577,6 +640,7 @@
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 
 [added.de17652ff07519799eb21c393859aeabb732a7c4.linux]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
@@ -586,6 +650,30 @@
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
+
+[moves.119e13ea1c3f71f73dae186584cf5460e74c835e.windows]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
+
+[moves.119e13ea1c3f71f73dae186584cf5460e74c835e.linux]
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::a_damaged_animation_keeps_the_frames_read_before_the_damage"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::fitting_an_rgba_preview_reuses_its_allocation_and_converts_to_bgra"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::buffer_tests::reducing_a_large_source_keeps_only_a_new_small_pixel_buffer"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::a_legacy_icon_takes_the_transparency_of_its_mask"
+"oxyde/lib/oxyde_lib/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded" = "oxyde-preview/lib/oxyde_preview/utils::image_preview_decode::ico_mask::tests::an_image_with_alpha_or_without_a_mask_to_read_is_left_as_decoded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::a_long_single_line_and_an_unbounded_reader_remain_bounded"
+"oxyde/lib/oxyde_lib/utils::preview::tests::lines_unicode_and_short_files_are_preserved" = "oxyde-preview/lib/oxyde_preview/utils::preview::tests::lines_unicode_and_short_files_are_preserved"
+
+[added.119e13ea1c3f71f73dae186584cf5460e74c835e.windows]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
+
+[added.119e13ea1c3f71f73dae186584cf5460e74c835e.linux]
+"oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 
 [removed]
 

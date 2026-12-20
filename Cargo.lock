@@ -4139,6 +4139,7 @@ dependencies = [
  "oxyde-archive-codec",
  "oxyde-archive-protocol",
  "oxyde-core",
+ "oxyde-preview",
  "oxyde-preview-protocol",
  "percent-encoding",
  "pulldown-cmark",
@@ -4218,6 +4219,18 @@ dependencies = [
  "tokio",
  "unicode-normalization",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "oxyde-preview"
+version = "2.3.3"
+dependencies = [
+ "flate2",
+ "image",
+ "log",
+ "oxyde-core",
+ "oxyde-preview-protocol",
+ "usvg",
 ]
 
 [[package]]

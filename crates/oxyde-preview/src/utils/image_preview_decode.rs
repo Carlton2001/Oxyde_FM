@@ -211,7 +211,7 @@ fn collect_frames(
     Ok((frames, false))
 }
 
-pub(crate) mod ico_mask;
+pub mod ico_mask;
 
 fn raster(
     data: &[u8],

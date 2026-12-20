@@ -5,7 +5,7 @@
 /// Gives `image`, decoded from the icon file `data`, the transparency of its AND mask
 /// when every pixel's alpha is zero and the entry decoded is a 32-bit BMP. Anything
 /// else (an image with alpha, a PNG entry) is left as decoded.
-pub(crate) fn apply_legacy_mask(data: &[u8], image: image::DynamicImage) -> image::DynamicImage {
+pub fn apply_legacy_mask(data: &[u8], image: image::DynamicImage) -> image::DynamicImage {
     let image::DynamicImage::ImageRgba8(mut pixels) = image else {
         return image;
     };

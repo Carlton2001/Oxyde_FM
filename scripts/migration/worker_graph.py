@@ -102,7 +102,7 @@ def check(root, triple, members_only=False):
         if not image and not forbidden:
             continue
         dependencies = tree(name)
-        if name in {"oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-archive-codec"}:
+        if name in {"oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview", "oxyde-archive-codec"}:
             # Check build edges too. Only test builds may reach the extra dev members.
             banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
             banned.update(policies[name].get("forbid_resolved", []))
@@ -114,7 +114,7 @@ def check(root, triple, members_only=False):
                               if dep.replace("-", "_") in banned or (dep in members and dep not in permitted)}
                 if unexpected:
                     violations.append(f"{name} ({edges}): {sorted(unexpected)}")
-                if name == "oxyde-preview-protocol":
+                if name in {"oxyde-preview-protocol", "oxyde-preview"}:
                     # Other members can enable codecs on an otherwise raw pixel dependency.
                     workspace_deps = tree(edges=edges, versioned=True)
                     blocked = {spec for dep, spec in workspace_deps
@@ -140,7 +140,7 @@ def self_test(triple):
     # Local non-member dependencies avoid a synthetic workspace member named gpui.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-archive-codec", *WORKERS):
+        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-archive-codec", "oxyde-preview", *WORKERS):
             (root / folder / "src").mkdir(parents=True)
             (root / folder / "src/lib.rs").touch()
             (root / folder / "src/main.rs").touch()
@@ -189,6 +189,8 @@ def self_test(triple):
                 raise ValueError(f"wrong decision for archive protocol: {mode}")
         for mode in ("clean", "compression", "dev-codec", "dev", "build-gpui", "indirect", "unified"):
             expected = mode in {"dev", "build-gpui", "indirect", "unified"}
+            if bool(resolve("oxyde-preview", mode)) != expected:
+                raise ValueError(f"wrong decision for preview: {mode}")
             if bool(resolve("oxyde-archive-codec", mode)) != expected:
                 raise ValueError(f"wrong decision for archive codec: {mode}")
         for worker in sorted(WORKERS - {IMAGE}):

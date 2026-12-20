@@ -25,7 +25,7 @@ pub use oxyde_core::utils::legacy_text;
 pub use oxyde_core::utils::open_regular;
 pub use oxyde_core::utils::path_security;
 pub use oxyde_core::utils::path_text;
-pub mod preview;
+pub use oxyde_preview::utils::preview;
 pub mod preview_protocol;
 #[cfg(test)]
 pub(crate) mod tar_members;
@@ -74,7 +74,7 @@ mod tests {
         assert!(!system);
     }
 }
-pub mod image_preview_decode;
+pub use oxyde_preview::utils::image_preview_decode;
 pub mod office_document;
 pub mod office_preview;
 #[cfg(any(target_os = "windows", not(test)))]

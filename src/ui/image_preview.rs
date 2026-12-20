@@ -4,8 +4,6 @@ use gpui::{RenderImage, SvgRenderer};
 #[cfg(test)]
 use image::{DynamicImage, Frame, ImageFormat, RgbaImage};
 use oxyde_lib::utils::image_preview_decode::{Policy, POLICY};
-#[path = "image_preview/svg.rs"]
-mod svg;
 #[cfg(any(target_os = "windows", test))]
 use std::io::Read;
 use std::{fmt, path::Path, sync::Arc};
@@ -78,7 +76,7 @@ fn decode(
     policy: Policy,
 ) -> Result<PreviewImage, PreviewError> {
     let decoded = oxyde_lib::utils::image_preview_decode::decode(data, policy, &|data, policy| {
-        svg::svg(data, renderer, policy)
+        svg(data, renderer, policy)
     })
     .map_err(convert_error)?;
     let image = Arc::new(RenderImage::new(decoded.frames));
@@ -202,7 +200,7 @@ pub(crate) fn worker_reply(
         .and_then(|file| decoder::read_bounded(file, policy.encoded_bytes))
         .and_then(|data| {
             decoder::decode(&data, policy, &|data, policy| {
-                svg::svg(
+                svg(
                     data,
                     renderer.get_or_init(|| SvgRenderer::new(Arc::new(()))),
                     policy,
@@ -252,3 +250,25 @@ fn load_path_local_with_policy(
 #[cfg(test)]
 #[path = "image_preview/tests/decoder_tests.rs"]
 mod tests;
+
+fn svg(
+    data: &[u8],
+    renderer: &SvgRenderer,
+    policy: Policy,
+) -> Result<Vec<image::Frame>, oxyde_preview::utils::image_preview_decode::PreviewError> {
+    oxyde_preview::svg::decode(
+        data,
+        policy,
+        |bytes, side| {
+            let parsed = renderer.parse_svg(bytes)?;
+            let side = gpui::DevicePixels(side);
+            renderer
+                .render_parsed(&parsed, gpui::SvgSize::Size(gpui::size(side, side)))
+                .map(|image| {
+                    let size = image.size(0);
+                    (image, size.width.0, size.height.0)
+                })
+        },
+        |image| image.as_bytes(0),
+    )
+}
