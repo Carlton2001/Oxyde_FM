@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'manifest-version.ps1')
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 
 function Invoke-Git {
@@ -30,9 +31,9 @@ try {
     $text = [IO.File]::ReadAllText($manifest)
     $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $lines = $text.TrimEnd("`r", "`n") -split "`r?`n"
-    $index = [Array]::FindIndex($lines, [Predicate[string]] { param($line) $line -match '^version\s*=\s*"' })
-    if ($index -lt 0) { throw 'Package version not found in Cargo.toml.' }
-    $current = $lines[$index] -replace '^version\s*=\s*"([^"]+)".*$', '$1'
+    $entry = Get-ManifestVersion $lines
+    $index = $entry.Index
+    $current = $entry.Version
     if ([version]$Version -le [version]$current) { throw "Version $Version must be greater than $current." }
     $lines[$index] = "version = `"$Version`""
     [IO.File]::WriteAllText($manifest, ($lines -join $newline) + $newline)

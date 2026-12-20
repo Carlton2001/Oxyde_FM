@@ -6,12 +6,17 @@ on:
     paths:
       - '**.rs'
       - Cargo.toml
+      - 'crates/**'
+      - scripts/detect-release-commit.ps1
+      - scripts/manifest-version.ps1
+      - scripts/tests/detect-release-commit.tests.ps1
+      - scripts/migration/worker_graph.py
+      - scripts/migration/crate-map.toml
       - Cargo.lock
       - 'locales/**'
       - 'assets/**'
       - '.cargo/**'
       - scripts/test-windows.ps1
-      - scripts/detect-release-commit.ps1
       - .github/workflows/tests.yml
       - .github/workflows/_tests.yml
       - .github/workflows/_release-commit.yml
@@ -19,6 +24,12 @@ on:
     paths:
       - '**.rs'
       - Cargo.toml
+      - 'crates/**'
+      - scripts/detect-release-commit.ps1
+      - scripts/manifest-version.ps1
+      - scripts/tests/detect-release-commit.tests.ps1
+      - scripts/migration/worker_graph.py
+      - scripts/migration/crate-map.toml
       - Cargo.lock
       - 'locales/**'
       - 'assets/**'

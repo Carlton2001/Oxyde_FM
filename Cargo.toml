@@ -1,6 +1,22 @@
+[workspace]
+resolver = "2"
+# Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
+members = []
+default-members = ["."]
+exclude = [
+    "shell/oxyde-file-dialog",
+    "vendor/gpui",
+    "vendor/gpui_linux",
+    "vendor/gpui_windows",
+    "vendor/mden-syntax",
+]
+
+[workspace.package]
+version = "2.3.3"
+
 [package]
 name = "oxyde"
-version = "2.3.3"
+version.workspace = true
 description = "Modern and fast file manager"
 authors = ["Carlton2001"]
 edition = "2021"

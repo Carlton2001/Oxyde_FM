@@ -46,7 +46,11 @@ work=$target/linux-packages
 stage=$work/stage-$format
 output=$root/target/linux-packages/output
 notices=$work/THIRD-PARTY-NOTICES.md
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+version=$(cargo metadata --locked --no-deps --format-version 1 "${offline[@]}" | python3 -c '
+import json, sys
+metadata = json.load(sys.stdin)
+[version] = {p["version"] for p in metadata["packages"] if p["id"] in metadata["workspace_members"]}
+print(version)')
 commit_time=$(git -c safe.directory='*' log -1 --format=%ct 2>/dev/null || date +%s)
 date=$(date -u -d "@$commit_time" +%F)
 maintainer='Carlton2001 <carlton2001@gmail.com>'

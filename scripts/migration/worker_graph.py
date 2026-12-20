@@ -19,13 +19,44 @@ def cargo(root, command, *args):
     )
 
 
-def check(root, triple):
+def check(root, triple, members_only=False):
     matrix = tomllib.loads(Path(__file__).with_name("crate-map.toml").read_text(encoding="utf-8"))
     policies = {("oxyde-" + k if k != "oxyde" else k): v for k, v in matrix["crates"].items()}
     metadata = json.loads(cargo(root, "metadata", "--no-deps", "--format-version", "1"))
     members = {p["name"]: p for p in metadata["packages"] if p["id"] in metadata["workspace_members"]}
     if len(members) != len(metadata["workspace_members"]) or not members.keys() <= policies.keys():
         raise ValueError(f"unmapped or duplicate workspace member: {members.keys() - policies.keys()}")
+    manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    workspace = manifest["workspace"]
+    expected = {(root / path / "Cargo.toml").resolve() for path in workspace["members"]}
+    if "package" in manifest:
+        expected.add((root / "Cargo.toml").resolve())
+    actual = {Path(p["manifest_path"]).resolve() for p in members.values()}
+    if ("oxyde" not in members or expected != actual
+            or metadata["workspace_default_members"] != [members["oxyde"]["id"]]):
+        raise ValueError(f"unexpected workspace members or defaults: {actual ^ expected}")
+    for name, package in members.items():
+        path = Path(package["manifest_path"]).resolve()
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        if (package["version"] != workspace["package"]["version"]
+                or data["package"]["version"] != {"workspace": True}):
+            raise ValueError(f"{name} must inherit the workspace version")
+        facade = path == (root / "Cargo.toml").resolve()
+        if facade and name != "oxyde":
+            raise ValueError("unexpected transition package")
+        policy = policies[name]
+        allowed = set(policy["deps"])
+        test_allowed = allowed.union(policy.get("dev", []))
+        for dep in package["dependencies"]:
+            target = dep["name"]
+            if target not in members:
+                continue
+            permitted = test_allowed if dep["kind"] == "dev" else allowed
+            if ((target == "oxyde-integration-tests" and dep["kind"] != "dev")
+                    or (not facade and target.removeprefix("oxyde-") not in permitted)):
+                raise ValueError(f"{name} -> {target} ({dep['kind'] or 'normal'})")
+    if members_only:
+        return []
     owners = {}
     features = {}
     for name, package in members.items():
@@ -95,7 +126,7 @@ def self_test(triple):
 
         def resolve(extracted=None, mode="dev"):
             member = f'"{extracted}"' if extracted else ""
-            manifest = ('[package]\nname="oxyde"\nversion="1.0.0"\n[workspace]\nresolver="2"\n'
+            manifest = ('[package]\nname="oxyde"\nversion.workspace=true\n[workspace.package]\nversion="1.0.0"\n[workspace]\nresolver="2"\n'
                         f'members=[{member}]\nexclude=["gpui","bridge"]\n'
                         '[dependencies]\ngpui={path="gpui"}\n')
             if mode == "unified":
@@ -108,8 +139,9 @@ def self_test(triple):
                 deps = {"direct": 'gpui={path="../gpui"}', "unified": 'bridge={path="../bridge"}',
                         "indirect": 'bridge={path="../bridge",features=["gpui"]}',
                         "dev": '[dev-dependencies]\ngpui={path="../gpui"}'}
+                version = 'version="1.0.0"' if mode == "fixed" else "version.workspace=true"
                 (root / extracted / "Cargo.toml").write_text(
-                    f'[package]\nname="{name}"\nversion="1.0.0"\n[dependencies]\n' + deps.get(mode, ""))
+                    f'[package]\nname="{name}"\n{version}\n[dependencies]\n' + deps.get(mode, ""))
             subprocess.run(["cargo", "generate-lockfile", "--offline", "--quiet"], cwd=root, check=True)
             return check(root, triple)
 
@@ -124,13 +156,14 @@ def self_test(triple):
             expected = (mode == "direct") != ("windows" in triple)
             if bool(resolve(IMAGE, mode)) != expected:
                 raise ValueError(f"wrong image decision: {mode}")
-        try:
-            resolve(IMAGE, "typo")
-        except ValueError as error:
-            if "unmapped" not in str(error):
-                raise
-        else:
-            raise ValueError("unmapped member escaped detection")
+        for mode, message in (("typo", "unmapped"), ("fixed", "inherit")):
+            try:
+                resolve(IMAGE, mode)
+            except ValueError as error:
+                if message not in str(error):
+                    raise
+            else:
+                raise ValueError(f"{mode} member escaped detection")
     print("self-test: ok")
 
 
@@ -138,13 +171,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--target")
+    parser.add_argument("--members-only", action="store_true")
     args = parser.parse_args()
     try:
         version = subprocess.check_output(["rustc", "-vV"], encoding="utf-8")
         triple = args.target or next(s.split()[1] for s in version.splitlines() if s.startswith("host:"))
         if args.self_test:
             self_test(triple)
-        elif violations := check(ROOT, triple):
+        elif violations := check(ROOT, triple, args.members_only):
             sys.exit(f"unexpected production graph: {', '.join(violations)}")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"worker graph: {error}")

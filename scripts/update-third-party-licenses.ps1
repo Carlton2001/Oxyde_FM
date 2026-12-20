@@ -41,6 +41,8 @@ try {
         Remove-Item -LiteralPath $upstream -Recurse -Force
     }
     $inputs = @('Cargo.lock', 'Cargo.toml', 'about.toml', 'scripts/third-party-notices.hbs', 'scripts/update-third-party-licenses.ps1')
+    $inputs += @(Get-ChildItem -Path 'crates/*/Cargo.toml' -File -ErrorAction SilentlyContinue |
+        Sort-Object FullName | ForEach-Object { "crates/$($_.Directory.Name)/Cargo.toml" })
     $hashes = [ordered]@{}
     foreach ($inputPath in $inputs) { $hashes[$inputPath] = (Get-FileHash -LiteralPath $inputPath -Algorithm SHA256).Hash }
     $hashes['licenses/dependencies/THIRD-PARTY-NOTICES.md'] = (Get-FileHash -LiteralPath (Join-Path $destination 'THIRD-PARTY-NOTICES.md') -Algorithm SHA256).Hash

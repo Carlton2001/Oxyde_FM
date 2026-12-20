@@ -5,14 +5,12 @@ param([string]$Revision = 'HEAD')
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'manifest-version.ps1')
 
 function Get-PackageVersion([string]$Commit) {
     $manifest = & git show "${Commit}:Cargo.toml" 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
-    foreach ($line in $manifest) {
-        if ($line -match '^version\s*=\s*"([^"]+)"') { return $Matches[1] }
-    }
-    throw "Package version not found in Cargo.toml at $Commit."
+    return (Get-ManifestVersion $manifest).Version
 }
 
 $current = Get-PackageVersion $Revision

@@ -60,6 +60,11 @@ try {
         throw 'Generate licenses/dependencies/THIRD-PARTY-NOTICES.md with cargo-about before building the distribution.'
     }
     $noticeInputs = Get-Content -LiteralPath (Join-Path $projectRoot 'licenses/dependencies/inputs.json') -Raw | ConvertFrom-Json
+    foreach ($manifest in (Get-ChildItem -Path 'crates/*/Cargo.toml' -File -ErrorAction SilentlyContinue)) {
+        if ("crates/$($manifest.Directory.Name)/Cargo.toml" -notin $noticeInputs.PSObject.Properties.Name) {
+            throw 'New workspace manifest. Run scripts/update-third-party-licenses.ps1.'
+        }
+    }
     foreach ($inputProperty in $noticeInputs.PSObject.Properties) {
         if ((Get-FileHash -LiteralPath (Join-Path $projectRoot $inputProperty.Name) -Algorithm SHA256).Hash -ne $inputProperty.Value) {
             throw 'Third-party notices are stale. Run scripts/update-third-party-licenses.ps1.'
@@ -67,8 +72,10 @@ try {
     }
     $metadata = & cargo metadata --offline --locked --no-deps --format-version 1
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read package version.' }
-    $package = ($metadata | ConvertFrom-Json).packages | Where-Object name -eq 'oxyde'
-    $version = $package.version
+    $members = ($metadata | ConvertFrom-Json).packages
+    $versions = @($members.version | Sort-Object -Unique)
+    if ($versions.Count -ne 1) { throw 'Expected one shared workspace version.' }
+    $version = $versions[0]
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Installer requires a numeric major.minor.patch version.' }
     # Only rebuild our known staging directory, never the install directory.
     if (Test-Path -LiteralPath $stage) {

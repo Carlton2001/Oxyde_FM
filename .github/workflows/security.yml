@@ -3,9 +3,9 @@ name: Windows dependency security
 on:
   push:
     branches: [main]
-    paths: [Cargo.toml, Cargo.lock, scripts/audit-security.ps1, scripts/install-cargo-audit.ps1, scripts/tests/install-cargo-audit.tests.ps1, scripts/detect-release-commit.ps1, .github/workflows/security.yml, .github/workflows/_audit.yml, .github/workflows/_release-commit.yml]
+    paths: [Cargo.toml, 'crates/**/Cargo.toml', scripts/manifest-version.ps1, Cargo.lock, scripts/audit-security.ps1, scripts/install-cargo-audit.ps1, scripts/tests/install-cargo-audit.tests.ps1, scripts/detect-release-commit.ps1, .github/workflows/security.yml, .github/workflows/_audit.yml, .github/workflows/_release-commit.yml]
   pull_request:
-    paths: [Cargo.toml, Cargo.lock, scripts/audit-security.ps1, scripts/install-cargo-audit.ps1, scripts/tests/install-cargo-audit.tests.ps1, .github/workflows/security.yml, .github/workflows/_audit.yml]
+    paths: [Cargo.toml, 'crates/**/Cargo.toml', scripts/manifest-version.ps1, Cargo.lock, scripts/audit-security.ps1, scripts/install-cargo-audit.ps1, scripts/tests/install-cargo-audit.tests.ps1, .github/workflows/security.yml, .github/workflows/_audit.yml]
   schedule:
     - cron: '17 7 * * 1'
   workflow_dispatch:

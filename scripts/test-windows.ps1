@@ -37,16 +37,16 @@ try {
     $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
     # build.rs copies the fetched library next to the executables and tests.
     & (Join-Path $PSScriptRoot 'fetch-pdfium.ps1') -Offline:$Offline
-    & cargo check @cargoArguments --all-targets
+    & cargo check @cargoArguments --workspace --all-targets
     if ($LASTEXITCODE -ne 0) { throw 'All-target compilation failed.' }
     Write-Host ('Native timing: all-target check {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     $phaseTimer.Restart()
-    & cargo build @cargoArguments --bins
+    & cargo build @cargoArguments --workspace --bins
     if ($LASTEXITCODE -ne 0) { throw 'Worker/application build failed.' }
     Write-Host ('Native timing: worker/application build {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     $phaseTimer.Restart()
     if (!$Inventory) {
-        & cargo test @cargoArguments --all-targets -- --test-threads=1
+        & cargo test @cargoArguments --workspace --all-targets -- --test-threads=1
         if ($LASTEXITCODE -ne 0) { throw 'Native tests failed.' }
         Write-Host ('Native timing: test compilation and execution {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     }

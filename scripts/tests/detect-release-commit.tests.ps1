@@ -13,8 +13,11 @@ $savedOutput = $env:GITHUB_OUTPUT
 $env:GITHUB_OUTPUT = $null
 
 function Invoke-Git { & git -C $repo @args | Out-Null; if ($LASTEXITCODE -ne 0) { throw "git $args failed." } }
-function Set-Commit([string]$Version, [string]$Subject) {
-    [IO.File]::WriteAllText((Join-Path $repo 'Cargo.toml'), "[package]`nname = `"oxyde`"`nversion = `"$Version`"`n")
+function Set-Commit([string]$Version, [string]$Subject, [switch]$Workspace) {
+    $manifest = '[dependencies.decoy]', 'version = "9.9.9"', '[package]', 'name = "oxyde"'
+    if ($Workspace) { $manifest += 'version.workspace = true', '[workspace.package]' }
+    $manifest += "version = `"$Version`""
+    [IO.File]::WriteAllLines((Join-Path $repo 'Cargo.toml'), $manifest)
     [IO.File]::WriteAllText((Join-Path $repo 'change.txt'), [Guid]::NewGuid().ToString())
     Invoke-Git add -A
     Invoke-Git -c user.name=test -c user.email=test@example.invalid commit -q -m $Subject
@@ -38,7 +41,10 @@ try {
     Assert-Detected 'false' 'a version change with another subject is checked on main.'
     Set-Commit '1.0.3' 'Release v1.0.4'
     Assert-Detected 'false' 'a subject naming another version is checked on main.'
-    Set-Commit '1.0.5' 'Release v1.0.5'
+    Set-Commit '1.0.3' 'Release v1.0.3' -Workspace
+    Assert-Detected 'false' 'workspace inheritance alone is not a release.'
+    Set-Commit '1.0.5' 'Release v1.0.5' -Workspace
+    Assert-Detected 'true' 'a workspace version bump is a release.'
     $clone = Join-Path $testRoot 'shallow'
     & git clone -q --depth 2 "file:///$($repo.Replace('\', '/'))" $clone
     if ($LASTEXITCODE -ne 0) { throw 'Shallow clone failed.' }

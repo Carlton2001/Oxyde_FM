@@ -6,6 +6,7 @@ on:
     paths: &paths
       - '**.rs'
       - Cargo.toml
+      - 'crates/**'
       - Cargo.lock
       - about.toml
       - 'locales/**'
@@ -13,6 +14,8 @@ on:
       - 'packaging/linux/**'
       - scripts/build-linux-packages.sh
       - scripts/check-linux.sh
+      - scripts/migration/worker_graph.py
+      - scripts/migration/crate-map.toml
       - scripts/linux-third-party-notices.py
       - scripts/rpm-license.py
       - scripts/third-party-notices.hbs
@@ -63,13 +66,14 @@ jobs:
           # The tests expect the default folder.
           CARGO_TARGET_DIR: target
           RUSTFLAGS: -D warnings
+      - run: python3 scripts/migration/worker_graph.py
       - name: Build the workers the tests run
-        run: cargo build --locked --bins
+        run: cargo build --locked --workspace --bins
       - name: Run the tests
-        run: cargo test --locked --no-fail-fast -- --skip preview_jobs
+        run: cargo test --locked --workspace --no-fail-fast -- --skip preview_jobs
       # Their 2 s deadlines fail intermittently while the whole suite loads the machine.
       - name: Run the tests with deadlines alone
-        run: cargo test --locked --bin oxyde preview_jobs
+        run: cargo test --locked --workspace preview_jobs
 
   # The DEB, the RPM and the per-user archive, as a release builds them.
   distribution:

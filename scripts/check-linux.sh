@@ -33,4 +33,4 @@ cd -- "$project_root"
 # Honor an explicitly selected cache, for example in CI or another checkout.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/oxyde-gpui/target}"
 printf 'Linux build cache: %s\n' "$CARGO_TARGET_DIR"
-cargo check "${cargo_arguments[@]}" --all-targets
+cargo check "${cargo_arguments[@]}" --workspace --all-targets
