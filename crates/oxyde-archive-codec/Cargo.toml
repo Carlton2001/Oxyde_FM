@@ -10,3 +10,5 @@ oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
 oxyde-core = { path = "../oxyde-core" }
 zip = { version = "9.0.4", features = ["chrono"] }
 sevenz-rust2 = "0.25.0"
+rars = { version = "0.13.2", default-features = false, features = ["encryption"] }
+chrono = { version = "0.4.43", features = ["serde"] }

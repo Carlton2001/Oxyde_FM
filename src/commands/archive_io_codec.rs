@@ -15,27 +15,8 @@ mod encode;
 use encode::encode;
 pub(crate) mod zip_time;
 
-fn request<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<Frame> {
-    connection.lock().map_err(|_| invalid())?.exchange(frame)
-}
-fn notify<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<()> {
-    let reply = request(connection, frame)?;
-    if reply
-        != Frame::new(Message::Ack {
-            pause: false,
-            turbo: false,
-        })
-    {
-        return Err(invalid());
-    }
-    Ok(())
-}
-pub(super) fn notify_frame<T: Exchange>(
-    connection: &Connection<T>,
-    frame: Frame,
-) -> io::Result<()> {
-    notify(connection, frame)
-}
+use oxyde_archive_codec::commands::archive_io_codec::{notify, request};
+
 fn archive_limits(limits: Limits) -> io::Result<ArchiveLimits> {
     Ok(ArchiveLimits {
         max_entries: limits.entries.try_into().map_err(|_| invalid())?,

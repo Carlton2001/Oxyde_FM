@@ -4178,8 +4178,10 @@ dependencies = [
 name = "oxyde-archive-codec"
 version = "2.3.3"
 dependencies = [
+ "chrono",
  "oxyde-archive-protocol",
  "oxyde-core",
+ "rars",
  "sevenz-rust2",
  "zip",
 ]

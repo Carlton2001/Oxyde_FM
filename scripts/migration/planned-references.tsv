@@ -74,11 +74,6 @@ T01	dev	src/commands/archive_metadata.rs	archive-codec → archive : utils::arch
 T01	dev	src/commands/archive_metadata.rs	archive-codec → platform-api : platform::platform
 T01	dev	src/commands/archive_metadata.rs	archive-codec → platform-api : systems::path_parents::HeldParents
 T01	dev	src/commands/archive_metadata/tests/streams.rs	archive-codec → archive : commands::archive::list_archive_contents
-T01	dev	src/commands/archive_rar/tests/rar_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_rar/tests/rar_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_rar/tests/rar_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_rar/tests/rar_tests.rs	archive-codec → archive : utils::archive_password::for_archive
-T01	dev	src/commands/archive_rar/tests/rar_tests.rs	archive-codec → archive : utils::archive_password::for_archive
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : platform::platform
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : platform::platform
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : platform::platform
