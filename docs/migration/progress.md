@@ -9,7 +9,7 @@ La dernière décision et le tableau ci-dessous font foi. Les consignes de repri
 | Lot | Statut | SHA de départ | SHA validé | Windows | Linux | Revue | Transformations retirées |
 |---|---|---|---|---|---|---|---|
 | 0 — Référence | Validé pour le pilote | `88d9c79f` | Référence produit `88d9c79f`, outillage local | 2 392 réussis, 66 ignorés | Fedora WSL2, 1 986 réussis, 17 ignorés | Revue initiale défavorable, corrections contrôlées localement | aucune |
-| 1 — Pilotes | À faire, pilote mécanique débloqué | | | | | | |
+| 1 — Pilotes | Contrôles ciblés réussis | `ef73cf59` | `e479740d` localement | 47 pilote, 406 réussis et 2 ignorés pour C01 | 305 réussis, 3 ignorés | C01 à revoir indépendamment | C01 |
 | 2 — Workspace | à faire | | | | | | |
 | 2b — Noyau | à faire | | | | | | T03 |
 | 3 — Contrat archives | à faire | | | | | | C02, C03, C20, T02 |
@@ -59,6 +59,21 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-20 — Lot 1 — pilote et retrait de C01
+
+Codex, GPT-6.3 Astra, medium. Départ `ef73cf59`, déplacements `38d304d0`, retrait de C01 `e479740d`. Environ trois minutes pour la partie mécanique. Les deux modules Windows gardent leur nom Rust `tests`, leur parent et leurs accès privés. Le bloc du cache passe dans `windows_preview_cache/tests/cache.rs`. Git reconnaît le renommage de `file_copy/tests/tests.rs` en `scenarios.rs` sans changement de contenu. Les filtres du plan donnent les mêmes couples (nom qualifié, résultat) que `windows/run4/tests.json` pour les 20 tests du cache et les 27 de copie. Aucun module Linux déplacé.
+
+**Compatibilité de C01.** Recherche des options `--oxyde-archive-*`, des constantes et des points d’entrée dans le dépôt, y compris scripts, documentation, tests et installation. Aucun appel ni contrat public trouvé pour ces modes sur l’exécutable principal. Sous Windows, `windows_archive_io_worker` utilise `archive_io_protocol::worker_executable` pour lancer `oxyde-archive-io-worker.exe`. Liste, index et vérification passent par `windows_archive_worker` et le protocole par handles de `oxyde-archive-list-worker.exe`. Les options par chemin sont émises sous Linux. Les deux workers restent livrés. Seuls les deux appels Windows de `main.rs` disparaissent. Aucun changement de trame, de confinement, de résolution ou des autres modes.
+
+**Graphe.** Auto-tests de `crate_graph.py` et `worker_graph.py` réussis. Le contrôle utilise `git ls-files` et a signalé l’ancien fichier avant indexation. Après indexation, aucune violation sur les deux commits. Après `--freeze`, seules les deux références de C01 disparaissent. Rapport régénéré sur `e479740d`, 25 transformations et 286 références restantes.
+
+**Contrôles ciblés.** Formatage, `cargo check --offline --locked` et construction des binaires réussis. Filtres et prérequis dans [tests/README.md](../../tests/README.md). Comparaison des noms et résultats, multiplicité comprise, avec les inventaires du lot 0 sous Windows (`run4`) et Fedora WSL2 sur ext4 (`run2`). Aucun écart sur les sélections archives et confinement.
+
+- Windows, 406 réussites et 2 ignorés. Bibliothèque archives 309 + 2 ignorés, confinement 15, binaire 30, intégrations 33 + 12 + 4 + 3.
+- Linux, 305 réussites et 3 ignorés. Bibliothèque archives 251 + 1 ignoré, confinement 12, binaire 30, intégration 12 + 2 ignorés.
+
+Sorties locales et comparateurs dans `target/lot1-*`, copies Linux dans `~/Oxyde-migration/lot1.oGUJWr`. Aucun banc de performances. Relecture locale du diff et des lanceurs. La revue indépendante de C01 reste à obtenir sur `38d304d0..e479740d` avant de clore le lot. En cas de problème de compatibilité, annuler le commit C01 et régénérer le rapport en conservant les déplacements.
 
 ### 2026-12-20 — Lot 0 — référence retenue pour le pilote
 

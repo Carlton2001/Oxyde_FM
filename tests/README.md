@@ -4,6 +4,29 @@ Tests of public interfaces, each file its own Cargo test binary. Unit tests live
 
 Most link the library without `cfg(test)` and launch real workers, so rebuild first: `cargo build --offline --bins`. On Windows, prefer `./scripts/test-windows.ps1 -Offline`.
 
+## Focused archive checks
+
+Run on the target OS with its native toolchain and a writable temporary directory. Keep the workers beside the application. Windows fixtures that change ownership or case sensitivity need full control of the temporary directory, as configured in `scripts/test-windows.ps1`. On Linux, use a filesystem that supports Unix permissions and symlinks, such as ext4 inside WSL2.
+
+After `cargo check --offline --locked` and the binary build, run the relevant commands from the repository root.
+
+```sh
+# Both platforms
+cargo test --offline --locked --lib archive -- --test-threads=1
+cargo test --offline --locked --lib sandbox -- --test-threads=1
+cargo test --offline --locked --bin oxyde archive -- --test-threads=1
+
+# Windows
+cargo test --offline --locked --test archive_io_worker --test archive_listing_worker --test archive_path_resolution --test archive_io_pipeline -- --test-threads=1
+
+# Linux
+cargo test --offline --locked --test linux_archive_workers -- --test-threads=1
+```
+
+For a single scenario, put its name after the test target and before `--`. Check that the filter ran at least one test. A target built for the wrong OS can report zero tests.
+
+## Integration targets
+
 | File | Target | Covers |
 | --- | --- | --- |
 | `archive_io_pipeline.rs` | Windows | Production extraction, creation and mutation through real workers |

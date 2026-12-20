@@ -1,10 +1,10 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 88d9c79f avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur e479740d avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
-| Fichiers Rust suivis sous src, tests et examples | 1475 |
+| Fichiers Rust suivis sous src, tests et examples | 1476 |
 | Fichiers hors de l'arbre des modules / non autorisés | 2 / 0 |
 | Fichiers de production sans crate cible | 0 |
 | Fichiers découpés avec éléments non affectés | 0 |
@@ -14,7 +14,7 @@ Généré par `scripts/migration/crate_graph.py` sur 88d9c79f avec `scripts/migr
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
 | Références de production vers un élément non public d'une autre crate | 1451 |
-| Transformations planifiées / références couvertes | 26 / 288 |
+| Transformations planifiées / références couvertes | 25 / 286 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
 | Références couvertes absentes de l'inventaire figé / disparues | 0 / 0 |
@@ -25,7 +25,6 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 
 | Id | Lot | Transformation | Références (prod/tests) | Exemples |
 |---|---|---|---:|---|
-| C01 | 1 | Retirer de main.rs les modes archives Windows d'oxyde.exe, sans appelant depuis 35a0db3e (commit de comportement isolé) | 2/0 | `src/main.rs:201` oxyde → archive-io-worker : commands::archive_io_worker::run_if_requested, `src/main.rs:205` oxyde → archive-list-worker : commands::archive_worker::run_if_requested |
 | C02 | 3 | Remplacer ArchiveSecret::seven par une conversion dans oxyde-archive-codec | 2/0 | `src/utils/archive_password.rs:52` archive-protocol → sevenz_rust2, `src/utils/archive_password.rs:53` archive-protocol → sevenz_rust2 |
 | C03 | 3 | Codec reste un identifiant dans oxyde-core ; decoder et encoder deviennent des fonctions d'oxyde-archive-codec | 1/0 | `src/utils/archive_codec.rs:35` impl inherent Codec (archive-codec) |
 | C04 | 4 | Les lecteurs reçoivent un fichier déjà ouvert ; l'ouverture par HeldParents et Platform::open_archive_source passe chez l'appelant (worker de liste Linux, tests du parent) | 6/0 | `src/commands/archive_iso_open.rs:486` archive-codec → platform-api : systems::path_parents::HeldParents, `src/commands/archive_iso_open.rs:490` archive-codec → platform-api : platform::platform, `src/commands/archive_metadata.rs:104` archive-codec → platform-api : systems::path_parents::HeldParents, `src/commands/archive_metadata.rs:106` archive-codec → platform-api : platform::platform (+2) |
@@ -247,7 +246,7 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | archive-codec | 11 | 5269 |
 | preview-protocol | 1 | 413 |
 | platform-api | 23 | 4364 |
-| platform-windows | 136 | 33894 |
+| platform-windows | 136 | 33439 |
 | platform-linux | 81 | 16446 |
 | preview | 12 | 1914 |
 | rename | 7 | 2433 |
@@ -260,7 +259,7 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | archive-list-worker | 2 | 87 |
 | image-worker | 2 | 115 |
 | folder-launcher | 1 | 8 |
-| oxyde | 5 | 891 |
+| oxyde | 5 | 883 |
 | découpé | 31 | 12901 |
 
 Fichiers découpés : `src/commands/archive.rs`, `src/commands/archive_handle_worker.rs`, `src/commands/archive_io_worker.rs`, `src/commands/audio_handle_worker.rs`, `src/commands/batch_rename/execution.rs`, `src/commands/batch_rename/media.rs`, `src/commands/icon_session_worker.rs`, `src/commands/image_handle_worker.rs`, `src/commands/io.rs`, `src/commands/office_handle_worker.rs`, `src/commands/ops.rs`, `src/models/file_entry.rs`, `src/models/preferences.rs`, `src/models/transaction.rs`, `src/platform/hardware.rs`, `src/platform/linux_templates.rs`, `src/platform/linux_trash.rs`, `src/platform/mod.rs`, `src/platform/windows_new_registrations.rs`, `src/platform/windows_shell/new_menu.rs`, `src/systems/history_delete.rs`, `src/systems/path_parents.rs`, `src/utils/archive_codec.rs`, `src/utils/archive_io_protocol.rs`, `src/utils/archive_password.rs`, `src/utils/archive_security.rs`, `src/utils/audio_metadata.rs`, `src/utils/image_preview_decode.rs`, `src/utils/mod.rs`, `src/utils/office_document/search.rs`, `src/utils/visibility.rs`.
