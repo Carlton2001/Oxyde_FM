@@ -4136,6 +4136,7 @@ dependencies = [
  "minisign-verify",
  "notify",
  "once_cell",
+ "oxyde-archive-codec",
  "oxyde-archive-protocol",
  "oxyde-core",
  "percent-encoding",
@@ -4171,6 +4172,14 @@ dependencies = [
  "zeroize",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "oxyde-archive-codec"
+version = "2.3.3"
+dependencies = [
+ "oxyde-archive-protocol",
+ "oxyde-core",
 ]
 
 [[package]]

@@ -1,0 +1,10 @@
+[package]
+name = "oxyde-archive-codec"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+oxyde-core = { path = "../oxyde-core" }

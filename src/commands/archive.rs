@@ -620,22 +620,8 @@ fn safe_seven_zip_destination(root: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(ExtractionRoot::new(root)?.destination(name, false)?.path)
 }
 
-pub(super) fn safe_iso_component(name: &str) -> Result<&str, CommandError> {
-    relative_archive_path(name)?;
-    if name.is_empty()
-        || name == "."
-        || name == ".."
-        || name.contains('/')
-        || name.contains('\\')
-        || name.contains(':')
-        || name.contains('\0')
-    {
-        return Err(CommandError::ArchiveError(format!(
-            "Unsafe ISO archive entry name: {name}"
-        )));
-    }
-    Ok(name)
-}
+#[cfg(test)]
+use oxyde_archive_codec::commands::archive_iso_open::safe_iso_component;
 
 #[cfg(test)]
 #[path = "archive/tests/archive_tests.rs"]
