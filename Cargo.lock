@@ -4136,6 +4136,7 @@ dependencies = [
  "minisign-verify",
  "notify",
  "once_cell",
+ "oxyde-archive-protocol",
  "oxyde-core",
  "percent-encoding",
  "pulldown-cmark",
@@ -4170,6 +4171,16 @@ dependencies = [
  "zeroize",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "oxyde-archive-protocol"
+version = "2.3.3"
+dependencies = [
+ "oxyde-core",
+ "serde",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

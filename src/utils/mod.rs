@@ -5,7 +5,7 @@ pub(crate) mod archive_io_failure;
 pub mod archive_io_protocol;
 pub mod archive_io_state;
 pub mod archive_io_stream;
-pub(crate) mod archive_limits;
+pub(crate) use oxyde_archive_protocol::utils::archive_limits;
 pub mod archive_listing_protocol;
 #[doc(hidden)]
 pub mod archive_mutation_test;

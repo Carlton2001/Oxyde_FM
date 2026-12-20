@@ -193,6 +193,10 @@ crate = "oxyde"
 path = "crates/oxyde-core/src/*"
 crate = "core"
 
+[[rule]]
+path = "crates/oxyde-archive-protocol/src/*"
+crate = "archive-protocol"
+
 # models
 [[rule]]
 path = "src/models/*"
@@ -354,7 +358,11 @@ path = "src/utils/archive_*"
 crate = "archive-protocol"
 
 [[rule]]
-path = "src/utils/archive_codec.rs"
+path = "src/utils/archive_security.rs"
+crate = "platform-api"
+
+[[rule]]
+path = "src/utils/archive_codec*"
 crate = "archive-codec"
 
 [[rule]]
@@ -431,13 +439,8 @@ items = { worker_executable = "platform-api", with_worker_executable_for_tests =
 
 [[split]]
 file = "src/utils/archive_password.rs"
-default = "archive-protocol"
-items = { Store = "archive", store = "archive", WORKER = "archive", key = "archive", remember = "archive", remember_as = "archive", forget = "archive", forget_in = "archive", for_archive = "archive", install_worker_secret = "archive-codec", seven_password = "archive-codec", zip_failure = "archive-codec", seven_failure = "archive-codec" }
-
-[[split]]
-file = "src/utils/archive_security.rs"
-default = "archive-protocol"
-items = { ExtractionRoot = "platform-api", ExtractionDestination = "platform-api" }
+default = "archive"
+items = { install_worker_secret = "archive-codec" }
 
 [[split]]
 file = "src/utils/image_preview_decode.rs"
@@ -678,12 +681,6 @@ id = "T01"
 lot = "4"
 from = "archive-codec"
 action = "Les tests des lecteurs qui écrivent sur disque ou lisent par chemin restent dans la façade, puis rejoignent les tests d'oxyde-archive au lot 7d"
-
-[[change]]
-id = "T02"
-lot = "3"
-from = "archive-protocol"
-action = "Les tests du stockage des mots de passe et d'ExtractionRoot suivent leur code (oxyde-archive, oxyde-platform-api)"
 
 [[change]]
 id = "T04"

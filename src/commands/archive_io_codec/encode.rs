@@ -44,7 +44,7 @@ pub(super) fn encode<T: Exchange>(
         if let Some(password) = password {
             methods.push(
                 sevenz_rust2::encoder_options::AesEncoderOptions::new(
-                    archive_password::seven_password(password),
+                    crate::utils::archive_password::seven_password(password),
                 )
                 .into(),
             );

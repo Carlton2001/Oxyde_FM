@@ -43,12 +43,12 @@ impl ArchiveLimits {
     };
 
     /// The decoded stream allowance before the headers' share.
-    pub(crate) fn decoded(&self) -> u64 {
+    pub fn decoded(&self) -> u64 {
         self.max_decoded.unwrap_or(self.max_bytes)
     }
 }
 
-pub(crate) struct ArchiveBudget {
+pub struct ArchiveBudget {
     limits: ArchiveLimits,
     started: Instant,
     checkpoint_time: Cell<Duration>,
@@ -66,10 +66,7 @@ fn exceeded(kind: ArchiveLimitKind, limit: u64) -> io::Error {
 }
 
 impl ArchiveBudget {
-    pub(crate) fn checkpoint_mut(
-        &self,
-        checkpoint: &mut dyn FnMut() -> io::Result<()>,
-    ) -> io::Result<()> {
+    pub fn checkpoint_mut(&self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
         self.check_time()?;
         let started = Instant::now();
         let result = checkpoint();
@@ -79,7 +76,7 @@ impl ArchiveBudget {
         self.check_time()
     }
     #[cfg(not(test))]
-    pub(crate) fn remaining(&self) -> io::Result<Duration> {
+    pub fn remaining(&self) -> io::Result<Duration> {
         self.check_time()?;
         Ok(self.limits.max_duration.saturating_sub(
             self.started
@@ -88,11 +85,11 @@ impl ArchiveBudget {
         ))
     }
     #[cfg(not(test))]
-    pub(crate) fn exclude_wait(&self, wait: Duration) {
+    pub fn exclude_wait(&self, wait: Duration) {
         self.checkpoint_time
             .set(self.checkpoint_time.get().saturating_add(wait));
     }
-    pub(crate) fn limits(&self) -> ArchiveLimits {
+    pub fn limits(&self) -> ArchiveLimits {
         self.limits
     }
     pub fn new(limits: ArchiveLimits) -> Self {
@@ -238,7 +235,7 @@ impl ArchiveBudget {
     }
 }
 
-pub(crate) struct BudgetReader<'a, R> {
+pub struct BudgetReader<'a, R> {
     pub reader: R,
     pub budget: &'a ArchiveBudget,
     pub checkpoint: &'a dyn Fn() -> io::Result<()>,
