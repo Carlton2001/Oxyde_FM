@@ -19,12 +19,12 @@ fn reference(reply: Reply, bytes: &[u8]) {
 
 #[test]
 fn v1_pixels_flags_and_delays_are_little_endian() {
-    let frame = Frame::from_parts(
-        RgbaImage::from_raw(1, 1, vec![0, 1, 254, 255]).unwrap(),
-        0,
-        0,
-        Delay::from_numer_denom_ms(51, 2),
-    );
+    let frame = Frame {
+        width: 1,
+        height: 1,
+        pixels: vec![0, 1, 254, 255],
+        delay: (51, 2),
+    };
     reference(Reply::Images { frames: vec![frame], limited: true, natural_size: Some((256,32768)) },
         b"OXYP1\0\x03\0\x01\0\0\0\x80\0\0\x01\0\0\0\x01\0\0\0\x01\0\0\0\x33\0\0\0\x02\0\0\0\0\x01\xfe\xff");
 }
@@ -79,4 +79,39 @@ fn malformed_v1_replies_keep_their_errors() {
         decode(b"OXYP1\x03\x01").err().unwrap().kind(),
         io::ErrorKind::UnexpectedEof
     );
+}
+
+#[test]
+fn owned_pixels_reuse_the_input_and_obey_the_receivers_budget() {
+    let mut bytes = Vec::new();
+    encode(
+        Reply::Images {
+            frames: vec![Frame {
+                width: 2049,
+                height: 1,
+                pixels: vec![5; 2049 * 4],
+                delay: (0, 1),
+            }],
+            limited: false,
+            natural_size: None,
+        },
+        &mut bytes,
+    )
+    .unwrap();
+    assert!(decode(&bytes).is_err());
+    assert!(decode_with(
+        &bytes,
+        Limits {
+            side: 2049,
+            pixels: 2049 * 4 - 1
+        }
+    )
+    .is_err());
+    let base = bytes.as_ptr();
+    let Reply::Images { frames, .. } = decode_owned_with(bytes, VIEWER).unwrap() else {
+        panic!()
+    };
+    assert_eq!(frames[0].pixels.as_ptr(), base);
+    assert_eq!(frames[0].delay, (100, 1));
+    assert_eq!(frames[0].pixels, vec![5; 2049 * 4]);
 }

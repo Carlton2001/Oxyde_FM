@@ -390,6 +390,8 @@ crate = "preview"
 path = "src/utils/preview.rs"
 crate = "preview"
 
+# Historical API for the wire contract. The image::Frame adapter remains in
+# the transition facade only, outside the actual protocol package.
 [[rule]]
 path = "src/utils/preview_protocol.rs"
 crate = "preview-protocol"
