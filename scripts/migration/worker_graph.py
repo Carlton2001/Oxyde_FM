@@ -72,7 +72,7 @@ def check(root, triple, members_only=False):
     if owners.keys() != WORKERS:
         raise ValueError(f"missing worker: {WORKERS - owners.keys()}")
 
-    def tree(package=None, inverse=(), edges="normal"):
+    def tree(package=None, inverse=(), edges="normal", versioned=False):
         selection = ["-p", package] if package else ["--workspace"]
         for name, flags in features.items():
             if not package or name == package:
@@ -82,10 +82,15 @@ def check(root, triple, members_only=False):
             selection.extend(["-i", dependency])
         text = cargo(root, "tree", *selection, "--target", triple, "-e", edges,
                      "--prefix", "none", "--format", "{p}")
-        result = {line.split()[0] for line in text.splitlines() if line.strip()}
-        expected = set(inverse) if inverse else ({package} if package else members.keys())
+        packages = {tuple(line.split()[:2]) for line in text.splitlines() if line.strip()}
+        result = {name for name, _ in packages}
+        expected = ({dep.partition("@")[0] for dep in inverse} if inverse
+                    else {package} if package else members.keys())
         if not expected <= result:
             raise ValueError(f"incomplete Cargo tree: {expected - result}")
+        if versioned:
+            # Cargo requires explicit versions for ambiguous inverse roots.
+            return {(name, f"{name}@{version.removeprefix('v')}") for name, version in packages}
         return result
 
     # Invert the unified graph, including feature activations by other members.
@@ -100,6 +105,7 @@ def check(root, triple, members_only=False):
         if name in {"oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-archive-codec"}:
             # Check build edges too. Only test builds may reach the extra dev members.
             banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
+            banned.update(policies[name].get("forbid_resolved", []))
             allowed = {name} | {"oxyde-" + dep for dep in policies[name]["deps"]}
             test_allowed = allowed | {"oxyde-" + dep for dep in policies[name].get("dev", [])}
             for edges, permitted in (("normal,build", allowed), ("normal,build,dev", test_allowed)):
@@ -110,8 +116,8 @@ def check(root, triple, members_only=False):
                     violations.append(f"{name} ({edges}): {sorted(unexpected)}")
                 if name == "oxyde-preview-protocol":
                     # Other members can enable codecs on an otherwise raw pixel dependency.
-                    workspace_deps = tree(edges=edges)
-                    blocked = {dep for dep in workspace_deps
+                    workspace_deps = tree(edges=edges, versioned=True)
+                    blocked = {spec for dep, spec in workspace_deps
                                if dep.replace("-", "_") in banned or (dep in members and dep not in permitted)}
                     if blocked and name in tree(inverse=blocked, edges=edges):
                         violations.append(f"{name} ({edges}): forbidden unified dependency")

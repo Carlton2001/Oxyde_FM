@@ -897,9 +897,9 @@ pub(super) fn worker_reply(mode: &str, path: &Path) -> crate::utils::preview_pro
         // A name with a lone surrogate goes on as `path_text` writes it.
         let path = crate::utils::path_text::encode(path);
         if mode == "office-text" {
-            return Ok(oxyde_preview_protocol::office::reply(
-                get_office_text_preview_local(path),
-            ));
+            return Ok(
+                oxyde_preview_protocol::office::reply(get_office_text_preview_local(path)).into(),
+            );
         }
         let image = match mode {
             "cached-thumbnail" => cached_thumbnail(path, "image", get_thumbnail_uncached),

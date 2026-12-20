@@ -16,6 +16,7 @@ pub mod archive_password;
 pub mod archive_security;
 pub use oxyde_core::utils::archive_volumes;
 pub mod audio_metadata;
+#[cfg(target_os = "windows")]
 pub(crate) use oxyde_core::utils::base64_bytes;
 pub use oxyde_core::utils::change_signal;
 pub use oxyde_core::utils::disk_image;

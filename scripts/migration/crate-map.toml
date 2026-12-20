@@ -36,7 +36,9 @@ forbid = ["gpui"]
 [crates.preview-protocol]
 lot = "5a"
 deps = ["core"]
-forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
+forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars", "lofty", "roxmltree", "usvg"]
+# Only the historical facade adapter may use image. Never resolve it in this package.
+forbid_resolved = ["image"]
 
 [crates.platform-api]
 lot = "6a"

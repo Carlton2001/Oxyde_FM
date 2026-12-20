@@ -121,12 +121,15 @@ pub(super) fn reply(mode: &str, path: &Path) -> Reply {
     match mode {
         "thumbnail" => image(name().and_then(thumbnails::get_thumbnail_uncached)),
         "office" => image(name().and_then(thumbnails::get_office_thumbnail_uncached)),
-        "office-text" => office::reply(name().and_then(thumbnails::get_office_text_preview_local)),
+        "office-text" => {
+            office::reply(name().and_then(thumbnails::get_office_text_preview_local)).into()
+        }
         "office-document" => office::reply(
             File::open(path)
                 .map_err(Into::into)
                 .and_then(|file| office_preview::document(file, extension)),
-        ),
+        )
+        .into(),
         "office-search" => office_search_reply(path, extension),
         "audio-cover" | "audio-cover-thumbnail" => {
             cover_reply(path, mode == "audio-cover-thumbnail")
@@ -161,7 +164,7 @@ fn office_search_reply(path: &Path, extension: &str) -> Reply {
             Ok(())
         })
     });
-    office::search::reply(parsed)
+    office::search::reply(parsed).into()
 }
 
 /// An empty text says that a valid file has no cover.

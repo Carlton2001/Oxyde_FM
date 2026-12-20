@@ -1,6 +1,6 @@
 //! Office text fallback without Shell/COM, paths, caches, or extra capabilities.
-use crate::utils::{office_preview, preview_protocol};
-use oxyde_preview_protocol::office;
+use crate::utils::office_preview;
+use oxyde_preview_protocol::{office, wire};
 use std::{
     fs::File,
     io::{self, Read, Write},
@@ -48,14 +48,14 @@ pub fn run_if_requested() -> bool {
                 Ok(())
             });
             let reply = office::search::reply(parsed);
-            return preview_protocol::encode(reply, &mut io::stdout().lock());
+            return wire::encode(reply, &mut io::stdout().lock());
         }
         let parsed = match extension.strip_prefix("document:") {
             Some(extension) => office_preview::document(file, extension),
             None => office_preview::text(file, &extension),
         };
         let reply = office::reply(parsed);
-        preview_protocol::encode(reply, &mut io::stdout().lock())
+        wire::encode(reply, &mut io::stdout().lock())
     })();
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Office text worker failed: {error}");
