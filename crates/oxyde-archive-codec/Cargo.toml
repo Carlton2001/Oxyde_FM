@@ -18,3 +18,4 @@ lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "e
 zstd = { version = "0.14.0", features = ["zstdmt"] }
 bzip2 = "0.6.1"
 lz4_flex = "0.14.0"
+blake3 = "1.8.3"

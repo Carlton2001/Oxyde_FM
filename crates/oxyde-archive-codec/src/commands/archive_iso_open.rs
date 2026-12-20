@@ -593,7 +593,7 @@ impl<R: Read + Seek> Read for ExtentReader<'_, '_, R> {
     }
 }
 
-pub fn safe_iso_component(name: &str) -> Result<&str, CommandError> {
+pub(super) fn safe_iso_component(name: &str) -> Result<&str, CommandError> {
     relative_archive_path(name)?;
     if name.is_empty()
         || name == "."

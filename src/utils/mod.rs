@@ -26,6 +26,7 @@ pub use oxyde_core::utils::path_security;
 pub use oxyde_core::utils::path_text;
 pub mod preview;
 pub mod preview_protocol;
+#[cfg(test)]
 pub(crate) mod tar_members;
 pub(crate) mod visibility;
 pub use visibility::ShownEntries;

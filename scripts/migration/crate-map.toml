@@ -252,6 +252,10 @@ path = "src/commands/archive_metadata*"
 crate = "archive"
 
 [[rule]]
+path = "src/commands/archive_verify*"
+crate = "archive"
+
+[[rule]]
 path = "src/commands/archive.rs"
 crate = "archive"
 
@@ -462,11 +466,6 @@ items = { MAX_REPLY = "preview-protocol", MAX_TAGS = "preview-protocol", MAX_VAL
 file = "src/utils/office_document/search.rs"
 default = "preview"
 items = { MAX_TEXT = "preview-protocol", MAX_SOURCE = "preview-protocol" }
-
-[[split]]
-file = "src/commands/archive.rs"
-default = "archive"
-items = { list_archive_contents_local = "archive-codec", index_archive_contents_local = "archive-codec", list_indexed_metadata = "archive-codec", list_seven_zip = "archive-codec", virtual_entry_path = "archive-codec" }
 
 [[split]]
 file = "src/commands/image_handle_worker.rs"

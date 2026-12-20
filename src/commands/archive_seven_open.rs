@@ -10,11 +10,13 @@ use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::{archive_limits::BudgetReader, archive_security::ExtractionRoot};
+pub(super) use oxyde_archive_codec::commands::archive_seven_open::archive_error;
+#[cfg(any(test, target_os = "windows"))]
+pub(super) use oxyde_archive_codec::commands::archive_seven_open::indexed_file;
+#[cfg(test)]
+pub(super) use oxyde_archive_codec::commands::archive_seven_open::validate_entry_type;
 #[cfg(test)]
 use oxyde_archive_codec::commands::archive_seven_open::CheckedSource;
-pub(super) use oxyde_archive_codec::commands::archive_seven_open::{
-    archive_error, archive_error_with, indexed_file, validate_entry_type,
-};
 #[cfg(test)]
 use sevenz_rust2::{Archive, ArchiveEntry, Password};
 #[cfg(test)]

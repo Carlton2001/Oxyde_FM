@@ -6,9 +6,9 @@ use crate::{
         archive_password::{self, ArchiveSecret},
     },
 };
+pub(super) use oxyde_archive_codec::commands::archive_rar::{decode, Sources};
 #[cfg(test)]
-use oxyde_archive_codec::commands::archive_rar::indexed_file;
-pub(super) use oxyde_archive_codec::commands::archive_rar::{decode, verify, Sources};
+use oxyde_archive_codec::commands::archive_rar::{indexed_file, verify};
 #[cfg(test)]
 use std::{fs::File, path::Path};
 

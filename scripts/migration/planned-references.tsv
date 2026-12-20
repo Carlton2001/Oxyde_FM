@@ -81,13 +81,6 @@ T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : system
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : utils::archive_security::ExtractionRoot
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : utils::archive_security::ExtractionRoot
 T01	dev	src/commands/archive_tar_open.rs	archive-codec → platform-api : utils::archive_security::ExtractionRoot
-T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password
-T01	dev	src/commands/archive_verify/tests/verify_tests.rs	archive-codec → archive : utils::archive_password::for_archive
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir

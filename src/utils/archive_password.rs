@@ -1,7 +1,7 @@
 //! Passwords of encrypted archives. The parent keeps each one in memory for its archive
 //! until Oxyde exits; a worker receives the one for its request on its standard input,
 //! never in its arguments. Nothing here is written to configuration or logs.
-pub(crate) use super::archive_codec::password::{seven_failure, seven_password, zip_failure};
+pub(crate) use super::archive_codec::password::seven_password;
 pub use oxyde_archive_protocol::utils::archive_password::{
     receive, send, ArchiveSecret, MAX_BYTES,
 };

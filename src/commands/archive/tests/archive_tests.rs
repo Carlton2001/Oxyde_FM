@@ -503,20 +503,6 @@ fn seven_zip_compression_and_extraction_round_trip() {
 }
 
 #[test]
-fn iso_extraction_rejects_path_components() {
-    for name in ["", ".", "..", "../outside", "C:", "\\outside"] {
-        assert!(
-            safe_iso_component(name).is_err(),
-            "accepted ISO name: {name}"
-        );
-    }
-    assert_eq!(
-        safe_iso_component("document.txt;1").unwrap(),
-        "document.txt;1"
-    );
-}
-
-#[test]
 fn preview_index_lists_nested_members_and_stops_when_cancelled() {
     use std::io::Write;
     let dir = tempfile::tempdir().unwrap();

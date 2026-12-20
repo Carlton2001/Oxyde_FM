@@ -4178,6 +4178,7 @@ dependencies = [
 name = "oxyde-archive-codec"
 version = "2.3.3"
 dependencies = [
+ "blake3",
  "bzip2",
  "chrono",
  "flate2",

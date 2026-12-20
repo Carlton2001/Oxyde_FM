@@ -1,8 +1,7 @@
 //! Headless metadata only (directory or search index): no caches, preferences or GPUI.
 use crate::utils::archive_listing_protocol;
-use std::io::{Read, Write};
-
 use crate::utils::archive_security::with_archive_source;
+use std::io::{Read, Write};
 
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);

@@ -7,6 +7,7 @@ pub mod archive_io_codec;
 #[doc(hidden)]
 pub mod archive_io_worker;
 mod archive_iso_open;
+#[cfg(any(test, target_os = "windows"))]
 mod archive_metadata;
 pub mod archive_probe;
 mod archive_rar;

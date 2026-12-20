@@ -1,7 +1,10 @@
 //! Disk-backed ISO extraction fixtures use the same validated streams as the worker.
-pub(super) use oxyde_archive_codec::commands::archive_iso_open::{
-    indexed_file, list_iso_file, stream_iso,
-};
+#[cfg(target_os = "windows")]
+pub(super) use oxyde_archive_codec::commands::archive_iso_open::indexed_file;
+#[cfg(test)]
+use oxyde_archive_codec::commands::archive_iso_open::list_iso_file;
+#[cfg(test)]
+use oxyde_archive_codec::commands::archive_iso_open::stream_iso;
 
 #[cfg(test)]
 use crate::models::{CommandError, FileEntry};

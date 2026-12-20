@@ -69,6 +69,7 @@ fn zipcrypto_checks_the_key_of_other_members_when_the_sample_has_no_checksum() {
         zip::unstable::write::FileOptionsExt::with_deprecated_encryption(options, b"correct horse")
             .unwrap();
     let mut writer = zip::ZipWriter::new(File::create(&path).unwrap());
+    const SAMPLE: u64 = 1024 * 1024;
     // Both members exceed the sample, so no checksum is ever read.
     for (name, size) in [("a.bin", SAMPLE + 1), ("b.bin", SAMPLE + 2)] {
         writer.start_file(name, options).unwrap();
