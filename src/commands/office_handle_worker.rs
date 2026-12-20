@@ -1,8 +1,6 @@
 //! Office text fallback without Shell/COM, paths, caches, or extra capabilities.
-use crate::utils::{
-    office_preview,
-    preview_protocol::{self, Reply},
-};
+use crate::utils::{office_preview, preview_protocol};
+use oxyde_preview_protocol::office;
 use std::{
     fs::File,
     io::{self, Read, Write},
@@ -49,26 +47,14 @@ pub fn run_if_requested() -> bool {
                 }
                 Ok(())
             });
-            let reply = match parsed {
-                Ok(text) => Reply::Text(text),
-                Err(error) => Reply::Error {
-                    limit: error.kind() == io::ErrorKind::FileTooLarge,
-                    detail: error.to_string(),
-                },
-            };
+            let reply = office::search::reply(parsed);
             return preview_protocol::encode(reply, &mut io::stdout().lock());
         }
         let parsed = match extension.strip_prefix("document:") {
             Some(extension) => office_preview::document(file, extension),
             None => office_preview::text(file, &extension),
         };
-        let reply = match parsed {
-            Ok(text) => Reply::Text(text),
-            Err(error) => Reply::Error {
-                limit: false,
-                detail: error.to_string(),
-            },
-        };
+        let reply = office::reply(parsed);
         preview_protocol::encode(reply, &mut io::stdout().lock())
     })();
     if let Err(error) = result {

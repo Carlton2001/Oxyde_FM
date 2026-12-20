@@ -1,8 +1,5 @@
 //! Search-only LPAC admission, independent of the interactive Office previews.
-use crate::utils::{
-    office_document::search,
-    preview_protocol::{self, Reply},
-};
+use oxyde_preview_protocol::office;
 use std::{
     io,
     path::Path,
@@ -44,7 +41,7 @@ pub(super) fn run_in(
 ) -> io::Result<String> {
     checkpoint()?;
     let source = super::platform().retain_archive_source(path)?;
-    if source.file.metadata()?.len() > search::MAX_SOURCE {
+    if source.file.metadata()?.len() > office::search::MAX_SOURCE {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
     let mut command = Command::new(executable);
@@ -60,23 +57,11 @@ pub(super) fn run_in(
         &source.file,
         deadline,
         512 * 1024 * 1024,
-        search::MAX_TEXT + 4096,
+        office::search::MAX_REPLY,
         checkpoint,
     )?;
     checkpoint()?;
-    match preview_protocol::decode(&bytes)? {
-        Reply::Text(text) if text.len() <= search::MAX_TEXT => Ok(text),
-        Reply::Error { limit, detail } => Err(io::Error::new(
-            if limit {
-                io::ErrorKind::FileTooLarge
-            } else {
-                io::ErrorKind::InvalidData
-            },
-            detail,
-        )),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Invalid Office search reply",
-        )),
-    }
+    office::search::decode(&bytes, || {
+        io::Error::new(io::ErrorKind::InvalidData, "Invalid Office search reply")
+    })
 }

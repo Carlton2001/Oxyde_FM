@@ -38,7 +38,9 @@ impl Worker {
             path,
             memory_bytes,
             |command, source| {
-                command.arg("--oxyde-preview-worker-v1").arg(mode);
+                command
+                    .arg(oxyde_preview_protocol::modes::PREVIEW_FLAG)
+                    .arg(mode);
                 if let Some(source) = source {
                     command.arg(source);
                 }

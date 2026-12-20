@@ -34,10 +34,9 @@ static FIELDS_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 static VIEWER_RELEASE: AtomicBool = AtomicBool::new(false);
 /// The other sessions are only released by their own recycling.
 static NO_RELEASE: AtomicBool = AtomicBool::new(false);
-pub(super) const AUDIO_KIND: u8 = 3;
-pub(super) const AUDIO_THUMBNAIL_KIND: u8 = 4;
-/// Request kind of a full-resolution Viewer image.
-pub(super) const VIEWER_KIND: u8 = 2;
+pub(super) use oxyde_preview_protocol::modes::image::{
+    AUDIO_KIND, AUDIO_THUMBNAIL_KIND, IMAGE_KIND, THUMBNAIL_KIND, VIEWER_KIND,
+};
 
 /// Resource envelope and recycling of one session.
 #[derive(Clone, Copy)]

@@ -199,10 +199,10 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
         return image_session::run(path, image_session::VIEWER_KIND);
     }
     if mode == "image" {
-        return image_session::run(path, 0);
+        return image_session::run(path, image_session::IMAGE_KIND);
     }
     if mode == "image-thumbnail" {
-        return image_session::run(path, 1);
+        return image_session::run(path, image_session::THUMBNAIL_KIND);
     }
     if mode == "pdf" || mode == "pdf-thumbnail" {
         if session_input(path) {
@@ -294,7 +294,7 @@ pub(super) fn run_office_text_in(
         .unwrap_or("");
     // The hint selects the complete Viewer document; it grants no extra authority.
     command
-        .arg("--oxyde-office-text-handle-worker-v1")
+        .arg(crate::commands::office_handle_worker::FLAG)
         .arg(if document {
             format!("document:{extension}")
         } else {
@@ -317,7 +317,10 @@ pub(super) fn run_in(
     deadline: Duration,
 ) -> io::Result<Vec<u8>> {
     let mut command = Command::new(executable);
-    command.arg("--oxyde-preview-worker-v1").arg(mode).arg(path);
+    command
+        .arg(oxyde_preview_protocol::modes::PREVIEW_FLAG)
+        .arg(mode)
+        .arg(path);
     supervise(command, deadline)
 }
 
@@ -562,7 +565,7 @@ pub(super) fn stream_in(
 ) -> io::Result<()> {
     let mut command = Command::new(executable);
     command
-        .arg("--oxyde-preview-worker-v1")
+        .arg(oxyde_preview_protocol::modes::PREVIEW_FLAG)
         .arg("video")
         .arg(path);
     supervise_stream(command, on_frame, cancelled, deadline)

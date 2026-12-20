@@ -7,6 +7,7 @@ use crate::models::CommandError;
 use crate::utils::office_document::search;
 use crate::utils::preview_protocol::{self, Reply};
 use crate::utils::{audio_metadata, office_preview};
+use oxyde_preview_protocol::office;
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -92,33 +93,23 @@ fn office_search_in(
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> io::Result<String> {
     checkpoint()?;
-    if std::fs::metadata(path)?.len() > search::MAX_SOURCE {
+    if std::fs::metadata(path)?.len() > office::search::MAX_SOURCE {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
     let mut worker = Worker::start(executable, "office-search", Some(path), MEMORY_BYTES)?;
     let bytes = worker.read_to_end_checked(
-        search::MAX_TEXT + 4096,
+        office::search::MAX_REPLY,
         Instant::now() + deadline,
         checkpoint,
     )?;
     checkpoint()?;
-    match preview_protocol::decode(&bytes)? {
-        Reply::Text(text) if text.len() <= search::MAX_TEXT => Ok(text),
-        Reply::Error { limit, detail } => Err(io::Error::new(
-            if limit {
-                io::ErrorKind::FileTooLarge
-            } else {
-                io::ErrorKind::InvalidData
-            },
-            detail,
-        )),
-        _ => Err(io::Error::other("Unexpected Office search reply")),
-    }
+    office::search::decode(&bytes, || {
+        io::Error::other("Unexpected Office search reply")
+    })
 }
 
 /// Worker side. Every mode reads only the document it was given.
 pub(super) fn reply(mode: &str, path: &Path) -> Reply {
-    let text = |result: Result<String, CommandError>| result.map_or_else(failure, Reply::Text);
     let image =
         |result: Result<image::RgbaImage, CommandError>| result.map_or_else(failure, one_frame);
     let extension = path
@@ -130,8 +121,8 @@ pub(super) fn reply(mode: &str, path: &Path) -> Reply {
     match mode {
         "thumbnail" => image(name().and_then(thumbnails::get_thumbnail_uncached)),
         "office" => image(name().and_then(thumbnails::get_office_thumbnail_uncached)),
-        "office-text" => text(name().and_then(thumbnails::get_office_text_preview_local)),
-        "office-document" => text(
+        "office-text" => office::reply(name().and_then(thumbnails::get_office_text_preview_local)),
+        "office-document" => office::reply(
             File::open(path)
                 .map_err(Into::into)
                 .and_then(|file| office_preview::document(file, extension)),
@@ -170,13 +161,7 @@ fn office_search_reply(path: &Path, extension: &str) -> Reply {
             Ok(())
         })
     });
-    match parsed {
-        Ok(text) => Reply::Text(text),
-        Err(error) => Reply::Error {
-            limit: error.kind() == io::ErrorKind::FileTooLarge,
-            detail: error.to_string(),
-        },
-    }
+    office::search::reply(parsed)
 }
 
 /// An empty text says that a valid file has no cover.

@@ -4,7 +4,11 @@ use std::io::{Read, Write};
 
 pub(crate) fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
-    if arguments.next().as_deref() != Some(std::ffi::OsStr::new("--oxyde-preview-worker-v1")) {
+    if arguments.next().as_deref()
+        != Some(std::ffi::OsStr::new(
+            oxyde_preview_protocol::modes::PREVIEW_FLAG,
+        ))
+    {
         return false;
     }
     // Do not even open the document until the parent has attached our Windows job.

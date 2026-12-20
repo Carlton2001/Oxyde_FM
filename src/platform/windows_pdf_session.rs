@@ -117,7 +117,7 @@ impl Session {
     fn open_in(executable: &Path, path: &Path) -> Result<Self, CommandError> {
         let mut command = Command::new(executable);
         command
-            .arg("--oxyde-preview-worker-v1")
+            .arg(oxyde_preview_protocol::modes::PREVIEW_FLAG)
             .arg("pdf-session")
             .arg(path);
         let (worker, output, input) =

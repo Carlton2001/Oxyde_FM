@@ -7,8 +7,7 @@ use std::{
     io::{self, Read},
 };
 
-pub(crate) const MAX_TEXT: usize = 8 * 1024 * 1024;
-pub(crate) const MAX_SOURCE: u64 = 128 * 1024 * 1024;
+pub(crate) use oxyde_preview_protocol::office::search::{MAX_SOURCE, MAX_TEXT};
 const MAX_PART: usize = 16 * 1024 * 1024;
 const MAX_XML: usize = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;

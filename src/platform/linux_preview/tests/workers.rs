@@ -142,11 +142,15 @@ fn audio_tags_and_a_missing_cover_come_from_the_worker() {
     wav(&source);
     let bytes = run_in(&oxyde, "audio-metadata", &source).unwrap();
     let metadata: audio_metadata::AudioMetadata = serde_json::from_slice(&bytes).unwrap();
+    metadata.validate().unwrap();
     assert!(metadata.cover.is_none());
-    let bytes = run_in(&oxyde, "audio-cover", &source).unwrap();
-    assert!(
-        matches!(preview_protocol::decode(&bytes).unwrap(), Reply::Text(text) if text.is_empty())
-    );
+    for mode in ["audio-cover", "audio-cover-thumbnail"] {
+        let bytes = run_in(&oxyde, mode, &source).unwrap();
+        assert_eq!(bytes, b"OXYP1\x03\0\0\0\0", "{mode}");
+        assert!(
+            matches!(preview_protocol::decode(&bytes).unwrap(), Reply::Text(text) if text.is_empty())
+        );
+    }
 }
 
 #[test]

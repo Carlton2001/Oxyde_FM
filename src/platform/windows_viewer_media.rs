@@ -55,7 +55,7 @@ fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) ->
     control.register_supervisor();
     let mut command = Command::new(executable);
     command
-        .arg("--oxyde-preview-worker-v1")
+        .arg(oxyde_preview_protocol::modes::PREVIEW_FLAG)
         .arg("viewer-media")
         .arg(path);
     let (mut worker, mut output, mut input) =

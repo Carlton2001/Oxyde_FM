@@ -1,4 +1,12 @@
+pub const PREVIEW_FLAG: &str = "--oxyde-preview-worker-v1";
+
 pub mod image {
+    pub const IMAGE_KIND: u8 = 0;
+    pub const THUMBNAIL_KIND: u8 = 1;
+    pub const VIEWER_KIND: u8 = 2;
+    pub const AUDIO_KIND: u8 = 3;
+    pub const AUDIO_THUMBNAIL_KIND: u8 = 4;
+
     pub const FLAG: &str = "--oxyde-image-handle-worker-v1";
     pub const THUMBNAIL_FLAG: &str = "--oxyde-thumbnail-handle-worker-v1";
     /// Full-resolution Viewer image in its own, larger resource job.

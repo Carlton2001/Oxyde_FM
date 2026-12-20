@@ -209,7 +209,7 @@ impl Session {
     fn start_kind(executable: &Path, started: Instant, kind: Kind) -> io::Result<Self> {
         let mut command = Command::new(executable);
         if kind == Kind::Pdf {
-            command.args(["--oxyde-preview-worker-v1", "pdf-previews"]);
+            command.args([oxyde_preview_protocol::modes::PREVIEW_FLAG, "pdf-previews"]);
         } else {
             command.arg(FLAG);
         }

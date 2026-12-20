@@ -52,6 +52,23 @@ fn isolated_office_text_uses_only_selected_handle_and_rejects_missing_worker_wit
     assert!(
         matches!(preview_protocol::decode(&bytes).unwrap(), Reply::Text(text) if text == "selected text")
     );
+    let held = platform::platform().retain_archive_source(&source).unwrap();
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_oxyde-image-worker"));
+    command
+        .arg(oxyde_lib::commands::office_handle_worker::FLAG)
+        .arg("document:docx");
+    let bytes = transport::supervise_source(
+        command,
+        &held.file,
+        Duration::from_secs(15),
+        512 * 1024 * 1024,
+        preview_protocol::MAX_REPLY,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert!(oxyde_preview_protocol::office::decode_document(&bytes)
+        .unwrap()
+        .contains("selected text"));
     assert_eq!(std::fs::read(&source).unwrap(), before);
     assert!(transport::run_office_text_in(
         &directory.path().join("missing-worker.exe"),

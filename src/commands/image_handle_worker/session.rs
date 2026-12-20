@@ -1,5 +1,8 @@
 //! Sequential requests carry read-only handles, never paths or parent authority.
 use super::*;
+use oxyde_preview_protocol::modes::image::{
+    AUDIO_KIND, AUDIO_THUMBNAIL_KIND, IMAGE_KIND, THUMBNAIL_KIND, VIEWER_KIND,
+};
 
 pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> {
     let mut input = io::stdin().lock();
@@ -17,7 +20,9 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
         let handle = usize::try_from(u64::from_le_bytes(request[8..16].try_into().unwrap()))
             .map_err(io::Error::other)?;
         let allowed = match request[16] {
-            0..=4 => SESSION_REQUESTS,
+            IMAGE_KIND | THUMBNAIL_KIND | VIEWER_KIND | AUDIO_KIND | AUDIO_THUMBNAIL_KIND => {
+                SESSION_REQUESTS
+            }
             FIELDS_KIND => FIELDS_REQUESTS,
             _ => 0,
         };
@@ -25,12 +30,12 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
             return Err(io::Error::other("Invalid image session request"));
         }
         let policy = match request[16] {
-            1 => image_preview_decode::Policy {
+            THUMBNAIL_KIND => image_preview_decode::Policy {
                 output_side: 128,
                 frame_count: 1,
                 ..POLICY
             },
-            2 => image_preview_decode::VIEWER_POLICY,
+            VIEWER_KIND => image_preview_decode::VIEWER_POLICY,
             _ => POLICY,
         };
         let file = unsafe { File::from_raw_handle(handle as *mut std::ffi::c_void) };
@@ -47,8 +52,8 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
             send_reply(&mut output, id, reply)?;
             continue;
         }
-        if request[16] == 3 || request[16] == 4 {
-            let reply = match covers.read(file, request[16] == 4) {
+        if request[16] == AUDIO_KIND || request[16] == AUDIO_THUMBNAIL_KIND {
+            let reply = match covers.read(file, request[16] == AUDIO_THUMBNAIL_KIND) {
                 Ok(Some(cover)) => {
                     let image = image::RgbaImage::from_raw(cover.width, cover.height, cover.pixels)
                         .ok_or_else(|| io::Error::other("Invalid cover pixels"))?;

@@ -428,11 +428,6 @@ default = "fs"
 items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "platform-api", HistoryMoveIdentity = "platform-api", HistoryLinkIdentity = "platform-api", HistoryDeletedItem = "platform-api" }
 
 [[split]]
-file = "src/utils/office_document/search.rs"
-default = "preview"
-items = { MAX_TEXT = "preview-protocol", MAX_SOURCE = "preview-protocol" }
-
-[[split]]
 file = "src/commands/io.rs"
 default = "fs"
 items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted_until = "archive", list_dir_impl = "archive", list_dir_blocking = "archive", rename_item_controlled = "archive", rename_item_controlled_with_identity = "archive", validate_rename_target = "archive", validate_rename_shape = "archive", is_network_server = "platform-api" }

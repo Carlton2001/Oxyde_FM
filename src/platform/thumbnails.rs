@@ -831,21 +831,13 @@ pub(super) fn get_office_text_preview_local(path: String) -> Result<String, Comm
 
 pub fn get_office_text_preview(path: String) -> Result<String, CommandError> {
     let bytes = super::platform().run_preview_worker("office-text", Path::new(&path))?;
-    match crate::utils::preview_protocol::decode(&bytes)? {
-        crate::utils::preview_protocol::Reply::Text(text) => Ok(text),
-        crate::utils::preview_protocol::Reply::Error { detail, .. } => {
-            Err(CommandError::Other(detail))
-        }
-        _ => Err(CommandError::Other(
-            "Unexpected Office preview reply".into(),
-        )),
-    }
+    oxyde_preview_protocol::office::decode_preview(&bytes)
 }
 
 /// Structured, complete document text for the Viewer.
 pub fn get_office_document(path: String) -> Result<String, CommandError> {
     let bytes = super::platform().run_preview_worker("office-document", Path::new(&path))?;
-    isolated_text(&bytes)
+    oxyde_preview_protocol::office::decode_document(&bytes)
 }
 
 /// `width height` lines (only their ratio is used), one per page.
@@ -883,18 +875,6 @@ pub(super) fn parse_pdf_sizes(text: &str) -> Result<Vec<(f32, f32)>, CommandErro
 #[path = "thumbnails/tests/pdf_sizes_tests.rs"]
 mod pdf_sizes_tests;
 
-fn isolated_text(bytes: &[u8]) -> Result<String, CommandError> {
-    match crate::utils::preview_protocol::decode(bytes)? {
-        crate::utils::preview_protocol::Reply::Text(text) => Ok(text),
-        crate::utils::preview_protocol::Reply::Error { detail, .. } => {
-            Err(CommandError::Other(detail))
-        }
-        _ => Err(CommandError::Other(
-            "Unexpected preview worker reply".into(),
-        )),
-    }
-}
-
 fn isolated_thumbnail(mode: &str, path: &str) -> Result<RgbaImage, CommandError> {
     let bytes = super::platform().run_preview_worker(mode, Path::new(path))?;
     match crate::utils::preview_protocol::decode(&bytes)? {
@@ -917,7 +897,9 @@ pub(super) fn worker_reply(mode: &str, path: &Path) -> crate::utils::preview_pro
         // A name with a lone surrogate goes on as `path_text` writes it.
         let path = crate::utils::path_text::encode(path);
         if mode == "office-text" {
-            return get_office_text_preview_local(path).map(Reply::Text);
+            return Ok(oxyde_preview_protocol::office::reply(
+                get_office_text_preview_local(path),
+            ));
         }
         let image = match mode {
             "cached-thumbnail" => cached_thumbnail(path, "image", get_thumbnail_uncached),

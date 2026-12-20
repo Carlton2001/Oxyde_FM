@@ -34,6 +34,8 @@
 [moves]
 
 [moves.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint"
@@ -143,6 +145,8 @@
 "oxyde/lib/oxyde_lib/utils::path_text::verbatim_tests::extended_length_prefixes_give_way_to_the_usual_forms" = "oxyde-core/lib/oxyde_core/utils::path_text::verbatim_tests::extended_length_prefixes_give_way_to_the_usual_forms"
 
 [moves.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint"
@@ -255,6 +259,8 @@
 # [added.<full source SHA>.windows]
 # "oxyde/bin/oxyde/ui::new_test" = "Cover the new contract"
 [moves.93375c2b6f72ce378096cbb32cada0064cf166a0.windows]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint"
@@ -321,6 +327,8 @@
 "oxyde/lib/oxyde_lib/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components" = "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components"
 
 [moves.93375c2b6f72ce378096cbb32cada0064cf166a0.linux]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint"
@@ -387,6 +395,8 @@
 "oxyde/lib/oxyde_lib/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components" = "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_security::tests::rejects_windows_prefixes_streams_devices_and_ambiguous_components"
 
 [moves.97db08270015b2fa145e1933e69662c68ed1031f.windows]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint"
@@ -413,6 +423,8 @@
 "oxyde/lib/oxyde_lib/utils::archive_codec::tests::single_file_suffixes_name_their_codec" = "oxyde-archive-codec/lib/oxyde_archive_codec/utils::archive_codec::tests::single_file_suffixes_name_their_codec"
 
 [moves.97db08270015b2fa145e1933e69662c68ed1031f.linux]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::iso_extraction_rejects_path_components" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive::archive_tests::iso_extraction_rejects_path_components"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::admission_bounds_jobs_and_buffers_and_propagates_cancellation"
 "oxyde/lib/oxyde_lib/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint" = "oxyde-archive-codec/lib/oxyde_archive_codec/commands::archive_io_codec::encode::parallel::tests::buffered_solid_reads_still_checkpoint"
@@ -441,6 +453,15 @@
 [added]
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates\\oxyde-archive-codec\\src\\lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 "oxyde-archive-protocol/doc/oxyde_archive_protocol/crates\\oxyde-archive-protocol\\src\\utils\\archive_password.rs - utils::archive_password::ArchiveSecret::new (line 33)" = "Document and verify the UTF-8 byte limit on the public constructor."
@@ -453,6 +474,15 @@
 "oxyde-core/doc/oxyde_core/crates\\oxyde-core\\src\\models\\file_entry.rs - models::file_entry::MenuIcon::new (line 293)" = "Verify BGRA length, channel order and shared MenuIcon rendering after removing image from core."
 
 [added.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates/oxyde-archive-codec/src/lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 "oxyde/lib/oxyde_lib/platform::linux_archive_list::password_tests::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "Exercise ZIP password refusals in the confined Linux metadata worker after C05."
@@ -463,6 +493,15 @@
 "oxyde-core/doc/oxyde_core/crates/oxyde-core/src/models/file_entry.rs - models::file_entry::MenuIcon::new (line 293)" = "Verify BGRA length, channel order and shared MenuIcon rendering after removing image from core."
 
 [added.93375c2b6f72ce378096cbb32cada0064cf166a0.windows]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates\\oxyde-archive-codec\\src\\lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 "oxyde-archive-protocol/doc/oxyde_archive_protocol/crates\\oxyde-archive-protocol\\src\\utils\\archive_password.rs - utils::archive_password::ArchiveSecret::new (line 33)" = "Document and verify the UTF-8 byte limit on the public constructor."
@@ -474,6 +513,15 @@
 "oxyde/test/archive_io_pipeline/rar_archives_extract_and_open_with_or_without_password" = "Run the protected archive scenario with Windows LPAC workers."
 
 [added.93375c2b6f72ce378096cbb32cada0064cf166a0.linux]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates/oxyde-archive-codec/src/lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 "oxyde/lib/oxyde_lib/platform::linux_archive_list::password_tests::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "Exercise ZIP password refusals in the confined Linux metadata worker after C05."
@@ -483,13 +531,61 @@
 "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_password::compatibility::listing_secret_has_a_little_endian_byte_length_and_requires_the_entire_body" = "Pin version-one bytes and reject truncated archive frames."
 
 [added.97db08270015b2fa145e1933e69662c68ed1031f.windows]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates\\oxyde-archive-codec\\src\\lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 
 [added.97db08270015b2fa145e1933e69662c68ed1031f.linux]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates/oxyde-archive-codec/src/lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
 "oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 "oxyde/lib/oxyde_lib/platform::linux_archive_list::password_tests::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "Exercise ZIP password refusals in the confined Linux metadata worker after C05."
+
+[moves.de17652ff07519799eb21c393859aeabb732a7c4.windows]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
+
+[moves.de17652ff07519799eb21c393859aeabb732a7c4.linux]
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::cover_pixels_travel_as_base64_and_arrays_still_read" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::cover_pixels_travel_as_base64_and_arrays_still_read"
+"oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_invalid_cover_pixels_and_excessive_tags" = "oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::tests::rejects_invalid_cover_pixels_and_excessive_tags"
+
+[added.de17652ff07519799eb21c393859aeabb732a7c4.windows]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
+
+[added.de17652ff07519799eb21c393859aeabb732a7c4.linux]
+"oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::legacy_audio_without_format_and_current_json_are_compatible" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/audio::compatibility::tag_and_codec_budgets_distinguish_bytes_from_characters" = "Pin legacy audio JSON, cover encoding and tag budgets."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::v1_pixels_flags_and_delays_are_little_endian" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::office_and_cover_replies_keep_v1_tags_and_utf8_byte_lengths" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::malformed_v1_replies_keep_their_errors" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/wire::compatibility::owned_pixels_reuse_the_input_and_obey_the_receivers_budget" = "Pin OXYP1 framing, errors, truncation and buffer ownership."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
+"oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 
 [removed]
 
