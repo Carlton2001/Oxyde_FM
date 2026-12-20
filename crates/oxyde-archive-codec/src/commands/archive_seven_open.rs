@@ -17,7 +17,7 @@ pub fn archive_error(error: sevenz_rust2::Error) -> CommandError {
 }
 
 /// `tried`: a password was given, so a bad-password guess means a wrong one.
-pub fn archive_error_with(error: sevenz_rust2::Error, tried: bool) -> CommandError {
+pub(super) fn archive_error_with(error: sevenz_rust2::Error, tried: bool) -> CommandError {
     if let Some(failure) = crate::utils::archive_codec::password::seven_failure(&error, tried) {
         return failure.into();
     }

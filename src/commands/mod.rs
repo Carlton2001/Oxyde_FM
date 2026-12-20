@@ -10,6 +10,7 @@ mod archive_iso_open;
 #[cfg(any(test, target_os = "windows"))]
 mod archive_metadata;
 pub mod archive_probe;
+#[cfg(test)]
 mod archive_rar;
 mod archive_seven_open;
 #[cfg(test)]

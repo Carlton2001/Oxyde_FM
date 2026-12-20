@@ -262,14 +262,14 @@ fn entry(id: u64, name: String, meta: &rars::ArchiveMemberMeta) -> io::Result<En
 
 /// What the broker reads: the first volume's size, the later volumes' ones, and whether
 /// the manifest alone is asked, to list a set.
-pub struct Sources<'a> {
+pub(super) struct Sources<'a> {
     pub first: u64,
     pub later: &'a [u64],
     pub manifest_only: bool,
 }
 
 /// The broker's decode: the whole manifest, then the selected member or all of them.
-pub fn decode<T: Exchange + Send + 'static>(
+pub(super) fn decode<T: Exchange + Send + 'static>(
     connection: &Connection<T>,
     sources: &Sources<'_>,
     requested: Option<&Path>,

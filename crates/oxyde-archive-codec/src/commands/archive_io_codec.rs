@@ -3,20 +3,20 @@ use crate::models::error::ArchivePasswordFailure;
 use crate::models::CommandError;
 use crate::utils::archive_codec::password as archive_password;
 use oxyde_archive_protocol::utils::archive_io_protocol::{
-    invalid, Entry, Format, Frame, Message, Timestamp, MAX_BLOCK,
+    invalid, Entry, Format, Frame, Limits, Message, Operation, Quality, Timestamp, MAX_BLOCK,
 };
 use oxyde_archive_protocol::utils::archive_io_stream::{
-    Connection, Exchange, Reader, WindowReader,
+    Connection, Exchange, Reader, WindowReader, Writer,
 };
-use oxyde_archive_protocol::utils::archive_limits::{ArchiveBudget, BudgetReader};
+use oxyde_archive_protocol::utils::archive_limits::{ArchiveBudget, ArchiveLimits, BudgetReader};
 use oxyde_archive_protocol::utils::archive_password::ArchiveSecret;
 use oxyde_archive_protocol::utils::archive_security::relative_archive_path;
 use std::io::{self, Read, Seek, Write};
 
-pub fn request<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<Frame> {
+fn request<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<Frame> {
     connection.lock().map_err(|_| invalid())?.exchange(frame)
 }
-pub fn notify<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<()> {
+pub(super) fn notify<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Result<()> {
     let reply = request(connection, frame)?;
     if reply
         != Frame::new(Message::Ack {
@@ -29,7 +29,143 @@ pub fn notify<T: Exchange>(connection: &Connection<T>, frame: Frame) -> io::Resu
     Ok(())
 }
 
+mod encode;
 pub mod zip_time;
+use encode::encode;
+use std::time::Duration;
+
+fn archive_limits(limits: Limits) -> io::Result<ArchiveLimits> {
+    Ok(ArchiveLimits {
+        max_entries: limits.entries.try_into().map_err(|_| invalid())?,
+        max_bytes: limits.bytes,
+        max_depth: limits.depth.try_into().map_err(|_| invalid())?,
+        max_duration: Duration::from_secs(limits.seconds),
+        max_decoded: Some(limits.decoded),
+    })
+}
+fn metadata<T: Exchange>(connection: &Connection<T>, id: u64) -> io::Result<Entry> {
+    let frame = request(connection, Frame::new(Message::Source { id }))?;
+    let Message::Entry { entry } = frame.message else {
+        return Err(invalid());
+    };
+    if entry.id != id || !frame.data.is_empty() {
+        return Err(invalid());
+    }
+    entry.validate()?;
+    Ok(entry)
+}
+
+pub fn run<T: Exchange + Send + 'static>(
+    connection: Connection<T>,
+    operation: Operation,
+) -> Result<(), CommandError> {
+    let limits = match &operation {
+        Operation::Decode { limits, .. } | Operation::Encode { limits, .. } => *limits,
+    };
+    let budget = ArchiveBudget::new(archive_limits(limits)?);
+    let checkpoint = || notify(&connection, Frame::new(Message::Checkpoint));
+    match operation {
+        Operation::Encode {
+            format,
+            quality,
+            entries,
+            output_limit,
+            password,
+            ..
+        } => {
+            // Codec finish/MT backpressure can spend seconds computing without an
+            // I/O request. Keep the control conversation alive during that work.
+            std::thread::scope(|scope| -> Result<(), CommandError> {
+                let encoder_connection = connection.clone();
+                let handle = scope.spawn(move || {
+                    let budget = ArchiveBudget::new(archive_limits(limits)?);
+                    let checkpoint =
+                        || notify(&encoder_connection, Frame::new(Message::Checkpoint));
+                    encode(
+                        &encoder_connection,
+                        format,
+                        quality,
+                        entries,
+                        output_limit,
+                        password.as_ref(),
+                        &budget,
+                        &checkpoint,
+                    )
+                });
+                while !handle.is_finished() {
+                    checkpoint()?;
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                handle
+                    .join()
+                    .map_err(|_| io::Error::other("Archive encoder panicked"))?
+            })?;
+        }
+        Operation::Decode {
+            format: Format::Stream(codec),
+            source_size,
+            selected,
+            stream_name,
+            ..
+        } => {
+            decode_stream(
+                &connection,
+                codec,
+                source_size,
+                stream_name.as_deref().ok_or_else(invalid)?,
+                selected.as_deref(),
+                &budget,
+                &checkpoint,
+            )?;
+        }
+        Operation::Decode {
+            format: Format::Rar,
+            source_size,
+            selected,
+            password,
+            volumes,
+            manifest_only,
+            ..
+        } => {
+            super::archive_rar::decode(
+                &connection,
+                &super::archive_rar::Sources {
+                    first: source_size,
+                    later: &volumes,
+                    manifest_only,
+                },
+                selected
+                    .as_deref()
+                    .map(relative_archive_path)
+                    .transpose()?
+                    .as_deref(),
+                password.as_ref(),
+                &budget,
+                &checkpoint,
+            )?;
+        }
+        Operation::Decode {
+            format,
+            source_size,
+            selected,
+            password,
+            ..
+        } => {
+            decode(
+                &connection,
+                format,
+                source_size,
+                selected.as_deref(),
+                password.as_ref(),
+                &budget,
+                &checkpoint,
+            )?;
+        }
+    }
+    notify(&connection, Frame::new(Message::Finished))?;
+    Ok(())
+}
+
 fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
     Entry {
         id,
@@ -132,7 +268,7 @@ fn copy_entry<T: Exchange>(
     notify(connection, Frame::new(Message::End { id: entry.id }))
 }
 
-pub fn decode<T: Exchange + Send + 'static>(
+fn decode<T: Exchange + Send + 'static>(
     connection: &Connection<T>,
     format: Format,
     size: u64,
@@ -534,7 +670,7 @@ fn decode_tar<T: Exchange + 'static>(
 
 /// One compressed file: the first pass establishes the size the manifest declares,
 /// the second streams the content, tied to the first by its hash.
-pub fn decode_stream<T: Exchange + 'static>(
+fn decode_stream<T: Exchange + 'static>(
     connection: &Connection<T>,
     codec: crate::utils::archive_codec::Codec,
     size: u64,
@@ -703,4 +839,174 @@ impl<W: Write> Write for HashWriter<W> {
     fn flush(&mut self) -> io::Result<()> {
         self.output.flush()
     }
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/support/archive_broker.rs"]
+mod broker;
+
+#[cfg(test)]
+mod tests {
+    use super::broker::*;
+    use super::*;
+    use std::{
+        io::Cursor,
+        sync::{Arc, Mutex},
+    };
+    fn encoded(format: Format, quality: Quality) -> (Vec<u8>, Vec<u8>) {
+        let content: Vec<u8> = (0..(MAX_BLOCK + 13))
+            .map(|i| ((i * 29 + i / 257) % 256) as u8)
+            .collect();
+        let mut broker = Broker::new();
+        broker.metadata = vec![
+            empty_entry(0, "docs".into(), true, 0),
+            empty_entry(
+                1,
+                "docs/école_日本語.txt".into(),
+                false,
+                content.len() as u64,
+            ),
+            empty_entry(2, "empty.txt".into(), false, 0),
+        ];
+        broker.sources.insert(1, content.clone());
+        broker.sources.insert(0, Vec::new());
+        broker.sources.insert(2, Vec::new());
+        let connection = Arc::new(Mutex::new(broker));
+        run(
+            connection.clone(),
+            Operation::Encode {
+                format,
+                quality,
+                entries: 3,
+                output_limit: 2 * 1024 * 1024,
+                password: None,
+                limits: limits(content.len() as u64),
+            },
+        )
+        .unwrap();
+        let broker = connection.lock().unwrap();
+        assert!(broker.finished);
+        (broker.output.get_ref().clone(), content)
+    }
+    #[test]
+    fn four_encoders_roundtrip_through_framed_streams_at_all_existing_qualities() {
+        for format in [Format::Zip, Format::SevenZip, Format::Tar, Format::TarZst] {
+            for quality in [Quality::Fast, Quality::Normal, Quality::Best] {
+                let (bytes, content) = encoded(format, quality);
+                let result = decoded(format, bytes.clone(), None, content.len() as u64);
+                assert!(result.finished);
+                assert!(result.state.as_ref().unwrap().finished());
+                assert_eq!(result.extracted.len(), 2);
+                assert!(result.extracted.values().any(|bytes| *bytes == content));
+                assert!(result.extracted.values().any(Vec::is_empty));
+                let result = decoded(
+                    format,
+                    bytes,
+                    Some("docs/école_日本語.txt"),
+                    content.len() as u64,
+                );
+                assert_eq!(result.extracted.len(), 1);
+                assert_eq!(result.extracted.values().next().unwrap(), &content);
+            }
+        }
+    }
+
+    #[test]
+    fn all_tar_compressions_stream_full_and_selected_members() {
+        let (tar, content) = encoded(Format::Tar, Quality::Normal);
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gzip.write_all(&tar).unwrap();
+        let mut xz =
+            lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
+        xz.write_all(&tar).unwrap();
+        let mut bz = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
+        bz.write_all(&tar).unwrap();
+        for (format, bytes) in [
+            (Format::TarGz, gzip.finish().unwrap()),
+            (Format::TarXz, xz.finish().unwrap()),
+            (Format::TarBz2, bz.finish().unwrap()),
+        ] {
+            let full = decoded(format, bytes.clone(), None, content.len() as u64);
+            assert_eq!(full.extracted.len(), 2);
+            assert!(full.extracted.values().any(|bytes| *bytes == content));
+            let selected = decoded(format, bytes, Some("empty.txt"), content.len() as u64);
+            assert_eq!(selected.extracted.len(), 1);
+            assert!(selected.extracted.values().all(Vec::is_empty));
+        }
+    }
+
+    #[test]
+    fn plain_tar_selection_skips_neighbor_payloads_on_both_passes() {
+        let mut tar = tar::Builder::new(Vec::new());
+        for (name, content) in [
+            ("large", vec![0; MAX_BLOCK * 2]),
+            ("selected", b"safe".to_vec()),
+        ] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(content.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tar.append_data(&mut header, name, content.as_slice())
+                .unwrap();
+        }
+        let result = decoded(Format::Tar, tar.into_inner().unwrap(), Some("selected"), 4);
+        assert!(result.read_bytes < 8 * 1024);
+        assert_eq!(result.extracted.values().next().unwrap(), b"safe");
+    }
+
+    #[test]
+    fn unsafe_late_zip_entry_and_truncated_codecs_cannot_finish() {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for name in ["safe", "../unsafe"] {
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"safe").unwrap();
+        }
+        let result = failing_decode(Format::Zip, writer.finish().unwrap().into_inner(), None, 8);
+        assert!(result.extracted.is_empty());
+        for format in [Format::Zip, Format::SevenZip, Format::Tar, Format::TarZst] {
+            let (mut bytes, _) = encoded(format, Quality::Fast);
+            bytes.truncate(10);
+            failing_decode(format, bytes, None, MAX_BLOCK as u64);
+        }
+    }
+
+    #[test]
+    fn source_budget_is_enforced_before_any_content_and_root_markers_remain_valid() {
+        let (bytes, content) = encoded(Format::Zip, Quality::Fast);
+        assert!(
+            failing_decode(Format::Zip, bytes, None, content.len() as u64 - 1)
+                .extracted
+                .is_empty()
+        );
+        let mut tar = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Directory);
+        header.set_size(0);
+        header.set_mode(0o755);
+        header.set_cksum();
+        tar.append_data(&mut header, ".", io::empty()).unwrap();
+        let result = decoded(Format::Tar, tar.into_inner().unwrap(), None, 0);
+        assert!(result.finished);
+        assert!(result.extracted.is_empty());
+    }
+
+    #[test]
+    fn portable_times_roundtrip_on_both_sides_of_unix_epoch() {
+        for nanos in [0, 1, 100, 999_999_999] {
+            let duration = Duration::new(123, nanos);
+            for time in [
+                std::time::UNIX_EPOCH + duration,
+                std::time::UNIX_EPOCH - duration,
+            ] {
+                assert_eq!(
+                    Timestamp::from_system(time).unwrap().system().unwrap(),
+                    time
+                );
+            }
+        }
+    }
+
+    mod round_trips;
 }

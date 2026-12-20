@@ -10,6 +10,7 @@ use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::{archive_limits::BudgetReader, archive_security::ExtractionRoot};
+#[cfg(test)]
 pub(super) use oxyde_archive_codec::commands::archive_seven_open::archive_error;
 #[cfg(any(test, target_os = "windows"))]
 pub(super) use oxyde_archive_codec::commands::archive_seven_open::indexed_file;

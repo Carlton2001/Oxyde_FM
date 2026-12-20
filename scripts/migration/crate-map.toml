@@ -231,36 +231,9 @@ crate = "fs"
 path = "src/commands/*"
 crate = "fs"
 
+# Format implementations have moved. The remaining readers here are disk fixtures.
 [[rule]]
 path = "src/commands/archive*"
-crate = "archive-codec"
-
-[[rule]]
-path = "src/commands/archive_iso_open*"
-crate = "archive"
-
-[[rule]]
-path = "src/commands/archive_seven_open*"
-crate = "archive"
-
-[[rule]]
-path = "src/commands/archive_rar*"
-crate = "archive"
-
-[[rule]]
-path = "src/commands/archive_metadata*"
-crate = "archive"
-
-[[rule]]
-path = "src/commands/archive_verify*"
-crate = "archive"
-
-[[rule]]
-path = "src/commands/archive.rs"
-crate = "archive"
-
-[[rule]]
-path = "src/commands/archive_probe.rs"
 crate = "archive"
 
 [[rule]]
@@ -380,10 +353,6 @@ crate = "platform-api"
 [[rule]]
 path = "src/utils/archive_password.rs"
 crate = "archive"
-
-[[rule]]
-path = "src/utils/archive_codec*"
-crate = "archive-codec"
 
 [[rule]]
 path = "src/utils/archive_mutation_test.rs"
@@ -654,12 +623,6 @@ action = "Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au déma
 
 # Tests. They stay in the façade until both crates exist, then move to the
 # crate that consumes the other one.
-
-[[change]]
-id = "T01"
-lot = "4"
-from = "archive-codec"
-action = "Les tests des lecteurs qui écrivent sur disque ou lisent par chemin restent dans la façade, puis rejoignent les tests d'oxyde-archive au lot 7d"
 
 [[change]]
 id = "T04"
