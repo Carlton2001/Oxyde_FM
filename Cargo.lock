@@ -4180,6 +4180,8 @@ version = "2.3.3"
 dependencies = [
  "oxyde-archive-protocol",
  "oxyde-core",
+ "sevenz-rust2",
+ "zip",
 ]
 
 [[package]]

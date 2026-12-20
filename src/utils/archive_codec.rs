@@ -1,5 +1,5 @@
 //! Stream compressions shared by compressed TAR and single compressed files.
-pub(crate) mod password;
+pub(crate) use oxyde_archive_codec::utils::archive_codec::password;
 
 pub use oxyde_core::utils::archive_codec::Codec;
 use std::io::{self, Read, Write};

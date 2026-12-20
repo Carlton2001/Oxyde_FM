@@ -1,21 +1,31 @@
-//! Shared 7z metadata checks and targeted decoding of the selected compression block.
+#[cfg(test)]
 use crate::models::{CommandError, FileEntry};
 #[cfg(test)]
 use crate::platform::platform;
 #[cfg(test)]
 use crate::systems::path_parents::HeldParents;
+#[cfg(test)]
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
-use crate::utils::archive_password::ArchiveSecret;
+#[cfg(test)]
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::{archive_limits::BudgetReader, archive_security::ExtractionRoot};
+#[cfg(test)]
+use oxyde_archive_codec::commands::archive_seven_open::CheckedSource;
+pub(super) use oxyde_archive_codec::commands::archive_seven_open::{
+    archive_error, archive_error_with, indexed_file, validate_entry_type,
+};
+#[cfg(test)]
 use sevenz_rust2::{Archive, ArchiveEntry, Password};
 #[cfg(test)]
 use sevenz_rust2::{ArchiveReader, BlockDecoder};
 #[cfg(test)]
 use std::fs;
+#[cfg(test)]
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+#[cfg(test)]
+use std::io;
+#[cfg(test)]
 use std::path::Path;
 #[cfg(test)]
 use std::path::PathBuf;
@@ -23,41 +33,9 @@ use std::path::PathBuf;
 #[cfg(test)]
 pub(crate) use tests::block_crc_fixture_with_method;
 
+#[cfg(test)]
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
-}
-
-pub(super) fn archive_error(error: sevenz_rust2::Error) -> CommandError {
-    archive_error_with(error, false)
-}
-
-/// `tried`: a password was given, so a bad-password guess means a wrong one.
-pub(super) fn archive_error_with(error: sevenz_rust2::Error, tried: bool) -> CommandError {
-    if let Some(failure) = crate::utils::archive_password::seven_failure(&error, tried) {
-        return failure.into();
-    }
-    // sevenz's Display delegates to Debug, which erases the Display marker of
-    // typed IO causes such as ArchiveLimitFailure. Keep their original text.
-    CommandError::ArchiveError(match error {
-        sevenz_rust2::Error::Io(error, context) => {
-            if context.is_empty() {
-                error.to_string()
-            } else {
-                format!("{context}: {error}")
-            }
-        }
-        sevenz_rust2::Error::FileOpen(error, context) => format!("{context}: {error}"),
-        sevenz_rust2::Error::MaybeBadPassword(error) => {
-            format!("Possibly bad archive password: {error}")
-        }
-        error => error.to_string(),
-    })
-}
-
-pub(super) struct CheckedSource<'a> {
-    file: File,
-    budget: &'a ArchiveBudget,
-    checkpoint: &'a dyn Fn() -> io::Result<()>,
 }
 
 #[cfg(test)]
@@ -67,28 +45,12 @@ pub(super) fn checked_reader<'a>(
     checkpoint: &'a dyn Fn() -> io::Result<()>,
 ) -> Result<ArchiveReader<CheckedSource<'a>>, CommandError> {
     ArchiveReader::new(
-        CheckedSource {
-            file,
-            budget,
-            checkpoint,
-        },
+        CheckedSource::new(file, budget, checkpoint),
         Password::empty(),
     )
     .map_err(archive_error)
 }
 
-pub(super) fn validate_entry_type(entry: &ArchiveEntry) -> io::Result<()> {
-    let mode = (entry.windows_attributes >> 16) & 0o170000;
-    if entry.is_anti_item
-        || (entry.has_windows_attributes
-            && (entry.windows_attributes & 0x400 != 0 || !matches!(mode, 0 | 0o100000 | 0o040000)))
-    {
-        return Err(invalid("Archive links and special files are not supported"));
-    }
-    Ok(())
-}
-
-/// Names and sizes come from the header, without constructing content decoders.
 #[cfg(test)]
 pub(super) fn indexed_files(
     archive_path: &Path,
@@ -113,74 +75,6 @@ fn indexed_with_limits(
         checkpoint,
     )
 }
-pub(super) fn indexed_file(
-    archive_path: &Path,
-    file: File,
-    secret: Option<&ArchiveSecret>,
-    limits: ArchiveLimits,
-    checkpoint: &dyn Fn() -> io::Result<()>,
-) -> Result<Vec<FileEntry>, CommandError> {
-    let budget = ArchiveBudget::new(limits);
-    let mut source = CheckedSource {
-        file,
-        budget: &budget,
-        checkpoint,
-    };
-    // Encrypted headers hide even the names: listing needs the password too.
-    let password = secret.map_or_else(
-        Password::empty,
-        crate::utils::archive_password::seven_password,
-    );
-    let archive = Archive::read(&mut source, &password)
-        .map_err(|error| archive_error_with(error, secret.is_some()))?;
-    budget.check_entry_count(archive.files.len())?;
-    let mut entries = Vec::new();
-    let archive_origin = std::sync::Arc::new(archive_path.to_path_buf());
-    for entry in &archive.files {
-        budget.checkpoint(checkpoint)?;
-        budget.entry(entry.name(), 0)?;
-        validate_entry_type(entry)?;
-        let relative = relative_archive_path(entry.name())?;
-        if relative.as_os_str().is_empty() && entry.is_directory() {
-            continue;
-        }
-        let name = relative
-            .file_name()
-            .ok_or_else(|| invalid("Invalid empty archive entry name"))?
-            .to_string_lossy()
-            .into_owned();
-        entries.push(FileEntry {
-            archive_path: Some(archive_origin.clone()),
-            name,
-            path: archive_path.join(relative).to_string_lossy().into_owned(),
-            is_dir: entry.is_directory(),
-            size: if entry.is_directory() {
-                0
-            } else {
-                entry.size()
-            },
-            ..FileEntry::default()
-        });
-    }
-    Ok(entries)
-}
-impl Read for CheckedSource<'_> {
-    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.budget.reader_checkpoint(self.checkpoint)?;
-        let count = self.file.read(bytes)?;
-        self.budget.check_time()?;
-        Ok(count)
-    }
-}
-impl Seek for CheckedSource<'_> {
-    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
-        self.budget.reader_checkpoint(self.checkpoint)?;
-        let position = self.file.seek(position)?;
-        self.budget.check_time()?;
-        Ok(position)
-    }
-}
-
 #[cfg(test)]
 fn selection(
     archive: &Archive,
@@ -243,11 +137,11 @@ fn extract_with_checkpoint(
     let parents = HeldParents::new(archive)?;
     let archive_path = parents.resolved_path(archive)?;
     let budget = ArchiveBudget::new(limits);
-    let mut source = CheckedSource {
-        file: platform().open_archive_source(&archive_path, false)?,
-        budget: &budget,
+    let mut source = CheckedSource::new(
+        platform().open_archive_source(&archive_path, false)?,
+        &budget,
         checkpoint,
-    };
+    );
     let password = Password::empty();
     let archive = Archive::read(&mut source, &password).map_err(archive_error)?;
     let index = selection(&archive, &requested, &budget, checkpoint)?;

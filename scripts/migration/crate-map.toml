@@ -240,6 +240,10 @@ path = "src/commands/archive_iso_open*"
 crate = "archive"
 
 [[rule]]
+path = "src/commands/archive_seven_open*"
+crate = "archive"
+
+[[rule]]
 path = "src/commands/archive.rs"
 crate = "archive"
 
