@@ -1,6 +1,6 @@
 //! PresentationML: the text of every slide, in presentation order.
 use super::{attribute, entry, push_text, tags, Archive, Builder};
-use crate::models::CommandError;
+use oxyde_core::models::CommandError;
 
 /// Slide parts in presentation order, falling back to numbered part names.
 fn slide_paths(archive: &mut Archive) -> Vec<String> {

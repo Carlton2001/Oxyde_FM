@@ -15,16 +15,16 @@ pub use oxyde_archive_codec::utils::archive_codec;
 pub mod archive_password;
 pub mod archive_security;
 pub use oxyde_core::utils::archive_volumes;
-pub mod audio_metadata;
 #[cfg(target_os = "windows")]
 pub(crate) use oxyde_core::utils::base64_bytes;
 pub use oxyde_core::utils::change_signal;
 pub use oxyde_core::utils::disk_image;
-pub mod file_metadata;
 pub use oxyde_core::utils::legacy_text;
 pub use oxyde_core::utils::open_regular;
 pub use oxyde_core::utils::path_security;
 pub use oxyde_core::utils::path_text;
+pub use oxyde_preview::utils::audio_metadata;
+pub use oxyde_preview::utils::file_metadata;
 pub use oxyde_preview::utils::preview;
 pub mod preview_protocol;
 #[cfg(test)]
@@ -75,7 +75,7 @@ mod tests {
     }
 }
 pub use oxyde_preview::utils::image_preview_decode;
-pub mod office_document;
-pub mod office_preview;
+pub use oxyde_preview::utils::office_document;
+pub use oxyde_preview::utils::office_preview;
 #[cfg(any(target_os = "windows", not(test)))]
 pub(crate) mod tar_fidelity;

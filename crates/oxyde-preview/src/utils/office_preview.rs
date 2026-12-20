@@ -1,5 +1,5 @@
 //! Filesystem-free Office text fallback; native workers receive a read-only object.
-use crate::models::CommandError;
+use oxyde_core::models::CommandError;
 use std::fs::File;
 
 /// XML read for a tooltip's first thousand characters.

@@ -1,18 +1,18 @@
 //! Complete, bounded Office Open XML / OpenDocument text extraction for the
 //! Viewer. Output lines are `tag<TAB>text`; table rows separate cells with
 //! U+001F. Tags: title, h1-h4, p, li, tr, sheet and slide.
-use crate::models::CommandError;
+use oxyde_core::models::CommandError;
 use std::io::Read;
 
 /// Decompressed XML read from the archive; larger documents are truncated.
 const MAX_XML_BYTES: u64 = 128 * 1024 * 1024;
 /// Stays below the worker's text reply limit.
-const MAX_OUTPUT_BYTES: usize = crate::utils::preview_protocol::MAX_TEXT - 1024;
+const MAX_OUTPUT_BYTES: usize = oxyde_preview_protocol::wire::MAX_TEXT - 1024;
 pub const CELL_SEPARATOR: char = '\u{1f}';
 /// Wide sheets keep their first columns; repeated empty ODF cells never expand.
 const MAX_CELLS: usize = 64;
 
-pub(crate) mod search;
+pub mod search;
 mod sheets;
 mod slides;
 

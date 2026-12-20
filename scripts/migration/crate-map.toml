@@ -373,18 +373,6 @@ crate = "archive"
 path = "src/utils/tar_members.rs"
 crate = "archive"
 
-[[rule]]
-path = "src/utils/audio_metadata*"
-crate = "preview"
-
-[[rule]]
-path = "src/utils/file_metadata*"
-crate = "preview"
-
-[[rule]]
-path = "src/utils/office_*"
-crate = "preview"
-
 # Historical API for the wire contract. The image::Frame adapter remains in
 # the transition facade only, outside the actual protocol package.
 [[rule]]

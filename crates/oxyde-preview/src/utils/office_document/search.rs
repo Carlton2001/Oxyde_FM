@@ -7,7 +7,7 @@ use std::{
     io::{self, Read},
 };
 
-pub(crate) use oxyde_preview_protocol::office::search::{MAX_SOURCE, MAX_TEXT};
+pub use oxyde_preview_protocol::office::search::{MAX_SOURCE, MAX_TEXT};
 const MAX_PART: usize = 16 * 1024 * 1024;
 const MAX_XML: usize = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;
@@ -24,7 +24,7 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "Incomplete Office document")
 }
 
-pub(crate) fn extract(
+pub fn extract(
     file: File,
     extension: &str,
     checkpoint: &dyn Fn() -> io::Result<()>,

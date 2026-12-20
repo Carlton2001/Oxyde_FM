@@ -148,3 +148,52 @@ fn a_window_closed_long_before_leaves_the_session() {
         .take_together(start + Duration::from_secs(3))
         .is_empty());
 }
+
+#[test]
+fn copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen() {
+    use oxyde_lib::models::ConfigManager;
+    // The pre-extraction profile uses the saved JSON names, independently of
+    // the current serializer. Exercise a copy, never the active configuration.
+    let folder = tempfile::tempdir().unwrap();
+    let original = folder.path().join("previous.json");
+    let copy = folder.path().join("config.json");
+    let profile = serde_json::json!({
+        "show_previews": false, "show_grid_thumbnails": true, "media_volume": 37,
+        "session": {"active": 0, "windows": [{"workspace": {
+            "active_pane_id": "left", "sidebar_width": 310,
+            "layout": {"kind": "pane", "id": "left", "active_tab_index": 1,
+                "tabs": [{"id": "a", "path": "C:/first"},
+                         {"id": "b", "path": "C:/now", "back_stack": ["C:/before"],
+                          "forward_stack": ["C:/after"]}]}
+        }}]}
+    });
+    let bytes = serde_json::to_vec(&profile).unwrap();
+    std::fs::write(&original, &bytes).unwrap();
+    std::fs::copy(&original, &copy).unwrap();
+    for _ in 0..2 {
+        let mut config = ConfigManager::read_from_path(&copy).unwrap();
+        assert!(!config.show_previews && config.show_grid_thumbnails);
+        assert_eq!(config.media_volume, 37);
+        let (windows, active) = restore(&config);
+        assert_eq!((windows.len(), active), (1, 0));
+        let window = &windows[active];
+        assert_eq!(window.sidebar_width, 310.0);
+        assert_eq!(window.state.active_pane_id, "left");
+        let tab = window.state.find_pane("left").unwrap().active_tab();
+        assert_eq!(tab.path, "C:/now");
+        assert_eq!(tab.back_stack, ["C:/before"]);
+        assert_eq!(tab.forward_stack, ["C:/after"]);
+        config.session = Some(
+            serde_json::to_value(SavedSession {
+                active,
+                windows: vec![SavedWindow {
+                    placement: window.placement,
+                    workspace: window.state.saved_snapshot(window.sidebar_width),
+                }],
+            })
+            .unwrap(),
+        );
+        ConfigManager::write_to_path(&copy, &config).unwrap();
+    }
+    assert_eq!(std::fs::read(original).unwrap(), bytes);
+}

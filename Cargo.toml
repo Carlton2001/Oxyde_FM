@@ -88,7 +88,6 @@ zip = { version = "9.0.4", features = ["chrono"] }
 zeroize = "1.9.0"
 tar = "0.4.40"
 flate2 = "1.0.30"
-usvg = { version = "0.49", default-features = false, features = ["svgz"] }
 log = "0.4"
 env_logger = "0.11.11"
 uuid = { version = "1.20.0", features = ["serde", "v4"] }
@@ -112,10 +111,8 @@ tempfile = "3.10"
 # from MDen by scripts/sync-mden-syntax.ps1: vendor/mden-syntax/README.oxyde.md.
 mden-syntax = { path = "vendor/mden-syntax" }
 pulldown-cmark = { version = "0.13", default-features = false }
-lofty = "0.25.4"
 minisign-verify = "0.3"
 base64 = "0.23"
-kamadak-exif = "0.6.1"
 
 [dev-dependencies]
 # Direct uses outside the codec are fixtures and benchmarks.
@@ -131,8 +128,9 @@ rars = { version = "0.13.2", default-features = false, features = ["encryption",
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-onig"] }
 two-face = { version = "=0.5.3", default-features = false, features = ["syntect-onig"] }
 
-# Only the frozen Windows icon baselines, kept byte for byte: src/platform/icons/tests/.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
+lofty = "0.25.4"
+# Only the frozen Windows icon baselines, kept byte for byte: src/platform/icons/tests/.
 lazy_static = "1.5.0"
 once_cell = "1.19.0"
 

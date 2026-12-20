@@ -4124,7 +4124,6 @@ dependencies = [
  "gpui_platform",
  "image",
  "jwalk",
- "kamadak-exif",
  "lazy_static",
  "libc",
  "libloading",
@@ -4163,7 +4162,6 @@ dependencies = [
  "unic-langid",
  "unicode-normalization",
  "unicode-segmentation",
- "usvg",
  "uuid",
  "walkdir",
  "wayland-client",
@@ -4225,12 +4223,21 @@ dependencies = [
 name = "oxyde-preview"
 version = "2.3.3"
 dependencies = [
+ "blake3",
+ "chrono",
  "flate2",
  "image",
+ "kamadak-exif",
+ "lofty",
  "log",
  "oxyde-core",
  "oxyde-preview-protocol",
+ "regex",
+ "roxmltree 0.21.2",
+ "serde",
+ "tempfile",
  "usvg",
+ "zip",
 ]
 
 [[package]]

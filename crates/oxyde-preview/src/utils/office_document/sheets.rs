@@ -1,7 +1,7 @@
 //! SpreadsheetML: every worksheet in workbook order, with shared strings.
 //! Values are shown as stored; number formats and formulas are not evaluated.
 use super::{attribute, entry, push_text, tags, Archive, Builder, MAX_CELLS};
-use crate::models::CommandError;
+use oxyde_core::models::CommandError;
 
 /// Shared-string table entries kept; later references stay empty.
 const MAX_SHARED_STRINGS: usize = 1_000_000;
