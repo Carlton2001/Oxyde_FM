@@ -8,12 +8,12 @@ fn sample() -> Vec<u8> {
 
 fn decode(codec: Codec, bytes: &[u8]) -> io::Result<Vec<u8>> {
     let mut output = Vec::new();
-    codec.decoder(bytes)?.read_to_end(&mut output)?;
+    decoder(codec, bytes)?.read_to_end(&mut output)?;
     Ok(output)
 }
 
 fn encode(codec: Codec, content: &[u8], level: Level, threads: usize) -> Vec<u8> {
-    let mut encoder = codec.encoder(Vec::new(), level, threads).unwrap();
+    let mut encoder = encoder(codec, Vec::new(), level, threads).unwrap();
     encoder.write_all(content).unwrap();
     encoder.flush().unwrap();
     encoder.finish().unwrap()
@@ -45,7 +45,7 @@ fn every_writable_codec_roundtrips_at_every_level_and_thread_count() {
         }
     }
     assert!(!Codec::Lzma.writable());
-    assert!(Codec::Lzma.encoder(Vec::new(), Level::Fast, 1).is_err());
+    assert!(encoder(Codec::Lzma, Vec::new(), Level::Fast, 1).is_err());
 }
 
 #[test]

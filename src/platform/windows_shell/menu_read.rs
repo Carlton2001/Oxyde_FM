@@ -301,7 +301,8 @@ fn bitmap_icon(bitmap: HBITMAP) -> Option<MenuIcon> {
     if (-1..=11).contains(&(bitmap.0 as isize)) {
         return None;
     }
-    new_menu::bitmap_image(bitmap).map(MenuIcon::new)
+    let pixels = new_menu::bitmap_image(bitmap)?;
+    MenuIcon::new(pixels.width(), pixels.height(), pixels.into_raw())
 }
 
 #[cfg(test)]

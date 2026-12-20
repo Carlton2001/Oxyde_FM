@@ -96,7 +96,13 @@ def check(root, triple, members_only=False):
         forbidden = "gpui" in policies[name].get("forbid", [])
         if not image and not forbidden:
             continue
-        isolated = "gpui" in tree(name)
+        dependencies = tree(name)
+        if name == "oxyde-core":
+            banned = {dep.replace("_", "-") for dep in policies[name]["forbid"]}
+            unexpected = (dependencies - {name}) & (banned | members.keys())
+            if unexpected:
+                violations.append(f"{name}: {sorted(unexpected)}")
+        isolated = "gpui" in dependencies
         shared = name in unified
         print(f"{name}: gpui isolated={isolated} workspace={shared} ({triple})")
         if forbidden and (isolated or shared):

@@ -1,9 +1,9 @@
-pub mod application;
+pub use oxyde_core::models::application;
 pub mod custom_theme;
-pub mod error;
+pub use oxyde_core::models::error;
 pub mod file_entry;
 pub mod history;
-pub mod permissions;
+pub use oxyde_core::models::permissions;
 pub mod preferences;
 pub mod transaction;
 

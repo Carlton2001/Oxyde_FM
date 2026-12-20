@@ -182,7 +182,7 @@ pub(super) fn indexed_file(
         let name = crate::utils::archive::stream_member_name(path)
             .ok_or_else(|| invalid("Invalid compressed file name"))?;
         let mut decoder = BudgetReader {
-            reader: codec.decoder(source)?,
+            reader: crate::utils::archive_codec::decoder(codec, source)?,
             budget: &budget,
             checkpoint,
         };
@@ -205,10 +205,10 @@ pub(super) fn indexed_file(
             checkpoint,
         )?
     } else {
-        let decoder = format
+        let codec = format
             .tar_codec()
-            .ok_or_else(|| invalid("Unsupported metadata format"))?
-            .decoder(source)?;
+            .ok_or_else(|| invalid("Unsupported metadata format"))?;
+        let decoder = crate::utils::archive_codec::decoder(codec, source)?;
         let mut archive = tar::Archive::new(BudgetReader {
             reader: decoder,
             budget: &budget,

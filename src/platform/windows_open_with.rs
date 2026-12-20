@@ -224,7 +224,7 @@ fn icon(handler: &IAssocHandler) -> Option<MenuIcon> {
     for pixel in pixels.pixels_mut() {
         pixel.0.swap(0, 2);
     }
-    Some(MenuIcon::new(pixels))
+    MenuIcon::new(pixels.width(), pixels.height(), pixels.into_raw())
 }
 
 /// The recommended applications for `paths`, the default first; an error for files of

@@ -347,9 +347,13 @@ impl FileOperationManager {
                     let codec = crate::utils::archive::ArchiveFormat::from_path(&requested)
                         .and_then(crate::utils::archive::ArchiveFormat::tar_codec)
                         .ok_or("Unsupported compression format")?;
-                    let encoder = codec
-                        .encoder(std::io::BufWriter::new(file), level, 1)
-                        .map_err(|e| e.to_string())?;
+                    let encoder = crate::utils::archive_codec::encoder(
+                        codec,
+                        std::io::BufWriter::new(file),
+                        level,
+                        1,
+                    )
+                    .map_err(|e| e.to_string())?;
                     let mut writer = tar::Builder::new(encoder);
                     Self::append_tar_entries(op, entries, &mut writer, retained)?;
                     writer

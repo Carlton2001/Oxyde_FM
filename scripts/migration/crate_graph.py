@@ -582,6 +582,8 @@ class Workspace:
         head = path[0]
         if head == "crate":
             return [self.root_of(module), path[1:]]
+        if head.startswith("oxyde_") and head in self.roots:
+            return [self.roots[head], path[1:]]
         if head == "oxyde_lib":
             return [self.roots["lib"], path[1:]]
         if head in ("self", "super"):
@@ -738,7 +740,7 @@ def references(ws: Workspace, item: Item):
             targets = []
             head = path[0]
             where = stmt_targets.get(i) or item.target
-            if head in ("crate", "super", "self", "oxyde_lib"):
+            if head in ("crate", "super", "self", "oxyde_lib") or head in ws.roots:
                 # visibility restrictions, receivers and bare roots name no item
                 if len(path) > 1:
                     targets.append(ws.absolute(module, path))
@@ -892,7 +894,7 @@ def tracked_files() -> list[str]:
     if not GIT:
         return sorted(str(p.relative_to(ROOT)).replace("\\", "/") for p in ROOT.rglob("*.rs"))
     out = subprocess.check_output(["git", "ls-files", "*.rs"], cwd=ROOT, text=True)
-    return [f for f in out.splitlines() if f.startswith(("src/", "tests/", "examples/"))]
+    return [f for f in out.splitlines() if f.startswith(("src/", "tests/", "examples/", "crates/"))]
 
 
 def is_test_path(f: str) -> bool:
@@ -922,6 +924,8 @@ def main(argv: list[str] | None = None) -> int:
     forbidden_third = {c: set(v.get("forbid", [])) for c, v in crates.items()}
 
     ws = Workspace()
+    for lib in sorted((ROOT / "crates").glob("*/src/lib.rs")):
+        ws.build(lib.parents[1].name.replace("-", "_"), lib.relative_to(ROOT).as_posix())
     ws.build("lib", "src/lib.rs")
     ws.build("bin:oxyde", "src/main.rs")
     for f in sorted((ROOT / "src/bin").glob("*.rs")):
@@ -1100,7 +1104,7 @@ def main(argv: list[str] | None = None) -> int:
         def crate_path(path):
             if not path:
                 return None
-            target = ws.absolute(module, path) if path[0] in ("crate", "super", "self", "oxyde_lib") else None
+            target = ws.absolute(module, path) if path[0] in ("crate", "super", "self", "oxyde_lib") or path[0] in ws.roots else None
             if target is None:
                 m = module
                 if path[0] in m.uses:
@@ -1270,7 +1274,7 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
     w("")
     w("| Contrôle | Résultat |")
     w("|---|---:|")
-    w(f"| Fichiers Rust suivis sous src, tests et examples | {len(files)} |")
+    w(f"| Fichiers Rust suivis sous src, tests, examples et crates | {len(files)} |")
     w(f"| Fichiers hors de l'arbre des modules / non autorisés | {len(unreached)} / {len(checks['stray'])} |")
     w(f"| Fichiers de production sans crate cible | {len(unassigned)} |")
     w(f"| Fichiers découpés avec éléments non affectés | {len(split_unknown)} |")

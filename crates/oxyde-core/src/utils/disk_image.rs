@@ -26,7 +26,7 @@ pub(crate) fn mount_format(path: &Path) -> bool {
 
 /// Images this system mounts: all four on Windows; ISO and IMG through a loop device
 /// on Linux.
-pub(crate) fn mountable(path: &Path) -> bool {
+pub fn mountable(path: &Path) -> bool {
     let extension = extension(path);
     matches!(extension.as_deref(), Some("iso" | "img"))
         || cfg!(target_os = "windows") && matches!(extension.as_deref(), Some("vhd" | "vhdx"))

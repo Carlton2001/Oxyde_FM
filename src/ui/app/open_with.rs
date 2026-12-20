@@ -64,8 +64,7 @@ pub(crate) fn application_icon(icon: Option<&ApplicationIcon>) -> IconName {
     match icon {
         Some(ApplicationIcon::File(path)) => IconName::Image(Some(path.clone())),
         #[cfg(target_os = "windows")]
-        Some(ApplicationIcon::Pixels(pixels)) => pixels
-            .rendered(|pixels| RenderImage::new(vec![image::Frame::new(pixels.clone())]))
+        Some(ApplicationIcon::Pixels(pixels)) => crate::ui::components::icons::menu_icon(pixels)
             .map_or(IconName::Image(None), IconName::ShellIcon),
         #[cfg(not(target_os = "windows"))]
         Some(ApplicationIcon::Pixels(_)) => IconName::Image(None),

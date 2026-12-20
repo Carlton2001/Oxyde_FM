@@ -3,7 +3,8 @@ use std::io::Write;
 
 fn compressed(codec: crate::utils::archive_codec::Codec, content: &[u8]) -> Vec<u8> {
     use crate::utils::archive_codec::Level;
-    let mut encoder = codec.encoder(Vec::new(), Level::Fast, 1).unwrap();
+    let mut encoder =
+        crate::utils::archive_codec::encoder(codec, Vec::new(), Level::Fast, 1).unwrap();
     encoder.write_all(content).unwrap();
     encoder.finish().unwrap()
 }

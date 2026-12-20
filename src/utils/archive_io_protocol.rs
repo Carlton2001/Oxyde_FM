@@ -114,8 +114,7 @@ pub struct Limits {
     pub decoded: u64,
 }
 
-/// Volumes of one RAR set, the first included.
-pub const MAX_VOLUMES: usize = 1000;
+pub use super::archive_volumes::MAX_VOLUMES;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", deny_unknown_fields)]

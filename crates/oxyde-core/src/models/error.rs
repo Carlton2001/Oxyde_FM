@@ -100,7 +100,7 @@ impl fmt::Display for ArchiveLinkRefusal {
 }
 impl std::error::Error for ArchiveLinkRefusal {}
 impl ArchiveLinkRefusal {
-    pub(crate) fn error(path: &std::path::Path) -> std::io::Error {
+    pub fn error(path: &std::path::Path) -> std::io::Error {
         std::io::Error::other(Self {
             path: path.to_string_lossy().into_owned(),
         })
@@ -384,13 +384,13 @@ impl fmt::Display for SourceSelectionFailure {
 }
 impl std::error::Error for SourceSelectionFailure {}
 impl SourceSelectionFailure {
-    pub(crate) fn changed(path: &std::path::Path) -> std::io::Error {
+    pub fn changed(path: &std::path::Path) -> std::io::Error {
         Self::error(path, true)
     }
-    pub(crate) fn unverified(path: &std::path::Path) -> std::io::Error {
+    pub fn unverified(path: &std::path::Path) -> std::io::Error {
         Self::error(path, false)
     }
-    pub(crate) fn special(path: &std::path::Path) -> std::io::Error {
+    pub fn special(path: &std::path::Path) -> std::io::Error {
         std::io::Error::other(Self {
             changed: true,
             special: true,
@@ -918,4 +918,14 @@ impl From<windows::core::Error> for CommandError {
     fn from(err: windows::core::Error) -> Self {
         CommandError::SystemError(err.to_string())
     }
+}
+
+pub fn history_delete_failure(path: &str, changed: bool) -> CommandError {
+    CommandError::TrashError(
+        HistoryDeleteFailure {
+            changed,
+            path: path.into(),
+        }
+        .to_string(),
+    )
 }

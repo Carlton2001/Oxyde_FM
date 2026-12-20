@@ -4136,6 +4136,7 @@ dependencies = [
  "minisign-verify",
  "notify",
  "once_cell",
+ "oxyde-core",
  "percent-encoding",
  "pulldown-cmark",
  "rars",
@@ -4169,6 +4170,21 @@ dependencies = [
  "zeroize",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "oxyde-core"
+version = "2.3.3"
+dependencies = [
+ "base64",
+ "futures",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "unicode-normalization",
+ "windows 0.62.2",
 ]
 
 [[package]]

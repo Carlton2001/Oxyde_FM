@@ -1,8 +1,10 @@
 //! Volumes of a split RAR, found by their names as WinRAR writes them: `name.part1.rar`,
 //! `name.part2.rar`… or `name.rar`, `name.r00`, `name.r01`… `name.s00`… A set is the consecutive
 //! volumes that exist; a missing one ends it, and decoding then reports the cut.
-use super::archive_io_protocol::MAX_VOLUMES;
 use std::path::{Path, PathBuf};
+
+/// Volumes of one RAR set, the first included.
+pub const MAX_VOLUMES: usize = 1000;
 
 /// Every volume of the set `path` belongs to, the first one first; just `path` when it
 /// is a single archive, or a later volume whose first one is missing.

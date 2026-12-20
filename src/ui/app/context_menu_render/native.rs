@@ -37,11 +37,7 @@ impl OxydeApp {
                 .icon
                 .as_ref()
                 .filter(|_| system_icons)
-                .and_then(|icon| {
-                    icon.rendered(|pixels| {
-                        RenderImage::new(vec![image::Frame::new(pixels.clone())])
-                    })
-                })
+                .and_then(crate::ui::components::icons::menu_icon)
                 .map(crate::ui::components::dropdown::IconName::ShellIcon);
             #[cfg(not(target_os = "windows"))]
             let shell = None;

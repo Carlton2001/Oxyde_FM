@@ -1,13 +1,4 @@
-/// Listing and search use the same visibility contract: System takes precedence
-/// over Hidden when both attributes are set. Names alone never imply System.
-pub(crate) fn is_visible(hidden: bool, system: bool, show_hidden: bool, show_system: bool) -> bool {
-    if system {
-        show_system
-    } else {
-        show_hidden || !hidden
-    }
-}
-
+pub(crate) use oxyde_core::utils::visibility::is_visible;
 /// Attributes of the entries of one directory, including the names its own list hides.
 pub(crate) struct DirectoryAttributes {
     listed: std::collections::HashSet<String>,

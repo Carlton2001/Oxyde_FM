@@ -5,6 +5,16 @@ pub use colors::FileIconPalette;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+pub(crate) fn menu_icon(
+    icon: &oxyde_lib::models::MenuIcon,
+) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    icon.rendered(|width, height, pixels| {
+        let image = image::RgbaImage::from_raw(width, height, pixels.to_vec())
+            .expect("MenuIcon validates the BGRA buffer length");
+        gpui::RenderImage::new(vec![image::Frame::new(image)])
+    })
+}
+
 /// Shared by every surface displaying a mounted drive.
 pub fn drive_icon_path(drive: &oxyde_lib::models::DriveInfo) -> &'static str {
     if drive.is_usb() {

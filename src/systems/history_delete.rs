@@ -1,23 +1,16 @@
 //! Delete history verifies the object; Shell deletion itself still uses a path.
 use super::path_parents::HeldParents;
+pub(crate) use crate::models::error::history_delete_failure as failure;
+#[cfg(test)]
+use crate::models::error::HistoryDeleteFailure;
 use crate::{
     models::{
-        error::HistoryDeleteFailure,
         transaction::{HistoryDeletedItem, HistoryFileIdentity},
         CommandError, TransactionDetails,
     },
     platform::platform,
 };
 use std::{fs::File, path::Path};
-pub(crate) fn failure(path: &str, changed: bool) -> CommandError {
-    CommandError::TrashError(
-        HistoryDeleteFailure {
-            changed,
-            path: path.into(),
-        }
-        .to_string(),
-    )
-}
 struct SelectedSource {
     _parents: HeldParents,
     file: File,

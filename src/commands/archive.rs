@@ -505,7 +505,7 @@ pub(crate) fn extract_open_archive_with_budget(
         }
         format if format.is_tar() => {
             let reader: Box<dyn io::Read> = match format.tar_codec() {
-                Some(codec) => codec.decoder(file)?,
+                Some(codec) => crate::utils::archive_codec::decoder(codec, file)?,
                 None => Box::new(file),
             };
             let mut archive = TarArchive::new(BudgetReader {

@@ -53,9 +53,9 @@ fn row(
     let theme = *cx.theme();
     let image: Option<ImageSource> = match &choice.icon {
         Some(ApplicationIcon::File(path)) => Some(path.clone().into()),
-        Some(ApplicationIcon::Pixels(pixels)) => pixels
-            .rendered(|pixels| RenderImage::new(vec![image::Frame::new(pixels.clone())]))
-            .map(Into::into),
+        Some(ApplicationIcon::Pixels(pixels)) => {
+            crate::ui::components::icons::menu_icon(pixels).map(Into::into)
+        }
         None => None,
     };
     let icon = match image {

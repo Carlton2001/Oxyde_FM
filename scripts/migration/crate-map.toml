@@ -189,10 +189,14 @@ crate = "fs"
 path = "examples/generate_application_icons.rs"
 crate = "oxyde"
 
+[[rule]]
+path = "crates/oxyde-core/src/*"
+crate = "core"
+
 # models
 [[rule]]
 path = "src/models/*"
-crate = "core"
+crate = "platform-api"
 
 [[rule]]
 path = "src/models/config*"
@@ -343,15 +347,15 @@ crate = "oxyde"
 # utils
 [[rule]]
 path = "src/utils/*"
-crate = "core"
+crate = "platform-api"
 
 [[rule]]
 path = "src/utils/archive_*"
 crate = "archive-protocol"
 
 [[rule]]
-path = "src/utils/archive_volumes.rs"
-crate = "core"
+path = "src/utils/archive_codec.rs"
+crate = "archive-codec"
 
 [[rule]]
 path = "src/utils/archive_mutation_test.rs"
@@ -416,39 +420,14 @@ linux = "platform-linux"
 # ------------------------------------------------------------------ splits
 
 [[split]]
-file = "src/models/preferences.rs"
-default = "config"
-items = { Language = "core" }
-
-[[split]]
 file = "src/models/transaction.rs"
 default = "fs"
 items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "platform-api", HistoryMoveIdentity = "platform-api", HistoryLinkIdentity = "platform-api", HistoryDeletedItem = "platform-api" }
 
 [[split]]
-file = "src/models/file_entry.rs"
-default = "core"
-items = { get_file_entry_from_path = "platform-api", file_entry_from_metadata = "platform-api" }
-
-[[split]]
-file = "src/utils/mod.rs"
-default = "core"
-items = { hardware = "platform-api", get_file_attributes = "platform-api" }
-
-[[split]]
-file = "src/utils/visibility.rs"
-default = "core"
-items = { DirectoryAttributes = "platform-api", ShownEntries = "platform-api", WalkAttributes = "platform-api", MAX_CACHED_DIRECTORIES = "platform-api" }
-
-[[split]]
-file = "src/utils/archive_codec.rs"
-default = "archive-codec"
-items = { Codec = "core", "impl Codec" = "archive-codec" }
-
-[[split]]
 file = "src/utils/archive_io_protocol.rs"
 default = "archive-protocol"
-items = { worker_executable = "platform-api", with_worker_executable_for_tests = "platform-api", static = "platform-api", MAX_VOLUMES = "core" }
+items = { worker_executable = "platform-api", with_worker_executable_for_tests = "platform-api", static = "platform-api" }
 
 [[split]]
 file = "src/utils/archive_password.rs"
@@ -536,11 +515,6 @@ default = "platform-api"
 items = { move_selected_file_with_parents = "fs", move_opened_file = "fs", path_identity_after_move = "fs", remove = "fs" }
 
 [[split]]
-file = "src/systems/history_delete.rs"
-default = "fs"
-items = { failure = "core" }
-
-[[split]]
 file = "src/platform/mod.rs"
 default = "platform-api"
 items = { finish_archive_worker_shutdown = "worker-runtime", finish_failed_worker_shutdown = "worker-runtime" }
@@ -584,14 +558,6 @@ from = "archive-protocol"
 files = ["src/utils/archive_password.rs"]
 symbols = ["extern sevenz_rust2"]
 action = "Remplacer ArchiveSecret::seven par une conversion dans oxyde-archive-codec"
-
-[[change]]
-id = "C03"
-lot = "3"
-from = "archive-codec"
-to = "core"
-symbols = ["impl Codec"]
-action = "Codec reste un identifiant dans oxyde-core ; decoder et encoder deviennent des fonctions d'oxyde-archive-codec"
 
 [[change]]
 id = "C04"
@@ -735,13 +701,6 @@ id = "T02"
 lot = "3"
 from = "archive-protocol"
 action = "Les tests du stockage des mots de passe et d'ExtractionRoot suivent leur code (oxyde-archive, oxyde-platform-api)"
-
-[[change]]
-id = "T03"
-lot = "2b"
-from = "core"
-to = "platform-api"
-action = "Les tests de construction de FileEntry et d'attributs suivent ces fonctions dans oxyde-platform-api"
 
 [[change]]
 id = "T04"

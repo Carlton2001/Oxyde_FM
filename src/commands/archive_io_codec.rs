@@ -558,7 +558,7 @@ fn tar_reader<T: Exchange + 'static>(
 ) -> io::Result<Box<dyn Read>> {
     let source = source(connection, size);
     match format.tar_codec() {
-        Some(codec) => codec.decoder(source),
+        Some(codec) => crate::utils::archive_codec::decoder(codec, source),
         None if format == Format::Tar => Ok(Box::new(source)),
         None => Err(invalid()),
     }
@@ -684,7 +684,10 @@ fn decode_stream<T: Exchange + 'static>(
         return Err(invalid().into());
     }
     let mut first = BudgetReader {
-        reader: ReportedReader::new(codec.decoder(source(connection, size))?, connection),
+        reader: ReportedReader::new(
+            crate::utils::archive_codec::decoder(codec, source(connection, size))?,
+            connection,
+        ),
         budget,
         checkpoint,
     };
@@ -704,7 +707,10 @@ fn decode_stream<T: Exchange + 'static>(
     let second = ArchiveBudget::new(budget.limits());
     let check = || budget.checkpoint(checkpoint);
     let mut input = BudgetReader {
-        reader: ReportedReader::new(codec.decoder(source(connection, size))?, connection),
+        reader: ReportedReader::new(
+            crate::utils::archive_codec::decoder(codec, source(connection, size))?,
+            connection,
+        ),
         budget: &second,
         checkpoint: &check,
     };

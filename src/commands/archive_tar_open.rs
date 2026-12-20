@@ -177,15 +177,13 @@ pub(crate) fn extract_tar_file_for_open(
 }
 
 fn compressed_reader(source: File, format: &ArchiveFormat) -> io::Result<Box<dyn Read>> {
-    format
-        .tar_codec()
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "Unsupported compressed TAR format",
-            )
-        })?
-        .decoder(source)
+    let codec = format.tar_codec().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Unsupported compressed TAR format",
+        )
+    })?;
+    crate::utils::archive_codec::decoder(codec, source)
 }
 
 fn extract_with_checkpoint(

@@ -1,6 +1,5 @@
 C02	prod	src/utils/archive_password.rs	archive-protocol → sevenz_rust2
 C02	prod	src/utils/archive_password.rs	archive-protocol → sevenz_rust2
-C03	prod	src/utils/archive_codec.rs	impl inherent Codec (archive-codec)
 C04	prod	src/commands/archive_iso_open.rs	archive-codec → platform-api : platform::platform
 C04	prod	src/commands/archive_iso_open.rs	archive-codec → platform-api : systems::path_parents::HeldParents
 C04	prod	src/commands/archive_metadata.rs	archive-codec → platform-api : platform::platform
@@ -163,21 +162,6 @@ T02	dev	src/utils/archive_password/tests/password_tests.rs	archive-protocol → 
 T02	dev	src/utils/archive_password/tests/password_tests.rs	archive-protocol → platform-api : platform::platform
 T02	dev	src/utils/archive_security.rs	archive-protocol → platform-api : utils::archive_security::ExtractionRoot
 T02	dev	src/utils/archive_security.rs	archive-protocol → platform-api : utils::archive_security::ExtractionRoot
-T03	dev	src/models/file_entry/tests/cloud_placeholders.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/cloud_placeholders.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/content_stamps.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/content_stamps.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::file_entry_from_metadata
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::file_entry_from_metadata
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::file_entry_from_metadata
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/models/file_entry/tests/listing_metadata.rs	core → platform-api : models::file_entry::get_file_entry_from_path
-T03	dev	src/utils/mod.rs	core → platform-api : utils::get_file_attributes
-T03	dev	src/utils/visibility/tests/attributes.rs	core → platform-api : utils::visibility::DirectoryAttributes
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir
 T04	dev	src/commands/io.rs	fs → archive : commands::io::list_dir
