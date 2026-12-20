@@ -12,7 +12,7 @@ La dernière décision et le tableau ci-dessous font foi. Les consignes de repri
 | 1 — Pilotes | Validé | `ef73cf59` | `e479740d` | 47 réussis pour le pilote, 406 réussis et 2 ignorés pour C01 | 305 réussis, 3 ignorés | Revue indépendante favorable de C01 | C01 |
 | 2 — Workspace | Validé | `f3fd1d24` | `7c1cfb95` | 2 392 réussis, 66 ignorés | Fedora WSL2, 1 986 réussis, 17 ignorés | Relecture locale | aucune |
 | 2b — Noyau | Validé | `9fa571f5` | `93375c2b` | 2 393 réussis, 66 ignorés | Fedora WSL2, 1 987 réussis, 17 ignorés | Relecture locale | T03, C03 |
-| 3 — Contrat archives | à faire | | | | | | C02, C20, T02 |
+| 3 — Contrat archives | Validé | `e5cf8344` | `97db0827` | 2 400 réussis, 66 ignorés | Fedora WSL2, 1 991 réussis, 17 ignorés | Revue indépendante favorable | C02, C20, T02 |
 | 4 — Codecs archives | à faire | | | | | | C04, C05, T01 |
 | 5a — Protocole des aperçus | à faire | | | | | | |
 | 5b — Décodage des aperçus | à faire | | | | | | |
@@ -59,6 +59,24 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-20 — Lot 3 — extraction d’oxyde-archive-protocol
+
+Codex, GPT-6.3 Astra, high. Départ `e5cf8344`, validation sur `97db0827`. Revue indépendante favorable de `e5cf8344..6a20bdb0` et des scénarios ajoutés localement. Aucune correction demandée. Le dernier commit de validation ne change que les contrôles, les tests et leur documentation.
+
+- `1452a758` prépare les fixtures avant extraction. Les deux générateurs ISO produisent les mêmes 65 536 octets. Source ISO commune, jonctions Windows avec chemin PowerShell fourni par le test, simulateur de flux privé au codec. Consommateurs recensés dans [tests/README.md](../../tests/README.md).
+- `d7e1bdd5` traite C02 et C20. Le codec convertit le secret pour 7z. `receive` renvoie `io::Result<Option<ArchiveSecret>>`. Après le signal de démarrage, chaque entrée du worker de liste installe cette valeur une seule fois, y compris en l’absence de secret. L’adaptateur et `WORKER` disparaîtront avec C05. C03 était déjà retiré au lot 2b.
+- `e2dc69c1` crée le membre non publié avec la version du workspace, les noms, limites, budgets et secrets. T02 laisse les tests du stockage et des gardes dans la façade. `6a20bdb0` déplace les trames, les options, les erreurs, les flux, l’état d’admission et `directory_entries`. Chemins historiques réexportés. La façade garde la résolution et la substitution des exécutables, `ExtractionRoot`, `ExtractionDestination` et le stockage. Les tests consommateurs passent par `checked_failure` pour garder la conversion non contrôlée privée.
+- Trames v1 comparées en mémoire avant et après sur chaque OS. Les trois scénarios vérifient les octets de Decode et Encode avec et sans secret factice, les données binaires, les deux refus distincts côté broker, liste et index, la longueur UTF-8 et toutes les troncatures des exemples. Aucun tampon sensible dans les captures. Les tests existants couvrent notamment les en-têtes invalides, les seuils et les séquences.
+- Graphe contrôlé après chaque déplacement. 20 transformations et 253 références, aucune violation. Le gel remplace 12 références à l’aide ISO par son alias résolu. T02 passe de 24 à 23 références avec la jonction commune avant son retrait. C02 et C20 retirent trois références. C05 suit en plus l’écriture temporaire de `WORKER`. La réaffectation du module de stockage à archive rend visibles neuf appels de tests RAR et de vérification sous T01. Aucun scénario retiré.
+- `cargo fmt --all --check`, auto-tests des deux graphes et 21 contrôles du comparateur réussis. `cargo test --offline --locked -p oxyde-archive-protocol` réussit sur les deux OS avec 43 tests et un doctest. Arbres Cargo natifs de production, de développement et de construction, puis graphe de production unifié vérifiés. Seul autre membre accessible, `oxyde-core`. Aucun GPUI, moteur de fichiers, module natif d’Oxyde ou codec de compression. Le verrou n’ajoute aucun paquet tiers.
+- Les imports directs des trois workers Windows et des deux workers Linux en release correspondent aux lots 0 et 2b, contrôlés avec dumpbin et readelf. Les intégrations exercent les workers confinés, la lecture et l’extraction ZIP, 7z et RAR, la création et la reconstruction protégées ZIP et 7z.
+- Windows — `scripts/test-windows.ps1 -Offline -Inventory`, DLL séparée incluse. 2 400 réussites et 66 ignorés. Les trois nouveaux scénarios protégés passent seuls et dans les 36 tests du pipeline LPAC. Premier lancement interrompu par un verrou sur l’exécutable pendant les tests ciblés, suite intégralement relancée après leur arrêt. Avertissement de liaison préexistant 0-R5.
+- Fedora 45 sous WSL2 — `bash scripts/migration/test-linux.sh` sur ext4. 1 991 réussites et 17 ignorés. Les 15 preview_jobs isolés et les 21 tests à prérequis surveillés passent, dont les contrôles bubblewrap et seccomp. Avertissement Vulkan dzn sous WSLg. Pas de validation du bureau Linux natif, de distribution complète ni de mesures de performances à cette étape.
+- Inventaires des lots 0 (Windows run4, Linux run2) et 2b (run1) comparés avec les correspondances versionnées. Par rapport à 2b, 40 tests transférés à nom Rust constant, trois contrôles de trames et un doctest ajoutés sur chaque OS, plus trois intégrations Windows. Aucune perte ni modification du statut ignoré. Comparaison stricte réussie avec 2b sur les deux OS et avec le lot 0 sous Linux. Pour Windows, le contrôle strict du lot 0 s’arrête sur le script de détection modifié au lot 2. Vérification séparée des inventaires Rust avec `test_inventory.validate`, des empreintes des scripts contre `7c1cfb95`, des huit scénarios de détection et de setup-distribution sans téléchargement. Captures inchangées.
+- Preuves hors Git dans `~/Oxyde-migration/97db08270015b2fa145e1933e69662c68ed1031f/` sous Windows. Voir `comparison.txt`, `trees.txt`, `source.txt`, `windows/native2.log`, `linux/native1.log` et les deux dossiers `run1/` avec tests.json et flux bruts. Références avant déplacement sous le SHA complet de `1452a758`, lectures après extraction et imports sous celui de `6a20bdb0`. Originaux Linux dans le même arbre sous Fedora.
+
+**Décision.** Lot 3 validé. Reprendre au lot 4, par lecteur puis par écriture. C04 fournit les fichiers ouverts, C05 passe le secret de la requête et retire `install_worker_secret` et `WORKER`. T01 conserve dans la façade les scénarios dépendants des chemins, du stockage et des effets disque.
 
 ### 2026-12-20 — Lot 2b — extraction d’oxyde-core
 
