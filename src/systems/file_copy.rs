@@ -417,7 +417,7 @@ fn check_replacement(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(all(test, target_os = "windows"))]
-#[path = "file_copy/tests/tests.rs"]
+#[path = "file_copy/tests/scenarios.rs"]
 mod tests;
 
 #[cfg(all(test, target_os = "windows"))]
