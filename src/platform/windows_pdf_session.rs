@@ -227,7 +227,7 @@ impl Session {
     }
 }
 
-impl super::PdfSession for Session {
+impl super::PdfSession<image::RgbaImage> for Session {
     fn close(&mut self) -> Result<(), CommandError> {
         // A closed session starts no new worker.
         self.source = None;

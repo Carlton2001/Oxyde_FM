@@ -134,3 +134,9 @@ fn production_archive_sources_and_real_destination_stay_unchanged() {
         },
     );
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

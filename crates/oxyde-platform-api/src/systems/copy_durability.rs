@@ -14,11 +14,11 @@ thread_local! {
 }
 
 /// Copies on this thread leave their flush to the caller until dropped.
-pub(crate) struct Deferral(bool);
+pub struct Deferral(bool);
 
 /// Called only for a new file: a replacement is flushed before its rename over
 /// the file it replaces.
-pub(crate) fn defer() -> Deferral {
+pub fn defer() -> Deferral {
     Deferral(DEFERRED.with(|deferred| deferred.replace(true)))
 }
 
@@ -31,13 +31,13 @@ impl Drop for Deferral {
 /// Whether the copy running on this thread may skip its own flush.
 /// Read by the Linux copy only.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(crate) fn deferred() -> bool {
+pub fn deferred() -> bool {
     DEFERRED.with(Cell::get)
 }
 
 /// Volumes written by deferred copies, each held through one of its files.
 #[derive(Default)]
-pub(crate) struct Pending {
+pub struct Pending {
     volumes: Mutex<HashMap<u64, File>>,
 }
 
@@ -56,10 +56,14 @@ impl Pending {
 
     /// Flushes every volume recorded since the last call.
     pub fn flush(&self) -> io::Result<()> {
+        self.flush_with(|file| platform().sync_volume(file))
+    }
+
+    fn flush_with(&self, sync: impl Fn(&File) -> io::Result<()>) -> io::Result<()> {
         let volumes = std::mem::take(&mut *self.volumes.lock().unwrap_or_else(|e| e.into_inner()));
         let mut result = Ok(());
         for file in volumes.values() {
-            if let Err(error) = platform().sync_volume(file) {
+            if let Err(error) = sync(file) {
                 result = result.and(Err(error));
             }
         }

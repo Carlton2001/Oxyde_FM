@@ -1,14 +1,27 @@
 use super::{Platform, ThreadPriority};
 
 pub struct LinuxPlatform;
-
-impl LinuxPlatform {
-    pub fn new() -> Self {
-        Self
-    }
+pub fn install() {
+    static INSTANCE: super::Target = super::Target(&LinuxPlatform);
+    oxyde_platform_api::platform::install(&INSTANCE);
 }
 
 impl Platform for LinuxPlatform {
+    fn office_text_preview(&self, path: String) -> Result<String, crate::models::CommandError> {
+        super::thumbnails::get_office_text_preview(path)
+    }
+    fn office_document(&self, path: String) -> Result<String, crate::models::CommandError> {
+        super::thumbnails::get_office_document(path)
+    }
+    fn rename_batch_item(
+        &self,
+        file: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+    ) -> std::io::Result<()> {
+        super::linux_held::rename_batch_item(file, source, parent, destination)
+    }
     fn return_freed_memory(&self) {
         // glibc keeps freed heap pages mapped until asked; other C libraries need no call.
         #[cfg(target_env = "gnu")]
@@ -91,11 +104,11 @@ impl Platform for LinuxPlatform {
         } else {
             3
         };
-        Ok(super::FileIdentity {
-            volume: metadata.dev(),
+        Ok(super::FileIdentity::from_native(
+            metadata.dev(),
             value,
             kind,
-        })
+        ))
     }
     fn system_executable(
         &self,
@@ -990,14 +1003,6 @@ impl Platform for LinuxPlatform {
         Ok(())
     }
 
-    fn decode_preview_worker(
-        &self,
-        mode: &str,
-        path: &std::path::Path,
-    ) -> crate::utils::preview_protocol::Reply {
-        super::linux_preview::reply(mode, path)
-    }
-
     fn run_preview_worker(&self, mode: &str, path: &std::path::Path) -> std::io::Result<Vec<u8>> {
         super::linux_preview::run(mode, path)
     }
@@ -1010,62 +1015,8 @@ impl Platform for LinuxPlatform {
         super::linux_preview::office_search(path, checkpoint)
     }
 
-    fn pdf_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
-        super::linux_pdf::thumbnail(&crate::utils::path_text::decode(&path), false)
-    }
-
-    fn pdf_grid_thumbnail(
-        &self,
-        path: String,
-    ) -> Result<image::RgbaImage, crate::models::CommandError> {
-        super::linux_pdf::thumbnail(&crate::utils::path_text::decode(&path), true)
-    }
-
-    fn open_pdf_session(
-        &self,
-        path: &std::path::Path,
-    ) -> Result<Box<dyn super::PdfSession>, crate::models::CommandError> {
-        Ok(Box::new(super::linux_pdf::Session::open(path)?))
-    }
-
     fn run_pdf_session_worker(&self, path: &std::path::Path) -> std::io::Result<()> {
         super::linux_pdf::run_session(path)
-    }
-
-    fn video_grid_thumbnail(
-        &self,
-        path: String,
-    ) -> Result<image::RgbaImage, crate::models::CommandError> {
-        use crate::utils::preview_protocol::{self, Limits, Reply};
-        let bytes = super::linux_preview::run("video-grid", std::path::Path::new(&path))?;
-        match preview_protocol::decode_with(
-            &bytes,
-            Limits {
-                pixels: 128 * 128 * 4,
-                side: 128,
-            },
-        )? {
-            Reply::Images { mut frames, .. } if frames.len() == 1 => {
-                Ok(frames.remove(0).into_buffer())
-            }
-            Reply::Error { detail, .. } => Err(crate::models::CommandError::Other(detail)),
-            _ => Err(crate::models::CommandError::Other(
-                "Unexpected video thumbnail reply".into(),
-            )),
-        }
-    }
-
-    fn video_frames(
-        &self,
-        path: String,
-        mut on_frame: Box<dyn FnMut(image::RgbaImage, std::time::Duration) -> bool + Send>,
-        cancelled: Box<dyn Fn() -> bool + Send>,
-    ) -> Result<(), crate::models::CommandError> {
-        Ok(super::linux_video::stream(
-            &crate::utils::path_text::decode(&path),
-            &mut on_frame,
-            &cancelled,
-        )?)
     }
 
     fn viewer_media_parent(&self, handle: raw_window_handle::RawWindowHandle) -> Option<u64> {
@@ -1079,28 +1030,12 @@ impl Platform for LinuxPlatform {
         }
     }
 
-    fn play_viewer_media(
-        &self,
-        path: &std::path::Path,
-        control: &super::ViewerMediaControl,
-    ) -> std::io::Result<()> {
-        super::linux_media::supervise(path, control)
-    }
-
     fn run_viewer_media_worker(&self, path: &std::path::Path) -> std::io::Result<()> {
         super::linux_media::run(path)
     }
 
     fn run_media_registry_worker(&self) -> std::io::Result<()> {
         super::linux_gstreamer::refresh_registry()
-    }
-
-    fn decode_video_worker(
-        &self,
-        path: String,
-        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
-    ) -> Result<(), crate::models::CommandError> {
-        super::linux_video::decode(&crate::utils::path_text::decode(&path), on_frame)
     }
 
     fn install_disk_image_autoplay_handler(
@@ -1162,10 +1097,6 @@ impl Platform for LinuxPlatform {
     }
     fn file_icon_source(&self, path: &str, _is_dir: bool, _preserve_path: bool) -> String {
         path.to_string()
-    }
-
-    fn file_icon(&self, _path: String, _large: bool) -> Result<image::RgbaImage, String> {
-        Err("Native icons unavailable".into())
     }
 
     fn set_hidden_attribute(&self, _path: &std::path::Path, _hidden: bool) -> Result<(), String> {
@@ -1593,3 +1524,122 @@ fn same_location(left: &str, right: &str) -> bool {
     left.trim_end_matches('/')
         .eq_ignore_ascii_case(right.trim_end_matches('/'))
 }
+
+impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Reply>
+    for LinuxPlatform
+{
+    fn play_viewer_media(
+        &self,
+        path: &std::path::Path,
+        control: &super::ViewerMediaControl,
+    ) -> std::io::Result<()> {
+        super::linux_media::supervise(path, control)
+    }
+    fn decode_preview_worker(
+        &self,
+        mode: &str,
+        path: &std::path::Path,
+    ) -> crate::utils::preview_protocol::Reply {
+        super::linux_preview::reply(mode, path)
+    }
+    fn decode_video_worker(
+        &self,
+        path: String,
+        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+    ) -> Result<(), crate::models::CommandError> {
+        super::linux_video::decode(&crate::utils::path_text::decode(&path), on_frame)
+    }
+    fn file_icon(&self, _path: String, _large: bool) -> Result<image::RgbaImage, String> {
+        Err("Native icons unavailable".into())
+    }
+    fn thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::thumbnails::get_thumbnail_raw(path)
+    }
+    fn office_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::thumbnails::get_office_thumbnail_raw(path)
+    }
+    fn pdf_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::linux_pdf::thumbnail(&crate::utils::path_text::decode(&path), false)
+    }
+    fn pdf_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::linux_pdf::thumbnail(&crate::utils::path_text::decode(&path), true)
+    }
+    fn video_frames(
+        &self,
+        path: String,
+        mut on_frame: Box<dyn FnMut(image::RgbaImage, std::time::Duration) -> bool + Send>,
+        cancelled: Box<dyn Fn() -> bool + Send>,
+    ) -> Result<(), crate::models::CommandError> {
+        Ok(super::linux_video::stream(
+            &crate::utils::path_text::decode(&path),
+            &mut on_frame,
+            &cancelled,
+        )?)
+    }
+    fn video_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        use crate::utils::preview_protocol::{self, Limits, Reply};
+        let bytes = super::linux_preview::run("video-grid", std::path::Path::new(&path))?;
+        match preview_protocol::decode_with(
+            &bytes,
+            Limits {
+                pixels: 128 * 128 * 4,
+                side: 128,
+            },
+        )? {
+            Reply::Images { mut frames, .. } if frames.len() == 1 => {
+                Ok(frames.remove(0).into_buffer())
+            }
+            Reply::Error { detail, .. } => Err(crate::models::CommandError::Other(detail)),
+            _ => Err(crate::models::CommandError::Other(
+                "Unexpected video thumbnail reply".into(),
+            )),
+        }
+    }
+    fn audio_cover(
+        &self,
+        path: &std::path::Path,
+        thumbnail: bool,
+    ) -> std::io::Result<Option<image::RgbaImage>> {
+        use crate::utils::preview_protocol::{self, Limits, Reply};
+        let side = if thumbnail { 128 } else { 512 };
+        let bytes = self.run_preview_worker(
+            if thumbnail {
+                "audio-cover-thumbnail"
+            } else {
+                "audio-cover"
+            },
+            path,
+        )?;
+        match preview_protocol::decode_with(
+            &bytes,
+            Limits {
+                pixels: (side * side * 4) as usize,
+                side,
+            },
+        )? {
+            Reply::Images { mut frames, .. } if frames.len() == 1 => {
+                Ok(Some(frames.remove(0).into_buffer()))
+            }
+            Reply::Text(text) if text.is_empty() => Ok(None),
+            Reply::Error { detail, .. } => Err(std::io::Error::other(detail)),
+            _ => Err(std::io::Error::other("Invalid audio cover reply")),
+        }
+    }
+    fn open_pdf_session(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<Box<dyn super::PdfSession<image::RgbaImage>>, crate::models::CommandError> {
+        Ok(Box::new(super::linux_pdf::Session::open(path)?))
+    }
+}
+
+impl super::NativePlatform for LinuxPlatform {}

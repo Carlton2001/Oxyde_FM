@@ -3,6 +3,7 @@ use image::RgbaImage;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(windows)]
 use std::time::Duration;
 
 /// Target thumbnail size in pixels (longest side).
@@ -319,27 +320,6 @@ pub(super) fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, C
         }
     }
     Err(failure)
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn get_pdf_thumbnail_raw(_path: String) -> Result<RgbaImage, CommandError> {
-    Err(CommandError::Other(
-        "PDF thumbnail is unavailable on this platform".to_string(),
-    ))
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn stream_video_frames_sync<F>(
-    _path: String,
-    _on_frame: F,
-    _cancelled: impl Fn() -> bool,
-) -> Result<(), CommandError>
-where
-    F: FnMut(RgbaImage, Duration) -> bool,
-{
-    Err(CommandError::Other(
-        "Video preview is unavailable on this platform".to_string(),
-    ))
 }
 
 #[cfg(target_os = "windows")]

@@ -17,28 +17,7 @@ const MAX_ENTRIES: usize = 30;
 /// Folders read at most for one list, so that a link to a large tree stays cheap.
 const MAX_FOLDERS: usize = 64;
 
-pub enum DocumentTemplate {
-    /// `path` is copied as `name`.
-    File {
-        label: String,
-        path: PathBuf,
-        name: String,
-    },
-    /// A subfolder holding at least one template.
-    Folder {
-        label: String,
-        entries: Vec<DocumentTemplate>,
-    },
-}
-
-pub struct DocumentTemplates {
-    /// The user's templates folder, when one is set; it may not exist yet.
-    pub folder: Option<PathBuf>,
-    pub entries: Vec<DocumentTemplate>,
-    /// KDE's templates, read under Plasma only.
-    pub desktop_entries: Vec<DocumentTemplate>,
-}
-
+use super::{DocumentTemplate, DocumentTemplates};
 /// The file list's name order: natural, case-insensitive.
 fn compare_labels(left: &str, right: &str) -> Ordering {
     crate::utils::compare_natural(&left.to_lowercase(), &right.to_lowercase())

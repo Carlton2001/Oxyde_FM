@@ -45,6 +45,8 @@ lot = "6a"
 deps = ["core", "archive-protocol", "preview-protocol"]
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
 
+forbid_resolved = ["image", "lofty", "roxmltree", "usvg"]
+
 [crates.worker-runtime]
 lot = "6b"
 deps = []
@@ -117,7 +119,6 @@ forbid = ["gpui"]
 [crates.archive-list-worker]
 lot = "10"
 deps = ["core", "worker-runtime", "archive-codec", "archive-protocol", "platform-api", "platform-linux"]
-pending = { platform-linux = "C06" }
 forbid = ["gpui"]
 
 [crates.image-worker]
@@ -131,7 +132,7 @@ deps = ["platform-windows"]
 [crates.oxyde]
 lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
-pending = { platform-linux = "C06", worker-runtime = "C13", archive = "C16" }
+pending = { worker-runtime = "C13", archive = "C16" }
 
 # Standalone adversarial programs that the tests compile with rustc; they are
 # not modules of any crate (tests/README.md).
@@ -337,10 +338,6 @@ path = "src/systems/file_ops/archive_transfer.rs"
 crate = "archive"
 
 [[rule]]
-path = "src/systems/copy_durability.rs"
-crate = "platform-api"
-
-[[rule]]
 path = "src/systems/updates.rs"
 crate = "oxyde"
 
@@ -398,14 +395,9 @@ linux = "platform-linux"
 # ------------------------------------------------------------------ splits
 
 [[split]]
-file = "src/models/transaction.rs"
-default = "fs"
-items = { HistoryFileIdentity = "platform-api", HistoryDirectoryIdentity = "platform-api", HistoryMoveIdentity = "platform-api", HistoryLinkIdentity = "platform-api", HistoryDeletedItem = "platform-api" }
-
-[[split]]
 file = "src/commands/io.rs"
 default = "fs"
-items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted_until = "archive", list_dir_impl = "archive", list_dir_blocking = "archive", rename_item_controlled = "archive", rename_item_controlled_with_identity = "archive", validate_rename_target = "archive", validate_rename_shape = "archive", is_network_server = "platform-api" }
+items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted_until = "archive", list_dir_impl = "archive", list_dir_blocking = "archive", rename_item_controlled = "archive", rename_item_controlled_with_identity = "archive", validate_rename_target = "archive", validate_rename_shape = "archive" }
 
 [[split]]
 file = "src/commands/batch_rename/execution.rs"
@@ -418,62 +410,14 @@ default = "rename"
 items = { read_media = "ui", fields = "ui" }
 
 [[split]]
-file = "src/systems/path_parents.rs"
-default = "platform-api"
-items = { move_selected_file_with_parents = "fs", move_opened_file = "fs", path_identity_after_move = "fs", remove = "fs" }
-
-[[split]]
 file = "src/platform/mod.rs"
 default = "platform-api"
 items = { finish_archive_worker_shutdown = "worker-runtime", finish_failed_worker_shutdown = "worker-runtime" }
-
-[[split]]
-file = "src/platform/linux_trash.rs"
-default = "platform-linux"
-items = { TrashRetention = "platform-api", KdeTrashLimits = "platform-api", KdeLimitAction = "platform-api" }
-
-[[split]]
-file = "src/platform/linux_templates.rs"
-default = "platform-linux"
-items = { DocumentTemplate = "platform-api", DocumentTemplates = "platform-api" }
-
-[[split]]
-file = "src/platform/windows_new_registrations.rs"
-default = "platform-windows"
-items = { ShellNewTemplate = "platform-api", Contents = "platform-api" }
-
-# Pure path helpers of is_network_path; an item named in a split keeps its
-# crate even under cfg(target_os = "windows").
-[[split]]
-file = "src/platform/hardware.rs"
-default = "platform-api"
-items = { plain_path = "platform-api", drive_letter = "platform-api" }
-
-[[split]]
-file = "src/platform/windows_shell/new_menu.rs"
-default = "platform-windows"
-items = { ShellNewCommand = "platform-api", ShellNewEntry = "platform-api" }
 
 # ------------------------------------------------------------------ changes
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C06"
-lot = "6a"
-from = "platform-api"
-files = ["src/platform/mod.rs"]
-symbols = ["platform::windows_impl::WindowsPlatform", "platform::linux_impl::LinuxPlatform"]
-action = "platform() lit une instance installée une fois par oxyde avant l'aiguillage des modes ; les tests l'installent par dépendance de développement"
-
-[[change]]
-id = "C08"
-lot = "6a"
-from = "platform-api"
-files = ["src/platform/mod.rs"]
-symbols = ["platform::linux_held::rename_batch_item", "platform::thumbnails::*"]
-action = "Les méthodes par défaut du trait Platform qui appellent du code natif deviennent des méthodes implémentées par chaque cible"
 
 [[change]]
 id = "C10"
@@ -492,8 +436,8 @@ action = "Les implémentations natives n'appellent plus les lecteurs portables ;
 [[change]]
 id = "C13"
 lot = "6b"
-symbols = ["platform::windows_impl::WindowsPlatform", "platform::windows_impl::shutdown_with", "platform::platform"]
-files = ["src/platform/mod.rs", "src/commands/archive_io_worker.rs"]
+symbols = ["platform::windows_impl::WindowsPlatform", "platform::windows_impl::shutdown_with", "platform::platform", "platform::linux_impl::install"]
+files = ["src/platform/mod.rs", "src/commands/archive_io_worker.rs", "src/bin/oxyde-archive-io-worker.rs"]
 action = "oxyde-worker-runtime porte l'initialisation confinée et l'arrêt des workers, appelés par les implémentations natives sans seconde copie"
 
 [[change]]
@@ -540,12 +484,6 @@ id = "T04"
 lot = "7c"
 from = "fs"
 action = "Les tests du moteur qui créent ou lisent de vraies archives rejoignent les tests d'oxyde-archive"
-
-[[change]]
-id = "T05"
-lot = "6a"
-from = "platform-api"
-action = "Les tests de platform-api qui utilisent le moteur ou des fonctions Windows suivent leur consommateur ou leur cible"
 
 [[change]]
 id = "T06"

@@ -87,13 +87,22 @@ impl StoragePaths {
                 })
             }
             Ok(_) => Err(io::Error::other("Portable data path is not a directory")),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self {
-                config: config.map(|root| root.join("Oxyde")),
-                cache: cache.map(|root| root.join("Oxyde")),
-                system_temporary: temporary.clone(),
-                temporary,
-                portable: false,
-            }),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                // A dangling data link still selects portable storage. Never load
+                // the installed profile while its target is unavailable.
+                match std::fs::symlink_metadata(&data) {
+                    Err(missing) if missing.kind() == io::ErrorKind::NotFound => {}
+                    Err(other) => return Err(other),
+                    Ok(_) => return Err(error),
+                }
+                Ok(Self {
+                    config: config.map(|root| root.join("Oxyde")),
+                    cache: cache.map(|root| root.join("Oxyde")),
+                    system_temporary: temporary.clone(),
+                    temporary,
+                    portable: false,
+                })
+            }
             Err(error) => Err(error),
         }
     }

@@ -25,6 +25,13 @@ fn pending_volumes_flush_once_and_are_then_forgotten() {
     }
     #[cfg(unix)]
     assert_eq!(pending.volumes.lock().unwrap().len(), 1);
-    pending.flush().unwrap();
+    let calls = std::cell::Cell::new(0);
+    pending
+        .flush_with(|_| {
+            calls.set(calls.get() + 1);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(calls.get(), usize::from(cfg!(unix)));
     assert!(pending.volumes.lock().unwrap().is_empty());
 }

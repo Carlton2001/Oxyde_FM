@@ -190,6 +190,7 @@ fn restore_folder_handler() {
 }
 
 fn main() {
+    oxyde_lib::platform::install();
     // Staging folders of this process and of its workers are noted, so the next
     // start can remove those an ended process left.
     oxyde_lib::systems::staging_journal::enable();
@@ -420,4 +421,10 @@ mod tests {
             "runtime shutdown waited for a blocked worker"
         );
     }
+}
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
 }

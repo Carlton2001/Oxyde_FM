@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 fn main() {
+    oxyde_lib::platform::install();
     if let Err(error) = run() {
         eprintln!("Benchmark failed: {error}");
         std::process::exit(1);

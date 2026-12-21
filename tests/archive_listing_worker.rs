@@ -238,3 +238,9 @@ fn index_supervisor_cancellation_stops_stalled_child_and_never_launches_when_alr
 #[path = "support/iso.rs"]
 mod iso;
 use iso::iso_fixture;
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

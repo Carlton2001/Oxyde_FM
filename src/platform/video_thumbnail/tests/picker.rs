@@ -1,4 +1,6 @@
 use super::*;
+use image::RgbaImage;
+use std::time::Duration;
 
 fn frame(tag: u8) -> RgbaImage {
     RgbaImage::from_pixel(1, 1, image::Rgba([tag, 0, 0, 255]))

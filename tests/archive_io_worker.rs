@@ -758,3 +758,9 @@ fn cancellation_remains_live_during_a_confirmed_pause() {
     assert!(started.elapsed() >= Duration::from_millis(200));
     assert!(started.elapsed() < Duration::from_secs(4));
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

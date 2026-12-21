@@ -259,7 +259,7 @@ fn write_all(object: &IDataObject, listing: &Listing) -> std::result::Result<Dro
     std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     std::fs::create_dir(&listing.staging).map_err(|error| error.to_string())?;
     // From here on, a failure removes what was written.
-    let staging = DropStaging(listing.staging.clone());
+    let staging = DropStaging::new(listing.staging.clone());
     let root = ExtractionRoot::new(&listing.staging).map_err(|error| error.to_string())?;
     let contents = data::registered(CFSTR_FILECONTENTS);
     let mut buffer = vec![0_u8; CHUNK];

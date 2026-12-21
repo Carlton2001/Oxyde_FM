@@ -1,7 +1,7 @@
 //! GVfs through GIO, as Nautilus uses it: mounting with credentials, enumerating the
 //! network and the shares of a server, and mounted shares at their local FUSE path.
-use super::remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 use super::VolumeError;
+use super::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 use library::{gio, GError, Gio, Object};
 use std::ffi::{c_char, c_uint, c_void, CStr, CString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};

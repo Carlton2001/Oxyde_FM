@@ -102,7 +102,7 @@ def check(root, triple, members_only=False):
         if not image and not forbidden:
             continue
         dependencies = tree(name)
-        if name in {"oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview", "oxyde-archive-codec"}:
+        if name in {"oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview", "oxyde-archive-codec", "oxyde-platform-api"}:
             # Check build edges too. Only test builds may reach the extra dev members.
             banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
             banned.update(policies[name].get("forbid_resolved", []))
@@ -114,13 +114,12 @@ def check(root, triple, members_only=False):
                               if dep.replace("-", "_") in banned or (dep in members and dep not in permitted)}
                 if unexpected:
                     violations.append(f"{name} ({edges}): {sorted(unexpected)}")
-                if name in {"oxyde-preview-protocol", "oxyde-preview"}:
-                    # Other members can enable codecs on an otherwise raw pixel dependency.
-                    workspace_deps = tree(edges=edges, versioned=True)
-                    blocked = {spec for dep, spec in workspace_deps
-                               if dep.replace("-", "_") in banned or (dep in members and dep not in permitted)}
-                    if blocked and name in tree(inverse=blocked, edges=edges):
-                        violations.append(f"{name} ({edges}): forbidden unified dependency")
+                # Other members can enable codecs on an otherwise raw pixel dependency.
+                workspace_deps = tree(edges=edges, versioned=True)
+                blocked = {spec for dep, spec in workspace_deps
+                           if dep.replace("-", "_") in banned or (dep in members and dep not in permitted)}
+                if blocked and name in tree(inverse=blocked, edges=edges):
+                    violations.append(f"{name} ({edges}): forbidden unified dependency")
         isolated = "gpui" in dependencies
         shared = name in unified
         print(f"{name}: gpui isolated={isolated} workspace={shared} ({triple})")
@@ -140,7 +139,7 @@ def self_test(triple):
     # Local non-member dependencies avoid a synthetic workspace member named gpui.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-archive-codec", "oxyde-preview", *WORKERS):
+        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-archive-codec", "oxyde-preview", "oxyde-platform-api", *WORKERS):
             (root / folder / "src").mkdir(parents=True)
             (root / folder / "src/lib.rs").touch()
             (root / folder / "src/main.rs").touch()
@@ -182,6 +181,8 @@ def self_test(triple):
         if resolve("oxyde-core", "clean") or not resolve("oxyde-core", "compression"):
             raise ValueError("wrong decision for indirect compression in oxyde-core")
         for mode in ("clean", "compression", "dev-codec", "dev", "build-gpui", "unified", "unified-compression"):
+            if bool(resolve("oxyde-platform-api", mode)) != (mode != "clean"):
+                raise ValueError(f"wrong decision for platform API: {mode}")
             if bool(resolve("oxyde-preview-protocol", mode)) != (mode != "clean"):
                 raise ValueError(f"wrong decision for preview protocol: {mode}")
         for mode in ("clean", "compression", "dev-codec", "dev"):

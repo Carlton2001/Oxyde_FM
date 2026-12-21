@@ -1,4 +1,4 @@
-use std::fs::Metadata;
+pub use oxyde_platform_api::utils::{get_file_attributes, hardware};
 
 pub(crate) use oxyde_archive_protocol::utils::archive_io_failure;
 pub use oxyde_archive_protocol::utils::archive_io_state;
@@ -32,27 +32,8 @@ pub(crate) mod tar_members;
 pub(crate) mod visibility;
 pub use visibility::ShownEntries;
 
-pub mod hardware {
-    pub fn is_network_path(path: &std::path::Path) -> bool {
-        crate::platform::platform().is_network_path(path)
-    }
-
-    pub fn get_physical_disk_id(path: &std::path::Path) -> u64 {
-        crate::platform::platform().volumes().physical_disk_id(path)
-    }
-
-    pub fn is_ssd(path: &std::path::Path) -> bool {
-        crate::platform::platform().volumes().is_ssd(path)
-    }
-}
-
 pub(crate) use oxyde_core::utils::char_is_mark;
 pub use oxyde_core::utils::{compare_natural, remove_accents};
-
-/// Returns (is_hidden, is_system, is_reparse_point) attributes from metadata
-pub fn get_file_attributes(metadata: &Metadata, file_name: &str) -> (bool, bool, bool) {
-    crate::platform::platform().file_attributes(metadata, file_name)
-}
 
 #[cfg(test)]
 mod tests {

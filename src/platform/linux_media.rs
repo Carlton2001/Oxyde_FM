@@ -2,7 +2,7 @@
 //! itself and sends video frames on its clock, which the UI paints, as Wayland gives
 //! GPUI no way to place a foreign surface. This module is the parent side.
 use super::linux_worker::Worker;
-use super::viewer_media::{
+use super::{
     decode_media_info, decode_media_report, ViewerMediaControl, MEDIA_FAILED, MEDIA_REPORT_BYTES,
 };
 use std::io;

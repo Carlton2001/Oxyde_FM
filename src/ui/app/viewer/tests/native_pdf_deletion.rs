@@ -4,7 +4,7 @@ use crate::ui::app::{viewer::Source, OxydeApp};
 use std::{cell::Cell, rc::Rc};
 
 struct LockedSession(Option<std::fs::File>);
-impl PdfSession for LockedSession {
+impl PdfSession<image::RgbaImage> for LockedSession {
     fn close(&mut self) -> Result<(), oxyde_lib::models::CommandError> {
         self.0 = None;
         Ok(())

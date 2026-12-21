@@ -1,7 +1,7 @@
 use super::*;
 
 struct UnusedSession;
-impl PdfSession for UnusedSession {
+impl PdfSession<image::RgbaImage> for UnusedSession {
     fn sizes(&self) -> &[(f32, f32)] {
         &[]
     }

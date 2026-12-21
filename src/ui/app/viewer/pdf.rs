@@ -25,7 +25,7 @@ mod view;
 
 pub(super) struct Pdf {
     path: String,
-    session: Arc<Mutex<Box<dyn PdfSession>>>,
+    session: Arc<Mutex<Box<dyn PdfSession<image::RgbaImage>>>>,
     pub(super) sizes: Vec<(f32, f32)>,
     pub(super) pages: HashMap<usize, Arc<RenderImage>>,
     /// Requested pages and their cancellation flags.

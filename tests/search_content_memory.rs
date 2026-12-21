@@ -174,3 +174,9 @@ fn advanced_search_allocations_remain_bounded_as_a_line_grows() {
         }
     }
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

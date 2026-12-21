@@ -37,10 +37,10 @@ pub struct NativeFileDrop {
 
 /// Files another application holds only as streams (an Explorer ZIP folder,
 /// Outlook attachments and messages). Dropping it unused aborts the transfer.
-pub struct StreamedFiles(pub(super) Box<dyn StreamedSource>);
+pub struct StreamedFiles(pub Box<dyn StreamedSource>);
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(super) trait StreamedSource: Send {
+pub trait StreamedSource: Send {
     /// Blocking: writes every file into the staging folder.
     fn extract(self: Box<Self>) -> Result<(Vec<String>, DropStaging), String>;
 }
@@ -53,7 +53,13 @@ impl StreamedFiles {
 }
 
 /// A staging folder removed in the background when the guard is dropped.
-pub struct DropStaging(pub(super) std::path::PathBuf);
+pub struct DropStaging(std::path::PathBuf);
+impl DropStaging {
+    /// Takes ownership of a newly created temporary staging directory.
+    pub fn new(path: std::path::PathBuf) -> Self {
+        Self(path)
+    }
+}
 
 impl Drop for DropStaging {
     fn drop(&mut self) {
@@ -76,7 +82,7 @@ impl Drop for DropStaging {
 /// What a native session offers besides the paths, read in the background beforehand.
 #[derive(Clone, Default)]
 pub struct FileDragItems(
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))] pub(super) Option<Vec<u8>>,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))] pub Option<Vec<u8>>,
 );
 
 pub struct FileDragFeedback {

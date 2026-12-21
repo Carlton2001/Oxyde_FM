@@ -635,3 +635,9 @@ fn rar_volume_sets_list_extract_and_open() {
         }
     });
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

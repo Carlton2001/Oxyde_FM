@@ -2,6 +2,10 @@ use super::windows_com::ComApartment;
 use super::{Platform, ThreadPriority};
 
 pub struct WindowsPlatform;
+pub fn install() {
+    static INSTANCE: super::Target = super::Target(&WindowsPlatform);
+    oxyde_platform_api::platform::install(&INSTANCE);
+}
 
 impl WindowsPlatform {
     pub fn new() -> Self {
@@ -10,6 +14,12 @@ impl WindowsPlatform {
 }
 
 impl Platform for WindowsPlatform {
+    fn office_text_preview(&self, path: String) -> Result<String, crate::models::CommandError> {
+        super::thumbnails::get_office_text_preview(path)
+    }
+    fn office_document(&self, path: String) -> Result<String, crate::models::CommandError> {
+        super::thumbnails::get_office_document(path)
+    }
     fn process_memory_snapshot(&self) -> Result<super::ProcessMemorySnapshot, String> {
         super::memory::read_windows()
     }
@@ -73,13 +83,7 @@ impl Platform for WindowsPlatform {
             _ => None,
         }
     }
-    fn play_viewer_media(
-        &self,
-        path: &std::path::Path,
-        control: &super::ViewerMediaControl,
-    ) -> std::io::Result<()> {
-        super::windows_viewer_media::supervise(path, control)
-    }
+
     fn run_viewer_media_worker(&self, path: &std::path::Path) -> std::io::Result<()> {
         super::windows_viewer_media::run(path)
     }
@@ -89,12 +93,7 @@ impl Platform for WindowsPlatform {
     fn release_viewer_images(&self) {
         super::windows_preview_worker::release_viewer_images()
     }
-    fn open_pdf_session(
-        &self,
-        path: &std::path::Path,
-    ) -> Result<Box<dyn super::PdfSession>, crate::models::CommandError> {
-        Ok(Box::new(super::windows_pdf_session::Session::open(path)?))
-    }
+
     fn run_pdf_session_worker(&self, path: &std::path::Path) -> std::io::Result<()> {
         super::windows_pdf_session::run(path)
     }
@@ -111,10 +110,7 @@ impl Platform for WindowsPlatform {
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<super::FileNameRules> {
         super::windows_file_names::rules(directory)
     }
-    #[cfg(test)]
-    fn set_fixture_case_sensitive(&self, path: &std::path::Path) -> std::io::Result<()> {
-        super::windows_file_names::set_fixture_case_sensitive(path)
-    }
+
     fn cloud_status_probe(&self, directory: &std::path::Path) -> Option<super::CloudStatusProbe> {
         Some(super::windows_cloud_status::probe(directory))
     }
@@ -879,10 +875,6 @@ impl Platform for WindowsPlatform {
         super::windows_icon_source::source(path, is_dir, preserve_path)
     }
 
-    fn file_icon(&self, path: String, large: bool) -> Result<image::RgbaImage, String> {
-        super::windows_icon_pixels::get(path, large)
-    }
-
     fn set_hidden_attribute(&self, path: &std::path::Path, hidden: bool) -> Result<(), String> {
         use windows::core::PCWSTR;
         use windows::Win32::Storage::FileSystem::{
@@ -907,22 +899,6 @@ impl Platform for WindowsPlatform {
             )
             .map_err(|error| error.to_string())
         }
-    }
-
-    #[cfg(test)]
-    fn set_fixture_file_attributes(
-        &self,
-        path: &std::path::Path,
-        attributes: u32,
-    ) -> Result<(), String> {
-        use std::os::windows::ffi::OsStrExt;
-        use windows::{
-            core::PCWSTR,
-            Win32::Storage::FileSystem::{SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES},
-        };
-        let path: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-        unsafe { SetFileAttributesW(PCWSTR(path.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(attributes)) }
-            .map_err(|error| error.to_string())
     }
 
     fn native_context_menu_items(
@@ -957,14 +933,6 @@ impl Platform for WindowsPlatform {
 
     fn shell_new_templates(&self) -> std::io::Result<Vec<super::ShellNewTemplate>> {
         super::windows_new_registrations::templates()
-    }
-
-    fn shell_new_menu(
-        &self,
-        folder: &str,
-        icons: bool,
-    ) -> Result<Vec<super::ShellNewEntry>, String> {
-        super::windows_shell::new_menu::entries(folder, icons).map_err(|error| error.to_string())
     }
 
     fn execute_shell_new_command(
@@ -1187,48 +1155,6 @@ impl Platform for WindowsPlatform {
 
     fn initialize_preview_worker(&self) -> std::io::Result<()> {
         super::windows_preview_worker::initialize()
-    }
-
-    fn stream_preview_worker(
-        &self,
-        path: &std::path::Path,
-        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
-        cancelled: &dyn Fn() -> bool,
-    ) -> std::io::Result<()> {
-        super::windows_preview_worker::stream(path, on_frame, cancelled)
-    }
-
-    fn decode_preview_worker(
-        &self,
-        mode: &str,
-        path: &std::path::Path,
-    ) -> crate::utils::preview_protocol::Reply {
-        super::thumbnails::worker_reply(mode, path)
-    }
-
-    /// Windows' own thumbnail (system cache, hardware decoding); the decoded
-    /// frame at two seconds only when no shell handler provides one.
-    fn video_grid_thumbnail(
-        &self,
-        path: String,
-    ) -> Result<image::RgbaImage, crate::models::CommandError> {
-        match super::thumbnails::get_video_shell_thumbnail_raw(&path) {
-            Ok(image) => Ok(image),
-            Err(error) => {
-                log::debug!("Shell video thumbnail unavailable, decoding frames: {error}");
-                super::video_thumbnail::grid_frame(path, |path, on_frame| {
-                    self.video_frames(path, on_frame, Box::new(|| false))
-                })
-            }
-        }
-    }
-
-    fn decode_video_worker(
-        &self,
-        path: String,
-        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
-    ) -> Result<(), crate::models::CommandError> {
-        super::thumbnails::stream_video_frames_local(path, on_frame, || false)
     }
 
     fn set_thread_priority(&self, priority: ThreadPriority) {
@@ -2201,5 +2127,149 @@ pub(super) fn shutdown_with(code: u32) -> Result<(), String> {
             code,
         )
         .map_err(|error| error.to_string())
+    }
+}
+
+impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Reply>
+    for WindowsPlatform
+{
+    fn play_viewer_media(
+        &self,
+        path: &std::path::Path,
+        control: &super::ViewerMediaControl,
+    ) -> std::io::Result<()> {
+        super::windows_viewer_media::supervise(path, control)
+    }
+    fn decode_preview_worker(
+        &self,
+        mode: &str,
+        path: &std::path::Path,
+    ) -> crate::utils::preview_protocol::Reply {
+        super::thumbnails::worker_reply(mode, path)
+    }
+    fn decode_video_worker(
+        &self,
+        path: String,
+        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+    ) -> Result<(), crate::models::CommandError> {
+        super::thumbnails::stream_video_frames_local(path, on_frame, || false)
+    }
+    fn stream_preview_worker(
+        &self,
+        path: &std::path::Path,
+        on_frame: &mut dyn FnMut(image::RgbaImage, std::time::Duration) -> bool,
+        cancelled: &dyn Fn() -> bool,
+    ) -> std::io::Result<()> {
+        super::windows_preview_worker::stream(path, on_frame, cancelled)
+    }
+    fn file_icon(&self, path: String, large: bool) -> Result<image::RgbaImage, String> {
+        super::windows_icon_pixels::get(path, large)
+    }
+    fn thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::thumbnails::get_thumbnail_raw(path)
+    }
+    fn office_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::thumbnails::get_office_thumbnail_raw(path)
+    }
+    fn pdf_thumbnail(&self, path: String) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::thumbnails::get_pdf_thumbnail_raw(path)
+    }
+    fn pdf_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::thumbnails::get_pdf_grid_thumbnail_raw(path)
+    }
+    fn video_frames(
+        &self,
+        path: String,
+        on_frame: Box<dyn FnMut(image::RgbaImage, std::time::Duration) -> bool + Send>,
+        cancelled: Box<dyn Fn() -> bool + Send>,
+    ) -> Result<(), crate::models::CommandError> {
+        super::thumbnails::stream_video_frames_sync(path, on_frame, cancelled)
+    }
+    /// Windows' own thumbnail (system cache, hardware decoding); the decoded
+    /// frame at two seconds only when no shell handler provides one.
+    fn video_grid_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        match super::thumbnails::get_video_shell_thumbnail_raw(&path) {
+            Ok(image) => Ok(image),
+            Err(error) => {
+                log::debug!("Shell video thumbnail unavailable, decoding frames: {error}");
+                super::video_thumbnail::grid_frame(path, |path, on_frame| {
+                    self.video_frames(path, on_frame, Box::new(|| false))
+                })
+            }
+        }
+    }
+    fn audio_cover(
+        &self,
+        path: &std::path::Path,
+        thumbnail: bool,
+    ) -> std::io::Result<Option<image::RgbaImage>> {
+        use crate::utils::preview_protocol::{self, Limits, Reply};
+        let side = if thumbnail { 128 } else { 512 };
+        let bytes = self.run_preview_worker(
+            if thumbnail {
+                "audio-cover-thumbnail"
+            } else {
+                "audio-cover"
+            },
+            path,
+        )?;
+        match preview_protocol::decode_with(
+            &bytes,
+            Limits {
+                pixels: (side * side * 4) as usize,
+                side,
+            },
+        )? {
+            Reply::Images { mut frames, .. } if frames.len() == 1 => {
+                Ok(Some(frames.remove(0).into_buffer()))
+            }
+            Reply::Text(text) if text.is_empty() => Ok(None),
+            Reply::Error { detail, .. } => Err(std::io::Error::other(detail)),
+            _ => Err(std::io::Error::other("Invalid audio cover reply")),
+        }
+    }
+    fn open_pdf_session(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<Box<dyn super::PdfSession<image::RgbaImage>>, crate::models::CommandError> {
+        Ok(Box::new(super::windows_pdf_session::Session::open(path)?))
+    }
+    fn shell_new_menu(
+        &self,
+        folder: &str,
+        icons: bool,
+    ) -> Result<Vec<super::ShellNewEntry>, String> {
+        super::windows_shell::new_menu::entries(folder, icons).map_err(|error| error.to_string())
+    }
+}
+
+impl super::NativePlatform for WindowsPlatform {
+    #[cfg(test)]
+    fn set_fixture_case_sensitive(&self, path: &std::path::Path) -> std::io::Result<()> {
+        super::windows_file_names::set_fixture_case_sensitive(path)
+    }
+    #[cfg(test)]
+    fn set_fixture_file_attributes(
+        &self,
+        path: &std::path::Path,
+        attributes: u32,
+    ) -> Result<(), String> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::{
+            core::PCWSTR,
+            Win32::Storage::FileSystem::{SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES},
+        };
+        let path: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        unsafe { SetFileAttributesW(PCWSTR(path.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(attributes)) }
+            .map_err(|error| error.to_string())
     }
 }

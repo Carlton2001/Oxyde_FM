@@ -1034,7 +1034,7 @@ def main(argv: list[str] | None = None) -> int:
             src = crate_for(module, item.top, item.target)
             if src is None:
                 continue
-            kind = "dev" if item.test or is_test_path(module.file) else "prod"
+            kind = "dev" if item.test or is_test_path(module.file) or module.file.startswith("examples/") else "prod"
             if item.kind == "mod":
                 continue  # inline bodies are read through their own items
             if item.kind == "use":

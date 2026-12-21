@@ -143,6 +143,7 @@ mod memory {
 }
 
 fn main() {
+    oxyde_lib::platform::install();
     oxyde_lib::app_paths::initialize().unwrap();
     assert!(oxyde_lib::app_paths::is_portable());
     let args: Vec<_> = std::env::args_os().collect();
@@ -154,7 +155,7 @@ fn main() {
     match scenario {
         "list" => {
             let entries = platform()
-                .list_archive_directory(input, "", &|| Ok(()))
+                .list_archive_directory(input, None, "", &|| Ok(()))
                 .unwrap();
             assert_eq!(entries.len(), 1);
             assert_eq!(entries[0].name, "sample.txt");

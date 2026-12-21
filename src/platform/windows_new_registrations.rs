@@ -19,20 +19,7 @@ mod package_types;
 mod types;
 pub(super) use types::shell_new_types;
 
-pub struct ShellNewTemplate {
-    pub label: String,
-    pub extension: String,
-    /// Name Windows gives the new file, without its extension (`ItemName`).
-    pub item_name: Option<String>,
-    contents: Contents,
-}
-
-enum Contents {
-    Empty,
-    File(PathBuf),
-    RegistryData(String),
-}
-
+use super::{Contents, ShellNewTemplate};
 struct Key(HKEY);
 
 impl Drop for Key {

@@ -150,3 +150,9 @@ fn production_listing_supplies_origin_for_ui_actions_without_nested_archive_navi
         assert!(!ordinary.is_navigable_archive() && !ordinary.is_writable_archive());
     }
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

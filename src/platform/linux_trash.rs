@@ -281,37 +281,7 @@ pub(super) fn usage() -> Result<(u64, u64), String> {
     Ok((size, count))
 }
 
-/// Automatic cleanup configured by the running desktop; Oxyde only edits its settings.
-#[derive(Clone, Debug, PartialEq)]
-pub enum TrashRetention {
-    Unavailable,
-    /// GNOME housekeeping empties items older than `days`, whichever application trashed them.
-    Gnome {
-        enabled: bool,
-        days: u32,
-    },
-    /// KDE applies these limits when its own applications move files to a trash directory.
-    Kde(Vec<KdeTrashLimits>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct KdeTrashLimits {
-    pub trash: PathBuf,
-    pub use_time_limit: bool,
-    pub days: u32,
-    pub use_size_limit: bool,
-    /// Share of the partition, as in KDE's own settings.
-    pub percent: f64,
-    pub action: KdeLimitAction,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KdeLimitAction {
-    Warn,
-    DeleteOldest,
-    DeleteLargest,
-}
-
+use super::{KdeLimitAction, KdeTrashLimits, TrashRetention};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Desktop {
     Gnome,

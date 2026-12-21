@@ -37,11 +37,7 @@ pub(super) fn open(path: &Path, allow_changes: bool) -> io::Result<File> {
 /// be renamed or replaced, so the volume itself identifies it.
 fn root_identity(file: &File, volume: u64) -> io::Result<FileIdentity> {
     if super::windows_final_path::is_volume_root(file)? {
-        return Ok(FileIdentity {
-            volume,
-            value: [0; 16],
-            kind: 3,
-        });
+        return Ok(FileIdentity::from_native(volume, [0; 16], 3));
     }
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
@@ -83,11 +79,11 @@ pub(super) fn path_identity(final_path: &[u16]) -> Option<FileIdentity> {
     let share_root = format!(r"{server}\{share}").to_lowercase();
     let volume = blake3::hash(share_root.as_bytes());
     let value = blake3::hash(text.trim_end_matches('\\').as_bytes());
-    Some(FileIdentity {
-        volume: u64::from_le_bytes(volume.as_bytes()[..8].try_into().unwrap()),
-        value: value.as_bytes()[..16].try_into().unwrap(),
-        kind: 4,
-    })
+    Some(FileIdentity::from_native(
+        u64::from_le_bytes(volume.as_bytes()[..8].try_into().unwrap()),
+        value.as_bytes()[..16].try_into().unwrap(),
+        4,
+    ))
 }
 
 pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
@@ -105,11 +101,11 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
         Ok(()) if extended.FileId.Identifier == [0; 16] => {
             zero_identity(file, extended.VolumeSerialNumber)
         }
-        Ok(()) => Ok(FileIdentity {
-            volume: extended.VolumeSerialNumber,
-            value: extended.FileId.Identifier,
-            kind: 1,
-        }),
+        Ok(()) => Ok(FileIdentity::from_native(
+            extended.VolumeSerialNumber,
+            extended.FileId.Identifier,
+            1,
+        )),
         // Older filesystem drivers may provide only the legacy 64-bit identity.
         Err(error) if matches!(error.raw_os_error(), Some(1 | 50 | 87)) => {
             let mut basic = BY_HANDLE_FILE_INFORMATION::default();
@@ -120,11 +116,11 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
             }
             let mut value = [0u8; 16];
             value[..8].copy_from_slice(&id.to_le_bytes());
-            Ok(FileIdentity {
-                volume: u64::from(basic.dwVolumeSerialNumber),
+            Ok(FileIdentity::from_native(
+                u64::from(basic.dwVolumeSerialNumber),
                 value,
-                kind: 2,
-            })
+                2,
+            ))
         }
         Err(error) => Err(error),
     }

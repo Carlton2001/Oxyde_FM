@@ -15,24 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MIIM_STATE, WM_INITMENUPOPUP,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ShellNewCommand {
-    pub label: String,
-    verb: Option<String>,
-    /// Rank among the commands sharing this label and verb, so that each stays reachable.
-    occurrence: usize,
-}
-
-pub struct ShellNewEntry {
-    pub command: ShellNewCommand,
-    pub extension: Option<String>,
-    /// Native BGRA pixels, when Windows publishes a bitmap for the command.
-    pub icon: Option<RgbaImage>,
-    /// Windows hands the new file to a program or a wizard, such as the shortcut's,
-    /// which may still rename or delete it: Oxyde must not rename it as well.
-    pub runs_program: bool,
-}
-
+use crate::platform::{ShellNewCommand, ShellNewEntry};
 fn label(menu: HMENU, index: u32) -> String {
     let mut buffer = [0u16; 512];
     let length = unsafe { GetMenuStringW(menu, index, Some(&mut buffer), MF_BYPOSITION) };

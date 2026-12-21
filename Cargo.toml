@@ -116,6 +116,7 @@ minisign-verify = "0.3"
 base64 = "0.23"
 
 [dev-dependencies]
+ctor = "1.0.14"
 # Direct uses outside the codec are fixtures and benchmarks.
 sevenz-rust2 = "0.25.0"
 # Pure Rust xz and LZMA-alone, already locked through zip and sevenz-rust2.

@@ -257,3 +257,9 @@ fn office_search_refuses_missing_workers_and_observes_cancellation_and_deadline(
         ["source.docx"]
     );
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

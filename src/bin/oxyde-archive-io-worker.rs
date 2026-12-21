@@ -3,5 +3,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 fn main() {
+    #[cfg(not(windows))]
+    oxyde_lib::platform::install();
     oxyde_lib::commands::archive_io_worker::run_if_requested();
 }

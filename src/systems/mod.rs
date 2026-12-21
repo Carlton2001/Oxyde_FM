@@ -15,7 +15,7 @@ mod copied_source;
 #[doc(hidden)]
 pub mod copy_benchmark;
 pub(crate) use oxyde_platform_api::systems::copy_diagnostics;
-pub(crate) mod copy_durability;
+pub(crate) use oxyde_platform_api::systems::copy_durability;
 mod copy_hash;
 mod copy_output;
 pub(crate) use oxyde_platform_api::systems::copy_stages;

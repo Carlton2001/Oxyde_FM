@@ -2,6 +2,7 @@
 //! Extracted trees are verified then removed; the JSON report remains under target/.
 #[cfg(target_os = "windows")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    oxyde_lib::platform::install();
     use oxyde_lib::{
         platform::{apply_thread_priority, platform, ThreadPriority},
         systems::file_ops::{FileOpType, FileOperation, FileOperationManager},

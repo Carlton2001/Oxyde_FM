@@ -1188,3 +1188,9 @@ fn zip_members_keep_their_dates_through_compression_and_extraction() {
         assert_eq!(extracted, date);
     });
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

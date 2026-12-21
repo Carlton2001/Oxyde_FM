@@ -1,6 +1,7 @@
 //! Time permanent deletion of one generated folder, without and with Turbo.
 //! Usage: delete_tree_benchmark [PARENT_DIRECTORY] ; trees are created in a private subdirectory.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    oxyde_lib::platform::install();
     use oxyde_lib::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
     use std::{
         fs,

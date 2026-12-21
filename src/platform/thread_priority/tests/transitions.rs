@@ -1,29 +1,26 @@
-use super::*;
+use crate::platform::{
+    current_thread_priority as applied_thread_priority, follow_turbo_priority,
+    RestoreNormalPriority, ThreadPriority,
+};
 
-#[cfg(target_os = "windows")]
-fn native_priority() -> i32 {
-    unsafe {
-        windows::Win32::System::Threading::GetThreadPriority(
-            windows::Win32::System::Threading::GetCurrentThread(),
-        )
+fn check_priority(priority: ThreadPriority) {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::{THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_NORMAL};
+        let native = unsafe {
+            windows::Win32::System::Threading::GetThreadPriority(
+                windows::Win32::System::Threading::GetCurrentThread(),
+            )
+        };
+        match priority {
+            ThreadPriority::High => assert_eq!(native, THREAD_PRIORITY_HIGHEST.0),
+            ThreadPriority::Normal => assert_eq!(native, THREAD_PRIORITY_NORMAL.0),
+            // Background mode lowers the reported priority below normal.
+            ThreadPriority::Background => assert!(native < THREAD_PRIORITY_NORMAL.0, "{native}"),
+        }
     }
+    assert_eq!(applied_thread_priority(), Some(priority));
 }
-
-#[cfg(target_os = "windows")]
-fn expect_native(priority: ThreadPriority) {
-    use windows::Win32::System::Threading::{THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_NORMAL};
-    let native = native_priority();
-    match priority {
-        ThreadPriority::High => assert_eq!(native, THREAD_PRIORITY_HIGHEST.0),
-        ThreadPriority::Normal => assert_eq!(native, THREAD_PRIORITY_NORMAL.0),
-        // Background mode lowers the reported priority below normal.
-        ThreadPriority::Background => assert!(native < THREAD_PRIORITY_NORMAL.0, "{native}"),
-    }
-}
-
-#[cfg(not(target_os = "windows"))]
-fn expect_native(_: ThreadPriority) {}
-
 #[test]
 fn turbo_start_applies_the_requested_priority_without_a_prior_background_phase() {
     std::thread::spawn(|| {
@@ -31,7 +28,7 @@ fn turbo_start_applies_the_requested_priority_without_a_prior_background_phase()
             std::thread::spawn(move || {
                 follow_turbo_priority(true, turbo_priority);
                 assert_eq!(applied_thread_priority(), Some(turbo_priority));
-                expect_native(turbo_priority);
+                check_priority(turbo_priority);
             })
             .join()
             .unwrap();
@@ -48,15 +45,15 @@ fn repeated_switches_return_to_absolute_normal_priority() {
             let _restore = RestoreNormalPriority;
             for _ in 0..3 {
                 follow_turbo_priority(false, ThreadPriority::High);
-                expect_native(ThreadPriority::Background);
+                check_priority(ThreadPriority::Background);
                 follow_turbo_priority(false, ThreadPriority::High);
-                expect_native(ThreadPriority::Background);
+                check_priority(ThreadPriority::Background);
                 follow_turbo_priority(true, ThreadPriority::High);
-                expect_native(ThreadPriority::High);
+                check_priority(ThreadPriority::High);
             }
         }
         assert_eq!(applied_thread_priority(), Some(ThreadPriority::Normal));
-        expect_native(ThreadPriority::Normal);
+        check_priority(ThreadPriority::Normal);
     })
     .join()
     .unwrap();

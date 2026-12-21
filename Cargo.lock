@@ -4112,6 +4112,7 @@ dependencies = [
  "blocking",
  "bzip2",
  "chrono",
+ "ctor",
  "dashmap",
  "dirs 7.0.0",
  "embed-resource",
@@ -4225,12 +4226,19 @@ name = "oxyde-platform-api"
 version = "2.3.3"
 dependencies = [
  "dirs 7.0.0",
+ "futures",
  "log",
  "notify",
  "oxyde-archive-protocol",
  "oxyde-core",
+ "oxyde-preview-protocol",
+ "raw-window-handle",
  "serde",
+ "serde_json",
  "tempfile",
+ "tokio",
+ "trash",
+ "windows 0.62.2",
 ]
 
 [[package]]

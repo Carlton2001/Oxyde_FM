@@ -13,3 +13,12 @@ log = "0.4"
 notify = "9.0.0"
 serde = { version = "1", features = ["derive"] }
 tempfile = "3.10"
+oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }
+futures = "0.3"
+raw-window-handle = "0.6.2"
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+trash = "5.2.9"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem"] }

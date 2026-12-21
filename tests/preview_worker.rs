@@ -430,3 +430,9 @@ fn stream_supervisor_cancels_stalled_native_work_and_rejects_invalid_packets() {
         &mut |_,_| panic!("Truncated packet emitted a frame"), &|| false, Duration::from_secs(10)).unwrap_err();
     assert!(error.to_string().contains("complete stream"), "{error}");
 }
+
+#[cfg(test)]
+#[ctor::ctor(unsafe)]
+fn install_test_platform() {
+    oxyde_lib::platform::install();
+}

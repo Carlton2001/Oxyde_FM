@@ -184,7 +184,7 @@ pub const MEDIA_ENDED: u8 = b'E';
 pub const MEDIA_FAILED: u8 = b'X';
 
 #[derive(Default)]
-pub struct ViewerMediaControl {
+pub struct ViewerMediaControl<I> {
     pub command: Mutex<ViewerMediaCommand>,
     pub cancelled: AtomicBool,
     pub status: AtomicU8,
@@ -193,16 +193,16 @@ pub struct ViewerMediaControl {
     pub video_dimensions: AtomicU64,
     /// Where no native surface shows the video (Linux), its latest frame in premultiplied
     /// BGRA, which the UI takes and paints itself once notified.
-    pub frame: Mutex<Option<image::RgbaImage>>,
+    pub frame: Mutex<Option<I>>,
     pub frame_ready: tokio::sync::Notify,
     /// Codecs and rates, once the worker has identified the streams.
     pub info: Mutex<Option<MediaInfo>>,
     supervisor: Mutex<Option<std::thread::Thread>>,
 }
 
-impl ViewerMediaControl {
+impl<I> ViewerMediaControl<I> {
     #[cfg(target_os = "windows")]
-    pub(crate) fn register_supervisor(&self) {
+    pub fn register_supervisor(&self) {
         if let Ok(mut thread) = self.supervisor.lock() {
             *thread = Some(std::thread::current());
         }
@@ -231,7 +231,7 @@ impl ViewerMediaControl {
     pub fn info(&self) -> Option<MediaInfo> {
         self.info.lock().ok().and_then(|info| *info)
     }
-    pub(crate) fn set_info(&self, info: MediaInfo) {
+    pub fn set_info(&self, info: MediaInfo) {
         if let Ok(mut slot) = self.info.lock() {
             *slot = Some(info);
         }

@@ -132,3 +132,29 @@ fn linked_data_uses_its_resolved_root() {
     assert_eq!(paths.temporary, real_path(data.path()).join("temp"));
     assert!(!root.path().join("profile").exists());
 }
+
+#[test]
+fn missing_portable_link_target_never_selects_installed_storage() {
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().join("persist");
+    let link = root.path().join("data");
+    std::fs::create_dir(&target).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&link)
+        .arg(&target)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert_eq!(
+        resolve(root.path()).unwrap().config.unwrap(),
+        real_path(&target)
+    );
+    std::fs::remove_dir(&target).unwrap();
+    assert!(resolve(root.path()).is_err());
+    assert!(!root.path().join("profile").exists());
+}
