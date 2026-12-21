@@ -19,6 +19,17 @@ LIBRARIES = {
 }
 
 
+def reachable(policies, roots):
+    """Members a library may reach: the matrix edges of `roots`, followed transitively."""
+    seen, stack = set(), list(roots)
+    while stack:
+        dep = stack.pop()
+        if dep not in seen:
+            seen.add(dep)
+            stack.extend(policies.get("oxyde-" + dep, {}).get("deps", []))
+    return {"oxyde-" + dep for dep in seen}
+
+
 def cargo(root, command, *args):
     return subprocess.check_output(
         ["cargo", command, "--offline", "--locked", *args], cwd=root, encoding="utf-8"
@@ -118,8 +129,9 @@ def check(root, triple, members_only=False):
             # Check build edges too. Only test builds may reach the extra dev members.
             banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
             banned.update(policies[name].get("forbid_resolved", []))
-            allowed = {name} | {"oxyde-" + dep for dep in policies[name]["deps"]}
-            test_allowed = allowed | {"oxyde-" + dep for dep in policies[name].get("dev", [])}
+            # A matrix edge brings the members its target may reach, never more.
+            allowed = {name} | reachable(policies, policies[name]["deps"])
+            test_allowed = allowed | reachable(policies, policies[name].get("dev", []))
             def unexpected_dependency(dep, permitted):
                 internal = dep in members or (name == "oxyde-worker-runtime" and dep.startswith("oxyde-"))
                 return dep.replace("-", "_") in banned or (internal and dep not in permitted)
@@ -152,6 +164,13 @@ def check(root, triple, members_only=False):
 
 
 def self_test(triple):
+    policies = {"oxyde-" + k: v for k, v in {
+        "core": {"deps": []}, "protocol": {"deps": ["core"]}, "api": {"deps": ["core", "protocol"]},
+        "runtime": {"deps": []}, "native": {"deps": ["api", "runtime"]},
+        "config": {"deps": ["core", "api"], "dev": ["native"]}}.items()}
+    if (reachable(policies, policies["oxyde-config"]["deps"]) != {"oxyde-core", "oxyde-api", "oxyde-protocol"}
+            or "oxyde-runtime" not in reachable(policies, policies["oxyde-config"]["dev"])):
+        raise ValueError("wrong transitive matrix edges")
     # Local non-member dependencies avoid a synthetic workspace member named gpui.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
