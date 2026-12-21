@@ -985,7 +985,7 @@
 [added]
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
-"oxyde-rename/doc/oxyde_rename/crates/oxyde-rename/src/lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
+"oxyde-rename/doc/oxyde_rename/crates\\oxyde-rename\\src\\lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 "oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
 "oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
@@ -2724,7 +2724,7 @@ names = [
 ]
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.windows]
-"oxyde-rename/doc/oxyde_rename/crates/oxyde-rename/src/lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
+"oxyde-rename/doc/oxyde_rename/crates\\oxyde-rename\\src\\lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.linux]
 "oxyde-rename/doc/oxyde_rename/crates/oxyde-rename/src/lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
