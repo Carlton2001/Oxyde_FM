@@ -472,9 +472,15 @@ class Workspace:
         self.raw[rel] = text
         return tokenize(strip_source(text))
 
+    def declare(self, crate: str, rel: str, test: bool = False) -> None:
+        """Register a root before any file is read, so that a crate sorted before
+        a sibling still resolves its `use oxyde_sibling::…` imports to it."""
+        self.roots[crate] = Module("", rel, None, crate, test, None, None)
+
     def build(self, crate: str, rel: str, test: bool = False) -> None:
-        root = Module("", rel, None, crate, test, None, None)
-        self.roots[crate] = root
+        if crate not in self.roots:
+            self.declare(crate, rel, test)
+        root = self.roots[crate]
         self.parse_file(root, rel, mod_rs=True)
 
     def parse_file(self, module: Module, rel: str, mod_rs: bool) -> None:
@@ -930,8 +936,12 @@ def main(argv: list[str] | None = None) -> int:
     forbidden_third = {c: set(v.get("forbid", [])) for c, v in crates.items()}
 
     ws = Workspace()
-    for lib in sorted((ROOT / "crates").glob("*/src/lib.rs")):
-        ws.build(lib.parents[1].name.replace("-", "_"), lib.relative_to(ROOT).as_posix())
+    libs = [(lib.parents[1].name.replace("-", "_"), lib.relative_to(ROOT).as_posix())
+            for lib in sorted((ROOT / "crates").glob("*/src/lib.rs"))]
+    for crate, rel in libs:
+        ws.declare(crate, rel)
+    for crate, rel in libs:
+        ws.build(crate, rel)
     ws.build("lib", "src/lib.rs")
     ws.build("bin:oxyde", "src/main.rs")
     for f in sorted((ROOT / "src/bin").glob("*.rs")):
@@ -1431,6 +1441,8 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
 
 
 SELF_TEST_FILES = {
+    "crates/oxyde-aa/src/lib.rs": "use oxyde_zz::Thing;\npub fn sibling() -> Thing { Thing }\n",
+    "crates/oxyde-zz/src/lib.rs": "pub struct Thing;\n",
     "src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\npub mod g;\npub mod s;\npub mod fl;\npub mod nu;\npub mod dual;\n"
                   "#[path = \"../extra/u.rs\"]\npub mod u;\n"
                   "#[cfg(target_os = \"windows\")]\nmod w;\n#[cfg(target_os = \"linux\")]\nmod l;\n"
@@ -1489,6 +1501,12 @@ deps = []
 allow = ["src/allowed.rs"]
 [[rule]]
 path = "src/*"
+crate = "high"
+[[rule]]
+path = "crates/oxyde-aa/*"
+crate = "low"
+[[rule]]
+path = "crates/oxyde-zz/*"
 crate = "high"
 [[rule]]
 path = "src/b.rs"
@@ -1617,6 +1635,8 @@ def self_test() -> int:
             (has("prod", "high -> native", "w::only", at("src/s.rs", "pub fn kept() { crate::w::only(); }")),
              "an item named in a split keeps its crate despite its cfg"),
             (has("prod", "low -> high", "s::shared_default"), "bare function name given to a serde attribute"),
+            (has("prod", "low -> high", at="crates/oxyde-aa/src/lib.rs:2"),
+             "use of a sibling library sorted after the importing one"),
             (not has("order", sym="C1"), "a change planned in the lot of its source crate is in time"),
             (has("impl", sym="std::fmt::Display for crate::b::Thing"), "foreign trait for a type of another crate"),
             (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),
