@@ -33,7 +33,9 @@ GNOME confines its thumbnailers this way, and glycin its image loaders. `platfor
 
 ## Images, Office and audio
 
-`platform/linux_preview.rs`: the parent launches one worker per request and validates its response; the worker reads the mounted document and returns only bounded pixels or text. No reusable session: a compromised decoder never sees the next document, at the cost of one launch per image.
+The parent in `platform/linux_preview.rs` launches one worker per request and validates its response. A compromised decoder never sees the next document, at the cost of one launch per image.
+
+After checking the start byte and initializing the runtime, `ui/preview_worker.rs` handles metadata and image requests. The facade in `preview_readers.rs` opens the mounted document for Office document text, Office search and audio covers. Search keeps its own reply format and checks the deadline during extraction. Other single replies go to the native service, including thumbnails, PDF and the video grid. The parent never retries a failed request with a local reader.
 
 - Modes: `image`, `image-thumbnail`, `image-viewer` (`ui/image_preview.rs`, fonts loaded only for SVG), `thumbnail`, `office`, `office-text`, `office-document`, `office-search`, `audio-metadata` (JSON), `file-metadata` (JSON, [batch rename](batch-rename.md)), `audio-cover`, `audio-cover-thumbnail`.
 - Caps: 512 MiB and 15 s; 1 GiB and 30 s for a Viewer image; 256 MiB for a cover. Responses bounded as on Windows (32 MiB, 256 MiB for the Viewer, 8 MiB for Office search). Canceling a search kills the worker.

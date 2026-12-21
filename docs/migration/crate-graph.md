@@ -1,10 +1,10 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur c11be7e2 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur 700e2b56 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
-| Fichiers Rust suivis sous src, tests, examples et crates | 1548 |
+| Fichiers Rust suivis sous src, tests, examples et crates | 1549 |
 | Fichiers hors de l'arbre des modules / non autorisés | 2 / 0 |
 | Fichiers de production sans crate cible | 0 |
 | Fichiers découpés avec éléments non affectés | 0 |
@@ -13,8 +13,8 @@ Généré par `scripts/migration/crate_graph.py` sur c11be7e2 avec `scripts/migr
 | Impl contraires à la règle orpheline ou inhérentes hors crate | 0 |
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
-| Références de production vers un élément non public d'une autre crate | 848 |
-| Transformations planifiées / références couvertes | 8 / 124 |
+| Références de production vers un élément non public d'une autre crate | 849 |
+| Transformations planifiées / références couvertes | 7 / 121 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
 | Références couvertes absentes de l'inventaire figé / disparues | 0 / 0 |
@@ -25,7 +25,6 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 
 | Id | Lot | Transformation | Références (prod/tests) | Exemples |
 |---|---|---|---:|---|
-| C11 | 6c | Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées | 3/0 | `src/platform/linux_preview.rs:130` platform-linux → preview : utils::office_preview::document, `src/platform/linux_preview.rs:160` platform-linux → preview : utils::office_document::search::extract, `src/platform/linux_preview.rs:172` platform-linux → preview : utils::audio_metadata::read_cover |
 | C15 | 7a | Scinder l'évaluation de batch.rs : oxyde-rename reçoit la normalisation des noms ; l'appelant prépare les sources et fournit à number_duplicates les noms pris de chaque dossier | 5/0 | `src/commands/batch_rename/batch.rs:635` rename → fs : commands::batch_rename::execution::prepare, `src/commands/batch_rename/conflicts.rs:22` rename → platform-api : platform::file_names::FileNameRules, `src/commands/batch_rename/execution.rs:270` rename → fs : commands::batch_rename::execution::Source, `src/commands/batch_rename/execution.rs:284` rename → fs : commands::batch_rename::execution::Source (+1) |
 | C16 | 7b | Contrat des opérations d'archives défini par oxyde-fs et implémenté par oxyde-archive : sources et destinations virtuelles, gardes opaques à la place d'OwnedTree | 12/0 | `src/commands/batch_rename/execution.rs:104` fs → archive : systems::archive_workspace::virtual_source, `src/commands/ops.rs:180` fs → archive : systems::archive_workspace, `src/systems/file_ops.rs:118` fs → archive : systems::archive_owned_tree::OwnedTree, `src/systems/file_ops/copy.rs:157` fs → archive : systems::archive_workspace::virtual_destination (+8) |
 | C17 | 7b | FileOperation porte un contexte opaque à la place d'ArchiveSecret ; limites et budgets d'archives restent derrière le contrat | 4/0 | `src/systems/file_ops.rs:109` fs → archive-protocol : utils::archive_password::ArchiveSecret, `src/systems/file_ops/copy.rs:261` fs → archive-protocol : utils::archive_limits::ArchiveBudget, `src/systems/file_ops/copy.rs:261` fs → archive-protocol : utils::archive_limits::ArchiveLimits, `src/systems/file_ops/copy.rs:467` fs → archive-protocol : utils::archive_io_protocol::MAX_NAME |
@@ -115,7 +114,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | image-worker → worker-runtime | 1 | `windows::finish_failed_worker_shutdown` |
 | oxyde → platform-linux | 1 | `platform::linux_impl::install` |
 | oxyde → platform-windows | 1 | `platform::windows_impl::install` |
-| oxyde → ui | 18 | `thumbnail_readers::install`, `ui::app::OxydeApp`, `ui::app::main_windows::follow_window_scope`, `ui::app::main_windows::lifecycle::end_when_unused`, `ui::app::main_windows::lifecycle::end_with_last_window`, `ui::app::main_windows::lifecycle::open`, `ui::app::shutdown::finish_pending_cleanup`, `ui::assets::EmbeddedAssetSource` … |
+| oxyde → ui | 19 | `preview_readers::local_preview_worker_reply`, `thumbnail_readers::install`, `ui::app::OxydeApp`, `ui::app::main_windows::follow_window_scope`, `ui::app::main_windows::lifecycle::end_when_unused`, `ui::app::main_windows::lifecycle::end_with_last_window`, `ui::app::main_windows::lifecycle::open`, `ui::app::shutdown::finish_pending_cleanup` … |
 | oxyde → worker-runtime | 2 | `windows::finish_process_shutdown`, `windows::initialize_preview_worker` |
 | platform-linux → platform-api | 32 | `platform::Target`, `platform::audio_cover`, `platform::file_clipboard::FileClipboard`, `platform::file_names::FileNameRules`, `platform::media::DocumentTemplate`, `platform::media::DocumentTemplates`, `platform::media::KdeLimitAction`, `platform::media::KdeTrashLimits` … |
 | platform-linux → worker-runtime | 2 | `linux::finish_process_shutdown`, `linux::initialize_preview_worker` |
@@ -154,8 +153,9 @@ Références de production entre crates distinctes vers un élément ou un modul
 | platform-api → core | 41 : `crates/oxyde-platform-api/src/lib.rs:24` oxyde_core.utils.archive, `crates/oxyde-platform-api/src/lib.rs:24` oxyde_core.utils.path_text, `crates/oxyde-platform-api/src/lib.rs:45` oxyde_core.utils.change_signal, `crates/oxyde-platform-api/src/utils/visibility.rs:1` oxyde_core.utils.visibility.is_visible, `crates/oxyde-platform-api/src/lib.rs:52` oxyde_core.models.application.ApplicationChoice, `crates/oxyde-platform-api/src/lib.rs:52` oxyde_core.models.permissions (+35) |
 | platform-api → fs | 4 : `src/models/mod.rs:19` history.HistoryManager, `src/models/mod.rs:20` transaction.Transaction, `src/models/mod.rs:20` transaction.TransactionDetails, `src/models/mod.rs:20` transaction.TransactionType |
 | platform-api → platform-linux | 3 : `src/platform/mod.rs:193` linux_impl.archive_platform, `src/platform/mod.rs:195` linux_impl.install, `src/platform/mod.rs:195` linux_impl.install_archive |
-| platform-api → platform-windows | 2 : `src/platform/mod.rs:200` windows_impl.install, `src/platform/mod.rs:361` windows_folder_launcher.run |
+| platform-api → platform-windows | 2 : `src/platform/mod.rs:200` windows_impl.install, `src/platform/mod.rs:355` windows_folder_launcher.run |
 | platform-api → preview | 6 : `src/utils/mod.rs:26` oxyde_preview.utils.audio_metadata, `src/utils/mod.rs:27` oxyde_preview.utils.file_metadata, `src/utils/mod.rs:28` oxyde_preview.utils.preview, `src/utils/mod.rs:58` oxyde_preview.utils.image_preview_decode, `src/utils/mod.rs:59` oxyde_preview.utils.office_document, `src/utils/mod.rs:60` oxyde_preview.utils.office_preview |
+| platform-api → ui | 1 : `src/platform/mod.rs:239` crate.preview_readers.local_preview_worker_reply |
 | platform-api → worker-runtime | 2 : `src/platform/mod.rs:196` oxyde_worker_runtime.finish_archive_worker_shutdown, `src/platform/mod.rs:198` oxyde_worker_runtime.finish_failed_worker_shutdown |
 | platform-windows → platform-api | 1 : `src/platform/windows_preview_quota.rs:13` super.preview_cache_names.recognized |
 | platform-windows → preview-protocol | 5 : `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_THUMBNAIL_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.IMAGE_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.THUMBNAIL_KIND, `src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.VIEWER_KIND |
@@ -220,23 +220,23 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | core | 19 | 2675 |
 | archive-protocol | 10 | 2857 |
 | archive-codec | 17 | 3755 |
-| preview-protocol | 8 | 822 |
-| platform-api | 47 | 7770 |
+| preview-protocol | 8 | 824 |
+| platform-api | 47 | 7764 |
 | worker-runtime | 3 | 101 |
-| platform-windows | 138 | 34131 |
-| platform-linux | 83 | 17159 |
+| platform-windows | 138 | 34117 |
+| platform-linux | 83 | 17116 |
 | preview | 18 | 2922 |
 | rename | 7 | 2433 |
 | config | 4 | 1184 |
 | fs | 61 | 17205 |
 | archive | 27 | 9805 |
 | search | 7 | 2204 |
-| ui | 450 | 125482 |
+| ui | 451 | 125562 |
 | archive-io-worker | 2 | 188 |
 | archive-list-worker | 3 | 282 |
 | image-worker | 5 | 330 |
 | folder-launcher | 1 | 8 |
-| oxyde | 6 | 962 |
+| oxyde | 6 | 963 |
 | découpé | 3 | 1680 |
 
 Fichiers découpés : `src/commands/batch_rename/execution.rs`, `src/commands/batch_rename/media.rs`, `src/commands/io.rs`.
