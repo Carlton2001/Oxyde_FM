@@ -290,8 +290,13 @@ crate = "oxyde"
 path = "src/commands/batch_rename/*"
 crate = "rename"
 
+# Capture, reading and preparation stay with the engine; the names are computed apart.
 [[rule]]
 path = "src/commands/batch_rename/execution.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/commands/batch_rename/batch.rs"
 crate = "fs"
 
 [[rule]]
@@ -481,27 +486,10 @@ file = "src/commands/io.rs"
 default = "fs"
 items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted_until = "archive", list_dir_impl = "archive", list_dir_blocking = "archive", rename_item_controlled = "archive", rename_item_controlled_with_identity = "archive", validate_rename_target = "archive", validate_rename_shape = "archive" }
 
-[[split]]
-file = "src/commands/batch_rename/execution.rs"
-default = "fs"
-items = { Refusal = "rename", Unit = "rename", single = "rename", number_duplicates = "rename" }
-
-[[split]]
-file = "src/commands/batch_rename/media.rs"
-default = "rename"
-items = { read_media = "ui", fields = "ui" }
-
 # ------------------------------------------------------------------ changes
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C15"
-lot = "7a"
-from = "rename"
-symbols = ["commands::batch_rename::execution::prepare", "commands::batch_rename::execution::Source", "commands::batch_rename::execution::listing", "platform::file_names::FileNameRules"]
-action = "Scinder l'évaluation de batch.rs : oxyde-rename reçoit la normalisation des noms ; l'appelant prépare les sources et fournit à number_duplicates les noms pris de chaque dossier"
 
 [[change]]
 id = "C16"

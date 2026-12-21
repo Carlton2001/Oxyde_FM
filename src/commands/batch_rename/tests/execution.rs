@@ -1,4 +1,6 @@
+use super::super::{number_duplicates, single};
 use super::*;
+use std::collections::HashMap;
 #[test]
 fn batch_rename_real_files_undo_redo() {
     let root = tempfile::tempdir().unwrap();
@@ -105,13 +107,17 @@ fn duplicates_take_free_numbers_and_freed_names() {
         Source::capture(root.path().join(name)).unwrap()
     });
     fs::write(root.path().join("x (1).txt"), "taken").unwrap();
-    let rows: HashMap<usize, &Source> = sources.iter().enumerate().collect();
+    let rows: HashMap<usize, &Path> = sources
+        .iter()
+        .map(|source| &*source.path)
+        .enumerate()
+        .collect();
     let mut units = vec![
         single(0, "b.txt", false),
         single(1, "x.txt", false),
         single(2, "x.txt", false),
     ];
-    number_duplicates(&mut units, &rows);
+    number_duplicates(&mut units, &rows, taken);
     let stems: Vec<_> = units.iter().map(|unit| unit.stem.as_str()).collect();
     assert_eq!(stems, ["b", "x", "x (2)"]);
 }

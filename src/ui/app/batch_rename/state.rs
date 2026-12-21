@@ -1,5 +1,6 @@
 //! The list, its selection and its refreshes: every edit asks the engine again, and the
 //! answer of an older edit is dropped.
+use super::media::read_media;
 use super::sources::{find, Depth};
 use super::{banner::Banner, BatchRenameWindow};
 use crate::ui::i18n::{I18nContext, Message};
@@ -309,7 +310,7 @@ impl BatchRenameWindow {
             });
             let work = {
                 let request = request.clone();
-                async move { evaluate(&request, &cache, &progress) }
+                async move { evaluate(&request, &cache, &progress, &read_media) }
             };
             let evaluation = cx.background_spawn(work).await;
             drop(ticking);
@@ -377,7 +378,7 @@ impl BatchRenameWindow {
                 orientation: Default::default(),
                 sample: Some(path.clone()),
             };
-            let work = async move { evaluate(&one, &cache, &Progress::default()) };
+            let work = async move { evaluate(&one, &cache, &Progress::default(), &read_media) };
             let Some(evaluation) = cx.background_spawn(work).await else {
                 return;
             };

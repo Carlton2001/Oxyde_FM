@@ -1,8 +1,3 @@
-C15	prod	src/commands/batch_rename/batch.rs	rename → fs : commands::batch_rename::execution::prepare
-C15	prod	src/commands/batch_rename/conflicts.rs	rename → platform-api : platform::file_names::FileNameRules
-C15	prod	src/commands/batch_rename/execution.rs	rename → fs : commands::batch_rename::execution::Source
-C15	prod	src/commands/batch_rename/execution.rs	rename → fs : commands::batch_rename::execution::Source
-C15	prod	src/commands/batch_rename/execution.rs	rename → fs : commands::batch_rename::execution::listing
 C16	prod	src/commands/batch_rename/execution.rs	fs → archive : systems::archive_workspace::virtual_source
 C16	prod	src/commands/ops.rs	fs → archive : systems::archive_workspace
 C16	prod	src/systems/file_ops.rs	fs → archive : systems::archive_owned_tree::OwnedTree

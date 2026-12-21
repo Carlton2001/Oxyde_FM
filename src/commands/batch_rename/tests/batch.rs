@@ -1,4 +1,4 @@
-use super::super::{Action, CounterStyle, Missing, Order, Part, Rule};
+use super::super::{Action, CounterStyle, Missing, Order, Part, Problem, Recipe, RowProblem, Rule};
 use super::*;
 use std::fs;
 
@@ -36,7 +36,7 @@ impl Batch {
     }
 
     fn evaluate(&self) -> Evaluation {
-        evaluate(&self.request, &self.cache, &Progress::default()).unwrap()
+        evaluate(&self.request, &self.cache, &Progress::default(), &unread).unwrap()
     }
 
     fn names(&self) -> Vec<String> {
@@ -58,6 +58,11 @@ impl Batch {
         let media = Some(Arc::new(Media::Read(fields)));
         self.cache.entries().insert(path, Entry { source, media });
     }
+}
+
+/// The tests give their fields to the files of a readable kind.
+fn unread(_: &Path) -> Media {
+    Media::Unsupported
 }
 
 fn counter() -> Part {
@@ -343,7 +348,7 @@ fn a_stopped_reading_gives_no_preview() {
     let batch = Batch::new(&["a.txt"], vec![Action::Uppercase]);
     let progress = Progress::default();
     progress.cancel();
-    assert!(evaluate(&batch.request, &batch.cache, &progress).is_none());
+    assert!(evaluate(&batch.request, &batch.cache, &progress, &unread).is_none());
 }
 
 /// Run with `--release --ignored --nocapture`: the aim is 100 ms after an edit.

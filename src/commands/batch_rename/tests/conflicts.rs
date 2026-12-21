@@ -1,7 +1,7 @@
 use super::*;
 
 fn check(changes: &[(&str, &str)]) -> Result<Vec<usize>, Vec<Conflict>> {
-    order_by(
+    directory_order(
         |name| name.to_ascii_lowercase(),
         ["A", "B", "C"].map(OsStr::new),
         changes,
@@ -51,7 +51,7 @@ fn cycles_and_stale_sources_are_not_scheduled() {
 #[test]
 fn sensitive_directory_distinguishes_case() {
     assert_eq!(
-        order_by(OsStr::to_os_string, [OsStr::new("A")], &[("A", "a")]),
+        directory_order(OsStr::to_os_string, [OsStr::new("A")], &[("A", "a")]),
         Ok(vec![0])
     );
 }
@@ -60,7 +60,7 @@ fn sensitive_directory_distinguishes_case() {
 fn every_conflict_is_reported_and_followers_are_not_cycles() {
     // B keeps its name, so A, which waits for it, has nothing of its own to correct.
     assert_eq!(
-        order_by(
+        directory_order(
             OsStr::to_os_string,
             ["A", "B", "C", "D", "E"].map(OsStr::new),
             &[("A", "B"), ("B", "C"), ("D", "x"), ("E", "x")],

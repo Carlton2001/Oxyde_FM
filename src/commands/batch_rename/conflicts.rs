@@ -1,5 +1,4 @@
 //! The order of the renames of one folder, or what prevents them.
-use crate::platform::FileNameRules;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 
@@ -15,18 +14,20 @@ pub enum Conflict {
     Cycle(usize),
 }
 
-/// Return indices into the proposed changes for one parent directory, or every conflict.
-/// The listing includes unchecked and unchanged entries. Only use this order
-/// after revalidating identities and enforcing no-replace at publication.
-pub fn directory_order<'a>(
-    rules: FileNameRules,
-    listing: impl IntoIterator<Item = &'a OsStr>,
-    changes: &[(&str, &str)],
-) -> Result<Vec<usize>, Vec<Conflict>> {
-    order_by(|name| rules.key(name), listing, changes)
+/// What stops a whole folder, or one of its rows.
+#[derive(Clone, Debug)]
+pub enum Refusal {
+    Folder(String),
+    /// The file system cannot rename without risking to replace a file.
+    Unprotected,
+    Conflict(Conflict),
 }
 
-fn order_by<'a>(
+/// Return indices into the proposed changes for one parent directory, or every conflict.
+/// `key` normalizes a name as the folder's file system compares names. The listing
+/// includes unchecked and unchanged entries. Only use this order after revalidating
+/// identities and enforcing no-replace at publication.
+pub fn directory_order<'a>(
     key: impl Fn(&OsStr) -> OsString,
     listing: impl IntoIterator<Item = &'a OsStr>,
     changes: &[(&str, &str)],

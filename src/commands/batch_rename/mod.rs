@@ -4,16 +4,20 @@
 use regex::{Captures, Regex};
 use std::collections::BTreeMap;
 
+mod assessment;
 mod batch;
 mod conflicts;
+mod duplicates;
 mod execution;
 mod links;
 mod media;
 mod names;
 mod recipe;
 mod text;
+pub use assessment::*;
 pub use batch::*;
 pub use conflicts::*;
+pub use duplicates::*;
 pub use execution::*;
 pub use media::*;
 pub use names::{changes_extension, check_name};

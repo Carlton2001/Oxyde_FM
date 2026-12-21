@@ -1,13 +1,13 @@
 //! Publication of a previewed batch: the exact names shown, never over another file,
 //! undone in reverse order at the first failure.
-use super::{directory_order, names, Conflict, Field, Progress};
+use super::{directory_order, Captured, Conflict, Field, Progress, Refusal, Taken};
 use crate::models::transaction::{HistoryFileIdentity as Proof, HistoryMoveIdentity};
 use crate::models::{HistoryManager, Transaction, TransactionDetails, TransactionType};
 use crate::platform::{platform, FileNameRules};
 use crate::systems::path_parents::HeldParents;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    ffi::OsString,
+    collections::{BTreeMap, HashSet},
+    ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -140,26 +140,24 @@ impl Source {
             parent,
         })
     }
-
-    pub fn name(&self) -> &str {
-        self.path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default()
-    }
-
-    pub(super) fn folder(&self) -> &Path {
-        self.path.parent().unwrap_or(&self.path)
-    }
 }
 
-/// What stops a whole folder, or one of its rows.
-#[derive(Clone, Debug)]
-pub(super) enum Refusal {
-    Folder(String),
-    /// The file system cannot rename without risking to replace a file.
-    Unprotected,
-    Conflict(Conflict),
+impl Captured for Source {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn directory(&self) -> bool {
+        self.directory
+    }
+
+    fn regular(&self) -> bool {
+        self.regular
+    }
+
+    fn fields(&self) -> &BTreeMap<Field, String> {
+        &self.fields
+    }
 }
 
 /// The exact proposed changes in their order, descendants before their parents. Refusals
@@ -186,7 +184,8 @@ pub(super) fn prepare(
             continue;
         }
         let order = listing(&group[0].1.path, folder).map(|(rules, entries)| {
-            directory_order(rules, entries.iter().map(|name| name.as_os_str()), &pairs)
+            let names = entries.iter().map(|name| name.as_os_str());
+            directory_order(|name| rules.key(name), names, &pairs)
         });
         let conflicts = match order {
             Ok(Ok(order)) => {
@@ -250,67 +249,11 @@ fn listing(item: &Path, folder: &Path) -> io::Result<(FileNameRules, Vec<OsStrin
     Ok((rules, entries))
 }
 
-/// Files renamed together: their rows, with what follows the name they share.
-pub(super) struct Unit {
-    pub stem: String,
-    pub members: Vec<(usize, String)>,
-}
-
-/// A row renamed on its own.
-pub(super) fn single(row: usize, name: &str, directory: bool) -> Unit {
-    let stem = names::split(name, directory, true).0;
-    Unit {
-        stem: stem.to_owned(),
-        members: vec![(row, name[stem.len()..].to_owned())],
-    }
-}
-
-/// Adds a number to the names already taken, in the order of the units. Names freed by
-/// the batch itself are available. A folder that cannot be listed keeps its names.
-pub(super) fn number_duplicates(units: &mut [Unit], sources: &HashMap<usize, &Source>) {
-    let mut folders = BTreeMap::<&Path, Vec<usize>>::new();
-    for (place, unit) in units.iter().enumerate() {
-        let moves = unit.members.iter().any(|(row, suffix)| {
-            let source = sources.get(row);
-            source.is_some_and(|source| source.name() != format!("{}{suffix}", unit.stem))
-        });
-        let first = unit.members.first().and_then(|(row, _)| sources.get(row));
-        if let Some(source) = first.filter(|_| moves && !unit.stem.is_empty()) {
-            folders.entry(source.folder()).or_default().push(place);
-        }
-    }
-    for (folder, moving) in folders {
-        let members = moving.iter().flat_map(|place| &units[*place].members);
-        let names: Vec<&Source> = members
-            .filter_map(|(row, _)| sources.get(row).copied())
-            .collect();
-        let Some(Ok((rules, entries))) = names.first().map(|source| listing(&source.path, folder))
-        else {
-            continue;
-        };
-        let mut used: HashSet<_> = entries.iter().map(|name| rules.key(name)).collect();
-        for source in names {
-            used.remove(&rules.key(source.name().as_ref()));
-        }
-        let key = |stem: &str, suffix: &str| rules.key(format!("{stem}{suffix}").as_ref());
-        let mut counters = HashMap::new();
-        for place in moving {
-            let unit = &mut units[place];
-            let base = unit.stem.clone();
-            let count = counters.entry(rules.key(base.as_ref())).or_insert(0u32);
-            while unit
-                .members
-                .iter()
-                .any(|(_, suffix)| used.contains(&key(&unit.stem, suffix)))
-            {
-                *count += 1;
-                unit.stem = format!("{base} ({count})");
-            }
-            for (_, suffix) in &unit.members {
-                used.insert(key(&unit.stem, suffix));
-            }
-        }
-    }
+/// The names `item`'s folder holds, and how its file system compares them.
+pub(super) fn taken(item: &Path, folder: &Path) -> Option<Taken<impl Fn(&OsStr) -> OsString>> {
+    let (rules, names) = listing(item, folder).ok()?;
+    let key = move |name: &OsStr| rules.key(name);
+    Some(Taken { key, names })
 }
 
 /// How a batch ended before its last change.

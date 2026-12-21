@@ -9,6 +9,7 @@ mod fields;
 mod keyboard;
 mod labels;
 mod library;
+mod media;
 mod menus;
 mod names_list;
 mod options;
