@@ -125,4 +125,4 @@ Artifacts are uploaded with `actions/upload-artifact` 7.0.2, pinned to an immuta
 
 The installer tests use an unmodified official archive as a local fixture and cover installation, reuse, hash rejection, corrupted caches, interrupted or tampered extraction and cleanup, without touching the user's Cargo install. The setup tests leave the machine's Rustup alone.
 
-Unit tests: `cargo test --lib app_paths::tests`. Also manually test session, previews, archives and shutdown from a moved folder and a Windows 10/11 USB stick.
+Run both `cargo test -p oxyde-platform-api --lib app_paths::tests::` and `cargo test -p oxyde --lib app_paths::tests::`. Each filter must run at least one test. The second runs the configuration and cache consumer in a separate portable process. Also manually test session, previews, archives and shutdown from a moved folder and a Windows 10/11 USB stick.

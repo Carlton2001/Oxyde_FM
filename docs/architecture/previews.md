@@ -125,6 +125,8 @@ The wheel anywhere on the image's surface zooms around the pointer (1 to 32 time
 
 ## Caches and lifetime
 
+At startup, `oxyde_lib::install()` registers the native platform and the ICO and Office thumbnail readers before dispatching auxiliary modes. The adapter in `src/thumbnail_readers.rs` supplies the readers from `oxyde-preview`. The protocol owns the budgets. The platform API coordinates cache publication and invalidation without depending on a pixel format or a decoder. Windows still initializes the SVG renderer and its fonts on the first SVG request.
+
 Coloring grammars load at the first analysis request, off the UI thread; opening the Viewer on images does not preload them. Opt-in pixel and cache measures: [memory diagnostics](../diagnostics/memory.md).
 
 Hover caches keep only reduced pixels, never file bytes or the source raster: 4 MiB at most for a still image at 1024 × 1024, 32 MiB of frames for an animation. Animated GIF and WebP play in hovers (256 frames, 2 s of decoding) and in the Viewer (1,024 frames, 10 s); beyond, the first frame shows with a notice. Delays under 20 ms play at 100 ms, like browsers. GPUI's image element is patched to animate in inactive windows (a Wayland popup never is active), as long as the window is visible; the Viewer paints its image on a canvas, so it picks the frame from its own clock, restarted for each image. Decoding may temporarily load the whole source in the worker (64 MiB encoded, 256 MiB of source pixels for images, about 67 megapixels); this peak and decoder allocations are separate from the cache. RGBA buffers move to BGRA conversion with no extra copy.

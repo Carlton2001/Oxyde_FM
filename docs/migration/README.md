@@ -45,6 +45,12 @@ Pour les aperçus, distinguer la carte des sources du graphe Cargo. La carte rat
 
 Tester les lecteurs séparément avec `cargo test --offline --locked -p oxyde-preview`. Le rendu GPUI est fourni par les appelants. Les tests de la crate contrôlent le contrat du tampon SVG. Les scénarios `image_preview_svg` du binaire oxyde et les workers natifs exercent le rendu lui-même. `worker_graph.py` contrôle les deux crates d’aperçu en isolation et après unification, y compris les dépendances de construction et de test.
 
+Pour les contrats et le stockage, exécuter `cargo test --offline --locked -p oxyde-platform-api` avec un compte ordinaire. Le test d’écriture refusée Linux exige un utilisateur sans privilège de contournement des permissions. Exécuter séparément `cargo test --offline --locked -p oxyde --lib app_paths::tests::` pour la configuration et les caches. Rejouer les deux filtres `app_paths::tests::` en release, en vérifiant un effectif positif dans chaque package. Sous Windows, reprendre la cible et la sérialisation de `_distribution.yml`.
+
+Depuis 6a, `worker_graph.py` contrôle les six bibliothèques extraites en isolation et après unification. Il inclut la construction, puis le développement. L’API de plateforme ne peut atteindre que le noyau et les deux protocoles parmi les membres internes. Les commandes de test de la façade installent la cible avant de lire les contrats. Pour une nouvelle sonde autonome, appeler `oxyde_lib::platform::install()` avant tout accès au système, puis initialiser les chemins dans une copie jetable du profil si la sonde en a besoin. L’application assemble aussi les lecteurs de miniatures via `oxyde_lib::install()`. Ces deux entrées installent la même instance et ne se cumulent pas.
+
+Lors de chaque extraction, déclarer la licence du nouveau package dans `about.toml`, régénérer les notices et contrôler les empreintes des manifests, y compris celles des membres déjà extraits.
+
 ### Inventaire natif
 
 Depuis la racine, avec Python 3.11 ou ultérieur et les dépendances en cache, choisir la commande de l'OS. Chaque passe demande un dossier neuf hors de `target/`. Garder aussi le journal du script natif pour les préparatifs, notamment PDFium et la DLL sous Windows.
