@@ -6,7 +6,26 @@ ignore-dev-dependencies = false
 [libbz2-rs-sys]
 accepted = ["bzip2-1.0.6"]
 
+# Keep the project's license scoped to its own packages.
 [oxyde]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-core]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-archive-protocol]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-archive-codec]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-preview-protocol]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-preview]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-platform-api]
 accepted = ["GPL-3.0-only"]
 
 # MDen's syntax highlighting, vendored in vendor/mden-syntax, by the same author.
