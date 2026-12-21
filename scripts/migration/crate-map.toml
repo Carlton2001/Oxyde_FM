@@ -154,6 +154,11 @@ crate = "worker-runtime"
 path = "crates/oxyde-platform-api/src/*"
 crate = "platform-api"
 
+# Confined reader dispatch belongs to the facade, alongside thumbnail wiring.
+[[rule]]
+path = "src/preview_readers.rs"
+crate = "ui"
+
 [[rule]]
 path = "src/thumbnail_readers.rs"
 crate = "ui"
@@ -418,13 +423,6 @@ items = { read_media = "ui", fields = "ui" }
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C11"
-lot = "6c"
-to = "preview"
-files = ["src/platform/linux_*", "src/platform/windows_*"]
-action = "Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées"
 
 [[change]]
 id = "C15"

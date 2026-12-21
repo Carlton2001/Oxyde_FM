@@ -42,7 +42,7 @@ pub fn run_if_requested() -> bool {
         if search {
             let started = std::time::Instant::now();
             let parsed = crate::utils::office_document::search::extract(file, &extension, &|| {
-                if started.elapsed() >= std::time::Duration::from_secs(15) {
+                if started.elapsed() >= office::search::DEADLINE {
                     return Err(io::ErrorKind::TimedOut.into());
                 }
                 Ok(())

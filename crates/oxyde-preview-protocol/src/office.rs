@@ -33,6 +33,8 @@ fn decode_text(bytes: &[u8], unexpected: &str) -> Result<String, CommandError> {
 pub mod search {
     use super::*;
 
+    /// Both the supervisor (including admission) and the confined reader bound search.
+    pub const DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
     pub const MAX_TEXT: usize = 8 * 1024 * 1024;
     pub const MAX_SOURCE: u64 = 128 * 1024 * 1024;
     pub const MAX_REPLY: usize = MAX_TEXT + 4096;

@@ -1,6 +1,3 @@
-C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::audio_metadata::read_cover
-C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_document::search::extract
-C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_preview::document
 C15	prod	src/commands/batch_rename/batch.rs	rename → fs : commands::batch_rename::execution::prepare
 C15	prod	src/commands/batch_rename/conflicts.rs	rename → platform-api : platform::file_names::FileNameRules
 C15	prod	src/commands/batch_rename/execution.rs	rename → fs : commands::batch_rename::execution::Source

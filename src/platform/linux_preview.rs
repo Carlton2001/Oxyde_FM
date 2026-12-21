@@ -4,10 +4,11 @@
 use super::linux_worker::Worker;
 use super::thumbnails;
 use crate::models::CommandError;
-use crate::utils::office_document::search;
+#[cfg(test)]
+use crate::utils::audio_metadata;
 use crate::utils::preview_protocol::{self, Reply};
-use crate::utils::{audio_metadata, office_preview};
 use oxyde_preview_protocol::office;
+#[cfg(test)]
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -72,7 +73,7 @@ pub(super) fn office_search(
     let started = Instant::now();
     let _slot = loop {
         checkpoint()?;
-        if started.elapsed() >= DEADLINE {
+        if started.elapsed() >= office::search::DEADLINE {
             return Err(io::ErrorKind::TimedOut.into());
         }
         match SEARCH_SLOT.try_lock() {
@@ -85,7 +86,7 @@ pub(super) fn office_search(
     office_search_in(
         &std::env::current_exe()?,
         path,
-        DEADLINE.saturating_sub(started.elapsed()),
+        office::search::DEADLINE.saturating_sub(started.elapsed()),
         checkpoint,
     )
 }
@@ -112,14 +113,10 @@ fn office_search_in(
     })
 }
 
-/// Worker side. Every mode reads only the document it was given.
+/// Native modes left after the confined worker dispatches portable readers.
 pub(super) fn reply(mode: &str, path: &Path) -> Reply {
     let image =
         |result: Result<image::RgbaImage, CommandError>| result.map_or_else(failure, one_frame);
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default();
     // The String-based readers decode what `path_text` writes: a name that is not UTF-8 too.
     let name = || Ok::<_, CommandError>(crate::utils::path_text::encode(path));
     match mode {
@@ -127,16 +124,6 @@ pub(super) fn reply(mode: &str, path: &Path) -> Reply {
         "office" => image(name().and_then(thumbnails::get_office_thumbnail_uncached)),
         "office-text" => {
             office::reply(name().and_then(thumbnails::get_office_text_preview_local)).into()
-        }
-        "office-document" => office::reply(
-            File::open(path)
-                .map_err(Into::into)
-                .and_then(|file| office_preview::document(file, extension)),
-        )
-        .into(),
-        "office-search" => office_search_reply(path, extension),
-        "audio-cover" | "audio-cover-thumbnail" => {
-            cover_reply(path, mode == "audio-cover-thumbnail")
         }
         "video-grid" => image(super::linux_video::grid_frame(path)),
         _ => super::linux_pdf::decode(mode, path),
@@ -155,40 +142,6 @@ fn one_frame(image: image::RgbaImage) -> Reply {
         frames: vec![image::Frame::new(image)],
         limited: false,
         natural_size: None,
-    }
-}
-
-fn office_search_reply(path: &Path, extension: &str) -> Reply {
-    let started = Instant::now();
-    let parsed = File::open(path).and_then(|file| {
-        search::extract(file, extension, &|| {
-            if started.elapsed() >= DEADLINE {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
-            Ok(())
-        })
-    });
-    office::search::reply(parsed).into()
-}
-
-/// An empty text says that a valid file has no cover.
-fn cover_reply(path: &Path, thumbnail: bool) -> Reply {
-    let cover = File::open(path).and_then(|file| audio_metadata::read_cover(file, thumbnail));
-    match cover {
-        Ok(None) => Reply::Text(String::new()),
-        Ok(Some(cover)) => {
-            match image::RgbaImage::from_raw(cover.width, cover.height, cover.pixels) {
-                Some(image) => one_frame(image),
-                None => Reply::Error {
-                    limit: false,
-                    detail: "Invalid audio cover pixels".into(),
-                },
-            }
-        }
-        Err(error) => Reply::Error {
-            limit: false,
-            detail: error.to_string(),
-        },
     }
 }
 

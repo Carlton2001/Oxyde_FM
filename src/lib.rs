@@ -2,6 +2,7 @@ pub mod app_paths;
 pub mod commands;
 pub mod models;
 pub mod platform;
+mod preview_readers;
 pub mod systems;
 mod thumbnail_readers;
 pub mod utils;

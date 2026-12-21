@@ -1530,3 +1530,8 @@ linux = [
 [added.6b743e96644d023d89dc9da2e30317e21973a067.linux]
 "oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
 "oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
+
+# C11 keeps every test in its current target. T06 is still pending.
+[added.c11be7e2d14301de6988c36571976fad871f0d54.windows]
+
+[added.c11be7e2d14301de6988c36571976fad871f0d54.linux]

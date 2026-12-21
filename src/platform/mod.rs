@@ -236,13 +236,7 @@ pub fn run_format_helper_if_requested() -> bool {
     windows_format::run_helper_if_requested()
 }
 
-/// Internal worker dispatch; never called by the UI to bypass process isolation.
-pub fn local_preview_worker_reply(
-    mode: &str,
-    path: &std::path::Path,
-) -> crate::utils::preview_protocol::Reply {
-    platform().decode_preview_worker(mode, path)
-}
+pub use crate::preview_readers::local_preview_worker_reply;
 
 pub fn local_video_preview_worker(
     path: String,

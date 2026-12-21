@@ -1,5 +1,5 @@
 //! Search-only LPAC admission, independent of the interactive Office previews.
-use oxyde_preview_protocol::office;
+use oxyde_preview_protocol::office::{self, search::DEADLINE};
 use std::{
     io,
     path::Path,
@@ -9,7 +9,6 @@ use std::{
 };
 
 static SLOT: Mutex<()> = Mutex::new(());
-const DEADLINE: Duration = Duration::from_secs(15);
 
 pub(super) fn run(path: &Path, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<String> {
     let started = Instant::now();
