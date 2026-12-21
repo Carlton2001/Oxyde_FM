@@ -4225,6 +4225,7 @@ dependencies = [
 name = "oxyde-platform-api"
 version = "2.3.3"
 dependencies = [
+ "blake3",
  "dirs 7.0.0",
  "futures",
  "log",

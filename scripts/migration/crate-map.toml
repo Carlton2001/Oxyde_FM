@@ -154,6 +154,10 @@ path = "crates/oxyde-platform-api/src/*"
 crate = "platform-api"
 
 [[rule]]
+path = "src/thumbnail_readers.rs"
+crate = "ui"
+
+[[rule]]
 path = "src/ui/*"
 crate = "ui"
 
@@ -418,13 +422,6 @@ items = { finish_archive_worker_shutdown = "worker-runtime", finish_failed_worke
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C10"
-lot = "6a"
-files = ["src/platform/thumbnails.rs"]
-symbols = ["utils::image_preview_decode::ico_mask::*", "utils::office_preview::*", "extern zip"]
-action = "Le traitement ICO et la lecture Office de thumbnails.rs, ZIP compris (aussi dans ses fonctions propres à chaque OS), passent aux lecteurs d'oxyde-preview, appelés par la façade"
 
 [[change]]
 id = "C11"

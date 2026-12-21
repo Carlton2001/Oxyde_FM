@@ -8,4 +8,5 @@
 //! assert!(matches!(frames, Err(PreviewError::Decode(message)) if message == "Invalid SVG pixel buffer"));
 //! ```
 pub mod svg;
+pub mod thumbnails;
 pub mod utils;

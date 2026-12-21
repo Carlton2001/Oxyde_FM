@@ -1,99 +1,41 @@
 use crate::models::CommandError;
 use image::RgbaImage;
+use oxyde_platform_api::platform::thumbnail_cache;
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(windows)]
 use std::time::Duration;
 
-/// Target thumbnail size in pixels (longest side).
-const THUMB_SIZE: u32 = 256;
 #[cfg(target_os = "windows")]
 const VIDEO_THUMB_SIZE: u32 = 640;
-static CACHE_TEMP_ID: AtomicU64 = AtomicU64::new(0);
-/// The cache's purge generation. Writing holds it shared; a purge holds it alone, so it
-/// waits for a thumbnail being written, and one generated before it is not written after.
-static CACHE_GATE: std::sync::RwLock<u64> = std::sync::RwLock::new(0);
-
-/// Held while the generated caches are removed (on Windows the icon writer has its own).
-pub(crate) fn pause_thumbnail_writes() -> impl Drop {
-    let mut generation = CACHE_GATE
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    *generation = generation.wrapping_add(1);
-    generation
-}
-
-#[derive(Clone, Copy)]
-struct ThumbnailDecodeLimits {
-    encoded_bytes: u64,
-    side: u32,
-    alloc_bytes: u64,
-}
-
-// Cache entries are our small, generated thumbnails, not full source images.
-const CACHE_DECODE_LIMITS: ThumbnailDecodeLimits = ThumbnailDecodeLimits {
-    encoded_bytes: 4 * 1024 * 1024,
-    side: 1024,
-    alloc_bytes: 8 * 1024 * 1024,
-};
-const SOURCE_DECODE_LIMITS: ThumbnailDecodeLimits = ThumbnailDecodeLimits {
-    encoded_bytes: 64 * 1024 * 1024,
-    side: 32768,
-    alloc_bytes: 128 * 1024 * 1024,
-};
-const OFFICE_DECODE_LIMITS: ThumbnailDecodeLimits = ThumbnailDecodeLimits {
-    encoded_bytes: 8 * 1024 * 1024,
-    side: 4096,
-    alloc_bytes: 64 * 1024 * 1024,
+use oxyde_preview_protocol::thumbnails::{
+    ThumbnailDecodeLimits, CACHE_DECODE_LIMITS, SOURCE_DECODE_LIMITS, THUMB_SIZE,
 };
 
-fn encoded_thumbnail_limit_error(policy: ThumbnailDecodeLimits) -> CommandError {
-    CommandError::Other(format!(
-        "Thumbnail image exceeds the encoded size limit ({} bytes)",
-        policy.encoded_bytes
-    ))
+/// Supplied by the application before dispatch. Installing these functions does
+/// not open a file, load fonts or start a decoder.
+pub(crate) struct ThumbnailReaders {
+    pub decode: fn(
+        &mut dyn std::io::Read,
+        ThumbnailDecodeLimits,
+        Option<image::ImageFormat>,
+    ) -> Result<image::DynamicImage, CommandError>,
+    pub limit_error: fn(ThumbnailDecodeLimits) -> CommandError,
+    pub office: fn(String) -> Result<RgbaImage, CommandError>,
+    pub text: fn(String) -> Result<String, CommandError>,
 }
-
+pub(crate) static READERS: std::sync::OnceLock<ThumbnailReaders> = std::sync::OnceLock::new();
+fn readers() -> Result<&'static ThumbnailReaders, CommandError> {
+    READERS
+        .get()
+        .ok_or_else(|| CommandError::Other("Thumbnail readers unavailable".into()))
+}
 fn decode_thumbnail_image(
-    input: impl std::io::Read,
+    mut input: impl std::io::Read,
     policy: ThumbnailDecodeLimits,
     format: Option<image::ImageFormat>,
 ) -> Result<image::DynamicImage, CommandError> {
-    use std::io::Read;
-    let mut data = Vec::new();
-    // Bound actual bytes read as well as metadata: the source may grow after opening,
-    // and Office readers decompress ZIP entries with no filesystem length to trust.
-    input
-        .take(policy.encoded_bytes + 1)
-        .read_to_end(&mut data)?;
-    if data.len() as u64 > policy.encoded_bytes {
-        return Err(encoded_thumbnail_limit_error(policy));
-    }
-    // Icons are small: the file is kept to read the mask of a legacy entry.
-    let icon = data.starts_with(&[0, 0, 1, 0]).then(|| data.clone());
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(data));
-    if let Some(format) = format {
-        reader.set_format(format);
-    } else {
-        reader = reader.with_guessed_format()?;
-    }
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(policy.side);
-    limits.max_image_height = Some(policy.side);
-    // image enforces output size, but internal decoder allocations are best effort.
-    // This is not a bound on process memory, especially with concurrent previews.
-    limits.max_alloc = Some(policy.alloc_bytes);
-    reader.limits(limits);
-    let decoded = reader
-        .decode()
-        .map_err(|error| CommandError::Other(error.to_string()))?;
-    Ok(match icon {
-        Some(icon) => {
-            crate::utils::image_preview_decode::ico_mask::apply_legacy_mask(&icon, decoded)
-        }
-        None => decoded,
-    })
+    (readers()?.decode)(&mut input, policy, format)
 }
 
 fn load_thumbnail_image(
@@ -102,7 +44,7 @@ fn load_thumbnail_image(
 ) -> Result<image::DynamicImage, CommandError> {
     let file = fs::File::open(path)?;
     if file.metadata()?.len() > policy.encoded_bytes {
-        return Err(encoded_thumbnail_limit_error(policy));
+        return Err((readers()?.limit_error)(policy));
     }
     // Keep image::open's extension-based dispatch, especially JPEG-only cache files.
     let format = image::ImageFormat::from_path(path)
@@ -113,7 +55,7 @@ fn load_thumbnail_image(
 fn load_cached_thumbnail(path: &Path) -> Result<image::DynamicImage, CommandError> {
     let file = super::platform().read_cache_file(path)?;
     if file.metadata()?.len() > CACHE_DECODE_LIMITS.encoded_bytes {
-        return Err(encoded_thumbnail_limit_error(CACHE_DECODE_LIMITS));
+        return Err((readers()?.limit_error)(CACHE_DECODE_LIMITS));
     }
     let format = if path.extension().is_some_and(|extension| extension == "png") {
         image::ImageFormat::Png
@@ -121,12 +63,6 @@ fn load_cached_thumbnail(path: &Path) -> Result<image::DynamicImage, CommandErro
         image::ImageFormat::Jpeg
     };
     decode_thumbnail_image(file, CACHE_DECODE_LIMITS, Some(format))
-}
-
-/// Where a thumbnail with transparency is cached: JPEG has no alpha channel, so it
-/// goes to a PNG beside the opaque JPEG entry instead.
-fn transparent_cache_file(cache_file: &Path) -> std::path::PathBuf {
-    cache_file.with_extension("png")
 }
 
 fn load_source_thumbnail(path: &Path) -> Result<image::DynamicImage, CommandError> {
@@ -137,99 +73,32 @@ fn load_source_thumbnail(path: &Path) -> Result<image::DynamicImage, CommandErro
 #[path = "thumbnails/tests/thumbnail_decode_security_tests.rs"]
 mod thumbnail_decode_security_tests;
 
+struct CacheCodec;
+impl thumbnail_cache::CacheCodec<RgbaImage> for CacheCodec {
+    fn read(&self, path: &Path) -> Result<RgbaImage, CommandError> {
+        load_cached_thumbnail(path).map(|image| image.to_rgba8())
+    }
+    fn transparent(&self, image: &RgbaImage) -> bool {
+        image.pixels().any(|pixel| pixel.0[3] != 255)
+    }
+    fn write(&self, path: &Path, temp: &Path, image: &RgbaImage) -> Result<(), CommandError> {
+        write_thumbnail_cache(path, temp, image)
+    }
+}
 fn cached_thumbnail(
     path: String,
     kind: &str,
     generate: impl FnOnce(String) -> Result<RgbaImage, CommandError>,
 ) -> Result<RgbaImage, CommandError> {
-    let source = &crate::utils::path_text::decode(&path);
-    let metadata =
-        fs::metadata(source).map_err(|error| CommandError::IoError(error.to_string()))?;
-    // Without a modification date the key could not tell an edited file apart.
-    let Some(modified_ns) = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|duration| duration.as_nanos())
-    else {
-        return generate(path);
-    };
-    let Some(cache_root) = crate::app_paths::cache_dir() else {
-        log::warn!("Cannot resolve the user cache directory; thumbnail will not be cached");
-        return generate(path);
-    };
-    let cache_dir = cache_root.join("thumbnails");
-    // Windows names are case-insensitive: `C:\A.png` and `c:\a.png` share an entry.
-    #[cfg(target_os = "windows")]
-    let key_path = path.to_lowercase();
-    #[cfg(not(target_os = "windows"))]
-    let key_path = path.as_str();
-    let key =
-        blake3::hash(format!("v2|{kind}|{key_path}|{}|{modified_ns}", metadata.len()).as_bytes())
-            .to_hex();
-    let cache_file = cache_dir.join(format!("{key}.jpg"));
-
-    cached_thumbnail_in(&cache_file, || {
-        generate(path.clone()).map_err(|error| {
-            log::warn!("Could not generate {kind} thumbnail for {path}: {error}");
-            error
-        })
-    })
+    thumbnail_cache::cached_thumbnail(&CacheCodec, path, kind, generate)
 }
-
+#[cfg(test)]
 fn cached_thumbnail_in(
-    cache_file: &Path,
+    path: &Path,
     generate: impl FnOnce() -> Result<RgbaImage, CommandError>,
 ) -> Result<RgbaImage, CommandError> {
-    cached_thumbnail_gated(cache_file, &CACHE_GATE, generate)
+    thumbnail_cache::CACHE.entry(&CacheCodec, path, generate)
 }
-
-fn cached_thumbnail_gated(
-    cache_file: &Path,
-    purges: &std::sync::RwLock<u64>,
-    generate: impl FnOnce() -> Result<RgbaImage, CommandError>,
-) -> Result<RgbaImage, CommandError> {
-    let transparent_file = transparent_cache_file(cache_file);
-    if let Ok(image) =
-        load_cached_thumbnail(cache_file).or_else(|_| load_cached_thumbnail(&transparent_file))
-    {
-        return Ok(image.to_rgba8());
-    }
-    let generation = *purges
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // Persistence is optional. Keep a generated image usable even when its cache
-    // directory cannot be created, encoded, synchronized or published.
-    let image = generate()?;
-    let gate = purges
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if *gate != generation {
-        return Ok(image);
-    }
-    let cache_file = if image.pixels().any(|pixel| pixel.0[3] != 255) {
-        transparent_file.as_path()
-    } else {
-        cache_file
-    };
-    let write_result = (|| -> Result<(), CommandError> {
-        let cache_dir = cache_file.parent().ok_or_else(|| {
-            CommandError::Other("Thumbnail cache has no parent directory".to_string())
-        })?;
-        let temp_id = CACHE_TEMP_ID.fetch_add(1, Ordering::Relaxed);
-        let name = cache_file.file_stem().unwrap_or_default().to_string_lossy();
-        let temp_file = cache_dir.join(format!("{name}.{}.{}.tmp", std::process::id(), temp_id));
-        write_thumbnail_cache(cache_file, &temp_file, &image)
-    })();
-    if let Err(error) = write_result {
-        log::warn!(
-            "Could not cache thumbnail at {}: {error}",
-            cache_file.display()
-        );
-    }
-    Ok(image)
-}
-
 fn write_thumbnail_cache(
     cache_file: &Path,
     temp_file: &Path,
@@ -301,25 +170,6 @@ fn get_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
 pub(super) fn get_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
     load_source_thumbnail(&crate::utils::path_text::decode(&path))
         .map(|image| image.thumbnail(THUMB_SIZE, THUMB_SIZE).to_rgba8())
-}
-
-#[cfg(not(target_os = "windows"))]
-pub(super) fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
-    let file = fs::File::open(crate::utils::path_text::decode(&path))
-        .map_err(|error| CommandError::IoError(error.to_string()))?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|error| CommandError::Other(error.to_string()))?;
-    // A damaged first candidate gives way to the next.
-    let mut failure = CommandError::Other("No office thumbnail".to_string());
-    for name in ["docProps/thumbnail.jpeg", "Thumbnails/thumbnail.png"] {
-        if let Ok(entry) = archive.by_name(name) {
-            match decode_office_thumbnail(entry) {
-                Ok(image) => return Ok(image),
-                Err(error) => failure = error,
-            }
-        }
-    }
-    Err(failure)
 }
 
 #[cfg(target_os = "windows")]
@@ -722,43 +572,6 @@ fn resize_video_frame(bytes: &[u8], layout: VideoLayout) -> Result<RgbaImage, Co
         .ok_or_else(|| CommandError::Other("Invalid frame dimensions".into()))
 }
 
-fn decode_office_thumbnail(reader: impl std::io::Read) -> Result<RgbaImage, CommandError> {
-    let image = decode_thumbnail_image(reader, OFFICE_DECODE_LIMITS, None)?;
-    let image = image.thumbnail(THUMB_SIZE, THUMB_SIZE).to_rgba8();
-    #[cfg(target_os = "windows")]
-    let image = {
-        let mut image = image;
-        for pixel in image.pixels_mut() {
-            pixel.0.swap(0, 2);
-        }
-        image
-    };
-    Ok(image)
-}
-
-#[cfg(target_os = "windows")]
-fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
-    if let Ok(img) = shell_thumbnail_raw(&path) {
-        return Ok(img);
-    }
-    let file = fs::File::open(crate::utils::path_text::decode(&path))
-        .map_err(|e| CommandError::IoError(e.to_string()))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| CommandError::Other(e.to_string()))?;
-    let target_files = vec!["docProps/thumbnail.jpeg", "Thumbnails/thumbnail.png"];
-    for target in target_files {
-        if let Ok(content_file) = archive.by_name(target) {
-            if let Ok(image) = decode_office_thumbnail(content_file) {
-                return Ok(image);
-            }
-        }
-    }
-    Err(CommandError::Other("No office thumbnail".to_string()))
-}
-
-#[cfg(test)]
-#[path = "thumbnails/tests/office_thumbnail_security_tests.rs"]
-mod office_thumbnail_security_tests;
-
 #[cfg(target_os = "windows")]
 pub fn get_pdf_thumbnail_raw(path: String) -> Result<RgbaImage, CommandError> {
     isolated_thumbnail("pdf", &path)
@@ -797,16 +610,19 @@ fn shell_thumbnail_raw(path: &str) -> Result<RgbaImage, CommandError> {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
+pub(super) fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
+    (readers()?.office)(path)
+}
+#[cfg(target_os = "windows")]
+fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
+    if let Ok(image) = shell_thumbnail_raw(&path) {
+        return Ok(image);
+    }
+    (readers()?.office)(path)
+}
 pub(super) fn get_office_text_preview_local(path: String) -> Result<String, CommandError> {
-    let source = &crate::utils::path_text::decode(&path);
-    let file = fs::File::open(source).map_err(|error| CommandError::IoError(error.to_string()))?;
-    crate::utils::office_preview::text(
-        file,
-        source
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or(""),
-    )
+    (readers()?.text)(path)
 }
 
 pub fn get_office_text_preview(path: String) -> Result<String, CommandError> {

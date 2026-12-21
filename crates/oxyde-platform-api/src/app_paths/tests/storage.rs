@@ -158,3 +158,34 @@ fn missing_portable_link_target_never_selects_installed_storage() {
     assert!(resolve(root.path()).is_err());
     assert!(!root.path().join("profile").exists());
 }
+
+#[test]
+fn unwritable_portable_root_refuses_startup_without_fallback() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let paths = resolve(root.path()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o500)).unwrap();
+    }
+    #[cfg(windows)]
+    {
+        // Deny file creation to Everyone on the disposable directory alone.
+        assert!(std::process::Command::new("icacls")
+            .arg(&data)
+            .args(["/deny", "*S-1-1-0:(WD)"])
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    let result = paths.prepare();
+    #[cfg(unix)]
+    std::fs::set_permissions(&data, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    assert!(!data.join("temp").exists());
+    assert!(!root.path().join("profile").exists());
+    assert!(!root.path().join("system-temp").exists());
+}

@@ -3,10 +3,17 @@ pub mod commands;
 pub mod models;
 pub mod platform;
 pub mod systems;
+mod thumbnail_readers;
 pub mod utils;
+
+/// Assemble the interactive process and its auxiliary modes before dispatch.
+pub fn install() {
+    platform::install();
+    thumbnail_readers::install();
+}
 
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    crate::platform::install();
+    crate::install();
 }

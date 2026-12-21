@@ -1,7 +1,3 @@
-C10	prod	src/platform/thumbnails.rs	platform-api → preview : utils::image_preview_decode::ico_mask::apply_legacy_mask
-C10	prod	src/platform/thumbnails.rs	platform-api → preview : utils::office_preview::text
-C10	prod	src/platform/thumbnails.rs	platform-linux → zip
-C10	prod	src/platform/thumbnails.rs	platform-windows → zip
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::audio_metadata::read_cover
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_document::search::extract
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_preview::document

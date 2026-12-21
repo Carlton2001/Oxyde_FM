@@ -2212,30 +2212,7 @@ impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Repl
         path: &std::path::Path,
         thumbnail: bool,
     ) -> std::io::Result<Option<image::RgbaImage>> {
-        use crate::utils::preview_protocol::{self, Limits, Reply};
-        let side = if thumbnail { 128 } else { 512 };
-        let bytes = self.run_preview_worker(
-            if thumbnail {
-                "audio-cover-thumbnail"
-            } else {
-                "audio-cover"
-            },
-            path,
-        )?;
-        match preview_protocol::decode_with(
-            &bytes,
-            Limits {
-                pixels: (side * side * 4) as usize,
-                side,
-            },
-        )? {
-            Reply::Images { mut frames, .. } if frames.len() == 1 => {
-                Ok(Some(frames.remove(0).into_buffer()))
-            }
-            Reply::Text(text) if text.is_empty() => Ok(None),
-            Reply::Error { detail, .. } => Err(std::io::Error::other(detail)),
-            _ => Err(std::io::Error::other("Invalid audio cover reply")),
-        }
+        super::audio_cover(self, path, thumbnail)
     }
     fn open_pdf_session(
         &self,

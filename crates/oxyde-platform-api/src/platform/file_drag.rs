@@ -55,9 +55,10 @@ impl StreamedFiles {
 /// A staging folder removed in the background when the guard is dropped.
 pub struct DropStaging(std::path::PathBuf);
 impl DropStaging {
-    /// Takes ownership of a newly created temporary staging directory.
-    pub fn new(path: std::path::PathBuf) -> Self {
-        Self(path)
+    /// Only a directory created by this call may be cleaned up on drop.
+    pub fn create(path: std::path::PathBuf) -> std::io::Result<Self> {
+        std::fs::create_dir(&path)?;
+        Ok(Self(path))
     }
 }
 

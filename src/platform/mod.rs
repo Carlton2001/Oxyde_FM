@@ -73,6 +73,7 @@ pub mod network;
 #[cfg(test)]
 mod thread_priority;
 mod thumbnails;
+pub(crate) use thumbnails::{ThumbnailReaders, READERS};
 #[cfg(target_os = "windows")]
 mod windows_clipboard_write;
 #[cfg(target_os = "windows")]
@@ -83,7 +84,9 @@ mod windows_quick_access;
 mod windows_system_paste;
 #[cfg(target_os = "windows")]
 mod windows_temporary;
-pub(crate) use thumbnails::pause_thumbnail_writes;
+pub(crate) fn pause_thumbnail_writes() -> impl Drop {
+    thumbnail_cache::CACHE.pause()
+}
 #[cfg(test)]
 pub mod video_thumbnail;
 #[cfg(target_os = "windows")]
@@ -380,3 +383,38 @@ mod windows_download;
 mod windows_file_dialog;
 #[cfg(target_os = "windows")]
 mod windows_file_kind;
+
+fn audio_cover(
+    service: &dyn Platform,
+    path: &std::path::Path,
+    thumbnail: bool,
+) -> std::io::Result<Option<image::RgbaImage>> {
+    use crate::utils::preview_protocol::{self, Limits, Reply};
+    let side = if thumbnail { 128 } else { 512 };
+    let bytes = service.run_preview_worker(
+        if thumbnail {
+            "audio-cover-thumbnail"
+        } else {
+            "audio-cover"
+        },
+        path,
+    )?;
+    match preview_protocol::decode_with(
+        &bytes,
+        Limits {
+            pixels: (side * side * 4) as usize,
+            side,
+        },
+    )? {
+        Reply::Images { mut frames, .. } if frames.len() == 1 => {
+            Ok(Some(frames.remove(0).into_buffer()))
+        }
+        Reply::Text(text) if text.is_empty() => Ok(None),
+        Reply::Error { detail, .. } => Err(std::io::Error::other(detail)),
+        _ => Err(std::io::Error::other("Invalid audio cover reply")),
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/installation.rs"]
+mod installation_tests;

@@ -79,7 +79,7 @@ fn transparent_thumbnail_keeps_its_alpha_on_a_cache_hit() {
         expected
     );
     assert!(!path.exists(), "Transparent thumbnail written as JPEG");
-    let png = transparent_cache_file(&path);
+    let png = path.with_extension("png");
     assert!(crate::platform::preview_cache_names::recognized(
         png.file_name().unwrap()
     ));
@@ -249,15 +249,17 @@ fn occupied_disk_quota_lease_keeps_the_generated_thumbnail_usable() {
 fn a_thumbnail_generated_before_a_purge_is_not_written_after_it() {
     let root = tempfile::tempdir().unwrap();
     let cache_file = root.path().join("entry.jpg");
-    let purges = std::sync::RwLock::new(0);
+    let cache = thumbnail_cache::ThumbnailCache::default();
     let expected = generated_image();
-    let result = cached_thumbnail_gated(&cache_file, &purges, || {
-        *purges.write().unwrap() += 1;
+    let result = cache.entry(&CacheCodec, &cache_file, || {
+        drop(cache.pause());
         Ok(expected.clone())
     });
     assert_eq!(result.unwrap(), expected);
     assert!(!cache_file.exists());
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
-    cached_thumbnail_gated(&cache_file, &purges, || Ok(expected.clone())).unwrap();
+    cache
+        .entry(&CacheCodec, &cache_file, || Ok(expected.clone()))
+        .unwrap();
     assert!(cache_file.exists());
 }

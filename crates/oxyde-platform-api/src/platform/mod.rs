@@ -1850,6 +1850,7 @@ pub mod pdf_text;
 pub mod preview_cache_names;
 #[cfg(windows)]
 mod shell_new;
+pub mod thumbnail_cache;
 pub mod video_thumbnail;
 #[cfg(windows)]
 pub use shell_new::*;

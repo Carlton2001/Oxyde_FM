@@ -11,4 +11,5 @@ pub mod audio;
 pub mod modes;
 pub mod office;
 pub mod policy;
+pub mod thumbnails;
 pub mod wire;
