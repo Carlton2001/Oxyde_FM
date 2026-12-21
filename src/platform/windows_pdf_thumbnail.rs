@@ -4,7 +4,7 @@ use super::windows_pdfium::Document;
 use crate::models::CommandError;
 use image::RgbaImage;
 
-const MAX_SIDE: u32 = crate::utils::image_preview_decode::POLICY.output_side;
+const MAX_SIDE: u32 = oxyde_preview_protocol::policy::POLICY.output_side;
 
 pub(super) fn get(path: String) -> Result<RgbaImage, CommandError> {
     render(&path, MAX_SIDE)

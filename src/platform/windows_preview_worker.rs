@@ -1,4 +1,5 @@
 //! A parser starts only after its resource job has been attached.
+use oxyde_preview_protocol::modes;
 use std::io::{self, Read, Write};
 use std::os::windows::{
     io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -154,10 +155,8 @@ pub(super) fn job(memory_bytes: usize) -> io::Result<OwnedHandle> {
 pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
     // A name with a lone surrogate arrives as `path_text`'s text.
     let path = &*crate::utils::path_text::decoded(path);
-    let session_input = |path: &Path| {
-        crate::utils::path_text::encode(path).len() + 5
-            <= crate::commands::icon_session_worker::MAX_INPUT
-    };
+    let session_input =
+        |path: &Path| crate::utils::path_text::encode(path).len() + 5 <= modes::icon::MAX_INPUT;
     if mode == "audio-cover" || mode == "audio-cover-thumbnail" {
         return image_session::run(
             path,
@@ -216,13 +215,13 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
 fn run_audio_metadata_in(executable: &Path, path: &Path) -> io::Result<Vec<u8>> {
     let source = super::platform().retain_archive_source(path)?;
     let mut command = Command::new(executable);
-    command.arg(crate::commands::audio_handle_worker::FLAG);
+    command.arg(modes::audio::FLAG);
     supervise_source(
         command,
         &source.file,
         DEADLINE,
         MEMORY_BYTES,
-        crate::utils::audio_metadata::MAX_REPLY,
+        oxyde_preview_protocol::audio::MAX_REPLY,
         &|| Ok(()),
     )
 }
@@ -238,9 +237,7 @@ pub(super) fn run_image_mode_in(
     thumbnail: bool,
 ) -> io::Result<Vec<u8>> {
     let source = crate::platform::platform().retain_archive_source(path)?;
-    if source.file.metadata()?.len()
-        > crate::utils::image_preview_decode::POLICY.encoded_bytes as u64
-    {
+    if source.file.metadata()?.len() > oxyde_preview_protocol::policy::POLICY.encoded_bytes as u64 {
         return Err(io::Error::new(
             io::ErrorKind::FileTooLarge,
             "Image source exceeds its limit",
@@ -248,9 +245,9 @@ pub(super) fn run_image_mode_in(
     }
     let mut command = Command::new(executable);
     command.arg(if thumbnail {
-        crate::commands::image_handle_worker::THUMBNAIL_FLAG
+        modes::image::THUMBNAIL_FLAG
     } else {
-        crate::commands::image_handle_worker::FLAG
+        modes::image::FLAG
     });
     supervise_source(
         command,
@@ -278,13 +275,11 @@ pub(super) fn run_office_text_in(
         .and_then(|value| value.to_str())
         .unwrap_or("");
     // The hint selects the complete Viewer document; it grants no extra authority.
-    command
-        .arg(crate::commands::office_handle_worker::FLAG)
-        .arg(if document {
-            format!("document:{extension}")
-        } else {
-            extension.to_owned()
-        });
+    command.arg(modes::office::FLAG).arg(if document {
+        format!("document:{extension}")
+    } else {
+        extension.to_owned()
+    });
     supervise_source(
         command,
         &source.file,
@@ -302,10 +297,7 @@ pub(super) fn run_in(
     deadline: Duration,
 ) -> io::Result<Vec<u8>> {
     let mut command = Command::new(executable);
-    command
-        .arg(oxyde_preview_protocol::modes::PREVIEW_FLAG)
-        .arg(mode)
-        .arg(path);
+    command.arg(modes::PREVIEW_FLAG).arg(mode).arg(path);
     supervise(command, deadline)
 }
 
@@ -549,10 +541,7 @@ pub(super) fn stream_in(
     deadline: Duration,
 ) -> io::Result<()> {
     let mut command = Command::new(executable);
-    command
-        .arg(oxyde_preview_protocol::modes::PREVIEW_FLAG)
-        .arg("video")
-        .arg(path);
+    command.arg(modes::PREVIEW_FLAG).arg("video").arg(path);
     supervise_stream(command, on_frame, cancelled, deadline)
 }
 

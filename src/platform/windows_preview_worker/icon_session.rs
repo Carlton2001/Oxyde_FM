@@ -1,6 +1,6 @@
 //! Bounded native path sessions. Shell icons and PDF previews use separate processes.
 use super::{native, Worker, DEADLINE};
-use crate::commands::icon_session_worker::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
+use oxyde_preview_protocol::modes::icon::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
 use std::{
     io::{self, Read, Write},
     os::windows::io::AsRawHandle,

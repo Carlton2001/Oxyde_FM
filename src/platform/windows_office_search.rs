@@ -46,7 +46,7 @@ pub(super) fn run_in(
     }
     let mut command = Command::new(executable);
     command
-        .arg(crate::commands::office_handle_worker::SEARCH_FLAG)
+        .arg(oxyde_preview_protocol::modes::office::SEARCH_FLAG)
         .arg(
             path.extension()
                 .and_then(|extension| extension.to_str())

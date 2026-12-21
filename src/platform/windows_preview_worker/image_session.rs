@@ -5,10 +5,10 @@
 //! A compromised decoder can retain earlier images until recycling; it gains no
 //! path access. Never reuse this session for Office, archives, PDF or video.
 use super::{native, DEADLINE, MEMORY_BYTES};
-use crate::commands::image_handle_worker::{
+use crate::utils::preview_protocol::{self, ReplyKind};
+use oxyde_preview_protocol::modes::image::{
     FIELDS_KIND, FIELDS_REQUESTS, SESSION_FLAG, SESSION_REQUESTS,
 };
-use crate::utils::preview_protocol::{self, ReplyKind};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, OnceLock,
@@ -53,7 +53,7 @@ struct Envelope {
 const PREVIEW: Envelope = Envelope {
     memory: MEMORY_BYTES,
     deadline: DEADLINE,
-    encoded_bytes: crate::utils::image_preview_decode::POLICY.encoded_bytes as u64,
+    encoded_bytes: oxyde_preview_protocol::policy::POLICY.encoded_bytes as u64,
     max_reply: preview_protocol::MAX_REPLY,
     idle: Duration::from_secs(15),
     max_age: Duration::from_secs(60),
@@ -66,7 +66,7 @@ const PREVIEW: Envelope = Envelope {
 const VIEWER: Envelope = Envelope {
     memory: 1024 * 1024 * 1024,
     deadline: Duration::from_secs(30),
-    encoded_bytes: crate::utils::image_preview_decode::VIEWER_POLICY.encoded_bytes as u64,
+    encoded_bytes: oxyde_preview_protocol::policy::VIEWER_POLICY.encoded_bytes as u64,
     max_reply: preview_protocol::VIEWER_MAX_REPLY,
     idle: Duration::from_secs(60),
     max_age: Duration::from_secs(300),

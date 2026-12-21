@@ -15,7 +15,7 @@ mod session;
 pub(super) use session::{thumbnail, Session};
 
 /// Hover previews, grid thumbnails and Viewer pages, as on Windows.
-const HOVER_SIDE: u32 = crate::utils::image_preview_decode::POLICY.output_side;
+const HOVER_SIDE: u32 = oxyde_preview_protocol::policy::POLICY.output_side;
 const GRID_SIDE: u32 = 128;
 const VIEWER_SIDE: u32 = preview_protocol::PREVIEW.side;
 /// Page sizes are listed once; a larger document still lists its first pages.

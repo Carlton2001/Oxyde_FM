@@ -1,8 +1,6 @@
 //! Native PDF thumbnails in a bounded, sequential path session; no GPUI state.
-use crate::{
-    commands::icon_session_worker::MAX_INPUT,
-    utils::preview_protocol::{self, Reply},
-};
+use crate::utils::preview_protocol::{self, Reply};
+use oxyde_preview_protocol::modes::icon::MAX_INPUT;
 use std::io::{self, Read, Write};
 
 pub(super) fn run() -> io::Result<()> {
