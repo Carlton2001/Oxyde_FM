@@ -101,7 +101,7 @@ pub fn run_if_requested() -> bool {
             return Err(invalid());
         }
         #[cfg(not(target_os = "windows"))]
-        crate::platform::platform().initialize_preview_worker()?;
+        crate::platform::Platform::initialize_preview_worker(crate::platform::archive_platform())?;
         let session = arguments
             .next()
             .and_then(|arg| arg.into_string().ok())

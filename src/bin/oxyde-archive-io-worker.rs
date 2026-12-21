@@ -4,6 +4,6 @@
 
 fn main() {
     #[cfg(not(windows))]
-    oxyde_lib::platform::install();
+    oxyde_lib::platform::install_archive();
     oxyde_lib::commands::archive_io_worker::run_if_requested();
 }

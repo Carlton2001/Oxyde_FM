@@ -2,6 +2,7 @@
 //! Usage: delete_tree_benchmark [PARENT_DIRECTORY] ; trees are created in a private subdirectory.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     oxyde_lib::platform::install();
+    oxyde_lib::app_paths::initialize()?;
     use oxyde_lib::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
     use std::{
         fs,

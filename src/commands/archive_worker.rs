@@ -1,6 +1,10 @@
 //! Headless metadata only (directory or search index): no caches, preferences or GPUI.
+#[cfg(windows)]
+use crate::platform::platform as archive_platform;
+#[cfg(not(windows))]
+use crate::platform::{archive_platform, Platform};
 use crate::utils::archive_listing_protocol;
-use crate::utils::archive_security::with_archive_source;
+use crate::utils::archive_security::with_archive_source_on;
 use std::io::{Read, Write};
 
 pub fn run_if_requested() -> bool {
@@ -25,7 +29,7 @@ pub fn run_if_requested() -> bool {
         }
         let secret = crate::utils::archive_password::receive(&mut std::io::stdin())?;
         #[cfg(not(target_os = "windows"))]
-        crate::platform::platform().initialize_preview_worker()?;
+        archive_platform().initialize_preview_worker()?;
         let archive = arguments
             .next()
             .and_then(|value| value.into_string().ok())
@@ -49,23 +53,28 @@ pub fn run_if_requested() -> bool {
                 .and_then(|file| super::archive_verify::verify_file(&path, file, secret.as_ref()))
                 .map(|()| Vec::new())
         } else {
-            with_archive_source(&path, (!index).then_some(internal.as_str()), |file| {
-                if index {
-                    super::archive::index_archive_contents_local(
-                        &path,
-                        file,
-                        secret.as_ref(),
-                        &|| Ok(()),
-                    )
-                } else {
-                    super::archive::list_archive_contents_local(
-                        &path,
-                        file,
-                        &internal,
-                        secret.as_ref(),
-                    )
-                }
-            })
+            with_archive_source_on(
+                archive_platform(),
+                &path,
+                (!index).then_some(internal.as_str()),
+                |file| {
+                    if index {
+                        super::archive::index_archive_contents_local(
+                            &path,
+                            file,
+                            secret.as_ref(),
+                            &|| Ok(()),
+                        )
+                    } else {
+                        super::archive::list_archive_contents_local(
+                            &path,
+                            file,
+                            &internal,
+                            secret.as_ref(),
+                        )
+                    }
+                },
+            )
         };
         let encode = |result, output: &mut std::io::StdoutLock<'_>| {
             if index {
@@ -89,6 +98,6 @@ pub fn run_if_requested() -> bool {
         let _ = writeln!(std::io::stderr(), "Archive worker failed: {error}");
     }
     // stdout was flushed. No application cleanup or user state exists here.
-    let _ = crate::platform::platform().finish_process_shutdown();
+    let _ = archive_platform().finish_process_shutdown();
     true
 }

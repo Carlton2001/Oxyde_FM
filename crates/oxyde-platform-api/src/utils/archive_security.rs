@@ -15,6 +15,17 @@ pub fn with_archive_source<T>(
     directory: Option<&str>,
     parse: impl FnOnce(File) -> Result<T, crate::models::CommandError>,
 ) -> Result<T, crate::models::CommandError> {
+    with_archive_source_on(platform(), path, directory, parse)
+}
+
+/// Static dispatch lets a dedicated worker retain the same guards without
+/// pulling unrelated native operations into its executable.
+pub fn with_archive_source_on<T, P: crate::platform::Platform + ?Sized>(
+    service: &P,
+    path: &Path,
+    directory: Option<&str>,
+    parse: impl FnOnce(File) -> Result<T, crate::models::CommandError>,
+) -> Result<T, crate::models::CommandError> {
     if let Some(internal) = directory {
         relative_archive_path(internal)?;
     }
@@ -26,9 +37,9 @@ pub fn with_archive_source<T>(
         };
         return Err(crate::models::CommandError::ArchiveError(message.into()));
     }
-    let parents = crate::systems::path_parents::HeldParents::new(path)?;
+    let parents = crate::systems::path_parents::HeldParents::new_on(service, path)?;
     let resolved = parents.resolved_path(path)?;
-    parse(platform().open_archive_source(&resolved, false)?)
+    parse(service.open_archive_source(&resolved, false)?)
 }
 
 /// Holds the absolute root and its ancestors against replacement on Windows.

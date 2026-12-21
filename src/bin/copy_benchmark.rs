@@ -6,7 +6,7 @@ use std::time::Instant;
 
 fn main() {
     oxyde_lib::platform::install();
-    if let Err(error) = run() {
+    if let Err(error) = oxyde_lib::app_paths::initialize().and_then(|_| run()) {
         eprintln!("Benchmark failed: {error}");
         std::process::exit(1);
     }

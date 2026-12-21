@@ -433,7 +433,7 @@ action = "Les implémentations natives n'appellent plus les lecteurs portables ;
 [[change]]
 id = "C13"
 lot = "6b"
-symbols = ["platform::windows_impl::WindowsPlatform", "platform::windows_impl::shutdown_with", "platform::platform", "platform::linux_impl::install"]
+symbols = ["platform::windows_impl::WindowsPlatform", "platform::windows_impl::shutdown_with", "platform::linux_impl::archive_platform", "platform::linux_impl::install_archive", "platform::Platform"]
 files = ["src/platform/mod.rs", "src/commands/archive_io_worker.rs", "src/bin/oxyde-archive-io-worker.rs"]
 action = "oxyde-worker-runtime porte l'initialisation confinée et l'arrêt des workers, appelés par les implémentations natives sans seconde copie"
 

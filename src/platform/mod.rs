@@ -189,8 +189,10 @@ mod windows_write_access;
 #[doc(hidden)]
 pub mod worker_test_support;
 
+#[cfg(not(windows))]
+pub(crate) use linux_impl::archive_platform;
 #[cfg(not(target_os = "windows"))]
-pub use linux_impl::install;
+pub use linux_impl::{install, install_archive};
 #[cfg(windows)]
 pub use windows_impl::install;
 #[cfg(target_os = "windows")]
@@ -235,7 +237,7 @@ pub(crate) fn finish_archive_worker_shutdown() -> Result<(), String> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        platform().finish_process_shutdown()
+        archive_platform().finish_process_shutdown()
     }
 }
 

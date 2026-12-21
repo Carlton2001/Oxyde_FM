@@ -14,6 +14,13 @@ pub struct HeldParents {
 }
 impl HeldParents {
     pub fn new(file: &Path) -> io::Result<Self> {
+        Self::new_on(platform(), file)
+    }
+
+    pub(crate) fn new_on<P: crate::platform::Platform + ?Sized>(
+        service: &P,
+        file: &Path,
+    ) -> io::Result<Self> {
         let absolute = std::path::absolute(file)?;
         let parent = absolute
             .parent()
@@ -25,14 +32,14 @@ impl HeldParents {
         // A network server refuses any open of a folder the user may only
         // traverse: such an ancestor cannot be held, and stays renamable. A
         // local volume keeps refusing.
-        let mut hold = |ancestor: &Path| match platform().hold_operation_directory(ancestor) {
+        let mut hold = |ancestor: &Path| match service.hold_operation_directory(ancestor) {
             Ok(handle) => {
                 handles.push(Arc::new(handle));
                 Ok(())
             }
             Err(error)
                 if error.kind() == io::ErrorKind::PermissionDenied
-                    && platform().is_network_path(ancestor) =>
+                    && service.is_network_path(ancestor) =>
             {
                 Ok(())
             }
@@ -41,12 +48,12 @@ impl HeldParents {
         for ancestor in parent.ancestors().collect::<Vec<_>>().into_iter().rev() {
             hold(ancestor)?;
         }
-        let resolved = platform().canonical_path(parent)?;
+        let resolved = service.canonical_path(parent)?;
         for ancestor in resolved.ancestors().collect::<Vec<_>>().into_iter().rev() {
             hold(ancestor)?;
         }
-        let directory = Arc::new(platform().hold_resolved_operation_directory(&resolved)?);
-        if platform().canonical_path(parent)? != resolved {
+        let directory = Arc::new(service.hold_resolved_operation_directory(&resolved)?);
+        if service.canonical_path(parent)? != resolved {
             return Err(io::Error::other("File parent changed during the operation"));
         }
         Ok(Self {

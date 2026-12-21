@@ -6,6 +6,14 @@ pub fn install() {
     oxyde_platform_api::platform::install(&INSTANCE);
 }
 
+pub fn install_archive() {
+    oxyde_platform_api::platform::install_archive(&LinuxPlatform);
+}
+
+pub(crate) fn archive_platform() -> &'static impl Platform {
+    oxyde_platform_api::platform::installed_archive::<LinuxPlatform>()
+}
+
 impl Platform for LinuxPlatform {
     fn office_text_preview(&self, path: String) -> Result<String, crate::models::CommandError> {
         super::thumbnails::get_office_text_preview(path)

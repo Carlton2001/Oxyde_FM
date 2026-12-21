@@ -1865,16 +1865,44 @@ pub trait Installed: std::any::Any + Send + Sync {
     fn service(&self) -> &dyn Platform;
 }
 
-static INSTANCE: std::sync::OnceLock<&'static dyn Installed> = std::sync::OnceLock::new();
+enum Registration {
+    Application(&'static dyn Installed),
+    // Keep the concrete service in headless helpers. Constructing the full
+    // vtable would link desktop and media code into the archive sandbox.
+    #[cfg(not(windows))]
+    Archive(&'static (dyn std::any::Any + Send + Sync)),
+}
 
-pub fn install(instance: &'static dyn Installed) {
+static INSTANCE: std::sync::OnceLock<Registration> = std::sync::OnceLock::new();
+
+fn register(instance: Registration) {
     assert!(INSTANCE.set(instance).is_ok(), "Platform already installed");
 }
 
+pub fn install(instance: &'static dyn Installed) {
+    register(Registration::Application(instance));
+}
+
+#[cfg(not(windows))]
+pub fn install_archive<T: Platform + 'static>(instance: &'static T) {
+    register(Registration::Archive(instance));
+}
+
+#[cfg(not(windows))]
+pub fn installed_archive<T: Platform + 'static>() -> &'static T {
+    match INSTANCE.get() {
+        Some(Registration::Archive(service)) => {
+            service.downcast_ref().expect("unexpected archive platform")
+        }
+        _ => panic!("Archive platform must be installed before use"),
+    }
+}
+
 pub fn installed() -> &'static dyn Installed {
-    *INSTANCE
-        .get()
-        .expect("Platform must be installed before use")
+    match INSTANCE.get() {
+        Some(Registration::Application(service)) => *service,
+        _ => panic!("Platform must be installed before use"),
+    }
 }
 
 pub fn platform() -> &'static dyn Platform {
