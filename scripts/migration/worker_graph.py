@@ -11,6 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "oxyde-image-worker"
 WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker", IMAGE}
+LIBRARIES = {
+    "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
+    "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
+}
 
 
 def cargo(root, command, *args):
@@ -49,6 +53,8 @@ def check(root, triple, members_only=False):
         test_allowed = allowed.union(policy.get("dev", []))
         for dep in package["dependencies"]:
             target = dep["name"]
+            if name == "oxyde-worker-runtime" and (target == "oxyde" or target.startswith("oxyde-")):
+                raise ValueError(f"{name} -> {target} ({dep['kind'] or 'normal'})")
             if target not in members:
                 continue
             permitted = test_allowed if dep["kind"] == "dev" else allowed
@@ -102,22 +108,26 @@ def check(root, triple, members_only=False):
         if not image and not forbidden:
             continue
         dependencies = tree(name)
-        if name in {"oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview", "oxyde-archive-codec", "oxyde-platform-api"}:
+        if name in LIBRARIES:
             # Check build edges too. Only test builds may reach the extra dev members.
             banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
             banned.update(policies[name].get("forbid_resolved", []))
             allowed = {name} | {"oxyde-" + dep for dep in policies[name]["deps"]}
             test_allowed = allowed | {"oxyde-" + dep for dep in policies[name].get("dev", [])}
+            def unexpected_dependency(dep, permitted):
+                internal = dep in members or (name == "oxyde-worker-runtime" and dep.startswith("oxyde-"))
+                return dep.replace("-", "_") in banned or (internal and dep not in permitted)
+
             for edges, permitted in (("normal,build", allowed), ("normal,build,dev", test_allowed)):
                 resolved = tree(name, edges=edges)
                 unexpected = {dep for dep in resolved
-                              if dep.replace("-", "_") in banned or (dep in members and dep not in permitted)}
+                              if unexpected_dependency(dep, permitted)}
                 if unexpected:
                     violations.append(f"{name} ({edges}): {sorted(unexpected)}")
                 # Other members can enable codecs on an otherwise raw pixel dependency.
                 workspace_deps = tree(edges=edges, versioned=True)
                 blocked = {spec for dep, spec in workspace_deps
-                           if dep.replace("-", "_") in banned or (dep in members and dep not in permitted)}
+                           if unexpected_dependency(dep, permitted)}
                 if blocked and name in tree(inverse=blocked, edges=edges):
                     violations.append(f"{name} ({edges}): forbidden unified dependency")
         isolated = "gpui" in dependencies
@@ -139,7 +149,7 @@ def self_test(triple):
     # Local non-member dependencies avoid a synthetic workspace member named gpui.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in (".", "bridge", "gpui", "flate2", "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-archive-codec", "oxyde-preview", "oxyde-platform-api", *WORKERS):
+        for folder in (".", "bridge", "gpui", "flate2", *LIBRARIES, *WORKERS):
             (root / folder / "src").mkdir(parents=True)
             (root / folder / "src/lib.rs").touch()
             (root / folder / "src/main.rs").touch()
@@ -194,6 +204,9 @@ def self_test(triple):
                 raise ValueError(f"wrong decision for preview: {mode}")
             if bool(resolve("oxyde-archive-codec", mode)) != expected:
                 raise ValueError(f"wrong decision for archive codec: {mode}")
+        for mode in ("clean", "dev", "build-gpui", "direct", "indirect", "unified"):
+            if bool(resolve("oxyde-worker-runtime", mode)) != (mode != "clean"):
+                raise ValueError(f"wrong decision for worker runtime: {mode}")
         for worker in sorted(WORKERS - {IMAGE}):
             for mode in ("dev", "direct", "indirect", "unified"):
                 found = resolve(worker, mode)
