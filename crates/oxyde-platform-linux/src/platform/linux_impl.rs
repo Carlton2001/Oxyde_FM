@@ -10,7 +10,7 @@ pub fn install_archive() {
     oxyde_platform_api::platform::install_archive(&LinuxPlatform);
 }
 
-pub(crate) fn archive_platform() -> &'static impl Platform {
+pub fn archive_platform() -> &'static impl Platform {
     oxyde_platform_api::platform::installed_archive::<LinuxPlatform>()
 }
 

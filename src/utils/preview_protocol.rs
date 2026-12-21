@@ -1,12 +1,9 @@
-#[cfg(windows)]
-pub use oxyde_platform_windows::preview_protocol::*;
-#[cfg(target_os = "linux")]
-#[path = "../../crates/platform-native/preview_protocol.rs"]
-mod adapter;
-#[cfg(target_os = "linux")]
-pub use adapter::*;
 #[cfg(test)]
 use image::{Delay, Frame, RgbaImage};
+#[cfg(target_os = "linux")]
+pub use oxyde_platform_linux::preview_protocol::*;
+#[cfg(windows)]
+pub use oxyde_platform_windows::preview_protocol::*;
 #[cfg(test)]
 #[path = "preview_protocol/tests/delays.rs"]
 mod delay_tests;

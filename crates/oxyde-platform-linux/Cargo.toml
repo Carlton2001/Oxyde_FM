@@ -1,0 +1,51 @@
+[package]
+name = "oxyde-platform-linux"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[features]
+test-support = []
+
+[target.'cfg(target_os = "linux")'.dependencies]
+oxyde-core = { path = "../oxyde-core" }
+oxyde-platform-api = { path = "../oxyde-platform-api" }
+oxyde-worker-runtime = { path = "../oxyde-worker-runtime" }
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }
+image = { version = "0.25.1", default-features = false, features = ["jpeg","png"] }
+base64 = "0.23"
+blake3 = "1.8.3"
+chrono = { version = "0.4.43", features = ["serde"] }
+dirs = "7.0.0"
+flate2 = "1.0.30"
+futures = "0.3"
+glob = "0.3.1"
+log = "0.4"
+percent-encoding = "2.3.1"
+raw-window-handle = "0.6.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tar = "0.4.40"
+tempfile = "3.10"
+trash = "5.2.9"
+uuid = { version = "1.20.0", features = ["serde", "v4"] }
+unicode-normalization = "0.1.23"
+zeroize = "1.9.0"
+libc = "0.2"
+libloading = "0.8"
+rustix = { version = "1.1.6", default-features = false, features = ["event", "fs", "pipe", "process", "std"] }
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+# zbus's own executor: timers for the portal's calls, which run there.
+async-io = "2.6"
+# Already locked through zbus: disk checks of bus calls, off its executor.
+blocking = "1.6"
+# Already locked through GPUI's Wayland backend: the compositor names the GPU it renders
+# with, before GPUI starts.
+wayland-client = "0.31.11"
+wayland-protocols = { version = "0.32.9", features = ["client"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+ctor = "1.0.14"
+walkdir = "2.5.0"

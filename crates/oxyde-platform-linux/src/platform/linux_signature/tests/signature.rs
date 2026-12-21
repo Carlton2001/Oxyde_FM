@@ -152,7 +152,7 @@ fn committed_key_dearmors_as_gpg_does_and_has_the_pinned_fingerprint() {
         .args(["--batch", "--with-colons", "--show-keys"])
         .arg(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/packaging/linux/signing/oxyde-packages.asc"
+            "/../../packaging/linux/signing/oxyde-packages.asc"
         ))
         .output()
         .unwrap();
@@ -173,7 +173,10 @@ fn armor_without_body_is_rejected() {
     assert_eq!(dearmor("no armor"), None);
 }
 
-const INSTALL_SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/linux/install.sh");
+const INSTALL_SCRIPT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../packaging/linux/install.sh"
+);
 
 #[test]
 fn install_script_embeds_the_committed_key() {

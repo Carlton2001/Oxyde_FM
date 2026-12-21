@@ -717,18 +717,3 @@ pub(super) fn worker_reply(mode: &str, path: &Path) -> crate::utils::preview_pro
 #[cfg(all(test, target_os = "windows"))]
 #[path = "thumbnails/tests/video_stream_tests.rs"]
 mod video_stream_tests;
-
-#[cfg(all(test, target_os = "linux"))]
-pub fn cached_thumbnail_in(
-    path: &Path,
-    generate: impl FnOnce() -> Result<RgbaImage, CommandError>,
-) -> Result<RgbaImage, CommandError> {
-    thumbnail_cache::CACHE.entry(&CacheCodec, path, generate)
-}
-
-#[cfg(all(test, target_os = "linux"))]
-#[path = "thumbnails/tests/thumbnail_cache_write_tests.rs"]
-mod thumbnail_cache_write_tests;
-#[cfg(all(test, target_os = "linux"))]
-#[path = "thumbnails/tests/thumbnail_decode_security_tests.rs"]
-mod thumbnail_decode_security_tests;

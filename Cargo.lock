@@ -4106,10 +4106,8 @@ dependencies = [
 name = "oxyde"
 version = "2.3.3"
 dependencies = [
- "async-io",
  "base64",
  "blake3",
- "blocking",
  "bzip2",
  "chrono",
  "ctor",
@@ -4138,6 +4136,7 @@ dependencies = [
  "oxyde-archive-protocol",
  "oxyde-core",
  "oxyde-platform-api",
+ "oxyde-platform-linux",
  "oxyde-platform-windows",
  "oxyde-preview",
  "oxyde-preview-protocol",
@@ -4166,11 +4165,8 @@ dependencies = [
  "unicode-segmentation",
  "uuid",
  "walkdir",
- "wayland-client",
- "wayland-protocols",
  "windows 0.62.2",
  "windows-core 0.62.2",
- "zbus",
  "zeroize",
  "zip",
  "zstd",
@@ -4240,6 +4236,46 @@ dependencies = [
  "tokio",
  "trash",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "oxyde-platform-linux"
+version = "2.3.3"
+dependencies = [
+ "async-io",
+ "base64",
+ "blake3",
+ "blocking",
+ "chrono",
+ "ctor",
+ "dirs 7.0.0",
+ "flate2",
+ "futures",
+ "glob",
+ "image",
+ "libc",
+ "libloading",
+ "log",
+ "oxyde-archive-protocol",
+ "oxyde-core",
+ "oxyde-platform-api",
+ "oxyde-preview-protocol",
+ "oxyde-worker-runtime",
+ "percent-encoding",
+ "raw-window-handle",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "trash",
+ "unicode-normalization",
+ "uuid",
+ "walkdir",
+ "wayland-client",
+ "wayland-protocols",
+ "zbus",
+ "zeroize",
 ]
 
 [[package]]

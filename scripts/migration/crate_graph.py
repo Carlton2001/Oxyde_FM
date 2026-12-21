@@ -1455,7 +1455,9 @@ SELF_TEST_FILES = {
                 "#[cfg(target_os = \"windows\")]\npub fn kept() { crate::w::only(); }\n"
                 "pub struct LowWire {\n    #[serde(default = \"shared_default\")]\n    pub v: u8,\n}\n"
                 "pub fn shared_default() -> u8 { 0 }\n",
-    "src/fl.rs": "#![cfg(target_os = \"linux\")]\npub fn on_linux() { crate::a::f(); }\n",
+    "src/fl.rs": "#![cfg(target_os = \"linux\")]\npub fn on_linux() { crate::a::f(); }\n"
+                 "#[cfg(windows)] pub fn impossible() { crate::a::f(); }\n"
+                 "pub fn block() { #[cfg(windows)] crate::a::f(); }\n",
     "src/nu.rs": "#[cfg(unix)]\npub fn un() { crate::a::f(); }\n#[cfg(not(unix))]\npub fn nu() { crate::a::f(); }\n"
                  "#[cfg(target_family = \"unix\")]\npub fn fam() { crate::a::f(); }\n",
     "src/dual.rs": "#[cfg(target_os = \"windows\")]\npub fn run() {}\n#[cfg(target_os = \"linux\")]\npub fn run() { crate::a::f(); }\n",
@@ -1599,6 +1601,9 @@ def self_test() -> int:
             (has("prod", "high -> native", "w::Impl", lib_stmt) and not has("prod", "high -> nativel", at=lib_stmt),
              "statement-level cfg(target_os) selects the use variant"),
             (has("prod", "nativel -> high", "a::f", "src/fl.rs:2"), "file-level #![cfg(target_os)]"),
+            (not any(has("prod", edge, "a::f", f"src/fl.rs:{line}")
+                     for edge in ("nativel -> high", "native -> high") for line in (3, 4)),
+             "mutually exclusive module, item and statement targets"),
             (has("prod", "nativel -> high", "a::f", "src/nu.rs:2") and not has("prod", "nativel -> high", at="src/nu.rs:4"),
              "cfg(unix) is Linux, cfg(not(unix)) is Windows"),
             (has("prod", "nativel -> high", "a::f", "src/nu.rs:6"), "cfg(target_family = \"unix\")"),

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// Committed beside the packaging; scripts/sign-linux-release.sh checks the secret key against it.
-const PACKAGE_KEY: &str = include_str!("../../packaging/linux/signing/oxyde-packages.asc");
+const PACKAGE_KEY: &str = include_str!("../../../../packaging/linux/signing/oxyde-packages.asc");
 const PACKAGE_KEY_FINGERPRINT: &str = "F9D76B9E3BEDD5EACC9CFE7DAC2E961F32029706";
 
 /// Check `signature`, the base64 of an armored detached signature, as the update

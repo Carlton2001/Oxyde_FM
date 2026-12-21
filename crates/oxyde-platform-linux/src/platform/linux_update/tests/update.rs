@@ -2,7 +2,10 @@ use super::*;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
 const APP_ID: &str = "io.github.Carlton2001.Oxyde";
-const INSTALL_SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/linux/install.sh");
+const INSTALL_SCRIPT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../packaging/linux/install.sh"
+);
 
 /// A home holding install.sh's layout, with `version` behind `current`.
 fn user_home(version: &str) -> (tempfile::TempDir, PathBuf) {
@@ -232,7 +235,7 @@ fn existing_script_is_never_overwritten() {
 
 /// A release archive whose install.sh is this checkout's, or `script` when given.
 fn release(folder: &Path, version: &str, script: Option<&[u8]>) -> PathBuf {
-    let packaging = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/linux");
+    let packaging = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/linux");
     let desktop = std::fs::read(packaging.join(format!("{APP_ID}.desktop"))).unwrap();
     let metainfo = std::fs::read(packaging.join(format!("{APP_ID}.metainfo.xml"))).unwrap();
     let ours = std::fs::read(INSTALL_SCRIPT).unwrap();

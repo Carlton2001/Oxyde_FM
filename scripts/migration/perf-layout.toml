@@ -2,7 +2,8 @@
 common = ["oxyde", "oxyde-archive-io-worker", "oxyde-archive-list-worker"]
 windows = ["oxyde-image-worker", "oxyde-folder-launcher"]
 linux_modules = ["linux_worker.rs", "linux_sandbox.rs", "linux_library.rs", "linux_sandbox"]
-platform = "src/platform"
+platform = "crates/oxyde-platform-linux/src/platform"
+legacy_platform = "src/platform"
 legacy_native = "src/platform/{os}_file_copy.rs"
 app = "src/ui/app"
 main = "src/main.rs"

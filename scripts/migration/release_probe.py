@@ -88,6 +88,8 @@ def compile_probe(directory, libs, libdirs, native, root):
             if "oxyde_preview_protocol" in libs:
                 required.append("oxyde_preview_protocol")
             source = root / LAYOUT["platform"]
+            if not (source / "linux_worker.rs").is_file():
+                source = root / LAYOUT["legacy_platform"]
             for name in LAYOUT["linux_modules"]:
                 copy = shutil.copytree if (source / name).is_dir() else shutil.copyfile
                 copy(source / name, scratch / name)

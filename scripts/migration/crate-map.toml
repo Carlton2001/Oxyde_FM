@@ -306,14 +306,6 @@ crate = "search"
 path = "src/commands/volume_format*"
 crate = "platform-api"
 
-[[rule]]
-path = "src/commands/volume_format/fat32.rs"
-crate = "platform-windows"
-
-[[rule]]
-path = "src/commands/volume_format/capacity.rs"
-crate = "platform-windows"
-
 # systems
 [[rule]]
 path = "src/systems/*"
@@ -428,6 +420,10 @@ path = "src/tests/trash_proof.rs"
 crate = "fs"
 
 [[rule]]
+path = "crates/oxyde-platform-linux/src/*"
+crate = "platform-linux"
+
+[[rule]]
 path = "crates/oxyde-platform-windows/src/*"
 crate = "platform-windows"
 
@@ -457,29 +453,20 @@ linux = "platform-linux"
 path = "src/platform/*"
 crate = "platform-api"
 
-[[rule]]
-path = "src/platform/windows_*"
-crate = "platform-windows"
-
-[[rule]]
-path = "src/platform/linux_*"
-crate = "platform-linux"
-
-[[rule]]
-path = "src/platform/worker_test_support.rs"
-crate = "platform-windows"
-
 [[target_split]]
 path = "src/platform/*"
-except = ["src/platform/windows_*", "src/platform/linux_*"]
 crate = "platform-api"
 windows = "platform-windows"
 linux = "platform-linux"
 
+[[rule]]
+path = "src/platform/thumbnails.rs"
+crate = "ui"
+
 # Buffer-specific extension of the contract in each native host.
 [[split]]
-file = "src/platform/mod.rs"
-default = "platform-api"
+file = "crates/oxyde-platform-linux/src/platform/mod.rs"
+default = "platform-linux"
 items = { NativePlatform = "platform-api" }
 
 [[split]]

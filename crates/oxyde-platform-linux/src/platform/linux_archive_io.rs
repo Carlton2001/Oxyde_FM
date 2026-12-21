@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
-const FLAG: &str = crate::commands::archive_io_worker::FLAG;
+const FLAG: &str = crate::utils::archive_io_protocol::FLAG;
 const MEMORY_BYTES: u64 = 1024 * 1024 * 1024;
 /// LZMA2 dictionaries and pending solid blocks share this envelope.
 const SEVEN_ENCODE_MEMORY_BYTES: u64 = 2 * MEMORY_BYTES;
