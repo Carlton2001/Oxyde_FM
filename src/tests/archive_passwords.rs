@@ -1,7 +1,9 @@
 //! A 7z with encrypted headers lists only with its password, sent on the worker's input.
-use super::*;
 use crate::models::error::ArchivePasswordFailure;
+use crate::models::{CommandError, FileEntry};
+use crate::platform::fixtures::listing::*;
 use crate::utils::archive_password::{forget, remember, ArchiveSecret};
+use std::path::{Path, PathBuf};
 
 fn secret(path: &Path) -> Option<ArchiveSecret> {
     crate::utils::archive_password::for_archive(path)

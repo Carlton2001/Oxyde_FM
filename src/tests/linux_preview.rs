@@ -1,6 +1,14 @@
-use super::*;
+use crate::platform::{
+    fixtures::{office_search_in, run_in, DEADLINE},
+    local_preview_worker_reply as reply,
+};
+use crate::utils::{
+    audio_metadata,
+    preview_protocol::{self, Reply},
+};
 use std::io::Write;
 use std::path::PathBuf;
+use std::{fs::File, io, path::Path};
 
 /// The real worker: `cargo build --offline --bins` comes first.
 fn oxyde() -> PathBuf {

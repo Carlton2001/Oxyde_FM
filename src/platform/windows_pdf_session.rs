@@ -326,51 +326,52 @@ impl Drop for Session {
 }
 
 #[cfg(test)]
-#[path = "windows_pdf_session/tests/recycle.rs"]
-mod recycle_tests;
+pub fn open_fixture(executable: &Path, path: &Path) -> impl super::PdfSession<image::RgbaImage> {
+    Session::open_in(executable, path).unwrap()
+}
+#[cfg(test)]
+pub fn write_pdf(path: &Path) {
+    // Two red pages: 72x144 then 144x72 points.
+    let pages = [(72, 144), (144, 72)];
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".to_string(),
+    ];
+    for (index, (width, height)) in pages.iter().enumerate() {
+        let content = format!("1 0 0 rg 0 0 {width} {height} re f\n");
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << >> /Contents {} 0 R >>", 4 + index * 2));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{content}endstream",
+            content.len()
+        ));
+    }
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{object}\nendobj\n", index + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
+    for offset in offsets {
+        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    std::fs::write(path, pdf).unwrap();
+}
 
 #[cfg(test)]
 mod tests {
     use super::super::PdfSession;
     use super::*;
-
-    pub(super) fn write_pdf(path: &Path) {
-        // Two red pages: 72x144 then 144x72 points.
-        let pages = [(72, 144), (144, 72)];
-        let mut objects = vec![
-            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-            "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".to_string(),
-        ];
-        for (index, (width, height)) in pages.iter().enumerate() {
-            let content = format!("1 0 0 rg 0 0 {width} {height} re f\n");
-            objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << >> /Contents {} 0 R >>", 4 + index * 2));
-            objects.push(format!(
-                "<< /Length {} >>\nstream\n{content}endstream",
-                content.len()
-            ));
-        }
-        let mut pdf = b"%PDF-1.4\n".to_vec();
-        let mut offsets = Vec::new();
-        for (index, object) in objects.iter().enumerate() {
-            offsets.push(pdf.len());
-            pdf.extend_from_slice(format!("{} 0 obj\n{object}\nendobj\n", index + 1).as_bytes());
-        }
-        let xref = pdf.len();
-        pdf.extend_from_slice(
-            format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
-        );
-        for offset in offsets {
-            pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
-        }
-        pdf.extend_from_slice(
-            format!(
-                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
-                objects.len() + 1
-            )
-            .as_bytes(),
-        );
-        std::fs::write(path, pdf).unwrap();
-    }
 
     #[test]
     fn session_keeps_the_document_open_across_page_requests() {

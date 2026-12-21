@@ -1,4 +1,4 @@
-use super::run_audio_metadata_in;
+use crate::platform::fixtures::run_audio_metadata_in;
 use crate::utils::audio_metadata::AudioMetadata;
 use lofty::{
     config::WriteOptions,

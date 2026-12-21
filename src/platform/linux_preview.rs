@@ -4,12 +4,8 @@
 use super::linux_worker::Worker;
 use super::thumbnails;
 use crate::models::CommandError;
-#[cfg(test)]
-use crate::utils::audio_metadata;
 use crate::utils::preview_protocol::{self, Reply};
 use oxyde_preview_protocol::office;
-#[cfg(test)]
-use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::sync::{Mutex, TryLockError};
@@ -18,7 +14,7 @@ use std::time::{Duration, Instant};
 const MEMORY_BYTES: u64 = 512 * 1024 * 1024;
 const VIEWER_MEMORY_BYTES: u64 = 1024 * 1024 * 1024;
 const COVER_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
-const DEADLINE: Duration = Duration::from_secs(15);
+pub const DEADLINE: Duration = Duration::from_secs(15);
 const VIEWER_DEADLINE: Duration = Duration::from_secs(30);
 /// Content search does not wait behind itself for longer than one document may take.
 static SEARCH_SLOT: Mutex<()> = Mutex::new(());
@@ -34,7 +30,7 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
     run_in(&std::env::current_exe()?, mode, &path)
 }
 
-fn run_in(executable: &Path, mode: &str, path: &Path) -> io::Result<Vec<u8>> {
+pub fn run_in(executable: &Path, mode: &str, path: &Path) -> io::Result<Vec<u8>> {
     let (memory, deadline, limit) = match mode {
         "image-viewer" => (
             VIEWER_MEMORY_BYTES,
@@ -91,7 +87,7 @@ pub(super) fn office_search(
     )
 }
 
-fn office_search_in(
+pub fn office_search_in(
     executable: &Path,
     path: &Path,
     deadline: Duration,
@@ -144,7 +140,3 @@ fn one_frame(image: image::RgbaImage) -> Reply {
         natural_size: None,
     }
 }
-
-#[cfg(test)]
-#[path = "linux_preview/tests/workers.rs"]
-mod tests;

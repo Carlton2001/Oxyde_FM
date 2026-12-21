@@ -4,7 +4,7 @@ pub type ViewerMediaControl = viewer_media::ViewerMediaControl<image::RgbaImage>
 #[cfg(windows)]
 pub type ShellNewEntry = oxyde_platform_api::platform::ShellNewEntry<image::RgbaImage>;
 #[cfg(test)]
-mod built_binary;
+pub(crate) mod built_binary;
 #[cfg(target_os = "windows")]
 pub mod clipboard;
 mod hardware;
@@ -394,3 +394,19 @@ fn audio_cover(
 #[cfg(test)]
 #[path = "tests/installation.rs"]
 mod installation_tests;
+
+#[cfg(all(test, windows))]
+pub(crate) mod fixtures {
+    pub use super::{
+        windows_pdf_session::{open_fixture, write_pdf},
+        windows_preview_worker::{run_audio_metadata_in, with_fields_session},
+        windows_trash_clipboard::{apartment, shell_transfer},
+    };
+}
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) mod fixtures {
+    pub use super::linux_preview::{office_search_in, run_in, DEADLINE};
+    pub mod listing {
+        pub use super::super::linux_archive_list::{index_in, list_in, verify_in, DEADLINE};
+    }
+}

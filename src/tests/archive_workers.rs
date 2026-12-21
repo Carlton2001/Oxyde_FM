@@ -1,5 +1,7 @@
-use super::*;
+use crate::platform::fixtures::listing::*;
+use std::io;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 
 fn worker() -> PathBuf {
     let executable = crate::platform::built_binary::path("oxyde-archive-list-worker");

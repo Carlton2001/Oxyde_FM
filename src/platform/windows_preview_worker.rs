@@ -212,7 +212,7 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
     }
 }
 
-fn run_audio_metadata_in(executable: &Path, path: &Path) -> io::Result<Vec<u8>> {
+pub fn run_audio_metadata_in(executable: &Path, path: &Path) -> io::Result<Vec<u8>> {
     let source = super::platform().retain_archive_source(path)?;
     let mut command = Command::new(executable);
     command.arg(modes::audio::FLAG);
@@ -225,10 +225,6 @@ fn run_audio_metadata_in(executable: &Path, path: &Path) -> io::Result<Vec<u8>> 
         &|| Ok(()),
     )
 }
-
-#[cfg(test)]
-#[path = "windows_preview_worker/tests/audio_metadata.rs"]
-mod audio_metadata_tests;
 
 pub(super) fn run_image_mode_in(
     executable: &Path,
@@ -706,3 +702,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+pub use image_session::with_fields_session;

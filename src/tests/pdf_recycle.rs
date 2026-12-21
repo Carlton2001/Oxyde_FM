@@ -1,4 +1,4 @@
-use super::*;
+use crate::platform::fixtures::{open_fixture, write_pdf};
 use crate::{
     models::transaction::HistoryFileIdentity,
     platform::{platform, PdfSession, ShellDeleteControl},
@@ -17,7 +17,7 @@ impl Fixture {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("viewer-recycle.pdf");
-        super::tests::write_pdf(&path);
+        write_pdf(&path);
         Self { path, _root: root }
     }
 }
@@ -45,7 +45,7 @@ fn native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained
     for viewed in [false, true] {
         let fixture = Fixture::new();
         let retained_session = if viewed {
-            let mut session = Session::open_in(&executable, &fixture.path).unwrap();
+            let mut session = open_fixture(&executable, &fixture.path);
             session.page(0).unwrap();
             session.close().unwrap();
             assert!(

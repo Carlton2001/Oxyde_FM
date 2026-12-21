@@ -515,5 +515,20 @@ mod tests;
 mod audio_tests;
 
 #[cfg(test)]
-#[path = "image_session/tests/fields.rs"]
-mod fields_tests;
+pub fn with_fields_session(
+    executable: &Path,
+    check: impl FnOnce(&mut dyn FnMut(&Path) -> Vec<u8>),
+) {
+    use windows::Win32::System::Threading::GetProcessId;
+    let mut session = Session::start_with(executable, Instant::now(), FIELDS).unwrap();
+    let process = HANDLE(session.worker.child.as_raw_handle());
+    let pid = unsafe { GetProcessId(process) };
+    let mut read = |path: &Path| -> Vec<u8> {
+        let file = std::fs::File::open(path).unwrap();
+        let reply = session.request(&file, FIELDS_KIND, Instant::now(), DEADLINE);
+        fields_reply(&reply.unwrap()).unwrap()
+    };
+    check(&mut read);
+    assert_eq!(unsafe { GetProcessId(process) }, pid);
+    assert!(session.reusable());
+}

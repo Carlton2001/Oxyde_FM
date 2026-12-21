@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 const MEMORY_BYTES: u64 = 512 * 1024 * 1024;
-const DEADLINE: Duration = Duration::from_secs(120);
+pub const DEADLINE: Duration = Duration::from_secs(120);
 // Independent admissions: a long search never delays navigation.
 static SLOT: Mutex<()> = Mutex::new(());
 static SEARCH_SLOT: Mutex<()> = Mutex::new(());
@@ -71,7 +71,7 @@ pub(super) fn verify(
     verify_in(&executable()?, path, secret, DEADLINE)
 }
 
-fn verify_in(
+pub fn verify_in(
     executable: &Path,
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
@@ -89,7 +89,7 @@ fn verify_in(
     archive_listing_protocol::decode_index(&bytes, path, &|| Ok(())).map(drop)
 }
 
-fn list_in(
+pub fn list_in(
     executable: &Path,
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
@@ -123,7 +123,7 @@ fn stream_member(path: &Path, mut entries: Vec<FileEntry>) -> Vec<FileEntry> {
     entries
 }
 
-fn index_in(
+pub fn index_in(
     executable: &Path,
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
@@ -192,11 +192,3 @@ fn confined(
         }
     })
 }
-
-#[cfg(test)]
-#[path = "linux_archive_list/tests/workers.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "linux_archive_list/tests/passwords.rs"]
-mod password_tests;

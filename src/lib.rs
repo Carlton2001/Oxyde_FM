@@ -18,3 +18,7 @@ pub fn install() {
 fn install_test_platform() {
     crate::install();
 }
+
+#[cfg(test)]
+#[path = "tests/mod.rs"]
+mod native_tests;

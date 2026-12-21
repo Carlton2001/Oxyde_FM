@@ -378,6 +378,55 @@ crate = "archive"
 path = "src/utils/preview_protocol.rs"
 crate = "preview-protocol"
 
+# Tests retain their consumer even when declared by the facade.
+[[rule]]
+path = "src/tests/archive_passwords.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/tests/archive_workers.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/tests/audio_metadata.rs"
+crate = "ui"
+
+[[rule]]
+path = "src/tests/copy_names.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/tests/deletion_history.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/tests/disk_images.rs"
+crate = "archive"
+
+[[rule]]
+path = "src/tests/image_fields.rs"
+crate = "ui"
+
+[[rule]]
+path = "src/tests/linux_preview.rs"
+crate = "ui"
+
+[[rule]]
+path = "src/tests/pdf_recycle.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/tests/shell_transfer.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/tests/trash_listing.rs"
+crate = "fs"
+
+[[rule]]
+path = "src/tests/trash_proof.rs"
+crate = "fs"
+
 # platform
 [[rule]]
 path = "src/platform/*"
@@ -468,9 +517,3 @@ id = "T04"
 lot = "7c"
 from = "fs"
 action = "Les tests du moteur qui créent ou lisent de vraies archives rejoignent les tests d'oxyde-archive"
-
-[[change]]
-id = "T06"
-lot = "6d"
-files = ["src/platform/*"]
-action = "Les tests natifs qui exercent le moteur, les archives ou les lecteurs rejoignent les tests de leur consommateur, avec l'implémentation native en dépendance de développement"
