@@ -28,6 +28,9 @@ accepted = ["GPL-3.0-only"]
 [oxyde-platform-api]
 accepted = ["GPL-3.0-only"]
 
+[oxyde-platform-windows]
+accepted = ["GPL-3.0-only"]
+
 [oxyde-worker-runtime]
 accepted = ["GPL-3.0-only"]
 

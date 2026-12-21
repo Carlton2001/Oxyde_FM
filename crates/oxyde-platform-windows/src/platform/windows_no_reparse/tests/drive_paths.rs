@@ -118,7 +118,10 @@ fn loopback_share(path: &std::path::Path) -> Option<std::path::PathBuf> {
 // OBJ_DONT_REPARSE (error 4395): network paths must fall back to the walk.
 #[test]
 fn network_paths_open_whatever_the_kernel_verdict() {
-    let crate_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let crate_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
     let Some(shared) = loopback_share(crate_root) else {
         return;
     };

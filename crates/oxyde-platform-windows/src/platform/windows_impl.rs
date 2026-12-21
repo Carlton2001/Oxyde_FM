@@ -2008,11 +2008,11 @@ impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Repl
 }
 
 impl super::NativePlatform for WindowsPlatform {
-    #[cfg(test)]
+    #[cfg(feature = "test-support")]
     fn set_fixture_case_sensitive(&self, path: &std::path::Path) -> std::io::Result<()> {
         super::windows_file_names::set_fixture_case_sensitive(path)
     }
-    #[cfg(test)]
+    #[cfg(feature = "test-support")]
     fn set_fixture_file_attributes(
         &self,
         path: &std::path::Path,

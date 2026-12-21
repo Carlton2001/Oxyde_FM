@@ -48,4 +48,4 @@ For a single scenario, put its name after the test target and before `--`. Check
 | `search_office.rs` | Windows | Public Office search with its real LPAC worker |
 | `transfer_destination_collisions.rs` | Windows | Production transfer planning |
 
-`support/` holds what these binaries pull in with `#[path]`: shared fixtures (`iso.rs`, `seven_crc.rs`), scenario groups, and standalone adversarial programs compiled by the tests and never shipped (`forged_tar_worker.rs`, `sandbox_probe.rs`). `src/platform/windows_process_launch.rs` also uses `native_probe.rs`.
+`support/` holds what these binaries pull in with `#[path]`: shared fixtures (`iso.rs`, `seven_crc.rs`), scenario groups, and standalone adversarial programs compiled by the tests and never shipped (`forged_tar_worker.rs`, `sandbox_probe.rs`). `crates/oxyde-platform-windows/src/platform/windows_process_launch.rs` also uses `native_probe.rs`.

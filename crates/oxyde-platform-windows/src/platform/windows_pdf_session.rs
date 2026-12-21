@@ -325,11 +325,11 @@ impl Drop for Session {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub fn open_fixture(executable: &Path, path: &Path) -> impl super::PdfSession<image::RgbaImage> {
     Session::open_in(executable, path).unwrap()
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn write_pdf(path: &Path) {
     // Two red pages: 72x144 then 144x72 points.
     let pages = [(72, 144), (144, 72)];

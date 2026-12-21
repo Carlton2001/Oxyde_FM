@@ -54,9 +54,9 @@ fn image_cursor(hwnd: HWND, dragging: bool) -> windows::Win32::UI::WindowsAndMes
     use windows::Win32::UI::WindowsAndMessaging::{CreateIconFromResourceEx, HCURSOR, IMAGE_FLAGS};
     static CURSORS: OnceLock<Mutex<HashMap<(bool, u32), usize>>> = OnceLock::new();
     let bytes: &[u8] = if dragging {
-        include_bytes!("../../assets/cursors/hand-grab.cur")
+        include_bytes!("../../../../assets/cursors/hand-grab.cur")
     } else {
-        include_bytes!("../../assets/cursors/search.cur")
+        include_bytes!("../../../../assets/cursors/search.cur")
     };
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) }.max(96);
     let requested = 32 * dpi / 96;

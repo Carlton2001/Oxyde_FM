@@ -703,5 +703,5 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub use image_session::with_fields_session;

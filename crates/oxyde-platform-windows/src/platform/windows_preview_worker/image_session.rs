@@ -514,7 +514,7 @@ mod tests;
 #[path = "image_session/tests/audio.rs"]
 mod audio_tests;
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub fn with_fields_session(
     executable: &Path,
     check: impl FnOnce(&mut dyn FnMut(&Path) -> Vec<u8>),

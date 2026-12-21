@@ -91,6 +91,23 @@ class Comparison(unittest.TestCase):
         self.data["targets"][1]["target"] = "oxyde/test/archive_io_pipeline"
         self.check("unexpected empty")
 
+    def test_native_move_requires_the_inactive_harness(self):
+        old = copy.deepcopy(self.data)
+        old["sha"] = "a" * 40
+        policy = tomllib.loads(inventory.POLICY.read_text(encoding="utf-8"))
+        name = "oxyde-platform-linux/lib/oxyde_platform_linux"
+        doc = name.replace("/lib/", "/doc/")
+        policy["native"] = {"linux": {"target": name, "windows": [old["sha"]]}}
+        policy["empty"]["windows"].update({name: "inactive", doc: "no examples"})
+        self.data["targets"].append({"target": doc, "tests": []})
+        with self.assertRaisesRegex(ValueError, "missing new empty"):
+            inventory.compare(old, self.data, policy)
+        self.data["targets"].append({"target": name, "tests": []})
+        inventory.compare(old, self.data, policy)
+        self.data["targets"][-1]["tests"] = self.rows[:1]
+        with self.assertRaisesRegex(ValueError, "missing new empty"):
+            inventory.compare(old, self.data, policy)
+
     def test_missing_empty_target(self):
         self.data["targets"].pop()
         self.check("changed empty")

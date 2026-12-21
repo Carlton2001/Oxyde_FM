@@ -14,7 +14,10 @@ pub fn executable() -> PathBuf {
             let mut command = Command::new("rustc");
             command
                 .args(["--edition=2021", "-C", "panic=abort", "-O"])
-                .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/sandbox_probe.rs"))
+                .arg(
+                    Path::new(env!("CARGO_MANIFEST_DIR"))
+                        .join("../../tests/support/sandbox_probe.rs"),
+                )
                 .arg("-o")
                 .arg(&path);
             // Other tests can hold an inheritance interval while this thread

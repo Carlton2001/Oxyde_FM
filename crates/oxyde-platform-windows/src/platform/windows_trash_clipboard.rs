@@ -147,12 +147,12 @@ pub(super) fn set_files(paths: Vec<PathBuf>, cut: bool) -> Result<(), String> {
     .map_err(|_| "Shell clipboard worker panicked".to_string())?
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub fn apartment() -> impl Drop {
     OleApartment::new().unwrap()
 }
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub fn shell_transfer(physical: &[PathBuf], destination: &Path, cut: bool) {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;

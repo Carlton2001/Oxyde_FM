@@ -190,8 +190,8 @@ pub(super) fn restore_history(
     items: Vec<trash::TrashItem>,
     journal: &[crate::models::transaction::HistoryDeletedItem],
 ) -> Result<(), String> {
+    use crate::models::error::history_delete_failure as history_failure;
     use crate::models::transaction::HistoryDeletedItem;
-    use crate::systems::history_delete::failure as history_failure;
     // The recorded object among the items, still the one the journal names.
     let recorded = |entry: &HistoryDeletedItem,
                     item: &trash::TrashItem|

@@ -4125,7 +4125,6 @@ dependencies = [
  "gpui_platform",
  "image",
  "jwalk",
- "lazy_static",
  "libc",
  "libloading",
  "lofty",
@@ -4135,11 +4134,11 @@ dependencies = [
  "mden-syntax",
  "minisign-verify",
  "notify",
- "once_cell",
  "oxyde-archive-codec",
  "oxyde-archive-protocol",
  "oxyde-core",
  "oxyde-platform-api",
+ "oxyde-platform-windows",
  "oxyde-preview",
  "oxyde-preview-protocol",
  "oxyde-worker-runtime",
@@ -4241,6 +4240,35 @@ dependencies = [
  "tokio",
  "trash",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "oxyde-platform-windows"
+version = "2.3.3"
+dependencies = [
+ "blake3",
+ "ctor",
+ "futures",
+ "image",
+ "lazy_static",
+ "lofty",
+ "log",
+ "once_cell",
+ "oxyde-archive-protocol",
+ "oxyde-core",
+ "oxyde-platform-api",
+ "oxyde-preview-protocol",
+ "oxyde-worker-runtime",
+ "raw-window-handle",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "trash",
+ "uuid",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "zeroize",
 ]
 
 [[package]]

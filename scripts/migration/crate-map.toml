@@ -427,6 +427,31 @@ crate = "fs"
 path = "src/tests/trash_proof.rs"
 crate = "fs"
 
+[[rule]]
+path = "crates/oxyde-platform-windows/src/*"
+crate = "platform-windows"
+
+[[rule]]
+path = "crates/platform-native/*"
+crate = "platform-api"
+
+# Shared source adapters keep the contract they implement. Cargo checks
+# the actual native packages, including the image features they resolve.
+[[rule]]
+path = "crates/platform-native/preview_protocol.rs"
+crate = "preview-protocol"
+
+[[split]]
+file = "crates/platform-native/thumbnails.rs"
+default = "platform-api"
+items = { READERS = "platform-api", ThumbnailReaders = "platform-api" }
+
+[[target_split]]
+path = "crates/platform-native/thumbnails*"
+crate = "platform-api"
+windows = "platform-windows"
+linux = "platform-linux"
+
 # platform
 [[rule]]
 path = "src/platform/*"
@@ -450,6 +475,17 @@ except = ["src/platform/windows_*", "src/platform/linux_*"]
 crate = "platform-api"
 windows = "platform-windows"
 linux = "platform-linux"
+
+# Buffer-specific extension of the contract in each native host.
+[[split]]
+file = "src/platform/mod.rs"
+default = "platform-api"
+items = { NativePlatform = "platform-api" }
+
+[[split]]
+file = "crates/oxyde-platform-windows/src/platform/mod.rs"
+default = "platform-windows"
+items = { NativePlatform = "platform-api" }
 
 # ------------------------------------------------------------------ splits
 

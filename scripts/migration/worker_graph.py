@@ -13,7 +13,7 @@ IMAGE = "oxyde-image-worker"
 WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker", IMAGE}
 LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
-    "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
+    "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime", "oxyde-platform-windows",
 }
 
 
@@ -53,6 +53,10 @@ def check(root, triple, members_only=False):
         test_allowed = allowed.union(policy.get("dev", []))
         for dep in package["dependencies"]:
             target = dep["name"]
+            if name in ("oxyde-platform-windows", "oxyde-platform-linux"):
+                os = name.removeprefix("oxyde-platform-")
+                if dep["target"] != f'cfg(target_os = "{os}")':
+                    raise ValueError(f"{name}: ungated {dep['kind'] or 'normal'} dependency {target}")
             if name == "oxyde-worker-runtime" and (target == "oxyde" or target.startswith("oxyde-")):
                 raise ValueError(f"{name} -> {target} ({dep['kind'] or 'normal'})")
             if target not in members:

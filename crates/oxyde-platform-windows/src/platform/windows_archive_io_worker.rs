@@ -148,7 +148,7 @@ pub(super) fn run_in(
     let session = uuid::Uuid::new_v4();
     let mut command = Command::new(executable);
     command
-        .arg(crate::commands::archive_io_worker::FLAG)
+        .arg(crate::utils::archive_io_protocol::FLAG)
         .arg(session.to_string());
     let memory = worker_memory(&operation);
     supervise(

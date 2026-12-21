@@ -37,7 +37,7 @@ pub(super) fn run_in(
 ) -> Result<Vec<FileEntry>, CommandError> {
     let mut command = Command::new(executable);
     command
-        .arg(crate::commands::archive_handle_worker::FLAG)
+        .arg(crate::utils::archive_listing_protocol::HANDLE_FLAG)
         .arg(archive_listing_protocol::DIRECTORY_MODE)
         .arg(path)
         .arg(internal);
@@ -108,7 +108,7 @@ pub(super) fn index_in(
 ) -> Result<Vec<FileEntry>, CommandError> {
     let mut command = Command::new(executable);
     command
-        .arg(crate::commands::archive_handle_worker::FLAG)
+        .arg(crate::utils::archive_listing_protocol::HANDLE_FLAG)
         .arg(archive_listing_protocol::INDEX_MODE)
         .arg(path)
         .arg("");
@@ -131,7 +131,7 @@ pub(super) fn verify_in(
 ) -> Result<(), CommandError> {
     let mut command = Command::new(executable);
     command
-        .arg(crate::commands::archive_handle_worker::FLAG)
+        .arg(crate::utils::archive_listing_protocol::HANDLE_FLAG)
         .arg(archive_listing_protocol::VERIFY_MODE)
         .arg(path)
         .arg("");

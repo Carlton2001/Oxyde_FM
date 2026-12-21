@@ -514,6 +514,9 @@ class Workspace:
             name = item_name(toks, k, kind)
             this_top = top or name
             test = module.test or a.test
+            # A shared source can be mounted in both target-specific libraries.
+            if module.target and a.target and module.target != a.target:
+                continue
             target = module.target or a.target
             item = Item(kind, name, vis, toks[k].line, test, target, toks[k:e], this_top, module,
                         toks[k:min(e, k + 200)])
@@ -740,6 +743,9 @@ def references(ws: Workspace, item: Item):
             targets = []
             head = path[0]
             where = stmt_targets.get(i) or item.target
+            if where and item.target and where != item.target:
+                i = j
+                continue
             if head in ("crate", "super", "self", "oxyde_lib") or head in ws.roots:
                 # visibility restrictions, receivers and bare roots name no item
                 if len(path) > 1:
@@ -1113,7 +1119,7 @@ def main(argv: list[str] | None = None) -> int:
                         return "extern"
                     target = [a[0], a[1] + path[1:]]
                 elif path[0] in m.items:
-                    return crate_for(m, path[0])
+                    return crate_for(m, path[0], item.target)
                 else:
                     return "extern"
             if target[0] == "extern":
@@ -1121,7 +1127,7 @@ def main(argv: list[str] | None = None) -> int:
             r = ws.resolve(target[0], target[1])
             if not r or r[0] == "extern":
                 return "extern"
-            return crate_for(r[0], top_of(r[0], r[1]) if r[1] else r[0].top)
+            return crate_for(r[0], top_of(r[0], r[1]) if r[1] else r[0].top, item.target)
         tc = crate_path(ty)
         found = None
         if trait is None:

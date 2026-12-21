@@ -61,7 +61,7 @@ pub(super) fn fold(name: &OsStr) -> OsString {
 #[path = "windows_file_names/tests/comparison.rs"]
 mod tests;
 
-#[cfg(test)]
+#[cfg(feature = "test-support")]
 pub(super) fn set_fixture_case_sensitive(path: &std::path::Path) -> io::Result<()> {
     use std::os::windows::fs::OpenOptionsExt;
     use windows::Win32::Storage::FileSystem::{

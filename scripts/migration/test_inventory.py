@@ -261,7 +261,20 @@ def compare(reference, candidate, policy):
     def rules(section):
         return policy.get(section, {}).get(reference["sha"], {}).get(reference["os"], {})
 
-    moves = rules("moves")
+    moves = dict(rules("moves"))
+    introduced = set()
+    for owner, group in policy.get("native", {}).items():
+        if reference["sha"] not in group[reference["os"]]:
+            continue
+        target = group["target"]
+        introduced.add(target.replace("/lib/", "/doc/"))
+        if owner != reference["os"]:
+            introduced.add(target)
+            continue
+        for name in group["names"]:
+            source = "oxyde/lib/oxyde_lib/" + name
+            require(source not in moves, f"duplicate move source: {source}")
+            moves[source] = target + "/" + name
     added, removed = rules("added"), rules("removed")
     for section in (added, removed):
         require(all(isinstance(reason, str) and reason.strip() for reason in section.values()),
@@ -290,7 +303,9 @@ def compare(reference, candidate, policy):
     def empty_targets(data):
         return {t["target"] for t in data["targets"] if not t["tests"]}
 
-    changed = empty_targets(reference) ^ empty_targets(candidate)
+    before, after = empty_targets(reference), empty_targets(candidate)
+    require(introduced <= after - before, f"missing new empty targets: {sorted(introduced - (after - before))}")
+    changed = (before ^ after) - introduced
     # A justified first/last test may change an existing empty harness.
     common = {t["target"] for t in reference["targets"]} & {t["target"] for t in candidate["targets"]}
     declared = {"/".join(key.split("/", 3)[:3]) for key in (*added, *removed, *moves, *moves.values())}
