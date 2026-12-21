@@ -6,7 +6,8 @@ use std::borrow::Cow;
 pub(super) fn split(name: &str, directory: bool, compound: bool) -> (&str, &str) {
     if !directory {
         if compound {
-            if let Some((stem, extension)) = crate::utils::archive::split_compound_tar_suffix(name)
+            if let Some((stem, extension)) =
+                oxyde_core::utils::archive::split_compound_tar_suffix(name)
             {
                 if !stem.is_empty() {
                     return (stem, extension);

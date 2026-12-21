@@ -14,7 +14,7 @@ WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker", IMAGE}
 LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
     "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
-    "oxyde-platform-windows", "oxyde-platform-linux",
+    "oxyde-platform-windows", "oxyde-platform-linux", "oxyde-rename",
 }
 
 

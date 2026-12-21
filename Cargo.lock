@@ -4140,6 +4140,7 @@ dependencies = [
  "oxyde-platform-windows",
  "oxyde-preview",
  "oxyde-preview-protocol",
+ "oxyde-rename",
  "oxyde-worker-runtime",
  "percent-encoding",
  "pulldown-cmark",
@@ -4335,6 +4336,19 @@ dependencies = [
  "oxyde-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "oxyde-rename"
+version = "2.3.3"
+dependencies = [
+ "chrono",
+ "oxyde-core",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -286,18 +286,14 @@ crate = "image-worker"
 path = "src/commands/icon_session_worker.rs"
 crate = "oxyde"
 
+# Capture, reading and preparation stay with the engine; the names come from oxyde-rename.
 [[rule]]
 path = "src/commands/batch_rename/*"
+crate = "fs"
+
+[[rule]]
+path = "crates/oxyde-rename/src/*"
 crate = "rename"
-
-# Capture, reading and preparation stay with the engine; the names are computed apart.
-[[rule]]
-path = "src/commands/batch_rename/execution.rs"
-crate = "fs"
-
-[[rule]]
-path = "src/commands/batch_rename/batch.rs"
-crate = "fs"
 
 [[rule]]
 path = "src/commands/duplicates*"

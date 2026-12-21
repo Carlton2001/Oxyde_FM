@@ -1,10 +1,10 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 53a9e182 (sources modifiées) avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur 437e16f1 (sources modifiées) avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
-| Fichiers Rust suivis sous src, tests, examples et crates | 1565 |
+| Fichiers Rust suivis sous src, tests, examples et crates | 1568 |
 | Fichiers hors de l'arbre des modules / non autorisés | 2 / 0 |
 | Fichiers de production sans crate cible | 0 |
 | Fichiers découpés avec éléments non affectés | 0 |
@@ -13,7 +13,7 @@ Généré par `scripts/migration/crate_graph.py` sur 53a9e182 (sources modifiée
 | Impl contraires à la règle orpheline ou inhérentes hors crate | 0 |
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
-| Références de production vers un élément non public d'une autre crate | 1428 |
+| Références de production vers un élément non public d'une autre crate | 1656 |
 | Transformations planifiées / références couvertes | 5 / 87 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
@@ -111,7 +111,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | folder-launcher → platform-windows | 1 | `platform::windows_folder_launcher::run` |
 | fs → archive | 4 | `systems::archive_owned_tree::OwnedTree`, `systems::archive_workspace`, `systems::archive_workspace::virtual_destination`, `systems::archive_workspace::virtual_source` |
 | fs → platform-api | 8 | `platform::file_names::FileNameRules`, `platform::pause_thumbnail_writes`, `platform::service::platform`, `platform::thread_priority::RestoreNormalPriority`, `platform::thread_priority::ThreadPriority`, `platform::thread_priority::apply_thread_priority`, `platform::thread_priority::current_thread_priority`, `platform::thread_priority::follow_turbo_priority` |
-| fs → rename | 12 | `commands::batch_rename::assessment::Assessment`, `commands::batch_rename::assessment::Captured`, `commands::batch_rename::assessment::Change`, `commands::batch_rename::assessment::Entry`, `commands::batch_rename::assessment::Progress`, `commands::batch_rename::assessment::Request`, `commands::batch_rename::assessment::Source`, `commands::batch_rename::assessment::assess` … |
+| fs → rename | 16 | `commands::batch_rename::assessment::Assessment`, `commands::batch_rename::assessment::Captured`, `commands::batch_rename::assessment::Change`, `commands::batch_rename::assessment::Conflict`, `commands::batch_rename::assessment::Entry`, `commands::batch_rename::assessment::Field`, `commands::batch_rename::assessment::Media`, `commands::batch_rename::assessment::Progress` … |
 | image-worker → worker-runtime | 1 | `windows::finish_failed_worker_shutdown` |
 | oxyde → platform-api | 1 | `platform::service::platform` |
 | oxyde → platform-linux | 1 | `platform::linux_impl::install` |
@@ -125,10 +125,10 @@ Références de production entre crates distinctes vers un élément ou un modul
 | search → archive | 1 | `commands::archive::index_archive_contents` |
 | search → platform-api | 1 | `platform::service::platform` |
 | ui → config | 1 | `models::config::viewer_applications::viewer_application_name` |
-| ui → fs | 11 | `commands::ops::linux_trash::list_trash_fallback`, `commands::ops::linux_trash::restore_items_report`, `commands::ops::trash_listing::list_trash_fallback`, `commands::ops::trash_restore::restore_items_report`, `systems::file_ops::history_redo::RedoCopyPanel`, `systems::file_ops::item_outcomes::ItemOutcome`, `systems::file_ops::overview::compare_names`, `systems::file_ops::summaries::OperationDetail` … |
+| ui → fs | 15 | `commands::batch_rename::batch::Cache`, `commands::batch_rename::batch::Evaluation`, `commands::batch_rename::batch::evaluate`, `commands::batch_rename::batch::explain`, `commands::ops::linux_trash::list_trash_fallback`, `commands::ops::linux_trash::restore_items_report`, `commands::ops::trash_listing::list_trash_fallback`, `commands::ops::trash_restore::restore_items_report` … |
 | ui → oxyde | 2 | `trace_shutdown_request`, `trace_shutdown_stage` |
 | ui → platform-api | 20 | `platform::media::DocumentTemplate`, `platform::media::KdeLimitAction`, `platform::media::KdeTrashLimits`, `platform::media::PdfPageText`, `platform::media::PdfSession`, `platform::media::ShellNewCommand`, `platform::media::ShellNewTemplate`, `platform::media::TrashRetention` … |
-| ui → rename | 27 | `commands::batch_rename::assessment::Action`, `commands::batch_rename::assessment::Cache`, `commands::batch_rename::assessment::Change`, `commands::batch_rename::assessment::Condition`, `commands::batch_rename::assessment::CounterStyle`, `commands::batch_rename::assessment::DateFormat`, `commands::batch_rename::assessment::Draft`, `commands::batch_rename::assessment::Evaluation` … |
+| ui → rename | 28 | `commands::batch_rename::assessment::Action`, `commands::batch_rename::assessment::Change`, `commands::batch_rename::assessment::Condition`, `commands::batch_rename::assessment::CounterStyle`, `commands::batch_rename::assessment::DateFormat`, `commands::batch_rename::assessment::Draft`, `commands::batch_rename::assessment::Failure`, `commands::batch_rename::assessment::Field` … |
 | ui → search | 1 | `commands::search::criteria::ArchiveSearchLimitation` |
 | ui → worker-runtime | 4 | `linux::finish_process_shutdown`, `linux::initialize_preview_worker`, `windows::finish_process_shutdown`, `windows::initialize_preview_worker` |
 
@@ -146,6 +146,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | config → core | 1 : `src/models/preferences.rs:171` oxyde_core.models.preferences.Language |
 | fs → core | 1 : `src/systems/history_delete.rs:3` crate.models.error.history_delete_failure |
 | fs → platform-api | 10 : `src/app_paths.rs:1` oxyde_platform_api.app_paths, `src/commands/io.rs:106` oxyde_platform_api.commands.io.is_network_server, `src/commands/ops.rs:224` oxyde_platform_api.commands.ops.TrashSystemConfig, `src/models/transaction.rs:119` oxyde_platform_api.models.transaction, `src/systems/mod.rs:17` oxyde_platform_api.systems.copy_diagnostics, `src/systems/mod.rs:18` oxyde_platform_api.systems.copy_durability (+4) |
+| fs → rename | 1 : `src/commands/batch_rename/mod.rs:4` oxyde_rename.commands.batch_rename |
 | image-worker → preview-protocol | 10 : `src/commands/audio_handle_worker.rs:9` oxyde_preview_protocol.modes.audio.FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FIELDS_KIND, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FIELDS_REQUESTS, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.SESSION_FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.SESSION_REQUESTS (+4) |
 | oxyde → preview-protocol | 4 : `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.FLAG, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_INPUT, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REPLY, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REQUESTS |
 | platform-api → archive-codec | 1 : `src/utils/mod.rs:14` oxyde_archive_codec.utils.archive_codec |
@@ -167,7 +168,6 @@ Références de production entre crates distinctes vers un élément ou un modul
 | platform-windows → platform-api | 18 : `crates/oxyde-platform-windows/src/platform/mod.rs:1` oxyde_platform_api.platform, `crates/oxyde-platform-windows/src/platform/mod.rs:107` service.platform, `crates/oxyde-platform-windows/src/platform/mod.rs:111` thumbnails.ThumbnailReaders, `crates/oxyde-platform-windows/src/platform/mod.rs:111` thumbnails.READERS, `crates/oxyde-platform-windows/src/platform/hardware.rs:1` oxyde_platform_api.platform.hardware_paths.is_network_path, `crates/oxyde-platform-windows/src/platform/windows_preview_quota.rs:13` super.preview_cache_names.recognized (+12) |
 | platform-windows → preview-protocol | 6 : `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_THUMBNAIL_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.IMAGE_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.THUMBNAIL_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.VIEWER_KIND, `crates/oxyde-platform-windows/src/lib.rs:20` crate.preview_protocol |
 | preview → preview-protocol | 11 : `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.AudioFormat, `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.AudioMetadata, `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.Cover, `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.MAX_REPLY, `crates/oxyde-preview/src/utils/image_preview_decode.rs:9` oxyde_preview_protocol.policy.Policy, `crates/oxyde-preview/src/utils/image_preview_decode.rs:9` oxyde_preview_protocol.policy.MAX_NATURAL_SIDE (+5) |
-| rename → fs | 2 : `src/commands/batch_rename/mod.rs:18` batch, `src/commands/batch_rename/mod.rs:21` execution |
 | ui → config | 5 : `src/ui/format.rs:3` oxyde_lib.models.preferences.DateFormat, `src/ui/theme.rs:7` oxyde_lib.models.custom_theme.CustomTheme, `src/ui/theme.rs:7` oxyde_lib.models.custom_theme.ThemeChoice, `src/ui/theme.rs:8` oxyde_lib.models.preferences.ColorVision, `src/ui/theme.rs:8` oxyde_lib.models.preferences.ThemeId |
 | ui → core | 2 : `src/ui/app/mod.rs:7` oxyde_lib.models.FileEntry, `src/ui/i18n.rs:9` oxyde_lib.models.preferences.Language |
 
@@ -244,12 +244,12 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | platform-windows | 145 | 35285 |
 | platform-linux | 84 | 17125 |
 | preview | 18 | 2922 |
-| rename | 7 | 1761 |
+| rename | 9 | 2514 |
 | config | 4 | 1184 |
 | fs | 63 | 17797 |
 | archive | 27 | 9805 |
 | search | 7 | 2204 |
-| ui | 451 | 125564 |
+| ui | 452 | 125609 |
 | archive-io-worker | 2 | 188 |
 | archive-list-worker | 3 | 282 |
 | image-worker | 5 | 330 |

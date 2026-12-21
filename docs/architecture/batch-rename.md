@@ -1,6 +1,6 @@
 # Batch rename
 
-A window that renames a whole list of files and folders by rules, with every new name shown beforehand. The engine is `commands/batch_rename/`, the window `ui/app/batch_rename/`.
+A window that renames a whole list of files and folders by rules, with every new name shown beforehand. The names come from the `oxyde-rename` library (`crates/oxyde-rename/src/commands/batch_rename/`), which reads no file: recipes, rules, conflicts and numbering, from what its caller gives. The engine `commands/batch_rename/` captures the entries, lists their folders, prepares and publishes the changes. The window is `ui/app/batch_rename/`.
 
 ## Opening
 
@@ -22,11 +22,11 @@ Saved recipes are in `rename-recipes.json` in the data folder; import and export
 
 ## Metadata
 
-`utils/file_metadata` reads EXIF and XMP, audio tags, video headers and the properties of Office, OpenDocument, EPUB and PDF files, in Rust only and without decoding any image, sound or video. It reads untrusted files, so it runs only in the isolated preview worker ([Windows](previews.md#batch-rename-fields), [Linux](linux-previews.md)). A field is read only when the recipe uses it, and kept with the window (`batch::Cache`): editing a rule reads nothing again. A missing value marks the row and holds the batch, unless the template gives a fallback.
+`utils/file_metadata` reads EXIF and XMP, audio tags, video headers and the properties of Office, OpenDocument, EPUB and PDF files, in Rust only and without decoding any image, sound or video. It reads untrusted files, so it runs only in the isolated preview worker ([Windows](previews.md#batch-rename-fields), [Linux](linux-previews.md)), which the window asks (`ui/app/batch_rename/media.rs`) and gives to `evaluate`. A field is read only when the recipe uses it, and kept with the window (`batch::Cache`): editing a rule reads nothing again. A missing value marks the row and holds the batch, unless the template gives a fallback.
 
 ## Preview
 
-`evaluate` (`batch.rs`) runs off the UI thread and writes nothing. It opens each entry to keep its identity, computes the names, then checks each folder as a whole (`conflicts.rs`) with the folder's own name rules (`FileNameRules`: reserved names, length, case): two rows with the same name, a name already taken, a name the file system refuses. Names freed by the batch itself are available, and the changes are ordered so that each target is free when its turn comes. A cycle (A to B, B to A) is reported, not renamed. Numbering duplicates is an option, off by default.
+`evaluate` (`batch.rs`) runs off the UI thread and writes nothing. It opens each entry to keep its identity and reads the fields asked for. The library computes the names (`assess`, `assessment.rs`), then checks each folder as a whole (`conflicts.rs`) with the normalization of the folder's own name rules, which the engine gives (`FileNameRules`: reserved names, length, case): two rows with the same name, a name already taken, a name the file system refuses. Names freed by the batch itself are available, and the changes are ordered so that each target is free when its turn comes. A cycle (A to B, B to A) is reported, not renamed. Numbering duplicates is an option, off by default (`duplicates.rs`): the library receives the path of each entry and, for each folder, the names it holds and their normalization. The engine turns the checked names into changes (`prepare`, `execution.rs`), with the proofs taken at capture.
 
 Two refusals come from the file system and say so in their tooltip. On Linux, a name differing only by case is refused where the folder ignores case (FAT, exFAT, Windows shares, `casefold` folders): the kernel sees both names as one and would change nothing. The way round, through another name, is left to the user, as Nautilus does; F2 says the same (`CaseOnlyRenameIgnored`). A folder on a file system known to refuse `RENAME_NOREPLACE` (`Platform::exclusive_rename`: NFS, sshfs, `fuseblk` such as ntfs-3g) is refused as a whole, since a name taken between a check and the rename would be overwritten; F2, which accepts that window, still renames there one item at a time.
 

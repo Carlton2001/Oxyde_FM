@@ -97,7 +97,7 @@ fn unchanged_files_are_not_replaced_on_save() {
 
 #[test]
 fn saved_recipes_survive_a_reset_and_the_configuration_s_removal() {
-    use crate::commands::batch_rename::{Action, Draft, Recipe, Rule, SavedRecipe};
+    use oxyde_rename::commands::batch_rename::{Action, Draft, Recipe, Rule, SavedRecipe};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.json");
     let mut config = AppConfig {

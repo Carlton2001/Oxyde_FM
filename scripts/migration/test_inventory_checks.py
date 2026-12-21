@@ -108,6 +108,23 @@ class Comparison(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing new empty"):
             inventory.compare(old, self.data, policy)
 
+    def test_portable_package_moves_on_each_system(self):
+        policy = tomllib.loads(inventory.POLICY.read_text(encoding="utf-8"))
+        old = copy.deepcopy(self.data)
+        old["sha"] = "a" * 40
+        target = "oxyde-rename/lib/oxyde_rename"
+        old["targets"][0]["target"] = "oxyde/lib/oxyde_lib"
+        self.data["targets"][0]["target"] = target
+        policy["packages"] = {"rename": {"target": target, "windows": [], "linux": [],
+                                         "names": ["ui::a", "ui::b"]}}
+        with self.assertRaisesRegex(ValueError, "removed:"):
+            inventory.compare(old, self.data, policy)
+        policy["packages"]["rename"]["windows"] = [old["sha"]]
+        inventory.compare(old, self.data, policy)
+        policy["packages"]["rename"]["names"].append("ui::c")
+        with self.assertRaisesRegex(ValueError, "unknown move sources"):
+            inventory.compare(old, self.data, policy)
+
     def test_missing_empty_target(self):
         self.data["targets"].pop()
         self.check("changed empty")
