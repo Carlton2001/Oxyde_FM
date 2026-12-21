@@ -15,7 +15,9 @@ The GPUI hook schedules history cleanup on Tokio's blocking pool, waiting first 
 
 The image supervisor also stops the audio cover session, with the same two-second wait per session; that cache holds only regenerable data. The native session supervisor stops Shell icons then reusable PDF previews, at most two seconds per service. The Viewer's PDF keeps its per-document session and existing owner.
 
-Entry points: `src/main.rs`, `platform/windows_impl.rs`, `platform/linux_impl.rs`, `platform/windows_preview_worker/`. See [preview sessions](../architecture/previews.md).
+The native implementation performs application cleanup before delegating the final exit to `oxyde-worker-runtime`. Stateless workers call the runtime directly. They own no application services or portal replies. A failed Windows handle request exits with code 1. Linux workers return normally while the parent holds the input pipe open. A separate thread watches for pipe closure and sends SIGKILL even if the decoder is blocked.
+
+Entry points include `src/main.rs`, `platform/windows_impl.rs`, `platform/linux_impl.rs`, `platform/windows_preview_worker/` and `crates/oxyde-worker-runtime/src/`. See [preview sessions](../architecture/previews.md).
 
 ## If the problem returns
 
