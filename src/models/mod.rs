@@ -1,10 +1,9 @@
+pub use oxyde_config::models::{config, custom_theme, preferences};
 pub use oxyde_core::models::application;
-pub mod custom_theme;
 pub use oxyde_core::models::error;
 pub mod file_entry;
 pub mod history;
 pub use oxyde_core::models::permissions;
-pub mod preferences;
 pub mod transaction;
 
 pub use application::{ApplicationChoice, ApplicationFit, ApplicationIcon};
@@ -18,5 +17,3 @@ pub use file_entry::{
 };
 pub use history::HistoryManager;
 pub use transaction::{Transaction, TransactionDetails, TransactionType};
-
-pub mod config;

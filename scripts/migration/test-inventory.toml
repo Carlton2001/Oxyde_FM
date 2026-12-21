@@ -985,6 +985,7 @@
 [added]
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde-config/doc/oxyde_config/crates\\oxyde-config\\src\\lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates\\oxyde-rename\\src\\lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 "oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
 "oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
@@ -1015,6 +1016,7 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde-config/doc/oxyde_config/crates/oxyde-config/src/lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates/oxyde-rename/src/lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 "oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
 "oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
@@ -2724,7 +2726,65 @@ names = [
 ]
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.windows]
+"oxyde-config/doc/oxyde_config/crates\\oxyde-config\\src\\lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates\\oxyde-rename\\src\\lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.linux]
+"oxyde-config/doc/oxyde_config/crates/oxyde-config/src/lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates/oxyde-rename/src/lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
+
+[packages.config]
+target = "oxyde-config/lib/oxyde_config"
+windows = [
+    "8b939711f2995e0e102fcc5181e6aec52065df78",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "6ff43d3b33a91efefcb13e94564e915805f3ca1e",
+]
+linux = [
+    "88d9c79fde8dd6d184ed072a963489c53593ac54",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "6ff43d3b33a91efefcb13e94564e915805f3ca1e",
+]
+names = [
+    "models::config::archive_format_tests::archive_format_defaults_and_round_trips",
+    "models::config::recovery_tests::a_byte_order_mark_is_accepted",
+    "models::config::recovery_tests::a_mistyped_field_is_read_as_missing_and_keeps_the_other_settings",
+    "models::config::recovery_tests::text_that_is_not_an_object_is_still_refused",
+    "models::config::reset_tests::reset_restores_defaults_and_preserves_workspace_and_search_state",
+    "models::config::tests::corrupt_config_is_reported_and_left_untouched",
+    "models::config::tests::fresh_configuration_detects_language_and_preserves_saved_choices",
+    "models::config::tests::older_configs_have_defaults_and_legacy_identifiers_still_resolve",
+    "models::config::tests::preferences_survive_reload_without_discarding_other_options",
+    "models::config::tests::unknown_options_are_discarded_without_losing_current_view_state",
+    "models::config::theme_tests::a_corrupt_themes_file_is_set_aside_and_the_settings_still_load",
+    "models::config::theme_tests::a_draft_this_version_cannot_read_loses_only_itself",
+    "models::config::theme_tests::custom_themes_live_outside_the_configuration_and_survive_its_removal",
+    "models::config::theme_tests::saved_recipes_survive_a_reset_and_the_configuration_s_removal",
+    "models::config::theme_tests::themes_stored_in_older_configurations_move_to_their_own_file",
+    "models::config::theme_tests::unchanged_files_are_not_replaced_on_save",
+    "models::config::tool_placement_tests::tool_positions_round_trip_and_survive_preference_reset",
+    "models::config::viewer_applications::tests::added_applications_stay_offered_and_switch_space",
+    "models::config::viewer_applications::tests::an_application_added_by_hand_and_then_found_leaves_with_its_uninstallation",
+    "models::config::viewer_applications::tests::applications_are_named_by_their_program_or_their_suite",
+    "models::config::viewer_applications::tests::installed_applications_are_chosen_without_being_added",
+    "models::config::viewer_applications::tests::removing_the_chosen_application_gives_space_back_to_the_viewer",
+    "models::config::viewer_tests::viewer_defaults_and_saved_choices_round_trip",
+    "models::config::volume_name_tests::a_corrupt_volume_file_is_set_aside_and_the_settings_still_load",
+    "models::config::volume_name_tests::no_volume_file_until_a_volume_is_named_and_removals_are_kept",
+    "models::config::volume_name_tests::volume_names_live_outside_the_configuration_and_survive_a_reset",
+    "models::custom_theme::tests::colors_round_trip_and_invalid_fields_keep_the_base",
+    "models::custom_theme::tests::hex_colors_accept_common_spellings",
+    "models::custom_theme::tests::next_id_does_not_wrap_at_the_largest_number",
+    "models::custom_theme::tests::selection_round_trips_and_missing_themes_fall_back",
+    "models::preferences::date_format_tests::only_us_english_defaults_to_us",
+    "models::preferences::search_limit_tests::search_limit_steps_are_bounded_and_handle_legacy_values",
+]
+windows_names = [
+    "models::config::viewer_applications::tests::windows_paths_match_whatever_their_case_and_separators",
+]
+
+[added.6ff43d3b33a91efefcb13e94564e915805f3ca1e.windows]
+"oxyde-config/doc/oxyde_config/crates\\oxyde-config\\src\\lib.rs - (line 6)" = "Show that settings written to a path are read back."
+
+[added.6ff43d3b33a91efefcb13e94564e915805f3ca1e.linux]
+"oxyde-config/doc/oxyde_config/crates/oxyde-config/src/lib.rs - (line 6)" = "Show that settings written to a path are read back."

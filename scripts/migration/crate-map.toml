@@ -229,18 +229,6 @@ path = "src/models/*"
 crate = "platform-api"
 
 [[rule]]
-path = "src/models/config*"
-crate = "config"
-
-[[rule]]
-path = "src/models/preferences.rs"
-crate = "config"
-
-[[rule]]
-path = "src/models/custom_theme.rs"
-crate = "config"
-
-[[rule]]
 path = "src/models/history.rs"
 crate = "fs"
 
@@ -294,6 +282,10 @@ crate = "fs"
 [[rule]]
 path = "crates/oxyde-rename/src/*"
 crate = "rename"
+
+[[rule]]
+path = "crates/oxyde-config/src/*"
+crate = "config"
 
 [[rule]]
 path = "src/commands/duplicates*"

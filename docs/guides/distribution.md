@@ -54,6 +54,7 @@ A `data` folder next to the executable turns on portable mode, whatever the work
 
 - `config.json`: preferences and session state
 - `themes.json`: custom themes, kept when preferences are reset or `config.json` is removed
+- `volumes.json` and `rename-recipes.json`: names given to volumes, saved rename recipes and the last draft, kept the same way
 - `oxyde.log`, possibly `oxyde.previous.log`: diagnostics
 - `cache/icons`, `cache/thumbnails`: generated caches and their control files
 - `temp`: temporary files and archive/worker workspaces

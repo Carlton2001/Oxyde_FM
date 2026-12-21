@@ -74,7 +74,7 @@ impl AppConfig {
 /// The name an application is shown by: its program's, without the extension, unless
 /// the program is named after the suite it ships with.
 pub fn viewer_application_name(application: &str) -> String {
-    let path = crate::utils::path_text::decode(application);
+    let path = oxyde_core::utils::path_text::decode(application);
     let name = path
         .file_stem()
         .unwrap_or(path.as_os_str())

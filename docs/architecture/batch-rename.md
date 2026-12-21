@@ -18,7 +18,7 @@ The menus of fields group them in four families that fold. Those of the kinds of
 
 Reset puts back the rules, options, unchecked rows and corrections of a new window and keeps the list. Its banner undoes it until the next edit.
 
-Saved recipes are in `rename-recipes.json` in the data folder; import and export use the same JSON, bounded to 1 MiB and 128 rules, with a version. A file made for a later version is refused.
+Saved recipes and the last draft are in `rename-recipes.json` beside `config.json`, read and written by the `oxyde-config` library with the other settings files; import and export use the same JSON, bounded to 1 MiB and 128 rules, with a version. A file made for a later version is refused.
 
 ## Metadata
 

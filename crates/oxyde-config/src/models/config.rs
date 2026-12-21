@@ -1,4 +1,4 @@
-use crate::models::CommandError;
+use oxyde_core::models::error::CommandError;
 use oxyde_rename::commands::batch_rename::{Draft, SavedRecipe};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -363,7 +363,7 @@ pub struct ConfigManager;
 
 impl ConfigManager {
     pub fn config_path() -> Result<std::path::PathBuf, CommandError> {
-        crate::app_paths::config_dir()
+        oxyde_platform_api::app_paths::config_dir()
             .map(|dir| dir.join("config.json"))
             .ok_or_else(|| CommandError::SystemError("Failed to get config directory".into()))
     }
@@ -391,7 +391,9 @@ impl ConfigManager {
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 AppConfig::for_system_locale(
-                    crate::platform::platform().interface_locale().as_deref(),
+                    oxyde_platform_api::platform::platform()
+                        .interface_locale()
+                        .as_deref(),
                 )
             }
             Err(error) => return Err(CommandError::IoError(error.to_string())),
@@ -704,7 +706,9 @@ mod tests {
                 .unwrap()
                 .language,
             crate::models::preferences::Language::from_system_locale(
-                crate::platform::platform().interface_locale().as_deref()
+                oxyde_platform_api::platform::platform()
+                    .interface_locale()
+                    .as_deref()
             )
             .as_str()
         );

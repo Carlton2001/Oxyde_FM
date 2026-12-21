@@ -4134,6 +4134,7 @@ dependencies = [
  "notify",
  "oxyde-archive-codec",
  "oxyde-archive-protocol",
+ "oxyde-config",
  "oxyde-core",
  "oxyde-platform-api",
  "oxyde-platform-linux",
@@ -4201,6 +4202,22 @@ dependencies = [
  "serde",
  "serde_json",
  "zeroize",
+]
+
+[[package]]
+name = "oxyde-config"
+version = "2.3.3"
+dependencies = [
+ "ctor",
+ "log",
+ "oxyde-core",
+ "oxyde-platform-api",
+ "oxyde-platform-linux",
+ "oxyde-platform-windows",
+ "oxyde-rename",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

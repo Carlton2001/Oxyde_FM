@@ -2810,6 +2810,7 @@ express Statement of Purpose.
 - oxyde 2.3.3
 - oxyde-archive-codec 2.3.3
 - oxyde-archive-protocol 2.3.3
+- oxyde-config 2.3.3
 - oxyde-core 2.3.3
 - oxyde-platform-api 2.3.3
 - oxyde-platform-linux 2.3.3

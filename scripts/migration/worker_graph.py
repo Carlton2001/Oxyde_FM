@@ -15,6 +15,7 @@ LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
     "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
     "oxyde-platform-windows", "oxyde-platform-linux", "oxyde-rename",
+    "oxyde-config",
 }
 
 
