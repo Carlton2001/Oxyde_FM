@@ -487,7 +487,7 @@ impl ArchiveWorkspace {
                     crate::utils::archive_password::for_archive(&self.archive),
                 ),
             );
-            let result = FileOperationManager::perform_compress_retained(
+            let result = crate::systems::archive_operations::compress::compress_retained(
                 op,
                 sources,
                 Some(destination.clone()),

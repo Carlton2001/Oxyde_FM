@@ -110,7 +110,7 @@ impl ArchiveWorkspace {
             )),
         );
         let rename = self.rename.lock().unwrap();
-        let result = FileOperationManager::perform_compress_workspace(
+        let result = crate::systems::archive_operations::compress::compress_workspace(
             op,
             sources,
             destination.clone(),

@@ -10,7 +10,7 @@ fn archive_move_publication_conflict_preserves_held_real_sources() {
     std::fs::write(&source, b"source data").unwrap();
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
     let op = operation();
-    let result = FileOperationManager::perform_archive_transfer_with(
+    let result = crate::systems::archive_operations::transfer::transfer_with(
         &op,
         vec![source.clone()],
         Some(archive.clone()),
@@ -60,7 +60,7 @@ fn archive_move_locks_copied_files_but_preserves_editable_skipped_conflicts() {
         source.join("keep").to_string_lossy().into_owned(),
         ConflictAction::Skip,
     )]);
-    FileOperationManager::perform_archive_transfer_with(
+    crate::systems::archive_operations::transfer::transfer_with(
         &operation(),
         vec![source.clone()],
         Some(archive.clone()),
@@ -101,7 +101,7 @@ fn archive_directory_move_preserves_a_replacement_after_copy() {
     let archive = root.path().join("target.zip");
     std::fs::create_dir(&source).unwrap();
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
-    let result = FileOperationManager::perform_archive_transfer_with(
+    let result = crate::systems::archive_operations::transfer::transfer_with(
         &operation(),
         vec![source.clone()],
         Some(archive),
@@ -137,7 +137,7 @@ fn archive_directory_move_keeps_the_initial_parent_after_junction_retargeting() 
     junction(&template, &outside);
     let retarget = Retarget::new(&link, &template);
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
-    FileOperationManager::perform_archive_transfer_with(
+    crate::systems::archive_operations::transfer::transfer_with(
         &operation(),
         vec![link.join("source")],
         Some(archive),
@@ -168,7 +168,7 @@ fn archive_directory_move_preserves_a_new_empty_child_absent_from_the_plan() {
     let archive = root.path().join("target.zip");
     std::fs::create_dir(&source).unwrap();
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
-    FileOperationManager::perform_archive_transfer_with(
+    crate::systems::archive_operations::transfer::transfer_with(
         &operation(),
         vec![source.clone()],
         Some(archive),
@@ -196,7 +196,7 @@ fn archive_directory_move_rejects_a_changed_destination_before_publication() {
     let original = std::fs::read(&archive).unwrap();
     let op = operation();
     let mut retarget = None;
-    let result = FileOperationManager::perform_archive_transfer_with(
+    let result = crate::systems::archive_operations::transfer::transfer_with(
         &op,
         vec![source.clone()],
         Some(archive.clone()),
@@ -273,7 +273,7 @@ fn archive_directory_move_cancellation_keeps_the_original_archive() {
         .unwrap();
     let original = std::fs::read(&archive).unwrap();
     let op = operation();
-    let result = FileOperationManager::perform_archive_transfer_with(
+    let result = crate::systems::archive_operations::transfer::transfer_with(
         &op,
         vec![archive.join("source")],
         Some(output),

@@ -13,6 +13,13 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+pub(crate) mod compress;
+pub(crate) mod extract;
+pub(crate) mod transfer;
+
+#[doc(hidden)]
+pub use compress::compress_with_limits_for_tests;
+
 struct Archives;
 
 static ARCHIVES: Archives = Archives;
@@ -39,13 +46,7 @@ impl ArchiveOperations for Archives {
         is_move: bool,
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Result<(), String> {
-        FileOperationManager::perform_archive_transfer(
-            op,
-            sources,
-            destination,
-            is_move,
-            resolutions,
-        )
+        transfer::transfer(op, sources, destination, is_move, resolutions)
     }
 
     fn remove_entries(
@@ -53,7 +54,7 @@ impl ArchiveOperations for Archives {
         op: &Arc<Mutex<FileOperation>>,
         sources: &[PathBuf],
     ) -> Result<Option<Vec<PathBuf>>, String> {
-        FileOperationManager::remove_virtual_sources(op, sources)
+        transfer::remove_entries(op, sources)
     }
 
     fn create_folder(
@@ -71,7 +72,7 @@ impl ArchiveOperations for Archives {
         sources: Vec<PathBuf>,
         destination: Option<PathBuf>,
     ) -> Result<(), String> {
-        FileOperationManager::perform_compress(op, sources, destination)
+        compress::compress(op, sources, destination)
     }
 
     fn extract(
@@ -80,7 +81,7 @@ impl ArchiveOperations for Archives {
         sources: Vec<PathBuf>,
         destination: Option<PathBuf>,
     ) -> Result<(), String> {
-        FileOperationManager::perform_extract(op, sources, destination)
+        extract::extract(op, sources, destination)
     }
 
     fn check_conflicts(
@@ -209,4 +210,38 @@ fn create_folder(
         }
     }
     Err("Every folder name is taken".into())
+}
+
+/// The first name from `from` on that no entry occupies, and its index: 0 is `path`
+/// itself, then « name (1).ext »… A broken link or an unreadable entry occupies its
+/// name, so a publication refused there moves on instead of retrying it forever.
+pub(crate) fn free_archive_path(path: &Path, from: usize) -> (PathBuf, usize) {
+    let occupied = |candidate: &Path| !matches!(std::fs::symlink_metadata(candidate), Err(error) if error.kind() == std::io::ErrorKind::NotFound);
+    (from..)
+        .map(|index| (archive_candidate(path, index), index))
+        .find(|(candidate, _)| !occupied(candidate))
+        .expect("an unbounded range always yields a free name")
+}
+
+/// `path` for index 0, « name (index).ext » after, compound TAR suffixes kept whole.
+fn archive_candidate(path: &Path, index: usize) -> PathBuf {
+    if index == 0 {
+        return path.to_path_buf();
+    }
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+    let compound = crate::utils::archive::split_compound_tar_suffix(&file_name);
+    let (stem, extension) = if let Some((name, suffix)) = compound {
+        (name.to_string(), Some(suffix.to_string()))
+    } else {
+        (
+            stem.into_owned(),
+            path.extension().map(|s| s.to_string_lossy().into_owned()),
+        )
+    };
+    parent.join(match &extension {
+        Some(ext) => format!("{stem} ({index}).{ext}"),
+        None => format!("{stem} ({index})"),
+    })
 }

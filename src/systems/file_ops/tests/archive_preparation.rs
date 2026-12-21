@@ -40,7 +40,7 @@ fn compression_refuses_source_substitution_before_encoding_for_every_format() {
         std::fs::create_dir(&output).unwrap();
         std::fs::write(&source, b"same bytes").unwrap();
         let archive = output.join(format!("archive.{extension}"));
-        let error = FileOperationManager::perform_compress_prepared(
+        let error = crate::systems::archive_operations::compress::compress_prepared(
             &operation(),
             vec![source.clone()],
             Some(archive.clone()),
@@ -101,7 +101,7 @@ fn compression_retains_source_and_publication_parents_after_junction_retargeting
             Some(archive.clone()),
             None,
         )));
-        FileOperationManager::perform_compress_prepared(
+        crate::systems::archive_operations::compress::compress_prepared(
             &op,
             vec![source_link.join("source.txt")],
             Some(archive.clone()),
@@ -170,7 +170,7 @@ fn compression_preserves_archive_arriving_after_planning_and_uses_current_source
             Some(archive.clone()),
             None,
         )));
-        FileOperationManager::perform_compress_prepared(
+        crate::systems::archive_operations::compress::compress_prepared(
             &op,
             vec![source.clone()],
             Some(archive.clone()),
@@ -226,13 +226,15 @@ fn extraction_failure_cleans_output_for_all_formats() {
                 max_bytes: 2,
                 ..ArchiveLimits::EXTRACTION
             };
-            assert!(FileOperationManager::perform_extract_with_limits(
-                &op,
-                vec![archive.clone()],
-                Some(output.clone()),
-                limits
-            )
-            .is_err());
+            assert!(
+                crate::systems::archive_operations::extract::extract_with_limits(
+                    &op,
+                    vec![archive.clone()],
+                    Some(output.clone()),
+                    limits
+                )
+                .is_err()
+            );
             assert!(!output.exists(), "partial output kept for {extension}");
             assert!(archive.is_file());
         }
@@ -280,7 +282,7 @@ fn extraction_retains_source_and_provenance_through_parent_retargeting() {
         let target = temp.path().join("output");
         let op = operation();
         let called = std::cell::Cell::new(false);
-        FileOperationManager::perform_extract_prepared(
+        crate::systems::archive_operations::extract::extract_prepared(
             &op,
             vec![link.join(format!("source.{extension}"))],
             Some(target.clone()),

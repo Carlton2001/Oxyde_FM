@@ -10,13 +10,10 @@ use uuid::Uuid;
 use crate::platform::platform;
 use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
 
-mod archive_transfer;
 pub mod archives;
-mod compress;
 mod copy;
 mod delete;
 mod execution;
-mod extract;
 mod format;
 mod new_folder;
 mod scheduler;
@@ -333,8 +330,51 @@ impl FileOperation {
 
     /// Shows the temporary views of archives at their paths in the archives: each root,
     /// with the archive it stands for.
-    pub(crate) fn set_archive_path_mappings(&mut self, mappings: Vec<(PathBuf, PathBuf)>) {
+    pub(in crate::systems) fn set_archive_path_mappings(
+        &mut self,
+        mappings: Vec<(PathBuf, PathBuf)>,
+    ) {
         self.archive_path_mappings = mappings;
+    }
+
+    /// Lends a transfer's copy the temporary views of archives it works in, by root.
+    #[cfg(all(target_os = "windows", not(test)))]
+    pub(in crate::systems) fn set_archive_view_guards(
+        &mut self,
+        guards: Vec<(PathBuf, Arc<dyn archives::ArchiveViewGuard>)>,
+    ) {
+        self.archive_owned_roots = guards;
+    }
+
+    /// Counts the work again from zero, for a step that reports its bytes afresh.
+    #[cfg(not(test))]
+    pub(in crate::systems) fn restart_progress(&mut self) {
+        self.processed_files = 0;
+        self.processed_bytes = 0;
+        self.speed_sample_at = Some(std::time::Instant::now());
+        self.speed_sample_bytes = 0;
+        self.bytes_per_second = 0;
+    }
+
+    /// Forgets the effects a transfer recorded at paths of temporary views of archives,
+    /// which history cannot reverse. A copy into a real folder keeps what it wrote there
+    /// (`keep_written`), for Undo.
+    pub(in crate::systems) fn forget_archive_view_effects(&mut self, keep_written: bool) {
+        if !keep_written {
+            self.created_files.clear();
+            self.created_dirs.clear();
+            self.overwritten_files.clear();
+            self.copied_file_hashes.clear();
+            self.copied_file_identities.clear();
+            self.copied_directory_identities.clear();
+            self.created_links.clear();
+            self.directory_attributes.clear();
+        }
+        self.copied_files.clear();
+        self.moved_links.clear();
+        self.renamed_dirs.clear();
+        self.moved_file_identities.clear();
+        self.moved_directory_identities.clear();
     }
 
     /// Keep the displayed setting and the worker's live flag in sync.
@@ -476,38 +516,24 @@ impl FileOperationManager {
             };
     }
 
-    /// The first name from `from` on that no entry occupies, and its index: 0 is `path`
-    /// itself, then « name (1).ext »… A broken link or an unreadable entry occupies its
-    /// name, so a publication refused there moves on instead of retrying it forever.
-    fn free_archive_path(path: &Path, from: usize) -> (PathBuf, usize) {
-        let occupied = |candidate: &Path| !matches!(std::fs::symlink_metadata(candidate), Err(error) if error.kind() == std::io::ErrorKind::NotFound);
-        (from..)
-            .map(|index| (Self::archive_candidate(path, index), index))
-            .find(|(candidate, _)| !occupied(candidate))
-            .expect("an unbounded range always yields a free name")
+    /// A compression run as its operation runs it, by the installed archive operations.
+    #[doc(hidden)]
+    pub fn perform_compress(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+        destination: Option<PathBuf>,
+    ) -> Result<(), String> {
+        archives::archive_operations().compress(op, sources, destination)
     }
 
-    /// `path` for index 0, « name (index).ext » after, compound TAR suffixes kept whole.
-    fn archive_candidate(path: &Path, index: usize) -> PathBuf {
-        if index == 0 {
-            return path.to_path_buf();
-        }
-        let parent = path.parent().unwrap_or_else(|| Path::new("."));
-        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-        let compound = crate::utils::archive::split_compound_tar_suffix(&file_name);
-        let (stem, extension) = if let Some((name, suffix)) = compound {
-            (name.to_string(), Some(suffix.to_string()))
-        } else {
-            (
-                stem.into_owned(),
-                path.extension().map(|s| s.to_string_lossy().into_owned()),
-            )
-        };
-        parent.join(match &extension {
-            Some(ext) => format!("{stem} ({index}).{ext}"),
-            None => format!("{stem} ({index})"),
-        })
+    /// An extraction run as its operation runs it, by the installed archive operations.
+    #[doc(hidden)]
+    pub fn perform_extract(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+        destination: Option<PathBuf>,
+    ) -> Result<(), String> {
+        archives::archive_operations().extract(op, sources, destination)
     }
 
     pub fn set_turbo(&self, id: &str, enabled: bool) {

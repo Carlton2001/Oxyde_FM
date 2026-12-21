@@ -65,7 +65,7 @@ impl FileOperation {
         }
     }
 
-    pub(super) fn item_started(&mut self, path: &Path) {
+    pub(in crate::systems) fn item_started(&mut self, path: &Path) {
         if let Some(progress) = self.progress_for(path) {
             progress.started = true;
         }

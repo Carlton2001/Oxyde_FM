@@ -18,7 +18,7 @@ fn names_derive_from_the_original_and_keep_compound_suffixes() {
     let directory = tempfile::tempdir().unwrap();
     let archive = directory.path().join("a.tar.gz");
     assert_eq!(
-        FileOperationManager::free_archive_path(&archive, 0),
+        crate::systems::archive_operations::free_archive_path(&archive, 0),
         (archive.clone(), 0)
     );
     for name in ["a.tar.gz", "a (1).tar.gz"] {
@@ -26,11 +26,11 @@ fn names_derive_from_the_original_and_keep_compound_suffixes() {
     }
     // A refused « a (1) » moves on to « a (2) », never to « a (1) (1) ».
     assert_eq!(
-        FileOperationManager::free_archive_path(&archive, 0),
+        crate::systems::archive_operations::free_archive_path(&archive, 0),
         (directory.path().join("a (2).tar.gz"), 2)
     );
     assert_eq!(
-        FileOperationManager::free_archive_path(&archive, 3),
+        crate::systems::archive_operations::free_archive_path(&archive, 3),
         (directory.path().join("a (3).tar.gz"), 3)
     );
 }
@@ -44,7 +44,7 @@ fn a_broken_link_occupies_its_name() {
     }
     assert!(!archive.exists());
     assert_eq!(
-        FileOperationManager::free_archive_path(&archive, 0),
+        crate::systems::archive_operations::free_archive_path(&archive, 0),
         (directory.path().join("photos (1).zip"), 1)
     );
 }

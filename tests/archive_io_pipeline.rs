@@ -967,7 +967,7 @@ fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_
         };
         let error =
             with_worker_executable_for_tests(&temp.path().join("missing-worker.exe"), || {
-                FileOperationManager::perform_compress_with_limits_for_tests(
+                oxyde_lib::systems::archive_operations::compress_with_limits_for_tests(
                     &operation(FileOpType::Compress),
                     vec![source.clone()],
                     Some(target.clone()),
@@ -988,7 +988,7 @@ fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_
         assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
         fs::write(&target, b"existing").unwrap();
         let op = operation(FileOpType::Compress);
-        FileOperationManager::perform_compress_with_limits_for_tests(
+        oxyde_lib::systems::archive_operations::compress_with_limits_for_tests(
             &op,
             vec![source.clone()],
             Some(target.clone()),
@@ -1025,7 +1025,7 @@ fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_
             ),
         ] {
             let rejected = temp.path().join("rejected.zip");
-            let error = FileOperationManager::perform_compress_with_limits_for_tests(
+            let error = oxyde_lib::systems::archive_operations::compress_with_limits_for_tests(
                 &operation(FileOpType::Compress),
                 vec![folder.clone()],
                 Some(rejected.clone()),

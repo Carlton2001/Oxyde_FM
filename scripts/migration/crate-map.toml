@@ -320,18 +320,6 @@ path = "src/systems/archive_move_sources.rs"
 crate = "fs"
 
 [[rule]]
-path = "src/systems/file_ops/compress.rs"
-crate = "archive"
-
-[[rule]]
-path = "src/systems/file_ops/extract.rs"
-crate = "archive"
-
-[[rule]]
-path = "src/systems/file_ops/archive_transfer.rs"
-crate = "archive"
-
-[[rule]]
 path = "src/systems/updates.rs"
 crate = "oxyde"
 
@@ -477,14 +465,6 @@ items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C18"
-lot = "7b"
-from = "archive"
-to = "fs"
-symbols = ["impl FileOperationManager"]
-action = "Les méthodes d'archives de FileOperationManager (compress, extract, archive_transfer) deviennent l'implémentation du contrat dans oxyde-archive"
 
 [[change]]
 id = "C19"

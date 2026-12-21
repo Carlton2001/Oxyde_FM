@@ -190,7 +190,7 @@ impl FileOperationManager {
             ))
         }
     }
-    pub(super) fn perform_copy_real(
+    pub(in crate::systems) fn perform_copy_real(
         op: &Arc<Mutex<FileOperation>>,
         sources: Vec<PathBuf>,
         destination: Option<PathBuf>,

@@ -1,6 +1,3 @@
-C18	prod	src/systems/file_ops/archive_transfer.rs	impl inherent FileOperationManager (archive)
-C18	prod	src/systems/file_ops/compress.rs	impl inherent FileOperationManager (archive)
-C18	prod	src/systems/file_ops/extract.rs	impl inherent FileOperationManager (archive)
 C19	prod	src/ui/app/main_windows/lifecycle.rs	ui → oxyde : trace_shutdown_request
 C19	prod	src/ui/app/mod.rs	ui → oxyde : trace_shutdown_request
 C19	prod	src/ui/app/mod.rs	ui → oxyde : trace_shutdown_stage
@@ -33,14 +30,30 @@ T04	dev	src/commands/io/tests/listing_preparation.rs	fs → archive : commands::
 T04	dev	src/commands/io/tests/listing_preparation.rs	fs → archive : commands::io::list_dir_unsorted
 T04	dev	src/commands/ops/tests/new_folder_history_tests.rs	fs → archive : commands::io::rename_item_controlled_with_identity
 T04	dev	src/commands/ops/tests/rename_history_tests.rs	fs → archive : commands::io::rename_item_controlled_with_identity
+T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_operations::transfer::transfer_with
+T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_operations::transfer::transfer_with
+T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_operations::transfer::transfer_with
+T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_operations::transfer::transfer_with
+T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_operations::transfer::transfer_with
+T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_operations::transfer::transfer_with
+T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_operations::transfer::transfer_with
 T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_workspace::ArchiveWorkspace
 T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_workspace::ArchiveWorkspace
 T04	dev	src/systems/file_ops/tests/archive_moves.rs	fs → archive : systems::archive_workspace::ArchiveWorkspace
+T04	dev	src/systems/file_ops/tests/archive_names.rs	fs → archive : systems::archive_operations::free_archive_path
+T04	dev	src/systems/file_ops/tests/archive_names.rs	fs → archive : systems::archive_operations::free_archive_path
+T04	dev	src/systems/file_ops/tests/archive_names.rs	fs → archive : systems::archive_operations::free_archive_path
+T04	dev	src/systems/file_ops/tests/archive_names.rs	fs → archive : systems::archive_operations::free_archive_path
 T04	dev	src/systems/file_ops/tests/archive_names.rs	fs → archive : systems::archive_workspace::mutation_operation
 T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : commands::archive::extract_open_archive_with_budget
 T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : commands::archive::iso::iso_fixture
 T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : commands::archive::iso::iso_fixture
 T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : commands::archive::iso::iso_fixture
+T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_operations::compress::compress_prepared
+T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_operations::compress::compress_prepared
+T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_operations::compress::compress_prepared
+T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_operations::extract::extract_prepared
+T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_operations::extract::extract_with_limits
 T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_workspace::ArchiveWorkspace
 T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_workspace::ArchiveWorkspace
 T04	dev	src/systems/file_ops/tests/archive_preparation.rs	fs → archive : systems::archive_workspace::mutation_operation
