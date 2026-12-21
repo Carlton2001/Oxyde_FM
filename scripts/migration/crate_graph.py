@@ -628,11 +628,12 @@ class Workspace:
                 return self.resolve(target[0], target[1] + segs[i + 1:], depth + 1)
             if seg in node.items:
                 return (node, seg)
+            # rustc takes a name from the glob whose module defines it, not from the first glob
             for prefix, _, _ in node.globs:
                 if prefix[0] == "extern" or depth >= 12:
                     continue
                 r = self.resolve(prefix[0], prefix[1] + segs[i:], depth + 1)
-                if r and r[0] != "extern" and (r[1] is not None or r[0] is not prefix[0]):
+                if r and r[0] != "extern" and (r[1] is None or r[1] in r[0].items) and (r[1] is not None or r[0] is not prefix[0]):
                     return r
             return (node, seg)
         return (node, None)
@@ -1442,7 +1443,9 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
 
 SELF_TEST_FILES = {
     "crates/oxyde-aa/src/lib.rs": "use oxyde_zz::Thing;\npub fn sibling() -> Thing { Thing }\n",
-    "crates/oxyde-zz/src/lib.rs": "pub struct Thing;\n",
+    "crates/oxyde-zz/src/lib.rs": "mod first;\nmod second;\npub use first::*;\npub use second::*;\n",
+    "crates/oxyde-zz/src/first.rs": "pub struct Other;\n",
+    "crates/oxyde-zz/src/second.rs": "pub struct Thing;\n",
     "src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\npub mod g;\npub mod s;\npub mod fl;\npub mod nu;\npub mod dual;\n"
                   "#[path = \"../extra/u.rs\"]\npub mod u;\n"
                   "#[cfg(target_os = \"windows\")]\nmod w;\n#[cfg(target_os = \"linux\")]\nmod l;\n"
@@ -1637,6 +1640,8 @@ def self_test() -> int:
             (has("prod", "low -> high", "s::shared_default"), "bare function name given to a serde attribute"),
             (has("prod", "low -> high", at="crates/oxyde-aa/src/lib.rs:2"),
              "use of a sibling library sorted after the importing one"),
+            (has("prod", "low -> high", "second::Thing", "crates/oxyde-aa/src/lib.rs:2"),
+             "a name taken from the glob whose module defines it"),
             (not has("order", sym="C1"), "a change planned in the lot of its source crate is in time"),
             (has("impl", sym="std::fmt::Display for crate::b::Thing"), "foreign trait for a type of another crate"),
             (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),

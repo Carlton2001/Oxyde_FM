@@ -1,6 +1,6 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 66e1450b (sources modifiées) avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur 7a36efd1 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
@@ -13,7 +13,7 @@ Généré par `scripts/migration/crate_graph.py` sur 66e1450b (sources modifiée
 | Impl contraires à la règle orpheline ou inhérentes hors crate | 0 |
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
-| Références de production vers un élément non public d'une autre crate | 1655 |
+| Références de production vers un élément non public d'une autre crate | 1657 |
 | Transformations planifiées / références couvertes | 5 / 87 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
@@ -106,28 +106,28 @@ Références de production entre crates distinctes vers un élément ou un modul
 | archive-list-worker → platform-api | 1 | `platform::service::platform` |
 | archive-list-worker → platform-linux | 2 | `platform::linux_impl::archive_platform`, `platform::linux_impl::install_archive` |
 | archive-list-worker → worker-runtime | 1 | `linux::initialize_preview_worker` |
-| config → rename | 2 | `commands::batch_rename::assessment::Draft`, `commands::batch_rename::assessment::SavedRecipe` |
+| config → rename | 2 | `commands::batch_rename::recipe::Draft`, `commands::batch_rename::recipe::SavedRecipe` |
 | folder-launcher → platform-windows | 1 | `platform::windows_folder_launcher::run` |
 | fs → archive | 4 | `systems::archive_owned_tree::OwnedTree`, `systems::archive_workspace`, `systems::archive_workspace::virtual_destination`, `systems::archive_workspace::virtual_source` |
 | fs → platform-api | 8 | `platform::file_names::FileNameRules`, `platform::pause_thumbnail_writes`, `platform::service::platform`, `platform::thread_priority::RestoreNormalPriority`, `platform::thread_priority::ThreadPriority`, `platform::thread_priority::apply_thread_priority`, `platform::thread_priority::current_thread_priority`, `platform::thread_priority::follow_turbo_priority` |
-| fs → rename | 16 | `commands::batch_rename::assessment::Assessment`, `commands::batch_rename::assessment::Captured`, `commands::batch_rename::assessment::Change`, `commands::batch_rename::assessment::Conflict`, `commands::batch_rename::assessment::Entry`, `commands::batch_rename::assessment::Field`, `commands::batch_rename::assessment::Media`, `commands::batch_rename::assessment::Progress` … |
+| fs → rename | 13 | `commands::batch_rename::assessment::Assessment`, `commands::batch_rename::assessment::Captured`, `commands::batch_rename::assessment::Entry`, `commands::batch_rename::assessment::Progress`, `commands::batch_rename::assessment::Request`, `commands::batch_rename::assessment::assess`, `commands::batch_rename::assessment::steps`, `commands::batch_rename::conflicts::Conflict` … |
 | image-worker → worker-runtime | 1 | `windows::finish_failed_worker_shutdown` |
 | oxyde → platform-api | 1 | `platform::service::platform` |
 | oxyde → platform-linux | 1 | `platform::linux_impl::install` |
 | oxyde → platform-windows | 1 | `platform::windows_impl::install` |
 | oxyde → ui | 19 | `preview_readers::local_preview_worker_reply`, `thumbnail_readers::install`, `ui::app::OxydeApp`, `ui::app::main_windows::follow_window_scope`, `ui::app::main_windows::lifecycle::end_when_unused`, `ui::app::main_windows::lifecycle::end_with_last_window`, `ui::app::main_windows::lifecycle::open`, `ui::app::shutdown::finish_pending_cleanup` … |
 | oxyde → worker-runtime | 2 | `windows::finish_process_shutdown`, `windows::initialize_preview_worker` |
-| platform-linux → platform-api | 27 | `platform::file_clipboard::FileClipboard`, `platform::file_names::FileNameRules`, `platform::media::DocumentTemplate`, `platform::media::DocumentTemplates`, `platform::media::KdeLimitAction`, `platform::media::KdeTrashLimits`, `platform::media::MediaPlatform`, `platform::media::PdfPageText` … |
+| platform-linux → platform-api | 27 | `platform::desktop::DocumentTemplate`, `platform::desktop::DocumentTemplates`, `platform::desktop::KdeLimitAction`, `platform::desktop::KdeTrashLimits`, `platform::desktop::TrashRetention`, `platform::file_clipboard::FileClipboard`, `platform::file_names::FileNameRules`, `platform::media::MediaPlatform` … |
 | platform-linux → worker-runtime | 2 | `linux::finish_process_shutdown`, `linux::initialize_preview_worker` |
-| platform-windows → platform-api | 21 | `platform::file_clipboard::FileClipboard`, `platform::file_names::FileNameRules`, `platform::media::Contents`, `platform::media::MediaPlatform`, `platform::media::PdfPageText`, `platform::media::PdfSession`, `platform::media::ShellNewCommand`, `platform::media::ShellNewTemplate` … |
+| platform-windows → platform-api | 22 | `platform::file_clipboard::FileClipboard`, `platform::file_names::FileNameRules`, `platform::media::MediaPlatform`, `platform::media::PdfPageText`, `platform::media::PdfSession`, `platform::memory::ProcessMemorySnapshot`, `platform::quick_access::QuickAccess`, `platform::service::Target` … |
 | platform-windows → worker-runtime | 2 | `windows::finish_process_shutdown`, `windows::initialize_preview_worker` |
 | search → archive | 1 | `commands::archive::index_archive_contents` |
 | search → platform-api | 1 | `platform::service::platform` |
 | ui → config | 1 | `models::config::viewer_applications::viewer_application_name` |
-| ui → fs | 15 | `commands::batch_rename::batch::Cache`, `commands::batch_rename::batch::Evaluation`, `commands::batch_rename::batch::evaluate`, `commands::batch_rename::batch::explain`, `commands::ops::linux_trash::list_trash_fallback`, `commands::ops::linux_trash::restore_items_report`, `commands::ops::trash_listing::list_trash_fallback`, `commands::ops::trash_restore::restore_items_report` … |
+| ui → fs | 21 | `commands::batch_rename::batch::Cache`, `commands::batch_rename::batch::Evaluation`, `commands::batch_rename::batch::evaluate`, `commands::batch_rename::batch::explain`, `commands::batch_rename::execution::Change`, `commands::batch_rename::execution::Failure`, `commands::batch_rename::execution::Registered`, `commands::batch_rename::execution::cancel_running_batches` … |
 | ui → oxyde | 2 | `trace_shutdown_request`, `trace_shutdown_stage` |
-| ui → platform-api | 20 | `platform::media::DocumentTemplate`, `platform::media::KdeLimitAction`, `platform::media::KdeTrashLimits`, `platform::media::PdfPageText`, `platform::media::PdfSession`, `platform::media::ShellNewCommand`, `platform::media::ShellNewTemplate`, `platform::media::TrashRetention` … |
-| ui → rename | 28 | `commands::batch_rename::assessment::Action`, `commands::batch_rename::assessment::Change`, `commands::batch_rename::assessment::Condition`, `commands::batch_rename::assessment::CounterStyle`, `commands::batch_rename::assessment::DateFormat`, `commands::batch_rename::assessment::Draft`, `commands::batch_rename::assessment::Failure`, `commands::batch_rename::assessment::Field` … |
+| ui → platform-api | 20 | `platform::desktop::DocumentTemplate`, `platform::desktop::KdeLimitAction`, `platform::desktop::KdeTrashLimits`, `platform::desktop::TrashRetention`, `platform::media::PdfPageText`, `platform::media::PdfSession`, `platform::remote::PasswordSave`, `platform::remote::RemoteAnswer` … |
+| ui → rename | 22 | `commands::batch_rename::assessment::Progress`, `commands::batch_rename::assessment::Request`, `commands::batch_rename::assessment::RowProblem`, `commands::batch_rename::assessment::RowResult`, `commands::batch_rename::assessment::numbers`, `commands::batch_rename::media::Media`, `commands::batch_rename::media::readable`, `commands::batch_rename::recipe::Action` … |
 | ui → search | 1 | `commands::search::criteria::ArchiveSearchLimitation` |
 | ui → worker-runtime | 4 | `linux::finish_process_shutdown`, `linux::initialize_preview_worker`, `windows::finish_process_shutdown`, `windows::initialize_preview_worker` |
 
