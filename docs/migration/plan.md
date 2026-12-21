@@ -301,7 +301,7 @@ L'ordre recommandé est 0 → 1 → 2 → 2b → 3 → 4 → 5a → 5b → 6 →
 | C12 | 6a | Le transport natif reçoit le secret de la requête |
 | C13 | 6b | Réalisée dans `c11be7e2`. oxyde-worker-runtime porte l’initialisation confinée et l’arrêt des workers. Les six références temporaires ont été retirées. |
 | C14 | 6a | Vidage du cache d'icônes et copie de texte par le trait Platform |
-| C15 | 7a | L'évaluation de batch.rs reçoit la normalisation des noms ; l'appelant prépare les sources et fournit les noms pris de chaque dossier |
+| C15 | 7a | Réalisée dans `437e16f1`. `assess` reçoit les entrées capturées, les noms pris de chaque dossier avec leur normalisation et la préparation de l'appelant ; `directory_order` reçoit la normalisation. Les cinq références temporaires ont été retirées. |
 | C16 | 7b | Contrat des opérations d'archives défini par oxyde-fs, implémenté par oxyde-archive |
 | C17 | 7b | Contexte opaque à la place d'ArchiveSecret dans FileOperation ; limites d'archives derrière le contrat |
 | C18 | 7b | Les méthodes d'archives de FileOperationManager deviennent l'implémentation du contrat |

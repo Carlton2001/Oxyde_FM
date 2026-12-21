@@ -51,6 +51,8 @@ Depuis 6b, `worker_graph.py` contrôle les sept bibliothèques extraites en isol
 
 Pour C13, exécuter `cargo test --offline --locked -p oxyde-worker-runtime` sur chaque OS. Le test démarre un sous-processus pour exercer la sortie native. Sous Linux, garder le canal d’entrée ouvert pendant la requête, même après le dernier octet envoyé. Tester séparément la rupture du canal pendant un décodage bloqué. Sous Windows, garder les contrôles LPAC des codecs et les tests de sessions natives de la façade. Comparer les imports et les tailles des exécutables livrés, car les binaires partagent encore le package racine.
 
+Pour 7a, exécuter `cargo test --offline --locked -p oxyde-rename` puis `-p oxyde-config` sur chaque OS, doctests compris. oxyde-rename ne lit aucun fichier : la façade capture les sources, liste les dossiers, prépare et publie (`commands/batch_rename/batch.rs` et `execution.rs`, testés par `cargo test --offline --locked --lib commands::batch_rename::`), et l'interface lit les métadonnées par le worker d'aperçu. Les tests d'oxyde-config installent la plateforme native par un constructeur de test, car une configuration absente prend la langue du système. Un test propre à Windows se déclare dans `windows_names` de `[packages.config]` de `test-inventory.toml`. Rouvrir des copies de profils antérieurs avec recettes, thèmes et noms de volumes, puis vérifier leur persistance après fermeture.
+
 Lors de chaque extraction, déclarer la licence du nouveau package dans `about.toml`, régénérer les notices et contrôler les empreintes des manifests, y compris celles des membres déjà extraits.
 
 ### Inventaire natif
