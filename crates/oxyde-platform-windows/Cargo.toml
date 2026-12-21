@@ -83,6 +83,7 @@ features = [
 ]
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
+image = { version = "0.25.1", default-features = false, features = ["bmp"] }
 windows = { version = "0.62.2", features = ["Win32_Graphics_Direct3D","Win32_Graphics_Dxgi_Common"] }
 ctor = "1.0.14"
 lofty = "0.25.4"

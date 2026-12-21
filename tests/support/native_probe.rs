@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 thread_local! {
@@ -11,13 +11,14 @@ pub fn executable() -> PathBuf {
         let (_, path) = probe.get_or_insert_with(|| {
             let directory = tempfile::tempdir().unwrap();
             let path = directory.path().join("sandbox-probe.exe");
+            // Both the native library and the public suite compile this module.
+            // Resolve its sibling at compile time, independent of the manifest and cwd.
+            let source = directory.path().join("sandbox_probe.rs");
+            std::fs::write(&source, include_bytes!("sandbox_probe.rs")).unwrap();
             let mut command = Command::new("rustc");
             command
                 .args(["--edition=2021", "-C", "panic=abort", "-O"])
-                .arg(
-                    Path::new(env!("CARGO_MANIFEST_DIR"))
-                        .join("../../tests/support/sandbox_probe.rs"),
-                )
+                .arg(&source)
                 .arg("-o")
                 .arg(&path);
             // Other tests can hold an inheritance interval while this thread
