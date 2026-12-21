@@ -25,7 +25,7 @@ impl Read for ArchiveReader {
     }
 }
 
-pub(crate) fn compress(
+pub(in crate::systems) fn compress(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
@@ -39,7 +39,7 @@ pub(crate) fn compress(
     })
 }
 
-pub(crate) fn compress_prepared(
+pub(in crate::systems) fn compress_prepared(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
@@ -58,7 +58,7 @@ pub(crate) fn compress_prepared(
     )
 }
 #[cfg(any(not(target_os = "windows"), test))]
-pub(crate) fn compress_retained(
+pub(in crate::systems) fn compress_retained(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
@@ -77,7 +77,7 @@ pub(crate) fn compress_retained(
     )
 }
 #[cfg(all(target_os = "windows", not(test)))]
-pub(crate) fn compress_workspace(
+pub(in crate::systems) fn compress_workspace(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: PathBuf,

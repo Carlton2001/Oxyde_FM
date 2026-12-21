@@ -13,9 +13,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-pub(crate) mod compress;
-pub(crate) mod extract;
-pub(crate) mod transfer;
+pub(in crate::systems) mod compress;
+pub(in crate::systems) mod extract;
+pub(in crate::systems) mod transfer;
 
 #[doc(hidden)]
 pub use compress::compress_with_limits_for_tests;
@@ -215,7 +215,7 @@ fn create_folder(
 /// The first name from `from` on that no entry occupies, and its index: 0 is `path`
 /// itself, then « name (1).ext »… A broken link or an unreadable entry occupies its
 /// name, so a publication refused there moves on instead of retrying it forever.
-pub(crate) fn free_archive_path(path: &Path, from: usize) -> (PathBuf, usize) {
+pub(in crate::systems) fn free_archive_path(path: &Path, from: usize) -> (PathBuf, usize) {
     let occupied = |candidate: &Path| !matches!(std::fs::symlink_metadata(candidate), Err(error) if error.kind() == std::io::ErrorKind::NotFound);
     (from..)
         .map(|index| (archive_candidate(path, index), index))

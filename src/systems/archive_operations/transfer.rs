@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-pub(crate) fn transfer(
+pub(in crate::systems) fn transfer(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
@@ -17,7 +17,7 @@ pub(crate) fn transfer(
     })
 }
 
-pub(crate) fn transfer_with(
+pub(in crate::systems) fn transfer_with(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
@@ -235,7 +235,7 @@ pub(crate) fn transfer_with(
 /// Removes the selected entries of archives, one archive after the other, and returns
 /// the sources outside archives, or None when cancelled. Each archive rewritten records
 /// its sources as done: a later refusal runs again for the others only.
-pub(crate) fn remove_entries(
+pub(in crate::systems) fn remove_entries(
     op: &Arc<Mutex<FileOperation>>,
     sources: &[PathBuf],
 ) -> Result<Option<Vec<PathBuf>>, String> {

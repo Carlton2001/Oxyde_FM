@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-pub(crate) fn extract(
+pub(in crate::systems) fn extract(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
@@ -20,7 +20,7 @@ pub(crate) fn extract(
     })
 }
 
-pub(crate) fn extract_with_limits(
+pub(in crate::systems) fn extract_with_limits(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
@@ -54,7 +54,7 @@ fn publish_stream_member(
     }
 }
 
-pub(crate) fn extract_prepared(
+pub(in crate::systems) fn extract_prepared(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
