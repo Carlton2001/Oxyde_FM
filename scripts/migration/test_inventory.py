@@ -275,11 +275,12 @@ def compare(reference, candidate, policy):
             source = "oxyde/lib/oxyde_lib/" + name
             require(source not in moves, f"duplicate move source: {source}")
             moves[source] = target + "/" + name
-    # A portable library keeps the same names on both systems.
+    # A portable library keeps its names on both systems; `<os>_names` lists the
+    # tests compiled on that system only.
     for group in policy.get("packages", {}).values():
         if reference["sha"] not in group[reference["os"]]:
             continue
-        for name in group["names"]:
+        for name in group["names"] + group.get(reference["os"] + "_names", []):
             source = "oxyde/lib/oxyde_lib/" + name
             require(source not in moves, f"duplicate move source: {source}")
             moves[source] = group["target"] + "/" + name

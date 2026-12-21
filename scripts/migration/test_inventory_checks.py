@@ -121,7 +121,9 @@ class Comparison(unittest.TestCase):
             inventory.compare(old, self.data, policy)
         policy["packages"]["rename"]["windows"] = [old["sha"]]
         inventory.compare(old, self.data, policy)
-        policy["packages"]["rename"]["names"].append("ui::c")
+        policy["packages"]["rename"]["linux_names"] = ["ui::c"]
+        inventory.compare(old, self.data, policy)
+        policy["packages"]["rename"]["windows_names"] = ["ui::c"]
         with self.assertRaisesRegex(ValueError, "unknown move sources"):
             inventory.compare(old, self.data, policy)
 
