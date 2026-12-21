@@ -1,6 +1,6 @@
-//! What the library writes to the launcher and reads back: text, a line for each
-//! `key<TAB>value`, as `src/platform/windows_file_dialog.rs` describes it. Oxyde reads
-//! the request; nothing here knows how the launcher reaches it.
+//! The launcher exchanges one `key<TAB>value` pair per line with this library.
+//! See `crates/oxyde-platform-windows/src/platform/windows_file_dialog.rs`.
+//! Oxyde reads the request. The launcher handles delivery.
 
 /// What an application asked its dialog for.
 #[derive(Default)]

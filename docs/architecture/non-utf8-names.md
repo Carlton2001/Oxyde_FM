@@ -21,7 +21,7 @@ A Windows API reads its text up to the first NUL. Handed the escaped text, it wo
 
 The previews (icons, thumbnails, PDF, video), opening, Properties, the shell context menu, the clipboard and dragging out of Oxyde use the decoded path. File operations refuse such a name, as on Linux.
 
-Code: `utils/path_text.rs`, `platform/windows_worker_sandbox.rs`, `platform/windows_shell_selection.rs` (`shell_wide`).
+Code: `utils/path_text.rs`, `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `crates/oxyde-platform-windows/src/platform/windows_shell_selection.rs` (`shell_wide`).
 
 ## Pitfalls
 

@@ -50,6 +50,8 @@ When extracting, preserve action types, captures, GPUI identifiers, focus, event
 
 ## Where unit tests go
 
+The native packages compile only for their own OS. Each has a test constructor for the platform. Run `cargo build --offline --bins` before testing sessions that spawn workers. The other OS must discover zero tests. In the transition package, `src/tests/` groups consumer tests under `native_tests`. The target-specific development dependency enables `test-support` for native fixtures. Keep readers, archive creation and engine tests with those consumers to avoid a dependency cycle.
+
 New tests go in a `tests/` subfolder of the module. The root [`tests/`](../../tests/README.md) folder is for public-interface integration tests. Keep fixtures and helpers near their scenarios.
 
 Moving a file keeps the Rust parent and module name:

@@ -4,9 +4,9 @@ The Recycle Bin on Windows and the freedesktop trash on Linux, shown as one loca
 
 ## Browsing
 
-`trash://` lists the trashed items through `Platform::list_trash_items` (`commands/ops/linux_trash.rs` on Linux, `platform/windows_trash/listing.rs` on Windows). The list adds two columns, **Original location** and **Deleted at**, which sort (`SortColumn::OriginalLocation`, `SortColumn::DeletedAt`) and group (`GroupMode::Deleted`, `GroupMode::Origin`) only there; a new tab opened elsewhere falls back to sorting by name. There, the search field filters the list in place instead of starting a search (`TabState::quick_search_query`). Undo and Redo are hidden from the top bar.
+`trash://` lists the trashed items through `Platform::list_trash_items` (`commands/ops/linux_trash.rs` on Linux, `crates/oxyde-platform-windows/src/platform/windows_trash/listing.rs` on Windows). The list adds two columns, **Original location** and **Deleted at**, which sort (`SortColumn::OriginalLocation`, `SortColumn::DeletedAt`) and group (`GroupMode::Deleted`, `GroupMode::Origin`) only there; a new tab opened elsewhere falls back to sorting by name. There, the search field filters the list in place instead of starting a search (`TabState::quick_search_query`). Undo and Redo are hidden from the top bar.
 
-On Windows the Shell may show an opaque `$R…` name: its `$I…` sidecar gives the original path, hidden extensions included (`platform/windows_trash.rs`). On Linux each item is `$trash/files/<name>` with its record in `$trash/info/<name>.trashinfo`, which is also its identity in the list (`platform/linux_trash.rs`). Copying or cutting from the trash keeps the physical path as identity and resolves names through `Platform`.
+On Windows the Shell may show an opaque `$R…` name: its `$I…` sidecar gives the original path, hidden extensions included (`crates/oxyde-platform-windows/src/platform/windows_trash.rs`). On Linux each item is `$trash/files/<name>` with its record in `$trash/info/<name>.trashinfo`, which is also its identity in the list (`crates/oxyde-platform-linux/src/platform/linux_trash.rs`). Copying or cutting from the trash keeps the physical path as identity and resolves names through `Platform`.
 
 ## Restoring
 
@@ -15,13 +15,13 @@ Restore puts each selected item back at its original path, independently: a fail
 - Nothing is overwritten: an item whose original path is taken stays in the trash (conflict).
 - A missing original folder is not recreated.
 - On Linux the content is moved back with a no-replace rename (ntfs-3g included), then the `.trashinfo` is removed and the item's entry dropped from `directorysizes`, the cache KDE reads. A trash and a folder on different file systems are refused, as the rename cannot cross them.
-- On Windows the payload itself is moved back after its parents are held and checked (`platform/windows_trash_restore.rs`); a guessed name is never retried.
+- On Windows the payload itself is moved back after its parents are held and checked (`crates/oxyde-platform-windows/src/platform/windows_trash_restore.rs`); a guessed name is never retried.
 
 ## Emptying and permanent deletion
 
 Deleting inside the trash, or **Empty trash**, removes items permanently without confirmation or progress from the system: on Windows the items the Shell lists are deleted by `windows_trash::purge::items`, on Linux by `linux_trash::purge`. An item that cannot go (in use, protected, unreadable) holds back only itself: the others still go, it stays listed, and the error names the first item left.
 
-- On Windows the Shell stops a deletion at its first failure, so the items are deleted by halves around those that refuse (`platform/windows_trash/purge.rs`). The Shell deletes the `$R…` content alone; its `$I…` record is removed after it, or it would stay in the bin unseen. `SHEmptyRecycleBinW` is not used: it asks about an item in use in a window of its own, then drops the record of each item it could not delete and reports success, leaving the content on disk out of sight.
+- On Windows the Shell stops a deletion at its first failure, so the items are deleted by halves around those that refuse (`crates/oxyde-platform-windows/src/platform/windows_trash/purge.rs`). The Shell deletes the `$R…` content alone; its `$I…` record is removed after it, or it would stay in the bin unseen. `SHEmptyRecycleBinW` is not used: it asks about an item in use in a window of its own, then drops the record of each item it could not delete and reports success, leaving the content on disk out of sight.
 - On Linux a folder loses all it can (`linux_file_tree::remove_what_can_go`): what refuses stays with the folders holding it and the item's record, links are removed without being followed and another file system is not entered.
 
 ## Settings

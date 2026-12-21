@@ -53,7 +53,7 @@ A permanent deletion or a move to the trash goes on after an item the system ref
 
 The preference sets the initial mode of the six operation types; the button acts on one operation. It also drives folder size calculations, including those in progress and in Properties; operation buttons stay independent of these. Turbo drives neither navigation, search nor previews. Without Turbo, worker threads go to Windows background mode.
 
-All priorities go through `apply_thread_priority` / `follow_turbo_priority` (`src/platform/thread_priority.rs`). Each transition is absolute, including the return to `THREAD_PRIORITY_NORMAL`, and an already applied state is not resent. `RestoreNormalPriority` returns reused threads to normal; an unexpected native failure is logged. Linux applies no priority: lowering a thread's is irreversible without privilege, and NVMe disks without a scheduler ignore I/O priority. On Linux, Turbo acts only through concurrency.
+All priorities go through `apply_thread_priority` / `follow_turbo_priority` (`crates/oxyde-platform-api/src/platform/thread_priority.rs`). Each transition is absolute, including the return to `THREAD_PRIORITY_NORMAL`, and an already applied state is not resent. `RestoreNormalPriority` returns reused threads to normal; an unexpected native failure is logged. Linux applies no priority: lowering a thread's is irreversible without privilege, and NVMe disks without a scheduler ignore I/O priority. On Linux, Turbo acts only through concurrency.
 
 | Operation | Turbo priority | Turbo concurrency | When applied |
 | --- | --- | --- | --- |
@@ -74,6 +74,8 @@ Structural limits: the Shell handles the Trash sequentially, TAR has nothing to 
 - Parallel ZIP extraction would need several simultaneous streams in the worker protocol.
 
 ## Conflicts and integrity
+
+The shared contracts and held-parent checks live in `oxyde-platform-api`. Each native library owns its file identities, open resources, copy and move primitives, trash operations and watchers. The caller retains the guards through the final effect. The tests in `src/tests/` run engine scenarios against the real target implementation, including destination name rules, deletion history and restoration.
 
 The plan reserves all destinations before the first effect, also across roots. Permission to replace an existing destination does not allow overwriting another source of the same batch. A move onto itself is skipped; a copy onto itself picks a free translated name and the backend keeps exclusive publication.
 

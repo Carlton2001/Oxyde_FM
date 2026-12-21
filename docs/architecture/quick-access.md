@@ -4,7 +4,7 @@ Pinned folders under their Pinned entry, pinning and unpinning, their refresh, t
 
 ## Interface
 
-`Platform` exposes `fn quick_access(&self) -> &dyn QuickAccess`, defined in `src/platform/quick_access.rs`:
+`Platform` exposes `fn quick_access(&self) -> &dyn QuickAccess`, defined in `crates/oxyde-platform-api/src/platform/quick_access.rs`:
 
 ```rust
 pub trait QuickAccess: Send + Sync {

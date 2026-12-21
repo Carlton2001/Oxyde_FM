@@ -38,9 +38,9 @@ On Linux, the **Open and Save dialogs** option makes Oxyde the file chooser of t
 
 ## Where to work
 
-- Confinement/launch: `platform/windows_worker_sandbox.rs`, `windows_process_launch.rs`, `src/bin/`.
-- Budgets/pressure: `platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `ui/preview_budget.rs`.
-- Deletions: `platform/windows_shell_delete*`, `systems/file_ops/delete.rs`, `execution.rs`.
+- Confinement/launch: `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `windows_process_launch.rs`, `src/bin/`.
+- Budgets/pressure: `crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `ui/preview_budget.rs`.
+- Deletions: `crates/oxyde-platform-windows/src/platform/windows_shell_delete*`, `systems/file_ops/delete.rs`, `execution.rs`.
 - Archives/recovery: `systems/archive_io.rs`, `archive_encode.rs`, `archive_workspace/native_commit.rs`, `archive_open_cache/recovery.rs`, `utils/tar_fidelity.rs`.
 
 Before resuming a point, pick its ID and define the expected proof. A refactor or visual check does not close a security limit. Any new validation states revision, target and scope. See also the [dependency decision](dependencies.md) and [shutdown contract](../diagnostics/shutdown.md).

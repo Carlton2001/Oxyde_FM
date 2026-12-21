@@ -4,6 +4,8 @@ In production, codecs run in workers on both systems; the parent owns the files 
 
 ## Paths and responsibilities
 
+The target library owns process creation, sandbox setup, transport, live handles and supervision. Windows uses `oxyde-platform-windows` and Linux uses `oxyde-platform-linux`. Only the Linux listing worker installs the typed `LinuxPlatform` for source checks. It does not retain the full media dispatch table. The I/O and image workers initialize neither the application platform nor a user profile. The startup byte precedes document access. Process initialization and final exit use `oxyde-worker-runtime`.
+
 `crates/oxyde-archive-codec/src/` owns the format readers, writers and error conversions. The façade re-exports the worker entry points. It retains the password store, disk-backed test fixtures and parent-side verification, including `tar_fidelity`.
 
 The listing worker passes each reader an already open file and the optional secret received for that request. Windows supplies an inherited read-only handle. For navigation and search on Linux the worker holds parent guards while parsing the sandbox source. The logical name identifies the format and the virtual paths. Readers never reopen it or look up a password.

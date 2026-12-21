@@ -12,7 +12,7 @@ Zed's `project_panel` does the same on every platform: an internal clipboard dis
 
 ## Interface
 
-`Platform` exposes `fn file_clipboard(&self) -> &dyn FileClipboard`, defined in `src/platform/file_clipboard.rs`:
+`Platform` exposes `fn file_clipboard(&self) -> &dyn FileClipboard`, defined in `crates/oxyde-platform-api/src/platform/file_clipboard.rs`:
 
 ```rust
 pub trait FileClipboard: Send + Sync {

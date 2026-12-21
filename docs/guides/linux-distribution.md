@@ -30,7 +30,7 @@ gpg --import oxyde-packages.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --ignore-missing -c SHA256SUMS
 ```
 
-The key is also compiled into Oxyde (`platform/linux_signature.rs`, fingerprint pinned) and written into `install.sh`; tests check both copies against the committed file.
+The key is also compiled into Oxyde (`crates/oxyde-platform-linux/src/platform/linux_signature.rs`, fingerprint pinned) and written into `install.sh`; tests check both copies against the committed file.
 
 ## Per-user installation
 
@@ -53,7 +53,7 @@ Options: `--version X.Y.Z`, `--archive FILE|FOLDER` (offline, or `./install.sh` 
 
 ## Updates
 
-The flow is Windows' ([in-app updates](distribution.md#in-app-updates)); `platform/linux_update.rs` tells installations apart from the resolved executable:
+The flow is Windows' ([in-app updates](distribution.md#in-app-updates)); `crates/oxyde-platform-linux/src/platform/linux_update.rs` tells installations apart from the resolved executable:
 
 | Executable | `Platform::installation` | Notification and Preferences › About |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ The flow is Windows' ([in-app updates](distribution.md#in-app-updates)); `platfo
 
 `latest.json` carries the three Linux entries with the base64 of each file's `.asc`; Tauri clients ignore them. A release without a Linux entry is no update for a per-user installation, and a package without its entry gets the release page.
 
-Installing downloads the archive with `curl`, or `wget`, the tools `install.sh` already needs (`platform/linux_download.rs`: HTTPS only, redirects included, `~/.curlrc` ignored, bounded size). Oxyde writes it to a temporary folder and checks its GPG signature there with `gpgv`, a private keyring holding only the compiled-in key and an empty home; the signing key's fingerprint must match too. Without `gpgv` (package `gnupg2` on Fedora, `gpgv` on Debian) the update fails, and `install.sh` lists it among recommended packages. Once the signature is verified, Oxyde copies the archive's own `install.sh` out of it and runs `install.sh --archive <file> --update` with `HOME` set to the home holding the running copy: no dependency check, no question. The new version's script thus places the new version, and those two options are a contract between releases. A detached `sh` then waits for Oxyde's process to end before starting `current/bin/oxyde`, so the new version reads the session saved on close. Oxyde closes as on Windows. The version it ran from stays on disk until the next update.
+Installing downloads the archive with `curl`, or `wget`, the tools `install.sh` already needs (`crates/oxyde-platform-linux/src/platform/linux_download.rs`: HTTPS only, redirects included, `~/.curlrc` ignored, bounded size). Oxyde writes it to a temporary folder and checks its GPG signature there with `gpgv`, a private keyring holding only the compiled-in key and an empty home; the signing key's fingerprint must match too. Without `gpgv` (package `gnupg2` on Fedora, `gpgv` on Debian) the update fails, and `install.sh` lists it among recommended packages. Once the signature is verified, Oxyde copies the archive's own `install.sh` out of it and runs `install.sh --archive <file> --update` with `HOME` set to the home holding the running copy: no dependency check, no question. The new version's script thus places the new version, and those two options are a contract between releases. A detached `sh` then waits for Oxyde's process to end before starting `current/bin/oxyde`, so the new version reads the session saved on close. Oxyde closes as on Windows. The version it ran from stays on disk until the next update.
 
 ## Package contents
 
@@ -101,7 +101,7 @@ Without the profile the log shows `bwrap: loopback: Failed RTM_NEWADDR` and "Pre
 
 ## Opening a folder
 
-`Exec=oxyde %U` and `MimeType=inode/directory` put Oxyde in "Open With" without making it the default handler. Received locations are parsed in `platform/linux_startup.rs`: a file stands for its folder, `file://` URIs are decoded, other schemes stay URIs for GIO.
+`Exec=oxyde %U` and `MimeType=inode/directory` put Oxyde in "Open With" without making it the default handler. Received locations are parsed in `crates/oxyde-platform-linux/src/platform/linux_startup.rs`: a file stands for its folder, `file://` URIs are decoded, other schemes stay URIs for GIO.
 
 The single instance, the default file manager (`org.freedesktop.FileManager1`) and the portal's file chooser: [system integration](../architecture/system-integration.md). `install.sh --uninstall`, and removing the DEB from its menu, give folders and dialogs back as unchecking the options does.
 
