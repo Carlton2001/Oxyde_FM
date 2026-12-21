@@ -56,7 +56,7 @@ impl FileOperation {
         );
         retry.compression_quality = self.compression_quality.clone();
         retry.archive_qualities = self.archive_qualities.clone();
-        retry.archive_password = self.archive_password.clone();
+        retry.archive_context = self.archive_context.clone();
         retry.copy_name_suffix = self.copy_name_suffix.clone();
         retry.set_turbo(self.turbo_flag.load(Ordering::Relaxed));
         Some(retry)

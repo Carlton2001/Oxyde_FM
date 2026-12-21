@@ -394,7 +394,8 @@ impl FileOperationManager {
             };
             // The new archive opens with the password it was made with, under the name
             // it was published as: another archive's password is never touched.
-            let secret = op.lock().unwrap().archive_password.clone();
+            let secret =
+                crate::utils::archive_password::from_context(&op.lock().unwrap().archive_context);
             if let Some(secret) = secret {
                 crate::utils::archive_password::remember(&display_path, secret);
             }

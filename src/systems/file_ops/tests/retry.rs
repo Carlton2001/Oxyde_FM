@@ -16,6 +16,7 @@ fn failed_copy(sources: &[&str]) -> FileOperation {
     );
     op.copy_name_suffix = "Copy".into();
     op.compression_quality = "best".into();
+    op.archive_context = super::super::archives::ArchiveContext::new("secret".to_string());
     op.set_turbo(true);
     op.execution_started = true;
     op
@@ -41,6 +42,10 @@ fn retry_takes_only_untouched_sources_with_their_decisions_and_settings() {
     assert_eq!(resolutions["second/inner"], ConflictAction::Skip);
     assert_eq!(retry.copy_name_suffix, "Copy");
     assert_eq!(retry.compression_quality, "best");
+    assert_eq!(
+        retry.archive_context.get::<String>().map(String::as_str),
+        Some("secret")
+    );
     assert!(retry.turbo);
     assert_ne!(retry.id, op.id);
 }

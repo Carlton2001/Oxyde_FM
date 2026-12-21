@@ -11,6 +11,7 @@ use crate::platform::platform;
 use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
 
 mod archive_transfer;
+pub mod archives;
 mod compress;
 mod copy;
 mod delete;
@@ -105,8 +106,9 @@ pub struct FileOperation {
     speed_sample_bytes: u64,
     pub compression_quality: String,
     pub archive_qualities: HashMap<String, String>,
-    /// The password a rebuild re-encrypts with, set for the rebuild only.
-    pub archive_password: Option<crate::utils::archive_password::ArchiveSecret>,
+    /// What the archive side needs to encrypt: the password of a new archive, or of the
+    /// original during its rebuild. Opaque to the engine.
+    pub archive_context: archives::ArchiveContext,
     pub copy_name_suffix: String,
     archive_path_mappings: Vec<(PathBuf, PathBuf)>,
     archive_publication_finished: bool,
@@ -205,7 +207,7 @@ impl FileOperation {
             speed_sample_bytes: 0,
             compression_quality: self.compression_quality.clone(),
             archive_qualities: self.archive_qualities.clone(),
-            archive_password: self.archive_password.clone(),
+            archive_context: self.archive_context.clone(),
             copy_name_suffix: self.copy_name_suffix.clone(),
             archive_path_mappings: self.archive_path_mappings.clone(),
             archive_publication_finished: self.archive_publication_finished,
@@ -285,7 +287,7 @@ impl FileOperation {
             speed_sample_bytes: 0,
             compression_quality: "normal".into(),
             archive_qualities: HashMap::new(),
-            archive_password: None,
+            archive_context: Default::default(),
             copy_name_suffix: "Copie".into(),
             archive_path_mappings: Vec::new(),
             archive_publication_finished: false,

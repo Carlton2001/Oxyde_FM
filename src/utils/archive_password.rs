@@ -1,6 +1,7 @@
 //! Passwords of encrypted archives. The parent keeps each one in memory for its archive
 //! until Oxyde exits; a worker receives the one for its request on its standard input,
 //! never in its arguments. Nothing here is written to configuration or logs.
+use crate::systems::file_ops::archives::ArchiveContext;
 pub use oxyde_archive_protocol::utils::archive_password::{
     receive, send, ArchiveSecret, MAX_BYTES,
 };
@@ -74,6 +75,16 @@ pub fn for_archive(archive: &Path) -> Option<ArchiveSecret> {
         .ok()?
         .get(&key(archive))
         .map(|(secret, _)| secret.clone())
+}
+
+/// The context an operation carries for `secret`, opaque to the engine.
+pub fn context(secret: Option<ArchiveSecret>) -> ArchiveContext {
+    secret.map(ArchiveContext::new).unwrap_or_default()
+}
+
+/// The password an operation's context carries, if any.
+pub fn from_context(context: &ArchiveContext) -> Option<ArchiveSecret> {
+    context.get::<ArchiveSecret>().cloned()
 }
 
 #[cfg(test)]

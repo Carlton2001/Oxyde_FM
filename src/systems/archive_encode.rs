@@ -90,7 +90,7 @@ pub(super) fn run(
         let (given, new) = {
             let op = op.lock().unwrap();
             (
-                op.archive_password.clone(),
+                crate::utils::archive_password::from_context(&op.archive_context),
                 op.op_type == super::file_ops::FileOpType::Compress,
             )
         };

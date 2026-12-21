@@ -298,7 +298,8 @@ impl OxydeApp {
                         this.archive_quality_for_path(operation.destination.as_ref().unwrap());
                     operation.archive_qualities = this.archive_qualities();
                     operation.set_turbo(this.config.default_turbo_mode);
-                    operation.archive_password = password;
+                    operation.archive_context =
+                        oxyde_lib::utils::archive_password::context(password);
                     let id =
                         this.file_ops
                             .queue_operation_on(&runtime, this.history.clone(), operation);

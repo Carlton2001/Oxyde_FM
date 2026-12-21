@@ -10,7 +10,6 @@ C16	prod	src/systems/file_ops/execution.rs	fs → archive : systems::archive_wor
 C16	prod	src/systems/file_ops/execution.rs	fs → archive : systems::archive_workspace::virtual_source
 C16	prod	src/systems/file_ops/execution.rs	fs → archive : systems::archive_workspace::virtual_source
 C16	prod	src/systems/file_ops/new_folder.rs	fs → archive : systems::archive_workspace
-C17	prod	src/systems/file_ops.rs	fs → archive-protocol : utils::archive_password::ArchiveSecret
 C17	prod	src/systems/file_ops/copy.rs	fs → archive-protocol : utils::archive_io_protocol::MAX_NAME
 C17	prod	src/systems/file_ops/copy.rs	fs → archive-protocol : utils::archive_limits::ArchiveBudget
 C17	prod	src/systems/file_ops/copy.rs	fs → archive-protocol : utils::archive_limits::ArchiveLimits
