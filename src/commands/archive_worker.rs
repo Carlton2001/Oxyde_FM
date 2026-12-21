@@ -1,8 +1,8 @@
 //! Headless metadata only (directory or search index): no caches, preferences or GPUI.
+#[cfg(not(windows))]
+use crate::platform::archive_platform;
 #[cfg(windows)]
 use crate::platform::platform as archive_platform;
-#[cfg(not(windows))]
-use crate::platform::{archive_platform, Platform};
 use crate::utils::archive_listing_protocol;
 use crate::utils::archive_security::with_archive_source_on;
 use std::io::{Read, Write};
@@ -29,7 +29,7 @@ pub fn run_if_requested() -> bool {
         }
         let secret = crate::utils::archive_password::receive(&mut std::io::stdin())?;
         #[cfg(not(target_os = "windows"))]
-        archive_platform().initialize_preview_worker()?;
+        oxyde_worker_runtime::initialize_preview_worker()?;
         let archive = arguments
             .next()
             .and_then(|value| value.into_string().ok())
@@ -98,6 +98,6 @@ pub fn run_if_requested() -> bool {
         let _ = writeln!(std::io::stderr(), "Archive worker failed: {error}");
     }
     // stdout was flushed. No application cleanup or user state exists here.
-    let _ = archive_platform().finish_process_shutdown();
+    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
     true
 }

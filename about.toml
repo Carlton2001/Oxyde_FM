@@ -28,6 +28,9 @@ accepted = ["GPL-3.0-only"]
 [oxyde-platform-api]
 accepted = ["GPL-3.0-only"]
 
+[oxyde-worker-runtime]
+accepted = ["GPL-3.0-only"]
+
 # MDen's syntax highlighting, vendored in vendor/mden-syntax, by the same author.
 [mden-syntax]
 accepted = ["GPL-3.0-only"]

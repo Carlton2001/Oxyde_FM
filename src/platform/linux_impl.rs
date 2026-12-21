@@ -1003,12 +1003,11 @@ impl Platform for LinuxPlatform {
     fn finish_process_shutdown(&self) -> Result<(), String> {
         // An application waiting for its file gets the answer before the process ends.
         super::linux_portal::finish();
-        Ok(())
+        oxyde_worker_runtime::finish_process_shutdown()
     }
 
     fn initialize_preview_worker(&self) -> std::io::Result<()> {
-        super::linux_worker::exit_with_parent();
-        Ok(())
+        oxyde_worker_runtime::initialize_preview_worker()
     }
 
     fn run_preview_worker(&self, mode: &str, path: &std::path::Path) -> std::io::Result<Vec<u8>> {

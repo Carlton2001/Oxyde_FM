@@ -55,13 +55,11 @@ forbid = ["gpui"]
 [crates.platform-windows]
 lot = "6d"
 deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
-pending = { worker-runtime = "C13" }
 forbid = ["gpui", "zip"]
 
 [crates.platform-linux]
 lot = "6d"
 deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
-pending = { worker-runtime = "C13" }
 forbid = ["gpui", "zip"]
 
 [crates.preview]
@@ -107,7 +105,6 @@ dev = ["core", "config", "platform-api", "platform-windows", "platform-linux", "
 lot = "9"
 deps = ["core", "config", "platform-api", "worker-runtime", "fs", "archive", "archive-protocol", "preview", "preview-protocol", "search", "rename"]
 dev = ["platform-windows", "platform-linux"]
-pending = { worker-runtime = "C13" }
 
 [crates.archive-io-worker]
 lot = "10"
@@ -132,7 +129,7 @@ deps = ["platform-windows"]
 [crates.oxyde]
 lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
-pending = { worker-runtime = "C13", archive = "C16" }
+pending = { archive = "C16" }
 
 # Standalone adversarial programs that the tests compile with rustc; they are
 # not modules of any crate (tests/README.md).
@@ -148,6 +145,10 @@ crate = "oxyde"
 [[rule]]
 path = "src/app_paths.rs"
 crate = "fs"
+
+[[rule]]
+path = "crates/oxyde-worker-runtime/src/*"
+crate = "worker-runtime"
 
 [[rule]]
 path = "crates/oxyde-platform-api/src/*"
@@ -413,11 +414,6 @@ file = "src/commands/batch_rename/media.rs"
 default = "rename"
 items = { read_media = "ui", fields = "ui" }
 
-[[split]]
-file = "src/platform/mod.rs"
-default = "platform-api"
-items = { finish_archive_worker_shutdown = "worker-runtime", finish_failed_worker_shutdown = "worker-runtime" }
-
 # ------------------------------------------------------------------ changes
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
@@ -429,13 +425,6 @@ lot = "6c"
 to = "preview"
 files = ["src/platform/linux_*", "src/platform/windows_*"]
 action = "Les implémentations natives n'appellent plus les lecteurs portables ; la façade les raccorde au traitement des requêtes confinées"
-
-[[change]]
-id = "C13"
-lot = "6b"
-symbols = ["platform::windows_impl::WindowsPlatform", "platform::windows_impl::shutdown_with", "platform::linux_impl::archive_platform", "platform::linux_impl::install_archive", "platform::Platform"]
-files = ["src/platform/mod.rs", "src/commands/archive_io_worker.rs", "src/bin/oxyde-archive-io-worker.rs"]
-action = "oxyde-worker-runtime porte l'initialisation confinée et l'arrêt des workers, appelés par les implémentations natives sans seconde copie"
 
 [[change]]
 id = "C15"

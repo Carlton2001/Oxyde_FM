@@ -4142,6 +4142,7 @@ dependencies = [
  "oxyde-platform-api",
  "oxyde-preview",
  "oxyde-preview-protocol",
+ "oxyde-worker-runtime",
  "percent-encoding",
  "pulldown-cmark",
  "rars",
@@ -4270,6 +4271,14 @@ dependencies = [
  "oxyde-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "oxyde-worker-runtime"
+version = "2.3.3"
+dependencies = [
+ "rustix",
+ "windows 0.62.2",
 ]
 
 [[package]]

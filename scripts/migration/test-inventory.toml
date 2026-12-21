@@ -898,6 +898,8 @@
 [added]
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -925,6 +927,8 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -951,6 +955,8 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.93375c2b6f72ce378096cbb32cada0064cf166a0.windows]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -977,6 +983,8 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.93375c2b6f72ce378096cbb32cada0064cf166a0.linux]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -1002,6 +1010,8 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.97db08270015b2fa145e1933e69662c68ed1031f.windows]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -1021,6 +1031,8 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.97db08270015b2fa145e1933e69662c68ed1031f.linux]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -1198,6 +1210,8 @@
 "oxyde/lib/oxyde_lib/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped" = "oxyde-platform-api/lib/oxyde_platform_api/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped"
 
 [added.de17652ff07519799eb21c393859aeabb732a7c4.windows]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates\\oxyde-preview-protocol\\src\\lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -1215,6 +1229,8 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.de17652ff07519799eb21c393859aeabb732a7c4.linux]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-preview-protocol/doc/oxyde_preview_protocol/crates/oxyde-preview-protocol/src/lib.rs - (line 3)" = "Check the empty-text wire example."
@@ -1385,6 +1401,8 @@
 "oxyde/lib/oxyde_lib/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped" = "oxyde-platform-api/lib/oxyde_platform_api/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped"
 
 [added.119e13ea1c3f71f73dae186584cf5460e74c835e.windows]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates\\oxyde-preview\\src\\lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-platform-api/doc/oxyde_platform_api/crates\\oxyde-platform-api\\src\\lib.rs - (line 3)" = "Check the public volume label contract without the application."
@@ -1393,6 +1411,8 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.119e13ea1c3f71f73dae186584cf5460e74c835e.linux]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde/bin/oxyde/ui::app::main_windows::session::tests::copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen" = "Verify restored navigation, focus and preview preferences after saving a profile copy."
 "oxyde-preview/doc/oxyde_preview/crates/oxyde-preview/src/lib.rs - (line 4)" = "Reject short SVG pixel buffers independently of GPUI."
 "oxyde-platform-api/doc/oxyde_platform_api/crates/oxyde-platform-api/src/lib.rs - (line 3)" = "Check the public volume label contract without the application."
@@ -1439,6 +1459,8 @@
 "oxyde/lib/oxyde_lib/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped" = "oxyde-platform-api/lib/oxyde_platform_api/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped"
 
 [added.e4540b68a12baeb2794759a76e1c639aa6020d45.windows]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde-platform-api/doc/oxyde_platform_api/crates\\oxyde-platform-api\\src\\lib.rs - (line 3)" = "Check the public volume label contract without the application."
 "oxyde-platform-api/lib/oxyde_platform_api/app_paths::tests::missing_portable_link_target_never_selects_installed_storage" = "Refuse a dangling portable root instead of silently selecting the installed profile."
 "oxyde-platform-api/lib/oxyde_platform_api/app_paths::tests::unwritable_portable_root_refuses_startup_without_fallback" = "Exercise a real denied write in a disposable portable profile."
@@ -1480,6 +1502,8 @@
 "oxyde/lib/oxyde_lib/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped" = "oxyde-platform-api/lib/oxyde_platform_api/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped"
 
 [added.e4540b68a12baeb2794759a76e1c639aa6020d45.linux]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
 "oxyde-platform-api/doc/oxyde_platform_api/crates/oxyde-platform-api/src/lib.rs - (line 3)" = "Check the public volume label contract without the application."
 "oxyde-platform-api/lib/oxyde_platform_api/app_paths::tests::linked_data_uses_its_resolved_root" = "Resolve a portable data symlink before deriving cache and temporary paths."
 "oxyde-platform-api/lib/oxyde_platform_api/app_paths::tests::missing_portable_link_target_never_selects_installed_storage" = "Refuse a dangling portable root instead of silently selecting the installed profile."
@@ -1498,3 +1522,11 @@ windows = [
 linux = [
     "oxyde/lib/oxyde_lib/systems::file_ops::tests::move_history::native_cross_volume_move_of_several_batches_removes_every_source_and_undoes",
 ]
+
+[added.6b743e96644d023d89dc9da2e30317e21973a067.windows]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates\\oxyde-worker-runtime\\src\\lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."
+
+[added.6b743e96644d023d89dc9da2e30317e21973a067.linux]
+"oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
+"oxyde-worker-runtime/doc/oxyde_worker_runtime/crates/oxyde-worker-runtime/src/lib.rs - (line 5)" = "Compile the post-gate worker lifecycle independently."

@@ -193,10 +193,11 @@ pub mod worker_test_support;
 pub(crate) use linux_impl::archive_platform;
 #[cfg(not(target_os = "windows"))]
 pub use linux_impl::{install, install_archive};
+pub(crate) use oxyde_worker_runtime::finish_archive_worker_shutdown;
+#[cfg(windows)]
+pub(crate) use oxyde_worker_runtime::finish_failed_worker_shutdown;
 #[cfg(windows)]
 pub use windows_impl::install;
-#[cfg(target_os = "windows")]
-use windows_impl::WindowsPlatform as CurrentPlatform;
 
 pub trait NativePlatform:
     MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Reply>
@@ -226,27 +227,6 @@ pub fn platform() -> &'static dyn NativePlatform {
         .downcast_ref::<Target>()
         .expect("unexpected native platform")
         .0
-}
-
-/// Static dispatch avoids linking every native Platform operation into the
-/// headless archive executable. Preserve the same final shutdown contract.
-pub(crate) fn finish_archive_worker_shutdown() -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        <CurrentPlatform as Platform>::finish_process_shutdown(&CurrentPlatform::new())
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        archive_platform().finish_process_shutdown()
-    }
-}
-
-/// Ends a worker whose request failed with exit code 1: its parent checks the
-/// status and reports a failed worker, not an empty or truncated reply.
-/// Only the Windows handle workers use it.
-#[cfg(target_os = "windows")]
-pub(crate) fn finish_failed_worker_shutdown() -> Result<(), String> {
-    windows_impl::shutdown_with(1)
 }
 
 /// The elevated Oxyde a whole-disk reset starts (`--format-disk`) resets the disk and

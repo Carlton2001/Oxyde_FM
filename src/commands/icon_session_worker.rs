@@ -12,7 +12,7 @@ pub fn run_if_requested() -> bool {
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Icon session failed: {error}");
     }
-    let _ = crate::platform::platform().finish_process_shutdown();
+    let _ = oxyde_worker_runtime::finish_process_shutdown();
     true
 }
 
@@ -22,7 +22,7 @@ fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
     if gate != [0xA7] {
         return Err(io::Error::other("Invalid icon session gate"));
     }
-    crate::platform::platform().initialize_preview_worker()?;
+    oxyde_worker_runtime::initialize_preview_worker()?;
     let mut consumed = 0;
     for id in 1..=MAX_REQUESTS {
         let mut header = [0; 5];

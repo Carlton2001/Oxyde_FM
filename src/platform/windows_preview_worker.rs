@@ -36,21 +36,6 @@ pub(super) fn shutdown_icon_session() {
 pub(super) fn reset_icon_session() {
     icon_session::reset();
 }
-pub(super) fn initialize() -> io::Result<()> {
-    use windows::Win32::UI::HiDpi::*;
-    // The headless executable has not created any UI/DPI-dependent resource.
-    // Match GPUI's native awareness instead of Windows virtualizing PDF sizes.
-    match unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) } {
-        Ok(()) => Ok(()),
-        Err(_)
-            if unsafe { GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()) }
-                == DPI_AWARENESS_PER_MONITOR_AWARE =>
-        {
-            Ok(())
-        }
-        Err(error) => Err(native(error)),
-    }
-}
 // Covers all callers, including those outside the UI admission queue.
 static SLOT: Mutex<()> = Mutex::new(());
 static VIDEO_SLOT: Mutex<()> = Mutex::new(());

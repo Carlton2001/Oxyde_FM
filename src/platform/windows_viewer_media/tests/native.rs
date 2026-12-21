@@ -95,7 +95,7 @@ fn await_placement(surface: HWND, owner: HWND, rect: [i32; 4], visible: bool) {
 }
 
 fn exercise(path: &Path, video: bool) {
-    crate::platform::windows_preview_worker::initialize().unwrap();
+    oxyde_worker_runtime::initialize_preview_worker().unwrap();
     let surface = Surface(unsafe {
         CreateWindowExW(
             WS_EX_NOACTIVATE,

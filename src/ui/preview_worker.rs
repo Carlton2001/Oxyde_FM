@@ -18,7 +18,7 @@ pub(crate) fn run_if_requested() -> bool {
         if gate != [0xA7] {
             return Err(std::io::Error::other("Invalid preview start gate"));
         }
-        oxyde_lib::platform::platform().initialize_preview_worker()?;
+        oxyde_worker_runtime::initialize_preview_worker()?;
         let mode = arguments
             .next()
             .and_then(|mode| mode.into_string().ok())
@@ -149,7 +149,7 @@ pub(crate) fn run_if_requested() -> bool {
     }
     // Native PDF/GPU DLL teardown may hang even after producing its reply.
     // stdout has already been flushed, and this worker has no application state.
-    let _ = oxyde_lib::platform::platform().finish_process_shutdown();
+    let _ = oxyde_worker_runtime::finish_process_shutdown();
     true
 }
 

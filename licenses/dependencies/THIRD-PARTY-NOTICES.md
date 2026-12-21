@@ -2814,6 +2814,7 @@ express Statement of Purpose.
 - oxyde-platform-api 2.3.3
 - oxyde-preview 2.3.3
 - oxyde-preview-protocol 2.3.3
+- oxyde-worker-runtime 2.3.3
 - mden-syntax 0.1.0
 
 ```text

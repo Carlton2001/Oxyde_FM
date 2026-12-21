@@ -1,12 +1,6 @@
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::audio_metadata::read_cover
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_document::search::extract
 C11	prod	src/platform/linux_preview.rs	platform-linux → preview : utils::office_preview::document
-C13	prod	src/bin/oxyde-archive-io-worker.rs	archive-io-worker → platform-linux : platform::linux_impl::install_archive
-C13	prod	src/commands/archive_io_worker.rs	archive-io-worker → platform-api : platform::Platform
-C13	prod	src/commands/archive_io_worker.rs	archive-io-worker → platform-linux : platform::linux_impl::archive_platform
-C13	prod	src/platform/mod.rs	worker-runtime → platform-linux : platform::linux_impl::archive_platform
-C13	prod	src/platform/mod.rs	worker-runtime → platform-windows : platform::windows_impl::WindowsPlatform
-C13	prod	src/platform/mod.rs	worker-runtime → platform-windows : platform::windows_impl::shutdown_with
 C15	prod	src/commands/batch_rename/batch.rs	rename → fs : commands::batch_rename::execution::prepare
 C15	prod	src/commands/batch_rename/conflicts.rs	rename → platform-api : platform::file_names::FileNameRules
 C15	prod	src/commands/batch_rename/execution.rs	rename → fs : commands::batch_rename::execution::Source

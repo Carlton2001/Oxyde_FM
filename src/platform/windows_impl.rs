@@ -7,12 +7,6 @@ pub fn install() {
     oxyde_platform_api::platform::install(&INSTANCE);
 }
 
-impl WindowsPlatform {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
 impl Platform for WindowsPlatform {
     fn office_text_preview(&self, path: String) -> Result<String, crate::models::CommandError> {
         super::thumbnails::get_office_text_preview(path)
@@ -820,7 +814,12 @@ impl Platform for WindowsPlatform {
     }
 
     fn finish_process_shutdown(&self) -> Result<(), String> {
-        shutdown_with(0)
+        // An answer given as the last window closed is still on its way to the application.
+        super::windows_file_dialog::finish_answers();
+        super::windows_preview_worker::shutdown_image_session();
+        super::windows_preview_worker::shutdown_icon_session();
+        super::windows_icon_persistence::shutdown();
+        oxyde_worker_runtime::finish_process_shutdown()
     }
 
     fn install_disk_image_autoplay_handler(
@@ -1154,7 +1153,7 @@ impl Platform for WindowsPlatform {
     }
 
     fn initialize_preview_worker(&self) -> std::io::Result<()> {
-        super::windows_preview_worker::initialize()
+        oxyde_worker_runtime::initialize_preview_worker()
     }
 
     fn set_thread_priority(&self, priority: ThreadPriority) {
@@ -1838,9 +1837,7 @@ mod deletion_history_tests {
         fn verify_cycle(&self, verify: impl Fn()) {
             let runtime = tokio::runtime::Runtime::new().unwrap();
             let history = HistoryManager::new();
-            WindowsPlatform::new()
-                .shell_delete(&self.paths, true)
-                .unwrap();
+            WindowsPlatform.shell_delete(&self.paths, true).unwrap();
             assert!(self.paths.iter().all(|path| !path.exists()));
             history.push(Transaction::new(
                 TransactionType::Delete,
@@ -2106,27 +2103,6 @@ mod bulk_expand_tests {
             "Windows-old",
             drive
         ));
-    }
-}
-
-/// Finishes the process with `code` once the shared cleanup is done.
-pub(super) fn shutdown_with(code: u32) -> Result<(), String> {
-    // An answer given as the last window closed is still on its way to the application.
-    super::windows_file_dialog::finish_answers();
-    super::windows_preview_worker::shutdown_image_session();
-    super::windows_preview_worker::shutdown_icon_session();
-    super::windows_icon_persistence::shutdown();
-    // A captured shutdown dump showed the final thread spinning in Intel's
-    // igd10um64xe through d3d11 / Windows.Data.Pdf during process detach,
-    // after main, GPUI and Tokio had finished. ExitProcess (including
-    // std::process::exit) still invokes those DLL callbacks.
-    // All application cleanup must have completed before reaching this API.
-    unsafe {
-        windows::Win32::System::Threading::TerminateProcess(
-            windows::Win32::System::Threading::GetCurrentProcess(),
-            code,
-        )
-        .map_err(|error| error.to_string())
     }
 }
 
