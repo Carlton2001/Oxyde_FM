@@ -18,7 +18,7 @@ Ctrl + Z undoes the last recorded operation, Ctrl + Y or Ctrl + Shift + Z redoes
 
 Not recorded: permanent deletions, renames inside archives, compression and extraction commands, permission and property changes.
 
-Other transfers touching an archive (into it, inside it, a move out of it) are not reversed, but they leave an entry that stops Undo there (`HistoryReach::Barrier`): the button stays disabled with its reason (`UndoArchiveUnavailable`) instead of undoing an older action.
+Other transfers touching an archive (into it, inside it, a move out of it) are not reversed, but they leave an entry that stops Undo there (`HistoryReach::Barrier`): the button stays disabled with its reason (`UndoArchiveUnavailable`) instead of undoing an older action. The engine decides this reach from the archive contract's virtual source and destination checks; the archive implementation forgets the effects recorded at temporary view paths and keeps those written into a real folder, for Undo.
 
 ## Guarantees
 

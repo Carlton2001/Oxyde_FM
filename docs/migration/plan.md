@@ -191,7 +191,7 @@ Dépendances directes de production, préfixe oxyde- omis sauf pour oxyde. crate
 | archive-list-worker | 10 | core, worker-runtime, archive-codec, archive-protocol, platform-api, platform-linux (C06) |
 | image-worker | 10 | worker-runtime, preview, preview-protocol |
 | folder-launcher | 10 | platform-windows |
-| oxyde | 11 | ui, core, config, platform-api, platform-windows, preview-protocol, fs, platform-linux (C06), worker-runtime, archive (C16) |
+| oxyde | 11 | ui, core, config, platform-api, platform-windows, preview-protocol, fs, platform-linux (C06), worker-runtime, archive |
 
 Au lot 0, rejouer `python scripts/migration/crate_graph.py --self-test` et `--check`, archiver le rapport avec le SHA et vérifier à la main trois références tirées au hasard dans chaque section. Dès le lot 2, la CI exécute `--check` sur chaque poussée. Vérifier en plus les arêtes Cargo déclarées et résolues par cible avec cargo metadata et cargo tree, séparément pour les dépendances de build, de test et les fonctionnalités : le script contrôle le code, Cargo contrôle les manifests. Refuser toute dépendance de production vers integration-tests, tout retour des extractions vers oxyde_lib et toute dépendance de worker-runtime vers une implémentation Platform. Modifier crate-map.toml dans le même commit que le code qu'il décrit, avec la justification dans le journal.
 
@@ -302,9 +302,9 @@ L'ordre recommandé est 0 → 1 → 2 → 2b → 3 → 4 → 5a → 5b → 6 →
 | C13 | 6b | Réalisée dans `c11be7e2`. oxyde-worker-runtime porte l’initialisation confinée et l’arrêt des workers. Les six références temporaires ont été retirées. |
 | C14 | 6a | Vidage du cache d'icônes et copie de texte par le trait Platform |
 | C15 | 7a | Réalisée dans `437e16f1`. `assess` reçoit les entrées capturées, les noms pris de chaque dossier avec leur normalisation et la préparation de l'appelant ; `directory_order` reçoit la normalisation. Les cinq références temporaires ont été retirées. |
-| C16 | 7b | Contrat des opérations d'archives défini par oxyde-fs, implémenté par oxyde-archive |
-| C17 | 7b | Contexte opaque à la place d'ArchiveSecret dans FileOperation ; limites d'archives derrière le contrat |
-| C18 | 7b | Les méthodes d'archives de FileOperationManager deviennent l'implémentation du contrat |
+| C16 | 7b | Réalisée dans `f8fcbaf2`. Le contrat `ArchiveOperations` de `systems/file_ops/archives.rs` couvre sources et destinations virtuelles, transferts, suppressions, nouveaux dossiers, compression, extraction, conflits, gardes opaques des vues et budget des vues ; `oxyde_lib::install()` installe l'implémentation de `systems/archive_operations.rs`. Les douze références temporaires ont été retirées. |
+| C17 | 7b | Réalisée dans `92abfdb9` (`ArchiveContext` à la place de `archive_password`) et `f8fcbaf2` (ArchiveBudget, ArchiveLimits et `MAX_NAME` derrière le budget des vues). Les quatre références temporaires ont été retirées. |
+| C18 | 7b | Réalisée dans `756742ae`. compress.rs, extract.rs et archive_transfer.rs deviennent `systems/archive_operations/{compress,extract,transfer}.rs`, en fonctions de l'implémentation. Les trois références temporaires ont été retirées. |
 | C19 | 9 | Mises à jour et traçage de l'arrêt injectés dans oxyde-ui |
 | C20 | 3 | receive renvoie le secret reçu ; l'entrée du worker le range dans WORKER (façade) jusqu'à C05 |
 | T01 | 4 | Tests des lecteurs qui lisent par chemin ou écrivent sur disque : façade, puis oxyde-archive au lot 7d |

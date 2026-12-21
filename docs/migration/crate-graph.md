@@ -1,10 +1,10 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 396bc7f7 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur 6e8ecae6 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
-| Fichiers Rust suivis sous src, tests, examples et crates | 1573 |
+| Fichiers Rust suivis sous src, tests, examples et crates | 1575 |
 | Fichiers hors de l'arbre des modules / non autorisés | 2 / 0 |
 | Fichiers de production sans crate cible | 0 |
 | Fichiers découpés avec éléments non affectés | 0 |
@@ -13,8 +13,8 @@ Généré par `scripts/migration/crate_graph.py` sur 396bc7f7 avec `scripts/migr
 | Impl contraires à la règle orpheline ou inhérentes hors crate | 0 |
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
-| Références de production vers un élément non public d'une autre crate | 1657 |
-| Transformations planifiées / références couvertes | 5 / 87 |
+| Références de production vers un élément non public d'une autre crate | 1645 |
+| Transformations planifiées / références couvertes | 2 / 84 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
 | Références couvertes absentes de l'inventaire figé / disparues | 0 / 0 |
@@ -25,11 +25,8 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 
 | Id | Lot | Transformation | Références (prod/tests) | Exemples |
 |---|---|---|---:|---|
-| C16 | 7b | Contrat des opérations d'archives défini par oxyde-fs et implémenté par oxyde-archive : sources et destinations virtuelles, gardes opaques à la place d'OwnedTree | 12/0 | `src/commands/batch_rename/execution.rs:104` fs → archive : systems::archive_workspace::virtual_source, `src/commands/ops.rs:180` fs → archive : systems::archive_workspace, `src/systems/file_ops.rs:118` fs → archive : systems::archive_owned_tree::OwnedTree, `src/systems/file_ops/copy.rs:157` fs → archive : systems::archive_workspace::virtual_destination (+8) |
-| C17 | 7b | FileOperation porte un contexte opaque à la place d'ArchiveSecret ; limites et budgets d'archives restent derrière le contrat | 4/0 | `src/systems/file_ops.rs:109` fs → archive-protocol : utils::archive_password::ArchiveSecret, `src/systems/file_ops/copy.rs:261` fs → archive-protocol : utils::archive_limits::ArchiveBudget, `src/systems/file_ops/copy.rs:261` fs → archive-protocol : utils::archive_limits::ArchiveLimits, `src/systems/file_ops/copy.rs:467` fs → archive-protocol : utils::archive_io_protocol::MAX_NAME |
-| C18 | 7b | Les méthodes d'archives de FileOperationManager (compress, extract, archive_transfer) deviennent l'implémentation du contrat dans oxyde-archive | 3/0 | `src/systems/file_ops/archive_transfer.rs:8` impl inherent FileOperationManager (archive), `src/systems/file_ops/compress.rs:28` impl inherent FileOperationManager (archive), `src/systems/file_ops/extract.rs:11` impl inherent FileOperationManager (archive) |
 | C19 | 9 | Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au démarrage | 15/0 | `src/ui/app/main_windows/lifecycle.rs:320` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:850` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:858` ui → oxyde : trace_shutdown_stage, `src/ui/app/mod.rs:862` ui → oxyde : trace_shutdown_stage (+11) |
-| T04 | 7c | Les tests du moteur qui créent ou lisent de vraies archives rejoignent les tests d'oxyde-archive | 0/53 | `src/commands/io.rs:965` fs → archive : commands::io::list_dir, `src/commands/io.rs:979` fs → archive : commands::io::list_dir, `src/commands/io.rs:996` fs → archive : systems::archive_workspace::mutation_operation, `src/commands/io.rs:1002` fs → archive : commands::io::list_dir (+49) |
+| T04 | 7c | Les tests du moteur qui créent ou lisent de vraies archives rejoignent les tests d'oxyde-archive | 0/69 | `src/commands/io.rs:965` fs → archive : commands::io::list_dir, `src/commands/io.rs:979` fs → archive : commands::io::list_dir, `src/commands/io.rs:996` fs → archive : systems::archive_workspace::mutation_operation, `src/commands/io.rs:1002` fs → archive : commands::io::list_dir (+65) |
 
 ## Fichiers hors de l'arbre des modules
 
@@ -92,7 +89,7 @@ Arêtes de la matrice effectivement utilisées par le code actuel, hors transfor
 | archive-list-worker | archive-codec, archive-protocol, core, platform-api, platform-linux, worker-runtime | — | — |
 | image-worker | preview, preview-protocol, worker-runtime | — | — |
 | folder-launcher | platform-windows | — | — |
-| oxyde | config, core, fs, platform-api, platform-linux, platform-windows, preview-protocol, ui, worker-runtime | archive (C16) | — |
+| oxyde | archive, config, core, fs, platform-api, platform-linux, platform-windows, preview-protocol, ui, worker-runtime | — | — |
 
 ## Visibilités à élargir
 
@@ -108,7 +105,6 @@ Références de production entre crates distinctes vers un élément ou un modul
 | archive-list-worker → worker-runtime | 1 | `linux::initialize_preview_worker` |
 | config → rename | 2 | `commands::batch_rename::recipe::Draft`, `commands::batch_rename::recipe::SavedRecipe` |
 | folder-launcher → platform-windows | 1 | `platform::windows_folder_launcher::run` |
-| fs → archive | 4 | `systems::archive_owned_tree::OwnedTree`, `systems::archive_workspace`, `systems::archive_workspace::virtual_destination`, `systems::archive_workspace::virtual_source` |
 | fs → platform-api | 8 | `platform::file_names::FileNameRules`, `platform::pause_thumbnail_writes`, `platform::service::platform`, `platform::thread_priority::RestoreNormalPriority`, `platform::thread_priority::ThreadPriority`, `platform::thread_priority::apply_thread_priority`, `platform::thread_priority::current_thread_priority`, `platform::thread_priority::follow_turbo_priority` |
 | fs → rename | 13 | `commands::batch_rename::assessment::Assessment`, `commands::batch_rename::assessment::Captured`, `commands::batch_rename::assessment::Entry`, `commands::batch_rename::assessment::Progress`, `commands::batch_rename::assessment::Request`, `commands::batch_rename::assessment::assess`, `commands::batch_rename::assessment::steps`, `commands::batch_rename::conflicts::Conflict` … |
 | image-worker → worker-runtime | 1 | `windows::finish_failed_worker_shutdown` |
@@ -136,7 +132,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | Crate qui réexporte → crate d'origine | Réexportations |
 |---|---|
 | archive → archive-codec | 12 : `src/commands/archive.rs:28` oxyde_archive_codec.commands.archive.index_archive_contents_local, `src/commands/archive.rs:28` oxyde_archive_codec.commands.archive.list_archive_contents_local, `src/commands/archive_io_codec.rs:10` oxyde_archive_codec.commands.archive_io_codec.run, `src/commands/archive_io_codec.rs:12` oxyde_archive_codec.commands.archive_io_codec.zip_time, `src/commands/archive_iso_open.rs:3` oxyde_archive_codec.commands.archive_iso_open.indexed_file, `src/commands/archive_metadata.rs:10` oxyde_archive_codec.commands.archive_metadata.indexed_file (+6) |
-| archive → archive-protocol | 5 : `src/commands/archive.rs:21` crate.utils.archive_listing_protocol.DIRECTORY_NOT_FOUND, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.receive, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.send, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.ArchiveSecret, `src/utils/archive_password.rs:4` oxyde_archive_protocol.utils.archive_password.MAX_BYTES |
+| archive → archive-protocol | 5 : `src/commands/archive.rs:21` crate.utils.archive_listing_protocol.DIRECTORY_NOT_FOUND, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.receive, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.send, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.ArchiveSecret, `src/utils/archive_password.rs:5` oxyde_archive_protocol.utils.archive_password.MAX_BYTES |
 | archive → core | 3 : `src/commands/archive.rs:11` crate.utils.archive.is_archive, `src/commands/archive.rs:11` crate.utils.archive.split_virtual_path, `src/commands/archive.rs:11` crate.utils.archive.ArchiveFormat |
 | archive-codec → core | 1 : `crates/oxyde-archive-codec/src/utils/archive_codec.rs:4` oxyde_core.utils.archive_codec.Codec |
 | archive-io-worker → archive-protocol | 2 : `src/commands/archive_io_worker.rs:2` crate.utils.archive_io_failure.error_frame, `src/commands/archive_io_worker.rs:3` crate.utils.archive_io_protocol.FLAG |
@@ -144,7 +140,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | archive-protocol → core | 1 : `crates/oxyde-archive-protocol/src/utils/archive_io_protocol.rs:83` oxyde_core.utils.archive_volumes.MAX_VOLUMES |
 | config → core | 1 : `crates/oxyde-config/src/models/preferences.rs:171` oxyde_core.models.preferences.Language |
 | fs → core | 1 : `src/systems/history_delete.rs:3` crate.models.error.history_delete_failure |
-| fs → platform-api | 10 : `src/app_paths.rs:1` oxyde_platform_api.app_paths, `src/commands/io.rs:106` oxyde_platform_api.commands.io.is_network_server, `src/commands/ops.rs:224` oxyde_platform_api.commands.ops.TrashSystemConfig, `src/models/transaction.rs:119` oxyde_platform_api.models.transaction, `src/systems/mod.rs:17` oxyde_platform_api.systems.copy_diagnostics, `src/systems/mod.rs:18` oxyde_platform_api.systems.copy_durability (+4) |
+| fs → platform-api | 10 : `src/app_paths.rs:1` oxyde_platform_api.app_paths, `src/commands/io.rs:106` oxyde_platform_api.commands.io.is_network_server, `src/commands/ops.rs:198` oxyde_platform_api.commands.ops.TrashSystemConfig, `src/models/transaction.rs:119` oxyde_platform_api.models.transaction, `src/systems/mod.rs:18` oxyde_platform_api.systems.copy_diagnostics, `src/systems/mod.rs:19` oxyde_platform_api.systems.copy_durability (+4) |
 | fs → rename | 1 : `src/commands/batch_rename/mod.rs:4` oxyde_rename.commands.batch_rename |
 | image-worker → preview-protocol | 10 : `src/commands/audio_handle_worker.rs:9` oxyde_preview_protocol.modes.audio.FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FIELDS_KIND, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FIELDS_REQUESTS, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.SESSION_FLAG, `src/commands/image_handle_worker.rs:12` oxyde_preview_protocol.modes.image.SESSION_REQUESTS (+4) |
 | oxyde → preview-protocol | 4 : `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.FLAG, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_INPUT, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REPLY, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REQUESTS |
@@ -245,15 +241,15 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | preview | 18 | 2922 |
 | rename | 11 | 2530 |
 | config | 6 | 1217 |
-| fs | 64 | 17806 |
-| archive | 27 | 9805 |
+| fs | 65 | 17943 |
+| archive | 28 | 10081 |
 | search | 7 | 2204 |
-| ui | 452 | 125609 |
+| ui | 452 | 125610 |
 | archive-io-worker | 2 | 188 |
 | archive-list-worker | 3 | 282 |
 | image-worker | 5 | 330 |
 | folder-launcher | 1 | 8 |
-| oxyde | 6 | 967 |
+| oxyde | 6 | 968 |
 | découpé | 4 | 2078 |
 
 Fichiers découpés : `crates/oxyde-platform-linux/src/platform/mod.rs`, `crates/oxyde-platform-windows/src/platform/mod.rs`, `crates/platform-native/thumbnails.rs`, `src/commands/io.rs`.
