@@ -3,6 +3,7 @@
 #[cfg(target_os = "windows")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     oxyde_lib::platform::install();
+    oxyde_lib::systems::archive_operations::install();
     oxyde_lib::app_paths::initialize()?;
     use oxyde_lib::{
         platform::{platform, ThreadPriority},

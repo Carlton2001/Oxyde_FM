@@ -4,11 +4,10 @@ mod links;
 mod whole_moves;
 mod worker;
 
+use super::archives::archive_operations;
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
-#[cfg(all(target_os = "windows", not(test)))]
-use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -76,17 +75,7 @@ impl FileOperationManager {
         let owners = operation.lock().unwrap().archive_owned_roots.clone();
         for (root, owner) in owners {
             if path.starts_with(root) {
-                let owner = owner
-                    .upgrade()
-                    .ok_or_else(|| std::io::Error::other("Archive workspace ownership expired"))?;
-                let mut tree = owner.lock().map_err(|_| {
-                    std::io::Error::other("Archive workspace ownership unavailable")
-                })?;
-                if directory {
-                    tree.adopt_created_directory(path, file)?;
-                } else {
-                    tree.adopt_created_file(path, file)?;
-                }
+                owner.adopt_created(path, file, directory)?;
             }
         }
         Ok(())
@@ -101,12 +90,7 @@ impl FileOperationManager {
         let owners = operation.lock().unwrap().archive_owned_roots.clone();
         for (root, owner) in owners {
             if path.starts_with(root) {
-                owner
-                    .upgrade()
-                    .ok_or_else(|| std::io::Error::other("Archive ownership expired"))?
-                    .lock()
-                    .unwrap()
-                    .verify_owned(path, file)?;
+                owner.verify(path, file)?;
             }
         }
         Ok(())
@@ -121,12 +105,7 @@ impl FileOperationManager {
         let owners = operation.lock().unwrap().archive_owned_roots.clone();
         for (root, owner) in owners {
             if path.starts_with(root) {
-                owner
-                    .upgrade()
-                    .ok_or_else(|| std::io::Error::other("Archive ownership expired"))?
-                    .lock()
-                    .unwrap()
-                    .remove_selected(path, &mut || Ok(()))?;
+                owner.remove_replacement(path)?;
                 return Ok(true);
             }
         }
@@ -153,11 +132,11 @@ impl FileOperationManager {
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Result<(), String> {
         let trash_entries = platform().trash_transfer_entries(&sources)?;
-        let virtual_effects = destination.as_ref().is_some_and(|path| {
-            crate::systems::archive_workspace::virtual_destination(path).is_some()
-        }) || sources
-            .iter()
-            .any(|path| crate::systems::archive_workspace::virtual_source(path).is_some());
+        let archives = archive_operations();
+        let virtual_effects = destination
+            .as_ref()
+            .is_some_and(|path| archives.virtual_destination(path))
+            || sources.iter().any(|path| archives.virtual_source(path));
         let result = Self::perform_copy_real(
             op,
             sources,
@@ -237,14 +216,13 @@ impl FileOperationManager {
                 .map(|name| name.to_os_string())
                 .ok_or("Invalid source name".into())
         };
-        if sources
-            .iter()
-            .any(|p| crate::systems::archive_workspace::virtual_source(p).is_some())
-            || destination.as_ref().is_some_and(|p| {
-                crate::systems::archive_workspace::virtual_destination(p).is_some()
-            })
+        let archives = archive_operations();
+        if sources.iter().any(|p| archives.virtual_source(p))
+            || destination
+                .as_ref()
+                .is_some_and(|p| archives.virtual_destination(p))
         {
-            return Self::perform_archive_transfer(op, sources, destination, is_move, resolutions);
+            return archives.transfer(op, sources, destination, is_move, resolutions);
         }
         if op.lock().unwrap().cancel_flag.load(Ordering::Relaxed) {
             return Ok(());
@@ -257,18 +235,14 @@ impl FileOperationManager {
         );
         let target_dir = destination_tree.path().to_path_buf();
         #[cfg(all(target_os = "windows", not(test)))]
-        let archive_budget = (!op.lock().unwrap().archive_owned_roots.is_empty())
-            .then(|| ArchiveBudget::new(ArchiveLimits::WORKSPACE));
+        let mut archive_budget =
+            (!op.lock().unwrap().archive_owned_roots.is_empty()).then(|| archives.view_budget());
         #[cfg(all(target_os = "windows", not(test)))]
         if let Some(budget) = &archive_budget {
             budget
                 .check_entry_count(sources.len())
                 .map_err(|e| e.to_string())?;
         }
-        #[cfg(all(target_os = "windows", not(test)))]
-        let mut archive_entries = 0usize;
-        #[cfg(all(target_os = "windows", not(test)))]
-        let mut archive_name_bytes = 0usize;
         let mut selected_sources = Vec::with_capacity(sources.len());
         let mut canonical_sources = Vec::with_capacity(sources.len());
         let mut source_paths = crate::systems::source_path_set::SourcePathSet::default();
@@ -412,16 +386,14 @@ impl FileOperationManager {
             loop {
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &archive_budget {
-                    walker.bound_pending(
-                        budget.limits().max_entries.saturating_sub(archive_entries),
-                        budget.limits().max_entries,
-                    );
+                    let (remaining, limit) = budget.remaining_entries();
+                    walker.bound_pending(remaining, limit);
                 }
                 let Some(entry) = walker
                     .next(&mut || {
                         #[cfg(all(target_os = "windows", not(test)))]
                         if let Some(budget) = &archive_budget {
-                            return budget.checkpoint_mut(&mut || {
+                            return budget.checkpoint(&mut || {
                                 Self::archive_checkpoint(op).map_err(std::io::Error::other)
                             });
                         }
@@ -452,24 +424,13 @@ impl FileOperationManager {
                     dest_root.join(relative)
                 };
                 #[cfg(all(target_os = "windows", not(test)))]
-                if let Some(budget) = &archive_budget {
+                if let Some(budget) = &mut archive_budget {
                     let name = dest_path
                         .strip_prefix(&target_dir)
                         .map_err(|e| e.to_string())?
                         .to_string_lossy()
                         .replace('\\', "/");
-                    budget
-                        .entry(&name, entry.size())
-                        .map_err(|e| e.to_string())?;
-                    archive_name_bytes = archive_name_bytes
-                        .checked_add(name.len())
-                        .ok_or("Archive transfer names exceeded")?;
-                    if name.len() > crate::utils::archive_io_protocol::MAX_NAME
-                        || archive_name_bytes > 64 * 1024 * 1024
-                    {
-                        return Err("Archive transfer names exceeded".into());
-                    }
-                    archive_entries += 1;
+                    budget.entry(&name, entry.size())?;
                 }
                 if entry.is_dir() {
                     if dest_path.exists() && !dest_path.is_dir() {

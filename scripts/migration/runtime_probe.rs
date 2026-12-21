@@ -144,6 +144,7 @@ mod memory {
 
 fn main() {
     oxyde_lib::platform::install();
+    oxyde_lib::systems::archive_operations::install();
     oxyde_lib::app_paths::initialize().unwrap();
     assert!(oxyde_lib::app_paths::is_portable());
     let args: Vec<_> = std::env::args_os().collect();

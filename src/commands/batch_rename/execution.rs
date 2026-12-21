@@ -101,7 +101,7 @@ impl Source {
         if !path.is_absolute()
             || path.to_str().is_none()
             || path.file_name().is_none()
-            || crate::systems::archive_workspace::virtual_source(&path).is_some()
+            || crate::systems::file_ops::archives::archive_operations().virtual_source(&path)
         {
             return Err(io::ErrorKind::InvalidInput.into());
         }

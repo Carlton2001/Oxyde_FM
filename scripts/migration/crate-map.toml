@@ -129,7 +129,6 @@ deps = ["platform-windows"]
 [crates.oxyde]
 lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
-pending = { archive = "C16" }
 
 # Standalone adversarial programs that the tests compile with rustc; they are
 # not modules of any crate (tests/README.md).
@@ -478,20 +477,6 @@ items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C16"
-lot = "7b"
-from = "fs"
-to = "archive"
-action = "Contrat des opérations d'archives défini par oxyde-fs et implémenté par oxyde-archive : sources et destinations virtuelles, gardes opaques à la place d'OwnedTree"
-
-[[change]]
-id = "C17"
-lot = "7b"
-from = "fs"
-to = "archive-protocol"
-action = "FileOperation porte un contexte opaque à la place d'ArchiveSecret ; limites et budgets d'archives restent derrière le contrat"
 
 [[change]]
 id = "C18"

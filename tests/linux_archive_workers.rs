@@ -640,4 +640,5 @@ fn rar_volume_sets_list_extract_and_open() {
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
     oxyde_lib::platform::install();
+    oxyde_lib::systems::archive_operations::install();
 }

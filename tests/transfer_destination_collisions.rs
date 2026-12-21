@@ -139,4 +139,5 @@ fn production_archive_sources_and_real_destination_stay_unchanged() {
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
     oxyde_lib::platform::install();
+    oxyde_lib::systems::archive_operations::install();
 }

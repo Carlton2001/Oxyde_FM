@@ -58,6 +58,48 @@ impl WorkspaceDirectory {
         &self.path
     }
 }
+/// A workspace's owned tree as a copy reaches it, without keeping it alive.
+#[cfg(all(target_os = "windows", not(test)))]
+#[derive(Debug)]
+struct ViewGuard(Weak<Mutex<super::archive_owned_tree::OwnedTree>>);
+#[cfg(all(target_os = "windows", not(test)))]
+impl crate::systems::file_ops::archives::ArchiveViewGuard for ViewGuard {
+    fn adopt_created(
+        &self,
+        path: &Path,
+        file: &std::fs::File,
+        directory: bool,
+    ) -> std::io::Result<()> {
+        let owner = self
+            .0
+            .upgrade()
+            .ok_or_else(|| std::io::Error::other("Archive workspace ownership expired"))?;
+        let mut tree = owner
+            .lock()
+            .map_err(|_| std::io::Error::other("Archive workspace ownership unavailable"))?;
+        if directory {
+            tree.adopt_created_directory(path, file)
+        } else {
+            tree.adopt_created_file(path, file)
+        }
+    }
+    fn verify(&self, path: &Path, file: &std::fs::File) -> std::io::Result<()> {
+        self.0
+            .upgrade()
+            .ok_or_else(|| std::io::Error::other("Archive ownership expired"))?
+            .lock()
+            .unwrap()
+            .verify_owned(path, file)
+    }
+    fn remove_replacement(&self, path: &Path) -> std::io::Result<()> {
+        self.0
+            .upgrade()
+            .ok_or_else(|| std::io::Error::other("Archive ownership expired"))?
+            .lock()
+            .unwrap()
+            .remove_selected(path, &mut || Ok(()))
+    }
+}
 static MUTATION_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -306,9 +348,10 @@ impl ArchiveWorkspace {
             .map_err(|error| error.to_string())?;
         Ok(self.root().join(relative))
     }
+    /// What a copy into the view reaches of it, while the workspace lives.
     #[cfg(all(target_os = "windows", not(test)))]
-    pub fn cleanup_owner(&self) -> std::sync::Weak<Mutex<super::archive_owned_tree::OwnedTree>> {
-        Arc::downgrade(&self.directory.owner)
+    pub fn view_guard(&self) -> Arc<dyn crate::systems::file_ops::archives::ArchiveViewGuard> {
+        Arc::new(ViewGuard(Arc::downgrade(&self.directory.owner)))
     }
     #[cfg(all(target_os = "windows", not(test)))]
     pub fn forget_removed(

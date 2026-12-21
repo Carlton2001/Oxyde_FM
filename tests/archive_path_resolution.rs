@@ -155,4 +155,5 @@ fn production_listing_supplies_origin_for_ui_actions_without_nested_archive_navi
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
     oxyde_lib::platform::install();
+    oxyde_lib::systems::archive_operations::install();
 }

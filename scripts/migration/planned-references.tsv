@@ -1,18 +1,3 @@
-C16	prod	src/commands/batch_rename/execution.rs	fs → archive : systems::archive_workspace::virtual_source
-C16	prod	src/commands/ops.rs	fs → archive : systems::archive_workspace
-C16	prod	src/systems/file_ops.rs	fs → archive : systems::archive_owned_tree::OwnedTree
-C16	prod	src/systems/file_ops/copy.rs	fs → archive : systems::archive_workspace::virtual_destination
-C16	prod	src/systems/file_ops/copy.rs	fs → archive : systems::archive_workspace::virtual_destination
-C16	prod	src/systems/file_ops/copy.rs	fs → archive : systems::archive_workspace::virtual_source
-C16	prod	src/systems/file_ops/copy.rs	fs → archive : systems::archive_workspace::virtual_source
-C16	prod	src/systems/file_ops/execution.rs	fs → archive : systems::archive_workspace::virtual_destination
-C16	prod	src/systems/file_ops/execution.rs	fs → archive : systems::archive_workspace::virtual_destination
-C16	prod	src/systems/file_ops/execution.rs	fs → archive : systems::archive_workspace::virtual_source
-C16	prod	src/systems/file_ops/execution.rs	fs → archive : systems::archive_workspace::virtual_source
-C16	prod	src/systems/file_ops/new_folder.rs	fs → archive : systems::archive_workspace
-C17	prod	src/systems/file_ops/copy.rs	fs → archive-protocol : utils::archive_io_protocol::MAX_NAME
-C17	prod	src/systems/file_ops/copy.rs	fs → archive-protocol : utils::archive_limits::ArchiveBudget
-C17	prod	src/systems/file_ops/copy.rs	fs → archive-protocol : utils::archive_limits::ArchiveLimits
 C18	prod	src/systems/file_ops/archive_transfer.rs	impl inherent FileOperationManager (archive)
 C18	prod	src/systems/file_ops/compress.rs	impl inherent FileOperationManager (archive)
 C18	prod	src/systems/file_ops/extract.rs	impl inherent FileOperationManager (archive)

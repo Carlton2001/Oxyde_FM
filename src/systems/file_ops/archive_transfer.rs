@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 impl FileOperationManager {
-    pub(super) fn perform_archive_transfer(
+    pub(crate) fn perform_archive_transfer(
         op: &Arc<Mutex<FileOperation>>,
         sources: Vec<PathBuf>,
         destination: Option<PathBuf>,
@@ -87,7 +87,7 @@ impl FileOperationManager {
             op.lock().unwrap().archive_owned_roots = workspaces
                 .0
                 .values()
-                .map(|workspace| (workspace.root().to_path_buf(), workspace.cleanup_owner()))
+                .map(|workspace| (workspace.root().to_path_buf(), workspace.view_guard()))
                 .collect();
         }
         Self::archive_checkpoint(op)?;
@@ -253,7 +253,7 @@ impl FileOperationManager {
     /// Removes the selected entries of archives, one archive after the other, and returns
     /// the sources outside archives, or None when cancelled. Each archive rewritten records
     /// its sources as done: a later refusal runs again for the others only.
-    pub(super) fn remove_virtual_sources(
+    pub(crate) fn remove_virtual_sources(
         op: &Arc<Mutex<FileOperation>>,
         sources: &[PathBuf],
     ) -> Result<Option<Vec<PathBuf>>, String> {

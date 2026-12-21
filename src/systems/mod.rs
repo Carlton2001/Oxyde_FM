@@ -3,6 +3,7 @@ mod archive_encode;
 #[cfg(not(test))]
 pub(crate) mod archive_io;
 mod archive_move_sources;
+pub mod archive_operations;
 #[cfg(any(target_os = "windows", not(test)))]
 pub(crate) mod archive_owned_tree;
 pub(crate) mod archive_recovery;

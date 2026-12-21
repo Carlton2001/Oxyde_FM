@@ -11,6 +11,7 @@ pub mod utils;
 pub fn install() {
     platform::install();
     thumbnail_readers::install();
+    systems::archive_operations::install();
 }
 
 #[cfg(test)]

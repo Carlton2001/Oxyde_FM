@@ -4,6 +4,8 @@
 //! COPY_BENCH_SET=large|medium|small limits the timed copies to one set.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     oxyde_lib::platform::install();
+    use oxyde_lib::systems::file_ops::archives;
+    archives::install(&archives::WithoutArchives);
     oxyde_lib::app_paths::initialize()?;
     use oxyde_lib::systems::file_ops::{
         with_copy_workers_for_benchmark, FileOpType, FileOperation, FileOperationManager,

@@ -114,11 +114,9 @@ pub struct FileOperation {
     archive_publication_finished: bool,
     /// The names a new folder tries, in order.
     folder_names: Option<new_folder::FolderNames>,
+    /// The temporary views of archives a transfer lends its copy, by root.
     #[cfg(all(target_os = "windows", not(test)))]
-    archive_owned_roots: Vec<(
-        PathBuf,
-        std::sync::Weak<Mutex<super::archive_owned_tree::OwnedTree>>,
-    )>,
+    archive_owned_roots: Vec<(PathBuf, Arc<dyn archives::ArchiveViewGuard>)>,
     #[cfg(all(target_os = "windows", not(test)))]
     archive_cleanup_error: Option<String>,
     pub turbo: bool,
@@ -331,6 +329,12 @@ impl FileOperation {
         }
         self.speed_history.push(bytes_per_second);
         self.speed_samples += 1;
+    }
+
+    /// Shows the temporary views of archives at their paths in the archives: each root,
+    /// with the archive it stands for.
+    pub(crate) fn set_archive_path_mappings(&mut self, mappings: Vec<(PathBuf, PathBuf)>) {
+        self.archive_path_mappings = mappings;
     }
 
     /// Keep the displayed setting and the worker's live flag in sync.

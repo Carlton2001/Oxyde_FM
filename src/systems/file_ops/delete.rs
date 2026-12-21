@@ -1,3 +1,4 @@
+use super::archives::archive_operations;
 use super::{FileOperation, FileOperationManager, OpStatus, RestoreNormalPriority};
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use std::path::PathBuf;
@@ -28,7 +29,7 @@ impl FileOperationManager {
         };
 
         // Entries inside archives first.
-        let Some(real_sources) = Self::remove_virtual_sources(op, &sources)? else {
+        let Some(real_sources) = archive_operations().remove_entries(op, &sources)? else {
             return Ok(());
         };
 
@@ -255,7 +256,7 @@ impl FileOperationManager {
         };
 
         // Entries inside archives first: the Recycle Bin cannot take them.
-        let Some(real_sources) = Self::remove_virtual_sources(op, &sources)? else {
+        let Some(real_sources) = archive_operations().remove_entries(op, &sources)? else {
             return Ok(());
         };
 

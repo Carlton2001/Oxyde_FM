@@ -1,6 +1,7 @@
 use super::*;
 use crate::models::HistoryManager;
 use crate::systems::file_ops::OpStatus;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
 fn archive_with_folder(directory: &Path) -> PathBuf {

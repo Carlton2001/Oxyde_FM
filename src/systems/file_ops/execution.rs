@@ -1,3 +1,4 @@
+use super::archives::archive_operations;
 use super::{FileOpType, FileOperation, FileOperationManager, OpStatus, RestoreNormalPriority};
 use crate::models::transaction::HistoryReach;
 use crate::models::{HistoryManager, Transaction, TransactionDetails, TransactionType};
@@ -51,15 +52,15 @@ impl FileOperationManager {
                 return Self::perform_redo_copy(&op_clone, job);
             }
 
-            op_clone.lock().unwrap().item_tracking_atomic = matches!(
-                op_type,
-                FileOpType::Compress | FileOpType::Extract | FileOpType::NewFolder
-            ) || sources
-                .iter()
-                .any(|path| crate::systems::archive_workspace::virtual_source(path).is_some())
-                || destination.as_ref().is_some_and(|path| {
-                    crate::systems::archive_workspace::virtual_destination(path).is_some()
-                });
+            let archives = archive_operations();
+            op_clone.lock().unwrap().item_tracking_atomic =
+                matches!(
+                    op_type,
+                    FileOpType::Compress | FileOpType::Extract | FileOpType::NewFolder
+                ) || sources.iter().any(|path| archives.virtual_source(path))
+                    || destination
+                        .as_ref()
+                        .is_some_and(|path| archives.virtual_destination(path));
             match op_type {
                 FileOpType::Copy => {
                     Self::perform_copy(&op_clone, sources, destination, false, resolutions)
@@ -69,8 +70,8 @@ impl FileOperationManager {
                 }
                 FileOpType::Delete => Self::perform_delete(&op_clone, sources),
                 FileOpType::Trash => Self::perform_trash(&op_clone, sources),
-                FileOpType::Compress => Self::perform_compress(&op_clone, sources, destination),
-                FileOpType::Extract => Self::perform_extract(&op_clone, sources, destination),
+                FileOpType::Compress => archives.compress(&op_clone, sources, destination),
+                FileOpType::Extract => archives.extract(&op_clone, sources, destination),
                 FileOpType::NewFolder => Self::perform_new_folder(&op_clone, destination),
                 FileOpType::Format => Self::perform_format(&op_clone),
             }
@@ -109,13 +110,12 @@ impl FileOperationManager {
             || !locked.moved_links.is_empty()
             || !locked.renamed_dirs.is_empty();
         if final_status == OpStatus::Completed || has_effects {
-            let from_archive = locked
-                .sources
-                .iter()
-                .any(|p| crate::systems::archive_workspace::virtual_source(p).is_some());
-            let into_archive = locked.destination.as_ref().is_some_and(|p| {
-                crate::systems::archive_workspace::virtual_destination(p).is_some()
-            });
+            let archives = archive_operations();
+            let from_archive = locked.sources.iter().any(|p| archives.virtual_source(p));
+            let into_archive = locked
+                .destination
+                .as_ref()
+                .is_some_and(|p| archives.virtual_destination(p));
             // A copy out of an archive into a folder is undone like any copy, but its
             // sources were a temporary view of the archive. History reverses no other
             // transfer touching an archive: its entry only keeps Undo from going further.
