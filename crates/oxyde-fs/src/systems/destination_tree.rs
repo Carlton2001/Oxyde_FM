@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub(super) struct DestinationTree {
+pub struct DestinationTree {
     root: HeldParents,
     directories: Mutex<HashMap<PathBuf, Arc<File>>>,
 }
@@ -24,7 +24,7 @@ impl DestinationTree {
         })
     }
 
-    pub fn directory_identity(
+    pub(super) fn directory_identity(
         &self,
         path: &Path,
     ) -> io::Result<crate::models::transaction::HistoryDirectoryIdentity> {
@@ -36,7 +36,7 @@ impl DestinationTree {
     }
 
     /// Apply source attributes through the directory retained at its creation.
-    pub fn restore_directory(
+    pub(super) fn restore_directory(
         &self,
         path: &Path,
         source: &crate::platform::DirectoryAttributes,
@@ -48,7 +48,7 @@ impl DestinationTree {
         platform().restore_directory_attributes(directory, source)
     }
 
-    pub fn directory(&self) -> &File {
+    pub(super) fn directory(&self) -> &File {
         self.root.directory()
     }
 
@@ -57,7 +57,7 @@ impl DestinationTree {
     }
 
     #[cfg(all(target_os = "windows", not(test)))]
-    pub fn retained_directory(&self, path: &Path) -> io::Result<File> {
+    pub(super) fn retained_directory(&self, path: &Path) -> io::Result<File> {
         self.directories
             .lock()
             .unwrap()
@@ -181,7 +181,7 @@ impl DestinationTree {
     }
 
     /// A same-folder copy root must be new; never merge into a racing creation.
-    pub fn reserve_copy_directory(
+    pub(super) fn reserve_copy_directory(
         &self,
         path: &Path,
         created: &mut dyn FnMut(&Path),

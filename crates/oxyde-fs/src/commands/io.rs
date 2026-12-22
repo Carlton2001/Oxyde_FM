@@ -8,7 +8,7 @@ pub use oxyde_platform_api::commands::io::is_network_server;
 
 /// Visible entries of a local directory, stopping after `limit` of them when given.
 /// The flag tells whether the directory was read to its end.
-pub(crate) fn read_local_entries(
+pub fn read_local_entries(
     path_buf: &std::path::Path,
     path: &str,
     show_hidden: bool,
@@ -190,7 +190,7 @@ pub fn walk_contents(
     true
 }
 
-pub(crate) fn sort_file_entries(entries: &mut [FileEntry]) {
+pub fn sort_file_entries(entries: &mut [FileEntry]) {
     entries.sort_unstable_by(|a, b| {
         b.is_dir
             .cmp(&a.is_dir)
@@ -199,11 +199,11 @@ pub(crate) fn sort_file_entries(entries: &mut [FileEntry]) {
 }
 
 #[cfg(test)]
-#[path = "local/tests/bounded_listing.rs"]
+#[path = "io/tests/bounded_listing.rs"]
 mod bounded_listing_tests;
 
 #[cfg(test)]
-#[path = "local/tests/unreadable_entries.rs"]
+#[path = "io/tests/unreadable_entries.rs"]
 mod unreadable_entry_tests;
 
 /// Worker-only local creation: capture the newly created object before closing it.
@@ -465,13 +465,9 @@ pub fn get_file_properties(path: String) -> Result<FileProperties, CommandError>
 pub fn describe_mime_type(
     path: &str,
     is_dir: bool,
-    language: crate::models::preferences::Language,
+    language: &str,
 ) -> Option<crate::models::MimeType> {
-    crate::platform::platform().mime_type(
-        &crate::utils::path_text::decode(path),
-        is_dir,
-        language.as_str(),
-    )
+    crate::platform::platform().mime_type(&crate::utils::path_text::decode(path), is_dir, language)
 }
 
 /// Applies the Permissions tab; the platform checks it still reaches the object read.

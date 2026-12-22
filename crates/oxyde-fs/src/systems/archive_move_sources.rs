@@ -17,7 +17,7 @@ struct Entry {
 }
 
 #[derive(Default)]
-pub(super) struct ArchiveMoveSources {
+pub struct ArchiveMoveSources {
     entries: Vec<Entry>,
     verified: bool,
     directories: SourceDirectories,
@@ -25,7 +25,7 @@ pub(super) struct ArchiveMoveSources {
 }
 
 impl ArchiveMoveSources {
-    pub fn retain_directories(
+    pub(super) fn retain_directories(
         &mut self,
         directories: SourceDirectories,
         destination: Arc<DestinationTree>,
@@ -70,7 +70,7 @@ impl ArchiveMoveSources {
             removed,
         )
     }
-    pub fn record(
+    pub(super) fn record(
         &mut self,
         path: PathBuf,
         destination: PathBuf,

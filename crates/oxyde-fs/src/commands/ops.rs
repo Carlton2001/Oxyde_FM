@@ -72,18 +72,20 @@ pub fn stream_trash_entries(
 #[cfg(target_os = "windows")]
 mod trash_listing;
 #[cfg(target_os = "windows")]
-pub(crate) use trash_listing::list_trash_unsorted;
+pub use trash_listing::list_trash_unsorted;
 #[cfg(target_os = "windows")]
 pub use trash_listing::{list_trash, list_trash_fallback};
 #[cfg(not(target_os = "windows"))]
 mod linux_trash;
 #[cfg(not(target_os = "windows"))]
+pub use linux_trash::list_trash_unsorted;
+#[cfg(not(target_os = "windows"))]
+pub(crate) use linux_trash::trash_properties_metadata;
+#[cfg(not(target_os = "windows"))]
 pub use linux_trash::{
     empty_trash, get_total_recycle_bin_usage, list_trash, list_trash_fallback, purge_recycle_bin,
     restore_items, restore_items_report, TrashRestoreReport,
 };
-#[cfg(not(target_os = "windows"))]
-pub(crate) use linux_trash::{list_trash_unsorted, trash_properties_metadata};
 
 #[cfg(target_os = "windows")]
 /// Empty the Recycle Bin (permanently delete all items)

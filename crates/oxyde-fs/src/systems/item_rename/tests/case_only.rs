@@ -50,7 +50,9 @@ fn identical_name_and_independent_destinations_remain_rejected() {
 fn sensitive_directory_distinguishes_independent_case_variants_even_for_hard_links() {
     for hard_link in [false, true] {
         let temp = tempfile::tempdir().unwrap();
-        platform().set_fixture_case_sensitive(temp.path()).unwrap();
+        oxyde_platform_windows::platform::platform()
+            .set_fixture_case_sensitive(temp.path())
+            .unwrap();
         let source = temp.path().join("photo.txt");
         let target = temp.path().join("Photo.txt");
         fs::write(&source, b"selected").unwrap();
@@ -82,7 +84,9 @@ fn sensitive_directory_distinguishes_independent_case_variants_even_for_hard_lin
 #[test]
 fn late_case_variant_in_a_sensitive_directory_is_never_replaced() {
     let temp = tempfile::tempdir().unwrap();
-    platform().set_fixture_case_sensitive(temp.path()).unwrap();
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_case_sensitive(temp.path())
+        .unwrap();
     let source = temp.path().join("photo.txt");
     let target = temp.path().join("Photo.txt");
     fs::write(&source, b"selected").unwrap();

@@ -408,7 +408,13 @@ impl ArchiveWorkspace {
         }
         #[cfg(any(not(target_os = "windows"), test))]
         {
-            super::item_rename::rename_with_checkpoint(source, destination, checkpoint)
+            super::item_rename::rename_captured_with_checkpoint(
+                source,
+                destination,
+                None,
+                checkpoint,
+            )
+            .map(|_| ())
         }
     }
     pub fn remove(

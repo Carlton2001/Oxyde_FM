@@ -46,10 +46,17 @@ fn cleanup_metadata_backups(transaction: &Transaction) {
 }
 
 #[derive(Debug, Default)]
-#[cfg_attr(test, derive(Clone))]
-pub(crate) struct HistoryState {
-    pub(crate) undo_stack: Vec<Transaction>,
-    pub(crate) redo_stack: Vec<Transaction>,
+struct HistoryState {
+    undo_stack: Vec<Transaction>,
+    redo_stack: Vec<Transaction>,
+}
+
+/// A detached copy for assertions in tests of the assembled engine.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Debug, Clone)]
+pub struct HistorySnapshot {
+    pub undo_stack: Vec<Transaction>,
+    pub redo_stack: Vec<Transaction>,
 }
 
 /// Small snapshot for action buttons, without cloning file journals.
@@ -290,13 +297,14 @@ impl HistoryManager {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn get_state(&self) -> HistoryState {
-        self.state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .history
-            .clone()
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn get_state(&self) -> HistorySnapshot {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        HistorySnapshot {
+            undo_stack: state.history.undo_stack.clone(),
+            redo_stack: state.history.redo_stack.clone(),
+        }
     }
 
     /// Returns false when cleanup is deferred until the reserved action finishes.

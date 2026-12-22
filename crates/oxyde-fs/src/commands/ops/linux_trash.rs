@@ -21,7 +21,7 @@ pub fn list_trash_fallback() -> Result<Vec<TrashEntry>, CommandError> {
 }
 
 /// The tab applies its configured sort; avoid sorting the same listing twice.
-pub(crate) fn list_trash_unsorted() -> Result<Vec<TrashEntry>, CommandError> {
+pub fn list_trash_unsorted() -> Result<Vec<TrashEntry>, CommandError> {
     let started = std::time::Instant::now();
     let items = platform()
         .list_trash_items()

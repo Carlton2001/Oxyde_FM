@@ -4,7 +4,7 @@ use crate::platform::platform;
 use std::io;
 use std::path::Path;
 
-pub(crate) fn copy(
+pub fn copy(
     source: &Path,
     destination: &Path,
     replace: bool,

@@ -72,6 +72,17 @@ fn a_cancelled_new_folder_leaves_the_archive_unchanged() {
     let original = std::fs::read(&archive).unwrap();
     let operation = FileOperation::new_archive_folder(archive.clone(), names);
     operation.cancel_flag.store(true, Ordering::Relaxed);
+    // A pre-cancelled task stops at the scheduler. Also check the archive
+    // service itself, as if cancellation arrived after dispatch.
+    let live = Arc::new(Mutex::new(operation.clone()));
+    let service = crate::systems::file_ops::archives::archive_operations();
+    assert_eq!(
+        service
+            .create_folder(&live, &archive, &mut (0..).map(names))
+            .unwrap_err(),
+        "Operation cancelled"
+    );
+    assert_eq!(std::fs::read(&archive).unwrap(), original);
     let (operation, _) = run(operation);
     assert_eq!(operation.status, OpStatus::Cancelled);
     assert_eq!(std::fs::read(&archive).unwrap(), original);

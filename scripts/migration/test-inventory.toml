@@ -40,17 +40,6 @@
 [moves]
 
 [moves.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename"
@@ -106,15 +95,15 @@
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::case_only_rename_uses_the_same_undo_redo_commands_as_ordinary_renames" = "oxyde/lib/oxyde_lib/commands::io::case_only_tests::case_only_rename_uses_the_same_undo_redo_commands_as_ordinary_renames"
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde/lib/oxyde_lib/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text"
@@ -301,14 +290,6 @@
 "oxyde/lib/oxyde_lib/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped" = "oxyde-platform-api/lib/oxyde_platform_api/systems::quick_access_watcher::tests::observes_external_changes_and_stops_when_dropped"
 
 [moves.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename"
@@ -543,15 +524,15 @@
 
 [moves.93375c2b6f72ce378096cbb32cada0064cf166a0.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text"
@@ -854,15 +835,15 @@
 
 [moves.97db08270015b2fa145e1933e69662c68ed1031f.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text"
@@ -1086,6 +1067,7 @@
 [added]
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
 "oxyde-config/doc/oxyde_config/crates\\oxyde-config\\src\\lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates\\oxyde-rename\\src\\lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 "oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify DPI initialization and both Windows exit codes."
@@ -1117,6 +1099,7 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
 "oxyde-config/doc/oxyde_config/crates/oxyde-config/src/lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates/oxyde-rename/src/lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 "oxyde-worker-runtime/lib/oxyde_worker_runtime/tests::worker_lifetime" = "Verify Linux stdin supervision without consuming data and SIGKILL on pipe closure."
@@ -1247,15 +1230,15 @@
 
 [moves.de17652ff07519799eb21c393859aeabb732a7c4.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text"
@@ -1469,15 +1452,15 @@
 
 [moves.119e13ea1c3f71f73dae186584cf5460e74c835e.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::missing_tags_and_invalid_picture_keep_metadata_readable"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::reads_unicode_tags_and_bgra_front_cover"
 "oxyde/lib/oxyde_lib/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text" = "oxyde-preview/lib/oxyde_preview/utils::audio_metadata::tests::rejects_non_audio_and_caps_tag_text"
@@ -1669,15 +1652,15 @@
 
 [moves.e4540b68a12baeb2794759a76e1c639aa6020d45.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 "oxyde/lib/oxyde_lib/app_paths::tests::a_data_file_is_an_error_instead_of_a_profile_fallback" = "oxyde-platform-api/lib/oxyde_platform_api/app_paths::tests::a_data_file_is_an_error_instead_of_a_profile_fallback"
 "oxyde/lib/oxyde_lib/app_paths::tests::absent_data_directory_preserves_installed_paths" = "oxyde-platform-api/lib/oxyde_platform_api/app_paths::tests::absent_data_directory_preserves_installed_paths"
 "oxyde/lib/oxyde_lib/app_paths::tests::junctions_in_application_roots_resolve_to_plain_paths" = "oxyde-platform-api/lib/oxyde_platform_api/app_paths::tests::junctions_in_application_roots_resolve_to_plain_paths"
@@ -1788,12 +1771,12 @@
 # Explicit opt-in only. Generated fixtures, second writable volume required.
 [fixtures]
 windows = [
-    "oxyde/lib/oxyde_lib/commands::ops::trash_restore_tests::native_restore_conflict_preserves_existing_file_and_trash_item",
-    "oxyde/lib/oxyde_lib/systems::file_ops::tests::move_history::native_cross_volume_move_history_roundtrip",
+    "oxyde-fs/lib/oxyde_fs/commands::ops::trash_restore_tests::native_restore_conflict_preserves_existing_file_and_trash_item",
+    "oxyde-fs/lib/oxyde_fs/systems::file_ops::tests::move_history::native_cross_volume_move_history_roundtrip",
     "oxyde-platform-windows/lib/oxyde_platform_windows/platform::windows_preview_worker::icon_session::pdf_tests::pdf_preview_session_rejects_invalid_documents_and_malformed_request_lengths",
 ]
 linux = [
-    "oxyde/lib/oxyde_lib/systems::file_ops::tests::move_history::native_cross_volume_move_of_several_batches_removes_every_source_and_undoes",
+    "oxyde-fs/lib/oxyde_fs/systems::file_ops::tests::move_history::native_cross_volume_move_of_several_batches_removes_every_source_and_undoes",
 ]
 
 [added.6b743e96644d023d89dc9da2e30317e21973a067.windows]
@@ -1811,39 +1794,39 @@ linux = [
 
 [moves.6b743e96644d023d89dc9da2e30317e21973a067.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 
 [moves.700e2b56ae752b40ce863166d48c5b140b192455.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 
 [moves.c11be7e2d14301de6988c36571976fad871f0d54.windows]
 "oxyde/lib/oxyde_lib/platform::windows_disk_images::tests::windows_iso_mount_roundtrip" = "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip"
-"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
-"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
-"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/platform::windows_file_names::tests::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/platform::windows_impl::deletion_history_tests::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/platform::windows_pdf_session::recycle_tests::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::audio_metadata_tests::isolated_audio_metadata_worker_reads_inherited_source" = "oxyde/lib/oxyde_lib/native_tests::audio_metadata::isolated_audio_metadata_worker_reads_inherited_source"
 "oxyde/lib/oxyde_lib/platform::windows_preview_worker::image_session::fields_tests::one_session_reads_the_fields_of_many_files" = "oxyde/lib/oxyde_lib/native_tests::image_fields::one_session_reads_the_fields_of_many_files"
-"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin"
-"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
-"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/platform::windows_trash::listing::tests::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/platform::windows_trash::tests::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/platform::windows_trash_clipboard::tests::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
 
 [moves.6b743e96644d023d89dc9da2e30317e21973a067.linux]
 "oxyde/lib/oxyde_lib/platform::linux_archive_list::password_tests::encrypted_seven_zip_headers_list_with_the_remembered_password" = "oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password"
@@ -2827,10 +2810,12 @@ names = [
 ]
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.windows]
+"oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
 "oxyde-config/doc/oxyde_config/crates\\oxyde-config\\src\\lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates\\oxyde-rename\\src\\lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.linux]
+"oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
 "oxyde-config/doc/oxyde_config/crates/oxyde-config/src/lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates/oxyde-rename/src/lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 
@@ -2891,17 +2876,13 @@ windows_names = [
 "oxyde-config/doc/oxyde_config/crates/oxyde-config/src/lib.rs - (line 6)" = "Show that settings written to a path are read back."
 
 [moves.44542c06544aab22093f3b0a339f93ff9eb3f7f5.windows]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
+"oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename"
@@ -2958,17 +2939,13 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde/lib/oxyde_lib/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 
 [moves.dc1690d0715316f433b41db054cb38b6da3697a9.windows]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
+"oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename"
@@ -3025,17 +3002,13 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde/lib/oxyde_lib/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 
 [moves.1365392065786db25899a7f8ceafa178174a6cf4.windows]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label"
-"oxyde/lib/oxyde_lib/commands::io::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time" = "oxyde/lib/oxyde_lib/commands::local::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
+"oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
+"oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
+"oxyde/lib/oxyde_lib/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata" = "oxyde-fs/lib/oxyde_fs/native_tests::shell_transfer::native_shell_data_object_preserves_trash_names_and_metadata"
+"oxyde/lib/oxyde_lib/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained" = "oxyde-fs/lib/oxyde_fs/native_tests::pdf_recycle::native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained"
+"oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_size_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_size_limit"
+"oxyde/lib/oxyde_lib/native_tests::deletion_history::native_delete_redo_above_old_item_limit" = "oxyde-fs/lib/oxyde_fs/native_tests::deletion_history::native_delete_redo_above_old_item_limit"
+"oxyde/lib/oxyde_lib/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names" = "oxyde-fs/lib/oxyde_fs/native_tests::copy_names::case_sensitive_destination_preserves_distinct_incoming_names"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_requires_a_proof_and_a_single_created_path"
 "oxyde/lib/oxyde_lib/commands::ops::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename" = "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_roundtrips_and_tracks_the_immediate_rename"
@@ -3092,14 +3065,6 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde/lib/oxyde_lib/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 
 [moves.44542c06544aab22093f3b0a339f93ff9eb3f7f5.linux]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename"
@@ -3130,14 +3095,6 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::file_ops::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation" = "oxyde/lib/oxyde_lib/systems::archive_operations::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation"
 
 [moves.dc1690d0715316f433b41db054cb38b6da3697a9.linux]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename"
@@ -3168,14 +3125,6 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::file_ops::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation" = "oxyde/lib/oxyde_lib/systems::archive_operations::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation"
 
 [moves.1365392065786db25899a7f8ceafa178174a6cf4.linux]
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart"
-"oxyde/lib/oxyde_lib/commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit" = "oxyde/lib/oxyde_lib/commands::local::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names"
-"oxyde/lib/oxyde_lib/commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files" = "oxyde/lib/oxyde_lib/commands::local::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files"
-"oxyde/lib/oxyde_lib/commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder" = "oxyde/lib/oxyde_lib/commands::local::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::a_rename_is_undone_and_redone" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::ops::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename" = "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename"
@@ -3204,3 +3153,493 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::file_ops::tests::link_copy::compressing_links_is_refused_before_any_archive_exists" = "oxyde/lib/oxyde_lib/systems::archive_operations::tests::link_copy::compressing_links_is_refused_before_any_archive_exists"
 "oxyde/lib/oxyde_lib/systems::file_ops::tests::real_archive_directories::nested_real_archives_still_list_and_delete_their_virtual_members" = "oxyde/lib/oxyde_lib/systems::archive_operations::tests::real_archive_directories::nested_real_archives_still_list_and_delete_their_virtual_members"
 "oxyde/lib/oxyde_lib/systems::file_ops::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation" = "oxyde/lib/oxyde_lib/systems::archive_operations::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation"
+
+
+[added.dc1690d0715316f433b41db054cb38b6da3697a9.windows]
+"oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
+
+[added.1365392065786db25899a7f8ceafa178174a6cf4.windows]
+"oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
+
+[added.dc1690d0715316f433b41db054cb38b6da3697a9.linux]
+"oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
+
+[added.1365392065786db25899a7f8ceafa178174a6cf4.linux]
+"oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
+
+[packages.fs]
+target = "oxyde-fs/lib/oxyde_fs"
+windows = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "8b939711f2995e0e102fcc5181e6aec52065df78",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+]
+linux = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "88d9c79fde8dd6d184ed072a963489c53593ac54",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+]
+names = [
+    "commands::batch_rename::batch::tests::a_counter_counts_down_and_stops_below_zero",
+    "commands::batch_rename::batch::tests::a_counter_of_letters_goes_on_after_z",
+    "commands::batch_rename::batch::tests::a_descending_order_keeps_files_without_the_field_last",
+    "commands::batch_rename::batch::tests::a_kind_condition_numbers_the_files_and_leaves_the_folders",
+    "commands::batch_rename::batch::tests::a_linked_file_keeps_its_extension_or_holds_the_batch",
+    "commands::batch_rename::batch::tests::a_row_in_error_leaves_the_others_previewed",
+    "commands::batch_rename::batch::tests::a_rule_numbers_only_the_files_it_applies_to",
+    "commands::batch_rename::batch::tests::a_stopped_reading_gives_no_preview",
+    "commands::batch_rename::batch::tests::a_typed_name_is_checked_and_keeps_its_number",
+    "commands::batch_rename::batch::tests::an_automatic_width_fits_the_last_number_of_each_counter",
+    "commands::batch_rename::batch::tests::an_unreadable_kind_is_told_from_a_missing_field",
+    "commands::batch_rename::batch::tests::both_rows_of_a_duplicate_are_marked_until_numbered",
+    "commands::batch_rename::batch::tests::counters_can_follow_sizes",
+    "commands::batch_rename::batch::tests::counters_follow_the_chosen_order_and_folder",
+    "commands::batch_rename::batch::tests::files_without_the_field_are_numbered_last",
+    "commands::batch_rename::batch::tests::linked_files_keep_their_number_under_a_rule_on_extensions",
+    "commands::batch_rename::batch::tests::linked_files_share_a_name_a_number_and_their_fields",
+    "commands::batch_rename::batch::tests::measure_ten_thousand_names",
+    "commands::batch_rename::execution::tests::a_file_system_without_exclusive_rename_changes_no_name",
+    "commands::batch_rename::execution::tests::a_stopped_batch_renames_nothing_and_is_counted_while_running",
+    "commands::batch_rename::execution::tests::an_exfat_folder_renames_and_rolls_back_a_whole_batch",
+    "commands::batch_rename::execution::tests::batch_rename_late_destination_rolls_back",
+    "commands::batch_rename::execution::tests::batch_rename_real_files_undo_redo",
+    "commands::batch_rename::execution::tests::duplicates_take_free_numbers_and_freed_names",
+    "commands::batch_rename::execution::tests::nested_directories_and_files_can_be_undone",
+    "commands::batch_rename::execution::tests::replacement_between_preview_and_apply_is_rejected",
+    "commands::io::bounded_listing_tests::bounded_listing_skips_hidden_entries_unless_shown",
+    "commands::io::bounded_listing_tests::bounded_listing_stops_at_its_limit_and_reports_the_end",
+    "commands::io::bounded_listing_tests::contents_tell_empty_files_only_and_nested_folders_apart",
+    "commands::io::bounded_listing_tests::walking_counts_the_whole_tree_and_stops_at_its_limit",
+    "commands::io::size_scan_tests::concurrent_scans_keep_exact_independent_totals_including_hidden_files",
+    "commands::io::size_scan_tests::excludes_system_branches_without_excluding_similar_user_names",
+    "commands::io::size_scan_tests::recursive_size_ignores_excluded_content_and_counts_nested_files",
+    "commands::io::unreadable_entry_tests::a_few_unreadable_entries_are_skipped_and_too_many_fail_the_folder",
+    "commands::ops::conflicts::summaries::tests::nested_conflicts_visit_each_entry_once_and_keep_legacy_totals",
+    "commands::ops::conflicts::tests::conflict_preparation_rechecks_changed_targets_and_keeps_file_directory_totals",
+    "commands::ops::copy_redo_tests::redo_copy_directory_cleanup_preserves_a_late_empty_replacement",
+    "commands::ops::copy_redo_tests::redo_copy_rejects_incomplete_or_changed_journals_and_can_retry",
+    "commands::ops::copy_redo_tests::redo_copy_rolls_back_earlier_outputs_when_a_later_source_changed",
+    "commands::ops::copy_redo_tests::redo_copy_rolls_back_new_files_when_a_later_destination_conflicts",
+    "commands::ops::copy_redo_tests::undo_copy_directory_error_preserves_outputs_and_allows_retry",
+    "commands::ops::copy_redo_tests::undo_copy_preserves_a_replacement_with_identical_contents",
+    "commands::ops::copy_redo_tests::undo_copy_removes_its_verified_output_without_shell_trash",
+    "commands::ops::history_concurrency_tests::concurrent_commands_do_not_touch_files_and_can_retry_after_release",
+    "commands::ops::history_concurrency_tests::io_error_keeps_history_and_allows_another_attempt",
+    "commands::ops::history_concurrency_tests::rename_history_keeps_missing_sources_retryable",
+    "commands::ops::history_concurrency_tests::rename_history_preserves_destinations_created_after_the_original_action",
+    "commands::ops::history_concurrency_tests::rename_history_preserves_replacements_before_undo_and_redo_and_can_retry",
+    "commands::ops::history_concurrency_tests::rename_history_requires_complete_paths_and_identity_before_stack_changes",
+    "commands::ops::move_undo_rollback_tests::directory_failure_keeps_files_and_history_for_retry",
+    "commands::ops::move_undo_rollback_tests::missing_destination_is_refused_before_history_changes",
+    "commands::ops::move_undo_rollback_tests::move_history_preserves_identical_replacements_before_undo_and_redo",
+    "commands::ops::move_undo_rollback_tests::move_history_without_identity_preserves_data_and_stack",
+    "commands::ops::move_undo_rollback_tests::source_directory_cannot_be_replaced_by_a_file",
+    "commands::sidebar::expand_all_tests::a_mount_showing_a_file_system_met_higher_up_is_not_walked_again",
+    "commands::sidebar::expand_all_tests::expand_all_walk_stops_once_cancelled",
+    "commands::system::cache_tests::cleanup_preserves_configuration_and_unrelated_data",
+    "commands::system::cache_tests::cleanup_reports_failure_for_an_invalid_cache_directory",
+    "commands::system::viewer_application_tests::a_chosen_application_exists_as_it_was_saved",
+    "commands::system::viewer_application_tests::a_typed_application_must_name_a_file_and_may_be_quoted",
+    "commands::system::viewer_application_tests::missing_application_or_item_leaves_space_to_the_viewer",
+    "models::history::tests::clear_during_action_preserves_backups_until_completion",
+    "models::history::tests::concurrent_requests_cannot_reserve_the_same_or_opposite_action",
+    "models::history::tests::detached_trash_metadata_expires_on_clear_and_on_redo_invalidation",
+    "models::history::tests::failed_redo_keeps_its_entry_and_releases_reservation",
+    "models::history::tests::metadata_backup_cleanup_preserves_identical_replacements_in_all_expiry_paths",
+    "models::history::tests::metadata_backup_cleanup_requires_identity_and_original_contents",
+    "models::history::tests::metadata_backup_is_removed_when_history_is_dropped",
+    "models::history::tests::new_entry_during_redo_follows_the_reapplied_transaction",
+    "models::history::tests::new_entry_during_undo_preserves_completion",
+    "models::history::tests::panic_releases_reservation_and_applies_pending_entries",
+    "models::history::tests::pending_entries_keep_their_order_and_history_limit_after_failure",
+    "models::history::tests::profile_history_summary_for_multiple_panes",
+    "models::history::tests::summary_preserves_operation_labels_and_copy_overwrite_blocking",
+    "models::history::tests::summary_uses_committed_stacks_during_reservation_and_deferred_clear",
+    "models::history::tests::undo_history_moves_only_after_success_is_reported",
+    "systems::archive_recovery::marker_tests::a_marker_quoted_before_the_report_does_not_hide_it",
+    "systems::archive_recovery::tests::recovery_messages_reject_unknown_fields_and_excessive_allocations",
+    "systems::archive_recovery::tests::scopes_report_owned_locations_after_cleanup_and_keep_thread_context_bounded",
+    "systems::copy_benchmark::tests::copy_failure_waits_for_the_hash_thread",
+    "systems::copy_benchmark::tests::five_modes_copy_bytes_and_only_hash_when_requested",
+    "systems::copy_benchmark::tests::hash_failure_or_panic_is_reported_after_copy",
+    "systems::copy_benchmark::tests::native_copy_and_source_hash_run_concurrently",
+    "systems::copy_hash::tests::a_refused_check_stops_the_pipelined_hash",
+    "systems::copy_hash::tests::a_small_output_starts_no_early_hash",
+    "systems::copy_hash::tests::hashed_bytes_count_as_verified_for_the_thread_operation",
+    "systems::copy_hash::tests::small_and_pipelined_hashes_cover_the_whole_file",
+    "systems::copy_hash::tests::written_bounds_reads_until_the_stream_is_whole",
+    "systems::copy_output::tests::a_long_name_is_shortened_to_the_file_system_limit",
+    "systems::copy_output::tests::a_long_name_never_keeps_half_a_surrogate_pair",
+    "systems::copy_output::tests::a_temporary_name_is_hidden_and_named_after_its_target",
+    "systems::file_ops::item_outcomes::cancellation_tests::cancelled_second_file_is_interrupted_after_its_partial_file_is_removed",
+    "systems::file_ops::item_outcomes::cancellation_tests::speed_history_tests::finalization_keeps_speed_samples_after_success_cancellation_and_late_error",
+    "systems::file_ops::item_outcomes::tests::an_item_inside_a_removed_selected_folder_completes_with_it",
+    "systems::file_ops::item_outcomes::tests::cancellation_keeps_proven_success_separate_from_partial_and_unstarted",
+    "systems::file_ops::item_outcomes::tests::directory_with_unfinished_or_skipped_descendants_is_not_completed",
+    "systems::file_ops::item_outcomes::tests::legacy_records_without_receipts_do_not_invent_successes",
+    "systems::file_ops::item_outcomes::tests::moved_directory_requires_source_removal_and_conflict_skips_stay_distinct",
+    "systems::file_ops::item_outcomes::tests::real_copy_records_files_directories_and_conflict_skips",
+    "systems::file_ops::item_outcomes::tests::real_move_records_directory_completion_after_removal",
+    "systems::file_ops::overview::tests::common_parent_needs_every_source_in_one_folder",
+    "systems::file_ops::overview::tests::first_sources_follow_natural_name_order",
+    "systems::file_ops::overview::tests::pauses_do_not_count_as_working_time",
+    "systems::file_ops::retry::tests::archive_transfer_is_retried_whole_only_before_it_wrote_anything",
+    "systems::file_ops::retry::tests::retry_is_refused_while_a_source_may_hold_part_of_the_work",
+    "systems::file_ops::retry::tests::retry_takes_only_untouched_sources_with_their_decisions_and_settings",
+    "systems::file_ops::summaries::progress_poll_tests::stable_paused_badges_do_not_request_repeated_main_window_notifications",
+    "systems::file_ops::summaries::tests::an_idle_history_returns_no_progress_without_removing_file_details",
+    "systems::file_ops::summaries::tests::main_window_queries_exclude_final_history_and_preserve_active_order_and_progress",
+    "systems::file_ops::summaries::tests::the_operations_window_reads_details_states_and_items_apart",
+    "systems::file_ops::tests::archive_preparation::late_cancellation_preserves_publication_and_recovery_status",
+    "systems::file_ops::tests::copy_history::overwrite_only_copy_is_recorded_as_non_undoable_history_entry",
+    "systems::file_ops::tests::copy_history::undo_mixed_copy_with_overwrite_is_blocked_as_a_whole",
+    "systems::file_ops::tests::destination_collisions::a_planned_file_cannot_also_be_a_directory_or_a_parent",
+    "systems::file_ops::tests::destination_collisions::colliding_file_destinations_preserve_all_sources_and_existing_outputs",
+    "systems::file_ops::tests::destination_collisions::distinct_files_in_merged_directories_are_still_transferred",
+    "systems::file_ops::tests::destination_collisions::explicit_skip_does_not_reserve_an_output_against_the_other_source",
+    "systems::file_ops::tests::destination_collisions::nested_collisions_are_refused_before_unrelated_directory_creation",
+    "systems::file_ops::tests::destination_collisions::rejected_transfer_never_adds_an_undo_entry",
+    "systems::file_ops::tests::history_redo::a_redone_copy_runs_in_the_panel_and_records_no_entry_of_its_own",
+    "systems::file_ops::tests::history_redo::a_redone_copy_stopped_from_the_panel_leaves_nothing_and_stays_to_redo",
+    "systems::file_ops::tests::move_history::native_batch_move_undo_and_redo_do_not_read_file_contents",
+    "systems::file_ops::tests::move_history::successive_archive_file_moves_roundtrip_history",
+    "systems::file_ops::tests::move_history::undo_replacing_move_restores_source_without_a_backup",
+    "systems::file_ops::tests::native_copy::copy_processes_every_selected_source",
+    "systems::file_ops::tests::native_copy::copy_skips_existing_destination_without_resolution",
+    "systems::file_ops::tests::native_copy::explicit_replace_preserves_overwrite_policy_without_a_backup",
+    "systems::file_ops::tests::native_copy::same_volume_move_preserves_file_identity_without_copying",
+    "systems::file_ops::tests::progress::a_copy_and_a_renamed_move_end_with_all_their_bytes_verified",
+    "systems::file_ops::tests::progress::copy_and_archive_progress_feed_speed_graph",
+    "systems::file_ops::tests::progress::copy_uses_parallel_workers_only_for_many_small_files",
+    "systems::file_ops::tests::progress::solid_state_copy_parallelizes_large_and_few_files_within_core_bounds",
+    "systems::file_ops::tests::progress::speed_graph_history_is_bounded_and_present_in_snapshots",
+    "systems::file_ops::tests::scheduler::controls_and_dismissal_target_only_one_operation",
+    "systems::file_ops::tests::scheduler::destination_created_while_queued_requires_a_new_conflict_decision",
+    "systems::file_ops::tests::scheduler::dismiss_finished_operations_preserves_running_operations",
+    "systems::file_ops::tests::scheduler::manual_launch_takes_priority_over_earlier_waiting_operations",
+    "systems::file_ops::tests::scheduler::overlapping_paths_are_serialized_without_blocking_independent_paths",
+    "systems::file_ops::tests::scheduler::paused_operations_do_not_hold_capacity_and_queued_launch_stays_queued_until_started",
+    "systems::file_ops::tests::scheduler::pausing_an_active_copy_starts_the_next_copy_but_protects_the_paused_paths",
+    "systems::file_ops::tests::transfer_safety::move_merge_keeps_skipped_source_files",
+    "systems::file_ops::tests::transfer_safety::move_preserves_empty_directories",
+    "systems::file_ops::tests::transfer_safety::move_preserves_source_when_cancelled_before_copy",
+    "systems::file_ops::tests::transfer_safety::move_rejects_destination_inside_source",
+    "systems::file_ops::tests::transfer_safety::overlapping_source_selections_are_refused_before_destination_changes",
+    "systems::file_ops::tests::transfer_safety::self_transfers_preserve_the_original_even_with_parent_components_and_replace_resolution",
+    "systems::folder_sizes::pools::tests::a_small_folder_finishes_while_every_worker_of_another_scan_is_busy",
+    "systems::folder_sizes::pools::tests::subsequent_scans_change_budget_and_reuse_cached_pools_within_hardware_cap",
+    "systems::folder_sizes::pools::tests::worker_lanes_are_reused_after_release_and_keep_the_combined_thread_budget",
+    "systems::folder_sizes::tests::cancellation_during_traversal_never_returns_partial_totals",
+    "systems::folder_sizes::tests::dropping_async_caller_cancels_worker_but_keeps_slot_until_it_finishes",
+    "systems::folder_sizes::tests::profile_many_folder_scans",
+    "systems::folder_sizes::tests::queued_scan_can_be_cancelled_before_starting_its_worker",
+    "systems::folder_sizes::turbo_tests::live_turbo_transitions_preserve_totals_and_allow_reusing_the_same_lane",
+    "systems::folder_sizes::turbo_tests::profile_normal_and_turbo_size_scans",
+    "systems::history_file_undo::tests::changed_partial_output_is_refused_before_any_file_moves",
+    "systems::history_file_undo::tests::copy_directory_error_and_unwind_restore_all_staged_outputs",
+    "systems::history_file_undo::tests::copy_directory_identity_is_checked_after_planning_before_staging",
+    "systems::history_file_undo::tests::copy_directory_without_identity_is_refused_before_any_effect",
+    "systems::history_file_undo::tests::copy_identity_is_rechecked_after_planning_before_the_native_move",
+    "systems::history_file_undo::tests::copy_missing_output_is_refused_before_staging_other_files",
+    "systems::history_file_undo::tests::copy_undo_preserves_a_directory_replaced_before_removal",
+    "systems::history_file_undo::tests::copy_undo_reports_the_staged_outputs_it_cannot_remove",
+    "systems::history_file_undo::tests::copy_without_identity_is_refused_without_guessing_from_contents",
+    "systems::history_file_undo::tests::late_directory_error_restores_staged_output_removed_directory_and_files",
+    "systems::history_file_undo::tests::move_directory_independent_source_arrival_is_preserved_before_undo",
+    "systems::history_file_undo::tests::move_directory_missing_proof_is_refused_before_any_effect",
+    "systems::history_file_undo::tests::move_directory_replacement_after_planning_is_preserved_before_undo",
+    "systems::history_file_undo::tests::move_directory_replacement_before_undo_is_preserved_and_original_can_retry",
+    "systems::history_file_undo::tests::move_directory_restored_source_replacement_is_preserved_before_redo",
+    "systems::history_file_undo::tests::move_directory_undo_rollback_refreshes_proofs_for_retry",
+    "systems::history_file_undo::tests::move_partial_output_identity_is_required_before_any_undo_effect",
+    "systems::history_file_undo::tests::move_partial_output_is_rechecked_after_planning_and_completed_moves_roll_back",
+    "systems::history_file_undo::tests::move_undo_rechecks_identity_after_plan_before_publication",
+    "systems::history_file_undo::tests::outputs_of_one_folder_wait_in_a_single_staging_folder",
+    "systems::history_file_undo::tests::partial_output_without_journal_hash_is_refused",
+    "systems::history_file_undo::tests::rollback_conflict_retains_staged_content_and_preserves_foreign_file",
+    "systems::history_file_undo::tests::rollback_preserves_a_replacement_for_a_directory_created_by_undo",
+    "systems::history_file_undo::tests::source_directory_error_removes_only_parents_created_by_undo",
+    "systems::history_file_undo::tests::successful_undo_keeps_foreign_directory_contents",
+    "systems::history_file_undo::tests::trash_sidecars_require_durable_identity_before_undo_and_redo",
+    "systems::history_file_undo::tests::undo_keeps_a_directory_absent_from_the_initial_capture",
+    "systems::history_file_undo::tests::unwind_rolls_back_all_completed_phases",
+    "systems::history_move::tests::changed_source_is_rejected_before_rename_or_copy",
+    "systems::history_move::tests::copy_fallback_publishes_verified_content_then_removes_source",
+    "systems::history_move::tests::creation_conflict_preserves_external_file_and_source",
+    "systems::history_move::tests::failed_or_corrupted_copy_keeps_source_and_removes_the_copy",
+    "systems::history_move::tests::identity_bound_copy_undo_refuses_a_cross_volume_fallback",
+    "systems::history_move::tests::move_journal_refreshes_identity_on_verified_cross_volume_publication",
+    "systems::history_move::tests::native_same_volume_move_preserves_identity_and_refuses_overwrite",
+    "systems::history_move::tests::readonly_copy_cleanup_preserves_original_attributes",
+    "systems::history_move::tests::refused_source_deletion_removes_own_published_copy",
+    "systems::item_rename::tests::cancelled_rename_leaves_source_in_place",
+    "systems::item_rename::tests::captured_rename_proof_follows_files_and_directories_without_retaining_handles",
+    "systems::item_rename::tests::late_rename_destination_preserves_both_files",
+    "systems::item_rename::tests::rename_history_without_proof_preserves_existing_source",
+    "systems::item_rename::tests::rename_preserves_nonempty_directories_and_rejects_late_directory_targets",
+    "systems::source_path_set::tests::flat_selection_accepts_siblings_but_rejects_their_parent_and_duplicates",
+    "systems::source_path_set::tests::indexed_overlap_matches_the_original_scan_in_different_orders",
+    "systems::source_selection::shared_parents_tests::a_source_gone_from_a_held_folder_is_still_refused",
+    "systems::source_selection::shared_parents_tests::sources_of_one_folder_share_its_held_parents",
+    "systems::source_selection::vanished_tests::a_child_gone_before_its_capture_reports_not_found",
+    "systems::source_selection::vanished_tests::the_walk_lists_every_child_still_present",
+    "systems::staging_journal::tests::a_file_that_took_the_partial_files_name_is_kept",
+    "systems::staging_journal::tests::a_kept_files_note_is_emptied_and_serves_the_next_file",
+    "systems::staging_journal::tests::a_partial_file_of_an_ended_process_is_removed",
+    "systems::staging_journal::tests::a_partial_file_whose_folder_went_away_waits_for_it",
+    "systems::staging_journal::tests::a_partial_file_without_a_creation_date_is_kept",
+    "systems::staging_journal::tests::a_running_copy_keeps_its_partial_file",
+    "systems::staging_journal::tests::a_running_operation_keeps_its_staging",
+    "systems::staging_journal::tests::a_staging_on_an_unplugged_volume_is_cleaned_once_it_is_back",
+    "systems::staging_journal::tests::a_thread_removes_its_emptied_notes_when_it_ends",
+    "systems::staging_journal::tests::an_emptied_note_left_by_an_ended_process_is_removed_without_a_report",
+    "systems::staging_journal::tests::an_ended_process_leaves_nothing_after_the_next_start",
+    "systems::staging_journal::tests::unknown_content_or_a_replaced_folder_is_left_in_place",
+    "systems::transfer_naming::hard_link_tests::a_hard_link_in_another_folder_is_not_the_same_entry",
+    "systems::transfer_naming::long_name_tests::a_copy_of_a_long_name_stays_within_255_characters",
+    "systems::transfer_naming::tests::comparison_recognizes_aliases_without_conflating_equal_contents",
+    "systems::transfer_naming::tests::copy_names_preserve_extensions_and_never_select_an_existing_item",
+]
+windows_names = [
+    "commands::batch_rename::execution::tests::batch_rename_case_only_on_windows",
+    "commands::io::trash_properties_tests::missing_or_overflowing_deletion_times_are_not_published_as_dates",
+    "commands::io::trash_properties_tests::properties_prefer_the_sidecar_original_name_over_the_shell_label",
+    "commands::io::trash_properties_tests::properties_use_restore_name_rules_and_millisecond_deletion_time",
+    "commands::ops::conflicts::summaries::tests::junction_roots_and_nested_links_keep_walkdir_totals",
+    "commands::ops::conflicts::tests::a_broken_link_at_the_destination_is_a_conflict_on_windows_too",
+    "commands::ops::move_undo_rollback_tests::redo_move_destination_conflict_keeps_history_and_can_retry",
+    "commands::ops::move_undo_rollback_tests::redo_move_roundtrips_nested_directory_history_twice",
+    "commands::ops::restoration_selection_tests::restoration_refuses_ambiguous_or_missing_original_paths_before_effects",
+    "commands::ops::restoration_selection_tests::restoration_requires_the_complete_corrected_name_without_stem_guessing",
+    "commands::ops::restoration_selection_tests::restoration_selects_exact_ids_first_and_deduplicates_requests",
+    "commands::ops::trash_restore::tests::ambiguous_original_does_not_block_exact_ids_and_aliases_are_deduplicated",
+    "commands::ops::trash_restore::tests::failures_before_and_during_restore_do_not_block_independent_items",
+    "commands::ops::trash_restore::tests::original_path_and_id_restore_only_once_in_either_order",
+    "commands::ops::trash_restore::tests::requests_by_id_keep_only_their_entries_and_original_paths_keep_all",
+    "commands::ops::trash_restore_tests::native_purge_goes_past_an_item_in_use",
+    "commands::ops::trash_restore_tests::native_purge_only_removes_selected_trash_payload",
+    "commands::ops::trash_restore_tests::native_restore_conflict_preserves_existing_file_and_trash_item",
+    "commands::ops::trash_restore_tests::native_restore_preserves_original_names",
+    "systems::archive_move_sources::tests::archive_move_sources_cancel_before_deletion_and_release_handles",
+    "systems::archive_move_sources::tests::archive_move_sources_keep_both_files_until_publication_and_release_on_failure",
+    "systems::archive_move_sources::tests::archive_move_sources_remove_the_original_after_parent_junction_retargeting",
+    "systems::archive_move_sources::tests::archive_move_sources_require_verification_of_the_entire_batch",
+    "systems::archive_move_sources::tests::archive_move_sources_separate_staging_removal_from_real_source_deletion",
+    "systems::copied_source::tests::a_move_counts_its_copy_and_its_source_as_verified_and_leaves_no_stage",
+    "systems::copied_source::tests::cancellation_during_source_verification_keeps_both_files",
+    "systems::copied_source::tests::changed_source_hash_is_refused_without_deleting_either_file",
+    "systems::copied_source::tests::initial_move_holds_source_and_destination_until_verified_deletion",
+    "systems::copied_source::tests::refused_source_deletion_keeps_both_copies_and_releases_handles",
+    "systems::copy_hash::tests::an_early_hash_counts_its_bytes_only_when_kept",
+    "systems::copy_hash::tests::an_early_hash_is_kept_only_for_the_length_it_covered",
+    "systems::copy_hash::tests::an_early_hash_reads_only_the_bytes_reported_written",
+    "systems::destination_tree::tests::destination_tree_cached_handles_refuse_replacement_until_operation_end",
+    "systems::destination_tree::tests::destination_tree_cancellation_records_partial_creation_and_releases_handles",
+    "systems::destination_tree::tests::destination_tree_keeps_an_initial_selected_junction_target_for_copy_and_move",
+    "systems::destination_tree::tests::destination_tree_records_only_atomic_creations_across_workers",
+    "systems::destination_tree::tests::destination_tree_refuses_new_reparse_points_between_creation_steps",
+    "systems::destination_tree::tests::destination_tree_rejects_outside_paths_and_parent_traversal",
+    "systems::destination_tree::tests::new_copy_root_refuses_an_existing_directory_instead_of_merging_into_it",
+    "systems::file_copy::creation_handle_tests::a_copy_cancelled_after_its_early_verification_started_is_removed",
+    "systems::file_copy::creation_handle_tests::a_copy_flushed_by_windows_is_verified_as_it_is_written",
+    "systems::file_copy::creation_handle_tests::a_copy_is_verified_through_its_creation_handle_which_shares_nothing",
+    "systems::file_copy::creation_handle_tests::a_large_copy_is_verified_while_the_native_copy_finishes",
+    "systems::file_copy::creation_handle_tests::a_large_copy_with_an_alternate_stream_and_readonly_is_verified",
+    "systems::file_copy::creation_handle_tests::a_shared_output_lets_readers_in_and_reads_in_order",
+    "systems::file_copy::creation_handle_tests::an_empty_copy_is_verified_through_its_creation_handle",
+    "systems::file_copy::tests::a_copy_never_leaves_its_output_in_a_new_reparse_target",
+    "systems::file_copy::tests::a_new_file_is_written_under_its_own_name",
+    "systems::file_copy::tests::a_partial_output_the_system_refuses_to_remove_is_emptied",
+    "systems::file_copy::tests::a_replacement_whose_target_is_gone_creates_the_file",
+    "systems::file_copy::tests::a_replacement_writes_beside_its_target_and_takes_its_place",
+    "systems::file_copy::tests::an_active_output_pins_its_folder_and_is_removed_after_cancellation",
+    "systems::file_copy::tests::an_output_created_through_a_new_reparse_point_is_refused",
+    "systems::file_copy::tests::callback_panic_stops_native_copy_without_crossing_ffi",
+    "systems::file_copy::tests::cancellation_before_replacement_preserves_old_contents_and_removes_the_temporary",
+    "systems::file_copy::tests::cancellation_during_native_copy_removes_the_partial_output",
+    "systems::file_copy::tests::copy_keeps_source_and_publication_parents_fixed_during_progress",
+    "systems::file_copy::tests::copy_stays_in_the_selected_parent_after_junction_retargeting",
+    "systems::file_copy::tests::creation_conflict_keeps_a_foreign_file",
+    "systems::file_copy::tests::empty_readonly_copy_is_published_with_attributes",
+    "systems::file_copy::tests::hidden_overwrite_copies_streams_and_preserves_monotonic_main_progress",
+    "systems::file_copy::tests::identity_checked_cleanup_preserves_a_matching_replacement",
+    "systems::file_copy::tests::identity_cleanup_without_a_snapshot_preserves_the_output",
+    "systems::file_copy::tests::native_checkpoint_can_pause_and_source_writer_is_refused_until_resume",
+    "systems::file_copy::tests::output_cleanup_removes_only_the_created_file",
+    "systems::file_copy::tests::output_never_adopts_a_file_it_did_not_create",
+    "systems::file_copy::tests::output_preserves_an_existing_file_after_a_native_creation_collision",
+    "systems::file_copy::tests::output_refuses_a_same_content_replacement_for_verification_and_cleanup",
+    "systems::file_copy::tests::redo_copy_keeps_the_verified_source_when_replacement_is_attempted",
+    "systems::file_copy::tests::redo_copy_never_keeps_a_hash_mismatch",
+    "systems::file_copy::tests::redo_copy_rejects_changed_sources_and_cancels_verification_before_writing",
+    "systems::file_copy::tests::redo_copy_stays_in_its_resolved_source_after_junction_retargeting",
+    "systems::file_copy::tests::verified_copy_cleanup_preserves_readonly_foreign_hardlink_attributes",
+    "systems::file_ops::copy::destinations::share_root_tests::files_planned_at_a_share_root_stay_inside_it",
+    "systems::file_ops::delete::trash_batch::tests::an_item_destroyed_instead_of_recycled_is_reported_and_never_journaled",
+    "systems::file_ops::delete::trash_batch::tests::diagnostic_size_defaults_to_256_and_only_allows_the_two_comparison_sizes",
+    "systems::file_ops::delete::trash_batch::tests::directories_stay_outside_the_flat_batch",
+    "systems::file_ops::delete::trash_batch::tests::every_confirmed_success_is_journaled_despite_an_earlier_batch_error",
+    "systems::file_ops::delete::trash_batch::tests::missing_receipts_do_not_discard_the_confirmed_prefix",
+    "systems::file_ops::same_folder_transfer_tests::same_folder_copy_creates_numbered_duplicates_and_journals_the_actual_names",
+    "systems::file_ops::same_folder_transfer_tests::same_folder_directory_copy_preserves_the_original_tree_and_literal_folder_name",
+    "systems::file_ops::same_folder_transfer_tests::same_folder_move_is_ignored_before_conflicts_and_executor_effects",
+    "systems::file_ops::tests::copy_history::copy_undo_preserves_a_replacement_directory_containing_the_original_output",
+    "systems::file_ops::tests::copy_history::copy_undo_preserves_an_empty_directory_replaced_since_creation",
+    "systems::file_ops::tests::copy_history::native_readonly_copy_history_preserves_streams_on_redo",
+    "systems::file_ops::tests::destination_collisions::windows_case_aliases_are_rejected_for_new_and_existing_destinations",
+    "systems::file_ops::tests::move_history::directory_move_cleans_initial_directories_and_journals_empty_descendants",
+    "systems::file_ops::tests::move_history::move_directory_history_captures_native_proofs_and_preserves_replacements",
+    "systems::file_ops::tests::move_history::native_cross_volume_move_history_roundtrip",
+    "systems::file_ops::tests::move_history::native_cross_volume_refused_source_delete_can_be_undone",
+    "systems::file_ops::tests::native_copy::directory_copy_refuses_a_nested_destination_junction_before_creation",
+    "systems::file_ops::tests::native_copy::native_initial_copy_preserves_streams_attributes_and_modified_time",
+    "systems::file_ops::tests::native_copy::real_directory_delete_preserves_junction_targets_and_reports_completion",
+    "systems::file_ops::tests::scheduler::verbatim_and_plain_paths_reserve_the_same_items",
+    "systems::history_delete::partial_effect_tests::failed_redo_keeps_child_receipts_in_shared_journal_through_root_retry",
+    "systems::history_delete::partial_effect_tests::initial_failed_folder_delete_journals_only_confirmed_children",
+    "systems::history_delete::partial_effect_tests::undo_restores_separate_root_and_child_payloads_in_order_and_keeps_retry_state",
+    "systems::history_delete::tests::delete_history_failures_keep_the_selected_undo_or_redo_reservation",
+    "systems::history_delete::tests::delete_history_refuses_missing_proofs_or_inconsistent_journals_before_native_calls",
+    "systems::history_delete::tests::delete_preparation_preserves_an_object_replaced_before_dispatch",
+    "systems::history_delete::tests::delete_records_the_object_before_dispatch_and_shares_phases_without_file_locks",
+    "systems::history_delete::tests::delete_redo_preflights_every_object_and_preserves_same_content_replacements",
+    "systems::history_delete::tests::delete_redo_remembers_partial_effects_and_retries_only_the_remaining_objects",
+    "systems::history_delete::tests::delete_roots_collapse_duplicates_and_descendants_before_parent_dispatch",
+    "systems::history_delete::tests::delete_undo_leaves_unproven_items_in_the_bin_and_redo_skips_them",
+    "systems::history_delete::tests::initial_delete_journals_a_completed_item_even_when_the_same_dispatch_reports_an_error",
+    "systems::history_delete::tests::missing_completion_never_enters_history_or_changes_the_redo_phase",
+    "systems::history_delete::tests::redo_keeps_same_dispatch_completion_and_preserves_a_new_source_on_retry",
+    "systems::history_directories::tests::restoring_attributes_changes_the_created_object_after_a_name_replacement",
+    "systems::history_directories::tests::undo_staging_cleanup_preserves_recovery_output_and_unknown_children",
+    "systems::history_directories::tests::undo_staging_pins_its_name_and_refuses_a_reparse_tag",
+    "systems::history_file_undo::tests::copy_undo_retains_recovery_without_writing_through_a_new_junction",
+    "systems::history_file_undo::tests::copy_undo_rollback_preserves_a_replacement_after_directory_restoration_fails",
+    "systems::history_file_undo::tests::copy_writer_on_second_output_rolls_back_first_staged_file",
+    "systems::history_file_undo::tests::move_undo_rollback_preserves_a_replacement_after_directory_restoration_fails",
+    "systems::history_file_undo::tests::undo_directory_creation_stays_in_the_initial_junction_parent",
+    "systems::history_file_undo::tests::undo_directory_removal_stays_in_the_initial_junction_parent",
+    "systems::history_file_undo::tests::undo_rollback_blocks_descendants_of_an_unrestored_parent",
+    "systems::history_file_undo::tests::undo_rollback_restores_files_outside_a_blocked_parent",
+    "systems::history_file_undo::tests::undo_unwind_preserves_replacements_and_staged_recovery",
+    "systems::history_move::tests::forced_history_copy_preserves_streams_hidden_attribute_and_modified_time",
+    "systems::history_move::tests::history_copy_keeps_initial_source_and_destination_after_retargeting",
+    "systems::history_move::tests::history_copy_refuses_a_new_destination_reparse_before_writing",
+    "systems::history_move::tests::history_move_keeps_the_initial_destination_after_junction_retargeting",
+    "systems::history_move::tests::history_readonly_cleanup_uses_the_published_identity_after_retargeting",
+    "systems::history_move::tests::native_cross_volume_transfer_preserves_streams_and_modified_time",
+    "systems::history_move::tests::native_move_handle_blocks_writers_and_path_replacement",
+    "systems::history_move_redo::tests::redo_move_cleanup_preserves_a_substituted_empty_directory",
+    "systems::history_move_redo::tests::redo_move_keeps_a_child_arriving_before_source_cleanup",
+    "systems::history_move_redo::tests::redo_move_readonly_source_is_preserved_without_clearing_permissions",
+    "systems::history_move_redo::tests::redo_move_rechecks_identity_after_plan_before_publication",
+    "systems::history_move_redo::tests::redo_move_recreates_nested_directories_below_a_canonical_root",
+    "systems::history_move_redo::tests::redo_move_refuses_a_directory_arriving_before_exclusive_creation",
+    "systems::history_move_redo::tests::redo_move_reports_incomplete_rollback_and_keeps_new_content",
+    "systems::history_move_redo::tests::redo_move_rollback_never_recovers_files_into_a_replacement_source_directory",
+    "systems::history_move_redo::tests::redo_move_rollback_preserves_an_output_changed_after_publication",
+    "systems::history_move_redo::tests::redo_move_rolls_back_removed_directories_before_files_and_preserves_hidden_attribute",
+    "systems::history_move_redo::tests::redo_move_source_cleanup_refuses_substitution_and_rolls_files_back_to_bound_source",
+    "systems::history_move_redo::tests::redo_move_unwind_cleans_only_its_empty_created_directories",
+    "systems::history_move_redo::tests::redo_move_uses_bound_destination_after_parent_junction_retarget",
+    "systems::item_rename::case_only_tests::cancelled_case_only_rename_keeps_the_selected_entry",
+    "systems::item_rename::case_only_tests::case_only_junction_rename_and_history_do_not_touch_the_target",
+    "systems::item_rename::case_only_tests::case_only_source_stays_pinned_between_validation_and_native_rename",
+    "systems::item_rename::case_only_tests::identical_name_and_independent_destinations_remain_rejected",
+    "systems::item_rename::case_only_tests::late_case_variant_in_a_sensitive_directory_is_never_replaced",
+    "systems::item_rename::case_only_tests::sensitive_directory_distinguishes_independent_case_variants_even_for_hard_links",
+    "systems::item_rename::tests::rename_changes_a_junction_entry_without_touching_its_target",
+    "systems::item_rename::tests::rename_source_cannot_be_substituted_after_it_is_opened",
+    "systems::item_rename::tests::rename_stays_in_the_bound_parent_when_a_junction_is_retargeted",
+    "systems::new_folder_history::tests::new_folder_undo_pins_its_object_and_preserves_a_child_arriving_before_deletion",
+    "systems::new_folder_history::tests::new_folder_undo_preserves_a_reparse_replacement_and_stays_in_its_bound_parent",
+    "systems::path_parents::parallel_tests::a_failing_subfolder_stops_the_others_and_keeps_the_selected_folder",
+    "systems::path_parents::parallel_tests::cancellation_reaches_every_worker_and_releases_handles",
+    "systems::path_parents::parallel_tests::parallel_subfolders_are_removed_without_following_nested_junctions",
+    "systems::path_parents::tests::cancelled_move_preserves_source_and_destination",
+    "systems::path_parents::tests::deletion_cannot_be_redirected_by_attribute_only_junction_retargeting",
+    "systems::path_parents::tests::deletion_keeps_parent_fixed_until_the_selected_file_is_removed",
+    "systems::path_parents::tests::existing_junctions_remain_usable_and_both_namespaces_are_held",
+    "systems::path_parents::tests::move_keeps_source_and_destination_bound_when_junctions_are_retargeted",
+    "systems::path_parents::tests::move_never_follows_a_reparse_point_installed_on_the_retained_parent",
+    "systems::path_parents::tests::move_preserves_a_destination_that_appears_after_preparation",
+    "systems::path_parents::tests::move_replaces_only_when_explicitly_accepted_and_preserves_native_metadata",
+    "systems::path_parents::tests::recursive_delete_can_be_cancelled_after_partial_progress_and_releases_handles",
+    "systems::path_parents::tests::recursive_delete_handles_wide_deep_unicode_trees_and_preserves_external_hard_links",
+    "systems::path_parents::tests::recursive_delete_keeps_the_selected_directory_identity",
+    "systems::path_parents::tests::recursive_delete_never_enumerates_a_new_reparse_target",
+    "systems::path_parents::tests::recursive_delete_removes_selected_and_nested_junctions_without_traversal",
+    "systems::path_parents::tests::recursive_delete_reports_readonly_children_and_preserves_their_contents",
+    "systems::source_directories::tests::source_directory_cleanup_cancellation_releases_handles",
+    "systems::source_directories::tests::source_directory_cleanup_does_not_discover_and_delete_new_empty_directories",
+    "systems::source_directories::tests::source_directory_cleanup_is_bottom_up_and_keeps_skipped_contents",
+    "systems::source_directories::tests::source_directory_cleanup_preserves_a_replacement_identity",
+    "systems::source_directories::tests::source_directory_cleanup_preserves_new_children",
+    "systems::source_directories::tests::source_directory_cleanup_rejects_a_new_reparse_object",
+    "systems::source_directories::tests::source_directory_cleanup_separates_groups_and_drops_descendant_handles",
+    "systems::source_directories::tests::source_directory_cleanup_stays_in_the_initial_junction_parent",
+    "systems::source_path_set::tests::drive_and_unc_paths_keep_the_original_case_and_component_rules",
+    "systems::source_selection::tests::native_source_enumeration_cancellation_releases_parent_pins",
+    "systems::source_selection::tests::native_source_walk_enumerates_wide_deep_unicode_tree_and_restarts",
+    "systems::source_selection::tests::planned_copied_move_source_is_verified_on_its_deletion_handle",
+    "systems::source_selection::tests::planned_copy_and_move_use_bound_parent_after_junction_retargeting",
+    "systems::source_selection::tests::planned_source_directory_names_remain_fixed_until_plan_release",
+    "systems::source_selection::tests::planned_source_replaced_by_directory_or_junction_has_explained_failure",
+    "systems::source_selection::tests::planned_source_replacement_is_refused_by_copy_and_move_before_publication",
+    "systems::source_selection::tests::planned_source_skip_does_not_enumerate_unselected_descendants",
+    "systems::source_selection::tests::planned_source_walk_never_traverses_reparse_added_to_selected_empty_directory",
+    "systems::staging_journal::tests::a_finished_copy_whose_date_was_not_noted_is_kept",
+    "systems::staging_journal::tests::a_finished_copy_with_its_source_date_noted_is_removed",
+]
+linux_names = [
+    "commands::ops::conflicts::tests::links_conflict_as_single_items_including_broken_targets",
+    "commands::ops::linux_trash::tests::an_item_requested_under_both_paths_is_selected_once",
+    "commands::ops::linux_trash::tests::an_original_name_that_is_not_utf8_is_not_confused_with_its_lookalike",
+    "commands::ops::linux_trash::tests::content_paths_match_exactly_without_case_folding",
+    "commands::ops::linux_trash::tests::undo_selects_by_original_path_only_when_one_item_came_from_there",
+    "commands::sidebar::links_tests::a_folder_whose_name_is_not_utf8_opens_and_is_walked",
+    "commands::sidebar::links_tests::a_known_folder_keeps_its_arrow_without_being_opened",
+    "commands::sidebar::links_tests::a_link_to_a_folder_is_a_node_with_its_arrow",
+    "commands::sidebar::links_tests::expand_all_does_not_walk_into_a_link",
+    "systems::copied_source::alongside_tests::a_source_read_beside_its_copy_is_not_read_again_before_removal",
+    "systems::copied_source::alongside_tests::a_source_written_after_its_read_beside_the_copy_is_read_again",
+    "systems::copy_output::cleanup_tests::a_partial_output_is_removed",
+    "systems::copy_output::cleanup_tests::a_partial_output_the_folder_refuses_to_remove_is_emptied",
+    "systems::file_ops::tests::caseless_destinations::names_differing_by_case_collide_where_the_destination_ignores_case",
+    "systems::file_ops::tests::extended_attributes::copied_folders_keep_their_extended_attributes_and_acls_through_undo_and_redo",
+    "systems::file_ops::tests::file_dates::a_copy_keeps_mode_and_dates_through_its_verification",
+    "systems::file_ops::tests::file_dates::a_folder_merged_into_keeps_its_own_mode_and_dates",
+    "systems::file_ops::tests::file_dates::a_move_to_another_volume_keeps_mode_and_dates",
+    "systems::file_ops::tests::file_dates::copied_folders_keep_their_mode_and_dates_through_undo_and_redo",
+    "systems::file_ops::tests::file_dates::folders_moved_on_one_volume_keep_their_mode_and_dates_through_undo_and_redo",
+    "systems::file_ops::tests::file_dates::folders_moved_to_another_volume_keep_their_mode_and_dates_through_undo_and_redo",
+    "systems::file_ops::tests::invalid_names::operations_on_a_name_that_is_not_utf8_are_refused_before_any_effect",
+    "systems::file_ops::tests::link_copy::a_broken_link_at_the_destination_is_a_conflict",
+    "systems::file_ops::tests::link_copy::a_link_cannot_replace_a_folder",
+    "systems::file_ops::tests::link_copy::a_link_copied_into_its_own_folder_gets_a_copy_name",
+    "systems::file_ops::tests::link_copy::copied_links_keep_their_targets_and_undo_and_redo_follow_them",
+    "systems::file_ops::tests::link_copy::links_moved_to_another_volume_are_recreated_then_removed",
+    "systems::file_ops::tests::link_copy::moved_links_keep_their_targets_and_undo_and_redo_follow_them",
+    "systems::file_ops::tests::link_copy::undo_keeps_a_link_replaced_since_the_copy",
+    "systems::file_ops::tests::link_copy::undo_keeps_a_moved_link_replaced_since_the_move",
+    "systems::file_ops::tests::linux_delete_control::a_selected_folder_pauses_and_cancels_between_its_items",
+    "systems::file_ops::tests::linux_trash_journal::undo_restores_the_items_trashed_before_a_refusal",
+    "systems::file_ops::tests::move_history::native_cross_volume_move_of_several_batches_removes_every_source_and_undoes",
+    "systems::file_ops::tests::open_file_limit::a_copy_of_more_folders_than_the_received_limit_completes",
+    "systems::file_ops::tests::open_file_limit::child_copies_after_raising_the_limit",
+    "systems::file_ops::tests::transfer_safety::copy_recreates_symbolic_links_instead_of_following_them",
+    "systems::file_ops::tests::unread_access::a_folder_that_cannot_be_listed_moves_but_does_not_copy",
+    "systems::file_ops::tests::unread_access::an_unreadable_file_moves_and_renames_on_its_disk",
+    "systems::file_ops::tests::unread_access::rights_given_by_acl_entries_are_enough",
+    "systems::file_ops::tests::unread_access::traversable_ancestors_and_write_only_targets_are_enough",
+    "systems::file_ops::tests::whole_moves::a_folder_is_moved_whole_on_its_volume_and_undo_and_redo_rename_it_back_and_forth",
+    "systems::file_ops::tests::whole_moves::a_folder_merged_into_an_existing_one_still_moves_item_by_item",
+    "systems::file_ops::tests::whole_moves::undo_keeps_the_folder_moved_when_its_old_name_is_taken",
+    "systems::folder_sizes::mount_tests::a_folder_bound_inside_is_counted_but_not_entered",
+    "systems::item_rename::linux_case_tests::a_case_only_rename_on_a_caseless_system_is_refused_without_effect",
+    "systems::item_rename::linux_case_tests::names_differing_by_case_stay_two_items_on_an_ordinary_folder",
+    "systems::linux_trash_history::tests::redo_keeps_a_replacement_of_the_restored_item",
+    "systems::linux_trash_history::tests::undo_and_redo_follow_the_entry_of_each_round",
+    "systems::linux_trash_history::tests::undo_leaves_another_item_trashed_from_the_same_place",
+]

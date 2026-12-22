@@ -15,7 +15,7 @@ LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
     "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
     "oxyde-platform-windows", "oxyde-platform-linux", "oxyde-rename",
-    "oxyde-config",
+    "oxyde-config", "oxyde-fs",
 }
 
 
@@ -95,12 +95,14 @@ def check(root, triple, members_only=False):
     if owners.keys() != WORKERS:
         raise ValueError(f"missing worker: {WORKERS - owners.keys()}")
 
-    def tree(package=None, inverse=(), edges="normal", versioned=False):
+    def tree(package=None, inverse=(), edges="normal", versioned=False, prune=()):
         selection = ["-p", package] if package else ["--workspace"]
         for name, flags in features.items():
             if not package or name == package:
                 for flag in sorted(flags):
                     selection.extend(["--features", f"{name}/{flag}"])
+        for dependency in sorted(prune):
+            selection.extend(["--prune", dependency])
         for dependency in sorted(inverse):
             selection.extend(["-i", dependency])
         text = cargo(root, "tree", *selection, "--target", triple, "-e", edges,
@@ -140,12 +142,24 @@ def check(root, triple, members_only=False):
                 resolved = tree(name, edges=edges)
                 unexpected = {dep for dep in resolved
                               if unexpected_dependency(dep, permitted)}
+                if edges == "normal,build":
+                    unexpected.update(resolved.intersection(policies[name].get("forbid_standalone", [])))
+                # Native test hosts also decode PNGs and, on Linux, handle tar files.
+                # Check every other route, including direct dev-dependencies.
+                native = {"oxyde-platform-windows", "oxyde-platform-linux"} & resolved
+                via_host = set(policies[name].get("native_test_only", [])) if edges.endswith(",dev") else set()
+                if unexpected & via_host and native:
+                    other = tree(name, edges=edges, prune=native)
+                    unexpected -= via_host - other
                 if unexpected:
                     violations.append(f"{name} ({edges}): {sorted(unexpected)}")
                 # Other members can enable codecs on an otherwise raw pixel dependency.
                 workspace_deps = tree(edges=edges, versioned=True)
                 blocked = {spec for dep, spec in workspace_deps
                            if unexpected_dependency(dep, permitted)}
+                host_specs = {spec for spec in blocked if spec.partition("@")[0] in via_host}
+                if native and host_specs and name not in tree(inverse=host_specs, edges=edges, prune=native):
+                    blocked -= host_specs
                 if blocked and name in tree(inverse=blocked, edges=edges):
                     violations.append(f"{name} ({edges}): forbidden unified dependency")
         isolated = "gpui" in dependencies
@@ -216,6 +230,8 @@ def self_test(triple):
         if resolve("oxyde-core", "clean") or not resolve("oxyde-core", "compression"):
             raise ValueError("wrong decision for indirect compression in oxyde-core")
         for mode in ("clean", "compression", "dev-codec", "dev", "build-gpui", "unified", "unified-compression"):
+            if bool(resolve("oxyde-fs", mode)) != (mode != "clean"):
+                raise ValueError(f"wrong decision for file engine: {mode}")
             if bool(resolve("oxyde-platform-api", mode)) != (mode != "clean"):
                 raise ValueError(f"wrong decision for platform API: {mode}")
             if bool(resolve("oxyde-preview-protocol", mode)) != (mode != "clean"):

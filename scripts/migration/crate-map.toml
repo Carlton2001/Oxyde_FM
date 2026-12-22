@@ -79,6 +79,10 @@ dev = ["platform-windows", "platform-linux"]
 forbid = ["gpui"]
 
 [crates.fs]
+# Native hosts activate the optional worker methods of platform-api in the
+# application. The standalone engine must build without the wire contract.
+forbid_standalone = ["oxyde-archive-protocol"]
+native_test_only = ["flate2", "tar"]
 lot = "7c"
 deps = ["core", "platform-api", "rename"]
 dev = ["platform-windows", "platform-linux"]
@@ -142,7 +146,7 @@ path = "src/*"
 crate = "oxyde"
 
 [[rule]]
-path = "src/app_paths.rs"
+path = "crates/oxyde-fs/src/*"
 crate = "fs"
 
 [[rule]]
@@ -227,18 +231,10 @@ crate = "preview-protocol"
 path = "src/models/*"
 crate = "platform-api"
 
-[[rule]]
-path = "src/models/history.rs"
-crate = "fs"
-
-[[rule]]
-path = "src/models/transaction.rs"
-crate = "fs"
-
 # commands
 [[rule]]
 path = "src/commands/*"
-crate = "fs"
+crate = "oxyde"
 
 [[rule]]
 path = "src/commands/io.rs"
@@ -277,11 +273,6 @@ crate = "image-worker"
 path = "src/commands/icon_session_worker.rs"
 crate = "oxyde"
 
-# Capture, reading and preparation stay with the engine; the names come from oxyde-rename.
-[[rule]]
-path = "src/commands/batch_rename/*"
-crate = "fs"
-
 [[rule]]
 path = "crates/oxyde-rename/src/*"
 crate = "rename"
@@ -305,7 +296,7 @@ crate = "platform-api"
 # systems
 [[rule]]
 path = "src/systems/*"
-crate = "fs"
+crate = "oxyde"
 
 [[rule]]
 path = "src/systems/archive*"
@@ -314,14 +305,6 @@ crate = "archive"
 [[rule]]
 path = "src/systems/compression_*"
 crate = "archive"
-
-[[rule]]
-path = "src/systems/archive_recovery.rs"
-crate = "fs"
-
-[[rule]]
-path = "src/systems/archive_move_sources.rs"
-crate = "fs"
 
 [[rule]]
 path = "src/systems/updates.rs"
@@ -368,14 +351,6 @@ path = "src/tests/audio_metadata.rs"
 crate = "ui"
 
 [[rule]]
-path = "src/tests/copy_names.rs"
-crate = "fs"
-
-[[rule]]
-path = "src/tests/deletion_history.rs"
-crate = "fs"
-
-[[rule]]
 path = "src/tests/disk_images.rs"
 crate = "archive"
 
@@ -386,22 +361,6 @@ crate = "ui"
 [[rule]]
 path = "src/tests/linux_preview.rs"
 crate = "ui"
-
-[[rule]]
-path = "src/tests/pdf_recycle.rs"
-crate = "fs"
-
-[[rule]]
-path = "src/tests/shell_transfer.rs"
-crate = "fs"
-
-[[rule]]
-path = "src/tests/trash_listing.rs"
-crate = "fs"
-
-[[rule]]
-path = "src/tests/trash_proof.rs"
-crate = "fs"
 
 [[rule]]
 path = "crates/oxyde-platform-linux/src/*"

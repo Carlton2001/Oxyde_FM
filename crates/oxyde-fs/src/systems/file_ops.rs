@@ -154,8 +154,9 @@ pub struct FileOperation {
 }
 
 impl FileOperation {
-    /// Whether a transfer kept trash metadata for a subsequent Undo.
-    #[cfg(windows)]
+    /// Only meaningful on the live operation. Snapshots omit undo metadata.
+    #[cfg(all(windows, feature = "test-support"))]
+    #[doc(hidden)]
     pub fn has_trash_metadata_backups(&self) -> bool {
         !self.trash_metadata_backups.is_empty()
     }
@@ -336,16 +337,13 @@ impl FileOperation {
 
     /// Shows the temporary views of archives at their paths in the archives: each root,
     /// with the archive it stands for.
-    pub(in crate::systems) fn set_archive_path_mappings(
-        &mut self,
-        mappings: Vec<(PathBuf, PathBuf)>,
-    ) {
+    pub fn set_archive_path_mappings(&mut self, mappings: Vec<(PathBuf, PathBuf)>) {
         self.archive_path_mappings = mappings;
     }
 
     /// Lends a transfer's copy the temporary views of archives it works in, by root.
     #[cfg(all(target_os = "windows", not(test)))]
-    pub(in crate::systems) fn set_archive_view_guards(
+    pub fn set_archive_view_guards(
         &mut self,
         guards: Vec<(PathBuf, Arc<dyn archives::ArchiveViewGuard>)>,
     ) {
@@ -354,7 +352,7 @@ impl FileOperation {
 
     /// Counts the work again from zero, for a step that reports its bytes afresh.
     #[cfg(not(test))]
-    pub(in crate::systems) fn restart_progress(&mut self) {
+    pub fn restart_progress(&mut self) {
         self.processed_files = 0;
         self.processed_bytes = 0;
         self.speed_sample_at = Some(std::time::Instant::now());
@@ -365,7 +363,7 @@ impl FileOperation {
     /// Forgets the effects a transfer recorded at paths of temporary views of archives,
     /// which history cannot reverse. A copy into a real folder keeps what it wrote there
     /// (`keep_written`), for Undo.
-    pub(in crate::systems) fn forget_archive_view_effects(&mut self, keep_written: bool) {
+    pub fn forget_archive_view_effects(&mut self, keep_written: bool) {
         if !keep_written {
             self.created_files.clear();
             self.created_dirs.clear();
@@ -457,7 +455,8 @@ impl FileOperationManager {
         None
     }
 
-    pub(crate) fn archive_checkpoint(op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
+    /// Honour pause, cancellation, priority and any pending view cleanup failure.
+    pub fn archive_checkpoint(op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
         #[cfg(all(target_os = "windows", not(test)))]
         if let Some(error) = &op.lock().unwrap().archive_cleanup_error {
             return Err(error.clone());
@@ -483,7 +482,8 @@ impl FileOperationManager {
         Ok(())
     }
 
-    pub(crate) fn archive_progress(op: &Arc<Mutex<FileOperation>>, bytes: u64) {
+    /// Report bytes written through the archive service to the shared speed graph.
+    pub fn archive_progress(op: &Arc<Mutex<FileOperation>>, bytes: u64) {
         let mut locked = op.lock().unwrap();
         locked.processed_bytes += bytes;
         let now = std::time::Instant::now();
@@ -504,7 +504,8 @@ impl FileOperationManager {
             locked.speed_sample_at = Some(previous);
         }
     }
-    pub(crate) fn archive_publication_finished(op: &Arc<Mutex<FileOperation>>) {
+    /// A late cancellation must not hide an already published result.
+    pub fn archive_publication_finished(op: &Arc<Mutex<FileOperation>>) {
         op.lock().unwrap().archive_publication_finished = true;
     }
 

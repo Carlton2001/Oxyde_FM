@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 # Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
-members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config"]
+members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-fs"]
 default-members = ["."]
 exclude = [
     "shell/oxyde-file-dialog",
@@ -60,6 +60,7 @@ name = "oxyde_lib"
 embed-resource = "3.0.11"
 
 [dependencies]
+oxyde-fs = { path = "crates/oxyde-fs" }
 oxyde-worker-runtime = { path = "crates/oxyde-worker-runtime" }
 oxyde-platform-api = { path = "crates/oxyde-platform-api" }
 oxyde-archive-codec = { path = "crates/oxyde-archive-codec" }
@@ -119,6 +120,7 @@ minisign-verify = "0.3"
 base64 = "0.23"
 
 [dev-dependencies]
+oxyde-fs = { path = "crates/oxyde-fs", features = ["test-support"] }
 ctor = "1.0.14"
 # Direct uses outside the codec are fixtures and benchmarks.
 sevenz-rust2 = "0.25.0"

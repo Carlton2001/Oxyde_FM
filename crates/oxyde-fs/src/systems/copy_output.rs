@@ -17,7 +17,7 @@ const NAME_LIMIT: usize = 255;
 /// Attempts at a free temporary name beside a replaced file.
 pub(super) const TEMPORARY_ATTEMPTS: usize = 4;
 
-pub(super) struct Output {
+pub struct Output {
     directory: File,
     path: PathBuf,
     destination: PathBuf,
@@ -74,7 +74,7 @@ impl Output {
     }
 
     /// Whether this output created a file: a refused creation leaves nothing to clean.
-    pub fn captured(&self) -> bool {
+    pub(super) fn captured(&self) -> bool {
         self.writer.borrow().is_some() || self.identity.get().is_some()
     }
 
@@ -105,7 +105,7 @@ impl Output {
 
     /// Verifies the output through `writer`, the creation handle, as the native copy
     /// writes its main stream, where the platform reads it so: `bytes` of `size`.
-    pub fn verify_early(&self, writer: &File, bytes: u64, size: u64) {
+    pub(super) fn verify_early(&self, writer: &File, bytes: u64, size: u64) {
         let mut early = self.early.borrow_mut();
         if early.is_none() && !self.early_tried.get() {
             self.early_tried.set(true);
@@ -117,7 +117,7 @@ impl Output {
     }
 
     /// The verification started early, for the caller to finish.
-    pub fn take_early(&self) -> Option<super::copy_hash::EarlyHash> {
+    pub(super) fn take_early(&self) -> Option<super::copy_hash::EarlyHash> {
         self.early.borrow_mut().take()
     }
 
@@ -138,7 +138,7 @@ impl Output {
 
     /// The output reopened for verification, still the object created. A new file
     /// asks only to read it; a replacement also needs to rename it.
-    pub fn open_verified(&self) -> io::Result<File> {
+    pub(super) fn open_verified(&self) -> io::Result<File> {
         // Its duplicate of the creation handle would keep the output from reopening.
         drop(self.take_early());
         let release_timer = Timer::start(Phase::WriterRelease);
@@ -169,7 +169,7 @@ impl Output {
     /// allows it (see `Platform::copy_writer_verifies`): it is the object created and
     /// keeps every other opener out until kept. None otherwise, and on a volume that
     /// identifies files by path (WebDAV), which applies the copied dates on close.
-    pub fn verified_writer(&self) -> io::Result<Option<File>> {
+    pub(super) fn verified_writer(&self) -> io::Result<Option<File>> {
         let _timer = Timer::start(Phase::OutputOpen);
         let writer = self.writer.borrow();
         let Some(writer) = writer

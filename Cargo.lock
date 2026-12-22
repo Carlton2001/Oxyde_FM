@@ -4136,6 +4136,7 @@ dependencies = [
  "oxyde-archive-protocol",
  "oxyde-config",
  "oxyde-core",
+ "oxyde-fs",
  "oxyde-platform-api",
  "oxyde-platform-linux",
  "oxyde-platform-windows",
@@ -4232,6 +4233,36 @@ dependencies = [
  "tempfile",
  "tokio",
  "unicode-normalization",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "oxyde-fs"
+version = "2.3.3"
+dependencies = [
+ "blake3",
+ "chrono",
+ "ctor",
+ "dirs 7.0.0",
+ "env_logger",
+ "futures",
+ "jwalk",
+ "libc",
+ "log",
+ "oxyde-core",
+ "oxyde-platform-api",
+ "oxyde-platform-linux",
+ "oxyde-platform-windows",
+ "oxyde-rename",
+ "rayon",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "trash",
+ "uuid",
+ "walkdir",
  "windows 0.62.2",
 ]
 

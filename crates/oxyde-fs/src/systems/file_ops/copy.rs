@@ -190,7 +190,10 @@ impl FileOperationManager {
             ))
         }
     }
-    pub(in crate::systems) fn perform_copy_real(
+    /// Copy already resolved native paths without dispatching to archives again.
+    /// The caller retains the temporary views and, for moves, defers removal
+    /// until the rebuilt archives have been published.
+    pub fn perform_copy_real(
         op: &Arc<Mutex<FileOperation>>,
         sources: Vec<PathBuf>,
         destination: Option<PathBuf>,

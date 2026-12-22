@@ -54,21 +54,21 @@ pub(crate) fn with_context<T>(context: Option<Context>, run: impl FnOnce() -> T)
     let _reset = Reset(CONTEXT.with(|current| current.replace(context)));
     run()
 }
-pub(crate) fn retained(path: &Path) {
+pub fn retained(path: &Path) {
     if let Some(context) = context() {
         if let Ok(mut report) = context.lock() {
             report.retained.add(path);
         }
     }
 }
-pub(crate) fn published(path: &Path) {
+pub fn published(path: &Path) {
     if let Some(context) = context() {
         if let Ok(mut report) = context.lock() {
             report.published.add(path);
         }
     }
 }
-pub(crate) fn scope<T, E: std::fmt::Display + From<ArchiveRecoveryFailure>>(
+pub fn scope<T, E: std::fmt::Display + From<ArchiveRecoveryFailure>>(
     run: impl FnOnce() -> Result<T, E>,
 ) -> Result<T, E> {
     if context().is_some() {

@@ -19,9 +19,6 @@ pub type ViewerMediaControl = viewer_media::ViewerMediaControl<image::RgbaImage>
 pub(crate) use oxyde_worker_runtime::finish_archive_worker_shutdown;
 #[cfg(windows)]
 pub(crate) use oxyde_worker_runtime::finish_failed_worker_shutdown;
-pub(crate) fn pause_thumbnail_writes() -> impl Drop {
-    thumbnail_cache::CACHE.pause()
-}
 
 #[cfg(test)]
 #[path = "../../crates/platform-native/built_binary.rs"]

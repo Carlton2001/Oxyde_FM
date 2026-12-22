@@ -21,7 +21,6 @@ pub mod archive_worker;
 #[doc(hidden)]
 #[cfg(target_os = "windows")]
 pub mod audio_handle_worker;
-pub mod batch_rename;
 pub mod duplicates;
 #[doc(hidden)]
 #[cfg(target_os = "windows")]
@@ -30,12 +29,9 @@ pub mod icon_session_worker;
 #[cfg(target_os = "windows")]
 pub mod image_handle_worker;
 pub mod io;
-mod local;
+pub use oxyde_fs::commands::{batch_rename, ops, sidebar, system};
 #[doc(hidden)]
 #[cfg(target_os = "windows")]
 pub mod office_handle_worker;
-pub mod ops;
 pub mod search;
-pub mod sidebar;
-pub mod system;
 pub mod volume_format;

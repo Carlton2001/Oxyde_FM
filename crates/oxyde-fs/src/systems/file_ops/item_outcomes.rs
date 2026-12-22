@@ -65,7 +65,8 @@ impl FileOperation {
         }
     }
 
-    pub(in crate::systems) fn item_started(&mut self, path: &Path) {
+    /// Mark a source as touched before writing so retry cannot replay it blindly.
+    pub fn item_started(&mut self, path: &Path) {
         if let Some(progress) = self.progress_for(path) {
             progress.started = true;
         }

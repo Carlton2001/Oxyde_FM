@@ -1,4 +1,4 @@
-#[path = "../../crates/oxyde-platform-windows/src/platform/windows_trash/tests/fixture.rs"]
+#[path = "../../../oxyde-platform-windows/src/platform/windows_trash/tests/fixture.rs"]
 mod fixture;
 use crate::platform::platform;
 use fixture::*;

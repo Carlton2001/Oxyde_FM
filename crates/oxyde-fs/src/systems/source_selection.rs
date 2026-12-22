@@ -152,7 +152,7 @@ impl SelectedLink {
 /// tens of thousands of files chosen in one folder share its handles instead of
 /// each holding the whole chain of its folders.
 #[derive(Default)]
-pub(super) struct SelectionParents {
+pub struct SelectionParents {
     held: std::collections::HashMap<PathBuf, Arc<BoundDirectory>>,
 }
 
@@ -179,7 +179,7 @@ impl SelectionParents {
 }
 
 #[derive(Clone)]
-pub(super) struct SelectedEntry {
+pub struct SelectedEntry {
     path: PathBuf,
     parent: Arc<BoundDirectory>,
     directory: Option<Arc<BoundDirectory>>,
@@ -188,7 +188,7 @@ pub(super) struct SelectedEntry {
 }
 impl SelectedEntry {
     #[cfg(test)]
-    pub fn select(path: &Path) -> io::Result<Self> {
+    pub(super) fn select(path: &Path) -> io::Result<Self> {
         Self::select_in(path, &mut SelectionParents::default())
     }
     /// Selects `path` bound to its folder as `parents` holds it, held there first.
@@ -264,18 +264,21 @@ impl SelectedEntry {
     pub fn is_dir(&self) -> bool {
         self.directory.is_some()
     }
-    pub fn link(&self) -> Option<&SelectedLink> {
+    pub fn is_link(&self) -> bool {
+        self.link().is_some()
+    }
+    pub(super) fn link(&self) -> Option<&SelectedLink> {
         self.link.as_ref()
     }
     /// Whether one rename can move this held directory into `destination`.
-    pub fn renames_into(&self, destination: &File) -> io::Result<bool> {
+    pub(super) fn renames_into(&self, destination: &File) -> io::Result<bool> {
         match &self.directory {
             Some(directory) => platform().same_mount(&directory.file, destination),
             None => Ok(false),
         }
     }
     /// Identity of the held directory, for a rename that must move that same folder.
-    pub fn directory_identity(&self) -> io::Result<HistoryFileIdentity> {
+    pub(super) fn directory_identity(&self) -> io::Result<HistoryFileIdentity> {
         let directory = self
             .directory
             .as_ref()
@@ -284,7 +287,7 @@ impl SelectedEntry {
     }
     /// Attributes of the held directory, read before its listing changes its access date.
     /// Unreadable extended attributes are reported and left out.
-    pub fn directory_attributes(&self) -> io::Result<crate::platform::DirectoryAttributes> {
+    pub(super) fn directory_attributes(&self) -> io::Result<crate::platform::DirectoryAttributes> {
         let directory = &self
             .directory
             .as_ref()
@@ -304,7 +307,7 @@ impl SelectedEntry {
             extended,
         })
     }
-    pub fn into_file(self) -> io::Result<SelectedFile> {
+    pub(super) fn into_file(self) -> io::Result<SelectedFile> {
         self.file
             .ok_or_else(|| io::Error::other("Selected source is not a file"))
     }
@@ -337,7 +340,7 @@ impl SelectedEntry {
         file.seek(SeekFrom::Start(0))?;
         Ok((selected.parents()?, file))
     }
-    pub fn capture_directory(
+    pub(super) fn capture_directory(
         &self,
         destination: &Path,
         sources: &mut super::source_directories::SourceDirectories,
@@ -355,7 +358,7 @@ impl SelectedEntry {
     }
 }
 
-pub(super) struct SourceWalk {
+pub struct SourceWalk {
     stack: Vec<SelectedEntry>,
     pending: Option<SelectedEntry>,
     capacity: Option<(usize, usize)>,
@@ -368,7 +371,7 @@ impl SourceWalk {
             capacity: None,
         }
     }
-    pub fn skip_current_dir(&mut self) {
+    pub(super) fn skip_current_dir(&mut self) {
         self.pending = None;
     }
     pub fn bound_pending(&mut self, remaining: usize, limit: usize) {

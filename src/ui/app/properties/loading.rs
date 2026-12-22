@@ -13,7 +13,7 @@ impl PropertiesWindow {
                     properties.mime_type = oxyde_lib::commands::io::describe_mime_type(
                         &properties.path,
                         properties.is_dir,
-                        language,
+                        language.as_str(),
                     );
                 }
                 Ok::<_, oxyde_lib::models::CommandError>((

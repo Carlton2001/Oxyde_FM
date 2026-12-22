@@ -8,7 +8,7 @@ pub(crate) fn rename(source: &Path, destination: &Path) -> io::Result<()> {
     rename_with_checkpoint(source, destination, &mut || Ok(()))
 }
 
-#[cfg(any(not(target_os = "windows"), test))]
+#[cfg(test)]
 pub(crate) fn rename_with_checkpoint(
     source: &Path,
     destination: &Path,
@@ -18,7 +18,7 @@ pub(crate) fn rename_with_checkpoint(
 }
 
 /// Capture from the very handle used for renaming, never by reopening its name.
-pub(crate) fn rename_captured_with_checkpoint(
+pub fn rename_captured_with_checkpoint(
     source: &Path,
     destination: &Path,
     expected: Option<crate::models::transaction::HistoryFileIdentity>,

@@ -127,6 +127,8 @@ def collect(out, scratch, machine, refs, scenario=None):
                     path = folder / source
                     if not path.exists() and source == EDITS["native"]:
                         path = folder / LAYOUT["legacy_native"].format(os="windows" if WINDOWS else "linux")
+                    if not path.exists() and source == EDITS["copy"]:
+                        path = folder / "crates/oxyde-fs" / source
                     change = b"\nconst _: usize = 0;\n"
                     if index % 2:
                         original = path.read_bytes()
