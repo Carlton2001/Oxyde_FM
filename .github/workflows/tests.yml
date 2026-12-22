@@ -10,8 +10,8 @@ on:
       - scripts/detect-release-commit.ps1
       - scripts/manifest-version.ps1
       - scripts/tests/detect-release-commit.tests.ps1
-      - scripts/migration/worker_graph.py
-      - scripts/migration/crate-map.toml
+      - scripts/workspace/worker_graph.py
+      - scripts/workspace/crate-map.toml
       - Cargo.lock
       - 'locales/**'
       - 'assets/**'
@@ -29,8 +29,8 @@ on:
       - scripts/detect-release-commit.ps1
       - scripts/manifest-version.ps1
       - scripts/tests/detect-release-commit.tests.ps1
-      - scripts/migration/worker_graph.py
-      - scripts/migration/crate-map.toml
+      - scripts/workspace/worker_graph.py
+      - scripts/workspace/crate-map.toml
       - Cargo.lock
       - 'locales/**'
       - 'assets/**'

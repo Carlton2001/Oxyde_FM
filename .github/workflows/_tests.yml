@@ -26,4 +26,4 @@ jobs:
       - name: Compile all targets, build workers and run native tests
         shell: pwsh
         run: ./scripts/test-windows.ps1
-      - run: python scripts/migration/worker_graph.py
+      - run: python scripts/workspace/worker_graph.py

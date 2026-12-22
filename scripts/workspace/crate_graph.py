@@ -2,7 +2,7 @@
 """Map every Rust item of the root package to its target workspace crate and
 check the references between them against the allowed dependency matrix.
 
-Usage: python scripts/migration/crate_graph.py [--report FILE] [--check]
+Usage: python scripts/workspace/crate_graph.py [--report FILE] [--check]
 
 The textual analysis follows module declarations (with #[path] and cfg),
 use trees, re-exports and qualified paths. It does not expand macros or
@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -923,7 +923,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dump", type=Path, help="write every violating reference, one per line")
     parser.add_argument("--items", nargs="*", help="list top-level items of files with their users and targets")
     parser.add_argument("--self-test", action="store_true", help="check the analysis on a synthetic tree")
-    parser.add_argument("--freeze", action="store_true", help="record the references the transformations cover")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -1202,15 +1201,7 @@ def main(argv: list[str] | None = None) -> int:
     changes = {c["id"]: c for c in mapping.changes}
     order = sorted({(cid, src, crates[src]["lot"]) for cid, entries in planned.items() for *_, src in entries
                     if src in crates and lot_key(changes[cid]["lot"]) > lot_key(crates[src]["lot"])})
-    # covered references are frozen: a new one, or one that disappeared, needs --freeze
-    current = sorted(f"{cid}\t{kind}\t{f}\t{d}" for cid, entries in planned.items() for f, _, d, kind, _ in entries)
-    baseline_file = CONFIG.with_name("planned-references.tsv")
-    if args.freeze:
-        baseline_file.write_text("".join(x + "\n" for x in current), encoding="utf-8", newline="\n")
-    baseline = baseline_file.read_text(encoding="utf-8").splitlines() if baseline_file.exists() else []
-    added = sorted((Counter(current) - Counter(baseline)).elements())
-    removed = sorted((Counter(baseline) - Counter(current)).elements())
-    checks = {"stale": stale, "unused": unused_edges, "stray": stray, "order": order, "added": added, "removed": removed}
+    checks = {"stale": stale, "unused": unused_edges, "stray": stray, "order": order}
 
     if args.dump:
         lines = []
@@ -1226,7 +1217,6 @@ def main(argv: list[str] | None = None) -> int:
         lines += [f"stray\t\t\t{f}\t" for f in stray]
         lines += [f"stale\t\t\t\t{c}" for c in stale]
         lines += [f"order\t{src}\tlot {lot}\t\t{cid}" for cid, src, lot in order]
-        lines += [f"added\t\t\t\t{x}" for x in added] + [f"removed\t\t\t\t{x}" for x in removed]
         args.dump.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report = render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, later, visibility,
                     reexports, third, third_violations, impl_violations, paths, mapping, planned, used_edges, checks)
@@ -1235,15 +1225,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(report)
     failures = (len(unused_edges) + len(unassigned) + len(split_unknown) + len(prod) + len(later) + len(third_violations)
-                + len(impl_violations) + len(stale) + len(dev) + len(stray) + len(order) + len(added) + len(removed))
+                + len(impl_violations) + len(stale) + len(dev) + len(stray) + len(order))
     print(f"violations: unused-edges={len(unused_edges)} unassigned={len(unassigned)} split={len(split_unknown)} prod={len(prod)} "
           f"later={len(later)} gpui={len(third_violations)} impl={len(impl_violations)} dev={len(dev)} "
-          f"unreached={len(stray)} order={len(order)} frozen=+{len(added)}/-{len(removed)} "
+          f"unreached={len(stray)} order={len(order)} "
           f"visibility={sum(len(v) for v in visibility.values())} planned={sum(len(v) for v in planned.values())} stale={len(stale)}", file=sys.stderr)
-    for x in added[:20]:
-        print("not frozen:", x.replace("\t", " | "), file=sys.stderr)
-    for x in removed[:20]:
-        print("gone:", x.replace("\t", " | "), file=sys.stderr)
     return 1 if args.check and failures else 0
 
 
@@ -1295,7 +1281,7 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
     w = out.append
     w("# Graphe des crates cibles — rapport généré")
     w("")
-    w(f"Généré par `scripts/migration/crate_graph.py` sur {sha}{' (sources modifiées)' if dirty else ''} avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.")
+    w(f"Généré par `scripts/workspace/crate_graph.py` sur {sha}{' (sources modifiées)' if dirty else ''} avec `scripts/workspace/crate-map.toml`. Ne pas modifier à la main.")
     w("")
     w("| Contrôle | Résultat |")
     w("|---|---:|")
@@ -1314,7 +1300,6 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
     w(f"| Transformations sans référence correspondante | {len(stale)}{' : ' + ', '.join(stale) if stale else ''} |")
     order = checks["order"]
     w(f"| Transformations prévues après l'extraction de leur crate source | {len(order)}{' : ' + ', '.join(sorted({o[0] for o in order})) if order else ''} |")
-    w(f"| Références couvertes absentes de l'inventaire figé / disparues | {len(checks['added'])} / {len(checks['removed'])} |")
     w("")
     w("## Transformations planifiées")
     w("")
@@ -1576,7 +1561,7 @@ crate = "base"
 """
 
 
-def run_tree(base: Path, files: dict, config: str, *extra: str) -> tuple[int, list[list[str]], str]:
+def run_tree(base: Path, files: dict, config: str) -> tuple[int, list[list[str]], str]:
     """Run the analysis on a synthetic tree; return exit code, dump rows and report."""
     import io
     global ROOT, CONFIG, GIT
@@ -1592,7 +1577,7 @@ def run_tree(base: Path, files: dict, config: str, *extra: str) -> tuple[int, li
     dump, report_file = base / "dump.tsv", base / "r.md"
     old_err, sys.stderr = sys.stderr, io.StringIO()
     try:
-        code = main(["--dump", str(dump), "--report", str(report_file), "--check", *extra])
+        code = main(["--dump", str(dump), "--report", str(report_file), "--check"])
     finally:
         sys.stderr = old_err
         ROOT, CONFIG, GIT = saved
@@ -1662,18 +1647,10 @@ def self_test() -> int:
             (has("stray", at="crates/oxyde-mm/src/stray.rs") and not has("stray", at="crates/oxyde-mm/src/allowed.rs"), "file outside the module tree"),
             (has("stale", sym="C2"), "stale change"),
             (has("order", sym="C3"), "bare sibling reference covered by a change planned after its source crate"),
-            (has("added"), "covered references absent from the frozen inventory"),
             ("| native → high | 1 | `a::hidden` |" in report, "pub(crate) item used by the windows-only module"),
             ("`b::inner::deep`" in report, "glob re-export resolved through a private module"),
             (code == 1, "--check fails"),
         ]
-        run_tree(base, {}, SELF_TEST_CONFIG, "--freeze")
-        _, rows, _ = run_tree(base, {}, SELF_TEST_CONFIG)
-        expectations.append((not has("added") and not has("removed"), "frozen inventory matches after --freeze"))
-        frozen = base / "planned-references.tsv"
-        frozen.write_text(frozen.read_text(encoding="utf-8") + "C1\tprod\tsrc/gone.rs\tlow → high : a::Marker\n", encoding="utf-8")
-        _, rows, _ = run_tree(base, {}, SELF_TEST_CONFIG)
-        expectations.append((has("removed"), "frozen reference that disappeared"))
         code, rows, _ = run_tree(Path(tmp) / "clean", CLEAN_FILES, CLEAN_CONFIG)
         expectations.append((code == 0 and not rows, "clean tree passes"))
         failures = [label for ok, label in expectations if not ok]

@@ -1,6 +1,6 @@
 # Target crate of every production item, the allowed
 # internal dependencies and the planned transformations that remove the
-# remaining forbidden references. Read by scripts/migration/crate_graph.py.
+# remaining forbidden references. Read by scripts/workspace/crate_graph.py.
 #
 # [crates.<name>]   lot of creation, allowed production dependencies (deps),
 #                   extra dependencies allowed to tests only (dev), forbidden

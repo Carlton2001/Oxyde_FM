@@ -15,8 +15,8 @@ on:
       - scripts/build-linux-packages.sh
       - scripts/check-linux.sh
       - scripts/test_workers.py
-      - scripts/migration/worker_graph.py
-      - scripts/migration/crate-map.toml
+      - scripts/workspace/worker_graph.py
+      - scripts/workspace/crate-map.toml
       - scripts/linux-third-party-notices.py
       - scripts/rpm-license.py
       - scripts/third-party-notices.hbs
@@ -67,7 +67,7 @@ jobs:
           # The tests expect the default folder.
           CARGO_TARGET_DIR: target
           RUSTFLAGS: -D warnings
-      - run: python3 scripts/migration/worker_graph.py
+      - run: python3 scripts/workspace/worker_graph.py
       - name: Build the workers the tests run
         run: python3 scripts/test_workers.py --github-env
       - name: Run the tests
