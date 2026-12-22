@@ -26,6 +26,7 @@ Native file explorer in Rust, GPUI and Tokio. Documentation: [index](docs/README
 | Archives, confinement, guarantees | [Archives](docs/architecture/archives.md), [security limits](docs/security/status.md) |
 | Default file manager, Open and Save dialogs, single instance, New submenu, More options | [System integration](docs/architecture/system-integration.md) |
 | Final process exit | [Shutdown](docs/diagnostics/shutdown.md) |
+| Crates, dependencies between them, installed services | [Workspace](docs/architecture/workspace.md) |
 | Module splitting and tests | [Development](docs/guides/development.md) |
 
 ## Code organization

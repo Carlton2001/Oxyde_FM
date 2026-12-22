@@ -18,6 +18,7 @@ Code paths in backticks start at `crates/oxyde-ui/src/` for the interface, at `c
 ## Architecture
 
 Shared:
+[workspace and crates](architecture/workspace.md),
 [interface](architecture/interface.md),
 [windows and menus](architecture/windows.md),
 [previews](architecture/previews.md),

@@ -32,6 +32,15 @@ cargo check --offline --locked --workspace --all-targets
 
 Run the relevant tests and report the scenarios actually discovered, failures and unverified targets. A filter matching no test validates nothing. Compilation, native tests and [visual checks](visual-checks.md) are different things.
 
+The 21 packages, what each may depend on and the services to install first: [workspace](../architecture/workspace.md). Test the package that owns the code and its consumers, not one alone. After moving code between crates, adding a dependency or changing a manifest, check the graph on the current system:
+
+```powershell
+python scripts/migration/crate_graph.py --check
+python scripts/migration/worker_graph.py
+```
+
+`crate_graph.py --items <file>` lists who uses each item of a file and what it uses. `crate_graph.py --self-test` and `worker_graph.py --self-test` check the tools themselves.
+
 For native file operations, use `cargo test --offline --locked -p oxyde-fs --lib systems::file_ops:: -- --test-threads=1`. Its tests install the native platform and `WithoutArchives`. Exercise the same engine with real archives through `cargo test --offline --locked -p oxyde-archive --lib systems::archive_operations:: -- --test-threads=1`. The [worker tests](../../crates/oxyde-integration-tests/tests/README.md) cover production dispatch.
 
 Use [the worker launcher](../../scripts/test_workers.py) for tests and benchmarks that launch one of the executables: the integration tests, archive indexing, and the PDF, image, video, media and thumbnail sessions of both platforms. It builds binaries and validates the absolute paths reported by Cargo for the selected target, profile and output directory. With a direct `cargo test` or `cargo run` command, put `--target`, `--profile` and `--target-dir` before the separator. Use `python3` on Linux.
