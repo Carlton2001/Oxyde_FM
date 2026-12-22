@@ -100,7 +100,7 @@ def compile_probe(directory, libs, libdirs, native, root, facade):
     system = "windows" if WINDOWS else "linux"
     required = ["oxyde_lib"] if facade else [
         "oxyde_archive", "oxyde_fs", "oxyde_platform_api", f"oxyde_platform_{system}", "oxyde_search"]
-    flags = ["--edition=2021", "-O", "--check-cfg=cfg(facade)", *(["--cfg=facade"] if facade else []), *TARGET]
+    flags = ["--edition=2021", "-O", "--check-cfg=cfg(facade,test)", *(["--cfg=facade"] if facade else []), *TARGET]
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
         shutil.copyfile(Path(__file__).with_name("runtime_probe.rs"), scratch / "main.rs")

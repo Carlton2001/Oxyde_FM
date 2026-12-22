@@ -149,7 +149,7 @@ python scripts/migration/baseline_check.py "$preuves/ui/perf.json"
 
 Garder `logs/` avec `perf.json`. Le contrôle vérifie l’ordre des mesures, les échantillons, les résultats et le recalcul des résumés. Confirmer tout écart avec les binaires livrés, sans sonde.
 
-La sonde compte les erreurs des deux sessions. Seul le code Windows `0x80070578` aux lignes 480 et 494 de `gpui_windows/src/platform.rs`, après la demande de fermeture de la sonde, est classé à part. Toute autre erreur invalide la série. Une exécution sous WSLg caractérise ce bureau virtualisé.
+La sonde compte les erreurs des deux sessions. Seul le code Windows `0x80070578` aux lignes 480 et 494 de `gpui_windows/src/platform.rs` et 129 de `dispatcher.rs`, déjà relevées sur la référence, après la demande de fermeture de la sonde, est classé à part. Toute autre erreur invalide la série. Une exécution sous WSLg caractérise ce bureau virtualisé.
 
 ### Interprétation des mesures
 

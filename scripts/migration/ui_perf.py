@@ -128,7 +128,7 @@ def errors(path):
         if " INFO oxyde: shutdown requested: migration probe" in line:
             closing = True
         if " ERROR " in line:
-            if closing and re.search(r"gpui_windows/src/platform.rs:(480|494): .*0x80070578",
+            if closing and re.search(r"gpui_windows/src/(platform.rs:(480|494)|dispatcher.rs:129): .*0x80070578",
                                      line.replace(chr(92), "/")):
                 known += 1
             else:
