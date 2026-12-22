@@ -24,16 +24,33 @@ def dumpbin():
                   r"VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe").splitlines()[0]
 
 
+def executables(root):
+    """Package that owns each shipped executable. Each worker leaves oxyde for its own at lot 10."""
+    metadata = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--offline", "--locked", "--no-deps", "--format-version", "1"], cwd=root))
+    owners = {target["name"]: package["name"] for package in metadata["packages"]
+              for target in package["targets"] if target["kind"] == ["bin"] and target["name"] in BINS}
+    if owners.keys() != set(BINS):
+        raise ValueError(f"incomplete binary set: {owners}")
+    return owners
+
+
+def selection(owners):
+    """One command for all packages, as the distribution scripts do: Cargo unifies their features."""
+    return [arg for name in sorted({"oxyde", *owners.values()}) for arg in ("-p", name)]
+
+
 def build(directory, root):
     # Ask Cargo for the exact artifacts. A glob may pick an earlier build or
     # a library compiled with another feature set. Keep this probe out of tests.json.
     args = ["cargo", "build", "--release", "--locked", "--offline", *TARGET, "--lib"]
     for name in BINS:
         args += ["--bin", name]
+    packages = executables(root)
     log = directory / "cargo.jsonl"
     with log.open("wb") as stream:
-        subprocess.run([*args, "--message-format=json-render-diagnostics"], cwd=root,
-                       stdout=stream, check=True)
+        subprocess.run([*args, *selection(packages), "--message-format=json-render-diagnostics"],
+                       cwd=root, stdout=stream, check=True)
     # The probe links system crates that belong to the native package since the
     # interface left the application. Older exports declare them in oxyde.
     owners = ["-p", "oxyde"]
@@ -73,7 +90,7 @@ def build(directory, root):
                         "--manifest-path", "shell/oxyde-file-dialog/Cargo.toml",
                         "--target-dir", release.parent.parent], cwd=root, check=True)
         files.extend([release / "oxyde_file_dialog.dll", release / "pdfium.dll"])
-    return files, args, compile_probe(directory, libs, libdirs, native, root)
+    return files, args, packages, compile_probe(directory, libs, libdirs, native, root)
 
 
 def compile_probe(directory, libs, libdirs, native, root):
@@ -141,7 +158,7 @@ def prepare(directory, ref=None):
 
 def record(directory, root, version):
     sha = version["sha"]
-    files, command, probe_source = build(directory, root)
+    files, command, packages, probe_source = build(directory, root)
     tool = [dumpbin(), "/nologo", "/imports"] if WINDOWS else ["readelf", "-d"]
     artifacts = {}
     for source in files:
@@ -165,7 +182,7 @@ def record(directory, root, version):
     if root == ROOT and source_revision() != sha:
         raise ValueError("HEAD changed while building")
     info = {**version, "rustc": output("rustc", "-vV"), "build": command,
-            **context(), "probe_source": probe_source, "driver": digest(Path(__file__)),
+            "packages": packages, **context(), "probe_source": probe_source, "driver": digest(Path(__file__)),
             "artifacts": artifacts,
             "probe_sha256": digest(directory / PROBE)}
     if WINDOWS:

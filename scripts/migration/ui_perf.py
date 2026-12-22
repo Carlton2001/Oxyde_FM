@@ -14,7 +14,7 @@ import tempfile
 from build_perf import SUFFIX, revisions
 from perf_protocol import (LAYOUT, WINDOWS, context, digest, environment, export, order, output,
                            require, validate_versions, version_info)
-from release_probe import BINS, TARGET, TRIPLE
+from release_probe import BINS, TARGET, TRIPLE, executables, selection
 from runtime_perf import corpus, manifest, summarize
 
 PROBE = Path(__file__).with_name("ui_probe.rs")
@@ -103,7 +103,7 @@ def build(scratch, out, ref):
         cmd = ["cargo", "build", "--release", "--offline", "--locked", *TARGET]
         for name in BINS:
             cmd.extend(["--bin", name])
-        subprocess.run([*cmd, "--target-dir", str(target)], check=True, cwd=root)
+        subprocess.run([*cmd, *selection(executables(root)), "--target-dir", str(target)], check=True, cwd=root)
         release = (target / TRIPLE if WINDOWS else target) / "release"
         names = [name + SUFFIX for name in BINS] + (["pdfium.dll"] if WINDOWS else [])
         for name in names:
