@@ -23,18 +23,11 @@ fn names(index: usize) -> String {
     }
 }
 
-fn run(operation: FileOperation) -> (Arc<Mutex<FileOperation>>, Arc<HistoryManager>) {
+fn run(operation: FileOperation) -> (FileOperation, Arc<HistoryManager>) {
     let history = Arc::new(HistoryManager::new());
-    let operation = Arc::new(Mutex::new(operation));
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(FileOperationManager::execute_operation(
-        history.clone(),
-        operation.clone(),
-    ));
-    (operation, history)
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let result = runtime.block_on(execute(history.clone(), operation));
+    (result, history)
 }
 
 #[test]
@@ -42,7 +35,6 @@ fn a_new_folder_takes_the_first_free_name_and_becomes_the_destination() {
     let directory = tempfile::tempdir().unwrap();
     let archive = archive_with_folder(directory.path());
     let (operation, history) = run(FileOperation::new_archive_folder(archive.clone(), names));
-    let operation = operation.lock().unwrap();
     assert_eq!(operation.status, OpStatus::Completed);
     assert_eq!(
         operation.destination.as_deref(),
@@ -66,7 +58,6 @@ fn a_new_folder_in_a_nested_folder_of_an_archive() {
     let archive = archive_with_folder(directory.path());
     let parent = archive.join("New folder");
     let (operation, _) = run(FileOperation::new_archive_folder(parent.clone(), names));
-    let operation = operation.lock().unwrap();
     assert_eq!(operation.status, OpStatus::Completed);
     assert_eq!(
         operation.destination.as_deref(),
@@ -82,7 +73,7 @@ fn a_cancelled_new_folder_leaves_the_archive_unchanged() {
     let operation = FileOperation::new_archive_folder(archive.clone(), names);
     operation.cancel_flag.store(true, Ordering::Relaxed);
     let (operation, _) = run(operation);
-    assert_eq!(operation.lock().unwrap().status, OpStatus::Cancelled);
+    assert_eq!(operation.status, OpStatus::Cancelled);
     assert_eq!(std::fs::read(&archive).unwrap(), original);
 }
 
@@ -95,7 +86,7 @@ fn waiting_for_another_edit_of_the_archive_can_be_cancelled() {
     let held = locks[0].lock().unwrap();
     let operation = FileOperation::new_archive_folder(archive.clone(), names);
     let cancel = operation.cancel_flag.clone();
-    let worker = std::thread::spawn(move || run(operation).0.lock().unwrap().status.clone());
+    let worker = std::thread::spawn(move || run(operation).0.status);
     std::thread::sleep(std::time::Duration::from_millis(200));
     cancel.store(true, Ordering::Relaxed);
     let started = std::time::Instant::now();
@@ -111,7 +102,5 @@ fn a_read_only_archive_format_is_refused() {
     let image = directory.path().join("disc.iso");
     crate::commands::archive::test_iso_image(&image);
     let (operation, _) = run(FileOperation::new_archive_folder(image, names));
-    assert!(
-        matches!(&operation.lock().unwrap().status, OpStatus::Error(error) if error.contains("read-only"))
-    );
+    assert!(matches!(&operation.status, OpStatus::Error(error) if error.contains("read-only")));
 }

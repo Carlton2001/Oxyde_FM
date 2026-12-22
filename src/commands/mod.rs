@@ -30,6 +30,7 @@ pub mod icon_session_worker;
 #[cfg(target_os = "windows")]
 pub mod image_handle_worker;
 pub mod io;
+mod local;
 #[doc(hidden)]
 #[cfg(target_os = "windows")]
 pub mod office_handle_worker;

@@ -51,7 +51,7 @@ fn archive_roundtrip_tracks_progress_and_preserves_existing_destinations() {
                 Some(archive_path.clone()),
             )
             .unwrap();
-            let compressed = compress.lock().unwrap().snapshot();
+            let compressed = compress.lock().unwrap().clone();
             let produced = compressed.destination.unwrap();
             assert_ne!(produced, archive_path);
             assert_eq!(std::fs::read(&archive_path).unwrap(), b"existing archive");
@@ -70,7 +70,7 @@ fn archive_roundtrip_tracks_progress_and_preserves_existing_destinations() {
                 Some(temp.path().join("folder")),
             )
             .unwrap();
-            let extracted = extraction.lock().unwrap().snapshot();
+            let extracted = extraction.lock().unwrap().clone();
             assert_eq!(
                 std::fs::read(
                     extracted

@@ -2,7 +2,6 @@ use super::*;
 use crate::commands::ops::undo_last_action;
 use crate::models::transaction::{HistoryReach, UndoBlock};
 use std::path::Path;
-use std::time::Duration;
 
 struct Fixture {
     root: tempfile::TempDir,
@@ -48,16 +47,10 @@ impl Fixture {
             self.history.clone(),
             FileOperation::new(op_type, sources, Some(destination.to_path_buf()), None),
         );
-        let started = std::time::Instant::now();
-        loop {
-            let status = self.manager.get_operation(&id).unwrap().status;
-            if FileOperationManager::is_final(&status) {
-                assert_eq!(status, OpStatus::Completed);
-                return;
-            }
-            assert!(started.elapsed() < Duration::from_secs(30));
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        assert_eq!(
+            self.runtime.block_on(finished(&self.manager, &id)).status,
+            OpStatus::Completed
+        );
     }
     fn folder(&self, name: &str) -> PathBuf {
         let folder = self.root.path().join(name);

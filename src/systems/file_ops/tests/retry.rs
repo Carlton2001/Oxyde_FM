@@ -1,8 +1,7 @@
-use super::super::{FileOpType, FileOperation, FileOperationManager, OpStatus};
+use super::super::{FileOpType, FileOperation, OpStatus};
 use crate::models::ConflictAction;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 fn failed_copy(sources: &[&str]) -> FileOperation {
     let mut resolutions = HashMap::new();
@@ -72,49 +71,4 @@ fn archive_transfer_is_retried_whole_only_before_it_wrote_anything() {
 
     op.item_started(Path::new("archive.zip/a"));
     assert!(op.untouched_retry().is_none());
-}
-
-#[test]
-fn deletion_in_several_archives_runs_again_for_the_archive_refused_only() {
-    use crate::systems::archive_workspace::{mutation_operation, ArchiveWorkspace};
-
-    let directory = tempfile::tempdir().unwrap();
-    let content = tempfile::tempdir().unwrap();
-    std::fs::write(content.path().join("keep.txt"), b"keep").unwrap();
-    std::fs::write(content.path().join("remove.txt"), b"remove").unwrap();
-    let done = directory.path().join("a.zip");
-    FileOperationManager::perform_compress(
-        &mutation_operation("normal"),
-        vec![
-            content.path().join("keep.txt"),
-            content.path().join("remove.txt"),
-        ],
-        Some(done.clone()),
-    )
-    .unwrap();
-    // Sorted after the first: it is reached once the first is rewritten.
-    let refused = directory.path().join("b.zip");
-    std::fs::write(&refused, b"not an archive").unwrap();
-
-    let sources = vec![refused.join("remove.txt"), done.join("remove.txt")];
-    let operation = Arc::new(Mutex::new(FileOperation::new(
-        FileOpType::Delete,
-        sources.clone(),
-        None,
-        None,
-    )));
-    {
-        let mut locked = operation.lock().unwrap();
-        locked.item_tracking_atomic = true;
-        locked.execution_started = true;
-    }
-    let error = FileOperationManager::perform_delete(&operation, sources).unwrap_err();
-    operation.lock().unwrap().status = OpStatus::Error(error);
-
-    let workspace = ArchiveWorkspace::open(done.clone()).unwrap();
-    assert!(!workspace.root().join("remove.txt").exists());
-    assert!(workspace.root().join("keep.txt").exists());
-    drop(workspace);
-    let retry = operation.lock().unwrap().untouched_retry().unwrap();
-    assert_eq!(retry.sources, vec![refused.join("remove.txt")]);
 }

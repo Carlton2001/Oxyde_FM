@@ -145,6 +145,23 @@ fn counters_follow_the_chosen_order_and_folder() {
     let first = batch.request.paths[1].clone();
     batch.request.excluded.insert(first);
     assert_eq!(batch.names(), ["01-b.txt", "a.txt", "01-c.txt"]);
+    let preview = batch.evaluate();
+    super::super::execute(
+        preview.changes,
+        &crate::models::HistoryManager::new(),
+        &Progress::default(),
+    )
+    .unwrap();
+    for (path, row) in batch.request.paths.iter().zip(preview.rows) {
+        let displayed = path.with_file_name(row.name);
+        assert_eq!(
+            fs::read_to_string(displayed).unwrap(),
+            path.strip_prefix(batch.root.path())
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        );
+    }
 }
 
 #[test]

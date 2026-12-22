@@ -195,6 +195,7 @@ fn archive_directory_move_rejects_a_changed_destination_before_publication() {
     FileOperationManager::perform_compress(&operation(), vec![], Some(archive.clone())).unwrap();
     let original = std::fs::read(&archive).unwrap();
     let op = operation();
+    let mut workspace = None;
     let mut retarget = None;
     let result = crate::systems::archive_operations::transfer::transfer_with(
         &op,
@@ -204,6 +205,7 @@ fn archive_directory_move_rejects_a_changed_destination_before_publication() {
         None,
         &mut || {
             let destination = op.lock().unwrap().created_dirs.last().unwrap().clone();
+            workspace = destination.parent().map(Path::to_owned);
             let changed = Retarget::new(&destination, &template);
             changed.apply();
             retarget = Some(changed);
@@ -212,9 +214,9 @@ fn archive_directory_move_rejects_a_changed_destination_before_publication() {
     );
     // Closing the writer completes any deletion queued by workspace cleanup.
     drop(retarget.take());
-    for (workspace, _) in &op.lock().unwrap().archive_path_mappings {
+    if let Some(workspace) = workspace {
         if workspace.exists() {
-            std::fs::remove_dir(workspace).unwrap();
+            std::fs::remove_dir(&workspace).unwrap();
         }
     }
     std::fs::remove_dir(&template).unwrap();

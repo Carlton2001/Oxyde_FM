@@ -154,6 +154,12 @@ pub struct FileOperation {
 }
 
 impl FileOperation {
+    /// Whether a transfer kept trash metadata for a subsequent Undo.
+    #[cfg(windows)]
+    pub fn has_trash_metadata_backups(&self) -> bool {
+        !self.trash_metadata_backups.is_empty()
+    }
+
     fn display_current_file(&self) -> Option<String> {
         self.current_file.as_ref().map(|path| {
             let path = Path::new(path);
@@ -638,10 +644,6 @@ impl FileOperationManager {
 #[cfg(test)]
 #[path = "file_ops/tests/mod.rs"]
 mod tests;
-
-#[cfg(all(test, target_os = "windows"))]
-#[path = "file_ops/tests/trash_transfer.rs"]
-mod trash_transfer_tests;
 
 #[cfg(all(test, target_os = "windows"))]
 #[path = "file_ops/tests/same_folder_transfer.rs"]

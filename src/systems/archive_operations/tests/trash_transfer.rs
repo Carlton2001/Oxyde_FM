@@ -126,7 +126,10 @@ async fn queued(
     tokio::time::timeout(std::time::Duration::from_secs(20), async {
         loop {
             let status = manager.get_operation(&id).unwrap().status;
-            if FileOperationManager::is_final(&status) {
+            if matches!(
+                status,
+                OpStatus::Completed | OpStatus::Cancelled | OpStatus::Error(_)
+            ) {
                 return status;
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -392,7 +395,7 @@ fn native_trash_transfer_into_archive_uses_original_names() {
             .physical
             .iter()
             .all(|path| path.exists() != move_files));
-        assert!(op.lock().unwrap().trash_metadata_backups.is_empty());
+        assert!(!op.lock().unwrap().has_trash_metadata_backups());
     }
 }
 #[test]
@@ -411,14 +414,11 @@ fn native_delete_undo_redo_preserves_original_names() {
         .await
         .unwrap();
         let history = Arc::new(HistoryManager::new());
-        let operation = Arc::new(Mutex::new(FileOperation::new(
-            FileOpType::Trash,
-            fixture.originals.clone(),
-            None,
-            None,
-        )));
-        FileOperationManager::execute_operation(history.clone(), operation.clone()).await;
-        assert_eq!(operation.lock().unwrap().status, OpStatus::Completed);
+        let op = FileOperation::new(FileOpType::Trash, fixture.originals.clone(), None, None);
+        assert_eq!(
+            execute(history.clone(), op).await.status,
+            OpStatus::Completed
+        );
         for _ in 0..2 {
             assert!(fixture.originals.iter().all(|path| !path.exists()));
             crate::commands::ops::undo_last_action(&history)

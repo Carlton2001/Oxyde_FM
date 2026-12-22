@@ -10,11 +10,7 @@ fn operation() -> Arc<Mutex<FileOperation>> {
     )))
 }
 
-mod archive_history;
-mod archive_moves;
-mod archive_names;
 mod archive_preparation;
-mod archives;
 #[cfg(target_os = "linux")]
 mod caseless_destinations;
 mod copy_history;
@@ -37,7 +33,6 @@ mod native_copy;
 #[cfg(target_os = "linux")]
 mod open_file_limit;
 mod progress;
-mod real_archive_directories;
 mod scheduler;
 mod transfer_safety;
 #[cfg(target_os = "linux")]

@@ -53,7 +53,3 @@ impl FileOperationManager {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "tests/new_folder.rs"]
-mod tests;

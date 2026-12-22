@@ -240,6 +240,10 @@ crate = "fs"
 path = "src/commands/*"
 crate = "fs"
 
+[[rule]]
+path = "src/commands/io.rs"
+crate = "archive"
+
 # Format implementations have moved. The remaining readers here are disk fixtures.
 [[rule]]
 path = "src/commands/archive*"
@@ -456,11 +460,6 @@ items = { NativePlatform = "platform-api" }
 
 # ------------------------------------------------------------------ splits
 
-[[split]]
-file = "src/commands/io.rs"
-default = "fs"
-items = { list_dir = "archive", list_dir_unsorted = "archive", list_dir_unsorted_until = "archive", list_dir_impl = "archive", list_dir_blocking = "archive", rename_item_controlled = "archive", rename_item_controlled_with_identity = "archive", validate_rename_target = "archive", validate_rename_shape = "archive" }
-
 # ------------------------------------------------------------------ changes
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
@@ -472,12 +471,3 @@ lot = "9"
 from = "ui"
 to = "oxyde"
 action = "Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au démarrage"
-
-# Tests. They stay in the façade until both crates exist, then move to the
-# crate that consumes the other one.
-
-[[change]]
-id = "T04"
-lot = "7c"
-from = "fs"
-action = "Les tests du moteur qui créent ou lisent de vraies archives rejoignent les tests d'oxyde-archive"

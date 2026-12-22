@@ -20,6 +20,10 @@ pub(in crate::systems) mod transfer;
 #[doc(hidden)]
 pub use compress::compress_with_limits_for_tests;
 
+#[cfg(test)]
+#[path = "archive_operations/tests/mod.rs"]
+mod tests;
+
 struct Archives;
 
 static ARCHIVES: Archives = Archives;

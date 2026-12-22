@@ -76,17 +76,8 @@ fn trash_below_archive_named_directories_keeps_a_working_undo_receipt() {
         let source = folder.join("private-trash-fixture.txt");
         std::fs::write(&source, b"undo must restore this fixture").unwrap();
         let history = Arc::new(HistoryManager::new());
-        let op = Arc::new(Mutex::new(FileOperation::new(
-            FileOpType::Trash,
-            vec![source.clone()],
-            None,
-            None,
-        )));
-        runtime.block_on(FileOperationManager::execute_operation(
-            history.clone(),
-            op.clone(),
-        ));
-        let status = op.lock().unwrap().status.clone();
+        let op = FileOperation::new(FileOpType::Trash, vec![source.clone()], None, None);
+        let status = runtime.block_on(execute(history.clone(), op)).status;
         let removed = !source.exists();
         // Restore our own fixture before assertions, even after a partial failure.
         let undo = runtime.block_on(crate::commands::ops::undo_last_action(&history));
@@ -131,7 +122,13 @@ fn nested_real_archives_still_list_and_delete_their_virtual_members() {
                 .all(|file| file.archive_path.as_deref() == Some(&archive)));
             let sources = vec![archive.join("child/remove.txt")];
             if trash {
-                FileOperationManager::perform_trash(&operation(), sources).unwrap();
+                let op = FileOperation::new(FileOpType::Trash, sources, None, None);
+                assert_eq!(
+                    runtime
+                        .block_on(execute(Arc::new(HistoryManager::new()), op))
+                        .status,
+                    OpStatus::Completed
+                );
             } else {
                 FileOperationManager::perform_delete(&operation(), sources).unwrap();
             }
