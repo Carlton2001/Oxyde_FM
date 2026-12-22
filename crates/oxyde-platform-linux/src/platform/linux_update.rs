@@ -22,7 +22,7 @@ const PACMAN_LOCAL: &str = "var/lib/pacman/local";
 /// The RPM database, where older and newer systems keep it.
 const RPM_DATABASES: [&str; 2] = ["var/lib/rpm", "usr/lib/sysimage/rpm"];
 const SCRIPT_LIMIT: u64 = 1024 * 1024;
-/// Prefix of the temporary folder `systems::updates` downloads into.
+/// Prefix of the temporary folder `src/updates.rs` downloads into.
 const DOWNLOAD_FOLDER_PREFIX: &str = "oxyde-update-";
 
 pub(super) fn installation() -> Installation {

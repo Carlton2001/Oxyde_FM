@@ -2,6 +2,7 @@
 
 mod services;
 mod ui;
+mod updates;
 
 use crate::ui::app::OxydeApp;
 use gpui::*;

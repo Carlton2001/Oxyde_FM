@@ -289,10 +289,6 @@ crate = "platform-api"
 path = "src/systems/*"
 crate = "oxyde"
 
-[[rule]]
-path = "src/systems/updates.rs"
-crate = "oxyde"
-
 # utils
 [[rule]]
 path = "src/utils/*"
