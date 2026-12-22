@@ -20,6 +20,7 @@
 "oxyde-archive-list-worker/bin/oxyde-archive-list-worker" = "Entry point only, exercised by integration tests"
 "oxyde/bin/oxyde-folder-launcher" = "Windows launcher delegates to the library"
 "oxyde/bin/oxyde-image-worker" = "Windows worker exercised by preview_worker"
+"oxyde-image-worker/bin/oxyde-image-worker" = "Windows worker exercised by preview_worker"
 "oxyde/doc/oxyde_lib" = "No runnable documentation examples"
 "oxyde-ui/doc/oxyde_ui" = "No runnable documentation examples"
 
@@ -47,6 +48,7 @@
 "oxyde-archive-list-worker/bin/oxyde-archive-list-worker" = "Entry point only, exercised by integration tests"
 "oxyde/bin/oxyde-folder-launcher" = "Empty main outside Windows"
 "oxyde/bin/oxyde-image-worker" = "Empty main outside Windows"
+"oxyde-image-worker/bin/oxyde-image-worker" = "Empty main outside Windows"
 "oxyde/doc/oxyde_lib" = "No runnable documentation examples"
 "oxyde-ui/doc/oxyde_ui" = "No runnable documentation examples"
 
@@ -4186,5 +4188,6 @@ linux = [
 [executables.targets]
 "oxyde/bin/oxyde-archive-io-worker" = "oxyde-archive-io-worker/bin/oxyde-archive-io-worker"
 "oxyde/bin/oxyde-archive-list-worker" = "oxyde-archive-list-worker/bin/oxyde-archive-list-worker"
+"oxyde/bin/oxyde-image-worker" = "oxyde-image-worker/bin/oxyde-image-worker"
 [executables.prefixes]
 "oxyde/lib/oxyde_lib/commands::archive_io_worker::" = "oxyde-archive-io-worker/bin/oxyde-archive-io-worker/archive_io_worker::"

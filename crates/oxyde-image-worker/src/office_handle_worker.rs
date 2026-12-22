@@ -1,13 +1,12 @@
 //! Office text fallback without Shell/COM, paths, caches, or extra capabilities.
-use crate::utils::office_preview;
+use oxyde_preview::utils::{office_document, office_preview};
+use oxyde_preview_protocol::modes::office::{FLAG, SEARCH_FLAG};
 use oxyde_preview_protocol::{office, wire};
 use std::{
     fs::File,
     io::{self, Read, Write},
     os::windows::io::FromRawHandle,
 };
-
-pub use oxyde_preview_protocol::modes::office::{FLAG, SEARCH_FLAG};
 
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
@@ -41,7 +40,7 @@ pub fn run_if_requested() -> bool {
         let file = unsafe { File::from_raw_handle(handle as *mut std::ffi::c_void) };
         if search {
             let started = std::time::Instant::now();
-            let parsed = crate::utils::office_document::search::extract(file, &extension, &|| {
+            let parsed = office_document::search::extract(file, &extension, &|| {
                 if started.elapsed() >= office::search::DEADLINE {
                     return Err(io::ErrorKind::TimedOut.into());
                 }
@@ -59,8 +58,8 @@ pub fn run_if_requested() -> bool {
     })();
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Office text worker failed: {error}");
-        let _ = crate::platform::finish_failed_worker_shutdown();
+        let _ = oxyde_worker_runtime::finish_failed_worker_shutdown();
     }
-    let _ = crate::platform::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
     true
 }

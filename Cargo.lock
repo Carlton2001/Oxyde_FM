@@ -4287,6 +4287,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxyde-image-worker"
+version = "2.3.3"
+dependencies = [
+ "embed-resource",
+ "gpui",
+ "image",
+ "oxyde-preview",
+ "oxyde-preview-protocol",
+ "oxyde-worker-runtime",
+ "serde_json",
+]
+
+[[package]]
 name = "oxyde-integration-tests"
 version = "2.3.3"
 dependencies = [

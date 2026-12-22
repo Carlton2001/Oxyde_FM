@@ -1,12 +1,11 @@
 //! Audio metadata and cover decoding from a single inherited source handle.
-use crate::utils::audio_metadata;
+use oxyde_preview::utils::audio_metadata;
+use oxyde_preview_protocol::modes::audio::FLAG;
 use std::{
     fs::File,
     io::{self, Read, Write},
     os::windows::io::FromRawHandle,
 };
-
-pub use oxyde_preview_protocol::modes::audio::FLAG;
 
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
@@ -40,8 +39,8 @@ pub fn run_if_requested() -> bool {
     })();
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Audio metadata worker failed: {error}");
-        let _ = crate::platform::finish_failed_worker_shutdown();
+        let _ = oxyde_worker_runtime::finish_failed_worker_shutdown();
     }
-    let _ = crate::platform::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
     true
 }

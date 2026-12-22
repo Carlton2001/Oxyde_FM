@@ -183,7 +183,7 @@ path = "crates/oxyde-archive-list-worker/src/*"
 crate = "archive-list-worker"
 
 [[rule]]
-path = "src/bin/oxyde-image-worker.rs"
+path = "crates/oxyde-image-worker/src/*"
 crate = "image-worker"
 
 [[rule]]
@@ -231,18 +231,6 @@ crate = "platform-api"
 [[rule]]
 path = "src/commands/*"
 crate = "oxyde"
-
-[[rule]]
-path = "src/commands/image_handle_worker*"
-crate = "image-worker"
-
-[[rule]]
-path = "src/commands/audio_handle_worker.rs"
-crate = "image-worker"
-
-[[rule]]
-path = "src/commands/office_handle_worker.rs"
-crate = "image-worker"
 
 [[rule]]
 path = "src/commands/icon_session_worker.rs"

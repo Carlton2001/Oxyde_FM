@@ -1,16 +1,13 @@
 //! A read-only input handle is the image worker's only document authority.
-use crate::utils::{
-    image_preview_decode::{self, POLICY},
-    preview_protocol::{self, Reply},
+use crate::preview_protocol::{self, Reply};
+use oxyde_preview::utils::image_preview_decode::{self, POLICY};
+use oxyde_preview_protocol::modes::image::{
+    FIELDS_KIND, FIELDS_REQUESTS, FLAG, SESSION_FLAG, SESSION_REQUESTS, THUMBNAIL_FLAG, VIEWER_FLAG,
 };
 use std::{
     fs::File,
     io::{self, Read, Write},
     os::windows::io::FromRawHandle,
-};
-
-pub use oxyde_preview_protocol::modes::image::{
-    FIELDS_KIND, FIELDS_REQUESTS, FLAG, SESSION_FLAG, SESSION_REQUESTS, THUMBNAIL_FLAG, VIEWER_FLAG,
 };
 
 mod session;
@@ -26,7 +23,7 @@ pub fn run_if_requested(svg: &image_preview_decode::SvgDecoder<'_>) -> bool {
         if let Err(error) = result {
             let _ = writeln!(io::stderr(), "Image session failed: {error}");
         }
-        let _ = crate::platform::finish_archive_worker_shutdown();
+        let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
         return true;
     }
     let is = |name: &str| flag.as_deref() == Some(std::ffi::OsStr::new(name));
@@ -79,8 +76,8 @@ pub fn run_if_requested(svg: &image_preview_decode::SvgDecoder<'_>) -> bool {
     })();
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Image worker failed: {error}");
-        let _ = crate::platform::finish_failed_worker_shutdown();
+        let _ = oxyde_worker_runtime::finish_failed_worker_shutdown();
     }
-    let _ = crate::platform::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
     true
 }

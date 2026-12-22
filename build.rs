@@ -24,7 +24,7 @@ fn main() {
         .manifest_required()
         .unwrap();
         // The launcher of folders is a helper executable like the workers.
-        let workers = ["oxyde-image-worker", "oxyde-folder-launcher"];
+        let workers = ["oxyde-folder-launcher"];
         embed_resource::compile_for("assets/windows/worker.rc", workers, embed_resource::NONE)
             .manifest_required()
             .unwrap();

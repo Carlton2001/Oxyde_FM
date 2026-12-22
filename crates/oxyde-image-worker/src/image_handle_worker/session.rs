@@ -12,7 +12,7 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
     if gate != [0xA7] {
         return Err(io::Error::other("Invalid image start gate"));
     }
-    let mut covers = crate::utils::audio_metadata::CoverReader::default();
+    let mut covers = oxyde_preview::utils::audio_metadata::CoverReader::default();
     for expected in 1..=FIELDS_REQUESTS {
         let mut request = [0; 17];
         input.read_exact(&mut request)?;
@@ -40,7 +40,7 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
         };
         let file = unsafe { File::from_raw_handle(handle as *mut std::ffi::c_void) };
         if request[16] == FIELDS_KIND {
-            let fields = crate::utils::file_metadata::read(file)
+            let fields = oxyde_preview::utils::file_metadata::read(file)
                 .and_then(|fields| serde_json::to_string(&fields).map_err(io::Error::other));
             let reply = fields.map_or_else(
                 |error| Reply::Error {
