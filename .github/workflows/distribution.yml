@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths:
       - Cargo.toml
-      - 'crates/**'
+      - 'crates/**/Cargo.toml'
       - scripts/manifest-version.ps1
       - Cargo.lock
       - '.cargo/**'
