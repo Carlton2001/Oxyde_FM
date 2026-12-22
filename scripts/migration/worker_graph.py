@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "oxyde-image-worker"
 ARCHIVE_WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker"}
 WORKERS = ARCHIVE_WORKERS | {IMAGE}
+LAUNCHER = "oxyde-folder-launcher"
 LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
     "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
@@ -71,6 +72,10 @@ def check(root, triple, members_only=False):
                 os = name.removeprefix("oxyde-platform-")
                 if dep["target"] != f'cfg(target_os = "{os}")':
                     raise ValueError(f"{name}: ungated {dep['kind'] or 'normal'} dependency {target}")
+            # The Windows worker reads an inherited handle, without the platform behind it.
+            if (name == "oxyde-archive-list-worker" and target.startswith("oxyde-platform-")
+                    and dep["target"] != 'cfg(target_os = "linux")'):
+                raise ValueError(f"{name}: ungated {dep['kind'] or 'normal'} dependency {target}")
             if name == "oxyde-worker-runtime" and (target == "oxyde" or target.startswith("oxyde-")):
                 raise ValueError(f"{name} -> {target} ({dep['kind'] or 'normal'})")
             if target not in members:
@@ -128,7 +133,7 @@ def check(root, triple, members_only=False):
         if not image and not forbidden:
             continue
         dependencies = tree(name)
-        if name in LIBRARIES | ARCHIVE_WORKERS:
+        if name in LIBRARIES | ARCHIVE_WORKERS | {LAUNCHER}:
             # Check build edges too. Only test builds may reach the extra dev members.
             banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
             banned.update(policies[name].get("forbid_resolved", []))
@@ -189,7 +194,7 @@ def self_test(triple):
     # Local non-member dependencies avoid a synthetic workspace member named gpui.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in (".", "bridge", "gpui", "flate2", *LIBRARIES, *WORKERS):
+        for folder in (".", "bridge", "gpui", "flate2", LAUNCHER, *LIBRARIES, *WORKERS):
             (root / folder / "src").mkdir(parents=True)
             (root / folder / "src/lib.rs").touch()
             (root / folder / "src/main.rs").touch()
@@ -199,10 +204,13 @@ def self_test(triple):
             '[package]\nname="bridge"\nversion="1.0.0"\n[dependencies]\n'
             'gpui={path="../gpui",optional=true}\nflate2={path="../flate2",optional=true}\n')
 
+        platform = '{path="../oxyde-platform-linux"}'
+
         def resolve(extracted=None, mode="dev"):
             member = f'"{extracted}"' if extracted else ""
+            outside = ',"oxyde-platform-linux"' if mode.endswith("gated") else ""
             manifest = ('[package]\nname="oxyde"\nversion.workspace=true\n[workspace.package]\nversion="1.0.0"\n[workspace]\nresolver="2"\n'
-                        f'members=[{member}]\nexclude=["gpui","bridge","flate2"]\n'
+                        f'members=[{member}]\nexclude=["gpui","bridge","flate2"{outside}]\n'
                         '[dependencies]\ngpui={path="gpui"}\n')
             if mode == "unified":
                 manifest += 'bridge={path="bridge",features=["gpui"]}\n'
@@ -216,6 +224,8 @@ def self_test(triple):
                 deps = {"direct": 'gpui={path="../gpui"}', "unified": 'bridge={path="../bridge"}',
                         "unified-compression": 'bridge={path="../bridge"}',
                         "compression": 'bridge={path="../bridge",features=["flate2"]}',
+                        "ungated": f'oxyde-platform-linux={platform}',
+                        "gated": f"[target.'cfg(target_os = \"linux\")'.dependencies]\noxyde-platform-linux={platform}",
                         "indirect": 'bridge={path="../bridge",features=["gpui"]}',
                         "build-gpui": '[build-dependencies]\nbridge={path="../bridge",features=["gpui"]}',
                         "dev-codec": '[dev-dependencies]\nbridge={path="../bridge",features=["flate2"]}',
@@ -249,7 +259,7 @@ def self_test(triple):
         for mode in ("clean", "dev", "build-gpui", "direct", "indirect", "unified"):
             if bool(resolve("oxyde-worker-runtime", mode)) != (mode != "clean"):
                 raise ValueError(f"wrong decision for worker runtime: {mode}")
-        for worker in sorted(WORKERS - {IMAGE}):
+        for worker in sorted(ARCHIVE_WORKERS | {LAUNCHER}):
             for mode in ("clean", "compression", "dev", "build-gpui", "direct", "indirect", "unified"):
                 expected = mode not in {"clean", "compression"}
                 if bool(resolve(worker, mode)) != expected:
@@ -258,6 +268,17 @@ def self_test(triple):
             expected = (mode == "direct") != ("windows" in triple)
             if bool(resolve(IMAGE, mode)) != expected:
                 raise ValueError(f"wrong image decision: {mode}")
+        (root / "oxyde-platform-linux/Cargo.toml").write_text(
+            '[package]\nname="oxyde-platform-linux"\nversion="1.0.0"\n')
+        if resolve("oxyde-archive-list-worker", "gated"):
+            raise ValueError("unexpected rejection of the Linux list worker's platform")
+        try:
+            resolve("oxyde-archive-list-worker", "ungated")
+        except ValueError as error:
+            if "ungated" not in str(error):
+                raise
+        else:
+            raise ValueError("ungated platform escaped detection")
         for mode, message in (("typo", "unmapped"), ("fixed", "inherit")):
             try:
                 resolve(IMAGE, mode)

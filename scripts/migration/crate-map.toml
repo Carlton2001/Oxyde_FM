@@ -129,6 +129,7 @@ deps = ["worker-runtime", "preview", "preview-protocol"]
 [crates.folder-launcher]
 lot = "10"
 deps = ["platform-windows"]
+forbid = ["gpui"]
 
 [crates.oxyde]
 lot = "11"
