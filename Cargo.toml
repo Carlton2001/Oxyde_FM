@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 # Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
-members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-archive", "crates/oxyde-search", "crates/oxyde-fs", "crates/oxyde-ui", "crates/oxyde-archive-io-worker", "crates/oxyde-archive-list-worker", "crates/oxyde-image-worker", "crates/oxyde-integration-tests"]
+members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-archive", "crates/oxyde-search", "crates/oxyde-fs", "crates/oxyde-ui", "crates/oxyde-archive-io-worker", "crates/oxyde-archive-list-worker", "crates/oxyde-image-worker", "crates/oxyde-folder-launcher", "crates/oxyde-integration-tests"]
 default-members = ["."]
 exclude = [
     "shell/oxyde-file-dialog",

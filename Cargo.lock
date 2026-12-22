@@ -4257,6 +4257,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxyde-folder-launcher"
+version = "2.3.3"
+dependencies = [
+ "embed-resource",
+ "oxyde-platform-windows",
+]
+
+[[package]]
 name = "oxyde-fs"
 version = "2.3.3"
 dependencies = [
