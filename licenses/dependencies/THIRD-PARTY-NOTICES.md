@@ -2821,6 +2821,7 @@ express Statement of Purpose.
 - oxyde-preview-protocol 2.3.3
 - oxyde-rename 2.3.3
 - oxyde-search 2.3.3
+- oxyde-ui 2.3.3
 - oxyde-worker-runtime 2.3.3
 - mden-syntax 0.1.0
 

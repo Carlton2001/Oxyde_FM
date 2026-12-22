@@ -153,7 +153,7 @@ Hover neither reads nor writes the disk cache. A thumbnail does not fill the pre
 
 Keys use path, type, size and date; workers check the source before reuse and around decoding. Errors are not cached. Clearing the cache invalidates running generations. The size/date signature is no proof of identity or content.
 
-`ui/preview_disk` and grid assets tie each thumbnail to the listed revision (`FileStamp`). Cards share a lease; leaving the viewport, changing card/view or closing frees it. The last owner removes the asset and its pixels from the GPUI atlas through `App::drop_image`. Frame references may survive temporarily: this contract does not bound global RSS/GPU. No metadata call in rendering.
+`preview_disk` and grid assets tie each thumbnail to the listed revision (`FileStamp`). Cards share a lease; leaving the viewport, changing card/view or closing frees it. The last owner removes the asset and its pixels from the GPUI atlas through `App::drop_image`. Frame references may survive temporarily: this contract does not bound global RSS/GPU. No metadata call in rendering.
 
 A card keeps what the previous revision of its file showed, thumbnail or icon, until the new one has loaded or failed: a file replaced or rewritten does not blink to an empty card. A revision modified less than 1.5 s ago waits, showing that or the icon, and loads once settled: a file being copied or saved changes at each listing refresh, and each change would start a generation on a partial file (a video worker on Linux).
 
