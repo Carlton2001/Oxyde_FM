@@ -30,8 +30,7 @@ mod linux {
                 File::open(path)
                     .map_err(Into::into)
                     .and_then(|file| office_preview::document(file, extension)),
-            )
-            .into(),
+            ),
             "office-search" => office_search_reply(path, extension),
             "audio-cover" | "audio-cover-thumbnail" => {
                 cover_reply(path, mode == "audio-cover-thumbnail")
@@ -50,7 +49,7 @@ mod linux {
                 Ok(())
             })
         });
-        office::search::reply(parsed).into()
+        office::search::reply(parsed)
     }
 
     /// An empty text says that a valid file has no cover.

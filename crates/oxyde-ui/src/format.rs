@@ -86,7 +86,7 @@ pub fn format_number(number: u64, language: Language) -> String {
 }
 
 /// A size typed in units of 1024^`unit` bytes, with a comma or a dot; empty gives `None`.
-pub fn size_in_bytes(value: &str, unit: usize) -> Result<Option<u64>, ()> {
+pub(crate) fn size_in_bytes(value: &str, unit: usize) -> Result<Option<u64>, ()> {
     let value = value.trim().replace(',', ".");
     if value.is_empty() {
         return Ok(None);

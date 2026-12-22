@@ -1848,66 +1848,6 @@ fn bulk_expand_excluded(
     )
 }
 
-#[cfg(test)]
-mod bulk_expand_tests {
-    use super::bulk_expand_excluded;
-
-    #[test]
-    fn bulk_expansion_stays_out_of_wsl_pseudo_file_systems() {
-        assert!(bulk_expand_excluded(
-            r"\\wsl.localhost\Ubuntu\proc",
-            "proc",
-            None
-        ));
-        assert!(bulk_expand_excluded(
-            r"\\WSL.localhost\Ubuntu\mnt",
-            "mnt",
-            None
-        ));
-        assert!(!bulk_expand_excluded(
-            r"\\wsl.localhost\Ubuntu\home\mnt",
-            "mnt",
-            None
-        ));
-        assert!(!bulk_expand_excluded(r"\\server\share\proc", "proc", None));
-    }
-    use std::path::Path;
-    #[test]
-    fn protected_branches_are_limited_to_the_system_drive() {
-        let drive = Some(Path::new(r"C:\"));
-        assert!(bulk_expand_excluded(
-            r"D:\$Recycle.bin",
-            "$RECYCLE.BIN",
-            drive
-        ));
-        assert!(bulk_expand_excluded(
-            r"D:\System Volume Information",
-            "System Volume Information",
-            None
-        ));
-        for name in [
-            "Windows",
-            "Program Files",
-            "Program Files (x86)",
-            "ProgramData",
-        ] {
-            assert!(bulk_expand_excluded(&format!(r"c:\{name}"), name, drive));
-            assert!(!bulk_expand_excluded(&format!(r"D:\{name}"), name, drive));
-            assert!(!bulk_expand_excluded(
-                &format!(r"C:\Users\{name}"),
-                name,
-                drive
-            ));
-            assert!(!bulk_expand_excluded(&format!(r"C:\{name}"), name, None));
-        }
-        assert!(!bulk_expand_excluded(
-            r"C:\Windows-old",
-            "Windows-old",
-            drive
-        ));
-    }
-}
-
 impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Reply>
     for WindowsPlatform
 {
@@ -2026,5 +1966,65 @@ impl super::NativePlatform for WindowsPlatform {
         let path: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
         unsafe { SetFileAttributesW(PCWSTR(path.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(attributes)) }
             .map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod bulk_expand_tests {
+    use super::bulk_expand_excluded;
+
+    #[test]
+    fn bulk_expansion_stays_out_of_wsl_pseudo_file_systems() {
+        assert!(bulk_expand_excluded(
+            r"\\wsl.localhost\Ubuntu\proc",
+            "proc",
+            None
+        ));
+        assert!(bulk_expand_excluded(
+            r"\\WSL.localhost\Ubuntu\mnt",
+            "mnt",
+            None
+        ));
+        assert!(!bulk_expand_excluded(
+            r"\\wsl.localhost\Ubuntu\home\mnt",
+            "mnt",
+            None
+        ));
+        assert!(!bulk_expand_excluded(r"\\server\share\proc", "proc", None));
+    }
+    use std::path::Path;
+    #[test]
+    fn protected_branches_are_limited_to_the_system_drive() {
+        let drive = Some(Path::new(r"C:\"));
+        assert!(bulk_expand_excluded(
+            r"D:\$Recycle.bin",
+            "$RECYCLE.BIN",
+            drive
+        ));
+        assert!(bulk_expand_excluded(
+            r"D:\System Volume Information",
+            "System Volume Information",
+            None
+        ));
+        for name in [
+            "Windows",
+            "Program Files",
+            "Program Files (x86)",
+            "ProgramData",
+        ] {
+            assert!(bulk_expand_excluded(&format!(r"c:\{name}"), name, drive));
+            assert!(!bulk_expand_excluded(&format!(r"D:\{name}"), name, drive));
+            assert!(!bulk_expand_excluded(
+                &format!(r"C:\Users\{name}"),
+                name,
+                drive
+            ));
+            assert!(!bulk_expand_excluded(&format!(r"C:\{name}"), name, None));
+        }
+        assert!(!bulk_expand_excluded(
+            r"C:\Windows-old",
+            "Windows-old",
+            drive
+        ));
     }
 }

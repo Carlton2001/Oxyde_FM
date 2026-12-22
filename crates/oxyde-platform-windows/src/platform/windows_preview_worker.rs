@@ -674,6 +674,9 @@ pub(super) fn supervise_stream(
     }
 }
 
+#[cfg(feature = "test-support")]
+pub use image_session::with_fields_session;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -702,6 +705,3 @@ mod tests {
         }
     }
 }
-
-#[cfg(feature = "test-support")]
-pub use image_session::with_fields_session;

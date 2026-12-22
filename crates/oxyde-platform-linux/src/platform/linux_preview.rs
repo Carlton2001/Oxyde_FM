@@ -118,9 +118,7 @@ pub(super) fn reply(mode: &str, path: &Path) -> Reply {
     match mode {
         "thumbnail" => image(name().and_then(thumbnails::get_thumbnail_uncached)),
         "office" => image(name().and_then(thumbnails::get_office_thumbnail_uncached)),
-        "office-text" => {
-            office::reply(name().and_then(thumbnails::get_office_text_preview_local)).into()
-        }
+        "office-text" => office::reply(name().and_then(thumbnails::get_office_text_preview_local)),
         "video-grid" => image(super::linux_video::grid_frame(path)),
         _ => super::linux_pdf::decode(mode, path),
     }

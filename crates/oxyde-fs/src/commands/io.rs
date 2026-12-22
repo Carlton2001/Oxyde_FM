@@ -549,6 +549,16 @@ pub async fn calculate_folder_size_cancellable(
     crate::systems::folder_sizes::calculate(validate_path(&path)?, cancellation).await
 }
 
+pub async fn set_shortcut_info(
+    path: String,
+    info: crate::models::ShortcutInfo,
+) -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(move || crate::platform::platform().set_shortcut_info(&path, &info))
+        .await
+        .map_err(|error| CommandError::SystemError(error.to_string()))?
+        .map_err(CommandError::SystemError)
+}
+
 #[cfg(test)]
 use crate::systems::folder_sizes::excluded as size_scan_excluded;
 
@@ -618,16 +628,6 @@ mod size_scan_tests {
             assert_eq!(result.folders_count, 32);
         }
     }
-}
-
-pub async fn set_shortcut_info(
-    path: String,
-    info: crate::models::ShortcutInfo,
-) -> Result<(), CommandError> {
-    tokio::task::spawn_blocking(move || crate::platform::platform().set_shortcut_info(&path, &info))
-        .await
-        .map_err(|error| CommandError::SystemError(error.to_string()))?
-        .map_err(CommandError::SystemError)
 }
 
 #[cfg(all(test, target_os = "windows"))]

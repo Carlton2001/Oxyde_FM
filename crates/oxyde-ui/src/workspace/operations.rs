@@ -25,7 +25,7 @@ impl WorkspaceState {
     /// Reads nothing from the system: volumes and Quick Access arrive from the
     /// watcher tasks, which survey at once, so an unreachable drive never delays
     /// the first window.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let initial_path = dirs::home_dir()
             .unwrap_or_else(|| std::path::PathBuf::from(std::path::MAIN_SEPARATOR.to_string()));
         let default_tab = TabState::new(new_tab_id(), initial_path.to_string_lossy().into_owned());

@@ -22,8 +22,10 @@ fn legacy_audio_without_format_and_current_json_are_compatible() {
 
 #[test]
 fn tag_and_codec_budgets_distinguish_bytes_from_characters() {
-    let mut reply = AudioMetadata::default();
-    reply.tags = vec![(String::new(), "é".repeat(4096)); 32];
+    let mut reply = AudioMetadata {
+        tags: vec![(String::new(), "é".repeat(4096)); 32],
+        ..Default::default()
+    };
     reply.format.codec = Some("é".repeat(16));
     reply.validate().unwrap();
     reply.tags.push(("x".into(), String::new()));
