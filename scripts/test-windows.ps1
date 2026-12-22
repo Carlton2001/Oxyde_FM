@@ -1,6 +1,6 @@
 # Run the same native checks locally and in CI. Workers need explicit builds.
 [CmdletBinding()]
-param([switch]$Offline, [string]$Inventory)
+param([switch]$Offline)
 
 $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
@@ -56,21 +56,14 @@ try {
     $env:OXYDE_TEST_IMAGE_WORKER = $workers.OXYDE_TEST_IMAGE_WORKER
     Write-Host ('Native timing: worker/application build {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     $phaseTimer.Restart()
-    if (!$Inventory) {
-        & cargo test @cargoArguments --workspace --all-targets -- --test-threads=1
-        if ($LASTEXITCODE -ne 0) { throw 'Native tests failed.' }
-        Write-Host ('Native timing: test compilation and execution {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
-    }
+    & cargo test @cargoArguments --workspace --all-targets -- --test-threads=1
+    if ($LASTEXITCODE -ne 0) { throw 'Native tests failed.' }
+    Write-Host ('Native timing: test compilation and execution {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     # The dialog library is a package of its own; its tests load the library built first.
     $phaseTimer.Restart()
     $dialogArguments = $cargoArguments + @('--manifest-path', 'shell/oxyde-file-dialog/Cargo.toml', '--target-dir', 'target')
     & cargo build @dialogArguments --all-targets
     if ($LASTEXITCODE -ne 0) { throw 'Dialog library build failed.' }
-    if ($Inventory) {
-        & python scripts/migration/test_inventory.py capture $Inventory
-        if ($LASTEXITCODE -ne 0) { throw 'Native inventory failed.' }
-        return
-    }
     & cargo test @dialogArguments
     if ($LASTEXITCODE -ne 0) { throw 'Dialog library tests failed.' }
     Write-Host ('Native timing: dialog library {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
