@@ -52,6 +52,7 @@ mod linux_settings;
 mod linux_signature;
 mod linux_source_selection;
 mod linux_startup;
+mod linux_startup_error;
 mod linux_templates;
 mod linux_terminal;
 mod linux_trash;

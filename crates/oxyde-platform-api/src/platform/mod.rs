@@ -638,6 +638,8 @@ pub trait Platform: Send + Sync {
     fn wsl_distributions(&self) -> Vec<crate::models::SidebarNode> {
         Vec::new()
     }
+    /// Tells the user why Oxyde shows no window, without one of its own. Blocking, and off
+    /// the interface thread once GPUI runs: Windows shows a message box.
     fn show_startup_error(&self, _title: &str, message: &str) {
         eprintln!("{message}");
     }

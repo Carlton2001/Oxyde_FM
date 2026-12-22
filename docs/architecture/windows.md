@@ -91,6 +91,8 @@ Closing a window that is not the last keeps operations running: its Properties w
 
 The session (`AppConfig::session`, `main_windows/session.rs`) holds each window's workspace and placement, and which was active. The single workspace and placement of earlier versions are read when no session is saved, then cleared. A window whose panes repeat another's is skipped on restore. A window closed while others stay leaves the session, unless the last one closes with it: windows that close each within a second of the one before, up to the last, stay in it (`ClosingWindows`), since the desktop's Quit (GNOME's dash, the Windows taskbar's Close all windows) closes them one by one.
 
+When the first main window cannot open, usually for want of a graphics device, Oxyde says why (`lifecycle::open`, `Platform::show_startup_error`: a message box on Windows, a desktop notification on Linux) and ends, unless a later launch opened a window meanwhile or a file chooser is open. A panic of the interface thread before that window says it too (`UNOPENED` in `crates/oxyde/src/main.rs`).
+
 ## File drag and drop
 
 The ghost, in the window or its own, draws the tooltips' frame and type: the name at 13 px medium, then the actions at 12 px, the current one on the `selected` fill in the accent, its key muted after it.

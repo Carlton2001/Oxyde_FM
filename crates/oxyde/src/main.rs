@@ -21,6 +21,26 @@ static SHUTDOWN_STARTED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_FINISHED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_STAGE: std::sync::Mutex<&str> = std::sync::Mutex::new("not started");
 
+/// What to tell the user when the interface thread panics before the first main window,
+/// which clears it.
+static UNOPENED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Shown from a thread of its own: a native message box would run the interface thread's
+/// tasks in the middle of its panic.
+fn report_unopened(info: &std::panic::PanicHookInfo) {
+    let Some(advice) = UNOPENED.lock().ok().and_then(|mut advice| advice.take()) else {
+        return;
+    };
+    let cause = info.payload_as_str().unwrap_or_default();
+    let message = format!("{advice}\n\n{cause}");
+    let shown = std::thread::Builder::new()
+        .name("startup-error".into())
+        .spawn(move || native::platform().show_startup_error("Oxyde", &message));
+    if let Ok(shown) = shown {
+        let _ = shown.join();
+    }
+}
+
 fn trace_shutdown_stage(stage: &'static str) {
     if let Ok(mut current) = SHUTDOWN_STAGE.lock() {
         *current = stage;
@@ -169,6 +189,7 @@ fn initialize_logging() {
         // waiting on one get the system's instead, before the process ends.
         if std::thread::current().name() == Some("main") {
             native::platform().hand_off_file_choosers();
+            report_unopened(info);
         }
     }));
 }
@@ -298,6 +319,16 @@ fn main() {
     let folder_icons =
         oxyde_ui::components::icons::prepare_system_folder_icons(config.use_system_icons);
     let asset_source = oxyde_ui::assets::EmbeddedAssetSource::new();
+    // A file chooser's window is not Oxyde's own: the application asking gets the
+    // system's instead.
+    if !for_file_chooser {
+        let language = oxyde_ui::i18n::Language::from_id(&config.language);
+        if let Ok(mut unopened) = UNOPENED.lock() {
+            let i18n = oxyde_ui::i18n::I18n::for_language(language);
+            let advice = i18n.text(oxyde_ui::i18n::Message::WindowUnavailable);
+            *unopened = Some(advice.to_string());
+        }
+    }
     gpui_platform::application()
         .with_assets(asset_source)
         .run(move |cx| {
@@ -362,10 +393,12 @@ fn main() {
                     });
                 })
                 .detach();
-            } else if oxyde_ui::app::main_windows::lifecycle::open(app, cx).is_none() {
-                // Once the event loop runs: on Linux, starting it forgets an earlier quit,
-                // which left a process without a window holding the instance name.
-                cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
+            } else {
+                // Tells the user and ends Oxyde itself when no window opens.
+                oxyde_ui::app::main_windows::lifecycle::open(app, cx);
+                if let Ok(mut unopened) = UNOPENED.lock() {
+                    *unopened = None;
+                }
             }
         });
     trace_shutdown_stage("GPUI event loop returned");

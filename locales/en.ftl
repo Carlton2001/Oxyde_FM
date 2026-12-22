@@ -1357,6 +1357,7 @@ drag-tab-join-window = Move to this window
 properties-loading = Loading properties…
 
 storage-unavailable = Could not access Oxyde data. In portable mode, the data folder must be writable.
+window-unavailable = Oxyde could not open its window. Restart the computer or update the graphics card driver, then try again.
 
 properties-selection-items = { $number } items
 properties-total-size = Total size

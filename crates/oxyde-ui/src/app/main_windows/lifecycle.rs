@@ -106,22 +106,49 @@ impl OxydeApp {
 
 /// Opens the main windows the session saved, the first on the tabs `app` holds, and
 /// returns the one active last, brought forward. GPUI draws each before returning: call
-/// it outside any update of `app`.
+/// it outside any update of `app`. When the first cannot open, the user is told and
+/// Oxyde ends.
 pub fn open(app: Entity<OxydeApp>, cx: &mut App) -> Option<AnyWindowHandle> {
     let placement = app.read(cx).windowless_placement();
-    let first = open_with(app.clone(), None, placement, cx)?;
+    let first = match open_with(app.clone(), None, placement, cx) {
+        Ok(first) => first,
+        Err(error) => {
+            report_unopened(error, cx);
+            return None;
+        }
+    };
     let (pending, active) = app.update(cx, |app, _| app.take_pending_windows());
     // One slot per saved window, so `active` names the same one when another fails.
     let mut windows = vec![Some(first)];
     for fields in pending {
         let placement = fields.window_placement;
-        windows.push(open_with(app.clone(), Some(fields), placement, cx));
+        windows.push(open_with(app.clone(), Some(fields), placement, cx).ok());
     }
     let active = windows.get(active).copied().flatten().unwrap_or(first);
     if windows.iter().flatten().count() > 1 {
         let _ = active.update(cx, |_, window, _| window.activate_window());
     }
     Some(active)
+}
+
+/// Tells that no main window could open, then ends Oxyde unless one opened meanwhile, for
+/// another launch, or a file chooser still needs it.
+fn report_unopened(error: String, cx: &mut App) {
+    let advice = cx
+        .global::<crate::i18n::I18n>()
+        .text(crate::i18n::Message::WindowUnavailable);
+    let message = format!("{advice}\n\n{error}");
+    // Off the interface thread, whose windows and tasks a native message box would run
+    // inside this call. Ending from a task too: on Linux, starting the event loop forgets
+    // an earlier quit.
+    let shown = cx.background_executor().spawn(async move {
+        crate::platform::platform().show_startup_error("Oxyde", &message);
+    });
+    cx.spawn(async move |cx| {
+        shown.await;
+        cx.update(end_when_unused);
+    })
+    .detach();
 }
 
 /// Opens another main window on `state`, at `placement`, or else below and right of
@@ -147,7 +174,7 @@ pub(crate) fn open_new(
             .map(cascade)
     });
     let fields = WindowFields::new(state, sidebar_width, false, placement, cx);
-    open_with(app, Some(fields), placement, cx)
+    open_with(app, Some(fields), placement, cx).ok()
 }
 
 /// Where a new window opens beside `placement`, as Explorer staggers its windows.
@@ -165,7 +192,7 @@ fn open_with(
     fields: Option<WindowFields>,
     placement: Option<WindowPlacement>,
     cx: &mut App,
-) -> Option<AnyWindowHandle> {
+) -> Result<AnyWindowHandle, String> {
     app.update(cx, |this, cx| this.start_browsing(cx));
     let mut screens = Vec::new();
     if let Some(primary) = cx.primary_display() {
@@ -240,13 +267,10 @@ fn open_with(
             app
         },
     );
-    match opened {
-        Ok(window) => Some(window.into()),
-        Err(error) => {
-            log::error!("Cannot open the main window: {error}");
-            None
-        }
-    }
+    opened.map(Into::into).map_err(|error| {
+        log::error!("Cannot open the main window: {error:#}");
+        format!("{error:#}")
+    })
 }
 
 /// Whether `window`, asked to close (Alt+F4, the compositor), may go now. Another main

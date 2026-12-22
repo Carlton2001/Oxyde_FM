@@ -1261,6 +1261,10 @@ impl Platform for LinuxPlatform {
         super::linux_update::install(archive)
     }
 
+    fn show_startup_error(&self, title: &str, message: &str) {
+        super::linux_startup_error::show(title, message)
+    }
+
     fn startup_locations(&self) -> Vec<String> {
         let current = std::env::current_dir().unwrap_or_default();
         let arguments = std::env::args_os()

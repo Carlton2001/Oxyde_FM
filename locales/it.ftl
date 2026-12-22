@@ -1656,6 +1656,7 @@ drag-tab-join-window = Sposta in questa finestra
 properties-loading = Caricamento delle proprietà…
 
 storage-unavailable = Impossibile accedere ai dati di Oxyde. In modalità portatile, la cartella data deve essere scrivibile.
+window-unavailable = Oxyde non è riuscito ad aprire la finestra. Riavviare il computer o aggiornare il driver della scheda grafica, quindi riprovare.
 
 properties-selection-items = { $number } elementi
 properties-total-size = Dimensione totale
