@@ -10,7 +10,7 @@ Close Oxyde before rebuilding shared binaries:
 
 ```powershell
 $env:RUST_LOG = "warn,oxyde_lib::archive_timing=info"
-python scripts/test_workers.py --offline -- cargo run --offline --locked --example archive_compression_benchmark -- "C:\data\folder"
+python scripts/test_workers.py --offline -- cargo run --offline --locked -p oxyde-archive --example archive_compression_benchmark -- "C:\data\folder"
 ```
 
 The [launcher](../guides/development.md#check-a-change) builds the I/O worker and passes its path, which the tool prints. Without it, the tool stops. For a release measurement, add `--profile release` before the first `--`.

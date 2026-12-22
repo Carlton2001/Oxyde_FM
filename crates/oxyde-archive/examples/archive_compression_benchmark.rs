@@ -2,12 +2,12 @@
 //! Generated archives are verified then removed; the JSON report remains under target/.
 #[cfg(target_os = "windows")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    oxyde_lib::platform::install();
-    oxyde_lib::systems::archive_operations::install();
-    oxyde_lib::app_paths::initialize()?;
-    use oxyde_lib::{
+    oxyde_platform_windows::platform::install();
+    oxyde_archive::systems::archive_operations::install();
+    oxyde_platform_api::app_paths::initialize()?;
+    use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
+    use oxyde_platform_api::{
         platform::{platform, ThreadPriority},
-        systems::file_ops::{FileOpType, FileOperation, FileOperationManager},
         utils::archive_io_protocol::with_worker_executable_for_tests,
     };
     use std::{
@@ -146,7 +146,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .init();
     let worker = built_binary::path("oxyde-archive-io-worker");
     eprintln!("Archive I/O worker {}", worker.display());
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("Missing workspace root")?;
     let output_root = root
         .join("target")
         .join(format!("archive-compression-{}", uuid::Uuid::new_v4()));
@@ -303,5 +306,5 @@ fn main() {
 }
 
 #[cfg(windows)]
-#[path = "../crates/platform-native/built_binary.rs"]
+#[path = "../../platform-native/built_binary.rs"]
 mod built_binary;

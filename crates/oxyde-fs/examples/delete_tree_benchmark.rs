@@ -1,14 +1,17 @@
 //! Time permanent deletion of one generated folder, without and with Turbo.
 //! Usage: delete_tree_benchmark [PARENT_DIRECTORY] ; trees are created in a private subdirectory.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    oxyde_lib::platform::install();
-    use oxyde_lib::systems::file_ops::archives;
+    #[cfg(windows)]
+    oxyde_platform_windows::platform::install();
+    #[cfg(target_os = "linux")]
+    oxyde_platform_linux::platform::install();
+    use oxyde_fs::systems::file_ops::archives;
     archives::install(&archives::WithoutArchives);
-    oxyde_lib::app_paths::initialize()?;
-    use oxyde_lib::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
+    oxyde_platform_api::app_paths::initialize()?;
+    use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
     use std::{
         fs,
-        path::PathBuf,
+        path::Path,
         sync::{atomic::Ordering, Arc, Mutex},
         time::Instant,
     };
@@ -16,7 +19,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("error")).init();
     let parent = match std::env::args_os().nth(1) {
         Some(path) => fs::canonicalize(path)?,
-        None => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target"),
+        None => Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or("Missing workspace root")?
+            .join("target"),
     };
     let base = parent.join(format!("delete-tree-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&base)?;

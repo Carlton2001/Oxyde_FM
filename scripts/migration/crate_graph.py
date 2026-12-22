@@ -914,6 +914,10 @@ def is_test_path(f: str) -> bool:
     return "/tests/" in f or f.endswith("_tests.rs") or f.endswith("/tests.rs")
 
 
+def is_example(f: str) -> bool:
+    return f.startswith("examples/") or "/examples/" in f
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", type=Path)
@@ -949,8 +953,8 @@ def main(argv: list[str] | None = None) -> int:
         ws.build("bin:" + f.stem, f"src/bin/{f.name}")
     for f in sorted([*ROOT.glob("tests/*.rs"), *ROOT.glob("crates/*/tests/*.rs")]):
         ws.build("test:" + f.stem, f.relative_to(ROOT).as_posix(), test=True)
-    for f in sorted((ROOT / "examples").glob("*.rs")):
-        ws.build("example:" + f.stem, f"examples/{f.name}")
+    for f in sorted([*ROOT.glob("examples/*.rs"), *ROOT.glob("crates/*/examples/*.rs")]):
+        ws.build("example:" + f.stem, f.relative_to(ROOT).as_posix())
 
     # an impl block can leave its type: "impl Type" in a split names it
     for m in ws.modules:
@@ -1050,7 +1054,7 @@ def main(argv: list[str] | None = None) -> int:
             src = crate_for(module, item.top, item.target)
             if src is None:
                 continue
-            kind = "dev" if item.test or is_test_path(module.file) or module.file.startswith("examples/") else "prod"
+            kind = "dev" if item.test or is_test_path(module.file) or is_example(module.file) else "prod"
             if item.kind == "mod":
                 continue  # inline bodies are read through their own items
             if item.kind == "use":
@@ -1157,7 +1161,7 @@ def main(argv: list[str] | None = None) -> int:
 
     paths = []
     for rel, text in ws.raw.items():
-        if rel.startswith(("tests/", "examples/")) or is_test_path(rel):
+        if rel.startswith("tests/") or is_example(rel) or is_test_path(rel):
             continue
         for n, line in enumerate(text.splitlines(), 1):
             if re.search(r'CARGO_MANIFEST_DIR|CARGO_BIN_EXE', line):

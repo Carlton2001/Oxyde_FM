@@ -3,17 +3,20 @@
 //! private subdirectory that is removed afterwards. Sources live under target/.
 //! COPY_BENCH_SET=large|medium|small limits the timed copies to one set.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    oxyde_lib::platform::install();
-    use oxyde_lib::systems::file_ops::archives;
+    #[cfg(windows)]
+    oxyde_platform_windows::platform::install();
+    #[cfg(target_os = "linux")]
+    oxyde_platform_linux::platform::install();
+    use oxyde_fs::systems::file_ops::archives;
     archives::install(&archives::WithoutArchives);
-    oxyde_lib::app_paths::initialize()?;
-    use oxyde_lib::systems::file_ops::{
+    oxyde_platform_api::app_paths::initialize()?;
+    use oxyde_fs::systems::file_ops::{
         with_copy_workers_for_benchmark, FileOpType, FileOperation, FileOperationManager,
     };
     use std::{
         fs,
         io::Write,
-        path::PathBuf,
+        path::{Path, PathBuf},
         sync::{atomic::Ordering, Arc, Mutex},
         time::Instant,
     };
@@ -23,7 +26,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if destinations.is_empty() {
         return Err("Usage: copy_concurrency_benchmark DESTINATION_DIRECTORY...".into());
     }
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("Missing workspace root")?
         .join("target")
         .join(format!("copy-concurrency-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&root)?;

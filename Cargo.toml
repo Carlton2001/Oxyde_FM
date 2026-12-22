@@ -86,13 +86,9 @@ image = { version = "0.25.1", default-features = false, features = [
     "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
     "pnm", "qoi", "rayon", "tga", "tiff", "webp",
 ] }
-zip = { version = "9.0.4", features = ["chrono"] }
-tar = "0.4.40"
-flate2 = "1.0.30"
 log = "0.4"
 env_logger = "0.11.11"
 uuid = { version = "1.20.0", features = ["serde", "v4"] }
-blake3 = "1.8.3"
 tempfile = "3.10"
 minisign-verify = "0.3"
 base64 = "0.23"
@@ -100,72 +96,16 @@ base64 = "0.23"
 [dev-dependencies]
 oxyde-fs = { path = "crates/oxyde-fs", features = ["test-support"] }
 ctor = "1.0.14"
-# Direct uses outside the codec are fixtures and benchmarks.
-sevenz-rust2 = "0.25.0"
-zstd = { version = "0.14.0", features = ["zstdmt"] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 oxyde-platform-windows = { path = "crates/oxyde-platform-windows", features = ["test-support"] }
+windows = { version = "0.62.2", features = ["Win32_System_Threading"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 oxyde-platform-linux = { path = "crates/oxyde-platform-linux", features = ["test-support"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 oxyde-platform-linux = { path = "crates/oxyde-platform-linux" }
-rustix = { version = "1.1.6", default-features = false, features = ["event", "fs", "pipe", "process", "std"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 oxyde-platform-windows = { path = "crates/oxyde-platform-windows" }
-
-[target.'cfg(target_os = "windows")'.dependencies.windows]
-version = "0.62.2"
-features = [
-    "ApplicationModel",
-    "Management_Deployment",
-    "Win32_Foundation",
-    "Win32_Devices_DeviceAndDriverInstallation",
-    "Win32_System_Registry",
-    "Win32_System_ApplicationInstallationAndServicing",
-    "Win32_System_LibraryLoader",
-    "Win32_Storage_FileSystem",
-    "Win32_Storage_CloudFilters",
-    "Win32_Storage_Vhd",
-    "Win32_UI_Shell",
-    "Win32_UI_Shell_Common",
-    "Win32_UI_Shell_PropertiesSystem",
-    "Win32_UI_Controls",
-    "Win32_UI_HiDpi",
-    "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_UI_WindowsAndMessaging",
-    "Win32_Graphics_Gdi",
-    "Win32_Graphics_Dwm",
-    "Win32_System_Com",
-    "Win32_System_Com_StructuredStorage",
-    "Win32_System_Memory",
-    "Win32_System_Threading",
-    "Win32_System_JobObjects",
-    "Win32_System_ProcessStatus",
-    "Win32_System_Pipes",
-    "Win32_System_RemoteDesktop",
-    "Win32_System_Variant",
-    "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_Time",
-    "Win32_System_SystemInformation",
-    "Win32_System_DataExchange",
-    "Win32_System_EventLog",
-    "Win32_System_Ole",
-    "Win32_Security",
-    "Win32_Security_Isolation",
-    "Win32_Security_Authorization",
-    "Win32_Security_Cryptography",
-    "Win32_System_Ioctl",
-    "Win32_System_IO",
-    "Win32_Globalization",
-    "Win32_NetworkManagement_WNet",
-    "Win32_Networking_WinHttp",
-    "Win32_System_Wmi",
-    "Win32_Media",
-    "Win32_Media_MediaFoundation",
-    "Win32_Graphics_Direct3D11",
-    "Win32_Graphics_Dxgi",
-]

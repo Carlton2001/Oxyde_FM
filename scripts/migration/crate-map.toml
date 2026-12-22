@@ -194,15 +194,11 @@ path = "crates/oxyde-integration-tests/tests/*"
 crate = "integration-tests"
 
 [[rule]]
-path = "examples/archive_*"
+path = "crates/oxyde-archive/examples/*"
 crate = "archive"
 
 [[rule]]
-path = "examples/copy_concurrency_benchmark.rs"
-crate = "fs"
-
-[[rule]]
-path = "examples/delete_tree_benchmark.rs"
+path = "crates/oxyde-fs/examples/*"
 crate = "fs"
 
 [[rule]]

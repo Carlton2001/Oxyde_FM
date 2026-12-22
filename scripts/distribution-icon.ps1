@@ -7,5 +7,5 @@ param([string]$ProjectRoot = (Join-Path $PSScriptRoot '..'), [string]$Destinatio
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = [IO.Path]::GetFullPath($ProjectRoot)
 if (-not $Destination) { $Destination = Join-Path $ProjectRoot 'assets/icons/oxyde.ico' }
-& cargo run --offline --locked --manifest-path (Join-Path $ProjectRoot 'Cargo.toml') --example generate_application_icons -- $ProjectRoot $Destination
+& cargo run --offline --locked --manifest-path (Join-Path $ProjectRoot 'Cargo.toml') -p oxyde --example generate_application_icons -- $ProjectRoot $Destination
 if ($LASTEXITCODE -ne 0) { throw 'Application icon generation failed.' }

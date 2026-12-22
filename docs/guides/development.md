@@ -39,7 +39,7 @@ Use [the worker launcher](../../scripts/test_workers.py) for tests and benchmark
 ```powershell
 python scripts/test_workers.py --offline -- cargo test --offline --locked -p oxyde-search --lib commands::search:: -- --test-threads=1
 python scripts/test_workers.py --offline -- cargo test --offline --locked -p oxyde-integration-tests --test archive_listing_worker
-python scripts/test_workers.py --offline --profile release -- cargo run --offline --locked --example archive_compression_benchmark -- <folder> zip
+python scripts/test_workers.py --offline --profile release -- cargo run --offline --locked -p oxyde-archive --example archive_compression_benchmark -- <folder> zip
 ```
 
 The launcher supplies `OXYDE_TEST_OXYDE`, `OXYDE_TEST_IMAGE_WORKER`, `OXYDE_TEST_ARCHIVE_LIST_WORKER` and `OXYDE_TEST_ARCHIVE_IO_WORKER`. The application never reads them. A missing or invalid path fails the test or benchmark. Go through the launcher after each change to a worker: with paths exported by hand, `cargo test` alone does not rebuild the executables. The native suites already prepare the four paths.

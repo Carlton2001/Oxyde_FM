@@ -4107,11 +4107,9 @@ name = "oxyde"
 version = "2.3.3"
 dependencies = [
  "base64",
- "blake3",
  "ctor",
  "embed-resource",
  "env_logger",
- "flate2",
  "gpui",
  "gpui_platform",
  "image",
@@ -4131,18 +4129,13 @@ dependencies = [
  "oxyde-search",
  "oxyde-ui",
  "oxyde-worker-runtime",
- "rustix",
  "serde",
  "serde_json",
- "sevenz-rust2",
- "tar",
  "tempfile",
  "tokio",
  "uuid",
  "walkdir",
  "windows 0.62.2",
- "zip",
- "zstd",
 ]
 
 [[package]]

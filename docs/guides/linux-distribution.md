@@ -69,7 +69,7 @@ Installing downloads the archive with `curl`, or `wget`, the tools `install.sh` 
 ## Package contents
 
 - `/usr/bin`: `oxyde`, `oxyde-archive-list-worker`, `oxyde-archive-io-worker`, side by side because Oxyde looks for them next to its executable. `oxyde-image-worker` and `oxyde-folder-launcher` are empty on Linux and not shipped.
-- Desktop entry, hicolor icons (SVG and PNG 16–512), AppStream metadata. PNGs are kept in Git and regenerated with the other logo variants: `cargo run --offline --locked --example generate_application_icons`.
+- Desktop entry, hicolor icons (SVG and PNG 16–512), AppStream metadata. PNGs are kept in Git and regenerated with the other logo variants: `cargo run --offline --locked -p oxyde --example generate_application_icons`.
 - License and third-party notices, regenerated at each build by `scripts/linux-third-party-notices.py`, the counterpart of `update-third-party-licenses.ps1`; the file in Git stays the Windows one. The RPM `License` field is computed by `scripts/rpm-license.py` from crates linked on Linux and embedded resources.
 - `StartupNotify=false`: GPUI does not consume the startup token, and GNOME would keep the busy cursor until its timeout.
 
