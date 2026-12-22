@@ -1,0 +1,58 @@
+[package]
+name = "oxyde"
+version.workspace = true
+description = "Modern and fast file manager"
+authors = ["Carlton2001"]
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+default-run = "oxyde"
+
+[lints.cargo]
+# oxyde-archive-codec only activates features.
+unused_dependencies = "allow"
+
+[build-dependencies]
+embed-resource = "3.0.11"
+
+[dependencies]
+oxyde-ui = { path = "../oxyde-ui" }
+oxyde-archive = { path = "../oxyde-archive" }
+oxyde-fs = { path = "../oxyde-fs" }
+oxyde-platform-api = { path = "../oxyde-platform-api" }
+# Never used here: only the workers decode archives. The edge keeps `cargo run` on the
+# features that `cargo build --workspace --bins` resolves, so that neither rebuilds the
+# other's crates. scripts/migration/worker_graph.py compares both.
+oxyde-archive-codec = { path = "../oxyde-archive-codec" }
+oxyde-config = { path = "../oxyde-config" }
+# Keep both GPUI crates on the same Zed stable release; the crates.io release
+# has the same version number but an older API.
+gpui = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e", features = ["wayland", "x11"] }
+tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2.5.0"
+log = "0.4"
+env_logger = "0.11.11"
+tempfile = "3.10"
+minisign-verify = "0.3"
+base64 = "0.23"
+
+[dev-dependencies]
+# Keep current image decoders and rayon, without the unused AVIF encoder.
+# `avif` enables ravif/rav1e, not AVIF decoding (`avif-native` is separate).
+image = { version = "0.25.1", default-features = false, features = [
+    "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
+    "pnm", "qoi", "rayon", "tga", "tiff", "webp",
+] }
+ctor = "1.0.14"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+oxyde-platform-linux = { path = "../oxyde-platform-linux" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+oxyde-platform-windows = { path = "../oxyde-platform-windows" }
+# The Shell icon sessions, a mode of the application on Windows.
+oxyde-worker-runtime = { path = "../oxyde-worker-runtime" }
+oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }

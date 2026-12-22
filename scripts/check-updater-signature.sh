@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check a file's Tauri updater signature (<file>.sig, base64 of a minisign signature)
-# against the public key compiled into Oxyde (PUBLIC_KEY in src/updates.rs).
+# against the public key compiled into Oxyde (PUBLIC_KEY in crates/oxyde/src/updates.rs).
 # Needs minisign. Usage: bash scripts/check-updater-signature.sh <file>
 set -euo pipefail
 
@@ -10,8 +10,8 @@ if [[ $# -ne 1 ]]; then
 fi
 file=$1
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-key=$(sed -n 's/^const PUBLIC_KEY: &str = "\([A-Za-z0-9+\/=]*\)";$/\1/p' "$root/src/updates.rs")
-[[ -n $key ]] || { printf 'PUBLIC_KEY not found in src/updates.rs.\n' >&2; exit 1; }
+key=$(sed -n 's/^const PUBLIC_KEY: &str = "\([A-Za-z0-9+\/=]*\)";$/\1/p' "$root/crates/oxyde/src/updates.rs")
+[[ -n $key ]] || { printf 'PUBLIC_KEY not found in crates/oxyde/src/updates.rs.\n' >&2; exit 1; }
 [[ -f $file.sig ]] || { printf 'Missing %s.sig.\n' "$file" >&2; exit 1; }
 
 work=$(mktemp -d)

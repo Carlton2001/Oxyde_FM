@@ -140,14 +140,14 @@ features_only = ["archive-codec"]
 
 # Standalone adversarial programs that the tests compile with rustc; they are
 # not modules of any crate (crates/oxyde-integration-tests/tests/README.md). Then the
-# build script of the helper executables, whose dependencies Cargo alone resolves.
+# build scripts of the executables, whose dependencies Cargo alone resolves.
 [unreached]
-allow = ["crates/platform-native/helper_build.rs", "crates/oxyde-integration-tests/tests/support/forged_tar_worker.rs", "crates/oxyde-integration-tests/tests/support/sandbox_probe.rs"]
+allow = ["crates/oxyde/build.rs", "crates/platform-native/helper_build.rs", "crates/oxyde-integration-tests/tests/support/forged_tar_worker.rs", "crates/oxyde-integration-tests/tests/support/sandbox_probe.rs"]
 
 # ------------------------------------------------------------------ files
 
 [[rule]]
-path = "src/*"
+path = "crates/oxyde/src/*"
 crate = "oxyde"
 
 [[rule]]
@@ -207,7 +207,7 @@ path = "crates/oxyde-fs/examples/*"
 crate = "fs"
 
 [[rule]]
-path = "examples/generate_application_icons.rs"
+path = "crates/oxyde/examples/*"
 crate = "oxyde"
 
 [[rule]]

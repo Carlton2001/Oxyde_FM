@@ -28,7 +28,7 @@ Use Rust MSVC x64 and the Visual C++ Build Tools. Install the license generator 
 
 This installs `cargo-about` 0.9.2 into `$CARGO_HOME/bin` (or `~/.cargo/bin`), which must be on PATH. It checks pinned SHA-256 hashes of the archive before extraction and of the binary before running it, then its version. A binary with the expected hash is reused without network access. Building locally also works: `cargo install cargo-about --version 0.9.2 --locked --features cli`.
 
-PDF pages are rendered by PDFium, shipped as `pdfium.dll` next to the executables: [vendor/pdfium](../../vendor/pdfium/README.oxyde.md). Fetch the pinned prebuilt library once, online; it is checked against pinned SHA-256 hashes and reused afterwards, and `build.rs` copies it next to the executables of each build, so `cargo run` finds it:
+PDF pages are rendered by PDFium, shipped as `pdfium.dll` next to the executables: [vendor/pdfium](../../vendor/pdfium/README.oxyde.md). Fetch the pinned prebuilt library once, online; it is checked against pinned SHA-256 hashes and reused afterwards, and `crates/oxyde/build.rs` copies it next to the executables of each build, so `cargo run` finds it:
 
 ```powershell
 ./scripts/fetch-pdfium.ps1
@@ -81,7 +81,7 @@ The default file manager, the Open and Save dialogs and the menus of folders and
 
 ## In-app updates
 
-`src/updates.rs` reads `latest.json` from the latest published release, compares it with `CARGO_PKG_VERSION`, and verifies the Setup's minisign signature with the updater's public key before writing it to a temporary folder. The download goes through `Platform::download` (WinHTTP, system proxy, HTTPS only, bounded size). `Platform::installation` names the manifest entry each copy reads: `windows-x86_64` here.
+`crates/oxyde/src/updates.rs` reads `latest.json` from the latest published release, compares it with `CARGO_PKG_VERSION`, and verifies the Setup's minisign signature with the updater's public key before writing it to a temporary folder. The download goes through `Platform::download` (WinHTTP, system proxy, HTTPS only, bounded size). `Platform::installation` names the manifest entry each copy reads: `windows-x86_64` here.
 
 An automatic check runs 30 s after start. A release found is announced at every start until installed, never in portable mode, by a notification that stays until closed and carries the install button (Download for system packages). Preferences › About also checks and installs: it runs the Setup with `/UPDATE /WAITPID=<pid>` then closes Oxyde normally; the Setup waits for exit (60 s at most), replaces files and restarts Oxyde. In portable mode the button opens the releases page.
 

@@ -1,4 +1,5 @@
-# Historical revisions use [package]. Workspace releases inherit [workspace.package].
+# The members inherit [workspace.package]. Historical revisions, which release checks
+# still compare, name their version in [package].
 function Get-ManifestVersion([string[]]$Lines) {
     $section = ''
     $legacy = $null

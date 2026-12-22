@@ -13,9 +13,10 @@ $savedOutput = $env:GITHUB_OUTPUT
 $env:GITHUB_OUTPUT = $null
 
 function Invoke-Git { & git -C $repo @args | Out-Null; if ($LASTEXITCODE -ne 0) { throw "git $args failed." } }
-function Set-Commit([string]$Version, [string]$Subject, [switch]$Workspace) {
+function Set-Commit([string]$Version, [string]$Subject, [switch]$Workspace, [switch]$Virtual) {
     $manifest = '[dependencies.decoy]', 'version = "9.9.9"', '[package]', 'name = "oxyde"'
     if ($Workspace) { $manifest += 'version.workspace = true', '[workspace.package]' }
+    if ($Virtual) { $manifest = '[workspace]', 'members = ["app"]', '[workspace.dependencies.decoy]', 'version = "9.9.9"', '[workspace.package]' }
     $manifest += "version = `"$Version`""
     [IO.File]::WriteAllLines((Join-Path $repo 'Cargo.toml'), $manifest)
     [IO.File]::WriteAllText((Join-Path $repo 'change.txt'), [Guid]::NewGuid().ToString())
@@ -45,6 +46,10 @@ try {
     Assert-Detected 'false' 'workspace inheritance alone is not a release.'
     Set-Commit '1.0.5' 'Release v1.0.5' -Workspace
     Assert-Detected 'true' 'a workspace version bump is a release.'
+    Set-Commit '1.0.5' 'Release v1.0.5' -Virtual
+    Assert-Detected 'false' 'a root manifest that becomes virtual is not a release.'
+    Set-Commit '1.0.6' 'Release v1.0.6' -Virtual
+    Assert-Detected 'true' 'a version bump of a virtual manifest is a release.'
     $clone = Join-Path $testRoot 'shallow'
     & git clone -q --depth 2 "file:///$($repo.Replace('\', '/'))" $clone
     if ($LASTEXITCODE -ne 0) { throw 'Shallow clone failed.' }

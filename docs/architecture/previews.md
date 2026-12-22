@@ -125,7 +125,7 @@ The wheel anywhere on the image's surface zooms around the pointer (1 to 32 time
 
 ## Caches and lifetime
 
-At startup, `install` in `src/main.rs` registers the native platform and the ICO and Office thumbnail readers before dispatching auxiliary modes. The adapter in `crates/oxyde-ui/src/thumbnail_readers.rs` supplies the readers from `oxyde-preview`. The protocol owns the budgets. The platform API coordinates cache publication and invalidation without depending on a pixel format or a decoder. Windows still initializes the SVG renderer and its fonts on the first SVG request.
+At startup, `install` in `crates/oxyde/src/main.rs` registers the native platform and the ICO and Office thumbnail readers before dispatching auxiliary modes. The adapter in `crates/oxyde-ui/src/thumbnail_readers.rs` supplies the readers from `oxyde-preview`. The protocol owns the budgets. The platform API coordinates cache publication and invalidation without depending on a pixel format or a decoder. Windows still initializes the SVG renderer and its fonts on the first SVG request.
 
 The target libraries compile the shared adapters in `crates/platform-native/` for their own transports and image buffers. This directory is shared source without a Cargo package. The portable readers of the preview worker live in `crates/oxyde-ui/src/preview_readers.rs`. Linux routes confined Office and cover requests there. Windows uses inherited handles in the image worker. The native supervisors retain the deadlines, cancellation and session resources.
 

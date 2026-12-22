@@ -1,5 +1,5 @@
 # Fetch the prebuilt PDFium library (bblanchon/pdfium-binaries, no V8, no XFA) into
-# vendor/pdfium. build.rs copies the library next to the built executables.
+# vendor/pdfium. crates/oxyde/build.rs copies the library next to the built executables.
 [CmdletBinding()]
 param([switch]$Offline)
 

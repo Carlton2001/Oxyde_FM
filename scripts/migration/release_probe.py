@@ -139,8 +139,8 @@ def compile_probe(directory, libs, libdirs, native, root, facade):
 
 
 def source_revision():
-    changed = output("git", "status", "--porcelain", "--", "Cargo.toml", "Cargo.lock", "build.rs",
-                     ".cargo", "src", "crates", "vendor", "shell", "assets", "assets_linux", "locales")
+    changed = output("git", "status", "--porcelain", "--", "Cargo.toml", "Cargo.lock",
+                     ".cargo", "crates", "vendor", "shell", "assets", "assets_linux", "locales")
     if changed:
         raise ValueError(f"uncommitted build inputs:\n{changed}")
     return output("git", "rev-parse", "HEAD")

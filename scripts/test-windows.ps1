@@ -39,7 +39,7 @@ try {
     }
 
     $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
-    # build.rs copies the fetched library next to the executables and tests.
+    # crates/oxyde/build.rs copies the fetched library next to the executables and tests.
     & (Join-Path $PSScriptRoot 'fetch-pdfium.ps1') -Offline:$Offline
     & cargo check @cargoArguments --workspace --all-targets
     if ($LASTEXITCODE -ne 0) { throw 'All-target compilation failed.' }

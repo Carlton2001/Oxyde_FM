@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Check native production trees as each package leaves Oxyde's root manifest."""
+"""Check the workspace members, their native production trees and their features."""
 import argparse
+import functools
 import json
 import subprocess
 import sys
 import tempfile
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +15,7 @@ IMAGE = "oxyde-image-worker"
 ARCHIVE_WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker"}
 WORKERS = ARCHIVE_WORKERS | {IMAGE}
 LAUNCHER = "oxyde-folder-launcher"
+APPLICATION = "oxyde"
 LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
     "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
@@ -41,18 +44,18 @@ def cargo(root, command, *args):
 def check(root, triple, members_only=False):
     matrix = tomllib.loads(Path(__file__).with_name("crate-map.toml").read_text(encoding="utf-8"))
     policies = {("oxyde-" + k if k != "oxyde" else k): v for k, v in matrix["crates"].items()}
+    manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    if "package" in manifest:
+        raise ValueError("the root manifest must stay virtual")
     metadata = json.loads(cargo(root, "metadata", "--no-deps", "--format-version", "1"))
     members = {p["name"]: p for p in metadata["packages"] if p["id"] in metadata["workspace_members"]}
     if len(members) != len(metadata["workspace_members"]) or not members.keys() <= policies.keys():
         raise ValueError(f"unmapped or duplicate workspace member: {members.keys() - policies.keys()}")
-    manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
     workspace = manifest["workspace"]
     expected = {(root / path / "Cargo.toml").resolve() for path in workspace["members"]}
-    if "package" in manifest:
-        expected.add((root / "Cargo.toml").resolve())
     actual = {Path(p["manifest_path"]).resolve() for p in members.values()}
-    if ("oxyde" not in members or expected != actual
-            or metadata["workspace_default_members"] != [members["oxyde"]["id"]]):
+    if (APPLICATION not in members or expected != actual
+            or metadata["workspace_default_members"] != [members[APPLICATION]["id"]]):
         raise ValueError(f"unexpected workspace members or defaults: {actual ^ expected}")
     for name, package in members.items():
         path = Path(package["manifest_path"]).resolve()
@@ -60,6 +63,8 @@ def check(root, triple, members_only=False):
         if (package["version"] != workspace["package"]["version"]
                 or data["package"]["version"] != {"workspace": True}):
             raise ValueError(f"{name} must inherit the workspace version")
+        if package["publish"] != []:
+            raise ValueError(f"{name} must not be publishable")
         policy = policies[name]
         allowed = set(policy["deps"]).union(policy.get("features_only", []))
         test_allowed = allowed.union(policy.get("dev", []))
@@ -83,6 +88,8 @@ def check(root, triple, members_only=False):
                 raise ValueError(f"{name} -> {target} ({dep['kind'] or 'normal'})")
     if members_only:
         return []
+    # Most trees serve several members.
+    read = functools.cache(lambda *arguments: cargo(root, "tree", *arguments))
     owners = {}
     features = {}
     for name, package in members.items():
@@ -90,8 +97,7 @@ def check(root, triple, members_only=False):
             worker = target["name"]
             if "bin" not in target["kind"] or worker not in WORKERS:
                 continue
-            at_root = Path(package["manifest_path"]).resolve() == (root / "Cargo.toml").resolve()
-            if worker in owners or name != ("oxyde" if at_root else worker):
+            if worker in owners or name != worker:
                 raise ValueError(f"duplicate or unexpected owner: {worker} in {name}")
             owners[worker] = name
             features.setdefault(name, set()).update(target.get("required-features", []))
@@ -108,7 +114,7 @@ def check(root, triple, members_only=False):
             selection.extend(["--prune", dependency])
         for dependency in sorted(inverse):
             selection.extend(["-i", dependency])
-        text = cargo(root, "tree", *selection, "--target", triple, "-e", edges,
+        text = read(*selection, "--target", triple, "-e", edges,
                      "--prefix", "none", "--format", "{p}")
         packages = {tuple(line.split()[:2]) for line in text.splitlines() if line.strip()}
         result = {name for name, _ in packages}
@@ -121,9 +127,26 @@ def check(root, triple, members_only=False):
             return {(name, f"{name}@{version.removeprefix('v')}") for name, version in packages}
         return result
 
+    def resolved_features(*selection):
+        """Features of each package, build scripts included, tests excluded."""
+        found = {}
+        for line in read(*selection, "--target", triple, "-e", "normal,build",
+                          "--prefix", "none", "--format", "{p}|{f}").splitlines():
+            package, _, enabled = line.removesuffix(" (*)").partition("|")
+            if package:
+                found.setdefault(tuple(package.split()[:2]), set()).add(enabled)
+        return found
+
+    # `cargo run` and `cargo build --workspace --bins` share their target folder: a package
+    # resolved with other features would be compiled again by each of them.
+    violations = []
+    everything = resolved_features("--workspace")
+    for package, enabled in sorted(resolved_features("-p", APPLICATION).items()):
+        if enabled != everything[package]:
+            violations.append(f"{package[0]}: features differ between {APPLICATION} and the workspace")
+
     # Invert the unified graph, including feature activations by other members.
     unified = tree(inverse={"gpui"}) if "gpui" in tree() else set()
-    violations = []
     for name in sorted(members):
         image = name == owners[IMAGE]
         forbidden = "gpui" in policies[name].get("forbid", [])
@@ -174,10 +197,74 @@ def check(root, triple, members_only=False):
             violations.append(f"{IMAGE}: missing SVG dependency")
         if name == IMAGE and "linux" in triple and (isolated or shared):
             violations.append(f"{IMAGE}: Linux stub depends on GPUI")
-    for worker, owner in sorted(owners.items()):
-        if owner == "oxyde":
-            print(f"{worker}: shared package, verify source and native imports separately")
     return violations
+
+
+def synthetic(root, triple):
+    """Workspaces of the self-test, written one after another in `root`."""
+    # Local non-member dependencies avoid a synthetic workspace member named gpui.
+    for folder in ("bridge", "gpui", "flate2", APPLICATION, LAUNCHER, *LIBRARIES, *WORKERS):
+        (root / folder / "src").mkdir(parents=True)
+        (root / folder / "src/lib.rs").touch()
+        (root / folder / "src/main.rs").touch()
+    (root / "gpui/Cargo.toml").write_text('[package]\nname="gpui"\nversion="1.0.0"\n')
+    (root / "flate2/Cargo.toml").write_text('[package]\nname="flate2"\nversion="1.0.0"\n')
+    (root / "bridge/Cargo.toml").write_text(
+        '[package]\nname="bridge"\nversion="1.0.0"\n[dependencies]\n'
+        'gpui={path="../gpui",optional=true}\nflate2={path="../flate2",optional=true}\n')
+
+    platform = '{path="../oxyde-platform-linux"}'
+    # The image worker rasterizes SVG with GPUI on Windows and is empty elsewhere.
+    image = "[target.'cfg(windows)'.dependencies]\ngpui={path=\"../gpui\"}\n"
+
+    def member(name, dependencies, folder=None, version="version.workspace=true", publish="publish=false"):
+        (root / (folder or name) / "Cargo.toml").write_text(
+            f'[package]\nname="{name}"\n{version}\n{publish}\n[dependencies]\n{dependencies}')
+
+    def resolve(extracted=IMAGE, mode="clean", application="", package=""):
+        members = {APPLICATION, extracted, *WORKERS}
+        outside = ',"oxyde-platform-linux"' if mode.endswith("gated") else ""
+        (root / "Cargo.toml").write_text(
+            f'{package}[workspace.package]\nversion="1.0.0"\n[workspace]\nresolver="2"\n'
+            f'members={json.dumps(sorted(members))}\ndefault-members=["{APPLICATION}"]\n'
+            f'exclude=["gpui","bridge","flate2"{outside}]\n')
+        application += 'gpui={path="../gpui"}\n'
+        if mode == "unified":
+            application += 'bridge={path="../bridge",features=["gpui"]}\n'
+        if mode == "unified-compression":
+            application += 'bridge={path="../bridge",features=["flate2"]}\n'
+        if mode == "unaligned":
+            application += 'bridge={path="../bridge"}\n'
+        member(APPLICATION, application)
+        for worker in WORKERS - {extracted}:
+            member(worker, image if worker == IMAGE else "")
+        deps = {"direct": 'gpui={path="../gpui"}', "unified": 'bridge={path="../bridge"}',
+                "unified-compression": 'bridge={path="../bridge"}',
+                "compression": 'bridge={path="../bridge",features=["flate2"]}',
+                "unaligned": 'bridge={path="../bridge",features=["flate2"]}',
+                "ungated": f'oxyde-platform-linux={platform}',
+                "gated": f"[target.'cfg(target_os = \"linux\")'.dependencies]\noxyde-platform-linux={platform}",
+                "indirect": 'bridge={path="../bridge",features=["gpui"]}',
+                "build-gpui": '[build-dependencies]\nbridge={path="../bridge",features=["gpui"]}',
+                "dev-codec": '[dev-dependencies]\nbridge={path="../bridge",features=["flate2"]}',
+                "dev": '[dev-dependencies]\ngpui={path="../gpui"}',
+                "clean": image if extracted == IMAGE else ""}
+        member("typo" if mode == "typo" else extracted, deps.get(mode, ""), extracted,
+               'version="1.0.0"' if mode == "fixed" else "version.workspace=true",
+               "" if mode == "publishable" else "publish=false")
+        subprocess.run(["cargo", "generate-lockfile", "--offline", "--quiet"], cwd=root, check=True)
+        return check(root, triple)
+
+    def refused(message, *args, **kwargs):
+        try:
+            resolve(*args, **kwargs)
+        except ValueError as error:
+            if message not in str(error):
+                raise
+        else:
+            raise ValueError(f"accepted despite: {message}")
+
+    return resolve, refused
 
 
 def self_test(triple):
@@ -188,102 +275,51 @@ def self_test(triple):
     if (reachable(policies, policies["oxyde-config"]["deps"]) != {"oxyde-core", "oxyde-api", "oxyde-protocol"}
             or "oxyde-runtime" not in reachable(policies, policies["oxyde-config"]["dev"])):
         raise ValueError("wrong transitive matrix edges")
-    # Local non-member dependencies avoid a synthetic workspace member named gpui.
+    # Each decision resolves a workspace of its own; four folders run them side by side.
+    decisions = [(library, mode, mode != "clean") for library in ("oxyde-fs", "oxyde-platform-api", "oxyde-preview-protocol")
+                 for mode in ("clean", "compression", "dev-codec", "dev", "build-gpui", "unified", "unified-compression")]
+    decisions += [("oxyde-core", mode, mode != "clean") for mode in ("clean", "compression")]
+    decisions += [("oxyde-archive-protocol", mode, mode != "clean") for mode in ("clean", "compression", "dev-codec", "dev")]
+    decisions += [(library, mode, mode in {"dev", "build-gpui", "indirect", "unified"})
+                  for library in ("oxyde-preview", "oxyde-archive-codec")
+                  for mode in ("clean", "compression", "dev-codec", "dev", "build-gpui", "indirect", "unified")]
+    decisions += [("oxyde-worker-runtime", mode, mode != "clean")
+                  for mode in ("clean", "dev", "build-gpui", "direct", "indirect", "unified")]
+    decisions += [(worker, mode, mode not in {"clean", "compression"}) for worker in sorted(ARCHIVE_WORKERS | {LAUNCHER})
+                  for mode in ("clean", "compression", "dev", "build-gpui", "direct", "indirect", "unified")]
+    decisions += [(IMAGE, mode, (mode == "direct") != ("windows" in triple)) for mode in ("dev", "direct")]
+
+    def decide(share):
+        with tempfile.TemporaryDirectory() as tmp:
+            resolve, _ = synthetic(Path(tmp), triple)
+            for name, mode, expected in share:
+                if bool(resolve(name, mode)) != expected:
+                    raise ValueError(f"wrong decision for {name}: {mode}")
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(decide, [decisions[i::4] for i in range(4)]))
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in (".", "bridge", "gpui", "flate2", LAUNCHER, *LIBRARIES, *WORKERS):
-            (root / folder / "src").mkdir(parents=True)
-            (root / folder / "src/lib.rs").touch()
-            (root / folder / "src/main.rs").touch()
-        (root / "gpui/Cargo.toml").write_text('[package]\nname="gpui"\nversion="1.0.0"\n')
-        (root / "flate2/Cargo.toml").write_text('[package]\nname="flate2"\nversion="1.0.0"\n')
-        (root / "bridge/Cargo.toml").write_text(
-            '[package]\nname="bridge"\nversion="1.0.0"\n[dependencies]\n'
-            'gpui={path="../gpui",optional=true}\nflate2={path="../flate2",optional=true}\n')
-
-        platform = '{path="../oxyde-platform-linux"}'
-
-        def resolve(extracted=None, mode="dev"):
-            member = f'"{extracted}"' if extracted else ""
-            outside = ',"oxyde-platform-linux"' if mode.endswith("gated") else ""
-            manifest = ('[package]\nname="oxyde"\nversion.workspace=true\n[workspace.package]\nversion="1.0.0"\n[workspace]\nresolver="2"\n'
-                        f'members=[{member}]\nexclude=["gpui","bridge","flate2"{outside}]\n'
-                        '[dependencies]\ngpui={path="gpui"}\n')
-            if mode == "unified":
-                manifest += 'bridge={path="bridge",features=["gpui"]}\n'
-            if mode == "unified-compression":
-                manifest += 'bridge={path="bridge",features=["flate2"]}\n'
-            for worker in sorted(WORKERS - {extracted}):
-                manifest += f'[[bin]]\nname="{worker}"\npath="{worker}/src/main.rs"\n'
-            (root / "Cargo.toml").write_text(manifest)
-            if extracted:
-                name = "typo" if mode == "typo" else extracted
-                deps = {"direct": 'gpui={path="../gpui"}', "unified": 'bridge={path="../bridge"}',
-                        "unified-compression": 'bridge={path="../bridge"}',
-                        "compression": 'bridge={path="../bridge",features=["flate2"]}',
-                        "ungated": f'oxyde-platform-linux={platform}',
-                        "gated": f"[target.'cfg(target_os = \"linux\")'.dependencies]\noxyde-platform-linux={platform}",
-                        "indirect": 'bridge={path="../bridge",features=["gpui"]}',
-                        "build-gpui": '[build-dependencies]\nbridge={path="../bridge",features=["gpui"]}',
-                        "dev-codec": '[dev-dependencies]\nbridge={path="../bridge",features=["flate2"]}',
-                        "dev": '[dev-dependencies]\ngpui={path="../gpui"}'}
-                version = 'version="1.0.0"' if mode == "fixed" else "version.workspace=true"
-                (root / extracted / "Cargo.toml").write_text(
-                    f'[package]\nname="{name}"\n{version}\n[dependencies]\n' + deps.get(mode, ""))
-            subprocess.run(["cargo", "generate-lockfile", "--offline", "--quiet"], cwd=root, check=True)
-            return check(root, triple)
-
+        resolve, refused = synthetic(root, triple)
         if resolve():
-            raise ValueError("unexpected rejection of shared root")
-        if resolve("oxyde-core", "clean") or not resolve("oxyde-core", "compression"):
-            raise ValueError("wrong decision for indirect compression in oxyde-core")
-        for mode in ("clean", "compression", "dev-codec", "dev", "build-gpui", "unified", "unified-compression"):
-            if bool(resolve("oxyde-fs", mode)) != (mode != "clean"):
-                raise ValueError(f"wrong decision for file engine: {mode}")
-            if bool(resolve("oxyde-platform-api", mode)) != (mode != "clean"):
-                raise ValueError(f"wrong decision for platform API: {mode}")
-            if bool(resolve("oxyde-preview-protocol", mode)) != (mode != "clean"):
-                raise ValueError(f"wrong decision for preview protocol: {mode}")
-        for mode in ("clean", "compression", "dev-codec", "dev"):
-            if bool(resolve("oxyde-archive-protocol", mode)) != (mode != "clean"):
-                raise ValueError(f"wrong decision for archive protocol: {mode}")
-        for mode in ("clean", "compression", "dev-codec", "dev", "build-gpui", "indirect", "unified"):
-            expected = mode in {"dev", "build-gpui", "indirect", "unified"}
-            if bool(resolve("oxyde-preview", mode)) != expected:
-                raise ValueError(f"wrong decision for preview: {mode}")
-            if bool(resolve("oxyde-archive-codec", mode)) != expected:
-                raise ValueError(f"wrong decision for archive codec: {mode}")
-        for mode in ("clean", "dev", "build-gpui", "direct", "indirect", "unified"):
-            if bool(resolve("oxyde-worker-runtime", mode)) != (mode != "clean"):
-                raise ValueError(f"wrong decision for worker runtime: {mode}")
-        for worker in sorted(ARCHIVE_WORKERS | {LAUNCHER}):
-            for mode in ("clean", "compression", "dev", "build-gpui", "direct", "indirect", "unified"):
-                expected = mode not in {"clean", "compression"}
-                if bool(resolve(worker, mode)) != expected:
-                    raise ValueError(f"wrong decision for {worker}: {mode}")
-        for mode in ("dev", "direct"):
-            expected = (mode == "direct") != ("windows" in triple)
-            if bool(resolve(IMAGE, mode)) != expected:
-                raise ValueError(f"wrong image decision: {mode}")
+            raise ValueError("unexpected rejection of a clean workspace")
+        refused("virtual", package='[package]\nname="root"\nversion="1.0.0"\n[lib]\npath="oxyde/src/lib.rs"\n')
+        # Every edge of the application follows the matrix, the one kept for its features too.
+        for library, permitted in (("oxyde-archive-codec", True), ("oxyde-rename", False)):
+            edge = f'{library}={{path="../{library}"}}\n'
+            if not permitted:
+                refused(f"oxyde -> {library}", library, application=edge)
+            elif resolve(library, application=edge):
+                raise ValueError(f"unexpected rejection of {library}")
+        if not any("features differ" in line for line in resolve("oxyde-archive-io-worker", "unaligned")):
+            raise ValueError("features that recompile the application escaped detection")
         (root / "oxyde-platform-linux/Cargo.toml").write_text(
             '[package]\nname="oxyde-platform-linux"\nversion="1.0.0"\n')
         if resolve("oxyde-archive-list-worker", "gated"):
             raise ValueError("unexpected rejection of the Linux list worker's platform")
-        try:
-            resolve("oxyde-archive-list-worker", "ungated")
-        except ValueError as error:
-            if "ungated" not in str(error):
-                raise
-        else:
-            raise ValueError("ungated platform escaped detection")
-        for mode, message in (("typo", "unmapped"), ("fixed", "inherit")):
-            try:
-                resolve(IMAGE, mode)
-            except ValueError as error:
-                if message not in str(error):
-                    raise
-            else:
-                raise ValueError(f"{mode} member escaped detection")
+        refused("ungated", "oxyde-archive-list-worker", "ungated")
+        for mode, message in (("typo", "unmapped"), ("fixed", "inherit"), ("publishable", "publishable")):
+            refused(message, IMAGE, mode)
     print("self-test: ok")
 
 

@@ -1,6 +1,6 @@
 # Oxyde documentation
 
-Code paths in backticks start at `crates/oxyde-ui/src/` for the interface, at `src/` or at the repository root.
+Code paths in backticks start at `crates/oxyde-ui/src/` for the interface, at `crates/oxyde/` for the application itself, or at the repository root.
 
 ## Guides
 
@@ -10,6 +10,7 @@ Code paths in backticks start at `crates/oxyde-ui/src/` for the interface, at `s
 - [Windows distribution](guides/distribution.md): portable, installer, updates, CI and release
 - [Linux distribution](guides/linux-distribution.md): RPM, DEB, CI
 - [Copy engine benchmark](guides/copy-benchmark.md)
+- [Examples](guides/examples.md): benchmarks and generators, by package
 - [Visual checks](guides/visual-checks.md)
 - [Wayland checks](guides/wayland-checks.md): what was checked and what remains per compositor, driving sway, Mutter and KWin
 - Keyboard shortcuts: [English](guides/shortcuts/en.md), [français](guides/shortcuts/fr.md), [Deutsch](guides/shortcuts/de.md), [español](guides/shortcuts/es.md), [italiano](guides/shortcuts/it.md). Oxyde shows these pages in its settings: edit them here.

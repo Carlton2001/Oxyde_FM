@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let root = args
         .next()
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let icons = root.join("assets/icons");
     let destination = args
         .next()

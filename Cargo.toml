@@ -1,8 +1,29 @@
 [workspace]
 resolver = "2"
-# Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
-members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-archive", "crates/oxyde-search", "crates/oxyde-fs", "crates/oxyde-ui", "crates/oxyde-archive-io-worker", "crates/oxyde-archive-list-worker", "crates/oxyde-image-worker", "crates/oxyde-folder-launcher", "crates/oxyde-integration-tests"]
-default-members = ["."]
+members = [
+    "crates/oxyde",
+    "crates/oxyde-core",
+    "crates/oxyde-archive-protocol",
+    "crates/oxyde-archive-codec",
+    "crates/oxyde-preview-protocol",
+    "crates/oxyde-preview",
+    "crates/oxyde-platform-api",
+    "crates/oxyde-worker-runtime",
+    "crates/oxyde-platform-windows",
+    "crates/oxyde-platform-linux",
+    "crates/oxyde-rename",
+    "crates/oxyde-config",
+    "crates/oxyde-archive",
+    "crates/oxyde-search",
+    "crates/oxyde-fs",
+    "crates/oxyde-ui",
+    "crates/oxyde-archive-io-worker",
+    "crates/oxyde-archive-list-worker",
+    "crates/oxyde-image-worker",
+    "crates/oxyde-folder-launcher",
+    "crates/oxyde-integration-tests",
+]
+default-members = ["crates/oxyde"]
 exclude = [
     "shell/oxyde-file-dialog",
     "vendor/gpui",
@@ -13,15 +34,6 @@ exclude = [
 
 [workspace.package]
 version = "2.3.3"
-
-[package]
-name = "oxyde"
-version.workspace = true
-description = "Modern and fast file manager"
-authors = ["Carlton2001"]
-edition = "2021"
-license = "GPL-3.0-only"
-default-run = "oxyde"
 
 # GPUI refreshes the scene while the native window moves. Keep development
 # builds responsive while preserving debug information and assertions.
@@ -47,52 +59,3 @@ gpui_windows = { path = "vendor/gpui_windows" }
 # Same pin, with popups that can move: vendor/gpui_linux/README.oxyde.md.
 gpui = { path = "vendor/gpui" }
 gpui_linux = { path = "vendor/gpui_linux" }
-
-[lints.cargo]
-# oxyde-archive-codec only activates features.
-unused_dependencies = "allow"
-
-[build-dependencies]
-embed-resource = "3.0.11"
-
-[dependencies]
-oxyde-ui = { path = "crates/oxyde-ui" }
-oxyde-archive = { path = "crates/oxyde-archive" }
-oxyde-fs = { path = "crates/oxyde-fs" }
-oxyde-platform-api = { path = "crates/oxyde-platform-api" }
-# Never used here: only the workers decode archives. The edge keeps `cargo run` on the
-# features that `cargo build --workspace --bins` resolves, so that neither rebuilds the
-# other's crates. scripts/migration/worker_graph.py compares both.
-oxyde-archive-codec = { path = "crates/oxyde-archive-codec" }
-oxyde-config = { path = "crates/oxyde-config" }
-# Keep both GPUI crates on the same Zed stable release; the crates.io release
-# has the same version number but an older API.
-gpui = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e", features = ["wayland", "x11"] }
-tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-walkdir = "2.5.0"
-log = "0.4"
-env_logger = "0.11.11"
-tempfile = "3.10"
-minisign-verify = "0.3"
-base64 = "0.23"
-
-[dev-dependencies]
-# Keep current image decoders and rayon, without the unused AVIF encoder.
-# `avif` enables ravif/rav1e, not AVIF decoding (`avif-native` is separate).
-image = { version = "0.25.1", default-features = false, features = [
-    "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
-    "pnm", "qoi", "rayon", "tga", "tiff", "webp",
-] }
-ctor = "1.0.14"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-oxyde-platform-linux = { path = "crates/oxyde-platform-linux" }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-oxyde-platform-windows = { path = "crates/oxyde-platform-windows" }
-# The Shell icon sessions, a mode of the application on Windows.
-oxyde-worker-runtime = { path = "crates/oxyde-worker-runtime" }
-oxyde-preview-protocol = { path = "crates/oxyde-preview-protocol" }

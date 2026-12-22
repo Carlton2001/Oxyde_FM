@@ -28,6 +28,8 @@ def patch(path, before, after):
 
 def instrument(root):
     main = root / LAYOUT["main"]
+    if not main.is_file():
+        main = root / LAYOUT["legacy_main"]
     # The interface left the binary at lot 9; the reference keeps it as a module.
     package = root / LAYOUT["ui"]
     ui, prefix, paths = ((package / "src", "oxyde_ui", "oxyde_platform_api") if package.is_dir()

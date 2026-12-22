@@ -1,6 +1,6 @@
 fn main() {
-    println!("cargo:rerun-if-changed=assets/windows/oxyde.rc");
-    println!("cargo:rerun-if-changed=assets/icons/oxyde.ico");
+    println!("cargo:rerun-if-changed=../../assets/windows/oxyde.rc");
+    println!("cargo:rerun-if-changed=../../assets/icons/oxyde.ico");
     // GPUI loads icon resource 1 for the window class, hence the taskbar too.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let version = env!("CARGO_PKG_VERSION");
@@ -15,7 +15,7 @@ fn main() {
             format!("OXYDE_VERSION_TEXT=\"{version}\""),
         ];
         embed_resource::compile_for(
-            "assets/windows/oxyde.rc",
+            "../../assets/windows/oxyde.rc",
             ["oxyde"],
             macros.iter().map(String::as_str),
         )
@@ -29,8 +29,8 @@ fn main() {
 /// `scripts/fetch-pdfium.ps1`; without it, PDFs just show no pages.
 fn copy_pdfium() {
     // A folder is watched as a whole, so a library fetched later is copied too.
-    println!("cargo:rerun-if-changed=vendor/pdfium");
-    let source = std::path::Path::new("vendor/pdfium/pdfium.dll");
+    println!("cargo:rerun-if-changed=../../vendor/pdfium");
+    let source = std::path::Path::new("../../vendor/pdfium/pdfium.dll");
     let Ok(contents) = std::fs::read(source) else {
         return;
     };

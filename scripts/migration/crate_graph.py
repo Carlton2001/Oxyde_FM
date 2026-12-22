@@ -905,7 +905,7 @@ def tracked_files() -> list[str]:
     if not GIT:
         return sorted(str(p.relative_to(ROOT)).replace("\\", "/") for p in ROOT.rglob("*.rs"))
     out = subprocess.check_output(["git", "ls-files", "*.rs"], cwd=ROOT, text=True)
-    return [f for f in out.splitlines() if f.startswith(("src/", "tests/", "examples/", "crates/"))]
+    return [f for f in out.splitlines() if f.startswith("crates/")]
 
 
 def is_test_path(f: str) -> bool:
@@ -913,7 +913,7 @@ def is_test_path(f: str) -> bool:
 
 
 def is_example(f: str) -> bool:
-    return f.startswith("examples/") or "/examples/" in f
+    return "/examples/" in f
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -945,14 +945,13 @@ def main(argv: list[str] | None = None) -> int:
         ws.declare(crate, rel)
     for crate, rel in libs:
         ws.build(crate, rel)
-    ws.build("bin:oxyde", "src/main.rs")
-    for f in sorted((ROOT / "src/bin").glob("*.rs")):
-        ws.build("bin:" + f.stem, f"src/bin/{f.name}")
     for f in sorted((ROOT / "crates").glob("*/src/main.rs")):
         ws.build("bin:" + f.parents[1].name, f.relative_to(ROOT).as_posix())
-    for f in sorted([*ROOT.glob("tests/*.rs"), *ROOT.glob("crates/*/tests/*.rs")]):
+    for f in sorted((ROOT / "crates").glob("*/src/bin/*.rs")):
+        ws.build("bin:" + f.stem, f.relative_to(ROOT).as_posix())
+    for f in sorted(ROOT.glob("crates/*/tests/*.rs")):
         ws.build("test:" + f.stem, f.relative_to(ROOT).as_posix(), test=True)
-    for f in sorted([*ROOT.glob("examples/*.rs"), *ROOT.glob("crates/*/examples/*.rs")]):
+    for f in sorted(ROOT.glob("crates/*/examples/*.rs")):
         ws.build("example:" + f.stem, f.relative_to(ROOT).as_posix())
 
     # an impl block can leave its type: "impl Type" in a split names it
@@ -1160,7 +1159,7 @@ def main(argv: list[str] | None = None) -> int:
 
     paths = []
     for rel, text in ws.raw.items():
-        if rel.startswith("tests/") or is_example(rel) or is_test_path(rel):
+        if is_example(rel) or is_test_path(rel):
             continue
         for n, line in enumerate(text.splitlines(), 1):
             if re.search(r'CARGO_MANIFEST_DIR|CARGO_BIN_EXE', line):
@@ -1172,7 +1171,7 @@ def main(argv: list[str] | None = None) -> int:
                             and x.file.endswith(m.group(1).lstrip("./")) and x.file != rel]
                 if declared and all(is_test_path(x.file) or x.test for x in declared):
                     continue  # test module declared by this file
-                inside = str(target).startswith("src/")
+                inside = str(target).startswith(rel.partition("/src/")[0] + "/src/")
                 if inside and (is_test_path(str(target)) or str(target) in ws.files and all(
                         m.parent is not None and m.parent.file == rel for m in ws.files[str(target)])):
                     continue  # a module file of the including file moves with it
@@ -1289,7 +1288,7 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
            third, third_violations, impl_violations, paths, mapping, planned, used_edges, checks) -> str:
     if GIT:
         sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
-        dirty = subprocess.check_output(["git", "status", "--porcelain", "--", "src", "tests", "examples"], cwd=ROOT, text=True).strip()
+        dirty = subprocess.check_output(["git", "status", "--porcelain", "--", "crates"], cwd=ROOT, text=True).strip()
     else:
         sha, dirty = "self-test", ""
     out = []
@@ -1300,7 +1299,7 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
     w("")
     w("| Contrôle | Résultat |")
     w("|---|---:|")
-    w(f"| Fichiers Rust suivis sous src, tests, examples et crates | {len(files)} |")
+    w(f"| Fichiers Rust suivis sous crates | {len(files)} |")
     w(f"| Fichiers hors de l'arbre des modules / non autorisés | {len(unreached)} / {len(checks['stray'])} |")
     w(f"| Fichiers de production sans crate cible | {len(unassigned)} |")
     w(f"| Fichiers découpés avec éléments non affectés | {len(split_unknown)} |")
@@ -1494,6 +1493,7 @@ deps = ["high"]
 [crates.low]
 lot = "1"
 deps = []
+features_only = ["high"]
 forbid = ["gpui", "exif"]
 [crates.high]
 lot = "2"
@@ -1583,7 +1583,7 @@ def run_tree(base: Path, files: dict, config: str, *extra: str) -> tuple[int, li
     for rel, text in files.items():
         (base / rel).parent.mkdir(parents=True, exist_ok=True)
         (base / rel).write_text(text, encoding="utf-8")
-    (base / "Cargo.toml").write_text("[package]\nname = 'x'\n[workspace]\nmembers = ['reader']\n", encoding="utf-8")
+    (base / "Cargo.toml").write_text("[workspace]\nmembers = ['reader']\n", encoding="utf-8")
     (base / "reader").mkdir(exist_ok=True)
     (base / "reader/Cargo.toml").write_text("[dependencies]\nkamadak-exif = '0.6'\n", encoding="utf-8")
     (base / "map.toml").write_text(config, encoding="utf-8")
@@ -1622,7 +1622,7 @@ def self_test() -> int:
             (has("dev", "low -> high", "a::hidden"), "statement-level cfg(test) reference reported as a test cycle"),
             (has("later", "early -> high", "a::f"), "allowed edge towards a crate extracted later"),
             (not has("prod", sym="a::Marker"), "the planned change C1 covers low -> high a::Marker"),
-            (has("prod", "low -> high", "a::f", "crates/oxyde-mm/src/g.rs:3"), "production edge outside the matrix"),
+            (has("prod", "low -> high", "a::f", "crates/oxyde-mm/src/g.rs:3"), "production edge outside the matrix, a features_only one included"),
             (has("prod", "low -> high", "a::hidden", "crates/oxyde-mm/src/b.rs:11"), "path given to a serde attribute"),
             (has("prod", "high -> native", "w::Impl") and has("prod", "high -> nativel", "l::Impl"),
              "use bindings under distinct cfg, cfg(target_os = \"linux\")"),
