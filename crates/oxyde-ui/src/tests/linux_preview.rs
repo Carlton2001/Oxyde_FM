@@ -6,12 +6,12 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::{fs::File, io, path::Path};
 
-/// The real worker: `cargo build --offline --bins` comes first.
+/// The real worker: `cargo build --offline --workspace --bins` comes first.
 fn oxyde() -> PathBuf {
     let executable = crate::platform::built_binary::path("oxyde");
     assert!(
         executable.is_file(),
-        "Build oxyde before worker tests: cargo build --offline --bins"
+        "Build oxyde before worker tests: cargo build --offline --workspace --bins"
     );
     executable
 }

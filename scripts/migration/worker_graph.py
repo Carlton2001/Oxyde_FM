@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "oxyde-image-worker"
-WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker", IMAGE}
+ARCHIVE_WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker"}
+WORKERS = ARCHIVE_WORKERS | {IMAGE}
 LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
     "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
@@ -127,7 +128,7 @@ def check(root, triple, members_only=False):
         if not image and not forbidden:
             continue
         dependencies = tree(name)
-        if name in LIBRARIES:
+        if name in LIBRARIES | ARCHIVE_WORKERS:
             # Check build edges too. Only test builds may reach the extra dev members.
             banned = {dep.replace("-", "_") for dep in policies[name]["forbid"]}
             banned.update(policies[name].get("forbid_resolved", []))
@@ -249,10 +250,10 @@ def self_test(triple):
             if bool(resolve("oxyde-worker-runtime", mode)) != (mode != "clean"):
                 raise ValueError(f"wrong decision for worker runtime: {mode}")
         for worker in sorted(WORKERS - {IMAGE}):
-            for mode in ("dev", "direct", "indirect", "unified"):
-                found = resolve(worker, mode)
-                if found != ([] if mode == "dev" else [worker]):
-                    raise ValueError(f"wrong decision for {worker}, {mode}: {found}")
+            for mode in ("clean", "compression", "dev", "build-gpui", "direct", "indirect", "unified"):
+                expected = mode not in {"clean", "compression"}
+                if bool(resolve(worker, mode)) != expected:
+                    raise ValueError(f"wrong decision for {worker}: {mode}")
         for mode in ("dev", "direct"):
             expected = (mode == "direct") != ("windows" in triple)
             if bool(resolve(IMAGE, mode)) != expected:

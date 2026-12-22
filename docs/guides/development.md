@@ -7,15 +7,15 @@ On Windows, use Rust MSVC x64 and the Visual C++ Build Tools; on Linux, see [Lin
 Close Oxyde before rebuilding its executables:
 
 ```powershell
-cargo build --offline --bins
+cargo build --offline --workspace --bins
 cargo run --offline
 ```
 
-`cargo run` alone does not rebuild workers. Keep the helper executables (the three workers and `oxyde-folder-launcher`) next to the main binary. On Linux, `oxyde-image-worker` and `oxyde-folder-launcher` are empty programs: previews run in a worker of `oxyde` itself. To ship: [distribution](distribution.md).
+`cargo run` alone does not rebuild workers, and without `--workspace` Cargo leaves out the executables that have a package of their own, such as `crates/oxyde-archive-io-worker`. Each of these packages embeds its own Windows icon (`crates/platform-native/helper_build.rs`); only Oxyde's `build.rs` copies PDFium next to the executables. Keep the helper executables (the three workers and `oxyde-folder-launcher`) next to the main binary. On Linux, `oxyde-image-worker` and `oxyde-folder-launcher` are empty programs: previews run in a worker of `oxyde` itself. To ship: [distribution](distribution.md).
 
 ### Dialog library (Windows)
 
-`cargo build --bins` does not build the library shown in place of the Open and Save dialogs of other applications (`shell/oxyde-file-dialog`, `oxyde_file_dialog.dll`, see [system integration](../architecture/system-integration.md#windows-dialogs-experimental)). It is a package of its own, with its own `Cargo.lock`: it is loaded by other applications and shares nothing with Oxyde's crate. Build it into the same target folder, next to `oxyde.exe` and the launcher, after any change to it, and before testing, since its tests load the library:
+`cargo build --workspace --bins` does not build the library shown in place of the Open and Save dialogs of other applications (`shell/oxyde-file-dialog`, `oxyde_file_dialog.dll`, see [system integration](../architecture/system-integration.md#windows-dialogs-experimental)). It is a package of its own, with its own `Cargo.lock`: it is loaded by other applications and shares nothing with Oxyde's crate. Build it into the same target folder, next to `oxyde.exe` and the launcher, after any change to it, and before testing, since its tests load the library:
 
 ```powershell
 cargo build --offline --manifest-path shell/oxyde-file-dialog/Cargo.toml --target-dir target

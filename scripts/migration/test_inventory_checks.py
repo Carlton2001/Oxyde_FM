@@ -126,6 +126,38 @@ class Comparison(unittest.TestCase):
         policy["interface"]["prefixes"]["oxyde/lib/oxyde_lib/x::"] = moved + "/x::"
         refused("unused prefix", lambda data: None)
 
+    def test_helper_executables(self):
+        old = sample()
+        program, helper = "oxyde/bin/oxyde-archive-io-worker", "oxyde-archive-io-worker/bin/oxyde-archive-io-worker"
+        silent, launcher = "oxyde/bin/oxyde-folder-launcher", "oxyde-folder-launcher/bin/oxyde-folder-launcher"
+        entry = dict(old["targets"][0]["tests"][0], name="commands::entry::reply")
+        old["targets"] += [{"target": "oxyde/lib/oxyde_lib", "tests": [dict(entry), dict(entry, name="kept")]},
+                           {"target": program, "tests": []}, {"target": silent, "tests": []}]
+        new = copy.deepcopy(old)
+        policy = tomllib.loads(inventory.POLICY.read_text(encoding="utf-8"))
+        policy["empty"]["windows"][launcher] = "Entry point only"
+        policy["executables"] = {
+            "windows": [old["sha"]], "targets": {program: helper, silent: launcher},
+            "prefixes": {"oxyde/lib/oxyde_lib/commands::entry::": helper + "/entry::"}}
+        library, worker, last = new["targets"][-3:]
+        worker.update(target=helper, tests=[dict(library["tests"].pop(0), name="entry::reply")])
+        last["target"] = launcher
+        inventory.compare(old, new, policy)
+
+        def refused(message, edit):
+            changed = copy.deepcopy(new)
+            edit(changed["targets"])
+            with self.assertRaisesRegex(ValueError, message):
+                inventory.compare(old, changed, policy)
+
+        refused("unexpected empty target", lambda targets: targets[-2]["tests"].clear())
+        refused("removed: " + helper, lambda targets: targets[-2]["tests"][0].update(name="entry::other"))
+        refused("newly ignored", lambda targets: targets[-2]["tests"][0].update(ignored=True, result="ignored"))
+        refused("left under a moved prefix", lambda targets: targets[-3]["tests"].append(dict(entry)))
+        refused("invalid executable move", lambda targets: targets.append({"target": program, "tests": []}))
+        refused("invalid executable move", lambda targets: targets.pop())
+        refused("added: " + launcher, lambda targets: targets[-1]["tests"].append(dict(entry, name="new")))
+
     def test_removed(self):
         self.rows.pop()
         self.check("removed:")

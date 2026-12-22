@@ -4133,7 +4133,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "uuid",
  "walkdir",
  "windows 0.62.2",
 ]
@@ -4189,6 +4188,17 @@ dependencies = [
  "tar",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "oxyde-archive-io-worker"
+version = "2.3.3"
+dependencies = [
+ "embed-resource",
+ "oxyde-archive-codec",
+ "oxyde-archive-protocol",
+ "oxyde-worker-runtime",
+ "uuid",
 ]
 
 [[package]]

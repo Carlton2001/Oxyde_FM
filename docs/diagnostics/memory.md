@@ -5,7 +5,7 @@
 Close Oxyde, rebuild the executables including workers, then run with diagnostics on:
 
 ```powershell
-cargo build --offline --bins
+cargo build --offline --workspace --bins
 $env:OXYDE_MEMORY_DIAGNOSTICS = '1'
 $env:RUST_LOG = 'warn,gpui_windows::directx_atlas=debug'
 cargo run --offline

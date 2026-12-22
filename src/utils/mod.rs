@@ -6,7 +6,6 @@ pub use archive_limits::ArchiveLimits;
 pub use oxyde_archive::utils::archive_mutation_test;
 pub use oxyde_archive::utils::archive_password;
 pub use oxyde_archive_codec::utils::archive_codec;
-pub(crate) use oxyde_archive_protocol::utils::archive_io_failure;
 pub use oxyde_archive_protocol::utils::archive_io_state;
 pub use oxyde_archive_protocol::utils::archive_io_stream;
 pub(crate) use oxyde_archive_protocol::utils::archive_limits;

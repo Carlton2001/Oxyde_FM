@@ -40,4 +40,4 @@ Archives are decompressed and their inventory/content checked against BLAKE3 has
 - `write_bytes` counts transmitted bytes, header rewrites included, and can exceed the final size. Exchange count and average size help spot too-fine granularity.
 - Read preparation/publication times and counters before attributing the whole duration to the codec or isolation.
 
-To measure in the interface, rebuild workers with `cargo build --offline --bins`, run `cargo run --offline`, and filter `archive_timing` in `oxyde.log`.
+To measure in the interface, rebuild workers with `cargo build --offline --workspace --bins`, run `cargo run --offline`, and filter `archive_timing` in `oxyde.log`.

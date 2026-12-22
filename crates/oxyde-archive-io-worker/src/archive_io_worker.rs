@@ -1,8 +1,7 @@
 //! Headless codec dispatch: no native paths, user state, caches, or GPUI.
-pub use crate::utils::archive_io_failure::error_frame;
-pub use crate::utils::archive_io_protocol::FLAG;
-use crate::utils::archive_io_protocol::{invalid, Frame, Message, Wire};
-use crate::utils::archive_io_stream::Exchange;
+use oxyde_archive_protocol::utils::archive_io_failure::error_frame;
+use oxyde_archive_protocol::utils::archive_io_protocol::{invalid, Frame, Message, Wire, FLAG};
+use oxyde_archive_protocol::utils::archive_io_stream::Exchange;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
 
@@ -121,7 +120,9 @@ pub fn run_if_requested() -> bool {
             return Err(invalid());
         }
         let connection = Arc::new(Mutex::new(client));
-        if let Err(error) = super::archive_io_codec::run(connection.clone(), operation) {
+        if let Err(error) =
+            oxyde_archive_codec::commands::archive_io_codec::run(connection.clone(), operation)
+        {
             let mut client = connection.lock().map_err(|_| invalid())?;
             // The parent treats this as terminal and kills the session. Do not
             // demand another checkpoint/ack when reporting a failed conversation.
@@ -136,14 +137,13 @@ pub fn run_if_requested() -> bool {
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Archive IO worker failed: {error}");
     }
-    let _ = crate::platform::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
     true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::utils::archive_io_stream::Exchange;
     #[test]
     fn data_ack_does_not_reset_turbo_and_pause_resume_keeps_control_value() {
         for paused in [false, true] {

@@ -951,6 +951,8 @@ def main(argv: list[str] | None = None) -> int:
     ws.build("bin:oxyde", "src/main.rs")
     for f in sorted((ROOT / "src/bin").glob("*.rs")):
         ws.build("bin:" + f.stem, f"src/bin/{f.name}")
+    for f in sorted((ROOT / "crates").glob("*/src/main.rs")):
+        ws.build("bin:" + f.parents[1].name, f.relative_to(ROOT).as_posix())
     for f in sorted([*ROOT.glob("tests/*.rs"), *ROOT.glob("crates/*/tests/*.rs")]):
         ws.build("test:" + f.stem, f.relative_to(ROOT).as_posix(), test=True)
     for f in sorted([*ROOT.glob("examples/*.rs"), *ROOT.glob("crates/*/examples/*.rs")]):
@@ -1446,6 +1448,8 @@ def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, l
 
 SELF_TEST_FILES = {
     "crates/oxyde-aa/src/lib.rs": "use oxyde_zz::Thing;\npub fn sibling() -> Thing { Thing }\n",
+    "crates/oxyde-ww/src/main.rs": "mod entry;\nfn main() { entry::run(); }\n",
+    "crates/oxyde-ww/src/entry.rs": "pub fn run() {\n    gpui::div();\n    oxyde_zz::Thing;\n}\n",
     "crates/oxyde-zz/src/lib.rs": "mod first;\nmod second;\npub use first::*;\npub use second::*;\n",
     "crates/oxyde-zz/src/first.rs": "pub struct Other;\n",
     "crates/oxyde-zz/src/second.rs": "pub struct Thing;\n",
@@ -1510,6 +1514,9 @@ path = "src/*"
 crate = "high"
 [[rule]]
 path = "crates/oxyde-aa/*"
+crate = "low"
+[[rule]]
+path = "crates/oxyde-ww/*"
 crate = "low"
 [[rule]]
 path = "crates/oxyde-zz/*"
@@ -1645,6 +1652,8 @@ def self_test() -> int:
              "use of a sibling library sorted after the importing one"),
             (has("prod", "low -> high", "second::Thing", "crates/oxyde-aa/src/lib.rs:2"),
              "a name taken from the glob whose module defines it"),
+            (has("prod", "low -> high", "second::Thing", "crates/oxyde-ww/src/entry.rs:3")
+             and has("third", "low -> gpui", at="crates/oxyde-ww/src/entry.rs:2"), "program of a member package"),
             (not has("order", sym="C1"), "a change planned in the lot of its source crate is in time"),
             (has("impl", sym="std::fmt::Display for crate::b::Thing"), "foreign trait for a type of another crate"),
             (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),

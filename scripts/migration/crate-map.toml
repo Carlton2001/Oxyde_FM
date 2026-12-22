@@ -135,9 +135,10 @@ lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
 
 # Standalone adversarial programs that the tests compile with rustc; they are
-# not modules of any crate (crates/oxyde-integration-tests/tests/README.md).
+# not modules of any crate (crates/oxyde-integration-tests/tests/README.md). Then the
+# build script of the helper executables, whose dependencies Cargo alone resolves.
 [unreached]
-allow = ["crates/oxyde-integration-tests/tests/support/forged_tar_worker.rs", "crates/oxyde-integration-tests/tests/support/sandbox_probe.rs"]
+allow = ["crates/platform-native/helper_build.rs", "crates/oxyde-integration-tests/tests/support/forged_tar_worker.rs", "crates/oxyde-integration-tests/tests/support/sandbox_probe.rs"]
 
 # ------------------------------------------------------------------ files
 
@@ -174,7 +175,7 @@ path = "crates/oxyde-preview/src/*"
 crate = "preview"
 
 [[rule]]
-path = "src/bin/oxyde-archive-io-worker.rs"
+path = "crates/oxyde-archive-io-worker/src/*"
 crate = "archive-io-worker"
 
 [[rule]]
@@ -238,10 +239,6 @@ crate = "archive-list-worker"
 [[rule]]
 path = "src/commands/archive_worker.rs"
 crate = "archive-list-worker"
-
-[[rule]]
-path = "src/commands/archive_io_worker.rs"
-crate = "archive-io-worker"
 
 [[rule]]
 path = "src/commands/image_handle_worker*"

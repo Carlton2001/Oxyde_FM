@@ -316,6 +316,20 @@ def compare(reference, candidate, policy):
         targets = targets | example_moves
         require(not any(name.startswith(tuple(prefixes)) for name in new), "test left under a moved prefix")
 
+    # Then the helper executables, each with the tests of its entry. The harness of an
+    # entry point was empty before it received them.
+    executables, filled = policy.get("executables", {}), set()
+    if reference["sha"] in executables.get(reference["os"], []):
+        programs, entries = executables["targets"], executables["prefixes"]
+        before_keys = {t["target"] for t in reference["targets"]}
+        after_keys = {t["target"] for t in candidate["targets"]}
+        require(programs.keys() <= before_keys - after_keys
+                and set(programs.values()) <= after_keys - before_keys
+                and len(set(programs.values())) == len(programs), "invalid executable move")
+        require(not any(name.startswith(tuple(entries)) for name in new), "test left under a moved prefix")
+        targets, prefixes = targets | programs, prefixes | entries
+        filled = {"/".join(name.split("/", 3)[:3]) for name in entries.values()}
+
     def retarget(key):
         package, kind, binary, test = key.split("/", 3)
         target = f"{package}/{kind}/{binary}"
@@ -360,6 +374,7 @@ def compare(reference, candidate, policy):
     before = {targets.get(key, key) for key in before}
     require(introduced <= after - before, f"missing new empty targets: {sorted(introduced - (after - before))}")
     changed = (before ^ after) - introduced
+    changed -= (filled & before) - after
     # A justified first/last test may change an existing empty harness.
     common = {t["target"] for t in reference["targets"]} & {t["target"] for t in candidate["targets"]}
     declared = {"/".join(key.split("/", 3)[:3]) for key in (*added, *removed, *moves, *moves.values())}

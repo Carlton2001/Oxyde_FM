@@ -43,7 +43,9 @@ try {
     if (-not $SkipBuild) {
         $phaseTimer.Restart()
         # Build only the shipped executables, excluding tools such as copy_benchmark.
+        # One command: Cargo unifies the features of the packages it builds together.
         & cargo build --locked --release --target $target `
+            -p oxyde -p oxyde-archive-io-worker `
             --bin oxyde --bin oxyde-image-worker `
             --bin oxyde-archive-io-worker --bin oxyde-archive-list-worker `
             --bin oxyde-folder-launcher

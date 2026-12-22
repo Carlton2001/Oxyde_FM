@@ -26,7 +26,6 @@ fn main() {
         // The launcher of folders is a helper executable like the workers.
         let workers = [
             "oxyde-image-worker",
-            "oxyde-archive-io-worker",
             "oxyde-archive-list-worker",
             "oxyde-folder-launcher",
         ];

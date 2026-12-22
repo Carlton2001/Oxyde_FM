@@ -1,11 +1,7 @@
 pub use oxyde_archive::commands::{archive, archive_probe, io};
 #[doc(hidden)]
-pub use oxyde_archive_codec::commands::archive_io_codec;
-#[doc(hidden)]
 #[cfg(target_os = "windows")]
 pub mod archive_handle_worker;
-#[doc(hidden)]
-pub mod archive_io_worker;
 #[doc(hidden)]
 pub mod archive_worker;
 #[doc(hidden)]

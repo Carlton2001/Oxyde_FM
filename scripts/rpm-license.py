@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Prints the SPDX License tag of the Linux binaries: the licenses of Oxyde, of the
-Rust crates they link on x86_64 Linux (build and dev dependencies excluded) and of
+Rust crates the shipped packages link on x86_64 Linux (build and dev dependencies excluded) and of
 the embedded assets."""
 import json
 import subprocess
@@ -14,9 +14,10 @@ metadata = json.loads(subprocess.check_output([
     "cargo", "metadata", "--locked", "--format-version", "1",
     "--filter-platform", "x86_64-unknown-linux-gnu",
 ]))
+SHIPPED = {"oxyde", "oxyde-archive-io-worker"}
 packages = {package["id"]: package for package in metadata["packages"]}
 nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-pending = [i for i, package in packages.items() if package["name"] == "oxyde"]
+pending = [i for i, package in packages.items() if package["name"] in SHIPPED]
 linked = set()
 while pending:
     current = pending.pop()
