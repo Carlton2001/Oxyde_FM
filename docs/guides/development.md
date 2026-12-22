@@ -59,7 +59,7 @@ The full Windows suite uses a private TEMP/TMP, compiles all targets, builds bin
 ./scripts/test-windows.ps1 -Offline
 ```
 
-`.github/workflows/tests.yml` uses the same script. On Linux, `bash scripts/test-linux.sh --offline` runs the same passes as `linux.yml`: see [Linux development](linux-development.md), which also covers `scripts/check-windows.sh` for compiling the Windows target from Linux.
+`.github/workflows/tests.yml` uses the same script. On Linux, `bash scripts/test-linux.sh --offline` runs the passes of `linux.yml` and the media tests: see [Linux development](linux-development.md), which also covers `scripts/check-windows.sh` for compiling the Windows target from Linux.
 
 Native CI uses current stable Rust and the dev profile, with Cargo dependencies restored by a pinned `Swatinem/rust-cache`. This cache is separate from the release distribution cache and saved only after success on the default branch. An Oxyde-only change keeps the dependency key; compiler, manifests, lockfile and Rust configuration are part of it.
 

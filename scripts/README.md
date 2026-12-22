@@ -3,7 +3,8 @@
 | Script | Purpose |
 | --- | --- |
 | `test-windows.ps1` | Full native Windows suite, also used by CI |
-| `test-linux.sh` | Full native Linux suite, with the same passes as CI |
+| `test-linux.sh` | Full native Linux suite: the passes of CI, plus the media tests its runner cannot run |
+| `test-linux-prerequisites.sh` | Linux tests that return early where a tool is missing, failing if one did |
 | `check-linux.sh` | Warning-free `cargo check` on Linux |
 | `check-windows.sh`, `llvm-rc-crate-root.sh` | Compile the Windows target from Linux |
 | `show-file-chooser.sh` | Show the running Oxyde's Open and Save chooser through its portal interface, without another application |

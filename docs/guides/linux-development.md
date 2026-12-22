@@ -22,7 +22,7 @@ export CARGO_TARGET_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oxyde-gpui/target"
 cargo build --locked --workspace --bins
 ```
 
-The full suite is `bash scripts/test-linux.sh`, with `--offline` once the dependencies are downloaded. It builds in `target/`: run it from a checkout on a Linux filesystem, not from a Windows folder mounted in WSL.
+The full suite is `bash scripts/test-linux.sh`, with `--offline` once the dependencies are downloaded. It builds in `target/`: run it from a checkout on a Linux filesystem, not from a Windows folder mounted in WSL. Its last pass, `scripts/test-linux-prerequisites.sh`, fails if a sandbox, media or video test skipped its check: it needs bubblewrap, libseccomp, Python, a kernel with Landlock, a sound server and `gst-launch-1.0` with the OpenH264 encoder. CI runs it on the sandbox tests only, without the sound one.
 
 Run on an **isolated profile** when testing file operations, so configuration, cache, trash and temporary files stay in a disposable folder:
 

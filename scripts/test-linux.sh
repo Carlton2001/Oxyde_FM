@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Full native Linux suite, with the same passes as .github/workflows/linux.yml.
+# Full native Linux suite: the passes of .github/workflows/linux.yml, media included.
 set -euo pipefail
 
 usage() {
@@ -25,3 +25,7 @@ python3 scripts/test_workers.py "${offline[@]}" -- \
 # Their 2 s deadlines fail intermittently while the whole suite loads the machine.
 python3 scripts/test_workers.py "${offline[@]}" -- \
     cargo test --locked "${offline[@]}" -p oxyde-ui --lib preview_jobs
+# They pass without checking anything where bubblewrap, an encoder or sound is missing.
+python3 scripts/test_workers.py "${offline[@]}" -- \
+    bash scripts/test-linux-prerequisites.sh "${offline[@]}" \
+    linux_sandbox:: linux_media:: linux_video::
