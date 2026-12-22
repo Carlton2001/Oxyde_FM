@@ -86,7 +86,6 @@ fn initialize_logging() {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"));
     logger
         .filter_module("oxyde", log::LevelFilter::Info)
-        .filter_module("oxyde_lib", log::LevelFilter::Info)
         .format(|buffer, record| {
             // GPUI's `log_err` names no target outside a `crates/` tree: name its line instead.
             let location = record.target().is_empty().then(|| {

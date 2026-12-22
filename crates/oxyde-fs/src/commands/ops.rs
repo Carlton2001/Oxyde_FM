@@ -91,16 +91,16 @@ pub use linux_trash::{
 /// Empty the Recycle Bin (permanently delete all items)
 pub async fn empty_trash() -> Result<(), CommandError> {
     let started = std::time::Instant::now();
-    info!(target: "oxyde_lib::trash_purge", "stage=start mode=empty");
+    info!(target: "oxyde::trash_purge", "stage=start mode=empty");
 
     crate::platform::platform()
         .empty_trash()
         .map_err(|error| {
-            log::warn!(target: "oxyde_lib::trash_purge", "stage=empty_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
+            log::warn!(target: "oxyde::trash_purge", "stage=empty_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
             CommandError::TrashError(error)
         })?;
 
-    info!(target: "oxyde_lib::trash_purge", "stage=end mode=empty wall_s={:.6}", started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_purge", "stage=end mode=empty wall_s={:.6}", started.elapsed().as_secs_f64());
 
     Ok(())
 }
@@ -109,15 +109,15 @@ pub async fn empty_trash() -> Result<(), CommandError> {
 /// Permanently delete specific items from the Recycle Bin
 pub async fn purge_recycle_bin(paths: Vec<String>) -> Result<(), CommandError> {
     let started = std::time::Instant::now();
-    info!(target: "oxyde_lib::trash_purge", "stage=start mode=selected requested={}", paths.len());
+    info!(target: "oxyde::trash_purge", "stage=start mode=selected requested={}", paths.len());
     let trash_items = crate::platform::platform()
         .list_trash_items()
         .map_err(|error| {
-            log::warn!(target: "oxyde_lib::trash_purge", "stage=enumeration_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
+            log::warn!(target: "oxyde::trash_purge", "stage=enumeration_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
             CommandError::TrashError(error)
         })?;
 
-    info!(target: "oxyde_lib::trash_purge", "stage=enumerated available={} wall_s={:.6}", trash_items.len(), started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_purge", "stage=enumerated available={} wall_s={:.6}", trash_items.len(), started.elapsed().as_secs_f64());
 
     let normalize = |p: &std::path::Path| -> String {
         p.to_string_lossy()
@@ -143,21 +143,21 @@ pub async fn purge_recycle_bin(paths: Vec<String>) -> Result<(), CommandError> {
             items_to_purge.push(item.clone());
         } else {
             unavailable += 1;
-            log::warn!(target: "oxyde_lib::trash_purge", "stage=selection_unavailable id={path_str:?}");
+            log::warn!(target: "oxyde::trash_purge", "stage=selection_unavailable id={path_str:?}");
         }
     }
 
     if !items_to_purge.is_empty() {
-        info!(target: "oxyde_lib::trash_purge", "stage=shell_delete_start selected={} preparation_s={:.6}", items_to_purge.len(), started.elapsed().as_secs_f64());
+        info!(target: "oxyde::trash_purge", "stage=shell_delete_start selected={} preparation_s={:.6}", items_to_purge.len(), started.elapsed().as_secs_f64());
         crate::platform::platform()
             .purge_trash_items(items_to_purge)
             .map_err(|error| {
-                log::warn!(target: "oxyde_lib::trash_purge", "stage=shell_delete_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
+                log::warn!(target: "oxyde::trash_purge", "stage=shell_delete_failed wall_s={:.6} error={error}", started.elapsed().as_secs_f64());
                 CommandError::TrashError(error)
             })?;
     }
 
-    info!(target: "oxyde_lib::trash_purge", "stage=end mode=selected wall_s={:.6}", started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_purge", "stage=end mode=selected wall_s={:.6}", started.elapsed().as_secs_f64());
     unavailable_selection(unavailable)
 }
 

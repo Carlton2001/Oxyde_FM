@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const TARGET: &str = "oxyde_lib::copy_timing";
+const TARGET: &str = "oxyde::copy_timing";
 
 #[derive(Clone, Copy)]
 pub enum Phase {

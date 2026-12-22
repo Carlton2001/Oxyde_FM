@@ -278,7 +278,7 @@ impl FileOperationManager {
             selected_sources.push(selected);
         }
 
-        log::info!(target: "oxyde_lib::copy_timing",
+        log::info!(target: "oxyde::copy_timing",
             "copy_source_selection op={} selected_roots={} wall_s={:.6}",
             op.lock().unwrap().id, sources.len(), selection_started.elapsed().as_secs_f64());
 
@@ -535,7 +535,7 @@ impl FileOperationManager {
         )
         .map_err(|error| error.to_string())?;
 
-        log::info!(target: "oxyde_lib::copy_timing",
+        log::info!(target: "oxyde::copy_timing",
             "copy_plan_traversal op={} files={} directories={} wall_s={:.6}",
             op.lock().unwrap().id, total_files, directories_to_create.len(), traversal_started.elapsed().as_secs_f64());
 
@@ -729,7 +729,7 @@ impl FileOperationManager {
             }
         };
 
-        log::info!(target: "oxyde_lib::copy_timing",
+        log::info!(target: "oxyde::copy_timing",
             "copy_plan op={} copying_files={} total_bytes={} workers_available={} solid_state={} turbo={} normal_workers=1",
             op.lock().unwrap().id, num_tasks, total_bytes, concurrency, solid_state,
             turbo_flag.load(Ordering::Relaxed));

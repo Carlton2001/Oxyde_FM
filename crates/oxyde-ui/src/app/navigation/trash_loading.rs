@@ -83,7 +83,7 @@ impl OxydeApp {
                         match update {
                             Update::Batch(_, _) => {
                                 if first {
-                                    log::info!(target: "oxyde_lib::trash_listing",
+                                    log::info!(target: "oxyde::trash_listing",
                                         "stage=first_batch items={} elapsed_s={:.6}",
                                         tab.files.len(), started.elapsed().as_secs_f64());
                                     if reset_scroll {

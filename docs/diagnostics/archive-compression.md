@@ -1,6 +1,6 @@
 # Measuring archive compression
 
-`oxyde_lib::archive_timing` logs separate plan preparation, encoding and publication. The Windows supervisor adds worker startup, parent handler time, checks, event waits and frame/read/write/checkpoint counters. Counters change neither limits nor protocol.
+`oxyde::archive_timing` logs separate plan preparation, encoding and publication. The Windows supervisor adds worker startup, parent handler time, checks, event waits and frame/read/write/checkpoint counters. Counters change neither limits nor protocol.
 
 The `archive_extraction_benchmark` example measures production extraction without and with Turbo, for the four formats built from one folder; extracted content is verified untimed. `archive_worker_timing` lines separate `read_handler_s` (source reads) and `chunk_handler_s` (writing decoded data).
 
@@ -9,7 +9,7 @@ The `archive_extraction_benchmark` example measures production extraction withou
 Close Oxyde before rebuilding shared binaries:
 
 ```powershell
-$env:RUST_LOG = "warn,oxyde_lib::archive_timing=info"
+$env:RUST_LOG = "warn,oxyde::archive_timing=info"
 python scripts/test_workers.py --offline -- cargo run --offline --locked -p oxyde-archive --example archive_compression_benchmark -- "C:\data\folder"
 ```
 

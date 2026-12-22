@@ -27,7 +27,7 @@ pub fn list_trash_unsorted() -> Result<Vec<TrashEntry>, CommandError> {
         .list_trash_items()
         .map_err(CommandError::TrashError)?;
     let entries: Vec<_> = items.iter().filter_map(entry).collect();
-    info!(target: "oxyde_lib::trash_listing", "mode=freedesktop items={} records={} total_s={:.6}",
+    info!(target: "oxyde::trash_listing", "mode=freedesktop items={} records={} total_s={:.6}",
         entries.len(), items.len(), started.elapsed().as_secs_f64());
     Ok(entries)
 }
@@ -199,9 +199,9 @@ fn selection_failure(path: String, issue: TrashRestoreIssue) -> (String, String)
 
 pub async fn empty_trash() -> Result<(), CommandError> {
     let started = std::time::Instant::now();
-    info!(target: "oxyde_lib::trash_purge", "stage=start mode=empty");
+    info!(target: "oxyde::trash_purge", "stage=start mode=empty");
     platform().empty_trash().map_err(CommandError::TrashError)?;
-    info!(target: "oxyde_lib::trash_purge", "stage=end mode=empty wall_s={:.6}", started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_purge", "stage=end mode=empty wall_s={:.6}", started.elapsed().as_secs_f64());
     Ok(())
 }
 
@@ -214,14 +214,14 @@ pub async fn purge_recycle_bin(paths: Vec<String>) -> Result<(), CommandError> {
         .map_err(CommandError::TrashError)?;
     let (selected, failures) = select(items, paths);
     for (path, issue) in &failures {
-        log::warn!(target: "oxyde_lib::trash_purge", "stage=selection_unavailable id={path:?} issue={issue:?}");
+        log::warn!(target: "oxyde::trash_purge", "stage=selection_unavailable id={path:?} issue={issue:?}");
     }
     if !selected.is_empty() {
         platform()
             .purge_trash_items(selected)
             .map_err(CommandError::TrashError)?;
     }
-    info!(target: "oxyde_lib::trash_purge", "stage=end mode=selected wall_s={:.6}", started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_purge", "stage=end mode=selected wall_s={:.6}", started.elapsed().as_secs_f64());
     super::unavailable_selection(failures.len())
 }
 
@@ -275,12 +275,12 @@ pub async fn restore_items_report(paths: Vec<String>) -> Result<TrashRestoreRepo
         match platform().restore_trash_items(vec![item]) {
             Ok(()) => report.restored.push(original),
             Err(error) => {
-                log::warn!(target: "oxyde_lib::trash_restore", "stage=item_failed destination={original:?} error={error}");
+                log::warn!(target: "oxyde::trash_restore", "stage=item_failed destination={original:?} error={error}");
                 report.failures.push((original, error));
             }
         }
     }
-    info!(target: "oxyde_lib::trash_restore", "stage=end restored={} failed={} wall_s={:.6}",
+    info!(target: "oxyde::trash_restore", "stage=end restored={} failed={} wall_s={:.6}",
         report.restored.len(), report.failures.len(), started.elapsed().as_secs_f64());
     Ok(report)
 }

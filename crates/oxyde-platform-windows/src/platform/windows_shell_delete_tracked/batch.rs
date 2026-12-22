@@ -104,7 +104,7 @@ fn execute(
     let wall = started.elapsed();
     let setup = timing.setup.unwrap_or(wall);
     let native = timing.native;
-    log::info!(target: "oxyde_lib::delete_timing",
+    log::info!(target: "oxyde::delete_timing",
         "trash_native_batch first={:?} files={} completed={} recycle={} failed={} cancelled={} wall_s={:.6} setup_s={:.6} native_s={:.6} proof_s={:.6} remaining_s={:.6}",
         files.first().map(|(path, _, _)| path), files.len(), outcomes.iter().filter(|outcome| outcome.completed).count(),
         files.first().map(|(_, recycle, _)| *recycle).unwrap_or(false), outcomes.iter().any(|outcome| !outcome.completed || outcome.error.is_some()),

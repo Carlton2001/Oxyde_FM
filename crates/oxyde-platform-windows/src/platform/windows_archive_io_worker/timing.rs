@@ -105,7 +105,7 @@ impl Timing {
 
 impl Drop for Timing {
     fn drop(&mut self) {
-        log::info!(target: "oxyde_lib::archive_timing",
+        log::info!(target: "oxyde::archive_timing",
             "archive_worker_timing mode={} success={} wall_s={:.6} setup_s={:.6} handler_s={:.6} read_handler_s={:.6} chunk_handler_s={:.6} controls_s={:.6} transport_wait_s={:.6} transport_waits={} frames={} reads={} read_bytes={} writes={} write_bytes={} checkpoints={} chunks={} chunk_bytes={}",
             self.mode, self.success, self.started.elapsed().as_secs_f64(), self.setup.as_secs_f64(),
             self.handler.as_secs_f64(), self.read_handler.as_secs_f64(), self.chunk_handler.as_secs_f64(), self.controls.as_secs_f64(), self.sleep.as_secs_f64(), self.sleeps, self.frames,

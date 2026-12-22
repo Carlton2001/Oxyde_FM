@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 fn failure(issue: TrashRestoreIssue, path: &Path, detail: impl ToString) -> io::Error {
-    log::warn!(target: "oxyde_lib::trash_restore", "stage=native_validation_or_move issue={issue:?} path={path:?} error={}", detail.to_string());
+    log::warn!(target: "oxyde::trash_restore", "stage=native_validation_or_move issue={issue:?} path={path:?} error={}", detail.to_string());
     io::Error::other(TrashRestoreFailure {
         issue,
         path: path.to_string_lossy().into_owned(),

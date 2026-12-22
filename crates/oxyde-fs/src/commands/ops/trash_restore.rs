@@ -49,7 +49,7 @@ fn restore_selected(
                 detail: "Selection does not identify exactly one trash item".into(),
             }
             .to_string();
-            log::warn!(target: "oxyde_lib::trash_restore", "stage=selection id={path:?} error={error}");
+            log::warn!(target: "oxyde::trash_restore", "stage=selection id={path:?} error={error}");
             report.failures.push((path, error));
             continue;
         };
@@ -63,17 +63,17 @@ fn restore_selected(
         let started = std::time::Instant::now();
         match restore(item.clone()) {
             Ok(()) => {
-                log::debug!(target: "oxyde_lib::trash_restore", "stage=item_completed id={:?} destination={original:?} wall_s={:.6}", item.id, started.elapsed().as_secs_f64());
+                log::debug!(target: "oxyde::trash_restore", "stage=item_completed id={:?} destination={original:?} wall_s={:.6}", item.id, started.elapsed().as_secs_f64());
                 report.restored.push(original);
             }
             Err(error) => {
-                log::warn!(target: "oxyde_lib::trash_restore", "stage=item_failed id={:?} destination={original:?} wall_s={:.6} error={error}", item.id, started.elapsed().as_secs_f64());
+                log::warn!(target: "oxyde::trash_restore", "stage=item_failed id={:?} destination={original:?} wall_s={:.6} error={error}", item.id, started.elapsed().as_secs_f64());
                 report.failures.push((original, error));
             }
         }
         let processed = report.restored.len() + report.failures.len();
         if processed % 256 == 0 {
-            info!(target: "oxyde_lib::trash_restore", "stage=progress processed={processed} restored={} failed={}", report.restored.len(), report.failures.len());
+            info!(target: "oxyde::trash_restore", "stage=progress processed={processed} restored={} failed={}", report.restored.len(), report.failures.len());
         }
     }
     report
@@ -104,23 +104,23 @@ fn requested_by_id(items: Vec<trash::TrashItem>, paths: &[String]) -> Vec<trash:
 
 pub async fn restore_items_report(paths: Vec<String>) -> Result<TrashRestoreReport, CommandError> {
     let started = std::time::Instant::now();
-    info!(target: "oxyde_lib::trash_restore", "stage=start requested={}", paths.len());
+    info!(target: "oxyde::trash_restore", "stage=start requested={}", paths.len());
     let items = crate::platform::platform()
         .list_trash_items()
         .map_err(|error| {
-            log::warn!(target: "oxyde_lib::trash_restore", "stage=enumeration error={error}");
+            log::warn!(target: "oxyde::trash_restore", "stage=enumeration error={error}");
             CommandError::TrashError(error)
         })?;
-    info!(target: "oxyde_lib::trash_restore", "stage=enumerated available={} wall_s={:.6}", items.len(), started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_restore", "stage=enumerated available={} wall_s={:.6}", items.len(), started.elapsed().as_secs_f64());
     let items = requested_by_id(items, &paths)
         .iter()
         .map(item_with_correct_restore_name)
         .collect();
-    info!(target: "oxyde_lib::trash_restore", "stage=names_resolved wall_s={:.6}", started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_restore", "stage=names_resolved wall_s={:.6}", started.elapsed().as_secs_f64());
     let report = restore_selected(items, paths, |item| {
         crate::platform::platform().restore_trash_items(vec![item])
     });
-    info!(target: "oxyde_lib::trash_restore", "stage=end restored={} failed={} wall_s={:.6}", report.restored.len(), report.failures.len(), started.elapsed().as_secs_f64());
+    info!(target: "oxyde::trash_restore", "stage=end restored={} failed={} wall_s={:.6}", report.restored.len(), report.failures.len(), started.elapsed().as_secs_f64());
     Ok(report)
 }
 

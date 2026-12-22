@@ -549,7 +549,7 @@ impl FileOperationManager {
             let mut locked = op_arc.lock().unwrap();
             if !Self::is_final(&locked.status) {
                 locked.set_turbo(enabled);
-                log::info!(target: "oxyde_lib::copy_timing", "operation_turbo op={} enabled={}", id, enabled);
+                log::info!(target: "oxyde::copy_timing", "operation_turbo op={} enabled={}", id, enabled);
             }
         }
     }
@@ -623,7 +623,7 @@ impl FileOperationManager {
 
     pub fn cancel_operation(&self, id: &str) -> bool {
         let requested = std::time::Instant::now();
-        log::info!(target: "oxyde_lib::delete_timing", "operation_cancel_requested op={}", id);
+        log::info!(target: "oxyde::delete_timing", "operation_cancel_requested op={}", id);
         let ops = self.operations.lock().unwrap();
         if let Some(op) = ops.get(id) {
             let mut locked_op = op.lock().unwrap();
@@ -631,7 +631,7 @@ impl FileOperationManager {
                 return false;
             }
             locked_op.cancel_flag.store(true, Ordering::Relaxed);
-            log::info!(target: "oxyde_lib::delete_timing", "operation_cancel_accepted op={} request_wait_s={:.6}", id, requested.elapsed().as_secs_f64());
+            log::info!(target: "oxyde::delete_timing", "operation_cancel_accepted op={} request_wait_s={:.6}", id, requested.elapsed().as_secs_f64());
             if !locked_op.execution_started {
                 locked_op.status = OpStatus::Cancelled;
             }

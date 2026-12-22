@@ -84,7 +84,7 @@ pub(super) fn purge(items: &[trash::TrashItem]) -> Result<(), String> {
         match purge_one(item) {
             Ok(info) => purged.push(info),
             Err(error) => {
-                log::warn!(target: "oxyde_lib::trash_purge", "stage=item_left error={error}");
+                log::warn!(target: "oxyde::trash_purge", "stage=item_left error={error}");
                 first_left.get_or_insert(error);
             }
         }
@@ -162,7 +162,7 @@ pub(super) fn restore(item: &trash::TrashItem) -> Result<(), String> {
     })?;
     // The content is back; a leftover record is skipped by listings, never restored twice.
     if let Err(error) = std::fs::remove_file(info) {
-        log::warn!(target: "oxyde_lib::trash_restore", "stage=record_cleanup id={info:?} error={error}");
+        log::warn!(target: "oxyde::trash_restore", "stage=record_cleanup id={info:?} error={error}");
     }
     forget_directory_sizes(&[info]);
     Ok(())
@@ -193,7 +193,7 @@ fn forget_directory_sizes(infos: &[&Path]) {
             Err(error) => Err(error),
         };
         if let Err(error) = result {
-            log::warn!(target: "oxyde_lib::trash", "stage=directory_sizes cache={cache:?} error={error}");
+            log::warn!(target: "oxyde::trash", "stage=directory_sizes cache={cache:?} error={error}");
         }
     }
 }

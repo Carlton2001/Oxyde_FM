@@ -22,7 +22,7 @@ pub(in crate::platform) fn items(
         };
         match std::fs::remove_file(&record) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                log::warn!(target: "oxyde_lib::trash_purge", "stage=record_left record={record:?} error={error}");
+                log::warn!(target: "oxyde::trash_purge", "stage=record_left record={record:?} error={error}");
             }
             _ => {}
         }
@@ -51,7 +51,7 @@ fn what_can_go(
             continue;
         };
         if let [path] = batch.as_slice() {
-            log::warn!(target: "oxyde_lib::trash_purge", "stage=item_left path={path:?} error={error}");
+            log::warn!(target: "oxyde::trash_purge", "stage=item_left path={path:?} error={error}");
             first_left.get_or_insert_with(|| format!("{}: {error}", path.display()));
             continue;
         }

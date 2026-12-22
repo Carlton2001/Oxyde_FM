@@ -317,7 +317,7 @@ impl FileOperationManager {
             )
         };
         #[cfg(target_os = "windows")]
-        log::info!(target: "oxyde_lib::delete_timing", "trash_selection op={} selected={} wall_s={:.6}",
+        log::info!(target: "oxyde::delete_timing", "trash_selection op={} selected={} wall_s={:.6}",
             op.lock().unwrap().id, selected.len(), selection_started.elapsed().as_secs_f64());
         #[cfg(target_os = "windows")]
         let real_sources = selected

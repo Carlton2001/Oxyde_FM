@@ -66,7 +66,7 @@ pub(crate) fn stream(emit: &mut dyn FnMut(Vec<TrashEntry>) -> bool) -> Result<()
             }
         }
     }
-    log::info!(target: "oxyde_lib::trash_listing",
+    log::info!(target: "oxyde::trash_listing",
         "mode=native_display items={} shell_s={:.6} enrichment_s={:.6}",
         count, started.elapsed().saturating_sub(enrichment).as_secs_f64(),
         enrichment.as_secs_f64());

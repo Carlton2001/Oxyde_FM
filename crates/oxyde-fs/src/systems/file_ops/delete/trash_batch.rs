@@ -54,7 +54,7 @@ impl FileOperationManager {
     ) -> Result<(), String> {
         let started = std::time::Instant::now();
         let batch_size = diagnostic_batch_size();
-        log::info!(target: "oxyde_lib::delete_timing", "trash_batch_plan op={} selected={} batch_size={} turbo={}",
+        log::info!(target: "oxyde::delete_timing", "trash_batch_plan op={} selected={} batch_size={} turbo={}",
             op.lock().unwrap().id, selected.len(), batch_size, control.turbo.load(Ordering::Relaxed));
         let mut index = 0;
         let mut batches = 0;

@@ -15,12 +15,12 @@ pub fn list_trash_unsorted() -> Result<Vec<TrashEntry>, CommandError> {
     let started = std::time::Instant::now();
     match crate::platform::platform().list_trash_entries() {
         Ok(Some(entries)) => {
-            log::info!(target: "oxyde_lib::trash_listing",
+            log::info!(target: "oxyde::trash_listing",
                 "mode=native_display items={} total_s={:.6}", entries.len(), started.elapsed().as_secs_f64());
             return Ok(entries);
         }
         Ok(None) => {}
-        Err(error) => log::warn!(target: "oxyde_lib::trash_listing",
+        Err(error) => log::warn!(target: "oxyde::trash_listing",
             "Native display listing failed, falling back to Shell properties: {error}"),
     }
     list_trash_from_shell(started)
@@ -96,7 +96,7 @@ fn list_trash_from_shell(started: std::time::Instant) -> Result<Vec<TrashEntry>,
         })
         .collect();
 
-    log::info!(target: "oxyde_lib::trash_listing",
+    log::info!(target: "oxyde::trash_listing",
         "items={} enumeration_s={:.6} enrichment_s={:.6} total_s={:.6}",
         entries.len(), enumerated.as_secs_f64(),
         started.elapsed().saturating_sub(enumerated).as_secs_f64(),
