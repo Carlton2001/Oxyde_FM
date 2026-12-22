@@ -1,6 +1,6 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 80dec539 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur 3bdb63d2 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
@@ -230,7 +230,7 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | platform-api | 37 | 5856 |
 | worker-runtime | 3 | 101 |
 | platform-windows | 143 | 34851 |
-| platform-linux | 84 | 17134 |
+| platform-linux | 84 | 17132 |
 | preview | 18 | 2922 |
 | rename | 11 | 2530 |
 | config | 6 | 1217 |

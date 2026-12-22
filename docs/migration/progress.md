@@ -28,7 +28,7 @@ La dernière décision et le tableau ci-dessous font foi. Les consignes de repri
 | 9 — Interface et outils | Validé | `10608a67` | `98051401` | 2 427 réussis, 66 ignorés | Fedora WSL2, 2 021 réussis, 17 ignorés | Revue indépendante favorable après corrections de documentation et de licence | C19 |
 | 10 — Exécutables | Validé | `24ba1e9f` | `4d6b84ba` | 2 427 réussis, 66 ignorés | Fedora WSL2, 2 021 réussis, 17 ignorés | Revue indépendante favorable, trois remarques mineures corrigées | aucune |
 | 11 — Racine virtuelle | Validé | `155964cc` | `80dec539` | 2 427 réussis, 66 ignorés | Fedora WSL2, 2 021 réussis, 17 ignorés | Revue indépendante favorable, quatre remarques mineures traitées | aucune, registre vide |
-| 12 — Recette | à faire | | | | | | |
+| 12 — Recette | Recevable, Linux natif à passer | `cb075075` | `3bdb63d2` | 2 427 réussis, 66 ignorés | Fedora WSL2, 2 021 réussis, 17 ignorés | Revue indépendante de l’ensemble favorable, une remarque mineure corrigée | aucune, registre vide |
 
 ## Points à suivre
 
@@ -36,12 +36,11 @@ Aucune alerte bloquante pour les deux déplacements de tests du pilote. Les risq
 
 | Suivi | Observation | Vérification attendue |
 |---|---|---|
-| 0-R7 | Bruit sur les mesures d’exécution à version identique. Le chronométrage Cargo sort du périmètre. | Vérifier les parcours touchés en cas de risque et comparer les performances à la recette sur machines natives. Un parcours essentiel sans preuve exploitable empêche la validation finale. |
-| 0-R6 | Erreurs de handles GPUI après la demande de fermeture Windows. Lots 9 à 11 : emplacements déjà connus, tous après la demande, aucun nouveau. | Vérifier l’arrêt avec la distribution non instrumentée lors des changements de cycle de vie ou d’interface, au plus tard à la recette. Examiner toute erreur nouvelle ou antérieure à la fermeture. |
-| 0-R5 | Avertissement historique LNK4104 de la DLL de dialogue. Lots 10 et 11 : exports COM inchangés. | Vérifier les exports COM et le fonctionnement du dialogue lors du contrôle de distribution Windows. |
-| 7a-T | `oxyde.exe` release Windows +864 768 octets (+1,6 %) à l’extraction d’oxyde-rename, sans changement d’imports ; Linux +0,34 %. Pas d’optimisation à l’édition de liens entre crates. 7b, sans extraction : Windows +0 octet, Linux −93 312 (−0,13 %). 7c face à 7b, Windows +96 256 octets et Linux +119 400 (+0,172 % dans les deux cas), imports inchangés. 7d face à 7c, Windows −1 024 octets (−0,002 %), Linux +40 088 (+0,058 %), imports inchangés. Lot 9 face à 7d, Windows +94 720 (+0,169 %), Linux +59 160 (+0,085 %), imports inchangés. Lot 10 face au lot 9, Windows +3 584 (+0,006 %), Linux −94 336 (−0,136 %), imports inchangés. Lot 11 face au lot 10, Windows −1 024 (−0,002 %), Linux −76 800 (−0,111 %), imports inchangés. | Décider au lot 12 d’une éventuelle LTO, chronométrage à l’appui. |
-| 11-C | Clippy signale sept avertissements hérités des lots 5 à 9 : une conversion inutile (`thumbnails.rs`), deux fichiers avec du code après leurs tests, un test à initialiser autrement, deux `Default` manquants et un `Result<_, ()>` dans oxyde-ui. `cargo check` n’en signale aucun. | Les traiter au lot 12 ou les accepter. |
-| Linux natif | WSLg ne couvre pas les pilotes vidéo et le bureau natif. | Valider ces chemins sur un poste Linux dès qu’un changement en dépend et à la recette. |
+| 0-R7 | Windows natif : parité confirmée au lot 12. Linux : parité sous WSL2 seulement. | Mesurer sur un poste Linux natif avec `lot12/linux-native/run.sh`. |
+| 7a-T | LTO mesurée au lot 12, non activée. Complète : binaires plus petits de 8 % (Windows) et 12 % (Linux), dessin 0,1 à 0,2 ms plus court, construction 2 à 3 fois plus longue. | Choix de l’utilisateur. |
+| Linux natif | WSLg ne couvre pas les pilotes vidéo et le bureau natif. | Suivre `lot12/linux-native/LISTE.md`. Condition de la validation finale. |
+
+0-R5, 0-R6 et 11-C sont clos au lot 12.
 
 ## Entrées
 
@@ -61,6 +60,42 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-22 — Lot 12 — recette
+
+- Claude Opus 5.6, effort high. Départ propre sur `cb075075`, code sur `3bdb63d2`. Sources du produit inchangées depuis `69260716`. main reste sur `f7650f6c`, sans avance ni branche locale non fusionnée, donc aucun conflit à prévoir.
+- Référence. `88d9c79f` a le même code que la 2.3.3 publiée (`f7650f6c`). Les distributions et les binaires instrumentés des deux versions ont été reconstruits avec le pilote final, et les paquets comparés aux fichiers publiés de la 2.3.3, sommes vérifiées. Le candidat mis à jour porte la version 2.3.4 dans un clone jetable, sans tag dans ce dépôt.
+- Pilote, corrigé avant toute mesure. `9aeb059e` déclare `cfg(test)` dans la sonde et admet dans `ui_perf.py` l’erreur `dispatcher.rs:129`, déjà relevée sur la référence après la demande de fermeture. `6807720e` permet un export hors du dépôt, car Cargo refuse de construire `88d9c79f` sous la nouvelle racine. `f10c42ca` rend le client compilable contre la référence, dont deux signatures diffèrent. Il ne lit donc plus les états intermédiaires.
+- 11-C, clos par `69260716`. Clippy ne signale plus rien sur les deux OS, quatre emplacements visibles seulement sous Linux compris. Aucun changement de comportement.
+- CI et conteneur. `6c81dc40` limite la distribution Windows sur main aux changements de manifestes, comme avant le lot 11. `19aa7a40` aligne le conteneur local du DEB sur Rust 1.100.0. Il épinglait 1.99.1 depuis avant la migration, et GPUI n’y compile plus depuis sa mise à jour. La CI n’était pas touchée.
+- Distribution. Imports identiques pour tous les exécutables et la DLL sur les deux OS. Ressources Windows identiques. Face à la référence, Windows : oxyde.exe −1 990 144 octets (−3,4 %), liste −3,6 %, E/S +1,4 %, image −0,5 %, lanceur −33 %, DLL et PDFium inchangés. Linux : oxyde +696 656 (+1,0 %), E/S et liste −22 %.
+- Paquets, construits comme en CI. ZIP et Setup : mêmes fichiers (40 et 42). DEB dans son conteneur Ubuntu 24.04, archive personnelle et RPM dans Fedora 44 : mêmes listes, droits, dépendances, scripts et glibc requise. Seuls diffèrent les exécutables, les notices, les dates et la version. Dans les notices produites sous Windows, le texte MIT propre à oo7 devient le texte générique : Git y extrait le lien symbolique `client/LICENSE` comme un fichier texte. Les paquets construits sous Linux gardent le texte complet.
+- Mise à jour 2.3.3 vers 2.3.4 dans Windows Sandbox, réseau coupé, avec le Setup publié et les arguments du programme. Redémarrage automatique, 42 fichiers, configuration, thèmes, volumes et recettes identiques octet pour octet, puis conservés après fermeture. Entrées du registre conservées. Deux fichiers mis à la corbeille par la 2.3.3 sont listés et restaurés. Une copie de 3 Gio tuée en cours par la 2.3.3 est nettoyée au démarrage du candidat, source intacte. L’historique d’annulation ne survit pas à une session, avant comme après. Sous Linux, mises à jour par `apt`, `dnf` et `install.sh --update` en conteneur, sans fichier modifié ni bibliothèque manquante.
+- 0-R5, clos. Exports COM inchangés. Le dialogue Ouvrir d’une application tierce charge la DLL du candidat, affiche Oxyde et renvoie le fichier choisi. L’avertissement LNK4104 reste, sans effet.
+- 0-R6, clos. Distributions non instrumentées ouvertes, redimensionnées puis fermées sur une copie de profil, sur chaque OS. Code 0, profil enregistré, mêmes étapes. Sous Windows, erreurs de handles aux mêmes emplacements que la référence, toutes après la demande.
+- Fonctionnel. Exécutables release du candidat : 72 tests d’intégration Windows, 13 de Linux et 10 de confinement réussis. Lanceur au comportement identique. Fenêtre principale identique au pixel près, miniatures comprises.
+- 0-R7, Windows natif. `runtime_perf.py --direct` et `ui_perf.py --direct`, sept tours. Liste, images, Office, petite copie, recherche, compression, extraction et mémoire sans alerte. La copie de 1 Gio alerte, avec des pics de 0,8 à 11,7 s sur les deux versions, et la répétition reste instable : ces séries ne prouvent rien. Moyen changé : 32 paires de 256 Mio en ordre aléatoire sur un disque moins plein. Médiane de 163 ms pour chaque version, écart apparié 0,0 %, candidat plus lent 16 fois sur 32. Le code natif de copie est identique. Les alertes de la seconde série d’interface (dessin au relancement, trame la plus lente) ne se confirment pas sur 24 tours en ordre aléatoire. Démarrage 155,7 et 155,5 ms, dessin 2,49 et 2,49 ms, écarts tous compatibles avec zéro.
+- 0-R7, WSL2, à titre indicatif. Aucune alerte de lenteur. Mémoire du client de mesure réduite de 11 à 25 %, car il lie moins de code. Séries longues pour la copie : 507 et 502 ms sur disque, 441 et 441 ms en mémoire, 1 Gio 463 et 463 ms en mémoire. Interface sur 16 tours sans écart.
+- 7a-T, LTO mesurée et non activée. Constructions propres à froid et interface à quatre binaires en ordre aléatoire, écart de dessin face à la référence.
+
+  | | Sans | Thin | Fat |
+  |---|---:|---:|---:|
+  | Construction Windows | 184 s | 220 s | 423 s |
+  | Construction Linux | 120 s | 110 s | 401 s |
+  | oxyde.exe Windows | 55,95 Mo | 56,98 Mo | 51,20 Mo |
+  | oxyde Linux, sans symboles | 69,47 Mo | 70,39 Mo | 60,87 Mo |
+  | Dessin Windows, deux lancements | −2,1 et +3,3 % | −2,5 et −1,0 % | −6,7 et −2,7 % |
+  | Dessin Linux, deux lancements | −1,0 et +2,3 % | −0,8 et 0,0 % | −7,3 et −8,8 % |
+
+  Le gain de la LTO complète vaut 0,1 à 0,2 ms par trame. Les autres mesures d’interface ne changent pas. Choix laissé à l’utilisateur.
+- Revue indépendante de `f7650f6c..9aeb059e` (Claude Opus 5.6, high), avec les lots et les preuves : intégrité des fichiers, confinement, IPC, secrets, profils et arrêt. Avis favorable, aucun point bloquant ni important, une remarque mineure de CI corrigée par `6c81dc40`. Les cinq commits suivants ne touchent que l’outillage, la CI et la documentation, avec relecture locale.
+- Clôture. `3bdb63d2` reporte les contrats durables dans [workspace.md](../architecture/workspace.md) et le guide de développement.
+- Suites complètes sur `3bdb63d2`, sans commit pendant leur exécution. Windows, `scripts/test-windows.ps1 -Offline -Inventory`, 2 493 tests dont 2 427 réussis et 66 ignorés. Fedora WSL2, `bash scripts/migration/test-linux.sh`, 2 038 tests dont 2 021 réussis et 17 ignorés. Inventaires conformes aux lots 0, 6d, 7a, 7b, 7c, 7d, 8, 9, 10 et 11 sur les deux OS, aucun test ajouté ni perdu. Seul `detect-release-commit.tests.ps1` diffère des références antérieures au lot 11, comme attendu. Formatage conforme, aucun avertissement.
+- Graphe à zéro violation, registre vide, 1 119 références non publiques indicatives. Autotests des deux outils conformes, rapport régénéré. Les 27 empreintes de `inputs.json` correspondent aux fichiers versionnés.
+- Contrôles écartés. `check-windows.sh` faute de SDK dans WSL. Tests ignorés à prérequis matériels, inchangés depuis le lot 0. Sandbox et conteneurs n’exercent ni les pilotes vidéo ni un bureau Linux natif.
+- Preuves hors Git dans `~/Oxyde-migration/lot12/` (paquets, mesures, bac à sable, revue, `linux-native`) et `~/Oxyde-migration/3bdb63d2…/{windows,linux}/run1/tests.json` sur les hôtes respectifs.
+
+**Décision.** Candidat recevable sur Windows et, dans la limite de WSL2 et des conteneurs, sur Linux. Aucune régression relevée. La validation finale attend le passage sur un poste Linux natif (`lot12/linux-native/LISTE.md`), dont le plan fait une condition. Restent à décider par l’utilisateur : la LTO et le sort des outils de `scripts/migration`, de leurs workflows et de ce dossier. Rien n’est supprimé, poussé ni fusionné.
 
 ### 2026-12-22 — Lot 11 — racine virtuelle
 
