@@ -16,7 +16,7 @@ Hypothèses retenues
 
 ### Source de vérité du découpage
 
-La destination de chaque élément de production, la matrice des dépendances, l'ordre des lots et les transformations nécessaires sont encodés dans [crate-map.toml](../../scripts/migration/crate-map.toml). [crate_graph.py](../../scripts/migration/crate_graph.py) relit tout l'arbre des modules (déclarations `mod`, `#[path]`, `cfg` d'élément et d'instruction, arbres `use`, réexportations, imports globaux, chemins qualifiés, blocs `impl`) et produit le [rapport](crate-graph.md).
+La destination de chaque élément de production, la matrice des dépendances, l'ordre des lots et les transformations nécessaires sont encodés dans [crate-map.toml](../../scripts/workspace/crate-map.toml). [crate_graph.py](../../scripts/workspace/crate_graph.py) relit tout l'arbre des modules (déclarations `mod`, `#[path]`, `cfg` d'élément et d'instruction, arbres `use`, réexportations, imports globaux, chemins qualifiés, blocs `impl`) et produit le [rapport](crate-graph.md).
 
 Le contrôle `--check` échoue sur :
 
@@ -27,7 +27,7 @@ Le contrôle `--check` échoue sur :
 - un usage interdit de GPUI ou d'une bibliothèque de compression ;
 - une arête autorisée sans usage ni transformation qui la justifie ;
 - une transformation planifiée qui ne couvre plus aucune référence, ou prévue après l'extraction de sa crate source ;
-- une référence couverte par une transformation absente de l'inventaire figé [planned-references.tsv](../../scripts/migration/planned-references.tsv), ou qui en a disparu ;
+- une référence couverte par une transformation absente de l'inventaire figé `planned-references.tsv` (retiré depuis, avec `--freeze`), ou qui en a disparu ;
 - un fichier hors de l'arbre des modules qui ne figure pas dans la liste `[unreached]` de crate-map.toml.
 
 Sur 1 475 fichiers, le relevé de 36aef927 (sources de f7650f6c) ne laisse aucune violation : 288 références franchissent une frontière interdite et relèvent chacune de l'une des 26 transformations décrites plus bas. Les `cfg` sont évalués pour Windows et Linux, avec et sans test, sur les éléments, les fichiers (`#![cfg]`), les instructions et les `use` déclarés en plusieurs variantes, y compris quand un chemin traverse un autre module. Une référence compilée sur les deux OS vers un nom défini une fois par OS compte vers chacune des deux définitions. Les noms nus d'éléments du même module et les chemins de fonctions donnés aux attributs serde (`with`, `default`, `skip_serializing_if`…) comptent comme des références. `--self-test` vérifie chaque cas d'échec et chaque règle d'évaluation sur un arbre fictif, puis l'absence de faux positif sur un arbre propre. L'analyse ne développe pas les macros et ne résout pas les appels de méthode : une dépendance visible seulement par le type d'une expression apparaît à la compilation du lot, que les validations natives exécutent de toute façon.

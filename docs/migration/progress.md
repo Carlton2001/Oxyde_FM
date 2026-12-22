@@ -37,10 +37,9 @@ Aucune alerte bloquante pour les deux déplacements de tests du pilote. Les risq
 | Suivi | Observation | Vérification attendue |
 |---|---|---|
 | 0-R7 | Windows natif : parité confirmée au lot 12. Linux : parité sous WSL2 seulement. | Mesurer sur un poste Linux natif avec `lot12/linux-native/run.sh`. |
-| 7a-T | LTO mesurée au lot 12, non activée. Complète : binaires plus petits de 8 % (Windows) et 12 % (Linux), dessin 0,1 à 0,2 ms plus court, construction 2 à 3 fois plus longue. | Choix de l’utilisateur. |
 | Linux natif | WSLg ne couvre pas les pilotes vidéo et le bureau natif. | Suivre `lot12/linux-native/LISTE.md`. Condition de la validation finale. |
 
-0-R5, 0-R6 et 11-C sont clos au lot 12.
+0-R5, 0-R6 et 11-C sont clos au lot 12. 7a-T l’est par décision de l’utilisateur : pas de LTO.
 
 ## Entrées
 
@@ -60,6 +59,16 @@ Une entrée par sous-lot ou événement, la plus récente en haut, selon ce mod�
 - Revue : SHA examiné, avis, corrections
 - Point de reprise et prochaine action :
 ~~~
+
+### 2026-12-22 — Lot 12 — décisions et rangement des outils
+
+- Claude Opus 5.6, effort high. Départ propre sur `f9d06b1e`. Aucune source Rust du produit modifiée.
+- LTO, décision de l’utilisateur : non activée pour cette fusion. Mesures reportées dans le [guide de développement](../guides/development.md#measure-performance). La copie, les archives et la recherche n’ont pas été mesurées avec LTO.
+- Outils, décision de l’utilisateur. Le contrôle du graphe reste, dans `scripts/workspace/` et `workspace.yml`, sans `--freeze` ni inventaire figé : le registre des transformations est vide et toute référence hors matrice échoue. Les outils de mesure et l’inventaire des tests sont supprimés, au lieu du déplacement vers `scripts/perf/` d’abord proposé. Ils se retrouvent au commit `f9d06b1e`, que la fusion doit garder dans l’historique.
+- `scripts/test-linux.sh` lance la suite complète Linux avec les passes de `linux.yml`. Il ne refuse plus les messages `skipped:` des tests de confinement et de médias, comme la CI.
+- Kit Linux natif : `code.bundle` contient `f9d06b1e` et tous les scripts que `run.sh` appelle. Il ne dépend pas de ce dépôt. Ne pas régénérer ce bundle depuis un commit plus récent.
+- Ce dossier reste jusqu’à l’essai Linux natif, puis sera supprimé avec la section qui y renvoie dans `docs/README.md`.
+- Contrôles du graphe et suites complètes relancés sur le commit final. Journaux hors Git dans `~/Oxyde-migration/<SHA>/{windows,linux}/`.
 
 ### 2026-12-22 — Lot 12 — recette
 

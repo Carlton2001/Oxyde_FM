@@ -22,6 +22,8 @@ export CARGO_TARGET_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oxyde-gpui/target"
 cargo build --locked --workspace --bins
 ```
 
+The full suite is `bash scripts/test-linux.sh`, with `--offline` once the dependencies are downloaded. It builds in `target/`: run it from a checkout on a Linux filesystem, not from a Windows folder mounted in WSL.
+
 Run on an **isolated profile** when testing file operations, so configuration, cache, trash and temporary files stay in a disposable folder:
 
 ```bash

@@ -35,8 +35,8 @@ Run the relevant tests and report the scenarios actually discovered, failures an
 The 21 packages, what each may depend on and the services to install first: [workspace](../architecture/workspace.md). Test the package that owns the code and its consumers, not one alone. After moving code between crates, adding a dependency or changing a manifest, check the graph on the current system:
 
 ```powershell
-python scripts/migration/crate_graph.py --check
-python scripts/migration/worker_graph.py
+python scripts/workspace/crate_graph.py --check
+python scripts/workspace/worker_graph.py
 ```
 
 `crate_graph.py --items <file>` lists who uses each item of a file and what it uses. `crate_graph.py --self-test` and `worker_graph.py --self-test` check the tools themselves.
@@ -59,9 +59,24 @@ The full Windows suite uses a private TEMP/TMP, compiles all targets, builds bin
 ./scripts/test-windows.ps1 -Offline
 ```
 
-`.github/workflows/tests.yml` uses the same script. Linux uses `scripts/check-linux.sh`: see [Linux development](linux-development.md), which also covers `scripts/check-windows.sh` for compiling the Windows target from Linux.
+`.github/workflows/tests.yml` uses the same script. On Linux, `bash scripts/test-linux.sh --offline` runs the same passes as `linux.yml`: see [Linux development](linux-development.md), which also covers `scripts/check-windows.sh` for compiling the Windows target from Linux.
 
 Native CI uses current stable Rust and the dev profile, with Cargo dependencies restored by a pinned `Swatinem/rust-cache`. This cache is separate from the release distribution cache and saved only after success on the default branch. An Oxyde-only change keeps the dependency key; compiler, manifests, lockfile and Rust configuration are part of it.
+
+## Measure performance
+
+The measurement tools of the workspace migration are no longer in the tree. They remain in Git at commit `f9d06b1e`, under `scripts/migration`, with their instructions in `docs/migration/README.md`: release builds and imports, workers and engines, real GPUI frames, build times, and the test inventory. They build exports of a given commit, so run them from a checkout of `f9d06b1e` and adapt their entry points to the code measured.
+
+Link-time optimization was measured with them and is **not enabled**. Clean release builds, `oxyde` executable and time spent drawing a frame compared with 2.3.3 (two series each), on an i9-13900HX, Linux under WSL2:
+
+| | None (current) | Thin | Fat |
+| --- | ---: | ---: | ---: |
+| Build, Windows / Linux | 184 / 120 s | 220 / 110 s | 423 / 401 s |
+| Size, Windows / Linux (stripped) | 55.95 / 69.47 MB | 56.98 / 70.39 MB | 51.20 / 60.87 MB |
+| Drawing, Windows | -2.1, +3.3 % | -2.5, -1.0 % | -6.7, -2.7 % |
+| Drawing, Linux | -1.0, +2.3 % | -0.8, 0.0 % | -7.3, -8.8 % |
+
+Fat LTO saves 0.1 to 0.2 ms per frame of about 2.5 ms and leaves startup, scrolling and previews unchanged, for builds two to three times longer. Copying, archives and search were not measured with LTO. To try it without editing the manifest, set `CARGO_PROFILE_RELEASE_LTO` to `thin` or `fat`.
 
 ## Split without changing behavior
 

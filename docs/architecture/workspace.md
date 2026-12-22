@@ -34,7 +34,7 @@ oxyde-image-worker → oxyde-preview → oxyde-preview-protocol
 native crates, oxyde-ui, workers → oxyde-worker-runtime
 ~~~
 
-[`crate-map.toml`](../../scripts/migration/crate-map.toml) holds the exact matrix: the members each package may use, those its tests may add, and the libraries it must not reach. [`crate_graph.py`](../../scripts/migration/crate_graph.py) checks every reference of the code against it, [`worker_graph.py`](../../scripts/migration/worker_graph.py) the packages Cargo resolves for each target. The rules that carry a guarantee:
+[`crate-map.toml`](../../scripts/workspace/crate-map.toml) holds the exact matrix: the members each package may use, those its tests may add, and the libraries it must not reach. [`crate_graph.py`](../../scripts/workspace/crate_graph.py) checks every reference of the code against it, [`worker_graph.py`](../../scripts/workspace/worker_graph.py) the packages Cargo resolves for each target. The rules that carry a guarantee:
 
 - **The implementations of a system depend on neither the interface nor an engine.** What they need from above is installed or passed by the caller.
 - **The protocols and the archive workers never reach GPUI**, build dependencies included. The image worker does on Windows only, for the SVG renderer.

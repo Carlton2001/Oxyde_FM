@@ -2,6 +2,8 @@
 
 La carte initiale propose 21 crates. Les frontières peuvent évoluer selon les besoins du produit. Ce dossier est temporaire : il sera supprimé à la clôture du lot 12, une fois les contrats durables reportés dans `docs/architecture/` et le guide de développement. Par exception aux règles de `docs/README.md`, il est rédigé en français et contient un journal daté.
 
+> **Rangement après le lot 12.** Le contrôle du graphe est dans `scripts/workspace/`, sans inventaire figé ni `--freeze`. Les outils de mesure, l’inventaire des tests et `test-linux.sh` sont retirés du dépôt. Ils se retrouvent au commit `f9d06b1e`, auquel s’appliquent les commandes `scripts/migration/…` et `-Inventory` ci-dessous. La suite complète Linux est désormais `scripts/test-linux.sh`. Ce dossier reste jusqu’à l’essai Linux natif.
+
 **Au quotidien**, compiler et tester les modules et consommateurs touchés, puis vérifier le graphe. Pour le pilote, reprendre les inventaires du [journal](progress.md) et comparer les tests déplacés. Les commandes ci-dessous sont des outils à choisir selon le [plan](plan.md#sécurisation-de-la-migration), pas une suite à exécuter en bloc.
 
 **À la recette**, vérifier les fonctionnalités et les performances d’exécution d’Oxyde par rapport à `88d9c79f` sur Windows et Linux natifs. Entre les deux, réserver les mesures aux changements qui risquent de ralentir un parcours. La durée de compilation est hors critères.
@@ -11,33 +13,32 @@ La carte initiale propose 21 crates. Les frontières peuvent évoluer selon les 
 | [plan.md](plan.md) | Plan de migration : architecture cible, ordre des lots, contrôles, retour arrière | Quand une décision change le plan, dans le même commit que le journal qui la justifie |
 | [progress.md](progress.md) | Journal : état des lots, alertes ouvertes, entrées datées par sous-lot | À chaque ouverture, fin, revue ou suspension d'un lot |
 | [crate-graph.md](crate-graph.md) | Rapport généré du graphe des crates cibles. Ne pas modifier à la main | Régénéré à chaque fin de lot et après toute modification de `crate-map.toml` |
-| [`scripts/migration/crate-map.toml`](../../scripts/migration/crate-map.toml) | Source de vérité : destination de chaque élément, matrice des dépendances, registre des transformations | Dans le même commit que le code qu'il décrit |
-| [`scripts/migration/planned-references.tsv`](../../scripts/migration/planned-references.tsv) | Inventaire figé des références couvertes par les transformations. Ne pas modifier à la main | Par `--freeze`, dans le même commit que le code ou la carte qui le change |
-| [`scripts/migration/crate_graph.py`](../../scripts/migration/crate_graph.py) | Analyse et contrôle du graphe | Avec ses auto-tests |
-| [`test_inventory.py`](../../scripts/migration/test_inventory.py) et [ses tests](../../scripts/migration/test_inventory_checks.py) | Découverte, exécution et comparaison des scénarios par cible Cargo | Avec les scripts natifs |
-| [`test-inventory.toml`](../../scripts/migration/test-inventory.toml) | Cibles vides justifiées par OS et correspondances de noms par référence | Avec chaque déplacement de tests |
-| [`worker_graph.py`](../../scripts/migration/worker_graph.py) | Contrôle des membres et des dépendances Cargo, dont GPUI et les bibliothèques interdites aux protocoles | Avec la matrice des dépendances |
-| [`release_probe.py`](../../scripts/migration/release_probe.py) et [client Rust](../../scripts/migration/runtime_probe.rs) | Compilation des binaires de distribution, relevé des imports et préparation du client de mesure | À chaque changement des exécutables ou de leur résolution |
-| [`runtime_perf.py`](../../scripts/migration/runtime_perf.py), [contrôle](../../scripts/migration/runtime_check.py) et [tests](../../scripts/migration/runtime_perf_checks.py) | Mesures des workers et moteurs sur corpus vérifié | Selon le risque et à la recette |
-| [`build_perf.py`](../../scripts/migration/build_perf.py) | Constructions propres et incrémentales | Diagnostic facultatif hors migration, coûteux |
-| [`ui_perf.py`](../../scripts/migration/ui_perf.py) et [sonde GPUI](../../scripts/migration/ui_probe.rs) | Premier lancement, relance, défilement et aperçu | Selon le risque et à la recette |
-| [Protocole](../../scripts/migration/perf_protocol.py), [carte des fichiers](../../scripts/migration/perf-layout.toml) et [tests](../../scripts/migration/protocol_checks.py) | Ordre, entrées et décision communs aux trois bancs | Vérifier les chemins et les points d’instrumentation avant une mesure |
-| [Comparaison des distributions](../../scripts/migration/release_check.py) | Fichiers, tailles et imports | Avec les exécutables livrés |
-| [`baseline_check.py`](../../scripts/migration/baseline_check.py) et [tests](../../scripts/migration/baseline_checks.py) | Contrôle des mesures d’interface et relecture des constructions archivées | Avec les captures correspondantes |
+| [`scripts/workspace/crate-map.toml`](../../scripts/workspace/crate-map.toml) | Source de vérité : destination de chaque élément, matrice des dépendances, registre des transformations | Dans le même commit que le code qu'il décrit |
+| `scripts/migration/planned-references.tsv` | Inventaire figé des références couvertes par les transformations. Ne pas modifier à la main | Par `--freeze`, dans le même commit que le code ou la carte qui le change |
+| [`scripts/workspace/crate_graph.py`](../../scripts/workspace/crate_graph.py) | Analyse et contrôle du graphe | Avec ses auto-tests |
+| `test_inventory.py` et ses tests (`test_inventory_checks.py`) | Découverte, exécution et comparaison des scénarios par cible Cargo | Avec les scripts natifs |
+| `test-inventory.toml` | Cibles vides justifiées par OS et correspondances de noms par référence | Avec chaque déplacement de tests |
+| [`worker_graph.py`](../../scripts/workspace/worker_graph.py) | Contrôle des membres et des dépendances Cargo, dont GPUI et les bibliothèques interdites aux protocoles | Avec la matrice des dépendances |
+| `release_probe.py` et client Rust (`runtime_probe.rs`) | Compilation des binaires de distribution, relevé des imports et préparation du client de mesure | À chaque changement des exécutables ou de leur résolution |
+| `runtime_perf.py`, contrôle (`runtime_check.py`) et tests (`runtime_perf_checks.py`) | Mesures des workers et moteurs sur corpus vérifié | Selon le risque et à la recette |
+| `build_perf.py` | Constructions propres et incrémentales | Diagnostic facultatif hors migration, coûteux |
+| `ui_perf.py` et sonde GPUI (`ui_probe.rs`) | Premier lancement, relance, défilement et aperçu | Selon le risque et à la recette |
+| Protocole (`perf_protocol.py`), carte des fichiers (`perf-layout.toml`) et tests (`protocol_checks.py`) | Ordre, entrées et décision communs aux trois bancs | Vérifier les chemins et les points d’instrumentation avant une mesure |
+| Comparaison des distributions (`release_check.py`) | Fichiers, tailles et imports | Avec les exécutables livrés |
+| `baseline_check.py` et tests (`baseline_checks.py`) | Contrôle des mesures d’interface et relecture des constructions archivées | Avec les captures correspondantes |
 
 Les captures brutes, `tests.json` et les mesures de performances restent hors de Git (artefacts CI et copie durable hors de `target/`). Le journal donne leur emplacement et leur SHA.
 
 ## Commandes
 
 ~~~sh
-python scripts/migration/crate_graph.py --self-test
-python scripts/migration/crate_graph.py --check
-python scripts/migration/worker_graph.py --self-test
-python scripts/migration/worker_graph.py
-python scripts/migration/test_inventory_checks.py
+python scripts/workspace/crate_graph.py --self-test
+python scripts/workspace/crate_graph.py --check
+python scripts/workspace/worker_graph.py --self-test
+python scripts/workspace/worker_graph.py
 ~~~
 
-Pour une analyse ciblée, utiliser `python scripts/migration/crate_graph.py --items crates/oxyde-fs/src/chemin/fichier.rs`. L’option `--freeze` modifie l’inventaire. Ne l’utiliser qu’après examen des références dont le changement est justifié, puis vérifier le diff et rejouer `--check`.
+Pour une analyse ciblée, utiliser `python scripts/workspace/crate_graph.py --items crates/oxyde-fs/src/chemin/fichier.rs`. L’option `--freeze` modifie l’inventaire. Ne l’utiliser qu’après examen des références dont le changement est justifié, puis vérifier le diff et rejouer `--check`.
 
 `--check` analyse tout l'arbre et sort avec le code 1 s'il reste une violation ; `--dump FICHIER` liste chacune. Le compteur `visibility` est informatif : il diminue à mesure que les extractions élargissent les visibilités.
 

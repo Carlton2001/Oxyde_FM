@@ -1,6 +1,6 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur 3bdb63d2 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/workspace/crate_graph.py` sur 4f4304ad avec `scripts/workspace/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
@@ -17,7 +17,6 @@ Généré par `scripts/migration/crate_graph.py` sur 3bdb63d2 avec `scripts/migr
 | Transformations planifiées / références couvertes | 0 / 0 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
-| Références couvertes absentes de l'inventaire figé / disparues | 0 / 0 |
 
 ## Transformations planifiées
 
