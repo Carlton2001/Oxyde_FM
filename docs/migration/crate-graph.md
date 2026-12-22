@@ -1,6 +1,6 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur e6646c12 avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur b6b6ff0f avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
@@ -31,8 +31,8 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 
 | Fichier |
 |---|
-| `tests/support/forged_tar_worker.rs` |
-| `tests/support/sandbox_probe.rs` |
+| `crates/oxyde-integration-tests/tests/support/forged_tar_worker.rs` |
+| `crates/oxyde-integration-tests/tests/support/sandbox_probe.rs` |
 
 ## Fichiers de production sans crate cible
 
@@ -258,7 +258,7 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | rename | 11 | 2530 |
 | config | 6 | 1217 |
 | fs | 68 | 18647 |
-| archive | 29 | 8691 |
+| archive | 29 | 8695 |
 | search | 8 | 2308 |
 | ui | 452 | 125611 |
 | archive-io-worker | 2 | 188 |

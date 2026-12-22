@@ -388,7 +388,11 @@ Fournir une seule instance de Platform par processus. Conserver l'aiguillage des
 
 **Condition de sortie de 7d.** Dans commands/archive.rs, `index_archive_contents` utilise le parseur local sous `cfg(test)`. Une fois oxyde-archive compilé comme dépendance d'oxyde-search, l'appel suit le chemin de production. Exposer une API d'indexation avec contrôle d'annulation et injecter l'indexeur dans les tests de recherche. Garder les tests des lecteurs locaux chez leur propriétaire. Pour les scénarios portant sur de vrais formats, fournir au lanceur de test les chemins absolus du worker de liste et, pour les volumes RAR, du worker d'E/S. Propager ces chemins aux tâches de fond. Vérifier les résultats, archives illisibles, avertissements, filtres et annulations sur les deux OS. Faire échouer le contrôle si le worker manque, sans repli sur le parseur local.
 
-**Sortie de 7d.** Le contrat reste dans oxyde-fs. `oxyde_lib::install()` installe l’implémentation d’oxyde-archive. Le binaire construit le gestionnaire commun et le fournit aux vues. Les tests d’oxyde-search utilisent l’API annulable d’oxyde-archive, compilée comme dépendance. Le [lanceur](README.md#commandes) alimente les deux workers sur Windows et Linux. Les tests locaux sur disque restent dans oxyde-archive. Les inclusions de `tests/support/iso.rs`, `seven_block.rs` et `archive_broker.rs` sont à prendre en compte au lot 8.
+**Sortie de 7d.** Le contrat reste dans oxyde-fs. `oxyde_lib::install()` installe l’implémentation d’oxyde-archive. Le binaire construit le gestionnaire commun et le fournit aux vues. Les tests d’oxyde-search utilisent l’API annulable d’oxyde-archive, compilée comme dépendance. Le [lanceur](README.md#commandes) alimente les deux workers sur Windows et Linux. Les tests locaux sur disque restent dans oxyde-archive.
+
+### Lot 8 — intégrations
+
+**Sortie du lot 8.** Les neuf suites, leur support et leur README sont dans `crates/oxyde-integration-tests/tests/`. Le package n’a que des dépendances de développement. Les crates propriétaires incluent les fixtures partagées par `#[path]`, sans dépendance Cargo vers lui. `scripts/test_workers.py` fournit les quatre exécutables aux suites, aux tests natifs et aux deux benchmarks d’archives. `platform-native/built_binary.rs` ne lit que ces chemins. Aux lots 9 et 10, déplacer un exemple ou un binaire demande d’adapter les commandes et l’inclusion de ce module, pas la découverte.
 
 ### Bascule des exécutables, des ressources et du workspace
 

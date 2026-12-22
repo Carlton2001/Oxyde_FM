@@ -61,7 +61,7 @@ Pour la recherche, utiliser `python scripts/test_workers.py --offline -- cargo t
 
 Les chemins absolus `OXYDE_TEST_ARCHIVE_LIST_WORKER` et `OXYDE_TEST_ARCHIVE_IO_WORKER` sont obligatoires pour les tests d’indexation sur archives réelles. Le second permet de lire les volumes RAR. Les tests capturent les deux chemins avant de créer le fil de recherche et les installent sur ce fil pendant l’appel. Depuis le lot 8, le lanceur fournit aussi `OXYDE_TEST_OXYDE` et `OXYDE_TEST_IMAGE_WORKER`. Les neuf suites d’oxyde-integration-tests, les tests natifs qui lancent un exécutable et les deux benchmarks d’archives n’utilisent que ces chemins, sans recherche sur le disque. La production conserve ses chemins voisins de l’exécutable et ignore ces variables.
 
-Lors de chaque extraction, déclarer la licence du nouveau package dans `about.toml`, régénérer les notices et contrôler les empreintes des manifests, y compris celles des membres déjà extraits.
+Lors de chaque extraction, déclarer la licence du nouveau package dans `about.toml` s’il fait partie des dépendances du package racine (ce n’est pas le cas d’oxyde-integration-tests), régénérer les notices et contrôler les empreintes des manifests, y compris celles des membres déjà extraits.
 
 ### Inventaire natif
 
