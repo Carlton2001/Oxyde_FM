@@ -97,7 +97,7 @@ pub(super) fn pdfium() -> Result<&'static Pdfium, String> {
 fn load() -> Result<Pdfium, String> {
     // Test binaries run from deeper under the target folder than the executables.
     #[cfg(test)]
-    let path = super::super::built_binary::path("pdfium.dll");
+    let path = super::super::built_binary::path("oxyde").with_file_name("pdfium.dll");
     #[cfg(not(test))]
     let path = std::env::current_exe()
         .map_err(|error| error.to_string())?

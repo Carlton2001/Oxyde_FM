@@ -11,6 +11,8 @@ $savedTemp = $env:TEMP
 $savedTmp = $env:TMP
 $savedList = $env:OXYDE_TEST_ARCHIVE_LIST_WORKER
 $savedIo = $env:OXYDE_TEST_ARCHIVE_IO_WORKER
+$savedOxyde = $env:OXYDE_TEST_OXYDE
+$savedImage = $env:OXYDE_TEST_IMAGE_WORKER
 $cargoArguments = @('--locked')
 if ($Offline) { $cargoArguments += '--offline' }
 
@@ -50,6 +52,8 @@ try {
     $workers = $artifacts | ConvertFrom-Json
     $env:OXYDE_TEST_ARCHIVE_LIST_WORKER = $workers.OXYDE_TEST_ARCHIVE_LIST_WORKER
     $env:OXYDE_TEST_ARCHIVE_IO_WORKER = $workers.OXYDE_TEST_ARCHIVE_IO_WORKER
+    $env:OXYDE_TEST_OXYDE = $workers.OXYDE_TEST_OXYDE
+    $env:OXYDE_TEST_IMAGE_WORKER = $workers.OXYDE_TEST_IMAGE_WORKER
     Write-Host ('Native timing: worker/application build {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     $phaseTimer.Restart()
     if (!$Inventory) {
@@ -73,6 +77,8 @@ try {
 } finally {
     $env:OXYDE_TEST_ARCHIVE_LIST_WORKER = $savedList
     $env:OXYDE_TEST_ARCHIVE_IO_WORKER = $savedIo
+    $env:OXYDE_TEST_OXYDE = $savedOxyde
+    $env:OXYDE_TEST_IMAGE_WORKER = $savedImage
     $env:TEMP = $savedTemp
     $env:TMP = $savedTmp
     Pop-Location

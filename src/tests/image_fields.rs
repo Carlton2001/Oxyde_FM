@@ -8,7 +8,7 @@ fn one_session_reads_the_fields_of_many_files() {
     image::RgbImage::new(73, 45).save(&photo).unwrap();
     let text = directory.path().join("text.jpg");
     std::fs::write(&text, b"not a photo").unwrap();
-    let executable = crate::platform::built_binary::path("oxyde-image-worker.exe");
+    let executable = crate::platform::built_binary::path("oxyde-image-worker");
     let started = Instant::now();
     crate::platform::fixtures::with_fields_session(&executable, |request| {
         let mut read =

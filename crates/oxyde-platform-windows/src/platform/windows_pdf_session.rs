@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn session_keeps_the_document_open_across_page_requests() {
-        let executable = crate::platform::built_binary::path("oxyde.exe");
+        let executable = crate::platform::built_binary::path("oxyde");
         assert!(
             executable.is_file(),
             "Build oxyde.exe before native worker tests"
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn session_answers_text_and_page_requests_in_turn() {
-        let executable = crate::platform::built_binary::path("oxyde.exe");
+        let executable = crate::platform::built_binary::path("oxyde");
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("text.pdf");
         let content = "BT /F1 10 Tf 20 80 Td (Hello) Tj ET\n";
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn a_failed_request_starts_a_new_worker_a_few_times_but_not_once_closed() {
-        let executable = crate::platform::built_binary::path("oxyde.exe");
+        let executable = crate::platform::built_binary::path("oxyde");
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("two.pdf");
         write_pdf(&path);
@@ -449,7 +449,7 @@ mod tests {
 
     #[test]
     fn a_document_with_other_pages_is_not_reopened() {
-        let executable = crate::platform::built_binary::path("oxyde.exe");
+        let executable = crate::platform::built_binary::path("oxyde");
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("changed.pdf");
         write_pdf(&path);

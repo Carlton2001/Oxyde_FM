@@ -41,7 +41,7 @@ impl Drop for Fixture {
 
 #[test]
 fn native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained() {
-    let executable = crate::platform::built_binary::path("oxyde.exe");
+    let executable = crate::platform::built_binary::path("oxyde");
     for viewed in [false, true] {
         let fixture = Fixture::new();
         let retained_session = if viewed {

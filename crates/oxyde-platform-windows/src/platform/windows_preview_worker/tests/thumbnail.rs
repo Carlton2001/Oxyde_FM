@@ -4,7 +4,7 @@ use std::time::Duration;
 
 #[test]
 fn isolated_image_worker_renders_svg_preview() {
-    let executable = crate::platform::built_binary::path("oxyde-image-worker.exe");
+    let executable = crate::platform::built_binary::path("oxyde-image-worker");
     assert!(
         executable.is_file(),
         "Build oxyde-image-worker before this test"
@@ -23,7 +23,7 @@ fn isolated_image_worker_renders_svg_preview() {
 
 #[test]
 fn isolated_thumbnail_worker_outputs_128_pixels_directly() {
-    let executable = crate::platform::built_binary::path("oxyde-image-worker.exe");
+    let executable = crate::platform::built_binary::path("oxyde-image-worker");
     assert!(
         executable.is_file(),
         "Build oxyde-image-worker before this test"

@@ -113,7 +113,7 @@ fn exercise(path: &Path, video: bool) {
         )
         .unwrap()
     });
-    let executable = crate::platform::built_binary::path("oxyde.exe");
+    let executable = crate::platform::built_binary::path("oxyde");
     assert!(
         executable.is_file(),
         "Build all binaries before native worker tests"

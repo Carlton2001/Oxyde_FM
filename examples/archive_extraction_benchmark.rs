@@ -78,6 +78,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .format_timestamp_millis()
     .init();
+    let worker = built_binary::path("oxyde-archive-io-worker");
+    eprintln!("Archive I/O worker {}", worker.display());
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let output_root = root
         .join("target")
@@ -121,10 +123,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         source_bytes,
         output_root.display()
     );
-    let worker = root.join("target/debug/oxyde-archive-io-worker.exe");
-    if !worker.is_file() {
-        return Err("Build all debug binaries before this benchmark".into());
-    }
     let formats: Vec<String> = match std::env::args().nth(2) {
         Some(format) => vec![format],
         None => ["zip", "7z", "tar", "tar.zst"].map(String::from).to_vec(),
@@ -201,3 +199,7 @@ fn main() {
     eprintln!("This comparison requires the production Windows archive worker.");
     std::process::exit(1);
 }
+
+#[cfg(windows)]
+#[path = "../crates/platform-native/built_binary.rs"]
+mod built_binary;

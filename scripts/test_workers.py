@@ -1,4 +1,4 @@
-"""Build native test binaries and pass Cargo's archive workers to the harness."""
+"""Build native test binaries and pass Cargo's executables to the harness."""
 import argparse
 import json
 import os
@@ -7,6 +7,8 @@ import subprocess
 import sys
 
 WORKERS = {
+    "oxyde": "OXYDE_TEST_OXYDE",
+    "oxyde-image-worker": "OXYDE_TEST_IMAGE_WORKER",
     "oxyde-archive-list-worker": "OXYDE_TEST_ARCHIVE_LIST_WORKER",
     "oxyde-archive-io-worker": "OXYDE_TEST_ARCHIVE_IO_WORKER",
 }
@@ -51,6 +53,11 @@ def main():
     parser.add_argument("--github-env", action="store_true")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if not args.target_dir:
+        metadata = subprocess.check_output([
+            "cargo", "metadata", "--locked", "--offline", "--no-deps", "--format-version=1"
+        ])
+        args.target_dir = json.loads(metadata)["target_directory"]
     build = ["cargo", "build", "--locked", "--workspace", "--bins",
              "--message-format=json-render-diagnostics", "--profile", args.profile]
     if args.offline:
@@ -76,7 +83,7 @@ def main():
             env["CARGO_BUILD_TARGET"] = args.target
         if args.target_dir:
             env["CARGO_TARGET_DIR"] = args.target_dir
-        if command[:2] == ["cargo", "test"]:
+        if command[:2] in (["cargo", "test"], ["cargo", "run"]):
             # The default test profile inherits dev. Do not mix a second
             # target/profile selection into this Cargo invocation.
             flags = command[2:]
