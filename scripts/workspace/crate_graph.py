@@ -1478,7 +1478,6 @@ deps = ["high"]
 [crates.low]
 lot = "1"
 deps = []
-features_only = ["high"]
 forbid = ["gpui", "exif"]
 [crates.high]
 lot = "2"
@@ -1607,7 +1606,7 @@ def self_test() -> int:
             (has("dev", "low -> high", "a::hidden"), "statement-level cfg(test) reference reported as a test cycle"),
             (has("later", "early -> high", "a::f"), "allowed edge towards a crate extracted later"),
             (not has("prod", sym="a::Marker"), "the planned change C1 covers low -> high a::Marker"),
-            (has("prod", "low -> high", "a::f", "crates/oxyde-mm/src/g.rs:3"), "production edge outside the matrix, a features_only one included"),
+            (has("prod", "low -> high", "a::f", "crates/oxyde-mm/src/g.rs:3"), "production edge outside the matrix"),
             (has("prod", "low -> high", "a::hidden", "crates/oxyde-mm/src/b.rs:11"), "path given to a serde attribute"),
             (has("prod", "high -> native", "w::Impl") and has("prod", "high -> nativel", "l::Impl"),
              "use bindings under distinct cfg, cfg(target_os = \"linux\")"),

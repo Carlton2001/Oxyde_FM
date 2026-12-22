@@ -16,6 +16,8 @@ ARCHIVE_WORKERS = {"oxyde-archive-io-worker", "oxyde-archive-list-worker"}
 WORKERS = ARCHIVE_WORKERS | {IMAGE}
 LAUNCHER = "oxyde-folder-launcher"
 APPLICATION = "oxyde"
+# What `cargo run` resolves together, and `cargo build` builds without a selection.
+DEFAULTS = {APPLICATION, LAUNCHER} | WORKERS
 LIBRARIES = {
     "oxyde-core", "oxyde-archive-protocol", "oxyde-preview-protocol", "oxyde-preview",
     "oxyde-archive-codec", "oxyde-platform-api", "oxyde-worker-runtime",
@@ -54,9 +56,11 @@ def check(root, triple, members_only=False):
     workspace = manifest["workspace"]
     expected = {(root / path / "Cargo.toml").resolve() for path in workspace["members"]}
     actual = {Path(p["manifest_path"]).resolve() for p in members.values()}
-    if (APPLICATION not in members or expected != actual
-            or metadata["workspace_default_members"] != [members[APPLICATION]["id"]]):
-        raise ValueError(f"unexpected workspace members or defaults: {actual ^ expected}")
+    if APPLICATION not in members or expected != actual:
+        raise ValueError(f"unexpected workspace members: {actual ^ expected}")
+    defaults = {name for name, p in members.items() if p["id"] in metadata["workspace_default_members"]}
+    if defaults != DEFAULTS & members.keys():
+        raise ValueError(f"unexpected default members: {defaults ^ (DEFAULTS & members.keys())}")
     for name, package in members.items():
         path = Path(package["manifest_path"]).resolve()
         data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -65,14 +69,12 @@ def check(root, triple, members_only=False):
             raise ValueError(f"{name} must inherit the workspace version")
         if any(data["package"].get(key) != {"workspace": True} for key in ("edition", "license")):
             raise ValueError(f"{name} must inherit the workspace edition and licence")
-        # The application adds an exception of its own, and repeats the shared table.
-        lints, shared = data.get("lints"), workspace["lints"]
-        if lints != {"workspace": True} and (name != APPLICATION or {key: lints.get(key) for key in shared} != shared):
+        if data.get("lints") != {"workspace": True}:
             raise ValueError(f"{name} must follow the workspace lints")
         if package["publish"] != []:
             raise ValueError(f"{name} must not be publishable")
         policy = policies[name]
-        allowed = set(policy["deps"]).union(policy.get("features_only", []))
+        allowed = set(policy["deps"])
         test_allowed = allowed.union(policy.get("dev", []))
         for dep in package["dependencies"]:
             target = dep["name"]
@@ -144,12 +146,13 @@ def check(root, triple, members_only=False):
         return found
 
     # `cargo run` and `cargo build --workspace --bins` share their target folder: a package
-    # resolved with other features would be compiled again by each of them.
+    # resolved with other features would be compiled again by each of them. Without a
+    # selection, Cargo resolves the default members, as `cargo run` does.
     violations = []
     everything = resolved_features("--workspace")
-    for package, enabled in sorted(resolved_features("-p", APPLICATION).items()):
+    for package, enabled in sorted(resolved_features().items()):
         if enabled != everything[package]:
-            violations.append(f"{package[0]}: features differ between {APPLICATION} and the workspace")
+            violations.append(f"{package[0]}: features differ between the default members and the workspace")
 
     # Invert the unified graph, including feature activations by other members.
     unified = tree(inverse={"gpui"}) if "gpui" in tree() else set()
@@ -232,10 +235,11 @@ def synthetic(root, triple):
     def resolve(extracted=IMAGE, mode="clean", application="", package=""):
         members = {APPLICATION, extracted, *WORKERS}
         outside = ',"oxyde-platform-linux"' if mode.endswith("gated") else ""
+        defaults = {APPLICATION} if mode == "defaults" else members & DEFAULTS
         (root / "Cargo.toml").write_text(
             f'{package}[workspace.package]\nversion="1.0.0"\nedition="2021"\nlicense="GPL-3.0-only"\n'
             f'[workspace.lints.clippy]\nall="warn"\n[workspace]\nresolver="2"\n'
-            f'members={json.dumps(sorted(members))}\ndefault-members=["{APPLICATION}"]\n'
+            f'members={json.dumps(sorted(members))}\ndefault-members={json.dumps(sorted(defaults))}\n'
             f'exclude=["gpui","bridge","flate2"{outside}]\n')
         application += 'gpui={path="../gpui"}\n'
         if mode == "unified":
@@ -314,15 +318,18 @@ def self_test(triple):
         if resolve():
             raise ValueError("unexpected rejection of a clean workspace")
         refused("virtual", package='[package]\nname="root"\nversion="1.0.0"\n[lib]\npath="oxyde/src/lib.rs"\n')
-        # Every edge of the application follows the matrix, the one kept for its features too.
-        for library, permitted in (("oxyde-archive-codec", True), ("oxyde-rename", False)):
+        refused("default members", mode="defaults")
+        # Every edge of the application follows the matrix.
+        for library, permitted in (("oxyde-fs", True), ("oxyde-archive-codec", False), ("oxyde-rename", False)):
             edge = f'{library}={{path="../{library}"}}\n'
             if not permitted:
                 refused(f"oxyde -> {library}", library, application=edge)
             elif resolve(library, application=edge):
                 raise ValueError(f"unexpected rejection of {library}")
-        if not any("features differ" in line for line in resolve("oxyde-archive-io-worker", "unaligned")):
-            raise ValueError("features that recompile the application escaped detection")
+        # A helper executable shares its features with the application; another member does not.
+        for name, differs in (("oxyde-archive-io-worker", False), ("oxyde-archive-codec", True)):
+            if any("features differ" in line for line in resolve(name, "unaligned")) != differs:
+                raise ValueError(f"wrong decision on the features of the application and {name}")
         (root / "oxyde-platform-linux/Cargo.toml").write_text(
             '[package]\nname="oxyde-platform-linux"\nversion="1.0.0"\n')
         if resolve("oxyde-archive-list-worker", "gated"):

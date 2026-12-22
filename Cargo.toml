@@ -23,7 +23,16 @@ members = [
     "crates/oxyde-folder-launcher",
     "crates/oxyde-integration-tests",
 ]
-default-members = ["crates/oxyde"]
+# The application and its helper executables, so that `cargo run` resolves the features
+# of `cargo build --workspace --bins`: neither compiles the other's crates again.
+# scripts/workspace/worker_graph.py compares both.
+default-members = [
+    "crates/oxyde",
+    "crates/oxyde-archive-io-worker",
+    "crates/oxyde-archive-list-worker",
+    "crates/oxyde-image-worker",
+    "crates/oxyde-folder-launcher",
+]
 exclude = [
     "shell/oxyde-file-dialog",
     "vendor/gpui",

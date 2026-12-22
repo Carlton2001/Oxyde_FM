@@ -59,9 +59,9 @@ The interface receives the rest when it is built: `Services` carries the operati
 
 - `test-support` opens fixtures of a crate to the tests of others. Only development dependencies enable it.
 - `archive-workers` of `oxyde-platform-api`, on by default, adds the worker methods. `oxyde-fs` alone turns it off, which keeps the engine buildable without the archive protocol.
-- `oxyde` declares `oxyde-archive-codec` without using it. The edge gives `cargo run` the features `cargo build --workspace --bins` resolves; otherwise each command rebuilds the other's crates.
+- The default members are `oxyde` and its helper executables. Cargo unifies the features of the packages it selects together, so `cargo run` resolves those of `cargo build --workspace --bins` and still builds `oxyde` alone; otherwise each command would compile many of the same crates again with other features. `cargo run -p oxyde` selects the application alone and loses this.
 - Distribution scripts build the shipped packages in one command for the same reason: Cargo unifies the features of what it builds together.
-- Version, edition, license, lints and the versions of external crates that several members use live in the root manifest. Cargo cannot extend an inherited lint table: `oxyde` copies the workspace's to add its exception, and `worker_graph.py` compares them.
+- Version, edition, license, lints and the versions of external crates that several members use live in the root manifest.
 
 ## Changing a boundary
 
@@ -70,4 +70,4 @@ Keep a boundary while it serves isolation or maintenance. Merge or move it when 
 - `publish = false`, the inherited version, edition, license and lints, and its line in the root `members`;
 - its license in `about.toml` and regenerated [notices](../../licenses/dependencies/README.md), whose hashes cover every manifest;
 - a crate documentation comment stating what it does and what the caller must provide;
-- for an executable, its name in the distribution scripts, `scripts/test_workers.py` and `worker_graph.py`, and its own Windows icon (`crates/platform-native/helper_build.rs`).
+- for an executable, its line in the root `default-members`, its name in the distribution scripts, `scripts/test_workers.py` and `worker_graph.py`, and its own Windows icon (`crates/platform-native/helper_build.rs`).

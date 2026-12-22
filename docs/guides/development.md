@@ -11,7 +11,7 @@ cargo build --offline --workspace --bins
 cargo run --offline
 ```
 
-The root manifest is virtual: it only holds the members, the shared versions, the profiles and the GPUI patches. `crates/oxyde` is the application and the only default member, so `cargo run` alone does not rebuild the helper executables, which have packages of their own, such as `crates/oxyde-archive-io-worker`. Each of these packages embeds its own Windows icon (`crates/platform-native/helper_build.rs`); only `crates/oxyde/build.rs` copies PDFium next to the executables. Keep the helper executables (the three workers and `oxyde-folder-launcher`) next to the main binary. On Linux, `oxyde-image-worker` and `oxyde-folder-launcher` are empty programs: previews run in a worker of `oxyde` itself. To ship: [distribution](distribution.md).
+The root manifest is virtual: it only holds the members, the shared versions, the profiles and the GPUI patches. `crates/oxyde` is the application. The helper executables have packages of their own, such as `crates/oxyde-archive-io-worker`: they are default members too, so that `cargo run` shares its compiled crates with the build above, but `cargo run` alone does not rebuild them. Each of these packages embeds its own Windows icon (`crates/platform-native/helper_build.rs`); only `crates/oxyde/build.rs` copies PDFium next to the executables. Keep the helper executables (the three workers and `oxyde-folder-launcher`) next to the main binary. On Linux, `oxyde-image-worker` and `oxyde-folder-launcher` are empty programs: previews run in a worker of `oxyde` itself. To ship: [distribution](distribution.md).
 
 ### Dialog library (Windows)
 

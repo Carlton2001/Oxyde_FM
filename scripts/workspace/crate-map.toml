@@ -4,9 +4,7 @@
 #
 # [crates.<name>]   lot of creation, allowed production dependencies (deps),
 #                   extra dependencies allowed to tests only (dev), forbidden
-#                   third-party libraries (forbid). A "features_only" edge
-#                   is declared in Cargo.toml to align the features of two
-#                   commands: any use in the code stays outside the matrix.
+#                   third-party libraries (forbid).
 # [[rule]]          glob on the repository path; the last matching rule wins.
 #                   A separate test file follows the module that declares it.
 # [[split]]         a file whose top-level items go to different crates. Items
@@ -136,7 +134,6 @@ forbid = ["gpui"]
 [crates.oxyde]
 lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
-features_only = ["archive-codec"]
 
 # Standalone adversarial programs that the tests compile with rustc; they are
 # not modules of any crate (crates/oxyde-integration-tests/tests/README.md). Then the

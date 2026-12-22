@@ -8,13 +8,8 @@ license.workspace = true
 publish = false
 default-run = "oxyde"
 
-# The workspace lints, copied: Cargo does not extend an inherited table.
-[lints.clippy]
-permissions_set_readonly_false = "allow"
-
-[lints.cargo]
-# oxyde-archive-codec only activates features.
-unused_dependencies = "allow"
+[lints]
+workspace = true
 
 [build-dependencies]
 embed-resource.workspace = true
@@ -24,10 +19,6 @@ oxyde-ui = { path = "../oxyde-ui" }
 oxyde-archive = { path = "../oxyde-archive" }
 oxyde-fs = { path = "../oxyde-fs" }
 oxyde-platform-api = { path = "../oxyde-platform-api" }
-# Never used here: only the workers decode archives. The edge keeps `cargo run` on the
-# features that `cargo build --workspace --bins` resolves, so that neither rebuilds the
-# other's crates. scripts/workspace/worker_graph.py compares both.
-oxyde-archive-codec = { path = "../oxyde-archive-codec" }
 oxyde-config = { path = "../oxyde-config" }
 gpui.workspace = true
 gpui_platform = { workspace = true, features = ["wayland", "x11"] }
