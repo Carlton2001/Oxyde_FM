@@ -150,6 +150,10 @@ path = "crates/oxyde-archive/src/*"
 crate = "archive"
 
 [[rule]]
+path = "crates/oxyde-search/src/*"
+crate = "search"
+
+[[rule]]
 path = "crates/oxyde-fs/src/*"
 crate = "fs"
 
@@ -275,14 +279,6 @@ crate = "rename"
 [[rule]]
 path = "crates/oxyde-config/src/*"
 crate = "config"
-
-[[rule]]
-path = "src/commands/duplicates*"
-crate = "search"
-
-[[rule]]
-path = "src/commands/search*"
-crate = "search"
 
 [[rule]]
 path = "src/commands/volume_format*"

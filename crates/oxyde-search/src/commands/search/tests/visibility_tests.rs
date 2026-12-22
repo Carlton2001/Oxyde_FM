@@ -62,7 +62,7 @@ fn user_directories_with_system_names_are_searchable() {
 
 #[cfg(target_os = "windows")]
 fn set_attributes(path: &Path, attributes: u32) {
-    crate::platform::platform()
+    oxyde_platform_windows::platform::platform()
         .set_fixture_file_attributes(path, attributes)
         .unwrap();
 }

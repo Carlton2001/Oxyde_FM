@@ -1067,6 +1067,9 @@
 [added]
 
 [added.8b939711f2995e0e102fcc5181e6aec52065df78.windows]
+"oxyde-search/doc/oxyde_search/crates\\oxyde-search\\src\\lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates\\oxyde-archive\\src\\lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
 "oxyde-config/doc/oxyde_config/crates\\oxyde-config\\src\\lib.rs - (line 6)" = "Show that settings written to a path are read back."
@@ -1100,6 +1103,9 @@
 "oxyde/lib/oxyde_lib/platform::installation_tests::both_views_share_one_installation_and_refuse_replacement" = "Check that both platform accessors share one process instance and reject replacement."
 
 [added.88d9c79fde8dd6d184ed072a963489c53593ac54.linux]
+"oxyde-search/doc/oxyde_search/crates/oxyde-search/src/lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates/oxyde-archive/src/lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-archive/lib/oxyde_archive/systems::archive_volumes::tests::the_checked_volume_is_read_even_once_replaced_by_name" = "Enable the existing held volume test previously excluded by its parent cfg."
 "oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
@@ -2813,12 +2819,18 @@ names = [
 ]
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.windows]
+"oxyde-search/doc/oxyde_search/crates\\oxyde-search\\src\\lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates\\oxyde-archive\\src\\lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
 "oxyde-config/doc/oxyde_config/crates\\oxyde-config\\src\\lib.rs - (line 6)" = "Show that settings written to a path are read back."
 "oxyde-rename/doc/oxyde_rename/crates\\oxyde-rename\\src\\lib.rs - (line 6)" = "Show how a folder's normalization reveals an occupied name."
 
 [added.44542c06544aab22093f3b0a339f93ff9eb3f7f5.linux]
+"oxyde-search/doc/oxyde_search/crates/oxyde-search/src/lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates/oxyde-archive/src/lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-archive/lib/oxyde_archive/systems::archive_volumes::tests::the_checked_volume_is_read_even_once_replaced_by_name" = "Enable the existing held volume test previously excluded by its parent cfg."
 "oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
@@ -3186,19 +3198,31 @@ windows_names = [
 
 
 [added.dc1690d0715316f433b41db054cb38b6da3697a9.windows]
+"oxyde-search/doc/oxyde_search/crates\\oxyde-search\\src\\lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates\\oxyde-archive\\src\\lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
 
 [added.1365392065786db25899a7f8ceafa178174a6cf4.windows]
+"oxyde-search/doc/oxyde_search/crates\\oxyde-search\\src\\lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates\\oxyde-archive\\src\\lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-fs/doc/oxyde_fs/crates\\oxyde-fs\\src\\lib.rs - (line 5)" = "Construct an operation without starting it."
 
 [added.dc1690d0715316f433b41db054cb38b6da3697a9.linux]
+"oxyde-search/doc/oxyde_search/crates/oxyde-search/src/lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates/oxyde-archive/src/lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-archive/lib/oxyde_archive/systems::archive_volumes::tests::the_checked_volume_is_read_even_once_replaced_by_name" = "Enable the existing held volume test previously excluded by its parent cfg."
 "oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
 
 [added.1365392065786db25899a7f8ceafa178174a6cf4.linux]
+"oxyde-search/doc/oxyde_search/crates/oxyde-search/src/lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates/oxyde-archive/src/lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-archive/lib/oxyde_archive/systems::archive_volumes::tests::the_checked_volume_is_read_even_once_replaced_by_name" = "Enable the existing held volume test previously excluded by its parent cfg."
 "oxyde-fs/doc/oxyde_fs/crates/oxyde-fs/src/lib.rs - (line 5)" = "Construct an operation without starting it."
@@ -3924,6 +3948,9 @@ linux_names = [
 "oxyde/lib/oxyde_lib/systems::archive_operations::tests::trash_transfer::native_trash_transfer_names_metadata_and_history_roundtrip" = "oxyde-archive/lib/oxyde_archive/systems::archive_operations::tests::trash_transfer::native_trash_transfer_names_metadata_and_history_roundtrip"
 
 [added.f3ff4bb86884b6c677525bcfdd9e480c4440ed8f.windows]
+"oxyde-search/doc/oxyde_search/crates\\oxyde-search\\src\\lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates\\oxyde-archive\\src\\lib.rs - (line 3)" = "Check the public archive API."
 
 [moves.f3ff4bb86884b6c677525bcfdd9e480c4440ed8f.linux]
@@ -3964,5 +3991,80 @@ linux_names = [
 "oxyde/lib/oxyde_lib/systems::archive_operations::tests::retry::deletion_in_several_archives_runs_again_for_the_archive_refused_only" = "oxyde-archive/lib/oxyde_archive/systems::archive_operations::tests::retry::deletion_in_several_archives_runs_again_for_the_archive_refused_only"
 
 [added.f3ff4bb86884b6c677525bcfdd9e480c4440ed8f.linux]
+"oxyde-search/doc/oxyde_search/crates/oxyde-search/src/lib.rs - (line 3)" = "Check the public search API."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::cancellation_during_indexing_stops_without_a_warning" = "Exercise the injected archive indexer."
+"oxyde-search/lib/oxyde_search/commands::search::archive_search_tests::split_rar_search_uses_the_io_worker_in_the_background" = "Exercise the injected archive indexer."
 "oxyde-archive/doc/oxyde_archive/crates/oxyde-archive/src/lib.rs - (line 3)" = "Check the public archive API."
 "oxyde-archive/lib/oxyde_archive/systems::archive_volumes::tests::the_checked_volume_is_read_even_once_replaced_by_name" = "Enable the existing held volume test previously excluded by its parent cfg."
+
+[packages.search]
+linux = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "88d9c79fde8dd6d184ed072a963489c53593ac54",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+    "f3ff4bb86884b6c677525bcfdd9e480c4440ed8f",
+]
+windows = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "8b939711f2995e0e102fcc5181e6aec52065df78",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+    "f3ff4bb86884b6c677525bcfdd9e480c4440ed8f",
+]
+target = "oxyde-search/lib/oxyde_search"
+names = [
+    "commands::duplicates::exclusion_tests::a_location_out_of_reach_is_left_out_of_the_search",
+    "commands::duplicates::exclusion_tests::explicit_recycle_bin_roots_and_descendants_are_ignored",
+    "commands::duplicates::exclusion_tests::recycle_bins_are_pruned_for_every_combination_of_criteria",
+    "commands::duplicates::exclusion_tests::similarly_named_directories_still_participate_in_duplicate_search",
+    "commands::duplicates::size_tests::name_only_groups_keep_each_real_size_and_a_deterministic_minimum",
+    "commands::duplicates::tests::cancellation_before_worker_start_is_preserved",
+    "commands::duplicates::tests::content_and_name_criteria_are_combined",
+    "commands::duplicates::tests::content_search_includes_empty_files",
+    "commands::duplicates::tests::full_hash_rejects_matching_headers_and_footers",
+    "commands::duplicates::tests::overlapping_roots_do_not_duplicate_a_single_file",
+    "commands::search::archive_search_tests::archive_search_cancellation_is_not_reported_as_a_skipped_archive",
+    "commands::search::archive_search_tests::archive_search_warning_preserves_the_limit_kind_and_threshold",
+    "commands::search::archive_search_tests::archive_search_warns_and_keeps_results_after_multiple_skipped_archives",
+    "commands::search::archive_search_tests::iso_search_keeps_nested_paths_size_filters_and_cancellation",
+    "commands::search::archive_search_tests::iso_search_rejects_malformed_identifiers_incomplete_records_and_cycles",
+    "commands::search::archive_search_tests::seven_search_lists_header_names_without_constructing_a_content_decoder",
+    "commands::search::archive_search_tests::seven_search_preserves_size_filters_and_cancellation",
+    "commands::search::archive_search_tests::zip_tar_metadata_rejects_overflowing_tar_dates_without_panicking",
+    "commands::search::archive_search_tests::zip_tar_metadata_rejects_special_entries_in_search_and_navigation",
+    "commands::search::archive_search_tests::zip_tar_metadata_search_preserves_name_size_date_filters_and_cancellation",
+    "commands::search::archive_search_tests::zip_tar_metadata_search_rejects_unsafe_names_before_returning_results",
+    "commands::search::archive_search_tests::zip_tar_metadata_zip_names_do_not_require_a_supported_content_codec",
+    "commands::search::content::tests::bytes_outside_utf8_read_as_windows_1252",
+    "commands::search::content::tests::cancellation_after_a_streaming_match_and_inside_normalization_discards_the_result",
+    "commands::search::content::tests::generated_unicode_inputs_keep_boolean_equivalence_with_the_existing_regex",
+    "commands::search::content::tests::interrupted_reads_are_retried_as_with_bufread_lines",
+    "commands::search::content::tests::long_combining_sequences_keep_stable_nfd_order_even_across_removed_starters",
+    "commands::search::content::tests::read_errors_do_not_publish_partial_line_matches",
+    "commands::search::content::tests::streaming_agrees_with_line_regex_for_unicode_assertions_flags_and_chunks",
+    "commands::search::content::tests::unbounded_regex_keeps_state_across_a_long_line_and_matches_its_end",
+    "commands::search::content_stamp_tests::quick_and_advanced_results_carry_the_listing_revision",
+    "commands::search::content_tests::text_cancellation_stops_inside_a_large_line_before_publishing_a_match",
+    "commands::search::content_tests::waiting_for_disk_lock_can_be_cancelled_without_releasing_the_lock",
+    "commands::search::criteria::tests::limitation_markers_are_recognized_only_as_complete_reasons",
+    "commands::search::criteria::tests::shared_metadata_predicate_preserves_name_date_bounds_and_directory_rules",
+    "commands::search::criteria_tests::archive_content_criteria_never_return_unverified_members_and_warn",
+    "commands::search::criteria_tests::missing_iso_and_seven_dates_do_not_satisfy_date_filters",
+    "commands::search::criteria_tests::real_and_archived_directories_obey_the_same_size_contract",
+    "commands::search::quick_search_tests::advanced_filters_content_accents_size_and_recursion",
+    "commands::search::quick_search_tests::advanced_regex_case_dates_and_invalid_bounds",
+    "commands::search::quick_search_tests::advanced_searches_zip_entry_names",
+    "commands::search::quick_search_tests::advanced_stream_respects_limit_and_content_regex",
+    "commands::search::quick_search_tests::invalid_root_reports_failure",
+    "commands::search::quick_search_tests::recursive_names_are_case_insensitive_and_keep_actual_paths",
+    "commands::search::quick_search_tests::wildcard_limit_and_cancellation",
+    "commands::search::utf16_tests::a_reader_split_inside_characters_still_decodes_them",
+    "commands::search::utf16_tests::utf16_text_files_are_searched_by_their_text",
+    "commands::search::visibility_tests::user_directories_with_system_names_are_searchable",
+]
+windows_names = [
+    "commands::search::visibility_tests::listing_quick_and_advanced_share_attribute_precedence_and_traversal",
+]
+linux_names = [
+]

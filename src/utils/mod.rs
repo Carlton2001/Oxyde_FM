@@ -28,7 +28,6 @@ pub mod preview_protocol;
 pub(crate) mod visibility;
 pub use visibility::ShownEntries;
 
-pub(crate) use oxyde_core::utils::char_is_mark;
 pub use oxyde_core::utils::{compare_natural, remove_accents};
 
 #[cfg(test)]

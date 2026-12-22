@@ -91,10 +91,10 @@ impl AdvancedSearchOptions {
 }
 
 #[cfg(test)]
-#[path = "../../tests/support/iso.rs"]
+#[path = "../../../../tests/support/iso.rs"]
 mod iso;
 #[cfg(test)]
-#[path = "../../tests/support/seven_block.rs"]
+#[path = "../../../../tests/support/seven_block.rs"]
 mod seven_block;
 
 type Indexer<'a> = dyn Fn(

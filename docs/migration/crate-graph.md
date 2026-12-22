@@ -1,10 +1,10 @@
 # Graphe des crates cibles — rapport généré
 
-Généré par `scripts/migration/crate_graph.py` sur c9e14693 (sources modifiées) avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
+Généré par `scripts/migration/crate_graph.py` sur 96ed8ef3 (sources modifiées) avec `scripts/migration/crate-map.toml`. Ne pas modifier à la main.
 
 | Contrôle | Résultat |
 |---|---:|
-| Fichiers Rust suivis sous src, tests, examples et crates | 1595 |
+| Fichiers Rust suivis sous src, tests, examples et crates | 1596 |
 | Fichiers hors de l'arbre des modules / non autorisés | 2 / 0 |
 | Fichiers de production sans crate cible | 0 |
 | Fichiers découpés avec éléments non affectés | 0 |
@@ -13,7 +13,7 @@ Généré par `scripts/migration/crate_graph.py` sur c9e14693 (sources modifiée
 | Impl contraires à la règle orpheline ou inhérentes hors crate | 0 |
 | Usages interdits de GPUI | 0 |
 | Arêtes de tests à déplacer ou à autoriser | 0 |
-| Références de production vers un élément non public d'une autre crate | 1288 |
+| Références de production vers un élément non public d'une autre crate | 1285 |
 | Transformations planifiées / références couvertes | 1 / 15 |
 | Transformations sans référence correspondante | 0 |
 | Transformations prévues après l'extraction de leur crate source | 0 |
@@ -25,7 +25,7 @@ Chaque référence qui franchit une frontière interdite doit relever d'une tran
 
 | Id | Lot | Transformation | Références (prod/tests) | Exemples |
 |---|---|---|---:|---|
-| C19 | 9 | Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au démarrage | 15/0 | `src/ui/app/main_windows/lifecycle.rs:320` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:850` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:858` ui → oxyde : trace_shutdown_stage, `src/ui/app/mod.rs:862` ui → oxyde : trace_shutdown_stage (+11) |
+| C19 | 9 | Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au démarrage | 15/0 | `src/ui/app/main_windows/lifecycle.rs:320` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:851` ui → oxyde : trace_shutdown_request, `src/ui/app/mod.rs:859` ui → oxyde : trace_shutdown_stage, `src/ui/app/mod.rs:863` ui → oxyde : trace_shutdown_stage (+11) |
 
 ## Fichiers hors de l'arbre des modules
 
@@ -115,7 +115,6 @@ Références de production entre crates distinctes vers un élément ou un modul
 | platform-linux → worker-runtime | 2 | `linux::finish_process_shutdown`, `linux::initialize_preview_worker` |
 | platform-windows → platform-api | 23 | `platform::archive_workers::listing_override`, `platform::file_clipboard::FileClipboard`, `platform::file_names::FileNameRules`, `platform::media::MediaPlatform`, `platform::media::PdfPageText`, `platform::media::PdfSession`, `platform::memory::ProcessMemorySnapshot`, `platform::quick_access::QuickAccess` … |
 | platform-windows → worker-runtime | 2 | `windows::finish_process_shutdown`, `windows::initialize_preview_worker` |
-| search → platform-api | 1 | `platform::service::platform` |
 | ui → config | 1 | `models::config::viewer_applications::viewer_application_name` |
 | ui → fs | 21 | `commands::batch_rename::batch::Cache`, `commands::batch_rename::batch::Evaluation`, `commands::batch_rename::batch::evaluate`, `commands::batch_rename::batch::explain`, `commands::batch_rename::execution::Change`, `commands::batch_rename::execution::Failure`, `commands::batch_rename::execution::Registered`, `commands::batch_rename::execution::cancel_running_batches` … |
 | ui → oxyde | 2 | `trace_shutdown_request`, `trace_shutdown_stage` |
@@ -149,15 +148,16 @@ Références de production entre crates distinctes vers un élément ou un modul
 | oxyde → fs | 7 : `src/commands/mod.rs:21` oxyde_fs.commands.batch_rename, `src/commands/mod.rs:21` oxyde_fs.commands.ops, `src/commands/mod.rs:21` oxyde_fs.commands.sidebar, `src/commands/mod.rs:21` oxyde_fs.commands.system, `src/systems/mod.rs:2` oxyde_fs.systems.copy_benchmark, `src/systems/mod.rs:2` oxyde_fs.systems.file_ops (+1) |
 | oxyde → platform-api | 2 : `src/app_paths.rs:1` oxyde_platform_api.app_paths, `src/systems/mod.rs:2` oxyde_fs.systems.quick_access_watcher |
 | oxyde → preview-protocol | 4 : `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.FLAG, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_INPUT, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REPLY, `src/commands/icon_session_worker.rs:5` oxyde_preview_protocol.modes.icon.MAX_REQUESTS |
+| oxyde → search | 2 : `src/commands/mod.rs:14` oxyde_search.commands.duplicates, `src/commands/mod.rs:14` oxyde_search.commands.search |
 | platform-api → archive | 2 : `src/utils/mod.rs:6` oxyde_archive.utils.archive_mutation_test, `src/utils/mod.rs:7` oxyde_archive.utils.archive_password |
 | platform-api → archive-codec | 1 : `src/utils/mod.rs:8` oxyde_archive_codec.utils.archive_codec |
 | platform-api → archive-protocol | 8 : `crates/oxyde-platform-api/src/utils/archive_io_protocol.rs:1` oxyde_archive_protocol.utils.archive_io_protocol, `crates/oxyde-platform-api/src/utils/archive_security.rs:8` oxyde_archive_protocol.utils.archive_security.relative_archive_path, `crates/oxyde-platform-api/src/utils/archive_security.rs:8` oxyde_archive_protocol.utils.archive_security.reserved_windows_name, `src/utils/mod.rs:9` oxyde_archive_protocol.utils.archive_io_failure, `src/utils/mod.rs:10` oxyde_archive_protocol.utils.archive_io_state, `src/utils/mod.rs:11` oxyde_archive_protocol.utils.archive_io_stream (+2) |
 | platform-api → config | 3 : `src/models/mod.rs:1` oxyde_config.models.config, `src/models/mod.rs:1` oxyde_config.models.custom_theme, `src/models/mod.rs:1` oxyde_config.models.preferences |
-| platform-api → core | 40 : `crates/oxyde-platform-api/src/lib.rs:26` oxyde_core.utils.archive, `crates/oxyde-platform-api/src/lib.rs:26` oxyde_core.utils.path_text, `crates/oxyde-platform-api/src/lib.rs:47` oxyde_core.utils.change_signal, `crates/oxyde-platform-api/src/utils/visibility.rs:1` oxyde_core.utils.visibility.is_visible, `crates/oxyde-platform-api/src/lib.rs:54` oxyde_core.models.application.ApplicationChoice, `crates/oxyde-platform-api/src/lib.rs:54` oxyde_core.models.permissions (+34) |
+| platform-api → core | 39 : `crates/oxyde-platform-api/src/lib.rs:26` oxyde_core.utils.archive, `crates/oxyde-platform-api/src/lib.rs:26` oxyde_core.utils.path_text, `crates/oxyde-platform-api/src/lib.rs:47` oxyde_core.utils.change_signal, `crates/oxyde-platform-api/src/utils/visibility.rs:1` oxyde_core.utils.visibility.is_visible, `crates/oxyde-platform-api/src/lib.rs:54` oxyde_core.models.application.ApplicationChoice, `crates/oxyde-platform-api/src/lib.rs:54` oxyde_core.models.permissions (+33) |
 | platform-api → fs | 2 : `src/models/mod.rs:6` oxyde_fs.models.history, `src/models/mod.rs:6` oxyde_fs.models.transaction |
 | platform-api → platform-linux | 4 : `src/platform/mod.rs:4` oxyde_platform_linux.platform.fixtures, `src/platform/mod.rs:6` oxyde_platform_linux.platform.archive_platform, `src/platform/mod.rs:8` oxyde_platform_linux.platform.install, `src/platform/mod.rs:8` oxyde_platform_linux.platform.install_archive |
 | platform-api → platform-windows | 11 : `src/commands/volume_format.rs:3` oxyde_platform_windows.commands.volume_format.capacity, `src/commands/volume_format.rs:3` oxyde_platform_windows.commands.volume_format.fat32, `src/platform/mod.rs:10` oxyde_platform_windows.platform.fixtures, `src/platform/mod.rs:12` oxyde_platform_windows.platform.clipboard, `src/platform/mod.rs:12` oxyde_platform_windows.platform.icons, `src/platform/mod.rs:12` oxyde_platform_windows.platform.install (+5) |
-| platform-api → preview | 6 : `src/utils/mod.rs:24` oxyde_preview.utils.audio_metadata, `src/utils/mod.rs:25` oxyde_preview.utils.file_metadata, `src/utils/mod.rs:26` oxyde_preview.utils.preview, `src/utils/mod.rs:54` oxyde_preview.utils.image_preview_decode, `src/utils/mod.rs:55` oxyde_preview.utils.office_document, `src/utils/mod.rs:56` oxyde_preview.utils.office_preview |
+| platform-api → preview | 6 : `src/utils/mod.rs:24` oxyde_preview.utils.audio_metadata, `src/utils/mod.rs:25` oxyde_preview.utils.file_metadata, `src/utils/mod.rs:26` oxyde_preview.utils.preview, `src/utils/mod.rs:53` oxyde_preview.utils.image_preview_decode, `src/utils/mod.rs:54` oxyde_preview.utils.office_document, `src/utils/mod.rs:55` oxyde_preview.utils.office_preview |
 | platform-api → ui | 1 : `src/platform/mod.rs:1` crate.preview_readers.local_preview_worker_reply |
 | platform-api → worker-runtime | 2 : `src/platform/mod.rs:19` oxyde_worker_runtime.finish_archive_worker_shutdown, `src/platform/mod.rs:21` oxyde_worker_runtime.finish_failed_worker_shutdown |
 | platform-linux → archive-protocol | 2 : `crates/oxyde-platform-linux/src/lib.rs:17` oxyde_archive_protocol.utils.archive_io_failure, `crates/oxyde-platform-linux/src/lib.rs:17` oxyde_archive_protocol.utils.archive_listing_protocol |
@@ -169,6 +169,11 @@ Références de production entre crates distinctes vers un élément ou un modul
 | platform-windows → platform-api | 19 : `crates/oxyde-platform-windows/src/platform/mod.rs:1` oxyde_platform_api.platform, `crates/oxyde-platform-windows/src/platform/mod.rs:107` service.platform, `crates/oxyde-platform-windows/src/platform/mod.rs:111` thumbnails.ThumbnailReaders, `crates/oxyde-platform-windows/src/platform/mod.rs:111` thumbnails.READERS, `crates/oxyde-platform-windows/src/platform/hardware.rs:1` oxyde_platform_api.platform.hardware_paths.is_network_path, `crates/oxyde-platform-windows/src/platform/windows_preview_quota.rs:13` super.preview_cache_names.recognized (+13) |
 | platform-windows → preview-protocol | 6 : `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.AUDIO_THUMBNAIL_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.IMAGE_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.THUMBNAIL_KIND, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/image_session.rs:37` oxyde_preview_protocol.modes.image.VIEWER_KIND, `crates/oxyde-platform-windows/src/lib.rs:20` crate.preview_protocol |
 | preview → preview-protocol | 11 : `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.AudioFormat, `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.AudioMetadata, `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.Cover, `crates/oxyde-preview/src/utils/audio_metadata.rs:10` oxyde_preview_protocol.audio.MAX_REPLY, `crates/oxyde-preview/src/utils/image_preview_decode.rs:9` oxyde_preview_protocol.policy.Policy, `crates/oxyde-preview/src/utils/image_preview_decode.rs:9` oxyde_preview_protocol.policy.MAX_NATURAL_SIDE (+5) |
+| search → archive-protocol | 1 : `crates/oxyde-search/src/lib.rs:25` oxyde_archive_protocol.utils.archive_io_protocol |
+| search → core | 7 : `crates/oxyde-search/src/lib.rs:19` oxyde_core.models.error, `crates/oxyde-search/src/lib.rs:26` oxyde_core.utils.char_is_mark, `crates/oxyde-search/src/lib.rs:26` oxyde_core.utils.legacy_text, `crates/oxyde-search/src/lib.rs:26` oxyde_core.utils.open_regular, `crates/oxyde-search/src/lib.rs:26` oxyde_core.utils.remove_accents, `crates/oxyde-search/src/lib.rs:27` oxyde_platform_api.utils.archive (+1) |
+| search → platform-api | 4 : `crates/oxyde-search/src/lib.rs:20` oxyde_platform_api.models, `crates/oxyde-search/src/lib.rs:27` oxyde_platform_api.utils.hardware, `crates/oxyde-search/src/lib.rs:27` oxyde_platform_api.utils.visibility, `crates/oxyde-search/src/lib.rs:31` oxyde_platform_api.platform |
+| search → platform-linux | 1 : `crates/oxyde-search/src/lib.rs:33` oxyde_platform_linux.platform.fixtures |
+| search → platform-windows | 1 : `crates/oxyde-search/src/lib.rs:35` oxyde_platform_windows.platform.fixtures |
 | ui → config | 5 : `src/ui/format.rs:3` oxyde_lib.models.preferences.DateFormat, `src/ui/theme.rs:7` oxyde_lib.models.custom_theme.CustomTheme, `src/ui/theme.rs:7` oxyde_lib.models.custom_theme.ThemeChoice, `src/ui/theme.rs:8` oxyde_lib.models.preferences.ColorVision, `src/ui/theme.rs:8` oxyde_lib.models.preferences.ThemeId |
 | ui → core | 2 : `src/ui/app/mod.rs:7` oxyde_lib.models.FileEntry, `src/ui/i18n.rs:9` oxyde_lib.models.preferences.Language |
 
@@ -189,7 +194,7 @@ Références de production entre crates distinctes vers un élément ou un modul
 | config | log, serde, serde_json, tempfile | — |
 | fs | blake3, chrono, futures, jwalk, log, rayon, rustix, serde_json, tokio, trash, uuid, walkdir | dirs, env_logger, libc, tempfile, windows |
 | archive | blake3, libc, log, rustix, serde_json, tar, tempfile, tokio, uuid, walkdir | bzip2, env_logger, flate2, lzma_rust2, rars, sevenz_rust2, windows, zip, zstd |
-| search | blake3, dashmap, glob, jwalk, log, regex, regex_automata, tempfile, tokio, unicode_normalization, walkdir | bzip2, flate2, lzma_rust2, sevenz_rust2, tar, zip, zstd |
+| search | blake3, dashmap, glob, jwalk, log, regex, regex_automata, tempfile, tokio, unicode_normalization, walkdir | bzip2, flate2, lzma_rust2, rars, sevenz_rust2, tar, zip, zstd |
 | integration-tests | — | bzip2, flate2, image, lz4_flex, lzma_rust2, rars, sevenz_rust2, tar, tempfile, tokio, walkdir, windows, zip, zstd |
 | ui | blake3, chrono, dirs, fluent_bundle, futures, glob, gpui, image, log, mden_syntax, notify, percent_encoding, pulldown_cmark, raw_window_handle, regex, rustix, serde_json, tempfile, tokio, unic_langid, uuid, zeroize | env_logger, flate2, gpui_platform, libc, lofty, syntect, two_face, zip |
 | archive-io-worker | uuid | — |
@@ -245,7 +250,7 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | archive-protocol | 10 | 2857 |
 | archive-codec | 17 | 3755 |
 | preview-protocol | 9 | 829 |
-| platform-api | 43 | 5235 |
+| platform-api | 43 | 5234 |
 | worker-runtime | 3 | 101 |
 | platform-windows | 145 | 35289 |
 | platform-linux | 84 | 17129 |
@@ -254,13 +259,13 @@ Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre c
 | config | 6 | 1217 |
 | fs | 68 | 18647 |
 | archive | 29 | 8691 |
-| search | 7 | 2263 |
-| ui | 452 | 125610 |
+| search | 8 | 2308 |
+| ui | 452 | 125611 |
 | archive-io-worker | 2 | 188 |
 | archive-list-worker | 3 | 293 |
 | image-worker | 5 | 330 |
 | folder-launcher | 1 | 8 |
-| oxyde | 9 | 1002 |
+| oxyde | 9 | 1003 |
 | découpé | 3 | 956 |
 
 Fichiers découpés : `crates/oxyde-platform-linux/src/platform/mod.rs`, `crates/oxyde-platform-windows/src/platform/mod.rs`, `crates/platform-native/thumbnails.rs`.

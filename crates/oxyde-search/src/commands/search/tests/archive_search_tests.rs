@@ -450,3 +450,90 @@ fn iso_search_rejects_malformed_identifiers_incomplete_records_and_cycles() {
         assert!(search_in_archive(&image, &params(), &Arc::new(AtomicBool::new(false))).is_empty());
     }
 }
+
+#[test]
+fn cancellation_during_indexing_stops_without_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("cancel.zip");
+    std::fs::write(&archive, b"unused").unwrap();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let (observed, result) = std::sync::mpsc::channel();
+    let receiver = advanced_search_with_indexer(
+        dir.path().to_string_lossy().into_owned(),
+        AdvancedSearchOptions {
+            archives: true,
+            ..Default::default()
+        },
+        100,
+        true,
+        true,
+        cancelled.clone(),
+        move |path, checkpoint| {
+            assert_eq!(path, archive);
+            checkpoint().unwrap();
+            cancelled.store(true, Ordering::Relaxed);
+            let error = checkpoint().unwrap_err();
+            observed.send(error.kind()).unwrap();
+            Err(error.into())
+        },
+    );
+    assert!(matches!(
+        receiver.recv_timeout(std::time::Duration::from_secs(5)),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+    ));
+    assert_eq!(result.recv().unwrap(), std::io::ErrorKind::Interrupted);
+}
+
+#[test]
+fn split_rar_search_uses_the_io_worker_in_the_background() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut builder = rars::Builder::new(rars::ArchiveVersion::Rar50).volume_size(Some(64 * 1024));
+    let mut state = 0x9E37_79B9u32;
+    let noise = (0..100_000)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect::<Vec<_>>();
+    builder
+        .add_bytes(b"noise.bin".to_vec(), noise, None, None)
+        .unwrap();
+    builder
+        .add_bytes(b"last.txt".to_vec(), b"tail".to_vec(), None, None)
+        .unwrap();
+    let volumes = builder.build_volumes(None).unwrap();
+    assert!(volumes.len() > 1);
+    for (i, data) in volumes.into_iter().enumerate() {
+        std::fs::write(dir.path().join(format!("set.part{}.rar", i + 1)), data).unwrap();
+    }
+    let receiver = advanced_search(
+        dir.path().to_string_lossy().into_owned(),
+        AdvancedSearchOptions {
+            archives: true,
+            query: "last.txt".into(),
+            ..Default::default()
+        },
+        1,
+        true,
+        true,
+        Arc::new(AtomicBool::new(false)),
+    );
+    let next = || {
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap()
+    };
+    let QuickSearchEvent::Batch(entries) = next() else {
+        panic!("missing RAR results")
+    };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "last.txt");
+    assert_eq!(entries[0].size, 4);
+    assert!(entries[0].archive_path.is_some());
+    assert!(matches!(
+        next(),
+        QuickSearchEvent::Finished { limited: true }
+    ));
+}
