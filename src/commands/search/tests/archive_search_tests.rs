@@ -1,5 +1,13 @@
 use super::*;
 
+fn list_archive_contents(
+    path: String,
+    internal: String,
+) -> Result<Vec<FileEntry>, crate::models::CommandError> {
+    crate::platform::fixtures::ArchiveWorkers::from_env()
+        .run(|| super::super::archive::list_archive_contents(path, internal))
+}
+
 #[test]
 fn archive_search_warns_and_keeps_results_after_multiple_skipped_archives() {
     let temp = tempfile::tempdir().unwrap();
@@ -239,11 +247,8 @@ fn zip_tar_metadata_rejects_special_entries_in_search_and_navigation() {
             ],
             123,
         );
-        let navigation = super::super::archive::list_archive_contents(
-            path.to_string_lossy().into_owned(),
-            String::new(),
-        )
-        .is_err();
+        let navigation =
+            list_archive_contents(path.to_string_lossy().into_owned(), String::new()).is_err();
         let search =
             search_in_archive(&path, &params(), &Arc::new(AtomicBool::new(false))).is_empty();
         rejected.push((extension, navigation, search));
@@ -265,10 +270,7 @@ fn zip_tar_metadata_rejects_overflowing_tar_dates_without_panicking() {
         search_in_archive(&path, &params(), &Arc::new(AtomicBool::new(false)))
     });
     let listing = std::panic::catch_unwind(|| {
-        super::super::archive::list_archive_contents(
-            path.to_string_lossy().into_owned(),
-            String::new(),
-        )
+        list_archive_contents(path.to_string_lossy().into_owned(), String::new())
     });
     assert!(
         result.is_ok() && listing.is_ok(),
@@ -339,12 +341,9 @@ fn zip_tar_metadata_zip_names_do_not_require_a_supported_content_codec() {
         "name search constructed a ZIP content decoder"
     );
     assert_eq!(
-        super::super::archive::list_archive_contents(
-            path.to_string_lossy().into_owned(),
-            String::new()
-        )
-        .unwrap()
-        .len(),
+        list_archive_contents(path.to_string_lossy().into_owned(), String::new())
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -364,7 +363,7 @@ fn params() -> SearchParams {
 fn seven_search_lists_header_names_without_constructing_a_content_decoder() {
     let temp = tempfile::tempdir().unwrap();
     let archive = temp.path().join("unsupported-codec.7z");
-    super::super::archive_seven_open::block_crc_fixture_with_method(&archive, false, 0x7f);
+    seven_block::block_crc_fixture_with_method(&archive, false, 0x7f);
     let mut reader = sevenz_rust2::ArchiveReader::new(
         File::open(&archive).unwrap(),
         sevenz_rust2::Password::empty(),
@@ -382,7 +381,7 @@ fn seven_search_lists_header_names_without_constructing_a_content_decoder() {
 fn seven_search_preserves_size_filters_and_cancellation() {
     let temp = tempfile::tempdir().unwrap();
     let archive = temp.path().join("filters.7z");
-    super::super::archive_seven_open::block_crc_fixture_with_method(&archive, false, 0);
+    seven_block::block_crc_fixture_with_method(&archive, false, 0);
     let cancellation = Arc::new(AtomicBool::new(false));
     let mut params = params();
     params.pattern = SearchPattern::literal("SELECTED".into(), false, false);
@@ -407,7 +406,7 @@ fn seven_search_preserves_size_filters_and_cancellation() {
 fn iso_search_keeps_nested_paths_size_filters_and_cancellation() {
     let temp = tempfile::tempdir().unwrap();
     let image = temp.path().join("disc.img");
-    crate::commands::archive::test_iso_image(&image);
+    iso::iso_fixture(&image);
     let cancellation = Arc::new(AtomicBool::new(false));
     let mut params = params();
     let results = search_in_archive(&image, &params, &cancellation);
@@ -434,7 +433,7 @@ fn iso_search_rejects_malformed_identifiers_incomplete_records_and_cycles() {
     let temp = tempfile::tempdir().unwrap();
     let image = temp.path().join("invalid.iso");
     for variant in 0..3 {
-        crate::commands::archive::test_iso_image(&image);
+        iso::iso_fixture(&image);
         let mut bytes = std::fs::read(&image).unwrap();
         let directory = 20 * 2048 + 2 * 34;
         let file = directory + bytes[directory] as usize;

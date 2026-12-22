@@ -376,7 +376,7 @@ mod directory_tests {
             // Batch rename must not treat a virtual member as a native source.
             let virtual_folder = archive.join("folder");
             assert!(matches!(
-                crate::commands::batch_rename::Source::capture(virtual_folder),
+                oxyde_fs::commands::batch_rename::Source::capture(virtual_folder),
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidInput
             ));
             assert_eq!(root[0].path, archive.join("folder").to_string_lossy());

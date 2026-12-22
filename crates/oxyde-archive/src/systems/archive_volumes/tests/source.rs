@@ -17,6 +17,8 @@ fn the_checked_volume_is_read_even_once_replaced_by_name() {
     std::fs::write(&replacement, b"swapped").unwrap();
     std::fs::rename(&replacement, &first).unwrap();
     let mut files = VolumeFiles::open(&first, source).unwrap();
+    assert_eq!(files.first().metadata().unwrap().len(), files.first_size());
+    assert_eq!(files.later_sizes(), vec![6]);
     assert_eq!(bytes(&mut files, 0, 7), b"checked");
     assert_eq!(bytes(&mut files, 1, 6), b"second");
 }

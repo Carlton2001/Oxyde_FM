@@ -4132,6 +4132,7 @@ dependencies = [
  "mden-syntax",
  "minisign-verify",
  "notify",
+ "oxyde-archive",
  "oxyde-archive-codec",
  "oxyde-archive-protocol",
  "oxyde-config",
@@ -4171,6 +4172,40 @@ dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
  "zeroize",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "oxyde-archive"
+version = "2.3.3"
+dependencies = [
+ "blake3",
+ "bzip2",
+ "ctor",
+ "env_logger",
+ "flate2",
+ "libc",
+ "log",
+ "lzma-rust2",
+ "oxyde-archive-codec",
+ "oxyde-archive-protocol",
+ "oxyde-core",
+ "oxyde-fs",
+ "oxyde-platform-api",
+ "oxyde-platform-linux",
+ "oxyde-platform-windows",
+ "rars",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sevenz-rust2",
+ "tar",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "walkdir",
+ "windows 0.62.2",
  "zip",
  "zstd",
 ]

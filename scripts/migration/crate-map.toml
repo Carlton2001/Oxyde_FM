@@ -146,6 +146,10 @@ path = "src/*"
 crate = "oxyde"
 
 [[rule]]
+path = "crates/oxyde-archive/src/*"
+crate = "archive"
+
+[[rule]]
 path = "crates/oxyde-fs/src/*"
 crate = "fs"
 
@@ -237,15 +241,6 @@ path = "src/commands/*"
 crate = "oxyde"
 
 [[rule]]
-path = "src/commands/io.rs"
-crate = "archive"
-
-# Format implementations have moved. The remaining readers here are disk fixtures.
-[[rule]]
-path = "src/commands/archive*"
-crate = "archive"
-
-[[rule]]
 path = "src/commands/archive_handle_worker.rs"
 crate = "archive-list-worker"
 
@@ -299,14 +294,6 @@ path = "src/systems/*"
 crate = "oxyde"
 
 [[rule]]
-path = "src/systems/archive*"
-crate = "archive"
-
-[[rule]]
-path = "src/systems/compression_*"
-crate = "archive"
-
-[[rule]]
 path = "src/systems/updates.rs"
 crate = "oxyde"
 
@@ -314,22 +301,6 @@ crate = "oxyde"
 [[rule]]
 path = "src/utils/*"
 crate = "platform-api"
-
-[[rule]]
-path = "src/utils/archive_password.rs"
-crate = "archive"
-
-[[rule]]
-path = "src/utils/archive_mutation_test.rs"
-crate = "archive"
-
-[[rule]]
-path = "src/utils/tar_fidelity.rs"
-crate = "archive"
-
-[[rule]]
-path = "src/utils/tar_members.rs"
-crate = "archive"
 
 # Historical API for the wire contract. The image::Frame adapter remains in
 # the transition facade only, outside the actual protocol package.
@@ -339,20 +310,8 @@ crate = "preview-protocol"
 
 # Tests retain their consumer even when declared by the facade.
 [[rule]]
-path = "src/tests/archive_passwords.rs"
-crate = "archive"
-
-[[rule]]
-path = "src/tests/archive_workers.rs"
-crate = "archive"
-
-[[rule]]
 path = "src/tests/audio_metadata.rs"
 crate = "ui"
-
-[[rule]]
-path = "src/tests/disk_images.rs"
-crate = "archive"
 
 [[rule]]
 path = "src/tests/image_fields.rs"

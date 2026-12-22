@@ -80,7 +80,7 @@ fn parent_failure(frame: &Frame) -> io::Error {
 
 /// The refusal as the parent receives it, through the worker's failure frame.
 fn refusal(result: Result<(), CommandError>) -> Option<ArchivePasswordFailure> {
-    let frame = super::super::super::archive_io_worker::error_frame(&result.unwrap_err());
+    let frame = crate::utils::archive_io_failure::error_frame(&result.unwrap_err());
     ArchivePasswordFailure::from_message(&parent_failure(&frame).to_string())
 }
 
@@ -123,7 +123,7 @@ fn a_refusal_travels_as_its_own_failure_kind() {
         ArchivePasswordFailure::Required,
         ArchivePasswordFailure::Wrong,
     ] {
-        let frame = super::super::super::archive_io_worker::error_frame(&failure.into());
+        let frame = crate::utils::archive_io_failure::error_frame(&failure.into());
         let error = parent_failure(&frame);
         assert_eq!(
             ArchivePasswordFailure::from_message(&error.to_string()),
@@ -234,7 +234,7 @@ fn a_refusal_named_in_a_worker_text_travels_as_damage() {
         "Unsafe archive entry path: ../{}",
         ArchivePasswordFailure::Required
     ));
-    let frame = super::super::super::archive_io_worker::error_frame(&quoted);
+    let frame = crate::utils::archive_io_failure::error_frame(&quoted);
     let error = parent_failure(&frame);
     assert_eq!(
         ArchivePasswordFailure::from_message(&error.to_string()),

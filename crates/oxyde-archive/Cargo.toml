@@ -1,0 +1,45 @@
+[package]
+name = "oxyde-archive"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+oxyde-core = { path = "../oxyde-core" }
+oxyde-platform-api = { path = "../oxyde-platform-api" }
+oxyde-fs = { path = "../oxyde-fs" }
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+blake3 = "1.8.3"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tar = "0.4.40"
+tempfile = "3.10"
+tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
+uuid = { version = "1.20.0", features = ["serde", "v4"] }
+walkdir = "2.5.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+rustix = { version = "1.1.6", default-features = false, features = ["event", "fs", "pipe", "process", "std"] }
+
+[dev-dependencies]
+ctor = "1.0.14"
+oxyde-archive-codec = { path = "../oxyde-archive-codec" }
+sevenz-rust2 = "0.25.0"
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
+zstd = { version = "0.14.0", features = ["zstdmt"] }
+bzip2 = "0.6.1"
+flate2 = "1.0.30"
+zip = { version = "9.0.4", features = ["chrono"] }
+rars = { version = "0.13.2", default-features = false, features = ["encryption", "write"] }
+env_logger = "0.11.11"
+oxyde-fs = { path = "../oxyde-fs", features = ["test-support"] }
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+oxyde-platform-windows = { path = "../oxyde-platform-windows", features = ["test-support"] }
+windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem", "Win32_System_Ioctl", "Win32_System_IO", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+oxyde-platform-linux = { path = "../oxyde-platform-linux", features = ["test-support"] }

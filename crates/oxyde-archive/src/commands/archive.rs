@@ -17,15 +17,14 @@ use crate::utils::archive_limits::ArchiveLimits;
 use crate::utils::archive_limits::BudgetReader;
 #[cfg(not(test))]
 use crate::utils::archive_listing_protocol::directory_entries;
-#[cfg(target_os = "windows")]
-pub(crate) use crate::utils::archive_listing_protocol::DIRECTORY_NOT_FOUND;
 use crate::utils::archive_security::relative_archive_path;
 #[cfg(test)]
 use crate::utils::archive_security::ExtractionRoot;
 use crate::utils::path_security::validate_path;
 #[cfg(test)]
 use log::info;
-pub(crate) use oxyde_archive_codec::commands::archive::{
+#[cfg(test)]
+use oxyde_archive_codec::commands::archive::{
     index_archive_contents_local, list_archive_contents_local,
 };
 #[cfg(test)]
@@ -204,9 +203,9 @@ pub fn list_archive_contents_checked(
     }
 }
 
-/// Complete index for search; production Windows parsing is delegated through
-/// Platform. Unit fixtures use the local parser instead of the Rust test runner.
-pub(crate) fn index_archive_contents(
+/// Index through the confined listing worker or the split RAR broker.
+/// The checkpoint can interrupt admission, parsing and response validation.
+pub fn index_archive_contents(
     path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
@@ -476,7 +475,7 @@ fn safe_seven_zip_destination(root: &Path, name: &str) -> io::Result<PathBuf> {
 mod archive_tests;
 
 #[cfg(test)]
-#[path = "../../tests/support/iso.rs"]
+#[path = "../../../../tests/support/iso.rs"]
 mod iso;
 #[cfg(test)]
 pub(crate) use iso::iso_fixture as test_iso_image;

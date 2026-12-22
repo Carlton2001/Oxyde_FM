@@ -31,6 +31,8 @@ mod thread_priority;
 #[cfg(test)]
 pub mod video_thumbnail;
 #[cfg(all(test, windows))]
+// Thumbnail fixtures only create junctions. Archive tests also retarget them.
+#[allow(dead_code, unused_imports)]
 #[path = "../../crates/platform-native/windows_reparse_tests.rs"]
 pub(crate) mod windows_reparse_tests;
 pub fn local_video_preview_worker(

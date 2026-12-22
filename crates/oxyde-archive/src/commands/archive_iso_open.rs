@@ -1,6 +1,4 @@
 //! Disk-backed ISO extraction fixtures use the same validated streams as the worker.
-#[cfg(target_os = "windows")]
-pub(super) use oxyde_archive_codec::commands::archive_iso_open::indexed_file;
 #[cfg(test)]
 use oxyde_archive_codec::commands::archive_iso_open::list_iso_file;
 #[cfg(test)]

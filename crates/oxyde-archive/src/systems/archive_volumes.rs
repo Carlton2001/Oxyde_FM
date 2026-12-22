@@ -1,16 +1,20 @@
 //! The volumes of a split RAR, served to the confined broker as sources 0, 1, 2…, and the
 //! set's listing, which the broker sends as a manifest: no worker sees more than its reads.
 use super::path_parents::HeldParents;
+#[cfg(not(test))]
 use crate::models::{CommandError, FileEntry};
 use crate::platform::platform;
-use crate::utils::archive_io_protocol::{
-    invalid, Control, Format, Frame, Message, Operation, MAX_BLOCK,
-};
+use crate::utils::archive_io_protocol::{invalid, Frame, Message, MAX_BLOCK};
+#[cfg(not(test))]
+use crate::utils::archive_io_protocol::{Control, Format, Operation};
+#[cfg(not(test))]
 use crate::utils::archive_limits::ArchiveLimits;
+#[cfg(not(test))]
 use crate::utils::archive_security::relative_archive_path;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
+#[cfg(not(test))]
 use std::sync::Arc;
 
 pub(crate) struct VolumeFiles {
@@ -84,6 +88,7 @@ impl VolumeFiles {
     }
 }
 
+#[cfg(not(test))]
 fn ack() -> Frame {
     Frame::new(Message::Ack {
         pause: false,
@@ -93,6 +98,7 @@ fn ack() -> Frame {
 
 /// Every member of a RAR set, for navigation and search, decoded by no one: the broker
 /// parses each volume's headers and sends the merged manifest.
+#[cfg(not(test))]
 pub(crate) fn index_rar_set(
     path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,

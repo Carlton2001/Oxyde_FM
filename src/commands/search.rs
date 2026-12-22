@@ -90,7 +90,20 @@ impl AdvancedSearchOptions {
     }
 }
 
-/// Uses the native bounded result stream and the retained archive readers.
+#[cfg(test)]
+#[path = "../../tests/support/iso.rs"]
+mod iso;
+#[cfg(test)]
+#[path = "../../tests/support/seven_block.rs"]
+mod seven_block;
+
+type Indexer<'a> = dyn Fn(
+        &Path,
+        &dyn Fn() -> std::io::Result<()>,
+    ) -> Result<Vec<FileEntry>, crate::models::CommandError>
+    + 'a;
+
+/// Uses the native bounded result stream and confined archive index.
 pub fn advanced_search(
     root: String,
     options: AdvancedSearchOptions,
@@ -98,6 +111,51 @@ pub fn advanced_search(
     show_hidden: bool,
     show_system: bool,
     cancellation: Arc<AtomicBool>,
+) -> std::sync::mpsc::Receiver<QuickSearchEvent> {
+    #[cfg(not(test))]
+    let index = super::archive::index_archive_contents;
+    #[cfg(test)]
+    let index = test_indexer(options.archives);
+    advanced_search_with_indexer(
+        root,
+        options,
+        limit,
+        show_hidden,
+        show_system,
+        cancellation,
+        index,
+    )
+}
+
+#[cfg(test)]
+fn test_indexer(
+    enabled: bool,
+) -> impl Fn(
+    &Path,
+    &dyn Fn() -> std::io::Result<()>,
+) -> Result<Vec<FileEntry>, crate::models::CommandError> {
+    let workers = enabled.then(crate::platform::fixtures::ArchiveWorkers::from_env);
+    move |path, checkpoint| {
+        workers
+            .as_ref()
+            .expect("archive search disabled")
+            .run(|| super::archive::index_archive_contents(path, checkpoint))
+    }
+}
+
+fn advanced_search_with_indexer(
+    root: String,
+    options: AdvancedSearchOptions,
+    limit: usize,
+    show_hidden: bool,
+    show_system: bool,
+    cancellation: Arc<AtomicBool>,
+    index: impl Fn(
+            &Path,
+            &dyn Fn() -> std::io::Result<()>,
+        ) -> Result<Vec<FileEntry>, crate::models::CommandError>
+        + Send
+        + 'static,
 ) -> std::sync::mpsc::Receiver<QuickSearchEvent> {
     let (sender, receiver) = std::sync::mpsc::sync_channel(8);
     thread::spawn(move || {
@@ -240,7 +298,7 @@ pub fn advanced_search(
                     );
                 }
                 if options.archives && !m.is_dir() && is_archive(path) {
-                    match search_archive(path, &params, &cancellation) {
+                    match search_archive(path, &index, &params, &cancellation) {
                         Ok(entries) => batch.extend(entries),
                         Err(_) if cancellation.load(Ordering::Relaxed) => return Ok(()),
                         Err(error) => {
@@ -423,6 +481,7 @@ pub fn quick_search(
 
 fn search_archive(
     archive_path: &std::path::Path,
+    indexer: &Indexer<'_>,
     params: &SearchParams,
     cancellation: &Arc<AtomicBool>,
 ) -> Result<Vec<FileEntry>, crate::models::CommandError> {
@@ -459,7 +518,7 @@ fn search_archive(
             Ok(())
         }
     };
-    let index = super::archive::index_archive_contents(archive_path, &checkpoint);
+    let index = indexer(archive_path, &checkpoint);
     for entry in index? {
         if checkpoint().is_err() {
             break;
@@ -481,7 +540,7 @@ fn search_in_archive(
     params: &SearchParams,
     cancellation: &Arc<AtomicBool>,
 ) -> Vec<FileEntry> {
-    search_archive(path, params, cancellation).unwrap_or_default()
+    search_archive(path, &test_indexer(true), params, cancellation).unwrap_or_default()
 }
 
 #[cfg(test)]

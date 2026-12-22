@@ -70,7 +70,24 @@ def main():
     elif args.command:
         if args.command[0] != "--" or len(args.command) < 2:
             parser.error("expected -- COMMAND")
-        return subprocess.call(args.command[1:], env={**os.environ, **paths})
+        command = args.command[1:]
+        env = {**os.environ, **paths}
+        if args.target:
+            env["CARGO_BUILD_TARGET"] = args.target
+        if args.target_dir:
+            env["CARGO_TARGET_DIR"] = args.target_dir
+        if command[:2] == ["cargo", "test"]:
+            # The default test profile inherits dev. Do not mix a second
+            # target/profile selection into this Cargo invocation.
+            flags = command[2:]
+            if "--" in flags:
+                flags = flags[:flags.index("--")]
+            if any(arg.split("=")[0] in {"--target", "--target-dir", "--profile", "--release", "-r"}
+                   for arg in flags):
+                parser.error("select the target, target-dir and profile before --")
+            if args.profile != "dev":
+                command[2:2] = ["--profile", args.profile]
+        return subprocess.call(command, env=env)
     else:
         print(json.dumps(paths))
 

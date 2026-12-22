@@ -157,12 +157,8 @@ fn real_and_archived_directories_obey_the_same_size_contract() {
 #[test]
 fn missing_iso_and_seven_dates_do_not_satisfy_date_filters() {
     let temp = tempfile::tempdir().unwrap();
-    crate::commands::archive::test_iso_image(&temp.path().join("disc.iso"));
-    crate::commands::archive_seven_open::block_crc_fixture_with_method(
-        &temp.path().join("data.7z"),
-        false,
-        0,
-    );
+    iso::iso_fixture(&temp.path().join("disc.iso"));
+    seven_block::block_crc_fixture_with_method(&temp.path().join("data.7z"), false, 0);
     for (min_date, max_date) in [(Some(0), None), (None, Some(u64::MAX))] {
         let (files, warnings) = collect(
             temp.path(),

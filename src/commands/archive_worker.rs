@@ -50,7 +50,13 @@ pub fn run_if_requested() -> bool {
         let result = if verify {
             std::fs::File::open(&path)
                 .map_err(crate::models::CommandError::from)
-                .and_then(|file| super::archive_verify::verify_file(&path, file, secret.as_ref()))
+                .and_then(|file| {
+                    oxyde_archive_codec::commands::archive_verify::verify_file(
+                        &path,
+                        file,
+                        secret.as_ref(),
+                    )
+                })
                 .map(|()| Vec::new())
         } else {
             with_archive_source_on(
@@ -59,14 +65,14 @@ pub fn run_if_requested() -> bool {
                 (!index).then_some(internal.as_str()),
                 |file| {
                     if index {
-                        super::archive::index_archive_contents_local(
+                        oxyde_archive_codec::commands::archive::index_archive_contents_local(
                             &path,
                             file,
                             secret.as_ref(),
                             &|| Ok(()),
                         )
                     } else {
-                        super::archive::list_archive_contents_local(
+                        oxyde_archive_codec::commands::archive::list_archive_contents_local(
                             &path,
                             file,
                             &internal,

@@ -25,7 +25,7 @@ fn indexed(
                 ArchiveFormat::Zip | ArchiveFormat::Rar | ArchiveFormat::Stream(_)
             ) || format.is_tar() =>
         {
-            super::archive_metadata::indexed_file(
+            oxyde_archive_codec::commands::archive_metadata::indexed_file(
                 path,
                 file,
                 secret,
@@ -33,14 +33,18 @@ fn indexed(
                 &|| Ok(()),
             )
         }
-        Some(ArchiveFormat::SevenZip) => super::archive_seven_open::indexed_file(
-            path,
-            file,
-            secret,
-            ArchiveLimits::LISTING,
-            &|| Ok(()),
-        ),
-        Some(ArchiveFormat::Iso) => super::archive_iso_open::indexed_file(path, file, &|| Ok(())),
+        Some(ArchiveFormat::SevenZip) => {
+            oxyde_archive_codec::commands::archive_seven_open::indexed_file(
+                path,
+                file,
+                secret,
+                ArchiveLimits::LISTING,
+                &|| Ok(()),
+            )
+        }
+        Some(ArchiveFormat::Iso) => {
+            oxyde_archive_codec::commands::archive_iso_open::indexed_file(path, file, &|| Ok(()))
+        }
         _ => Err(CommandError::ArchiveError(
             "Unsupported archive metadata format".into(),
         )),
@@ -87,7 +91,7 @@ fn directory(
     }
     if !found {
         return Err(CommandError::ArchiveError(
-            super::archive::DIRECTORY_NOT_FOUND.into(),
+            archive_listing_protocol::DIRECTORY_NOT_FOUND.into(),
         ));
     }
     Ok(files)
@@ -132,7 +136,8 @@ pub fn run_if_requested() -> bool {
         let file = unsafe { File::from_raw_handle(handle as *mut std::ffi::c_void) };
         let path = Path::new(&archive);
         let entries = if mode == archive_listing_protocol::VERIFY_MODE {
-            super::archive_verify::verify_file(path, file, secret.as_ref()).map(|()| Vec::new())
+            oxyde_archive_codec::commands::archive_verify::verify_file(path, file, secret.as_ref())
+                .map(|()| Vec::new())
         } else {
             indexed(path, file, secret.as_ref())
         };
