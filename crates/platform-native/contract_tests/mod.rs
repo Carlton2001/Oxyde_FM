@@ -6,5 +6,6 @@ mod cloud_placeholders;
 mod content_stamps;
 mod installation;
 mod listing_metadata;
+mod preview_protocol;
 mod thread_priority;
 mod video_picker;

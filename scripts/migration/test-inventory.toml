@@ -4232,7 +4232,7 @@ gone = ["oxyde/doc/oxyde_lib", "oxyde/lib/oxyde_lib"]
 "oxyde/lib/oxyde_lib/platform::thread_priority::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::thread_priority::"
 "oxyde/lib/oxyde_lib/platform::video_thumbnail::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::video_picker::"
 "oxyde/lib/oxyde_lib/utils::archive_security::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::archive_destination::"
-"oxyde/lib/oxyde_lib/utils::preview_protocol::" = "oxyde-platform-windows/lib/oxyde_platform_windows/preview_protocol::"
+"oxyde/lib/oxyde_lib/utils::preview_protocol::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::preview_protocol::"
 "oxyde/lib/oxyde_lib/utils::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::attributes::"
 [facade.linux_prefixes]
 "oxyde/lib/oxyde_lib/commands::volume_format::" = "oxyde-platform-linux/lib/oxyde_platform_linux/volume_format::"
@@ -4243,6 +4243,6 @@ gone = ["oxyde/doc/oxyde_lib", "oxyde/lib/oxyde_lib"]
 "oxyde/lib/oxyde_lib/platform::thread_priority::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::thread_priority::"
 "oxyde/lib/oxyde_lib/platform::video_thumbnail::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::video_picker::"
 "oxyde/lib/oxyde_lib/utils::archive_security::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::archive_destination::"
-"oxyde/lib/oxyde_lib/utils::preview_protocol::" = "oxyde-platform-linux/lib/oxyde_platform_linux/preview_protocol::"
+"oxyde/lib/oxyde_lib/utils::preview_protocol::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::preview_protocol::"
 "oxyde/lib/oxyde_lib/utils::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::attributes::"
 "oxyde/lib/oxyde_lib/utils::visibility::tests::linux_hides" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::attributes::linux_hides"
