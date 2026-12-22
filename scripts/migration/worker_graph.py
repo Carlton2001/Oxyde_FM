@@ -63,6 +63,12 @@ def check(root, triple, members_only=False):
         if (package["version"] != workspace["package"]["version"]
                 or data["package"]["version"] != {"workspace": True}):
             raise ValueError(f"{name} must inherit the workspace version")
+        if any(data["package"].get(key) != {"workspace": True} for key in ("edition", "license")):
+            raise ValueError(f"{name} must inherit the workspace edition and licence")
+        # The application adds an exception of its own, and repeats the shared table.
+        lints, shared = data.get("lints"), workspace["lints"]
+        if lints != {"workspace": True} and (name != APPLICATION or {key: lints.get(key) for key in shared} != shared):
+            raise ValueError(f"{name} must follow the workspace lints")
         if package["publish"] != []:
             raise ValueError(f"{name} must not be publishable")
         policy = policies[name]
@@ -217,15 +223,18 @@ def synthetic(root, triple):
     # The image worker rasterizes SVG with GPUI on Windows and is empty elsewhere.
     image = "[target.'cfg(windows)'.dependencies]\ngpui={path=\"../gpui\"}\n"
 
-    def member(name, dependencies, folder=None, version="version.workspace=true", publish="publish=false"):
+    def member(name, dependencies, folder=None, version="version.workspace=true", publish="publish=false",
+               lints="workspace=true"):
         (root / (folder or name) / "Cargo.toml").write_text(
-            f'[package]\nname="{name}"\n{version}\n{publish}\n[dependencies]\n{dependencies}')
+            f'[package]\nname="{name}"\n{version}\n{publish}\nedition.workspace=true\nlicense.workspace=true\n'
+            f'[lints]\n{lints}\n[dependencies]\n{dependencies}')
 
     def resolve(extracted=IMAGE, mode="clean", application="", package=""):
         members = {APPLICATION, extracted, *WORKERS}
         outside = ',"oxyde-platform-linux"' if mode.endswith("gated") else ""
         (root / "Cargo.toml").write_text(
-            f'{package}[workspace.package]\nversion="1.0.0"\n[workspace]\nresolver="2"\n'
+            f'{package}[workspace.package]\nversion="1.0.0"\nedition="2021"\nlicense="GPL-3.0-only"\n'
+            f'[workspace.lints.clippy]\nall="warn"\n[workspace]\nresolver="2"\n'
             f'members={json.dumps(sorted(members))}\ndefault-members=["{APPLICATION}"]\n'
             f'exclude=["gpui","bridge","flate2"{outside}]\n')
         application += 'gpui={path="../gpui"}\n'
@@ -251,7 +260,8 @@ def synthetic(root, triple):
                 "clean": image if extracted == IMAGE else ""}
         member("typo" if mode == "typo" else extracted, deps.get(mode, ""), extracted,
                'version="1.0.0"' if mode == "fixed" else "version.workspace=true",
-               "" if mode == "publishable" else "publish=false")
+               "" if mode == "publishable" else "publish=false",
+               'clippy.all="allow"' if mode == "lints" else "workspace=true")
         subprocess.run(["cargo", "generate-lockfile", "--offline", "--quiet"], cwd=root, check=True)
         return check(root, triple)
 
@@ -318,7 +328,7 @@ def self_test(triple):
         if resolve("oxyde-archive-list-worker", "gated"):
             raise ValueError("unexpected rejection of the Linux list worker's platform")
         refused("ungated", "oxyde-archive-list-worker", "ungated")
-        for mode, message in (("typo", "unmapped"), ("fixed", "inherit"), ("publishable", "publishable")):
+        for mode, message in (("typo", "unmapped"), ("fixed", "inherit"), ("publishable", "publishable"), ("lints", "lints")):
             refused(message, IMAGE, mode)
     print("self-test: ok")
 

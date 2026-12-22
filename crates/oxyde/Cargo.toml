@@ -8,6 +8,10 @@ license.workspace = true
 publish = false
 default-run = "oxyde"
 
+# The workspace lints, copied: Cargo does not extend an inherited table.
+[lints.clippy]
+permissions_set_readonly_false = "allow"
+
 [lints.cargo]
 # oxyde-archive-codec only activates features.
 unused_dependencies = "allow"
