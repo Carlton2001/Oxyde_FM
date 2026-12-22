@@ -4,7 +4,7 @@ Ctrl + Z undoes the last recorded operation, Ctrl + Y or Ctrl + Shift + Z redoes
 
 ## What is recorded
 
-`HistoryManager` (`models/history.rs`) keeps a stack of `Transaction` (`models/transaction.rs`) for the session only: nothing is written to disk, and closing Oxyde forgets it. At most 100 entries; a new operation clears Redo.
+In `oxyde-fs`, [`HistoryManager`](../../crates/oxyde-fs/src/models/history.rs) keeps a stack of [transactions](../../crates/oxyde-fs/src/models/transaction.rs) for the session only: nothing is written to disk, and closing Oxyde forgets it. At most 100 entries; a new operation clears Redo.
 
 | Operation | Recorded by | Undo |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Ctrl + Z undoes the last recorded operation, Ctrl + Y or Ctrl + Shift + Z redoes
 
 Not recorded: permanent deletions, renames inside archives, compression and extraction commands, permission and property changes.
 
-Other transfers touching an archive (into it, inside it, a move out of it) are not reversed, but they leave an entry that stops Undo there (`HistoryReach::Barrier`): the button stays disabled with its reason (`UndoArchiveUnavailable`) instead of undoing an older action. The engine decides this reach from the archive contract's virtual source and destination checks; the archive implementation forgets the effects recorded at temporary view paths and keeps those written into a real folder, for Undo.
+Other transfers touching an archive (into it, inside it, a move out of it) are not reversed, but they leave an entry that stops Undo there (`HistoryReach::Barrier`): the button stays disabled with its reason (`UndoArchiveUnavailable`) instead of undoing an older action. Ordinary reversible actions use `UndoAndRedo`. Copies from an archive into a real folder use `UndoOnly`. The engine decides this reach from the archive contract's virtual source and destination checks; the archive implementation forgets the effects recorded at temporary view paths and keeps those written into a real folder, for Undo.
 
 ## Guarantees
 

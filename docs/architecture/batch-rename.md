@@ -1,6 +1,6 @@
 # Batch rename
 
-A window that renames a whole list of files and folders by rules, with every new name shown beforehand. The names come from the `oxyde-rename` library (`crates/oxyde-rename/src/commands/batch_rename/`), which reads no file: recipes, rules, conflicts and numbering, from what its caller gives. The engine `commands/batch_rename/` captures the entries, lists their folders, prepares and publishes the changes. The window is `ui/app/batch_rename/`.
+A window that renames a whole list of files and folders by rules, with every new name shown beforehand. The names come from the `oxyde-rename` library (`crates/oxyde-rename/src/commands/batch_rename/`), which reads no file: recipes, rules, conflicts and numbering, from what its caller gives. The [native engine](../../crates/oxyde-fs/src/commands/batch_rename/execution.rs) in `oxyde-fs` captures the entries, lists their folders, prepares and publishes the changes. The window is `ui/app/batch_rename/`.
 
 ## Opening
 
@@ -38,7 +38,9 @@ A list of names corrects many rows at once (`names_list.rs`): pasted (Ctrl+V or 
 
 ## Publication and undo
 
-`execute` (`execution.rs`) renames one entry at a time, descendants before their parents, through the entry's held handle and its held parent: an entry modified or replaced since the preview stops the batch, and the system call itself refuses an existing target (`Platform::rename_batch_item`; `RENAME_NOREPLACE` on Linux, with no fallback). Another FUSE server refusing the flag fails at the first rename with `ExclusiveRenameUnavailable`, and the failure banner gives the same explanation as the preview. At the first failure, or on Cancel, the names already changed are put back in reverse order; any that could not be are listed and stay undoable.
+`Source::capture` rejects virtual archive members before opening the parent. The preview keeps the chosen numbering order and the exact names to publish. Before the first mutation, `execute` verifies every source and parent against the preview. It checks both identities again on the handles used for each rename.
+
+`execute` renames one entry at a time, descendants before their parents, through the entry's held handle and its held parent: an entry modified or replaced since the preview stops the batch, and the system call itself refuses an existing target (`Platform::rename_batch_item`; `RENAME_NOREPLACE` on Linux, with no fallback). Another FUSE server refusing the flag fails at the first rename with `ExclusiveRenameUnavailable`, and the failure banner gives the same explanation as the preview. At the first failure, or on Cancel, the names already changed are put back in reverse order; any that could not be are listed and stay undoable.
 
 The main window owns the running batch: closing the batch window does not stop it, and closing Oxyde waits for it. A batch is one entry of [Undo and Redo](undo.md), replayed with the same checks and without reading any metadata again. The batch does not appear in the Operations window.
 

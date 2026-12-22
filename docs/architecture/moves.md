@@ -2,6 +2,8 @@
 
 Moving and renaming on Linux, like Nautilus: a folder moved on its volume, and a rename or trash restore on a FUSE volume. Cross-volume moves copy then delete. Windows folders still move item by item.
 
+The [move planner](../../crates/oxyde-fs/src/systems/file_ops/copy/whole_moves.rs) and [history replay](../../crates/oxyde-fs/src/systems/history_renamed_dirs.rs) live in `oxyde-fs`. The native platform performs the rename.
+
 ## Rules
 
 - A selected folder is renamed whole when its name is free in the destination and it shares mount and filesystem with it (same mount id and device, through `statx`): the condition for the kernel to accept the rename (GIO's `g_file_move` does the same). The plan decides, and the rename happens only after all destinations validate, like other effects. Merging into an existing folder, two selected folders of the same name, another volume, the trash and archives keep the item-by-item path.

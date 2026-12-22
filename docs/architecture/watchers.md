@@ -2,6 +2,8 @@
 
 For each watched folder (tabs, expanded folders, drive roots, live sizes), the choice between system events and `notify` polling. The change queue, list refresh and folder sizes are separate.
 
+The sidebar queries in [`oxyde-fs`](../../crates/oxyde-fs/src/commands/sidebar.rs) read the visible children of a folder. The interface still decides which folders to watch and when to refresh. The [quick access watcher](../../crates/oxyde-platform-api/src/systems/quick_access_watcher.rs) is shared through the platform API.
+
 ## Why it differs by platform
 
 On Windows, polling USB sticks avoids holding handles that block ejection. On Linux, inotify holds nothing open and does not prevent unmounting; it also sees changes made locally on a FUSE mount (ntfs-3g). It does not see those from another machine on a network share.

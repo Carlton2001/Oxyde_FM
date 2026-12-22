@@ -2812,6 +2812,7 @@ express Statement of Purpose.
 - oxyde-archive-protocol 2.3.3
 - oxyde-config 2.3.3
 - oxyde-core 2.3.3
+- oxyde-fs 2.3.3
 - oxyde-platform-api 2.3.3
 - oxyde-platform-linux 2.3.3
 - oxyde-platform-windows 2.3.3

@@ -1,6 +1,6 @@
 # File operations and history
 
-`FileOperationManager` runs in the background; `OxydeApp` owns interface state. `components/operations/` separates the compact notifications (`compact`), the window's list (`list`), the selected operation's detail (`detail`, with its controls, metrics and graph) and its items (`items`).
+[`FileOperationManager`](../../crates/oxyde-fs/src/systems/file_ops.rs) runs in the background in `oxyde-fs`. It schedules operations, tracks progress, publishes native results and records their history. `OxydeApp` owns interface state. `components/operations/` separates the compact notifications (`compact`), the window's list (`list`), the selected operation's detail (`detail`, with its controls, metrics and graph) and its items (`items`).
 
 ## Presentation and persistence
 
@@ -75,7 +75,9 @@ Structural limits: the Shell handles the Trash sequentially, TAR has nothing to 
 
 ## Conflicts and integrity
 
-The shared contracts and held-parent checks live in `oxyde-platform-api`. Each native library owns its file identities, open resources, copy and move primitives, trash operations and watchers. The caller retains the guards through the final effect. The tests in `src/tests/` run engine scenarios against the real target implementation, including destination name rules, deletion history and restoration.
+The shared contracts and held-parent checks live in `oxyde-platform-api`. Each native library owns its file identities, open resources, copy and move primitives, trash operations and watchers. The caller retains the guards through the final effect. The tests in `crates/oxyde-fs/src/tests/` run engine scenarios against the real target implementation, including destination name rules, deletion history and restoration.
+
+[`commands/io.rs`](../../crates/oxyde-fs/src/commands/io.rs) handles native entries. The [combined namespace](../../src/commands/io.rs) selects the native or archive path for listing and renaming. The engine also prepares sidebar nodes, queries drives and quick access, and clears generated caches through the same platform services.
 
 Paths inside archives reach the engine through its [archive contract](archives.md#paths-and-responsibilities): conflict checks open the archives involved through it and return the conflicts under their displayed paths, and a transfer touching an archive runs in the contract's implementation, which reports progress, cancellation and per-item outcomes in the same operation. The plan reserves all destinations before the first effect, also across roots. Permission to replace an existing destination does not allow overwriting another source of the same batch. A move onto itself is skipped; a copy onto itself picks a free translated name and the backend keeps exclusive publication.
 

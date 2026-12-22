@@ -32,6 +32,8 @@ cargo check --offline --locked --all-targets
 
 Run the relevant tests and report the scenarios actually discovered, failures and unverified targets. A filter matching no test validates nothing. Compilation, native tests and [visual checks](visual-checks.md) are different things.
 
+For native file operations, use `cargo test --offline --locked -p oxyde-fs --lib systems::file_ops:: -- --test-threads=1`. Its tests install the native platform and `WithoutArchives`. Exercise the same engine with real archives through `cargo test --offline --locked -p oxyde --lib systems::archive_operations:: -- --test-threads=1`. The [worker tests](../../tests/README.md) cover production dispatch.
+
 The full Windows suite uses a private TEMP/TMP, compiles all targets, builds binaries explicitly, then runs tests serially and prints the time of each phase:
 
 ```powershell

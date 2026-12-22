@@ -14,7 +14,7 @@ Per-file lines (`copy_file`, `copy_prepare`) are written at debug level, so that
 
 ## Reading phases
 
-Target: `oxyde_lib::copy_timing`, durations in seconds. For the exact inventory, see `src/systems/copy_diagnostics.rs` and search `copy_timing` in `src/`.
+Target: `oxyde_lib::copy_timing`, durations in seconds. For the exact inventory, see `crates/oxyde-platform-api/src/systems/copy_diagnostics.rs` and search `copy_timing` in `crates/oxyde-fs/src/`.
 
 | Event | Measures |
 | --- | --- |

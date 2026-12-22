@@ -2,6 +2,8 @@
 
 Copying a file on Linux, including the copy in a cross-volume move: where it reads from, how it writes, and what it keeps from the original file and folders. Exclusive creation under the final name, the BLAKE3 re-read of the output, cleanup of a partial file and history are shared ([operations](operations.md#interrupted-operations)). Windows native copy goes through `CopyFileEx`.
 
+The [copy engine](../../crates/oxyde-fs/src/systems/file_ops/copy.rs) plans the work. [Output guards](../../crates/oxyde-fs/src/systems/copy_output.rs) retain the published object through verification and cleanup. The Linux platform supplies the native transfer.
+
 ## Rules
 
 - Read only through the verified descriptor when the caller provides one. A file substituted between check and copy is never copied in its place.
