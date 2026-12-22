@@ -55,6 +55,21 @@ accepted = ["GPL-3.0-only"]
 [oxyde-ui]
 accepted = ["GPL-3.0-only"]
 
+[oxyde-archive-io-worker]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-archive-list-worker]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-image-worker]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-folder-launcher]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-integration-tests]
+accepted = ["GPL-3.0-only"]
+
 # MDen's syntax highlighting, vendored in vendor/mden-syntax, by the same author.
 [mden-syntax]
 accepted = ["GPL-3.0-only"]

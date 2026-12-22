@@ -8,7 +8,8 @@ $destination = Join-Path $projectRoot 'licenses/dependencies'
 $temporary = Join-Path $destination 'THIRD-PARTY-NOTICES.md.tmp'
 Push-Location -LiteralPath $projectRoot
 try {
-    $arguments = @('about', 'generate', '--locked', '--fail', '--output-file', $temporary, 'scripts/third-party-notices.hbs')
+    # The helper executables have packages of their own, which Oxyde does not depend on.
+    $arguments = @('about', 'generate', '--workspace', '--locked', '--fail', '--output-file', $temporary, 'scripts/third-party-notices.hbs')
     if ($Offline) { $arguments += '--offline' }
     & cargo @arguments
     if ($LASTEXITCODE -ne 0) { throw 'License generation failed. Install cargo-about 0.9.2 with --locked --features cli and resolve its diagnostics.' }

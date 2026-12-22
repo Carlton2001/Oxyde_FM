@@ -12,8 +12,9 @@ NOTICE = re.compile(r"^(NOTICE|NOTICES|COPYRIGHT|AUTHORS)([-_.].*)?$")
 
 def main(output: Path) -> None:
     temporary = output.with_name(output.name + ".tmp")
-    subprocess.run(["cargo", "about", "generate", "--locked", "--fail", "--output-file", str(temporary),
-                    "scripts/third-party-notices.hbs"], check=True)
+    # The helper executables have packages of their own, which Oxyde does not depend on.
+    subprocess.run(["cargo", "about", "generate", "--workspace", "--locked", "--fail",
+                    "--output-file", str(temporary), "scripts/third-party-notices.hbs"], check=True)
     if temporary.stat().st_size == 0:
         sys.exit("Empty third-party notices.")
     metadata = json.loads(subprocess.run(["cargo", "metadata", "--locked", "--format-version", "1"],
