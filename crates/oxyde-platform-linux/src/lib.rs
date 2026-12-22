@@ -19,6 +19,11 @@ mod utils {
     pub use oxyde_platform_api::utils::{archive_io_protocol, change_signal};
 }
 #[cfg(test)]
+#[path = "../../platform-native/contract_tests/mod.rs"]
+mod contract_tests;
+#[cfg(test)]
+mod volume_format;
+#[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
     platform::install();

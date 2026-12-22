@@ -49,3 +49,15 @@ pub fn decode_with(bytes: &[u8], limits: Limits) -> io::Result<Reply> {
 pub fn decode_owned_with(bytes: Vec<u8>, limits: Limits) -> io::Result<Reply> {
     wire::decode_owned_as(bytes, limits, image)
 }
+
+#[cfg(test)]
+#[path = "preview_protocol/tests/delays.rs"]
+mod delay_tests;
+
+#[cfg(test)]
+#[path = "preview_protocol/tests/owned.rs"]
+mod owned_tests;
+
+#[cfg(test)]
+#[path = "preview_protocol/tests/frames.rs"]
+mod tests;

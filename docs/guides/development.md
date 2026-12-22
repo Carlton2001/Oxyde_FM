@@ -62,7 +62,7 @@ When extracting, preserve action types, captures, GPUI identifiers, focus, event
 
 ## Where unit tests go
 
-The native packages compile only for their own OS. Each has a test constructor for the platform. Run tests of sessions that spawn workers through [the launcher](#check-a-change). The other OS must discover zero tests. The façade, `oxyde-archive` and `oxyde-fs` each group consumer tests under `native_tests`. The target-specific development dependency enables `test-support` for native fixtures. Keep readers, archive creation and engine tests with those consumers to avoid a dependency cycle.
+The native packages compile only for their own OS. Each has a test constructor for the platform. Run tests of sessions that spawn workers through [the launcher](#check-a-change). The other OS must discover zero tests. `crates/platform-native/contract_tests` holds the tests of the shared contract that need an installed service: each native package runs them with its own. `oxyde-ui`, `oxyde-archive` and `oxyde-fs` each group consumer tests under `native_tests`. The target-specific development dependency enables `test-support` for native fixtures. Keep readers, archive creation and engine tests with those consumers to avoid a dependency cycle.
 
 New tests go in a `tests/` subfolder of the module. The [`oxyde-integration-tests`](../../crates/oxyde-integration-tests/tests/README.md) package holds public-interface integration tests. Keep fixtures and helpers near their scenarios.
 

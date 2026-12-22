@@ -1,5 +1,5 @@
-use super::*;
 use image::RgbaImage;
+use oxyde_platform_api::platform::video_thumbnail::Picker;
 use std::time::Duration;
 
 fn frame(tag: u8) -> RgbaImage {

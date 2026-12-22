@@ -1,5 +1,6 @@
 # Empty libtest harnesses are exceptions, never a fallback for an unknown target.
 [empty.windows]
+"oxyde/lib/oxyde_lib" = "Facade without tests, removed with the root package"
 "oxyde-platform-linux/doc/oxyde_platform_linux" = "No runnable documentation examples"
 "oxyde-platform-linux/lib/oxyde_platform_linux" = "cfg(target_os = linux)"
 "oxyde-platform-windows/doc/oxyde_platform_windows" = "No runnable documentation examples"
@@ -26,6 +27,7 @@
 "oxyde-ui/doc/oxyde_ui" = "No runnable documentation examples"
 
 [empty.linux]
+"oxyde/lib/oxyde_lib" = "Facade without tests, removed with the root package"
 "oxyde-platform-linux/doc/oxyde_platform_linux" = "No runnable documentation examples"
 "oxyde-platform-windows/doc/oxyde_platform_windows" = "No runnable documentation examples"
 "oxyde-platform-windows/lib/oxyde_platform_windows" = "cfg(target_os = windows)"
@@ -4194,3 +4196,55 @@ linux = [
 "oxyde/bin/oxyde-folder-launcher" = "oxyde-folder-launcher/bin/oxyde-folder-launcher"
 [executables.prefixes]
 "oxyde/lib/oxyde_lib/commands::archive_io_worker::" = "oxyde-archive-io-worker/bin/oxyde-archive-io-worker/archive_io_worker::"
+
+# Lot 11. The tests the facade still held join the owners of the code. Those that need a
+# service run in the native package of each system, from crates/platform-native.
+[facade]
+windows = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "4d6b84ba46e8ba58f35812dcccf594d39242ee31",
+    "8b939711f2995e0e102fcc5181e6aec52065df78",
+    "98051401a38c4fd70b88f84dc6ed073f6e56bf0e",
+    "b6b6ff0f7897fc35b445cfccd63eeec23879fe2c",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+    "e6646c1265e030cabe79e434c723618e80c93750",
+    "f3ff4bb86884b6c677525bcfdd9e480c4440ed8f",
+]
+linux = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "4d6b84ba46e8ba58f35812dcccf594d39242ee31",
+    "88d9c79fde8dd6d184ed072a963489c53593ac54",
+    "98051401a38c4fd70b88f84dc6ed073f6e56bf0e",
+    "b6b6ff0f7897fc35b445cfccd63eeec23879fe2c",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+    "e6646c1265e030cabe79e434c723618e80c93750",
+    "f3ff4bb86884b6c677525bcfdd9e480c4440ed8f",
+]
+gone = []
+[facade.prefixes]
+"oxyde/lib/oxyde_lib/app_paths::tests::" = "oxyde/bin/oxyde/portable_storage_tests::"
+"oxyde/lib/oxyde_lib/utils::visibility::tests::system_takes_precedence_in_all_attribute_and_preference_combinations" = "oxyde-core/lib/oxyde_core/utils::visibility::tests::system_takes_precedence_in_all_attribute_and_preference_combinations"
+[facade.windows_prefixes]
+"oxyde/lib/oxyde_lib/models::file_entry::cloud_placeholder_tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::cloud_placeholders::"
+"oxyde/lib/oxyde_lib/models::file_entry::content_stamp_tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::content_stamps::"
+"oxyde/lib/oxyde_lib/models::file_entry::listing_metadata_tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::listing_metadata::"
+"oxyde/lib/oxyde_lib/platform::installation_tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::installation::"
+"oxyde/lib/oxyde_lib/platform::thread_priority::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::thread_priority::"
+"oxyde/lib/oxyde_lib/platform::video_thumbnail::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::video_picker::"
+"oxyde/lib/oxyde_lib/utils::archive_security::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::archive_destination::"
+"oxyde/lib/oxyde_lib/utils::preview_protocol::" = "oxyde-platform-windows/lib/oxyde_platform_windows/preview_protocol::"
+"oxyde/lib/oxyde_lib/utils::tests::" = "oxyde-platform-windows/lib/oxyde_platform_windows/contract_tests::attributes::"
+[facade.linux_prefixes]
+"oxyde/lib/oxyde_lib/commands::volume_format::" = "oxyde-platform-linux/lib/oxyde_platform_linux/volume_format::"
+"oxyde/lib/oxyde_lib/models::file_entry::cloud_placeholder_tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::cloud_placeholders::"
+"oxyde/lib/oxyde_lib/models::file_entry::content_stamp_tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::content_stamps::"
+"oxyde/lib/oxyde_lib/models::file_entry::listing_metadata_tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::listing_metadata::"
+"oxyde/lib/oxyde_lib/platform::installation_tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::installation::"
+"oxyde/lib/oxyde_lib/platform::thread_priority::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::thread_priority::"
+"oxyde/lib/oxyde_lib/platform::video_thumbnail::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::video_picker::"
+"oxyde/lib/oxyde_lib/utils::archive_security::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::archive_destination::"
+"oxyde/lib/oxyde_lib/utils::preview_protocol::" = "oxyde-platform-linux/lib/oxyde_platform_linux/preview_protocol::"
+"oxyde/lib/oxyde_lib/utils::tests::" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::attributes::"
+"oxyde/lib/oxyde_lib/utils::visibility::tests::linux_hides" = "oxyde-platform-linux/lib/oxyde_platform_linux/contract_tests::attributes::linux_hides"

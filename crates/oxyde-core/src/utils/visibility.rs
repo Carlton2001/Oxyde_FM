@@ -7,3 +7,7 @@ pub fn is_visible(hidden: bool, system: bool, show_hidden: bool, show_system: bo
         show_hidden || !hidden
     }
 }
+
+#[cfg(test)]
+#[path = "visibility/tests/attributes.rs"]
+mod tests;

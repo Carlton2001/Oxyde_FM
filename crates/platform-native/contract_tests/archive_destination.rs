@@ -1,4 +1,4 @@
-use super::*;
+use oxyde_platform_api::utils::archive_security::ExtractionRoot;
 use std::fs;
 
 #[test]

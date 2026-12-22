@@ -158,6 +158,31 @@ class Comparison(unittest.TestCase):
         refused("invalid executable move", lambda targets: targets.pop())
         refused("added: " + launcher, lambda targets: targets[-1]["tests"].append(dict(entry, name="new")))
 
+    def test_facade_removal(self):
+        old = sample()
+        library, owner = "oxyde/lib/oxyde_lib", "oxyde-platform-windows/lib/oxyde_platform_windows"
+        row = dict(old["targets"][0]["tests"][0], name="models::contract::a")
+        old["targets"] += [{"target": library, "tests": [row]}, {"target": owner, "tests": [dict(row, name="kept")]}]
+        new = copy.deepcopy(old)
+        policy = tomllib.loads(inventory.POLICY.read_text(encoding="utf-8"))
+        policy["facade"] = {"windows": [old["sha"]], "gone": [library], "prefixes": {},
+                            "windows_prefixes": {library + "/models::contract::": owner + "/contract_tests::"}}
+        new["targets"][-1]["tests"].append(dict(row, name="contract_tests::a"))
+        with self.assertRaisesRegex(ValueError, "invalid facade removal"):
+            inventory.compare(old, new, policy)
+        del new["targets"][-2]
+        inventory.compare(old, new, policy)
+
+        def refused(message, edit):
+            changed = copy.deepcopy(new)
+            edit(changed["targets"])
+            with self.assertRaisesRegex(ValueError, message):
+                inventory.compare(old, changed, policy)
+
+        refused("removed: " + owner, lambda targets: targets[-1]["tests"].pop())
+        refused("newly ignored", lambda targets: targets[-1]["tests"][1].update(ignored=True, result="ignored"))
+        refused("added: " + owner, lambda targets: targets[-1]["tests"].append(dict(row, name="new")))
+
     def test_removed(self):
         self.rows.pop()
         self.check("removed:")

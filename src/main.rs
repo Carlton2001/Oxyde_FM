@@ -392,6 +392,10 @@ fn shutdown_runtime(runtime: tokio::runtime::Runtime) {
 }
 
 #[cfg(test)]
+#[path = "tests/portable_storage.rs"]
+mod portable_storage_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn shutdown_returns_while_a_blocking_worker_is_still_running() {

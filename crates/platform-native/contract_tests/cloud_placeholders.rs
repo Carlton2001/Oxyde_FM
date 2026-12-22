@@ -1,4 +1,4 @@
-use super::*;
+use oxyde_platform_api::models::file_entry::*;
 
 #[test]
 fn local_file_is_not_a_cloud_placeholder() {

@@ -1,0 +1,73 @@
+use super::*;
+#[test]
+fn pixels_and_delays_roundtrip_without_image_decoder() {
+    let frame = Frame::from_parts(
+        RgbaImage::from_pixel(2, 1, image::Rgba([1, 2, 3, 4])),
+        0,
+        0,
+        Delay::from_numer_denom_ms(30, 1),
+    );
+    let mut bytes = Vec::new();
+    encode(
+        Reply::Images {
+            frames: vec![frame],
+            limited: true,
+            natural_size: Some((21, 30)),
+        },
+        &mut bytes,
+    )
+    .unwrap();
+    let Reply::Images {
+        frames,
+        limited,
+        natural_size,
+    } = decode(&bytes).unwrap()
+    else {
+        panic!()
+    };
+    assert!(limited);
+    assert_eq!(natural_size, Some((21, 30)));
+    assert_eq!(frames[0].buffer().as_raw(), &[1, 2, 3, 4, 1, 2, 3, 4]);
+    assert_eq!(frames[0].delay().numer_denom_ms(), (30, 1));
+    for end in 0..bytes.len() {
+        assert!(decode(&bytes[..end]).is_err());
+    }
+    bytes.push(0);
+    assert!(decode(&bytes).is_err());
+}
+#[test]
+fn malformed_sizes_counts_delays_and_flags_are_refused() {
+    for (flag, count, width, height, num, den) in [
+        (4, 1, 1, 1, 0, 1),
+        (0, 0, 1, 1, 0, 1),
+        (0, 257, 1, 1, 0, 1),
+        (0, 1, 0, 1, 0, 1),
+        (0, 1, 1025, 1, 0, 1),
+        (0, 1, 1, 1, 0, 0),
+    ] {
+        let mut bytes = b"OXYP1".to_vec();
+        bytes.extend([0, flag]);
+        for value in [count, width, height, num, den] {
+            bytes.extend(u32::to_le_bytes(value));
+        }
+        bytes.extend([0; 4]);
+        assert!(decode(&bytes).is_err());
+    }
+}
+#[test]
+fn text_and_errors_are_bounded_and_typed() {
+    use oxyde_preview_protocol::wire::Reply::{Error, Text};
+    for reply in [
+        Text("école".into()),
+        Error {
+            limit: true,
+            detail: "limit".into(),
+        },
+    ] {
+        let mut bytes = Vec::new();
+        encode(reply, &mut bytes).unwrap();
+        assert!(decode(&bytes).is_ok());
+    }
+    assert!(encode(Reply::Text("a".repeat(MAX_TEXT + 1)), &mut Vec::new()).is_err());
+    assert!(decode(&vec![0; MAX_REPLY + 1]).is_err());
+}

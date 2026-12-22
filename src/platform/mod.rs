@@ -6,11 +6,3 @@ pub use oxyde_platform_windows::platform::{
     clipboard, icons, install, network, platform, run_format_helper_if_requested,
     worker_test_support, NativePlatform, ShellNewEntry,
 };
-
-#[cfg(test)]
-#[path = "tests/installation.rs"]
-mod installation_tests;
-#[cfg(test)]
-mod thread_priority;
-#[cfg(test)]
-pub mod video_thumbnail;

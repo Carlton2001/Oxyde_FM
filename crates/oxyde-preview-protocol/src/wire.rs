@@ -34,7 +34,7 @@ pub struct Frame {
     pub delay: (u32, u32),
 }
 
-/// The facade specializes this to its own frame type without copying pixel buffers.
+/// Each host specializes this to its own frame type without copying pixel buffers.
 pub enum Reply<F = Frame> {
     /// `natural_size` is the intrinsic display size of a vector source.
     Images {

@@ -1,4 +1,4 @@
-use super::*;
+use oxyde_platform_api::app_paths::*;
 use std::path::PathBuf;
 #[test]
 fn portable_process_routes_configuration_caches_and_environment_locally() {
@@ -12,7 +12,7 @@ fn portable_process_routes_configuration_caches_and_environment_locally() {
         assert_eq!(cache_dir().unwrap(), root.join("data/cache"));
         assert_eq!(temporary_dir().unwrap(), root.join("data/temp"));
         assert_eq!(std::env::temp_dir(), root.join("data/temp"));
-        let config = crate::models::ConfigManager::config_path().unwrap();
+        let config = oxyde_config::models::ConfigManager::config_path().unwrap();
         assert_eq!(config, root.join("data/config.json"));
         std::fs::write(&config, b"portable session").unwrap();
         let cache = cache_dir().unwrap();
@@ -20,7 +20,7 @@ fn portable_process_routes_configuration_caches_and_environment_locally() {
             std::fs::create_dir_all(cache.join(name)).unwrap();
             std::fs::write(cache.join(name).join("fixture"), b"cached").unwrap();
         }
-        crate::commands::system::clear_app_cache().unwrap();
+        oxyde_fs::commands::system::clear_app_cache().unwrap();
         assert!(!cache.join("icons").exists());
         assert!(!cache.join("thumbnails").exists());
         assert_eq!(std::fs::read(config).unwrap(), b"portable session");
@@ -39,7 +39,7 @@ fn portable_process_routes_configuration_caches_and_environment_locally() {
     std::fs::copy(std::env::current_exe().unwrap(), &executable).unwrap();
     let run = || {
         std::process::Command::new(&executable)
-        .args(["--exact", "app_paths::tests::portable_process_routes_configuration_caches_and_environment_locally", "--nocapture"])
+        .args(["--exact", "portable_storage_tests::portable_process_routes_configuration_caches_and_environment_locally", "--nocapture"])
         .env(CHILD, real_path(root.path())).current_dir(unrelated.path()).output()
     };
     // Linux: a process forked by another test while the copy was open for writing holds

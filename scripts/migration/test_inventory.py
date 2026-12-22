@@ -330,6 +330,17 @@ def compare(reference, candidate, policy):
         targets, prefixes = targets | programs, prefixes | entries
         filled = {"/".join(name.split("/", 3)[:3]) for name in entries.values()}
 
+    # Last, the facade: its remaining tests join the owners of the code, the native package
+    # of each system for those that need a service.
+    facade, gone = policy.get("facade", {}), set()
+    if reference["sha"] in facade.get(reference["os"], []):
+        homes = facade["prefixes"] | facade[reference["os"] + "_prefixes"]
+        gone = set(facade["gone"])
+        require(gone <= {t["target"] for t in reference["targets"]}
+                and gone.isdisjoint(t["target"] for t in candidate["targets"]), "invalid facade removal")
+        require(not any(name.startswith(tuple(homes)) for name in new), "test left under a moved prefix")
+        prefixes = prefixes | homes
+
     def retarget(key):
         package, kind, binary, test = key.split("/", 3)
         target = f"{package}/{kind}/{binary}"
@@ -375,6 +386,7 @@ def compare(reference, candidate, policy):
     require(introduced <= after - before, f"missing new empty targets: {sorted(introduced - (after - before))}")
     changed = (before ^ after) - introduced
     changed -= (filled & before) - after
+    changed -= gone
     # A justified first/last test may change an existing empty harness.
     common = {t["target"] for t in reference["targets"]} & {t["target"] for t in candidate["targets"]}
     declared = {"/".join(key.split("/", 3)[:3]) for key in (*added, *removed, *moves, *moves.values())}
