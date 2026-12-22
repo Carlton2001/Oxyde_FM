@@ -17,9 +17,9 @@ On physical machines check the Vulkan driver: `mesa-vulkan-drivers` for Intel/AM
 ## Check and run
 
 ```bash
-bash scripts/check-linux.sh            # cargo check --locked --all-targets, warning-free
+bash scripts/check-linux.sh            # cargo check --locked --workspace --all-targets, warning-free
 export CARGO_TARGET_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oxyde-gpui/target"
-cargo build --locked --bin oxyde
+cargo build --locked --workspace --bins
 ```
 
 Run on an **isolated profile** when testing file operations, so configuration, cache, trash and temporary files stay in a disposable folder:

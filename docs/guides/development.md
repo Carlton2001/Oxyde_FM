@@ -27,7 +27,7 @@ An application that showed a dialog through a registered debug build keeps `targ
 ## Check a change
 
 ```powershell
-cargo check --offline --locked --all-targets
+cargo check --offline --locked --workspace --all-targets
 ```
 
 Run the relevant tests and report the scenarios actually discovered, failures and unverified targets. A filter matching no test validates nothing. Compilation, native tests and [visual checks](visual-checks.md) are different things.
