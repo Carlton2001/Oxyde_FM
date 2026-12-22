@@ -400,6 +400,12 @@ Fournir une seule instance de Platform par processus. Conserver l'aiguillage des
 
 À la racine restent `oxyde_lib` (façade et entrées des workers), les six binaires, `generate_application_icons` et `build.rs`. Au lot 10, les entrées de `src/commands/` rejoignent leurs packages. `icon_session_worker` reste un mode d’oxyde.
 
+### Lot 10 — exécutables
+
+**Sortie du lot 10.** Chaque exécutable auxiliaire a son package dans `crates/`, avec son entrée. Leur icône est compilée par `crates/platform-native/helper_build.rs`. À la racine restent la façade `oxyde_lib`, `oxyde` et son mode `icon_session_worker`, `copy_benchmark`, `generate_application_icons`, et `build.rs` pour la ressource d’oxyde et la copie de PDFium. Les scripts de distribution construisent les cinq packages livrés en une seule commande, car Cargo unifie leurs fonctionnalités. `llvm-rc-crate-root.sh` part de `CARGO_MANIFEST_DIR` et trouvera `crates/oxyde` sans la racine virtuelle.
+
+Au lot 11, déplacer aussi `build.rs`, `src/updates.rs` (chemin lu par `check-updater-signature.sh`) et `generate_application_icons` (appelé par `distribution-icon.ps1` avec le manifeste racine). Traiter le suivi 10-F avec la suppression de la façade.
+
 ### Bascule des exécutables, des ressources et du workspace
 
 1. **Lot 2 — version unique.** Définir `version` dans `[workspace.package]` à la valeur actuelle et utiliser `version.workspace = true` dans le package racine puis chaque membre. Adapter ensemble bump-version.ps1, detect-release-commit.ps1, ses tests, build-linux-packages.sh et la lecture de version de build-distribution.ps1. Lire la version dans la section TOML concernée, même si une autre clé `version` la précède. Tester sur des fixtures l'ancien format, la transition à version constante et un changement de version. Vérifier par Cargo la version de tous les membres, notamment pour les ressources Windows, le contrôle des mises à jour, les agents HTTP et la fenêtre À propos. Ne pas modifier le verrou de la DLL.
