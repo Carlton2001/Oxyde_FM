@@ -165,8 +165,12 @@ mod memory {
 }
 
 fn main() {
-    app::platform::install();
-    app::systems::archive_operations::install();
+    // The reference (88d9c79f) resolves both services at compile time.
+    #[cfg(not(facade))]
+    {
+        app::platform::install();
+        app::systems::archive_operations::install();
+    }
     app::app_paths::initialize().unwrap();
     assert!(app::app_paths::is_portable());
     let args: Vec<_> = std::env::args_os().collect();
@@ -177,9 +181,11 @@ fn main() {
     let started = Instant::now();
     match scenario {
         "list" => {
-            let entries = platform()
-                .list_archive_directory(input, None, "", &|| Ok(()))
-                .unwrap();
+            #[cfg(facade)]
+            let entries = platform().list_archive_directory(input, "", &|| Ok(()));
+            #[cfg(not(facade))]
+            let entries = platform().list_archive_directory(input, None, "", &|| Ok(()));
+            let entries = entries.unwrap();
             assert_eq!(entries.len(), 1);
             assert_eq!(entries[0].name, "sample.txt");
             assert!(!entries[0].is_dir);

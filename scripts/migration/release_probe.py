@@ -47,8 +47,8 @@ def build(directory, root):
     for name in BINS:
         args += ["--bin", name]
     packages = executables(root)
-    # The probe links the owners of the code. Exports older than these crates only have
-    # the library of the application.
+    # The probe links the owners of the code. The reference (88d9c79f) only has the library
+    # of the application, with its own signatures: the exports between the two do not build.
     facade = not (root / "crates/oxyde-search").is_dir()
     log = directory / "cargo.jsonl"
     with log.open("wb") as stream:

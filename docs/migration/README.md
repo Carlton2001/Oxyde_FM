@@ -111,7 +111,7 @@ python scripts/migration/runtime_perf.py --direct "$preuves/A" "$preuves/C" --ou
 python scripts/migration/runtime_check.py "$preuves/runtime/perf.json"
 ~~~
 
-Sous Fedora, utiliser `python3`. `scratch` désigne un dossier existant hors du dépôt : Cargo refuse de construire `88d9c79f`, sans table `[workspace]`, sous la racine actuelle. Chaque répertoire de sortie doit être neuf. `release.json` associe le SHA, la toolchain et les empreintes des verrous aux tailles, empreintes et imports directs des fichiers. Les copies Linux sont dépouillées des symboles comme lors de l'installation dans les paquets. Le client Rust est compilé avec les artefacts fournis par Cargo et reste hors des cibles du projet.
+Sous Fedora, utiliser `python3`. `scratch` désigne un dossier existant hors du dépôt : Cargo refuse de construire `88d9c79f`, sans table `[workspace]`, sous la racine actuelle. Le client se compile contre `88d9c79f` et contre les crates finales, pas contre les états intermédiaires des lots 1 à 10. Chaque répertoire de sortie doit être neuf. `release.json` associe le SHA, la toolchain et les empreintes des verrous aux tailles, empreintes et imports directs des fichiers. Les copies Linux sont dépouillées des symboles comme lors de l'installation dans les paquets. Le client Rust est compilé avec les artefacts fournis par Cargo et reste hors des cibles du projet.
 
 Avec `--direct`, A désigne la référence et C le candidat, de SHA distincts. Chaque lancement du client utilise un profil jetable. Sans cette option, deux dossiers servent à estimer le bruit sur une même version A/B. Trois dossiers A/B/C permettent de rajouter le dernier état validé pour localiser un écart. Le contrôleur lit le mode dans la capture et refuse une référence manquante.
 
