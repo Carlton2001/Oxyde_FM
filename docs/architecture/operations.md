@@ -1,6 +1,6 @@
 # File operations and history
 
-[`FileOperationManager`](../../crates/oxyde-fs/src/systems/file_ops.rs) runs in the background in `oxyde-fs`. It schedules operations, tracks progress, publishes native results and records their history. After `oxyde_lib::install()` registers the archive service, `main` creates one manager and passes it to `OxydeApp`. Views share that instance and its queue. `OxydeApp` owns interface state. `components/operations/` separates the compact notifications (`compact`), the window's list (`list`), the selected operation's detail (`detail`, with its controls, metrics and graph) and its items (`items`).
+[`FileOperationManager`](../../crates/oxyde-fs/src/systems/file_ops.rs) runs in the background in `oxyde-fs`. It schedules operations, tracks progress, publishes native results and records their history. After `main` registers the archive service, `services.rs` of the binary creates one manager and passes it to `OxydeApp` with the other services (`oxyde_ui::services`). Views share that instance and its queue. `OxydeApp` owns interface state. `components/operations/` separates the compact notifications (`compact`), the window's list (`list`), the selected operation's detail (`detail`, with its controls, metrics and graph) and its items (`items`).
 
 ## Presentation and persistence
 
@@ -30,7 +30,7 @@ Limits: a process ending between the creation and its note leaves an empty file 
 
 ### Closing during an operation
 
-Closing the main window (title bar button, Alt+F4, the compositor's close request) while an operation runs or is paused opens the `QuitConfirmation` fixed dialog (`ui/app/quit.rs`, `components/quit_confirmation.rs`) instead of closing. *Ne pas quitter*, focused first, Escape and the dialog's own close keep Oxyde open. *Annuler et quitter* cancels every active operation, so each cleans its partial output as an in-session cancellation does, waits for them to end (at most 15 s, polled every 100 ms; presses are ignored meanwhile, and only a wait past 800 ms disables the buttons and says so, since a quicker end would just flash the message) and then closes through `close_main_window_now`. Installing an update waits too: while operations are active, `install_update` refuses with a notification.
+Closing the main window (title bar button, Alt+F4, the compositor's close request) while an operation runs or is paused opens the `QuitConfirmation` fixed dialog (`app/quit.rs`, `components/quit_confirmation.rs`) instead of closing. *Ne pas quitter*, focused first, Escape and the dialog's own close keep Oxyde open. *Annuler et quitter* cancels every active operation, so each cleans its partial output as an in-session cancellation does, waits for them to end (at most 15 s, polled every 100 ms; presses are ignored meanwhile, and only a wait past 800 ms disables the buttons and says so, since a quicker end would just flash the message) and then closes through `close_main_window_now`. Installing an update waits too: while operations are active, `install_update` refuses with a notification.
 
 ## Per-item results
 

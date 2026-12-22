@@ -1,0 +1,89 @@
+use super::ThemeContext;
+use crate::app::OxydeApp;
+use gpui::prelude::*;
+use gpui::*;
+
+impl OxydeApp {
+    pub(crate) fn render_pane(
+        &self,
+        pane: &crate::workspace::PaneState,
+        handle: Entity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::components::file_list::render_file_list;
+        use crate::components::top_bar::render_top_bar;
+
+        let p_id = pane.id.clone();
+        let theme = *cx.theme();
+
+        div()
+            .id(SharedString::from(format!(
+                "pane-container-{}",
+                p_id.clone()
+            )))
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            // A press among a pane's files gives them back the keyboard the sidebar or the
+            // settings held: a file's own press stops before the root would take it.
+            .when(!pane.active_tab().is_tool(), |container| {
+                let h = handle.clone();
+                container.capture_any_mouse_down(move |_, window, cx| {
+                    h.update(cx, |this, cx| {
+                        if this.regions.sidebar.is_focused(window)
+                            || this.regions.settings.is_focused(window)
+                        {
+                            window.focus(&this.focus_handle, cx);
+                        }
+                    })
+                })
+            })
+            // A file chooser's single tab has no strip.
+            .when(self.chooser.is_none(), |container| {
+                container.child(self.render_pane_tabs(pane, handle.clone(), cx))
+            })
+            .child({
+                let content = div()
+                    .id(SharedString::from(format!("pane-content-{}", p_id.clone())))
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .relative()
+                    .when(!pane.active_tab().is_tool(), |content| {
+                        content.child(render_top_bar(self, p_id.clone(), handle.clone(), cx))
+                    })
+                    .when(pane.active_tab().quick_search_query().is_some(), |pane| {
+                        pane.child(self.render_quick_search_banner(&p_id, cx))
+                    })
+                    .map(|content| {
+                        if pane.active_tab().is_viewer() {
+                            content.when_some(
+                                self.viewers.get(&pane.active_tab().id).cloned(),
+                                |content, viewer| content.child(viewer),
+                            )
+                        } else if pane.active_tab().is_settings() {
+                            content.child(crate::components::settings::render_settings_pane(
+                                self,
+                                handle.clone(),
+                                window,
+                                cx,
+                            ))
+                        } else {
+                            content.child(render_file_list(self, p_id.clone(), handle.clone(), cx))
+                        }
+                    });
+                if self.chooser.is_some() {
+                    content
+                } else {
+                    self.append_pane_split_drop_zones(content, p_id.clone(), handle.clone(), theme)
+                }
+            })
+            .into_any_element()
+    }
+}

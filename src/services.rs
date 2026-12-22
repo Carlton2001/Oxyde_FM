@@ -1,6 +1,6 @@
-//! The services the interface receives at startup (`ui::services`).
-use crate::ui::services::{Release, Services, ShutdownTrace, Updates};
+//! The services the interface receives at startup (`oxyde_ui::services`).
 use crate::updates::{self, Update};
+use oxyde_ui::services::{Release, Services, ShutdownTrace, Updates};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

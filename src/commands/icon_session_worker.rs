@@ -43,7 +43,8 @@ fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
         } else {
             "icon-large"
         };
-        let reply = crate::platform::local_preview_worker_reply(mode, std::path::Path::new(&path));
+        let reply =
+            crate::platform::platform().decode_preview_worker(mode, std::path::Path::new(&path));
         let mut encoded = Vec::new();
         preview_protocol::encode(reply, &mut encoded)?;
         if encoded.len() > MAX_REPLY {

@@ -41,7 +41,7 @@ On Linux, the **Open and Save dialogs** option makes Oxyde the file chooser of t
 ## Where to work
 
 - Confinement/launch: `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `windows_process_launch.rs`, `src/bin/`.
-- Budgets/pressure: `crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `ui/preview_budget.rs`.
+- Budgets/pressure: `crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `preview_budget.rs`.
 - Deletions: `crates/oxyde-platform-windows/src/platform/windows_shell_delete*`, `systems/file_ops/delete.rs`, `execution.rs`.
 - Archives/recovery in [`oxyde-archive`](../../crates/oxyde-archive/src/systems/): `systems/archive_io.rs`, `archive_encode.rs`, `archive_workspace/native_commit.rs`, `archive_open_cache/recovery.rs`, `utils/tar_fidelity.rs`.
 

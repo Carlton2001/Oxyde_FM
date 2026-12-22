@@ -15,7 +15,7 @@ After `cargo check --offline --locked --workspace --all-targets`, run the releva
 cargo test --offline --locked -p oxyde-archive-protocol
 cargo test --offline --locked -p oxyde-archive-codec
 python scripts/test_workers.py --offline -- cargo test --offline --locked -p oxyde-archive --lib -- --test-threads=1
-cargo test --offline --locked --bin oxyde archive -- --test-threads=1
+cargo test --offline --locked -p oxyde-ui --lib archive -- --test-threads=1
 
 # Windows
 python scripts/test_workers.py --offline -- cargo test --offline --locked -p oxyde-platform-windows --lib sandbox -- --test-threads=1

@@ -1,0 +1,1074 @@
+//! Display conventions for the supported languages. File data remains numeric.
+use chrono::{DateTime, Local, NaiveDateTime};
+pub use oxyde_config::models::preferences::DateFormat;
+use oxyde_config::models::preferences::Language;
+pub struct DateFormatPreference(pub DateFormat);
+mod disks;
+#[cfg(test)]
+#[path = "format/tests/input.rs"]
+mod input_tests;
+pub mod permissions;
+mod system_errors;
+mod volume_names;
+pub use disks::{disk_description, physical_disk};
+pub use volume_names::{given_volume_name, VolumeNames};
+#[cfg(test)]
+#[path = "format/tests/transfer_collision.rs"]
+mod transfer_collision_tests;
+impl gpui::Global for DateFormatPreference {}
+
+pub fn drive_label(label: &str, path: &str, i18n: &crate::i18n::I18n) -> String {
+    // A root keeps its separator: `/` would otherwise name nothing.
+    let path = Some(path.trim_end_matches(['/', '\\']))
+        .filter(|path| !path.is_empty())
+        .unwrap_or(path);
+    if label.is_empty() || label == "Local Disk" {
+        let mut args = crate::i18n::FluentArgs::new();
+        args.set("drive", path);
+        i18n.text_with_args(crate::i18n::Message::LocalDrive, &args)
+            .to_string()
+    } else if cfg!(target_os = "windows") {
+        format!("{label} ({path})")
+    } else {
+        // Linux file managers name volumes alone; the drive tooltip shows the path.
+        label.to_string()
+    }
+}
+/// A drive's display name: the one the user gave it in Oxyde, else the system's.
+pub fn drive_name(drive: &oxyde_platform_api::models::DriveInfo, cx: &gpui::App) -> String {
+    use crate::i18n::I18nContext;
+    match given_volume_name(drive.volume_id.as_deref(), cx) {
+        Some(name) => name.to_string(),
+        None => system_drive_name(drive, cx.i18n()),
+    }
+}
+
+/// The name the system gives a drive. Linux names a volume without label by its size, as
+/// Nautilus.
+pub fn system_drive_name(
+    drive: &oxyde_platform_api::models::DriveInfo,
+    i18n: &crate::i18n::I18n,
+) -> String {
+    if cfg!(target_os = "windows") || !drive.label.is_empty() || drive.volume_bytes == 0 {
+        drive_label(&drive.label, &drive.path, i18n)
+    } else {
+        unlabeled_volume(drive.volume_bytes, i18n)
+    }
+}
+
+/// « Volume de 487 Go »: a filesystem without label, mounted or not.
+pub fn unlabeled_volume(bytes: u64, i18n: &crate::i18n::I18n) -> String {
+    let mut args = crate::i18n::FluentArgs::new();
+    args.set("size", format_size(bytes, false, false, i18n.language()));
+    i18n.text_with_args(crate::i18n::Message::UnlabeledVolume, &args)
+        .to_string()
+}
+
+pub fn date_format(cx: &gpui::App) -> DateFormat {
+    cx.global::<DateFormatPreference>().0
+}
+
+pub fn format_number(number: u64, language: Language) -> String {
+    let digits = number.to_string();
+    let separator = match language {
+        Language::French => '\u{202f}',
+        Language::English => ',',
+        Language::German | Language::Spanish | Language::Italian => '.',
+    };
+    let mut result = String::new();
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            result.push(separator);
+        }
+        result.push(ch);
+    }
+    result
+}
+
+/// A size typed in units of 1024^`unit` bytes, with a comma or a dot; empty gives `None`.
+pub fn size_in_bytes(value: &str, unit: usize) -> Result<Option<u64>, ()> {
+    let value = value.trim().replace(',', ".");
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let (whole, fraction) = value.split_once('.').unwrap_or((&value, ""));
+    // Digits only: `parse` would also take a sign.
+    if !whole
+        .bytes()
+        .chain(fraction.bytes())
+        .all(|byte| byte.is_ascii_digit())
+    {
+        return Err(());
+    }
+    let multiplier = 1024u128.checked_pow(unit as u32).ok_or(())?;
+    let whole = whole
+        .parse::<u128>()
+        .map_err(|_| ())?
+        .checked_mul(multiplier)
+        .ok_or(())?;
+    let fraction = if fraction.is_empty() {
+        0
+    } else {
+        let denominator = 10u128.checked_pow(fraction.len() as u32).ok_or(())?;
+        fraction
+            .parse::<u128>()
+            .map_err(|_| ())?
+            .checked_mul(multiplier)
+            .ok_or(())?
+            / denominator
+    };
+    whole
+        .checked_add(fraction)
+        .and_then(|v| u64::try_from(v).ok())
+        .map(Some)
+        .ok_or(())
+}
+
+/// Byte units by power of 1024, as sizes are shown.
+pub fn size_units(language: Language) -> [&'static str; 7] {
+    match language {
+        Language::French => ["o", "Ko", "Mo", "Go", "To", "Po", "Eo"],
+        _ => ["B", "KB", "MB", "GB", "TB", "PB", "EB"],
+    }
+}
+
+pub fn format_size(bytes: u64, is_dir: bool, is_calculated: bool, language: Language) -> String {
+    if is_dir && !is_calculated {
+        return String::new();
+    }
+    let units = size_units(language);
+    let mut unit = 0;
+    let mut divisor = 1u128;
+    while unit < units.len() - 1 && u128::from(bytes) >= divisor * 1024 {
+        unit += 1;
+        divisor *= 1024;
+    }
+    if unit == 0 {
+        return format!("{} {}", format_number(bytes, language), units[0]);
+    }
+    let mut tenths = (u128::from(bytes) * 10 + divisor / 2) / divisor;
+    if tenths >= 10240 && unit < units.len() - 1 {
+        unit += 1;
+        divisor *= 1024;
+        tenths = (u128::from(bytes) * 10 + divisor / 2) / divisor;
+    }
+    let decimal = match language {
+        Language::French | Language::German | Language::Spanish | Language::Italian => ',',
+        Language::English => '.',
+    };
+    format!(
+        "{}{decimal}{} {}",
+        format_number((tenths / 10) as u64, language),
+        tenths % 10,
+        units[unit]
+    )
+}
+
+pub fn format_date(timestamp_ms: u64, format: DateFormat) -> String {
+    if timestamp_ms == 0 {
+        return "–".into();
+    }
+    i64::try_from(timestamp_ms)
+        .ok()
+        .and_then(DateTime::from_timestamp_millis)
+        .map(|date| format_datetime(date.with_timezone(&Local).naive_local(), format))
+        .unwrap_or_else(|| "–".into())
+}
+
+/// The day alone, in the chosen format.
+pub fn date_pattern(format: DateFormat) -> &'static str {
+    match format {
+        DateFormat::European => "%d/%m/%Y",
+        DateFormat::Us => "%m/%d/%Y",
+        DateFormat::Iso => "%Y-%m-%d",
+    }
+}
+
+/// A day typed in the chosen format, or as ISO 8601 whatever the format.
+pub fn parse_day(text: &str, format: DateFormat) -> Option<chrono::NaiveDate> {
+    let text = text.trim();
+    use chrono::Datelike;
+    chrono::NaiveDate::parse_from_str(text, date_pattern(format))
+        .or_else(|_| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d"))
+        .ok()
+        // A year of one or two digits is no year 26: the year is typed whole.
+        .filter(|day| day.year() >= 1000)
+}
+
+fn format_datetime(date: NaiveDateTime, format: DateFormat) -> String {
+    let pattern = match format {
+        DateFormat::European => "%d/%m/%Y %H:%M:%S",
+        DateFormat::Us => "%m/%d/%Y %H:%M:%S",
+        DateFormat::Iso => "%Y-%m-%d %H:%M:%S",
+    };
+    date.format(pattern).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shell_delete_receipts_explain_completed_and_unconfirmed_errors_in_all_languages() {
+        use crate::i18n::{I18n, Message};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            for (completed, key) in [
+                (true, Message::ShellDeleteCompletedError),
+                (false, Message::ShellDeleteUnconfirmed),
+            ] {
+                let failure = oxyde_core::models::error::ShellDeleteFailure {
+                    completed,
+                    path: "C:/école/空".into(),
+                    detail: "late native failure".into(),
+                };
+                for detail in [
+                    failure.to_string(),
+                    format!("TrashError({:?})", failure.to_string()),
+                ] {
+                    let displayed = error_detail(&detail, &i18n);
+                    assert_eq!(displayed, i18n.text(key).to_string());
+                    assert!(!displayed.contains("Shell deletion ["));
+                    assert!(!displayed.contains("late native failure"));
+                    assert!(displayed.len() > 100);
+                }
+            }
+        }
+    }
+    #[test]
+    fn shell_delete_refusals_name_the_cause_in_all_languages() {
+        use crate::i18n::{I18n, Message};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            for (code, key) in [
+                ("80270027", Message::ShellDeleteInUse),
+                ("80270028", Message::ShellDeleteInUse),
+                ("80270021", Message::ShellDeleteAccessDenied),
+                ("80123456", Message::ShellDeleteUnconfirmed),
+            ] {
+                let failure = oxyde_core::models::error::ShellDeleteFailure {
+                    completed: false,
+                    path: "C:/tmp/a".into(),
+                    detail: format!(
+                        "Windows did not confirm deletion of the selected item (0x{code})"
+                    ),
+                };
+                assert_eq!(
+                    error_detail(&failure.to_string(), &i18n),
+                    i18n.text(key).to_string()
+                );
+            }
+        }
+    }
+    #[test]
+    fn system_delete_refusals_for_lack_of_rights_are_named_in_all_languages() {
+        use crate::i18n::{I18n, Message};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            let first = oxyde_core::models::error::DeleteAccessDenied {
+                path: "/srv/a".into(),
+            }
+            .to_string();
+            let expected = i18n.text(Message::ShellDeleteAccessDenied).to_string();
+            assert_eq!(error_detail(&first, &i18n), expected);
+            let batch = oxyde_core::models::error::DeleteBatchFailure::summarize(
+                5,
+                vec![first, "second".into()],
+            )
+            .unwrap_err();
+            let displayed = error_detail(&batch, &i18n);
+            assert!(
+                displayed.ends_with(&expected) && !displayed.contains("Delete refused ["),
+                "{displayed}"
+            );
+        }
+    }
+    #[test]
+    fn delete_batch_failures_summarize_counts_and_translate_the_first_cause() {
+        use crate::i18n::{I18n, Message};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            let first = oxyde_core::models::error::ShellDeleteFailure {
+                completed: false,
+                path: "C:/tmp/a".into(),
+                detail: "locked".into(),
+            }
+            .to_string();
+            let detail = oxyde_core::models::error::DeleteBatchFailure::summarize(
+                120,
+                vec![first, "second".into(), "third".into()],
+            )
+            .unwrap_err();
+            let displayed = error_detail(&detail, &i18n);
+            assert!(
+                displayed.contains('3') && displayed.contains("120"),
+                "{displayed}"
+            );
+            assert!(displayed.contains(&i18n.text(Message::ShellDeleteUnconfirmed).to_string()));
+            assert!(!displayed.contains("Delete batch [") && !displayed.contains("{$"));
+        }
+    }
+    #[test]
+    fn archive_listing_failures_are_clear_and_distinct_from_file_size_in_all_languages() {
+        use crate::i18n::{I18n, Message};
+        use oxyde_core::models::error::ArchiveListingFailure;
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            for failure in [
+                ArchiveListingFailure::MetadataLimit,
+                ArchiveListingFailure::WorkerFailed,
+            ] {
+                let backend_error =
+                    oxyde_core::models::CommandError::ArchiveError(failure.to_string());
+                assert!(
+                    matches!(crate::errors::path_load_status(&backend_error), crate::workspace::TabLoadStatus::ArchiveListing(actual) if actual==failure)
+                );
+                let displayed = error_detail(&format!("Archive Error: {failure}"), &i18n);
+                assert!(
+                    !displayed.contains("Archive listing failed")
+                        && !displayed.contains("{$")
+                        && !displayed.contains("[archive-listing-"),
+                    "{displayed}"
+                );
+                assert!(displayed.len() > 100);
+                match failure {
+                    ArchiveListingFailure::MetadataLimit => assert!(displayed.contains("32")),
+                    ArchiveListingFailure::WorkerFailed => assert_eq!(
+                        displayed,
+                        i18n.text(Message::ArchiveListingWorkerFailed).to_string()
+                    ),
+                }
+            }
+        }
+    }
+    #[test]
+    fn delete_history_failures_are_translated_in_every_language() {
+        use crate::i18n::{I18n, Message};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            for (changed, key) in [
+                (true, Message::HistoryDeleteChanged),
+                (false, Message::HistoryDeleteUnverified),
+            ] {
+                let failure = oxyde_core::models::error::HistoryDeleteFailure {
+                    changed,
+                    path: "C:/école/空".into(),
+                };
+                let detail = format!("TrashError({:?})", failure.to_string());
+                let displayed = error_detail(&detail, &i18n);
+                assert_eq!(displayed, i18n.text(key).to_string());
+                assert!(!displayed.contains("Delete history ["));
+                assert!(displayed.len() > 100);
+            }
+        }
+    }
+    #[test]
+    fn trash_restore_failures_are_clear_in_every_language() {
+        use crate::i18n::{I18n, Message};
+        use oxyde_core::models::error::{TrashRestoreFailure, TrashRestoreIssue};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            for (issue, key) in [
+                (TrashRestoreIssue::Ambiguous, Message::TrashRestoreAmbiguous),
+                (TrashRestoreIssue::Changed, Message::TrashRestoreChanged),
+                (TrashRestoreIssue::Conflict, Message::TrashRestoreConflict),
+                (
+                    TrashRestoreIssue::Unavailable,
+                    Message::TrashRestoreUnavailable,
+                ),
+            ] {
+                let error = TrashRestoreFailure {
+                    issue,
+                    path: "C:/école/空".into(),
+                    detail: "Native operation failed".into(),
+                };
+                for detail in [
+                    error.to_string(),
+                    format!("TrashError({:?})", error.to_string()),
+                ] {
+                    let displayed = error_detail(&detail, &i18n);
+                    assert_eq!(displayed, i18n.text(key).to_string());
+                    assert!(!displayed.contains("Trash restore ["));
+                    assert!(!displayed.starts_with('['));
+                    assert!(displayed.len() > 100);
+                }
+            }
+            assert_eq!(
+                error_detail("Unrelated trash error", &i18n),
+                "Unrelated trash error"
+            );
+        }
+    }
+    #[test]
+    fn selected_source_failures_explain_partial_results_in_all_languages() {
+        use crate::i18n::{I18n, Message};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = I18n::for_language(language);
+            for (changed, key) in [
+                (true, Message::TransferSourceChanged),
+                (false, Message::TransferSourceUnverified),
+            ] {
+                let failure = oxyde_core::models::error::SourceSelectionFailure {
+                    changed,
+                    special: false,
+                    path: "C:/écriture/空".into(),
+                };
+                let detail = format!("Cannot copy source: {failure}");
+                let displayed = error_detail(&detail, &i18n);
+                assert_eq!(displayed, i18n.text(key).to_string());
+                assert!(!displayed.contains("Source selection ["));
+                assert!(!displayed.starts_with('['));
+                assert!(displayed.len() > 100);
+            }
+            let unrelated = "File missing: source selection.txt";
+            assert_eq!(error_detail(unrelated, &i18n), unrelated);
+        }
+    }
+
+    #[test]
+    fn archive_source_conflicts_are_translated_in_all_languages() {
+        for (language, expected) in [
+            (Language::French, "L’archive a changé"),
+            (Language::English, "The archive changed"),
+            (Language::German, "Das Archiv wurde"),
+            (Language::Spanish, "El archivo comprimido cambió"),
+            (Language::Italian, "L’archivio è cambiato"),
+        ] {
+            let i18n = crate::i18n::I18n::for_language(language);
+            let detail = format!(
+                "Archive Error: {}",
+                oxyde_core::models::error::ArchiveSourceConflict
+            );
+            let displayed = error_detail(&detail, &i18n);
+            assert!(displayed.starts_with(expected), "{displayed}");
+            assert!(!displayed.contains(oxyde_core::models::error::ArchiveSourceConflict::MARKER));
+            let unrelated = format!(
+                "File missing: report {}.zip",
+                oxyde_core::models::error::ArchiveSourceConflict::MARKER
+            );
+            assert_eq!(error_detail(&unrelated, &i18n), unrelated);
+        }
+    }
+    #[test]
+    fn archive_failures_display_localized_thresholds_in_all_languages() {
+        use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = crate::i18n::I18n::for_language(language);
+            for (kind, limit, expected) in [
+                (
+                    ArchiveLimitKind::Bytes,
+                    256 * 1024 * 1024,
+                    format_size(256 * 1024 * 1024, false, true, language),
+                ),
+                (
+                    ArchiveLimitKind::Entries,
+                    100_000,
+                    format_number(100_000, language),
+                ),
+                (ArchiveLimitKind::Depth, 64, "64".into()),
+                (
+                    ArchiveLimitKind::SourceBytes,
+                    64 * 1024 * 1024 * 1024,
+                    format_size(64 * 1024 * 1024 * 1024, false, true, language),
+                ),
+                (
+                    ArchiveLimitKind::EncodedBytes,
+                    64 * 1024 * 1024,
+                    format_size(64 * 1024 * 1024, false, true, language),
+                ),
+                (ArchiveLimitKind::Seconds, 120, "2".into()),
+                (
+                    ArchiveLimitKind::Decoded,
+                    8 * 1024 * 1024 * 1024,
+                    format_size(8 * 1024 * 1024 * 1024, false, true, language),
+                ),
+            ] {
+                let wrapped = format!("Archive Error: {}", ArchiveLimitFailure { kind, limit });
+                let displayed = error_detail(&wrapped, &i18n);
+                assert!(displayed.contains(&expected), "{displayed}");
+                assert!(
+                    !displayed.contains("Archive Error")
+                        && !displayed.contains("Archive limit exceeded"),
+                    "{displayed}"
+                );
+                assert!(
+                    !displayed.contains("[archive-limit-") && !displayed.contains("{$"),
+                    "{displayed}"
+                );
+            }
+            assert_eq!(
+                error_detail("Unrelated IO error", &i18n),
+                "Unrelated IO error"
+            );
+        }
+    }
+    #[test]
+    fn archive_recovery_and_processing_errors_are_localized_without_worker_details() {
+        use crate::i18n::Message;
+        use oxyde_core::models::error::{ArchiveProcessingFailure, ArchiveRecoveryFailure};
+        for language in [
+            Language::French,
+            Language::English,
+            Language::German,
+            Language::Spanish,
+            Language::Italian,
+        ] {
+            let i18n = crate::i18n::I18n::for_language(language);
+            let path = "C:/école/{$literal}/archive-backup";
+            for completed in [false, true] {
+                let error = ArchiveRecoveryFailure {
+                    completed,
+                    locations: vec![path.into()],
+                    omitted: 2,
+                    cause: ArchiveProcessingFailure.to_string(),
+                };
+                let text = error_detail(&format!("Archive Error: {error}"), &i18n);
+                assert!(text.contains(path));
+                assert!(text.contains('2'));
+                assert!(
+                    !text.contains("[archive-recovery]")
+                        && !text.contains("[archive-worker-failed]")
+                        && !text.contains("archive-recovery-")
+                );
+                assert!(text.contains(i18n.text(Message::ArchiveProcessingFailed).as_ref()));
+            }
+        }
+    }
+    #[test]
+    fn numbers_sizes_and_boundaries_follow_language() {
+        assert_eq!(
+            format_number(u64::MAX, Language::English),
+            "18,446,744,073,709,551,615"
+        );
+        assert_eq!(
+            format_number(1234567, Language::French),
+            "1\u{202f}234\u{202f}567"
+        );
+        assert_eq!(format_size(1536, false, false, Language::French), "1,5 Ko");
+        assert_eq!(format_size(1536, false, false, Language::English), "1.5 KB");
+        for language in [Language::German, Language::Spanish, Language::Italian] {
+            assert_eq!(format_number(1234567, language), "1.234.567");
+            assert_eq!(format_size(1536, false, false, language), "1,5 KB");
+            assert_eq!(format_size(1023, false, false, language), "1.023 B");
+            assert_eq!(format_size(1048575, false, false, language), "1,0 MB");
+        }
+        assert_eq!(format_size(0, false, false, Language::English), "0 B");
+        assert_eq!(
+            format_size(1023, false, false, Language::French),
+            "1\u{202f}023 o"
+        );
+        assert_eq!(
+            format_size(1048575, false, false, Language::English),
+            "1.0 MB"
+        );
+        assert_eq!(
+            format_size(u64::MAX, false, false, Language::English),
+            "16.0 EB"
+        );
+        assert_eq!(format_size(99, true, false, Language::French), "");
+        assert_eq!(format_size(0, true, true, Language::French), "0 o");
+    }
+    #[test]
+    fn date_order_is_localized_without_changing_the_clock() {
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 9, 28)
+            .unwrap()
+            .and_hms_opt(13, 5, 7)
+            .unwrap();
+        assert_eq!(
+            format_datetime(date, DateFormat::European),
+            "28/09/2026 13:05:07"
+        );
+        assert_eq!(format_datetime(date, DateFormat::Us), "09/28/2026 13:05:07");
+        assert_eq!(
+            format_datetime(date, DateFormat::Iso),
+            "2026-09-28 13:05:07"
+        );
+        assert_eq!(format_date(0, DateFormat::European), "–");
+        assert_eq!(format_date(u64::MAX, DateFormat::Us), "–");
+    }
+
+    #[test]
+    fn drive_labels_translate_system_defaults_and_preserve_volume_names() {
+        for (language, expected) in [
+            (Language::French, "Disque local"),
+            (Language::English, "Local Disk"),
+            (Language::German, "Lokaler Datenträger"),
+            (Language::Spanish, "Disco local"),
+            (Language::Italian, "Disco locale"),
+        ] {
+            let i18n = crate::i18n::I18n::for_language(language);
+            for label in ["", "Local Disk"] {
+                let displayed = drive_label(label, "C:\\", &i18n);
+                assert!(displayed.starts_with(expected));
+                assert!(displayed.contains("C:"));
+                assert!(!displayed.contains('\\'));
+                assert!(!displayed.contains("[local-drive]"));
+            }
+            assert_eq!(
+                drive_label("Mes données", "D:\\", &i18n),
+                if cfg!(windows) {
+                    "Mes données (D:)"
+                } else {
+                    "Mes données"
+                }
+            );
+            #[cfg(not(windows))]
+            assert_eq!(drive_label("Root", "/", &i18n), "Root");
+        }
+    }
+}
+
+/// Resolve archive limits at render time, including stored operation failures.
+/// The name shown for an entry; one that is not UTF-8 is marked as GLib marks it.
+pub fn entry_name(
+    file: &oxyde_platform_api::models::FileEntry,
+    i18n: &crate::i18n::I18n,
+) -> String {
+    if !file.has_invalid_name() {
+        return file.name.clone();
+    }
+    let mut args = crate::i18n::FluentArgs::new();
+    args.set("name", file.name.clone());
+    i18n.text_with_args(crate::i18n::Message::InvalidEncodingName, &args)
+        .to_string()
+}
+
+/// Whether a recovery cause is one the notice can name rather than a raw system message.
+pub(crate) fn recovery_cause_is_explained(cause: &str) -> bool {
+    use oxyde_core::models::error::*;
+    ArchiveLimitFailure::from_message(cause).is_some()
+        || ArchiveProcessingFailure::from_message(cause)
+        || ArchiveSourceConflict::from_message(cause)
+        || ArchivePasswordFailure::from_message(cause).is_some()
+        || SourceSelectionFailure::from_message(cause).is_some()
+        || TransferDestinationCollision::from_message(cause).is_some()
+}
+
+/// Why a format failed, in the interface's language.
+pub fn format_failure(
+    failure: &oxyde_platform_api::commands::volume_format::FormatFailure,
+    i18n: &crate::i18n::I18n,
+) -> String {
+    use crate::i18n::Message;
+    use oxyde_platform_api::commands::volume_format::FormatFailure;
+    let message = match failure {
+        FormatFailure::Busy(programs) if !programs.is_empty() => {
+            let mut args = crate::i18n::FluentArgs::new();
+            args.set("applications", programs.join(", "));
+            return format!(
+                "{} {}",
+                i18n.text(Message::FormatFailureBusy),
+                i18n.text_with_args(Message::DriveHolders, &args)
+            );
+        }
+        FormatFailure::Busy(_) => Message::FormatFailureBusy,
+        FormatFailure::Capacity { usable, total } => {
+            let mut args = crate::i18n::FluentArgs::new();
+            args.set("usable", format_size(*usable, false, true, i18n.language()));
+            args.set("total", format_size(*total, false, true, i18n.language()));
+            return i18n
+                .text_with_args(Message::FormatFailureCapacity, &args)
+                .to_string();
+        }
+        FormatFailure::WriteProtected => Message::FormatFailureWriteProtected,
+        FormatFailure::NoMedia => Message::FormatFailureNoMedia,
+        FormatFailure::AccessDenied => Message::FormatFailureAccessDenied,
+        FormatFailure::Replaced => Message::FormatFailureReplaced,
+        FormatFailure::Size => Message::FormatFailureSize,
+        FormatFailure::Label => Message::FormatFailureLabel,
+        FormatFailure::Cancelled => Message::OpsCancelled,
+        FormatFailure::Other(detail) => return detail.clone(),
+    };
+    i18n.text(message).to_string()
+}
+
+pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
+    use crate::i18n::{FluentArgs, Message};
+    use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+    if let Some((failure, _)) =
+        oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
+    {
+        return format_failure(&failure, i18n);
+    }
+    if let Some(batch) = oxyde_core::models::error::DeleteBatchFailure::from_message(detail) {
+        let mut args = FluentArgs::new();
+        args.set(
+            "failed",
+            format_number(batch.failed as u64, i18n.language()),
+        );
+        args.set("total", format_number(batch.total as u64, i18n.language()));
+        let mut text = i18n
+            .text_with_args(Message::DeleteBatchFailed, &args)
+            .to_string();
+        text.push('\n');
+        text.push_str(&error_detail(&batch.first, i18n));
+        return text;
+    }
+    if let Some(count) = oxyde_core::models::error::TrashSelectionUnavailable::from_message(detail)
+    {
+        let mut args = FluentArgs::new();
+        args.set("count", count);
+        return i18n
+            .text_with_args(Message::TrashSelectionUnavailable, &args)
+            .to_string();
+    }
+    if let Some(recovery) = oxyde_core::models::error::ArchiveRecoveryFailure::from_message(detail)
+    {
+        let mut args = FluentArgs::new();
+        args.set(
+            "locations",
+            recovery
+                .locations
+                .iter()
+                .map(|path| display_paths(path))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+        let mut text = i18n
+            .text_with_args(
+                if recovery.completed {
+                    Message::ArchiveRecoveryCompleted
+                } else {
+                    Message::ArchiveRecoveryStopped
+                },
+                &args,
+            )
+            .to_string();
+        let cause = &recovery.cause;
+        if recovery_cause_is_explained(cause) {
+            text.push('\n');
+            text.push_str(&error_detail(cause, i18n));
+        }
+        if recovery.omitted > 0 {
+            args.set("count", format_number(recovery.omitted, i18n.language()));
+            text.push('\n');
+            text.push_str(&i18n.text_with_args(Message::ArchiveRecoveryMore, &args));
+        }
+        return text;
+    }
+    if oxyde_core::models::error::ArchiveProcessingFailure::from_message(detail) {
+        return i18n.text(Message::ArchiveProcessingFailed).to_string();
+    }
+    if let Some(failure) = oxyde_core::models::error::ArchivePasswordFailure::from_message(detail) {
+        return i18n
+            .text(match failure {
+                oxyde_core::models::error::ArchivePasswordFailure::Required => {
+                    Message::ArchivePasswordRequired
+                }
+                oxyde_core::models::error::ArchivePasswordFailure::Wrong => {
+                    Message::ArchivePasswordRejected
+                }
+            })
+            .to_string();
+    }
+    if let Some(failure) = oxyde_core::models::error::ArchiveListingFailure::from_message(detail) {
+        return match failure {
+            oxyde_core::models::error::ArchiveListingFailure::MetadataLimit => {
+                let mut args = FluentArgs::new();
+                args.set(
+                    "limit",
+                    format_size(
+                        oxyde_archive_protocol::utils::archive_listing_protocol::MAX_REPLY as u64,
+                        false,
+                        true,
+                        i18n.language(),
+                    ),
+                );
+                i18n.text_with_args(Message::ArchiveListingMetadataLimit, &args)
+                    .to_string()
+            }
+            oxyde_core::models::error::ArchiveListingFailure::WorkerFailed => {
+                i18n.text(Message::ArchiveListingWorkerFailed).to_string()
+            }
+        };
+    }
+    if oxyde_core::models::error::ExclusiveRenameUnavailable::from_message(detail) {
+        return i18n.text(Message::BatchUnprotected).to_string();
+    }
+    if oxyde_core::models::error::DeleteAccessDenied::from_message(detail) {
+        return i18n.text(Message::ShellDeleteAccessDenied).to_string();
+    }
+    if let Some(completed) = oxyde_core::models::error::ShellDeleteFailure::from_message(detail) {
+        use oxyde_core::models::error::{ShellDeleteCause, ShellDeleteFailure};
+        // A refusal Windows explains is actionable; only unexplained ones stay generic.
+        match (completed, ShellDeleteFailure::cause(detail)) {
+            (false, Some(ShellDeleteCause::InUse)) => {
+                return i18n.text(Message::ShellDeleteInUse).to_string()
+            }
+            (false, Some(ShellDeleteCause::AccessDenied)) => {
+                return i18n.text(Message::ShellDeleteAccessDenied).to_string()
+            }
+            (false, Some(ShellDeleteCause::NotRecyclable)) => {
+                return i18n.text(Message::ShellDeleteNotRecyclable).to_string()
+            }
+            (true, Some(ShellDeleteCause::NotRecyclable)) => {
+                return i18n.text(Message::ShellDeleteDestroyed).to_string()
+            }
+            _ => {}
+        }
+        return i18n
+            .text(if completed {
+                Message::ShellDeleteCompletedError
+            } else {
+                Message::ShellDeleteUnconfirmed
+            })
+            .to_string();
+    }
+    if let Some(changed) = oxyde_core::models::error::HistoryDeleteFailure::from_message(detail) {
+        return i18n
+            .text(if changed {
+                Message::HistoryDeleteChanged
+            } else {
+                Message::HistoryDeleteUnverified
+            })
+            .to_string();
+    }
+    if let Some(path) = oxyde_core::models::error::UnrepresentablePathFailure::from_message(detail)
+    {
+        let mut args = FluentArgs::new();
+        args.set("path", path);
+        return i18n
+            .text_with_args(Message::UnrepresentablePath, &args)
+            .to_string();
+    }
+    if let Some(issue) = oxyde_core::models::error::TrashRestoreFailure::from_message(detail) {
+        use oxyde_core::models::error::TrashRestoreIssue;
+        let message = match issue {
+            TrashRestoreIssue::Ambiguous => Message::TrashRestoreAmbiguous,
+            TrashRestoreIssue::Changed => Message::TrashRestoreChanged,
+            TrashRestoreIssue::Conflict => Message::TrashRestoreConflict,
+            TrashRestoreIssue::Unavailable => Message::TrashRestoreUnavailable,
+        };
+        return i18n.text(message).to_string();
+    }
+    if let Some(path) =
+        oxyde_core::models::error::TransferDestinationCollision::from_message(detail)
+    {
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(path));
+        return i18n
+            .text_with_args(Message::TransferDestinationCollision, &args)
+            .to_string();
+    }
+    if let Some(path) = oxyde_core::models::error::MountNotEntered::from_message(detail) {
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(path));
+        return i18n
+            .text_with_args(Message::DeleteMountNotEntered, &args)
+            .to_string();
+    }
+    if let Some(path) = oxyde_core::models::error::ArchiveLinkRefusal::from_message(detail) {
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(path));
+        return i18n
+            .text_with_args(Message::ArchiveLinkRefused, &args)
+            .to_string();
+    }
+    if let Some(path) = oxyde_core::models::error::SourceSelectionFailure::special_path(detail) {
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(path));
+        return i18n
+            .text_with_args(Message::TransferSourceSpecial, &args)
+            .to_string();
+    }
+    if let Some(changed) = oxyde_core::models::error::SourceSelectionFailure::from_message(detail) {
+        return i18n
+            .text(if changed {
+                Message::TransferSourceChanged
+            } else {
+                Message::TransferSourceUnverified
+            })
+            .to_string();
+    }
+    if detail.contains(oxyde_core::models::error::DESTINATION_INSIDE_SOURCE) {
+        return i18n.text(Message::TransferInsideSource).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::OVERLAPPING_SOURCES) {
+        return i18n.text(Message::TransferOverlappingSources).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::FILE_IDENTITY_UNAVAILABLE) {
+        return i18n.text(Message::TransferIdentityUnavailable).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::ITEM_LISTED_BUT_UNREACHABLE) {
+        let mut args = FluentArgs::new();
+        args.set("path", quoted_paths(detail).join(" → "));
+        return i18n
+            .text_with_args(Message::DeleteItemUnreachable, &args)
+            .to_string();
+    }
+    if let Some((_, path)) = detail.split_once(oxyde_core::models::error::SHELL_NAME_UNADDRESSABLE)
+    {
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(path.trim_start_matches(':').trim()));
+        return i18n
+            .text_with_args(Message::ShellNameUnaddressable, &args)
+            .to_string();
+    }
+    if detail.contains(oxyde_core::models::error::COPY_TARGET_NOT_REPLACEABLE) {
+        return i18n.text(Message::TransferTargetNotReplaceable).to_string();
+    }
+    if oxyde_core::models::error::ArchiveSourceConflict::from_message(detail) {
+        return i18n.text(Message::ArchiveSourceChanged).to_string();
+    }
+    let Some(failure) = ArchiveLimitFailure::from_message(detail) else {
+        if let Some(message) = system_errors::message(detail) {
+            let mut text = i18n.text(message).to_string();
+            let paths = quoted_paths(detail);
+            if !paths.is_empty() {
+                // A transfer names its source then its destination: either may be the
+                // one refused, so both are shown.
+                let mut args = FluentArgs::new();
+                args.set("path", paths.join(" → "));
+                text.push('\n');
+                text.push_str(&i18n.text_with_args(Message::SystemErrorItem, &args));
+            }
+            return text;
+        }
+        return display_paths(detail);
+    };
+    let message = match failure.kind {
+        ArchiveLimitKind::Bytes => Message::ArchiveLimitBytes,
+        ArchiveLimitKind::SourceBytes => Message::ArchiveLimitSourceBytes,
+        ArchiveLimitKind::EncodedBytes => Message::ArchiveLimitEncodedBytes,
+        ArchiveLimitKind::Entries => Message::ArchiveLimitEntries,
+        ArchiveLimitKind::Depth => Message::ArchiveLimitDepth,
+        ArchiveLimitKind::Seconds => Message::ArchiveLimitTime,
+        ArchiveLimitKind::Decoded => Message::ArchiveLimitDecoded,
+    };
+    let limit = match failure.kind {
+        ArchiveLimitKind::Bytes
+        | ArchiveLimitKind::SourceBytes
+        | ArchiveLimitKind::EncodedBytes
+        | ArchiveLimitKind::Decoded => format_size(failure.limit, false, true, i18n.language()),
+        ArchiveLimitKind::Seconds => format_number(failure.limit.div_ceil(60), i18n.language()),
+        _ => format_number(failure.limit, i18n.language()),
+    };
+    let mut args = FluentArgs::new();
+    args.set("limit", limit);
+    i18n.text_with_args(message, &args).to_string()
+}
+
+/// The quoted paths of a raw message, in order, shown without their `\\?\` prefix.
+fn quoted_paths(text: &str) -> Vec<String> {
+    use std::sync::LazyLock;
+    static QUOTED: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap());
+    QUOTED
+        .find_iter(text)
+        .filter_map(|quoted| {
+            let path = serde_json::from_str::<String>(quoted.as_str()).ok()?;
+            let bytes = path.as_bytes();
+            let is_path = path.starts_with(r"\\")
+                || (bytes.len() >= 3
+                    && bytes[0].is_ascii_alphabetic()
+                    && bytes[1] == b':'
+                    && matches!(bytes[2], b'\\' | b'/'))
+                || path.starts_with('/');
+            is_path.then(|| display_paths(quoted.as_str()).trim_matches('"').to_string())
+        })
+        .collect()
+}
+
+/// Presentation only: retain extended/native paths in all filesystem operations.
+pub fn display_paths(text: &str) -> String {
+    use regex::{Captures, Regex};
+    use std::sync::LazyLock;
+    static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""(?:\\.|[^"\\])*""#).unwrap());
+    static DRIVE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\\\\\?\\([A-Za-z]:[\\/])").unwrap());
+    static UNC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\\\\\?\\UNC\\").unwrap());
+    let quoted = QUOTED.replace_all(text, |captures: &Captures| {
+        let raw = &captures[0];
+        match serde_json::from_str::<String>(raw) {
+            Ok(path)
+                if path.starts_with(r"\\")
+                    || (path.len() >= 3
+                        && path.as_bytes()[0].is_ascii_alphabetic()
+                        && path.as_bytes()[1] == b':'
+                        && matches!(path.as_bytes()[2], b'\\' | b'/')) =>
+            {
+                format!("\"{path}\"")
+            }
+            _ => raw.to_string(),
+        }
+    });
+    let unc = UNC.replace_all(&quoted, r"\\");
+    DRIVE.replace_all(&unc, "$1").into_owned()
+}
+
+#[cfg(test)]
+mod displayed_path_tests {
+    use super::display_paths;
+    #[test]
+    fn displays_native_dos_unc_and_debug_paths_without_changing_other_namespaces() {
+        assert_eq!(
+            display_paths(r"Changed: \\?\C:\École\file.txt"),
+            r"Changed: C:\École\file.txt"
+        );
+        assert_eq!(
+            display_paths(r"Export: \\?\UNC\server\share\file.txt"),
+            r"Export: \\server\share\file.txt"
+        );
+        let raw = format!(
+            "Cannot copy {:?}",
+            std::path::Path::new(r"\\?\C:\École\new.txt")
+        );
+        assert_eq!(display_paths(&raw), "Cannot copy \"C:\\École\\new.txt\"");
+        let device = r"\\?\Volume{123}\file.txt";
+        assert_eq!(display_paths(device), device);
+        assert_eq!(display_paths("ordinary text"), "ordinary text");
+    }
+}

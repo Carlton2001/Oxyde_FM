@@ -4,11 +4,11 @@ What lets Oxyde stand in for the system's file manager and for the Open and Save
 
 ## Settings
 
-Both options are off by default and sit under the **System integration** row of Preferences, which unfolds them (`ui/components/settings/integration.rs`): a checkbox each, its explanation shown below, and only the options the system allows; the row is hidden when it allows none. `ui/app/folder_handler.rs` drives the default file manager, `ui/app/file_chooser/setting.rs` (`Platform::chooses_files`) the dialogs.
+Both options are off by default and sit under the **System integration** row of Preferences, which unfolds them (`components/settings/integration.rs`): a checkbox each, its explanation shown below, and only the options the system allows; the row is hidden when it allows none. `app/folder_handler.rs` drives the default file manager, `app/file_chooser/setting.rs` (`Platform::chooses_files`) the dialogs.
 
 ## One instance per session
 
-Whatever starts Oxyde, a session has one: a later launch hands its locations to the running Oxyde, which opens them as tabs and comes forward (`ui/app/instance.rs`). A launch naming no location opens another main window, as Explorer does: a middle click on the taskbar button, Win+E, a desktop shortcut.
+Whatever starts Oxyde, a session has one: a later launch hands its locations to the running Oxyde, which opens them as tabs and comes forward (`app/instance.rs`). A launch naming no location opens another main window, as Explorer does: a middle click on the taskbar button, Win+E, a desktop shortcut.
 
 ### Instance on Linux
 
@@ -56,7 +56,7 @@ Limits: a program that starts `explorer.exe` itself (`explorer.exe /select,<file
 
 ### The chooser window
 
-`ui/app/file_chooser/` is one window for both systems. It answers a `FileChooserRequest`, the portal's request: the option names below are the portal's, and Windows translates its dialog's settings into them.
+`app/file_chooser/` is one window for both systems. It answers a `FileChooserRequest`, the portal's request: the option names below are the portal's, and Windows translates its dialog's settings into them.
 
 The window is a main window in chooser mode (`window.rs`): a `MainWindow` marked as a chooser, whose fields carry a `ChooserMode`. The main window's sidebar, navigation bar, list, views, column filters, menus, keys, tooltips, quick search, Space (the Viewer window or the application chosen for it) and file operations (copy, cut, paste, rename, delete, new folder, undo) work there as in any main window, so a change made to the main window applies there too. What differs:
 
@@ -123,7 +123,7 @@ Tests: `shell/oxyde-file-dialog/tests/dialog.rs` loads the library as an applica
 
 ## Menus of folders and of the taskbar (Windows)
 
-`ui/app/system_menus.rs` tells the platform what to list, at start and whenever the pinned folders or the default for folders change; the platform writes off the UI thread.
+`app/system_menus.rs` tells the platform what to list, at start and whenever the pinned folders or the default for folders change; the platform writes off the UI thread.
 
 **Open in Oxyde** (`crates/oxyde-platform-windows/src/platform/windows_folder_handler/menu.rs`): a verb `Oxyde` of `Directory`, `Directory\Background` and `Drive` under `HKCU\Software\Classes`, labelled in the user's language, with Oxyde's icon, running `"Oxyde_FM.exe" "%V"`. Only the copy the Setup installed lists itself (its folder is the `InstallLocation` of `Uninstall\Oxyde.GPUI.Windows_is1`), and only while it is not the default for folders, when opening a folder already shows it in Oxyde; checking the option removes the verb, unchecking it writes it back, and the uninstaller removes it. No setting: it follows the default file manager option. A portable copy and a Cargo build never write it, so it can only be tried from a Setup. On Windows 11 a verb of the registry shows under **Show more options** (Shift+F10); the short menu only lists packaged applications, which Oxyde is not.
 
@@ -133,7 +133,7 @@ Tests: `shell/oxyde-file-dialog/tests/dialog.rs` loads the library as an applica
 
 ## The New submenu
 
-The background menu of a folder shows **New** in place of New folder and New file (`ui/app/new_menu.rs`). It lists New folder and Empty file, created by Oxyde, then what the system offers to create: the Shell's own New submenu on Windows, the user's templates folder on Linux. Inside an archive, only New folder is offered, as a plain item.
+The background menu of a folder shows **New** in place of New folder and New file (`app/new_menu.rs`). It lists New folder and Empty file, created by Oxyde, then what the system offers to create: the Shell's own New submenu on Windows, the user's templates folder on Linux. Inside an archive, only New folder is offered, as a plain item.
 
 ### Windows
 
@@ -160,7 +160,7 @@ Tests: `linux_templates/tests` cover the folder's validity, order, hidden entrie
 
 ## More options (Windows)
 
-More options shows the Shell's own menu of the selection or of a folder's empty space, drawn by Oxyde. With system icons, an entry shows the bitmap Windows gives it, which names the application behind it; otherwise, or without a bitmap, Oxyde's icon for a command it recognizes in the first level (`ui/app/context_menu_render/native.rs`). Commands Oxyde's menu already offers are left out, Open With's submenu, the Quick access pins and Windows Terminal's Open in Terminal (`crates/oxyde-platform-windows/src/platform/windows_terminal.rs`) included, and so are Windows 11's favorite files (`pintohomefile`), which only Explorer's Home shows (`crates/oxyde-platform-windows/src/platform/windows_shell/menu_read.rs`).
+More options shows the Shell's own menu of the selection or of a folder's empty space, drawn by Oxyde. With system icons, an entry shows the bitmap Windows gives it, which names the application behind it; otherwise, or without a bitmap, Oxyde's icon for a command it recognizes in the first level (`app/context_menu_render/native.rs`). Commands Oxyde's menu already offers are left out, Open With's submenu, the Quick access pins and Windows Terminal's Open in Terminal (`crates/oxyde-platform-windows/src/platform/windows_terminal.rs`) included, and so are Windows 11's favorite files (`pintohomefile`), which only Explorer's Home shows (`crates/oxyde-platform-windows/src/platform/windows_shell/menu_read.rs`).
 
 **One menu thread** (`crates/oxyde-platform-windows/src/platform/windows_shell/menu_thread.rs`). The menu is read on a long-lived STA thread that keeps the extensions it loaded, owns a hidden window for their messages and pumps them. The menu stays there until one of its commands runs: the command runs on the same `IContextMenu` with the IDs it was read with, and with the folder of the items as its directory, which commands registered for a folder's background need. Once Oxyde's menus have all closed, the menu is let go two seconds later (`release_closed_shell_menu`), so its extensions hold the items no longer, and a prefetch not started yet is dropped; the delay leaves a command picked as they closed the time to reach it. A menu left open and untouched for five minutes is let go too. The thread that runs a command serves no further menu, since a command may hold it with a dialog or go on through its messages; it ends once the command returns, its windows are closed, no Shell handler holds it (`SHSetThreadRef`) and ten seconds have passed. A Shell call cannot be cancelled: a thread busy with one job for eight seconds is left to it and the next menu gets a new thread, four at most.
 
@@ -174,7 +174,7 @@ Tests: `windows_shell/tests/menu_read.rs` reads menus filled by a fake extension
 
 ## Open With
 
-A file's menu offers **Open With** under Open, for local files outside archives (`ui/app/open_with.rs`). Hovering it shows the recommended applications, the default first with its badge, then **Other application…**; clicking the entry itself goes straight to that choice.
+A file's menu offers **Open With** under Open, for local files outside archives (`app/open_with.rs`). Hovering it shows the recommended applications, the default first with its badge, then **Other application…**; clicking the entry itself goes straight to that choice.
 
 On Linux the applications come from GIO's desktop entries, and the choice is Oxyde's prompt listing every application, which may make one the default (`crates/oxyde-platform-linux/src/platform/linux_gio/applications.rs`, `components/open_with_dialog.rs`).
 

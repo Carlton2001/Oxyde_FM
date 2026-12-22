@@ -28,7 +28,18 @@ def patch(path, before, after):
 
 def instrument(root):
     main = root / LAYOUT["main"]
-    app = root / LAYOUT["app"]
+    # The interface left the binary at lot 9; the reference keeps it as a module.
+    package = root / LAYOUT["ui"]
+    ui, prefix, paths = ((package / "src", "oxyde_ui", "oxyde_platform_api") if package.is_dir()
+                         else (root / LAYOUT["legacy_ui"], "ui", "oxyde_lib"))
+    if package.is_dir():
+        # The probe reads the peak memory. The lock already lists windows for the tests.
+        with (package / "Cargo.toml").open("a", encoding="utf-8") as stream:
+            stream.write("""
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+""")
+    app = ui / "app"
     window = root / LAYOUT["window"]
     # One timestamp pair around layout and paint, outside presentation and vsync.
     patch(window, "pub struct Window {", """pub struct Window {
@@ -47,7 +58,7 @@ def instrument(root):
             }""")
     # A fresh portable profile starts in Grid. Carry the visible row through
     # the existing bounds canvas so only a painted grid can advance the probe.
-    grid = root / LAYOUT["grid"]
+    grid = ui / LAYOUT["grid"]
     patch(grid, "let list = {", "let migration_row;\n        let list = {")
     patch(grid, "let scroll_handle = handle.clone();", """migration_row = visible.range.start;
             let scroll_handle = handle.clone();""")
@@ -55,8 +66,8 @@ def instrument(root):
                         window.migration_row = Some(migration_row);""")
     life = app / "main_windows/lifecycle.rs"
     shutil.copyfile(PROBE, app / "probe.rs")
-    patch(app / "mod.rs", "pub(crate) mod viewer;", "pub(crate) mod probe;\npub(crate) mod viewer;")
-    patch(main, "fn main() {", "fn main() {\n    ui::app::probe::START.set(std::time::Instant::now()).unwrap();")
+    patch(app / "mod.rs", "pub(crate) mod viewer;", "pub mod probe;\npub(crate) mod viewer;")
+    patch(main, "fn main() {", f"fn main() {{\n    {prefix}::app::probe::START.set(std::time::Instant::now()).unwrap();")
     patch(main, "    initialize_logging();", """    assert!(oxyde_lib::app_paths::is_portable());
     initialize_logging();""")
     patch(main, "oxyde_lib::platform::platform().startup_locations();",
@@ -65,9 +76,9 @@ def instrument(root):
           "oxyde_lib::platform::InstanceClaim::Alone")
     for action in ("refresh_system_menus", "refresh_file_chooser_setting", "refresh_folder_handler"):
         patch(main, f"this.{action}(cx);", "")
-    patch(main, 'trace_shutdown_stage("GPUI event loop returned");', 'ui::app::probe::finish();')
+    patch(main, 'trace_shutdown_stage("GPUI event loop returned");', f"{prefix}::app::probe::finish();")
     patch(app / "updates.rs", "if !receives_updates() {",
-          "if oxyde_lib::app_paths::is_portable() || !receives_updates() {")
+          f"if {paths}::app_paths::is_portable() || !receives_updates() {{")
     patch(life, "        WindowOptions {", "        WindowOptions {\n            focus: false,")
     patch(life, "let closing = app.clone();", """super::super::probe::Run::default().schedule(app.clone(), window);
             let closing = app.clone();""")

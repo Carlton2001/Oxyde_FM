@@ -41,8 +41,8 @@ The search packs load in a few milliseconds, off the UI thread, when syntax anal
 Each grammar is freed 30 s after the last analysis that used it, the search packs 30 s after the last search; on Linux `malloc_trim` then returns glibc's free pages. Before 2026-12-02 the merged pack cost about 24 MiB of Private Bytes on Windows, kept until exit. To replay the load alone, then each grammar's first and second analysis, each in a fresh process:
 
 ```powershell
-cargo test --offline --locked --bin oxyde syntax_initialization_memory -- --ignored --test-threads=1 --nocapture
-cargo test --offline --locked --bin oxyde syntax_grammar_costs -- --ignored --test-threads=1 --nocapture
+cargo test --offline --locked -p oxyde-ui --lib syntax_initialization_memory -- --ignored --test-threads=1 --nocapture
+cargo test --offline --locked -p oxyde-ui --lib syntax_grammar_costs -- --ignored --test-threads=1 --nocapture
 ```
 
 `syntax_grammar_costs` also prints a digest of each sample's colors, to compare regex engines.
@@ -58,7 +58,7 @@ Manual probes, each run alone:
 ```powershell
 cargo test --offline --locked --lib directx_image_upload_memory_lifecycle -- --ignored --test-threads=1 --nocapture
 cargo test --offline --locked --lib directx_image_initial_data_memory_lifecycle -- --ignored --test-threads=1 --nocapture
-cargo test --offline --locked --bin oxyde native_viewer_large_image_graphics_memory -- --ignored --test-threads=1 --nocapture
+cargo test --offline --locked -p oxyde-ui --lib native_viewer_large_image_graphics_memory -- --ignored --test-threads=1 --nocapture
 ```
 
 The first two use synthetic data only and may call ClearState/Flush/Trim for diagnosis; these calls are not part of the rendering fix. The GPUI probe shows eight synthetic images, waits 30 s after removal and forces no driver purge. Measured amounts depend on the driver and are not portable assertions.

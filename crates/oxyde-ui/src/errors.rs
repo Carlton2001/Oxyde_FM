@@ -1,0 +1,491 @@
+use crate::i18n::Message;
+use oxyde_core::models::CommandError;
+
+pub fn undo_failure(error: &CommandError) -> (Message, String) {
+    if let CommandError::HistoryRename(failure) = error {
+        let message = match failure.issue {
+            oxyde_core::models::error::HistoryIdentityIssue::Changed => Message::UndoRenameChanged,
+            oxyde_core::models::error::HistoryIdentityIssue::Unverified => {
+                Message::UndoRenameUnverified
+            }
+        };
+        return (message, failure.path.clone());
+    }
+    if let CommandError::HistoryMove(failure) = error {
+        use oxyde_core::models::error::HistoryMoveIssue as Issue;
+        let message = match failure.issue {
+            Issue::Changed => Message::UndoMoveChanged,
+            Issue::Unverified => Message::UndoMoveUnverified,
+            Issue::Conflict | Issue::Incomplete => Message::UndoFailed,
+        };
+        return (message, failure.detail.clone());
+    }
+    if let CommandError::HistoryUndoRecovery(failure) = error {
+        return (Message::UndoRecoveryIncomplete, failure.locations.clone());
+    }
+
+    if let CommandError::NewFolderHistory(failure) = error {
+        use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
+        let message = match failure.issue {
+            Issue::Changed | Issue::Conflict => Message::UndoNewFolderChanged,
+            Issue::Unverified => Message::UndoNewFolderUnverified,
+            Issue::NotEmpty => Message::UndoNewFolderNotEmpty,
+            Issue::Missing | Issue::ParentMissing => Message::UndoNewFolderMissing,
+        };
+        return (message, failure.path.clone());
+    }
+    if let CommandError::HistoryIdentity(failure) = error {
+        let message = match failure.issue {
+            oxyde_core::models::error::HistoryIdentityIssue::Changed => {
+                Message::UndoCopyIdentityChanged
+            }
+            oxyde_core::models::error::HistoryIdentityIssue::Unverified => {
+                Message::UndoCopyUnverified
+            }
+        };
+        (message, failure.path.clone())
+    } else {
+        (Message::UndoFailed, error.to_string())
+    }
+}
+
+pub fn redo_failure(error: &CommandError) -> (Message, String) {
+    if let CommandError::HistoryRename(failure) = error {
+        let message = match failure.issue {
+            oxyde_core::models::error::HistoryIdentityIssue::Changed => Message::RedoRenameChanged,
+            oxyde_core::models::error::HistoryIdentityIssue::Unverified => {
+                Message::RedoRenameUnverified
+            }
+        };
+        return (message, failure.path.clone());
+    }
+    if let CommandError::HistoryMove(failure) = error {
+        use oxyde_core::models::error::HistoryMoveIssue as Issue;
+        let message = match failure.issue {
+            Issue::Changed => Message::RedoMoveChanged,
+            Issue::Conflict => Message::RedoMoveConflict,
+            Issue::Unverified => Message::RedoMoveUnverified,
+            Issue::Incomplete => Message::RedoMoveIncomplete,
+        };
+        return (message, failure.detail.clone());
+    }
+
+    if let CommandError::NewFolderHistory(failure) = error {
+        use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
+        let message = match failure.issue {
+            Issue::Changed | Issue::Conflict => Message::RedoNewFolderConflict,
+            Issue::Missing | Issue::ParentMissing => Message::RedoNewFolderParentMissing,
+            Issue::Unverified | Issue::NotEmpty => Message::RedoNewFolderUnverified,
+        };
+        return (message, failure.path.clone());
+    }
+    if let CommandError::HistoryCopy(failure) = error {
+        let message = match failure.issue {
+            oxyde_core::models::error::HistoryCopyIssue::SourceChanged => {
+                Message::RedoCopySourceChanged
+            }
+            oxyde_core::models::error::HistoryCopyIssue::Unverified => Message::RedoCopyUnverified,
+        };
+        (message, failure.path.clone())
+    } else {
+        (Message::RedoFailed, error.to_string())
+    }
+}
+
+pub fn path_load_status(error: &CommandError) -> crate::workspace::TabLoadStatus {
+    if let Some(failure) =
+        oxyde_core::models::error::ArchiveListingFailure::from_message(&error.to_string())
+    {
+        return crate::workspace::TabLoadStatus::ArchiveListing(failure);
+    }
+    if let Some(failure) =
+        oxyde_core::models::error::ArchiveLimitFailure::from_message(&error.to_string())
+    {
+        crate::workspace::TabLoadStatus::ArchiveLimit(failure)
+    } else {
+        crate::workspace::TabLoadStatus::Error(path_load_message(error))
+    }
+}
+
+/// Maps backend failures to concise UI message keys.
+/// Technical details remain available in logs instead of leaking OS error strings to users.
+pub fn path_load_message(error: &CommandError) -> Message {
+    match oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Required) => {
+            return Message::ArchivePasswordRequired
+        }
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Wrong) => {
+            return Message::ArchivePasswordRejected
+        }
+        None => {}
+    }
+    if oxyde_core::models::error::ServerNoAnswer::from_message(&error.to_string()) {
+        return Message::PathServerNoAnswer;
+    }
+    match error {
+        CommandError::PathNotFound(_) => Message::PathNotFound,
+        CommandError::AccessDenied(_) => Message::PathAccessDenied,
+        _ => Message::PathLoadFailed,
+    }
+}
+
+/// Store a message key, so an error is translated in the current UI language.
+pub fn rename_message(error: &CommandError) -> Message {
+    if oxyde_core::models::error::ArchiveSourceConflict::from_message(&error.to_string()) {
+        return Message::ArchiveSourceChanged;
+    }
+    match oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Required) => {
+            return Message::ArchivePasswordRequired
+        }
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Wrong) => {
+            return Message::ArchivePasswordRejected
+        }
+        None => {}
+    }
+    if oxyde_core::models::error::CaseOnlyRenameIgnored::from_message(&error.to_string()) {
+        return Message::RenameCaseOnly;
+    }
+    match error {
+        CommandError::IoError(message) if already_exists(message) => Message::RenameAlreadyExists,
+        CommandError::PathNotFound(_) => Message::RenameNotFound,
+        CommandError::AccessDenied(_) => Message::RenameAccessDenied,
+        CommandError::IoError(_) | CommandError::PathError(_) => Message::RenameInvalidName,
+        _ => Message::RenameUnavailable,
+    }
+}
+
+/// The system's text is in its language; its code is not. Oxyde's own errors say it in English.
+fn already_exists(message: &str) -> bool {
+    // ERROR_FILE_EXISTS and ERROR_ALREADY_EXISTS on Windows, EEXIST elsewhere.
+    let codes: &[&str] = if cfg!(windows) {
+        &["(os error 80)", "(os error 183)"]
+    } else {
+        &["(os error 17)"]
+    };
+    codes.iter().any(|code| message.contains(code))
+        || message.to_ascii_lowercase().contains("already exists")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_listing_given_up_on_its_server_says_so_in_every_language() {
+        use crate::i18n::{I18n, Language};
+        let error = CommandError::IoError(
+            oxyde_core::models::error::ServerNoAnswer {
+                path: "/run/user/1000/gvfs/x".into(),
+            }
+            .to_string(),
+        );
+        assert_eq!(path_load_message(&error), Message::PathServerNoAnswer);
+        for language in Language::ALL {
+            assert!(!I18n::for_language(language)
+                .text(Message::PathServerNoAnswer)
+                .contains("path-error"));
+        }
+    }
+    #[test]
+    fn undo_recovery_error_translates_locations_without_exposing_technical_details() {
+        use crate::i18n::{I18n, Language};
+        use fluent_bundle::FluentArgs;
+        use oxyde_core::models::error::HistoryUndoRecoveryFailure;
+        let locations = "C:\\Données_日本語\\{ $detail }\nD:\\Récupération\\output";
+        let error = CommandError::from(std::io::Error::other(HistoryUndoRecoveryFailure {
+            locations: locations.into(),
+            technical_detail: "technical reason hidden from UI".into(),
+        }));
+        let (message, detail) = undo_failure(&error);
+        assert_eq!(message, Message::UndoRecoveryIncomplete);
+        assert_eq!(detail, locations);
+        for language in Language::ALL {
+            let mut args = FluentArgs::new();
+            args.set("detail", detail.as_str());
+            let rendered = I18n::for_language(language).text_with_args(message, &args);
+            assert!(rendered.contains(locations), "{language:?}: {rendered}");
+            assert!(!rendered.contains(message.key()));
+            assert!(!rendered.contains("technical reason hidden from UI"));
+        }
+    }
+
+    #[test]
+    fn redo_move_errors_are_translated_and_keep_literal_paths_in_all_languages() {
+        use crate::i18n::{I18n, Language};
+        use fluent_bundle::FluentArgs;
+        use oxyde_core::models::error::{HistoryMoveFailure, HistoryMoveIssue as Issue};
+        let path = "C:\\Données_日本語\\{ $detail }";
+        for (issue, expected) in [
+            (Issue::Changed, Message::RedoMoveChanged),
+            (Issue::Conflict, Message::RedoMoveConflict),
+            (Issue::Unverified, Message::RedoMoveUnverified),
+            (Issue::Incomplete, Message::RedoMoveIncomplete),
+        ] {
+            let error = CommandError::from(std::io::Error::other(HistoryMoveFailure {
+                issue,
+                detail: path.into(),
+            }));
+            let (message, detail) = redo_failure(&error);
+            assert_eq!(message, expected);
+            assert_eq!(detail, path);
+            for language in Language::ALL {
+                let mut args = FluentArgs::new();
+                args.set("detail", detail.as_str());
+                let rendered = I18n::for_language(language).text_with_args(message, &args);
+                assert!(rendered.contains(path), "{language:?}: {rendered}");
+                assert!(!rendered.contains(message.key()));
+                assert!(!rendered.contains("Move history"));
+            }
+        }
+    }
+
+    #[test]
+    fn new_folder_history_messages_preserve_literal_paths_in_every_language() {
+        use crate::i18n::{I18n, Language};
+        use fluent_bundle::FluentArgs;
+        use oxyde_core::models::error::{NewFolderHistoryFailure, NewFolderHistoryIssue as Issue};
+        let path = "C:\\Données_日本語\\{ $detail }";
+        for (redo, issue, message) in [
+            (false, Issue::Changed, Message::UndoNewFolderChanged),
+            (false, Issue::Unverified, Message::UndoNewFolderUnverified),
+            (false, Issue::NotEmpty, Message::UndoNewFolderNotEmpty),
+            (false, Issue::Missing, Message::UndoNewFolderMissing),
+            (true, Issue::Conflict, Message::RedoNewFolderConflict),
+            (
+                true,
+                Issue::ParentMissing,
+                Message::RedoNewFolderParentMissing,
+            ),
+            (true, Issue::Unverified, Message::RedoNewFolderUnverified),
+        ] {
+            let error = CommandError::from(std::io::Error::other(NewFolderHistoryFailure {
+                issue,
+                path: path.into(),
+            }));
+            let (actual, detail) = if redo {
+                redo_failure(&error)
+            } else {
+                undo_failure(&error)
+            };
+            assert_eq!(actual, message);
+            assert_eq!(detail, path);
+            for language in Language::ALL {
+                let mut args = FluentArgs::new();
+                args.set("detail", detail.as_str());
+                let rendered = I18n::for_language(language).text_with_args(actual, &args);
+                assert!(rendered.contains(path), "{language:?}: {rendered}");
+                assert!(!rendered.contains(message.key()));
+                assert!(!rendered.contains("New-folder history"));
+            }
+        }
+    }
+
+    #[test]
+    fn undo_identity_failures_are_translated_and_preserve_literal_paths() {
+        use crate::i18n::{I18n, Language};
+        use fluent_bundle::FluentArgs;
+        use oxyde_core::models::error::{HistoryIdentityFailure, HistoryIdentityIssue};
+        for path in [
+            "C:\\école\\{ $detail }.txt",
+            "C:\\dossier_日本語\\{ $detail }",
+        ] {
+            for (issue, message) in [
+                (
+                    HistoryIdentityIssue::Changed,
+                    Message::UndoCopyIdentityChanged,
+                ),
+                (
+                    HistoryIdentityIssue::Unverified,
+                    Message::UndoCopyUnverified,
+                ),
+            ] {
+                let error = CommandError::from(std::io::Error::other(HistoryIdentityFailure {
+                    issue,
+                    path: path.into(),
+                }));
+                let (actual, detail) = undo_failure(&error);
+                assert_eq!(actual, message);
+                assert_eq!(detail, path);
+                for language in Language::ALL {
+                    let mut args = FluentArgs::new();
+                    args.set("detail", detail.as_str());
+                    let rendered = I18n::for_language(language).text_with_args(actual, &args);
+                    assert!(rendered.contains(path), "{language:?}: {rendered}");
+                    assert!(!rendered.contains("History file identity"));
+                    assert!(!rendered.contains(actual.key()));
+                }
+            }
+        }
+        assert_eq!(
+            undo_failure(&CommandError::Other("unrelated".into())).0,
+            Message::UndoFailed
+        );
+    }
+    #[test]
+    fn rename_identity_failures_are_translated_for_undo_and_redo() {
+        use crate::i18n::{I18n, Language};
+        use fluent_bundle::FluentArgs;
+        use oxyde_core::models::error::{HistoryIdentityIssue, HistoryRenameFailure};
+        let path = "C:/école_日本語/{ $detail }";
+        for (issue, undo, redo) in [
+            (
+                HistoryIdentityIssue::Changed,
+                Message::UndoRenameChanged,
+                Message::RedoRenameChanged,
+            ),
+            (
+                HistoryIdentityIssue::Unverified,
+                Message::UndoRenameUnverified,
+                Message::RedoRenameUnverified,
+            ),
+        ] {
+            let error = CommandError::from(std::io::Error::other(HistoryRenameFailure {
+                issue,
+                path: path.into(),
+            }));
+            assert_eq!(undo_failure(&error), (undo, path.into()));
+            assert_eq!(redo_failure(&error), (redo, path.into()));
+            for language in Language::ALL {
+                for message in [undo, redo] {
+                    let mut args = FluentArgs::new();
+                    args.set("detail", path);
+                    let rendered = I18n::for_language(language).text_with_args(message, &args);
+                    assert!(rendered.contains(path), "{language:?}: {rendered}");
+                    assert!(!rendered.contains(message.key()));
+                    assert!(!rendered.contains("Rename history"));
+                }
+            }
+        }
+    }
+    #[test]
+    fn move_identity_failures_are_translated_for_undo_and_redo() {
+        use crate::i18n::{I18n, Language};
+        use fluent_bundle::FluentArgs;
+        use oxyde_core::models::error::{HistoryMoveFailure, HistoryMoveIssue};
+        let path = "C:\\école_日本語\\{ $detail }.txt";
+        for (issue, undo, redo) in [
+            (
+                HistoryMoveIssue::Changed,
+                Message::UndoMoveChanged,
+                Message::RedoMoveChanged,
+            ),
+            (
+                HistoryMoveIssue::Unverified,
+                Message::UndoMoveUnverified,
+                Message::RedoMoveUnverified,
+            ),
+        ] {
+            let error = CommandError::HistoryMove(HistoryMoveFailure {
+                issue,
+                detail: path.into(),
+            });
+            assert_eq!(undo_failure(&error), (undo, path.into()));
+            assert_eq!(redo_failure(&error), (redo, path.into()));
+            for language in Language::ALL {
+                for message in [undo, redo] {
+                    let mut args = FluentArgs::new();
+                    args.set("detail", path);
+                    let rendered = I18n::for_language(language).text_with_args(message, &args);
+                    assert!(rendered.contains(path), "{language:?}: {rendered}");
+                    assert!(!rendered.contains(message.key()));
+                    assert!(!rendered.contains("History move"));
+                }
+            }
+        }
+    }
+    #[test]
+    fn redo_copy_failures_explain_the_cause_with_a_literal_path() {
+        use crate::i18n::I18n;
+        use fluent_bundle::FluentArgs;
+        use oxyde_config::models::preferences::Language;
+        use oxyde_core::models::error::{HistoryCopyFailure, HistoryCopyIssue};
+        let path = "C:\\école\\{ $detail }.txt";
+        for (issue, expected) in [
+            (
+                HistoryCopyIssue::SourceChanged,
+                Message::RedoCopySourceChanged,
+            ),
+            (HistoryCopyIssue::Unverified, Message::RedoCopyUnverified),
+        ] {
+            let error = CommandError::from(std::io::Error::other(HistoryCopyFailure {
+                issue,
+                path: path.into(),
+            }));
+            let (message, detail) = redo_failure(&error);
+            assert_eq!(message, expected);
+            assert_eq!(detail, path);
+            for language in Language::ALL {
+                let mut args = FluentArgs::new();
+                args.set("detail", detail.as_str());
+                let rendered = I18n::for_language(language).text_with_args(message, &args);
+                assert!(rendered.contains(path), "{language:?}: {rendered}");
+                assert!(!rendered.contains("Redo copy source changed"));
+                assert!(!rendered.contains(message.key()));
+            }
+        }
+        assert_eq!(
+            redo_failure(&CommandError::Other("unrelated error".into())).0,
+            Message::RedoFailed
+        );
+    }
+    #[test]
+    fn archive_rename_conflicts_explain_that_the_current_archive_was_preserved() {
+        assert_eq!(
+            rename_message(&CommandError::IoError(
+                oxyde_core::models::error::ArchiveSourceConflict.to_string()
+            )),
+            Message::ArchiveSourceChanged
+        );
+    }
+
+    #[test]
+    fn archive_listing_limits_retain_the_threshold_in_the_tab() {
+        use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+        let failure = ArchiveLimitFailure {
+            kind: ArchiveLimitKind::Entries,
+            limit: 100_000,
+        };
+        let error = CommandError::ArchiveError(format!("Decoder failed: {failure}"));
+        assert!(
+            matches!(path_load_status(&error), crate::workspace::TabLoadStatus::ArchiveLimit(actual) if actual == failure)
+        );
+        assert!(matches!(
+            path_load_status(&CommandError::AccessDenied("private".into())),
+            crate::workspace::TabLoadStatus::Error(Message::PathAccessDenied)
+        ));
+    }
+
+    #[test]
+    fn path_errors_map_to_translation_keys_without_operating_system_details() {
+        assert_eq!(
+            path_load_message(&CommandError::PathNotFound("E:\\missing".into())),
+            Message::PathNotFound
+        );
+        assert_eq!(
+            path_load_message(&CommandError::AccessDenied("C:\\private".into())),
+            Message::PathAccessDenied
+        );
+        assert_eq!(
+            path_load_message(&CommandError::IoError("os error 3".into())),
+            Message::PathLoadFailed
+        );
+    }
+
+    #[test]
+    fn rename_conflicts_are_localized_without_os_error_details() {
+        assert_eq!(
+            rename_message(&CommandError::IoError(
+                "Rename target already exists: D:\\Tests\\2".to_string()
+            )),
+            Message::RenameAlreadyExists
+        );
+        // A localized system text still carries its code.
+        let code = if cfg!(windows) { 183 } else { 17 };
+        assert_eq!(
+            rename_message(&CommandError::IoError(format!(
+                "Impossible de créer un fichier déjà existant. (os error {code})"
+            ))),
+            Message::RenameAlreadyExists
+        );
+    }
+}

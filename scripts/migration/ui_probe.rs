@@ -1,10 +1,10 @@
-//! Compiled only inside a disposable export, as ui::app::probe.
+//! Compiled only inside a disposable export, as app::probe of the interface.
 use super::{main_windows::lifecycle, OxydeApp};
 use gpui::{point, px, App, Entity, Modifiers, Window};
 use std::sync::OnceLock;
 use std::time::Instant;
 
-pub(crate) static START: OnceLock<Instant> = OnceLock::new();
+pub static START: OnceLock<Instant> = OnceLock::new();
 pub(super) static PREVIEW: OnceLock<()> = OnceLock::new();
 static RESULT: OnceLock<serde_json::Value> = OnceLock::new();
 
@@ -123,7 +123,7 @@ fn peak() -> usize {
         * 1024
 }
 
-pub(crate) fn finish() {
+pub fn finish() {
     let mut result = RESULT.get().expect("window closed before preview").clone();
     result["peak_bytes"] = peak().into();
     std::fs::write("result.json", result.to_string()).unwrap();

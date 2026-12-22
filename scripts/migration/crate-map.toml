@@ -165,17 +165,8 @@ crate = "worker-runtime"
 path = "crates/oxyde-platform-api/src/*"
 crate = "platform-api"
 
-# Confined reader dispatch belongs to the facade, alongside thumbnail wiring.
 [[rule]]
-path = "src/preview_readers.rs"
-crate = "ui"
-
-[[rule]]
-path = "src/thumbnail_readers.rs"
-crate = "ui"
-
-[[rule]]
-path = "src/ui/*"
+path = "crates/oxyde-ui/src/*"
 crate = "ui"
 
 [[rule]]
@@ -300,19 +291,6 @@ crate = "platform-api"
 path = "src/utils/preview_protocol.rs"
 crate = "preview-protocol"
 
-# Tests retain their consumer even when declared by the facade.
-[[rule]]
-path = "src/tests/audio_metadata.rs"
-crate = "ui"
-
-[[rule]]
-path = "src/tests/image_fields.rs"
-crate = "ui"
-
-[[rule]]
-path = "src/tests/linux_preview.rs"
-crate = "ui"
-
 [[rule]]
 path = "crates/oxyde-platform-linux/src/*"
 crate = "platform-linux"
@@ -347,10 +325,6 @@ path = "src/platform/*"
 crate = "platform-api"
 windows = "platform-windows"
 linux = "platform-linux"
-
-[[rule]]
-path = "src/platform/thumbnails.rs"
-crate = "ui"
 
 # Buffer-specific extension of the contract in each native host.
 [[split]]

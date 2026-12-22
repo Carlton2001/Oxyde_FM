@@ -20,9 +20,9 @@ These are excluded from the ordinary suite. Rebuild the binaries first and use a
 
 ```powershell
 # Drag ghost follows Ctrl/Shift without pointer movement
-cargo test --offline --locked --bin oxyde native_drag_ghost_tracks_modifiers_without_pointer_movement -- --ignored --test-threads=1
+cargo test --offline --locked -p oxyde-ui --lib native_drag_ghost_tracks_modifiers_without_pointer_movement -- --ignored --test-threads=1
 # External drop of two temporary files: copy then move, no duplicate preparation
-cargo test --offline --locked --bin oxyde native_external_multiselection_copies_then_moves_once -- --ignored --test-threads=1
+cargo test --offline --locked -p oxyde-ui --lib native_external_multiselection_copies_then_moves_once -- --ignored --test-threads=1
 ```
 
 The ghost test covers GPUI routing and ghost notifications, not Windows delivering physical keys or how colors look. Keyboard handlers belong to the focus-tracked root: a child `canvas` has its own dispatch node and does not receive events meant for that root.

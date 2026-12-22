@@ -1,0 +1,73 @@
+[package]
+name = "oxyde-ui"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+oxyde-core = { path = "../oxyde-core" }
+oxyde-config = { path = "../oxyde-config" }
+oxyde-platform-api = { path = "../oxyde-platform-api" }
+oxyde-worker-runtime = { path = "../oxyde-worker-runtime" }
+oxyde-fs = { path = "../oxyde-fs" }
+oxyde-archive = { path = "../oxyde-archive" }
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+oxyde-preview = { path = "../oxyde-preview" }
+oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }
+oxyde-search = { path = "../oxyde-search" }
+# The same GPUI revision as the binary: see the root manifest.
+gpui = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+blake3 = "1.8.3"
+chrono = { version = "0.4.43", features = ["serde"] }
+dirs = "7.0.0"
+fluent-bundle = "0.16"
+futures = "0.3"
+glob = "0.3.1"
+# The decoders of the preview workers, listed in crates/oxyde-preview/Cargo.toml.
+image = { version = "0.25.1", default-features = false, features = [
+    "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
+    "pnm", "qoi", "rayon", "tga", "tiff", "webp",
+] }
+log = "0.4"
+# MDen's syntax highlighting (Syntect, bat's grammars through two-face), copied
+# from MDen by scripts/sync-mden-syntax.ps1: vendor/mden-syntax/README.oxyde.md.
+mden-syntax = { path = "../../vendor/mden-syntax" }
+notify = "9.0.0"
+percent-encoding = "2.3.1"
+pulldown-cmark = { version = "0.13", default-features = false }
+raw-window-handle = "0.6.2"
+regex = "1.10"
+rust-embed = "8.5.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3.10"
+tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
+trash = "5.2.9"
+unic-langid = "0.9"
+unicode-segmentation = "1.11.0"
+uuid = { version = "1.20.0", features = ["serde", "v4"] }
+zeroize = "1.9.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["event", "fs", "pipe", "process", "std"] }
+
+[dev-dependencies]
+oxyde-fs = { path = "../oxyde-fs", features = ["test-support"] }
+ctor = "1.0.14"
+env_logger = "0.11.11"
+flate2 = "1.0.30"
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e", features = ["wayland", "x11"] }
+# The grammar packs of mden-syntax, whose extensions the file types must cover.
+syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-onig"] }
+two-face = { version = "=0.5.3", default-features = false, features = ["syntect-onig"] }
+zip = { version = "9.0.4", features = ["chrono"] }
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+oxyde-platform-windows = { path = "../oxyde-platform-windows", features = ["test-support"] }
+lofty = "0.25.4"
+windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem", "Win32_System_Ioctl", "Win32_System_IO", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+oxyde-platform-linux = { path = "../oxyde-platform-linux", features = ["test-support"] }
+libc = "0.2"

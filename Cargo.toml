@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 # Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
-members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-archive", "crates/oxyde-search", "crates/oxyde-fs", "crates/oxyde-integration-tests"]
+members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-archive", "crates/oxyde-search", "crates/oxyde-fs", "crates/oxyde-ui", "crates/oxyde-integration-tests"]
 default-members = ["."]
 exclude = [
     "shell/oxyde-file-dialog",
@@ -60,6 +60,7 @@ name = "oxyde_lib"
 embed-resource = "3.0.11"
 
 [dependencies]
+oxyde-ui = { path = "crates/oxyde-ui" }
 oxyde-search = { path = "crates/oxyde-search" }
 oxyde-archive = { path = "crates/oxyde-archive" }
 oxyde-fs = { path = "crates/oxyde-fs" }
@@ -70,9 +71,7 @@ oxyde-archive-protocol = { path = "crates/oxyde-archive-protocol" }
 oxyde-core = { path = "crates/oxyde-core" }
 oxyde-preview = { path = "crates/oxyde-preview" }
 oxyde-preview-protocol = { path = "crates/oxyde-preview-protocol" }
-oxyde-rename = { path = "crates/oxyde-rename" }
 oxyde-config = { path = "crates/oxyde-config" }
-roxmltree = "0.21"
 # Keep both GPUI crates on the same Zed stable release; the crates.io release
 # has the same version number but an older API.
 gpui = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
@@ -80,40 +79,21 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7
 tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-notify = "9.0.0"
-glob = "0.3.1"
 walkdir = "2.5.0"
-trash = "5.2.9"
 # Keep current image decoders and rayon, without the unused AVIF encoder.
 # `avif` enables ravif/rav1e, not AVIF decoding (`avif-native` is separate).
 image = { version = "0.25.1", default-features = false, features = [
     "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
     "pnm", "qoi", "rayon", "tga", "tiff", "webp",
 ] }
-futures = "0.3"
 zip = { version = "9.0.4", features = ["chrono"] }
-zeroize = "1.9.0"
 tar = "0.4.40"
 flate2 = "1.0.30"
 log = "0.4"
 env_logger = "0.11.11"
 uuid = { version = "1.20.0", features = ["serde", "v4"] }
-chrono = { version = "0.4.43", features = ["serde"] }
-percent-encoding = "2.3.1"
-regex = "1.10"
 blake3 = "1.8.3"
-rayon = "1.11.0"
-dirs = "7.0.0"
-unicode-segmentation = "1.11.0"
-rust-embed = "8.5.0"
-raw-window-handle = "0.6.2"
-fluent-bundle = "0.16"
-unic-langid = "0.9"
 tempfile = "3.10"
-# MDen's syntax highlighting (Syntect, bat's grammars through two-face), copied
-# from MDen by scripts/sync-mden-syntax.ps1: vendor/mden-syntax/README.oxyde.md.
-mden-syntax = { path = "vendor/mden-syntax" }
-pulldown-cmark = { version = "0.13", default-features = false }
 minisign-verify = "0.3"
 base64 = "0.23"
 
@@ -123,27 +103,19 @@ ctor = "1.0.14"
 # Direct uses outside the codec are fixtures and benchmarks.
 sevenz-rust2 = "0.25.0"
 zstd = { version = "0.14.0", features = ["zstdmt"] }
-# The grammar packs of mden-syntax, whose extensions the file types must cover.
-syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-onig"] }
-two-face = { version = "=0.5.3", default-features = false, features = ["syntect-onig"] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 oxyde-platform-windows = { path = "crates/oxyde-platform-windows", features = ["test-support"] }
-lofty = "0.25.4"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 oxyde-platform-linux = { path = "crates/oxyde-platform-linux", features = ["test-support"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 oxyde-platform-linux = { path = "crates/oxyde-platform-linux" }
-libc = "0.2"
-libloading = "0.8"
 rustix = { version = "1.1.6", default-features = false, features = ["event", "fs", "pipe", "process", "std"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 oxyde-platform-windows = { path = "crates/oxyde-platform-windows" }
-# Required by the official COM implementation macro; already used by windows.
-windows-core = "0.62.2"
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.62.2"

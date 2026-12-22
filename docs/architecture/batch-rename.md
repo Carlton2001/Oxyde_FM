@@ -1,6 +1,6 @@
 # Batch rename
 
-A window that renames a whole list of files and folders by rules, with every new name shown beforehand. The names come from the `oxyde-rename` library (`crates/oxyde-rename/src/commands/batch_rename/`), which reads no file: recipes, rules, conflicts and numbering, from what its caller gives. The [native engine](../../crates/oxyde-fs/src/commands/batch_rename/execution.rs) in `oxyde-fs` captures the entries, lists their folders, prepares and publishes the changes. The window is `ui/app/batch_rename/`.
+A window that renames a whole list of files and folders by rules, with every new name shown beforehand. The names come from the `oxyde-rename` library (`crates/oxyde-rename/src/commands/batch_rename/`), which reads no file: recipes, rules, conflicts and numbering, from what its caller gives. The [native engine](../../crates/oxyde-fs/src/commands/batch_rename/execution.rs) in `oxyde-fs` captures the entries, lists their folders, prepares and publishes the changes. The window is `app/batch_rename/`.
 
 ## Opening
 
@@ -22,7 +22,7 @@ Saved recipes and the last draft are in `rename-recipes.json` beside `config.jso
 
 ## Metadata
 
-`utils/file_metadata` reads EXIF and XMP, audio tags, video headers and the properties of Office, OpenDocument, EPUB and PDF files, in Rust only and without decoding any image, sound or video. It reads untrusted files, so it runs only in the isolated preview worker ([Windows](previews.md#batch-rename-fields), [Linux](linux-previews.md)), which the window asks (`ui/app/batch_rename/media.rs`) and gives to `evaluate`. A field is read only when the recipe uses it, and kept with the window (`batch::Cache`): editing a rule reads nothing again. A missing value marks the row and holds the batch, unless the template gives a fallback.
+`utils/file_metadata` reads EXIF and XMP, audio tags, video headers and the properties of Office, OpenDocument, EPUB and PDF files, in Rust only and without decoding any image, sound or video. It reads untrusted files, so it runs only in the isolated preview worker ([Windows](previews.md#batch-rename-fields), [Linux](linux-previews.md)), which the window asks (`app/batch_rename/media.rs`) and gives to `evaluate`. A field is read only when the recipe uses it, and kept with the window (`batch::Cache`): editing a rule reads nothing again. A missing value marks the row and holds the batch, unless the template gives a fallback.
 
 ## Preview
 

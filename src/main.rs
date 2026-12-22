@@ -1,11 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod services;
-mod ui;
 mod updates;
 
-use crate::ui::app::OxydeApp;
 use gpui::*;
+use oxyde_ui::app::OxydeApp;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static SHUTDOWN_STARTED: AtomicBool = AtomicBool::new(false);
@@ -191,8 +190,15 @@ fn restore_folder_handler() {
     log::logger().flush();
 }
 
+/// Assembles the interactive process and its auxiliary modes before dispatch.
+fn install() {
+    oxyde_lib::platform::install();
+    oxyde_ui::thumbnail_readers::install();
+    oxyde_lib::systems::archive_operations::install();
+}
+
 fn main() {
-    oxyde_lib::install();
+    install();
     // Staging folders of this process and of its workers are noted, so the next
     // start can remove those an ended process left.
     oxyde_lib::systems::staging_journal::enable();
@@ -200,7 +206,7 @@ fn main() {
     if oxyde_lib::commands::icon_session_worker::run_if_requested() {
         return;
     }
-    if crate::ui::preview_worker::run_if_requested() {
+    if oxyde_ui::preview_worker::run_if_requested() {
         return;
     }
     #[cfg(target_os = "windows")]
@@ -212,12 +218,12 @@ fn main() {
     if let Err(error) = oxyde_lib::app_paths::initialize() {
         let platform = oxyde_lib::platform::platform();
         let locale = platform.regional_locale().unwrap_or_default();
-        let i18n = crate::ui::i18n::I18n::for_language(crate::ui::i18n::Language::from_id(&locale));
+        let i18n = oxyde_ui::i18n::I18n::for_language(oxyde_ui::i18n::Language::from_id(&locale));
         platform.show_startup_error(
             "Oxyde",
             &format!(
                 "{}\n\n{error}",
-                i18n.text(crate::ui::i18n::Message::StorageUnavailable)
+                i18n.text(oxyde_ui::i18n::Message::StorageUnavailable)
             ),
         );
         return;
@@ -291,34 +297,34 @@ fn main() {
     // The shared native folder icons are ready before any file list is painted.
     // No file operation blocks navigation: the first window does not exist yet.
     let folder_icons =
-        crate::ui::components::icons::prepare_system_folder_icons(config.use_system_icons);
-    let asset_source = crate::ui::assets::EmbeddedAssetSource::new();
+        oxyde_ui::components::icons::prepare_system_folder_icons(config.use_system_icons);
+    let asset_source = oxyde_ui::assets::EmbeddedAssetSource::new();
     gpui_platform::application()
         .with_assets(asset_source)
         .run(move |cx| {
-            crate::ui::memory_diagnostics::start(cx);
+            oxyde_ui::memory_diagnostics::start(cx);
             cx.set_global(folder_icons);
-            let assets = crate::ui::assets::EmbeddedAssetSource::new();
+            let assets = oxyde_ui::assets::EmbeddedAssetSource::new();
             assets.load_fonts(cx).expect("fonts could not be loaded");
-            cx.set_global(crate::ui::theme::OxydeTheme::for_choice(
-                &crate::ui::theme::ThemeChoice::from_config(&config.theme, &config.custom_themes),
+            cx.set_global(oxyde_ui::theme::OxydeTheme::for_choice(
+                &oxyde_ui::theme::ThemeChoice::from_config(&config.theme, &config.custom_themes),
                 &config.custom_themes,
-                crate::ui::theme::ColorVision::from_id(&config.color_vision),
+                oxyde_ui::theme::ColorVision::from_id(&config.color_vision),
             ));
-            cx.set_global(crate::ui::i18n::I18n::for_language(
-                crate::ui::i18n::Language::from_id(&config.language),
+            cx.set_global(oxyde_ui::i18n::I18n::for_language(
+                oxyde_ui::i18n::Language::from_id(&config.language),
             ));
-            cx.set_global(crate::ui::format::DateFormatPreference(date_format));
-            cx.set_global(crate::ui::format::VolumeNames(config.volume_names.clone()));
+            cx.set_global(oxyde_ui::format::DateFormatPreference(date_format));
+            cx.set_global(oxyde_ui::format::VolumeNames(config.volume_names.clone()));
             // Text fields handle their own editing actions; file shortcuts are
             // handled by the explorer only while its focus handle is focused.
-            crate::ui::components::input::bind_keys(cx);
-            crate::ui::app::main_windows::lifecycle::end_with_last_window(cx);
+            oxyde_ui::components::input::bind_keys(cx);
+            oxyde_ui::app::main_windows::lifecycle::end_with_last_window(cx);
             let services = services::services();
             let app = cx.new(|cx| OxydeApp::new(config, config_path, load_failed, services, cx));
-            crate::ui::app::main_windows::follow_window_scope(&app, cx);
+            oxyde_ui::app::main_windows::follow_window_scope(&app, cx);
             let operations_panel = cx.new(|cx| {
-                crate::ui::components::operations::OperationsPanelView::new(app.clone(), cx)
+                oxyde_ui::components::operations::OperationsPanelView::new(app.clone(), cx)
             });
             app.update(cx, |this, cx| {
                 this.handle = Some(app.clone());
@@ -352,19 +358,19 @@ fn main() {
                         .await;
                     cx.update(|cx| {
                         if cx.windows().is_empty() {
-                            crate::ui::app::main_windows::lifecycle::end_when_unused(cx);
+                            oxyde_ui::app::main_windows::lifecycle::end_when_unused(cx);
                         }
                     });
                 })
                 .detach();
-            } else if crate::ui::app::main_windows::lifecycle::open(app, cx).is_none() {
+            } else if oxyde_ui::app::main_windows::lifecycle::open(app, cx).is_none() {
                 // Once the event loop runs: on Linux, starting it forgets an earlier quit,
                 // which left a process without a window holding the instance name.
                 cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
             }
         });
     trace_shutdown_stage("GPUI event loop returned");
-    crate::ui::app::shutdown::finish_pending_cleanup();
+    oxyde_ui::app::shutdown::finish_pending_cleanup();
     drop(guard);
     shutdown_runtime(runtime);
     trace_shutdown_stage("application cleanup complete; final process exit");
@@ -429,5 +435,5 @@ mod tests {
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::install();
+    install();
 }

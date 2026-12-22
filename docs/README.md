@@ -1,6 +1,6 @@
 # Oxyde documentation
 
-Code paths in backticks start at `src/` or the repository root.
+Code paths in backticks start at `crates/oxyde-ui/src/` for the interface, at `src/` or at the repository root.
 
 ## Guides
 
