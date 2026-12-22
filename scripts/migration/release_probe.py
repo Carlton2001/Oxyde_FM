@@ -34,10 +34,16 @@ def build(directory, root):
     with log.open("wb") as stream:
         subprocess.run([*args, "--message-format=json-render-diagnostics"], cwd=root,
                        stdout=stream, check=True)
+    # The probe links system crates that belong to the native package since the
+    # interface left the application. Older exports declare them in oxyde.
+    owners = ["-p", "oxyde"]
+    native_owner = "oxyde-platform-" + ("windows" if WINDOWS else "linux")
+    if (root / "crates" / native_owner).is_dir():
+        owners += ["-p", native_owner]
     direct = subprocess.check_output(
-        ["cargo", "tree", "--offline", "--locked", *TARGET, "-p", "oxyde",
-         "-e", "normal", "--depth", "1", "--prefix", "none"], cwd=root, encoding="utf-8").splitlines()
-    versions = {line.split()[0]: line.split()[1].removeprefix("v") for line in direct}
+        ["cargo", "tree", "--offline", "--locked", *TARGET, *owners, "-e", "normal", "--depth", "1",
+         "--no-dedupe", "--prefix", "none"], cwd=root, encoding="utf-8").splitlines()
+    versions = {line.split()[0]: line.split()[1].removeprefix("v") for line in direct if line}
     libdirs, native, libs, binaries = set(), set(), {}, {}
     for line in log.read_text(encoding="utf-8").splitlines():
         event = json.loads(line)
