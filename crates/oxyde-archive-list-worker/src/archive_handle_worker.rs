@@ -1,17 +1,17 @@
 //! Metadata parser with one inherited read-only file and three IPC handles.
-use crate::models::{CommandError, FileEntry};
-use crate::utils::archive_password::ArchiveSecret;
-use crate::utils::{
-    archive::ArchiveFormat, archive_limits::ArchiveLimits, archive_listing_protocol,
+use oxyde_archive_protocol::utils::archive_listing_protocol::{self, HANDLE_FLAG as FLAG};
+use oxyde_archive_protocol::utils::{
+    archive_limits::ArchiveLimits,
+    archive_password::{self, ArchiveSecret},
     archive_security::relative_archive_path,
 };
+use oxyde_core::models::{error::CommandError, file_entry::FileEntry};
+use oxyde_core::utils::archive::ArchiveFormat;
 use std::{
     fs::File,
     io::{self, Read, Write},
     path::Path,
 };
-
-pub use crate::utils::archive_listing_protocol::HANDLE_FLAG as FLAG;
 
 fn indexed(
     path: &Path,
@@ -97,7 +97,6 @@ fn directory(
     Ok(files)
 }
 
-#[cfg(target_os = "windows")]
 pub fn run_if_requested() -> bool {
     use std::os::windows::io::FromRawHandle;
     let mut arguments = std::env::args_os().skip(1);
@@ -110,7 +109,7 @@ pub fn run_if_requested() -> bool {
         if gate != [0xA7] {
             return Err(io::Error::other("Invalid metadata start gate"));
         }
-        let secret = crate::utils::archive_password::receive(&mut io::stdin())?;
+        let secret = archive_password::receive(&mut io::stdin())?;
         let mode = arguments
             .next()
             .ok_or_else(|| io::Error::other("Missing metadata mode"))?;
@@ -169,6 +168,6 @@ pub fn run_if_requested() -> bool {
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Archive metadata worker failed: {error}");
     }
-    let _ = crate::platform::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
     true
 }

@@ -1,0 +1,22 @@
+[package]
+name = "oxyde-archive-list-worker"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+build = "../platform-native/helper_build.rs"
+
+[build-dependencies]
+embed-resource = "3.0.11"
+
+[dependencies]
+oxyde-archive-codec = { path = "../oxyde-archive-codec" }
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+oxyde-core = { path = "../oxyde-core" }
+oxyde-worker-runtime = { path = "../oxyde-worker-runtime" }
+
+# Only the Linux worker opens the archive itself, in its sandbox. The Windows one reads an
+# inherited handle and must not link the platform implementation.
+[target.'cfg(target_os = "linux")'.dependencies]
+oxyde-platform-api = { path = "../oxyde-platform-api" }
+oxyde-platform-linux = { path = "../oxyde-platform-linux" }

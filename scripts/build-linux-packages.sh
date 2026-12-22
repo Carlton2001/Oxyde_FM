@@ -59,7 +59,7 @@ if ! $skip_build; then
     # The application and the two workers that run on Linux; the image worker is empty here.
     # One command: Cargo unifies the features of the packages it builds together.
     cargo build --locked --release "${offline[@]}" \
-        -p oxyde -p oxyde-archive-io-worker \
+        -p oxyde -p oxyde-archive-io-worker -p oxyde-archive-list-worker \
         --bin oxyde --bin oxyde-archive-io-worker --bin oxyde-archive-list-worker
 fi
 if [[ ${#offline[@]} -eq 0 || ! -s $notices ]]; then

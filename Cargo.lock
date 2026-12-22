@@ -4202,6 +4202,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxyde-archive-list-worker"
+version = "2.3.3"
+dependencies = [
+ "embed-resource",
+ "oxyde-archive-codec",
+ "oxyde-archive-protocol",
+ "oxyde-core",
+ "oxyde-platform-api",
+ "oxyde-platform-linux",
+ "oxyde-worker-runtime",
+]
+
+[[package]]
 name = "oxyde-archive-protocol"
 version = "2.3.3"
 dependencies = [

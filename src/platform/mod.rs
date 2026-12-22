@@ -1,7 +1,5 @@
 pub use oxyde_platform_api::platform::*;
 #[cfg(target_os = "linux")]
-pub(crate) use oxyde_platform_linux::platform::archive_platform;
-#[cfg(target_os = "linux")]
 pub use oxyde_platform_linux::platform::{install, install_archive, platform, NativePlatform};
 #[cfg(windows)]
 pub use oxyde_platform_windows::platform::{

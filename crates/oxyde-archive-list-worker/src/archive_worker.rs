@@ -1,10 +1,8 @@
 //! Headless metadata only (directory or search index): no caches, preferences or GPUI.
-#[cfg(not(windows))]
-use crate::platform::archive_platform;
-#[cfg(windows)]
-use crate::platform::platform as archive_platform;
-use crate::utils::archive_listing_protocol;
-use crate::utils::archive_security::with_archive_source_on;
+use oxyde_archive_protocol::utils::{archive_listing_protocol, archive_password};
+use oxyde_core::{models::error::CommandError, utils::path_security::validate_path};
+use oxyde_platform_api::utils::archive_security::with_archive_source_on;
+use oxyde_platform_linux::platform::archive_platform;
 use std::io::{Read, Write};
 
 pub fn run_if_requested() -> bool {
@@ -27,8 +25,7 @@ pub fn run_if_requested() -> bool {
         if gate != [0xA7] {
             return Err(std::io::Error::other("Invalid archive start gate"));
         }
-        let secret = crate::utils::archive_password::receive(&mut std::io::stdin())?;
-        #[cfg(not(target_os = "windows"))]
+        let secret = archive_password::receive(&mut std::io::stdin())?;
         oxyde_worker_runtime::initialize_preview_worker()?;
         let archive = arguments
             .next()
@@ -45,11 +42,10 @@ pub fn run_if_requested() -> bool {
         if arguments.next().is_some() {
             return Err(std::io::Error::other("Unexpected archive argument"));
         }
-        let path =
-            crate::utils::path_security::validate_path(&archive).map_err(std::io::Error::other)?;
+        let path = validate_path(&archive).map_err(std::io::Error::other)?;
         let result = if verify {
             std::fs::File::open(&path)
-                .map_err(crate::models::CommandError::from)
+                .map_err(CommandError::from)
                 .and_then(|file| {
                     oxyde_archive_codec::commands::archive_verify::verify_file(
                         &path,
@@ -94,7 +90,7 @@ pub fn run_if_requested() -> bool {
             // Encoding validates before emitting bytes; a write failure will
             // produce a malformed response rejected by the supervising parent.
             encode(
-                Err(crate::models::CommandError::ArchiveError(error.to_string())),
+                Err(CommandError::ArchiveError(error.to_string())),
                 &mut output,
             )?;
         }

@@ -179,7 +179,7 @@ path = "crates/oxyde-archive-io-worker/src/*"
 crate = "archive-io-worker"
 
 [[rule]]
-path = "src/bin/oxyde-archive-list-worker.rs"
+path = "crates/oxyde-archive-list-worker/src/*"
 crate = "archive-list-worker"
 
 [[rule]]
@@ -231,14 +231,6 @@ crate = "platform-api"
 [[rule]]
 path = "src/commands/*"
 crate = "oxyde"
-
-[[rule]]
-path = "src/commands/archive_handle_worker.rs"
-crate = "archive-list-worker"
-
-[[rule]]
-path = "src/commands/archive_worker.rs"
-crate = "archive-list-worker"
 
 [[rule]]
 path = "src/commands/image_handle_worker*"

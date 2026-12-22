@@ -14,7 +14,7 @@ metadata = json.loads(subprocess.check_output([
     "cargo", "metadata", "--locked", "--format-version", "1",
     "--filter-platform", "x86_64-unknown-linux-gnu",
 ]))
-SHIPPED = {"oxyde", "oxyde-archive-io-worker"}
+SHIPPED = {"oxyde", "oxyde-archive-io-worker", "oxyde-archive-list-worker"}
 packages = {package["id"]: package for package in metadata["packages"]}
 nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
 pending = [i for i, package in packages.items() if package["name"] in SHIPPED]
