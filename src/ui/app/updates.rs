@@ -1,16 +1,17 @@
 //! Update checks and installation from GitHub releases.
 use super::*;
-use oxyde_lib::systems::updates::{self, Update};
+use crate::ui::services::Release;
+use std::sync::Arc;
 
 /// Delay before the automatic check, so startup work keeps the network and disk.
 const AUTOMATIC_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub(crate) enum UpdateStatus {
     Idle,
     Checking,
     Current,
-    Available(Update),
+    Available(Arc<dyn Release>),
     Downloading,
     Failed,
 }
@@ -36,13 +37,14 @@ impl OxydeApp {
             return;
         }
         // A silent automatic check never replaces a result the user already sees.
-        if !manual && self.update_status != UpdateStatus::Idle {
+        if !manual && !matches!(self.update_status, UpdateStatus::Idle) {
             return;
         }
         self.update_status = UpdateStatus::Checking;
         cx.notify();
+        let updates = self.updates.clone();
         cx.spawn(async move |this, cx| {
-            let result = tokio::task::spawn_blocking(updates::check)
+            let result = tokio::task::spawn_blocking(move || updates.check())
                 .await
                 .unwrap_or_else(|error| Err(error.to_string()));
             let _ = this.update(cx, |this, cx| this.finish_update_check(result, manual, cx));
@@ -52,7 +54,7 @@ impl OxydeApp {
 
     fn finish_update_check(
         &mut self,
-        result: Result<Option<Update>, String>,
+        result: Result<Option<Arc<dyn Release>>, String>,
         manual: bool,
         cx: &mut Context<Self>,
     ) {
@@ -60,7 +62,7 @@ impl OxydeApp {
             Ok(Some(update)) => {
                 // Announced at each start until installed; portable copies are updated by hand.
                 if !manual && !oxyde_lib::app_paths::is_portable() {
-                    self.announce_update(update.version.clone(), cx);
+                    self.announce_update(update.version().into(), cx);
                 }
                 UpdateStatus::Available(update)
             }
@@ -102,8 +104,9 @@ impl OxydeApp {
         self.update_status = UpdateStatus::Downloading;
         cx.notify();
         let update_again = update.clone();
+        let updates = self.updates.clone();
         cx.spawn(async move |this, cx| {
-            let downloaded = tokio::task::spawn_blocking(move || updates::download(&update))
+            let downloaded = tokio::task::spawn_blocking(move || update.download())
                 .await
                 .unwrap_or_else(|error| Err(error.to_string()));
             // An operation started, or a dialog opened, during the download.
@@ -117,7 +120,7 @@ impl OxydeApp {
             if let Some(waits) = busy {
                 if let Ok(setup) = &downloaded {
                     let setup = setup.clone();
-                    tokio::task::spawn_blocking(move || updates::discard(&setup));
+                    tokio::task::spawn_blocking(move || updates.discard(&setup));
                 }
                 let _ = this.update(cx, |this, cx| {
                     this.update_status = UpdateStatus::Available(update_again);
@@ -127,7 +130,7 @@ impl OxydeApp {
                 return;
             }
             let result = match downloaded {
-                Ok(setup) => tokio::task::spawn_blocking(move || updates::launch(&setup))
+                Ok(setup) => tokio::task::spawn_blocking(move || updates.launch(&setup))
                     .await
                     .unwrap_or_else(|error| Err(error.to_string())),
                 Err(error) => Err(error),
@@ -161,7 +164,7 @@ impl OxydeApp {
     /// Setup waits for nothing: close normally so preferences and session are saved. When the
     /// close is refused (exit confirmation), the update is offered again instead of staying
     /// "Downloading" while the installer waits.
-    fn close_for_update(&mut self, update: Update, cx: &mut Context<Self>) {
+    fn close_for_update(&mut self, update: Arc<dyn Release>, cx: &mut Context<Self>) {
         let (Some(window), Some(handle)) = (self.active_main_window(), self.handle.clone()) else {
             return;
         };

@@ -352,6 +352,8 @@ pub struct OxydeApp {
     /// The main window a tab dragged out of its own is over, which the pointer is passed on to.
     pub(crate) tab_drag_over: Option<AnyWindowHandle>,
     pub file_ops: std::sync::Arc<oxyde_lib::systems::file_ops::FileOperationManager>,
+    updates: std::sync::Arc<dyn crate::ui::services::Updates>,
+    shutdown_trace: std::sync::Arc<dyn crate::ui::services::ShutdownTrace>,
     pub watcher_changes: drive_watchers::WatcherChanges,
     pub(super) watcher_pending_listings: std::collections::HashSet<String>,
     pub _path_watchers: std::collections::HashMap<String, drive_watchers::DirectoryWatcher>,
@@ -582,7 +584,7 @@ impl OxydeApp {
         config: oxyde_lib::models::AppConfig,
         config_path: Option<std::path::PathBuf>,
         load_failed: bool,
-        file_ops: std::sync::Arc<oxyde_lib::systems::file_ops::FileOperationManager>,
+        services: crate::ui::services::Services,
         cx: &mut Context<Self>,
     ) -> Self {
         oxyde_lib::commands::io::set_folder_size_turbo(config.default_turbo_mode);
@@ -791,7 +793,9 @@ impl OxydeApp {
             new_menu_catalog: Default::default(),
             dragging_tab: None,
             tab_drag_over: None,
-            file_ops,
+            file_ops: services.file_ops,
+            updates: services.updates,
+            shutdown_trace: services.shutdown,
             watcher_changes: std::sync::Arc::new(std::sync::Mutex::new(
                 std::collections::HashMap::new(),
             )),
@@ -848,19 +852,20 @@ impl OxydeApp {
                 // on would never be shown.
                 oxyde_lib::platform::platform().release_instance();
                 this.flush_window_geometry(cx);
-                crate::trace_shutdown_request("GPUI quit hook");
+                let trace = this.shutdown_trace.clone();
+                trace.requested("GPUI quit hook");
                 // Undo history is session-only, so its replacement backups must
                 // not outlive a normal application shutdown. Keep the last
                 // history owner with the physical cleanup, away from the UI.
-                let cleanup = shutdown::begin_history_cleanup(this.history.clone());
+                let cleanup = shutdown::begin_history_cleanup(this.history.clone(), trace.clone());
                 let save = this.final_preferences_write();
                 async move {
                     if let Some(save) = save {
-                        crate::trace_shutdown_stage("waiting for preference saves");
+                        trace.stage("waiting for preference saves");
                         save.await;
                     }
                     cleanup.await;
-                    crate::trace_shutdown_stage("GPUI quit hook completed");
+                    trace.stage("GPUI quit hook completed");
                 }
             })],
             drag_copy_mode: false,

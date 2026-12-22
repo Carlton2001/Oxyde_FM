@@ -378,10 +378,3 @@ items = { NativePlatform = "platform-api" }
 # C changes cover production references, T changes test references. "lot" is
 # the lot that performs the change; the reference must be gone before the
 # source crate is extracted.
-
-[[change]]
-id = "C19"
-lot = "9"
-from = "ui"
-to = "oxyde"
-action = "Mises à jour et traçage de l'arrêt injectés dans oxyde-ui au démarrage"

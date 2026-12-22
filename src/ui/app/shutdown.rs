@@ -1,4 +1,5 @@
 //! Retain physical cleanup beyond GPUI's short quit-hook grace period.
+use crate::ui::services::ShutdownTrace;
 use futures::{
     future::{BoxFuture, Shared},
     FutureExt,
@@ -40,13 +41,16 @@ impl PendingCleanup {
     }
 }
 
-pub(super) fn begin_history_cleanup(history: Arc<HistoryManager>) -> Cleanup {
+pub(super) fn begin_history_cleanup(
+    history: Arc<HistoryManager>,
+    trace: Arc<dyn ShutdownTrace>,
+) -> Cleanup {
     HISTORY.schedule(move || {
-        crate::trace_shutdown_stage("history cleanup started");
+        trace.stage("history cleanup started");
         if history.clear() {
-            crate::trace_shutdown_stage("history cleanup completed");
+            trace.stage("history cleanup completed");
         } else {
-            crate::trace_shutdown_stage("history cleanup deferred to active worker");
+            trace.stage("history cleanup deferred to active worker");
         }
     })
 }

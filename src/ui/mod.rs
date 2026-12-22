@@ -18,6 +18,7 @@ pub(crate) mod preview_disk;
 pub(crate) mod preview_jobs;
 pub(crate) mod preview_worker;
 pub mod scale;
+pub mod services;
 pub(crate) mod shortcuts;
 pub mod style;
 pub mod theme;

@@ -30,3 +30,25 @@ fn blocked_cleanup_leaves_the_caller_free_and_survives_a_dropped_quit_hook() {
     assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
     pending.finish(); // The final barrier is idempotent.
 }
+
+#[test]
+fn the_injected_trace_follows_the_history_cleanup_from_its_worker() {
+    struct Recorder(Mutex<Vec<&'static str>>);
+    impl ShutdownTrace for Recorder {
+        fn requested(&self, source: &'static str) {
+            self.stage(source);
+        }
+        fn stage(&self, stage: &'static str) {
+            self.0.lock().unwrap().push(stage);
+        }
+    }
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let _entered = runtime.enter();
+    let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+    let cleanup = begin_history_cleanup(Arc::new(HistoryManager::new()), recorder.clone());
+    futures::executor::block_on(cleanup);
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        ["history cleanup started", "history cleanup completed"]
+    );
+}

@@ -73,7 +73,7 @@ fn update_row(
         ),
         UpdateStatus::Available(update) => {
             let mut args = FluentArgs::new();
-            args.set("version", update.version.clone());
+            args.set("version", update.version().to_owned());
             let message = if crate::ui::app::updates_by_hand() {
                 Message::UpdateDownload
             } else {

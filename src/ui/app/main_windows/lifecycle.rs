@@ -317,7 +317,7 @@ fn end_last(
     // Oxyde ends with its last window, and a file chooser waiting for the user is one:
     // the shutdown starts when it closes.
     if !app.read(cx).chooser_open() && !oxyde_lib::platform::platform().answering_file_chooser() {
-        crate::trace_shutdown_request(reason);
+        app.read(cx).shutdown_trace.requested(reason);
     }
     // Closed here, after the secondary windows have faded out behind it.
     let delayed = close_secondary_windows(cx);

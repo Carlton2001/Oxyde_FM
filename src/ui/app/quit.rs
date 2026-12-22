@@ -120,7 +120,7 @@ impl OxydeApp {
                         super::main_windows::lifecycle::close_all(&handle, REASON, cx);
                     } else {
                         // Asked by the operations window a file chooser left, Oxyde's last.
-                        crate::trace_shutdown_request(REASON);
+                        handle.read(cx).shutdown_trace.requested(REASON);
                         crate::ui::components::operations::close_operations_windows(cx);
                     }
                 });

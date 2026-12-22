@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod services;
 mod ui;
 
 use crate::ui::app::OxydeApp;
@@ -10,14 +11,14 @@ static SHUTDOWN_STARTED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_FINISHED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_STAGE: std::sync::Mutex<&str> = std::sync::Mutex::new("not started");
 
-pub(crate) fn trace_shutdown_stage(stage: &'static str) {
+fn trace_shutdown_stage(stage: &'static str) {
     if let Ok(mut current) = SHUTDOWN_STAGE.lock() {
         *current = stage;
     }
     log::info!("shutdown: {stage}");
 }
 
-pub(crate) fn trace_shutdown_request(source: &'static str) {
+fn trace_shutdown_request(source: &'static str) {
     log::info!("shutdown requested: {source}");
     if SHUTDOWN_STARTED.swap(true, Ordering::SeqCst) {
         return;
@@ -312,9 +313,8 @@ fn main() {
             // handled by the explorer only while its focus handle is focused.
             crate::ui::components::input::bind_keys(cx);
             crate::ui::app::main_windows::lifecycle::end_with_last_window(cx);
-            let file_ops =
-                std::sync::Arc::new(oxyde_lib::systems::file_ops::FileOperationManager::new());
-            let app = cx.new(|cx| OxydeApp::new(config, config_path, load_failed, file_ops, cx));
+            let services = services::services();
+            let app = cx.new(|cx| OxydeApp::new(config, config_path, load_failed, services, cx));
             crate::ui::app::main_windows::follow_window_scope(&app, cx);
             let operations_panel = cx.new(|cx| {
                 crate::ui::components::operations::OperationsPanelView::new(app.clone(), cx)
