@@ -9,6 +9,8 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $savedTemp = $env:TEMP
 $savedTmp = $env:TMP
+$savedList = $env:OXYDE_TEST_ARCHIVE_LIST_WORKER
+$savedIo = $env:OXYDE_TEST_ARCHIVE_IO_WORKER
 $cargoArguments = @('--locked')
 if ($Offline) { $cargoArguments += '--offline' }
 
@@ -41,8 +43,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'All-target compilation failed.' }
     Write-Host ('Native timing: all-target check {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     $phaseTimer.Restart()
-    & cargo build @cargoArguments --workspace --bins
+    $workerArguments = @()
+    if ($Offline) { $workerArguments += '--offline' }
+    $artifacts = & python scripts/test_workers.py @workerArguments
     if ($LASTEXITCODE -ne 0) { throw 'Worker/application build failed.' }
+    $workers = $artifacts | ConvertFrom-Json
+    $env:OXYDE_TEST_ARCHIVE_LIST_WORKER = $workers.OXYDE_TEST_ARCHIVE_LIST_WORKER
+    $env:OXYDE_TEST_ARCHIVE_IO_WORKER = $workers.OXYDE_TEST_ARCHIVE_IO_WORKER
     Write-Host ('Native timing: worker/application build {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     $phaseTimer.Restart()
     if (!$Inventory) {
@@ -64,6 +71,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Dialog library tests failed.' }
     Write-Host ('Native timing: dialog library {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
 } finally {
+    $env:OXYDE_TEST_ARCHIVE_LIST_WORKER = $savedList
+    $env:OXYDE_TEST_ARCHIVE_IO_WORKER = $savedIo
     $env:TEMP = $savedTemp
     $env:TMP = $savedTmp
     Pop-Location

@@ -15,6 +15,19 @@ use std::{
 mod iso;
 
 fn confined<T>(run: impl FnOnce() -> T) -> T {
+    if std::env::var_os("OXYDE_TEST_ARCHIVE_IO_WORKER").is_some()
+        || std::env::var_os("OXYDE_TEST_ARCHIVE_LIST_WORKER").is_some()
+    {
+        let workers = oxyde_platform_linux::platform::fixtures::ArchiveWorkers::from_env();
+        assert_eq!(
+            workers.list,
+            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker"))
+        );
+        assert_eq!(
+            workers.io,
+            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker"))
+        );
+    }
     with_worker_executable_for_tests(
         Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
         run,

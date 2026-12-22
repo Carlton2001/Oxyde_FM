@@ -14,6 +14,7 @@ on:
       - 'packaging/linux/**'
       - scripts/build-linux-packages.sh
       - scripts/check-linux.sh
+      - scripts/test_workers.py
       - scripts/migration/worker_graph.py
       - scripts/migration/crate-map.toml
       - scripts/linux-third-party-notices.py
@@ -68,7 +69,7 @@ jobs:
           RUSTFLAGS: -D warnings
       - run: python3 scripts/migration/worker_graph.py
       - name: Build the workers the tests run
-        run: cargo build --locked --workspace --bins
+        run: python3 scripts/test_workers.py --github-env
       - name: Run the tests
         run: cargo test --locked --workspace --no-fail-fast -- --skip preview_jobs
       # Their 2 s deadlines fail intermittently while the whole suite loads the machine.

@@ -116,8 +116,13 @@ pub fn run_format_helper_if_requested() -> bool {
     windows_format::run_helper_if_requested()
 }
 #[cfg(feature = "test-support")]
+#[path = "../../../platform-native/archive_workers.rs"]
+mod archive_workers;
+
+#[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub mod fixtures {
+    pub use super::archive_workers::ArchiveWorkers;
     pub mod cache {
         pub use super::super::thumbnails::{
             cached_thumbnail, decode_thumbnail_image, load_cached_thumbnail, load_source_thumbnail,

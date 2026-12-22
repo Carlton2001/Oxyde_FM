@@ -22,6 +22,10 @@ fn failed() -> CommandError {
 }
 
 fn executable() -> Result<PathBuf, CommandError> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(path) = super::archive_workers::listing_override() {
+        return Ok(path);
+    }
     Ok(std::env::current_exe()
         .map_err(|_| failed())?
         .with_file_name("oxyde-archive-list-worker"))

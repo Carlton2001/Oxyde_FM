@@ -17,6 +17,7 @@ on:
       - 'assets/**'
       - '.cargo/**'
       - scripts/test-windows.ps1
+      - scripts/test_workers.py
       - .github/workflows/tests.yml
       - .github/workflows/_tests.yml
       - .github/workflows/_release-commit.yml
@@ -35,6 +36,7 @@ on:
       - 'assets/**'
       - '.cargo/**'
       - scripts/test-windows.ps1
+      - scripts/test_workers.py
       - .github/workflows/tests.yml
       - .github/workflows/_tests.yml
   workflow_dispatch:

@@ -139,6 +139,10 @@ pub(super) fn verify_in(
     archive_listing_protocol::decode_index(&bytes, path, &|| Ok(())).map(drop)
 }
 fn executable() -> Result<std::path::PathBuf, CommandError> {
+    #[cfg(feature = "test-support")]
+    if let Some(path) = super::archive_workers::listing_override() {
+        return Ok(path);
+    }
     Ok(std::env::current_exe()
         .map_err(|_| failed())?
         .with_file_name("oxyde-archive-list-worker.exe"))

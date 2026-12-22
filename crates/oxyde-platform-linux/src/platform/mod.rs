@@ -9,6 +9,9 @@ use service::{audio_cover, Target};
 mod thumbnails;
 pub use self::linux_impl::{archive_platform, install, install_archive};
 pub use thumbnails::{ThumbnailReaders, READERS};
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../platform-native/archive_workers.rs"]
+pub mod archive_workers;
 #[cfg(test)]
 #[path = "../../../platform-native/built_binary.rs"]
 mod built_binary;
@@ -59,9 +62,11 @@ mod linux_volumes;
 mod linux_window_controls;
 mod linux_worker;
 mod linux_write_access;
+
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub mod fixtures {
+    pub use super::archive_workers::ArchiveWorkers;
     pub mod cache {
         pub use super::super::thumbnails::{
             cached_thumbnail, decode_thumbnail_image, load_cached_thumbnail, load_source_thumbnail,
