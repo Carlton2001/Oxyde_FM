@@ -1088,7 +1088,7 @@
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates\\oxyde-archive-codec\\src\\lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
-"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
+"oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
 "oxyde-archive-protocol/doc/oxyde_archive_protocol/crates\\oxyde-archive-protocol\\src\\utils\\archive_password.rs - utils::archive_password::ArchiveSecret::new (line 33)" = "Document and verify the UTF-8 byte limit on the public constructor."
 "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_io_protocol::compatibility::broker_v1_preserves_binary_data_and_optional_passwords" = "Pin version-one bytes and reject truncated archive frames."
 "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_io_protocol::compatibility::password_refusals_keep_their_distinct_broker_directory_and_index_codes" = "Pin version-one bytes and reject truncated archive frames."
@@ -1125,8 +1125,8 @@
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_distinguishes_limit_parse_and_framing_errors" = "Protect Office search limits and error mapping."
 "oxyde-preview-protocol/lib/oxyde_preview_protocol/office::tests::search_never_returns_a_truncated_preview_or_accepts_a_viewer_budget" = "Protect Office search limits and error mapping."
 "oxyde-archive-codec/doc/oxyde_archive_codec/crates/oxyde-archive-codec/src/lib.rs - (line 4)" = "Reject a foreign stream prefix before decoding."
-"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
-"oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "Exercise ZIP password refusals in the confined Linux metadata worker after C05."
+"oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "Preserve format errors before source access after C04."
+"oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "Exercise ZIP password refusals in the confined Linux metadata worker after C05."
 "oxyde-archive-protocol/doc/oxyde_archive_protocol/crates/oxyde-archive-protocol/src/utils/archive_password.rs - utils::archive_password::ArchiveSecret::new (line 33)" = "Document and verify the UTF-8 byte limit on the public constructor."
 "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_io_protocol::compatibility::broker_v1_preserves_binary_data_and_optional_passwords" = "Pin version-one bytes and reject truncated archive frames."
 "oxyde-archive-protocol/lib/oxyde_archive_protocol/utils::archive_io_protocol::compatibility::password_refusals_keep_their_distinct_broker_directory_and_index_codes" = "Pin version-one bytes and reject truncated archive frames."
@@ -2894,6 +2894,7 @@ windows_names = [
 "oxyde-config/doc/oxyde_config/crates/oxyde-config/src/lib.rs - (line 6)" = "Show that settings written to a path are read back."
 
 [moves.44542c06544aab22093f3b0a339f93ff9eb3f7f5.windows]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip" = "oxyde-archive/lib/oxyde_archive/native_tests::disk_images::windows_iso_mount_roundtrip"
 "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
 "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
@@ -2958,6 +2959,7 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde-archive/lib/oxyde_archive/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 
 [moves.dc1690d0715316f433b41db054cb38b6da3697a9.windows]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip" = "oxyde-archive/lib/oxyde_archive/native_tests::disk_images::windows_iso_mount_roundtrip"
 "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
 "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
@@ -3022,6 +3024,7 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde-archive/lib/oxyde_archive/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 
 [moves.1365392065786db25899a7f8ceafa178174a6cf4.windows]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/native_tests::disk_images::windows_iso_mount_roundtrip" = "oxyde-archive/lib/oxyde_archive/native_tests::disk_images::windows_iso_mount_roundtrip"
 "oxyde/lib/oxyde_lib/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_proof::detached_metadata_is_renamed_by_handle_and_returns_a_durable_content_proof"
 "oxyde/lib/oxyde_lib/native_tests::trash_listing::benchmark_current_recycle_bin" = "oxyde-fs/lib/oxyde_fs/native_tests::trash_listing::benchmark_current_recycle_bin"
@@ -3086,7 +3089,9 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::item_rename::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde-archive/lib/oxyde_archive/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 
 [moves.44542c06544aab22093f3b0a339f93ff9eb3f7f5.linux]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password"
+"oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox"
@@ -3123,7 +3128,9 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::file_ops::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation" = "oxyde-archive/lib/oxyde_archive/systems::archive_operations::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation"
 
 [moves.dc1690d0715316f433b41db054cb38b6da3697a9.linux]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password"
+"oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox"
@@ -3160,7 +3167,9 @@ windows_names = [
 "oxyde/lib/oxyde_lib/systems::file_ops::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation" = "oxyde-archive/lib/oxyde_archive/systems::archive_operations::tests::real_archive_directories::real_archive_named_directories_support_copy_move_delete_listing_and_creation"
 
 [moves.1365392065786db25899a7f8ceafa178174a6cf4.linux]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password"
+"oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox"
@@ -3733,7 +3742,6 @@ names = [
     "commands::archive::archive_tests::targeted_zip_cancellation_precedes_destination_creation",
     "commands::archive::archive_tests::targeted_zip_open_does_not_extract_other_files",
     "commands::archive::archive_tests::targeted_zip_preflight_does_not_construct_unselected_decoders",
-    "commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source",
     "commands::archive::archive_tests::zip_listing_and_workspace_reject_windows_paths_and_streams",
     "commands::archive::archive_tests::zip_preflight_limits_counts_and_depth_and_rejects_ambiguous_selection",
     "commands::archive::disk_image_tests::iso_invalid_identifier_returns_error_instead_of_panicking",
@@ -3881,7 +3889,6 @@ linux_names = [
     "commands::io::invalid_name_tests::a_name_that_is_not_utf8_is_listed_apart_from_its_lookalike",
     "commands::io::invalid_name_tests::preparing_a_transfer_of_a_name_that_is_not_utf8_is_refused",
     "commands::io::invalid_name_tests::renaming_fixes_a_name_that_is_not_utf8_without_touching_its_lookalike",
-    "native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets",
     "systems::archive_open_cache::tests::linux_cleanup::a_file_system_without_leases_is_recognized",
     "systems::archive_open_cache::tests::linux_cleanup::an_expired_file_open_in_another_process_is_preserved_until_it_closes",
     "systems::archive_open_cache::tests::linux_cleanup::cleanup_and_quota_scan_never_follow_a_cache_link",
@@ -3891,6 +3898,7 @@ linux_names = [
 ]
 
 [moves.f3ff4bb86884b6c677525bcfdd9e480c4440ed8f.windows]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/commands::io::case_only_tests::case_only_rename_uses_the_same_undo_redo_commands_as_ordinary_renames" = "oxyde-archive/lib/oxyde_archive/commands::io::case_only_tests::case_only_rename_uses_the_same_undo_redo_commands_as_ordinary_renames"
 "oxyde/lib/oxyde_lib/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode" = "oxyde-archive/lib/oxyde_archive/commands::io::case_only_tests::public_case_only_rename_preserves_files_directories_and_unicode"
 "oxyde/lib/oxyde_lib/commands::io::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents" = "oxyde-archive/lib/oxyde_archive/commands::io::new_folder_history_tests::new_folder_history_preserves_missing_sources_and_does_not_recreate_parents"
@@ -3954,10 +3962,12 @@ linux_names = [
 "oxyde-archive/doc/oxyde_archive/crates\\oxyde-archive\\src\\lib.rs - (line 3)" = "Check the public archive API."
 
 [moves.f3ff4bb86884b6c677525bcfdd9e480c4440ed8f.linux]
+"oxyde/lib/oxyde_lib/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source" = "oxyde-archive/lib/oxyde_archive/commands::archive::archive_tests::unknown_formats_are_rejected_before_opening_the_source"
 "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone" = "oxyde-archive/lib/oxyde_archive/commands::io::rename_history_tests::a_rename_from_a_name_that_is_not_utf8_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::a_rename_is_undone_and_redone" = "oxyde-archive/lib/oxyde_archive/commands::io::rename_history_tests::a_rename_is_undone_and_redone"
 "oxyde/lib/oxyde_lib/commands::io::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename" = "oxyde-archive/lib/oxyde_archive/commands::io::rename_history_tests::undo_refuses_an_item_replaced_since_the_rename"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_seven_zip_headers_list_with_the_remembered_password"
+"oxyde/lib/oxyde_lib/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::encrypted_zip_verification_distinguishes_missing_and_wrong_secrets"
 "oxyde/lib/oxyde_lib/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_passwords::rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_hostile_name_or_damaged_archive_is_refused"
 "oxyde/lib/oxyde_lib/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox" = "oxyde-archive/lib/oxyde_archive/native_tests::archive_workers::a_single_compressed_file_keeps_its_member_name_outside_the_sandbox"

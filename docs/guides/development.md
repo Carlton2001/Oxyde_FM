@@ -32,7 +32,15 @@ cargo check --offline --locked --all-targets
 
 Run the relevant tests and report the scenarios actually discovered, failures and unverified targets. A filter matching no test validates nothing. Compilation, native tests and [visual checks](visual-checks.md) are different things.
 
-For native file operations, use `cargo test --offline --locked -p oxyde-fs --lib systems::file_ops:: -- --test-threads=1`. Its tests install the native platform and `WithoutArchives`. Exercise the same engine with real archives through `cargo test --offline --locked -p oxyde --lib systems::archive_operations:: -- --test-threads=1`. The [worker tests](../../tests/README.md) cover production dispatch.
+For native file operations, use `cargo test --offline --locked -p oxyde-fs --lib systems::file_ops:: -- --test-threads=1`. Its tests install the native platform and `WithoutArchives`. Exercise the same engine with real archives through `cargo test --offline --locked -p oxyde-archive --lib systems::archive_operations:: -- --test-threads=1`. The [worker tests](../../tests/README.md) cover production dispatch.
+
+Use [the worker launcher](../../scripts/test_workers.py) for tests that index archives or run native archive workers. It builds binaries and validates the absolute paths reported by Cargo for the selected target, profile and output directory. With a direct `cargo test` command, put `--target`, `--profile` and `--target-dir` before the separator. Use `python3` on Linux.
+
+```powershell
+python scripts/test_workers.py --offline -- cargo test --offline --locked -p oxyde-search --lib commands::search:: -- --test-threads=1
+```
+
+The launcher supplies `OXYDE_TEST_ARCHIVE_LIST_WORKER` for listing and indexing and `OXYDE_TEST_ARCHIVE_IO_WORKER` for the split RAR broker. Missing executables fail the tests. The native suites already prepare both paths.
 
 The full Windows suite uses a private TEMP/TMP, compiles all targets, builds binaries explicitly, then runs tests serially and prints the time of each phase:
 
@@ -52,7 +60,7 @@ When extracting, preserve action types, captures, GPUI identifiers, focus, event
 
 ## Where unit tests go
 
-The native packages compile only for their own OS. Each has a test constructor for the platform. Run `cargo build --offline --bins` before testing sessions that spawn workers. The other OS must discover zero tests. In the transition package, `src/tests/` groups consumer tests under `native_tests`. The target-specific development dependency enables `test-support` for native fixtures. Keep readers, archive creation and engine tests with those consumers to avoid a dependency cycle.
+The native packages compile only for their own OS. Each has a test constructor for the platform. Run `cargo build --offline --bins` before testing sessions that spawn workers. The other OS must discover zero tests. The façade, `oxyde-archive` and `oxyde-fs` each group consumer tests under `native_tests`. The target-specific development dependency enables `test-support` for native fixtures. Keep readers, archive creation and engine tests with those consumers to avoid a dependency cycle.
 
 New tests go in a `tests/` subfolder of the module. The root [`tests/`](../../tests/README.md) folder is for public-interface integration tests. Keep fixtures and helpers near their scenarios.
 

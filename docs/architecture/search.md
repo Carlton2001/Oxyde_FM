@@ -34,6 +34,10 @@ Each result checks tab identity, path, mode generation and folder revision befor
 
 ## Search paths
 
+[`oxyde-search`](../../crates/oxyde-search/src/commands/search.rs) runs name and content searches and [duplicate detection](../../crates/oxyde-search/src/commands/duplicates.rs). Advanced search passes its cancellation checkpoint to [`index_archive_contents`](../../crates/oxyde-archive/src/commands/archive.rs). The listing worker indexes a single archive. Split RAR sets use the I/O worker's manifest with the original volume handles. The search applies metadata filters to returned entries and checks cancellation before publishing matches. An unreadable archive emits `ArchiveSkipped` and the traversal continues. Cancellation stops the search without reporting a skipped archive.
+
+The search tests inject the indexer into the background task. Real format fixtures use the same confined workers as the application. The local reader tests stay with the archive libraries.
+
 | Path | Contract |
 | --- | --- |
 | Path completion | Up to twelve folders, read deferred by 150 ms; Up/Down, Tab and click keep editing active, Enter submits the completion chosen with the arrows; leaving the field or submitting closes the list; no virtual completion |
@@ -46,7 +50,7 @@ Results arrive in bounded batches; Stop keeps those received. The virtual view o
 
 ## Text content: bounded memory
 
-`commands/search/content.rs` keeps short lines up to 64 KiB, then uses an incremental Thompson automaton. Block boundaries must change neither anchors, Unicode nor matching: no truncation or approximate fixed overlap.
+[`commands/search/content.rs`](../../crates/oxyde-search/src/commands/search/content.rs) keeps short lines up to 64 KiB, then uses an incremental Thompson automaton. Block boundaries must change neither anchors, Unicode nor matching: no truncation or approximate fixed overlap.
 
 Validate the whole line before publishing a match; a UTF-8/I/O error or cancel invalidates it. The automaton's memory depends on the pattern. Normalizing exceptional combining sequences may use a private temporary: the RAM bound is not a disk quota.
 

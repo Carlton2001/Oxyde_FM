@@ -2808,6 +2808,7 @@ express Statement of Purpose.
 ## GNU General Public License v3.0 only
 
 - oxyde 2.3.3
+- oxyde-archive 2.3.3
 - oxyde-archive-codec 2.3.3
 - oxyde-archive-protocol 2.3.3
 - oxyde-config 2.3.3
@@ -2819,6 +2820,7 @@ express Statement of Purpose.
 - oxyde-preview 2.3.3
 - oxyde-preview-protocol 2.3.3
 - oxyde-rename 2.3.3
+- oxyde-search 2.3.3
 - oxyde-worker-runtime 2.3.3
 - mden-syntax 0.1.0
 

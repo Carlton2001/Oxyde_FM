@@ -46,6 +46,12 @@ accepted = ["GPL-3.0-only"]
 [oxyde-fs]
 accepted = ["GPL-3.0-only"]
 
+[oxyde-archive]
+accepted = ["GPL-3.0-only"]
+
+[oxyde-search]
+accepted = ["GPL-3.0-only"]
+
 # MDen's syntax highlighting, vendored in vendor/mden-syntax, by the same author.
 [mden-syntax]
 accepted = ["GPL-3.0-only"]

@@ -8,6 +8,8 @@ The parent is trusted; a worker may be compromised by a codec. Kernel, launch an
 
 Archive Decode/Encode, listing/index, images/SVG, Office text, audio tags/covers and batch rename fields use capability-less LPAC workers, with no permissive local fallback. The parent keeps sources, checks and writes. Suspended launch attaches jobs before resuming; only explicitly allowed IPC and source handles are passed.
 
+Archive search uses the listing worker and the I/O broker for split RAR sets. Only native test fixtures can override the listing executable. The application never reads `OXYDE_TEST_*` to select a worker.
+
 This includes Office content search: decompression and extraction stay in a dedicated worker, with a cumulative XML and response cap; a limit or failure is reported as unverified content. The parent receives only bounded text. Details: [Office search](../architecture/search.md#office-content-search).
 
 ACL exceptions were accepted by the user: explicit access to the worker's exact SID or to `ALL RESTRICTED APPLICATION PACKAGES` may remain possible. Confinement is not independent of ACLs.
@@ -41,6 +43,6 @@ On Linux, the **Open and Save dialogs** option makes Oxyde the file chooser of t
 - Confinement/launch: `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `windows_process_launch.rs`, `src/bin/`.
 - Budgets/pressure: `crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `ui/preview_budget.rs`.
 - Deletions: `crates/oxyde-platform-windows/src/platform/windows_shell_delete*`, `systems/file_ops/delete.rs`, `execution.rs`.
-- Archives/recovery: `systems/archive_io.rs`, `archive_encode.rs`, `archive_workspace/native_commit.rs`, `archive_open_cache/recovery.rs`, `utils/tar_fidelity.rs`.
+- Archives/recovery in [`oxyde-archive`](../../crates/oxyde-archive/src/systems/): `systems/archive_io.rs`, `archive_encode.rs`, `archive_workspace/native_commit.rs`, `archive_open_cache/recovery.rs`, `utils/tar_fidelity.rs`.
 
 Before resuming a point, pick its ID and define the expected proof. A refactor or visual check does not close a security limit. Any new validation states revision, target and scope. See also the [dependency decision](dependencies.md) and [shutdown contract](../diagnostics/shutdown.md).

@@ -18,7 +18,7 @@ In `oxyde-fs`, [`HistoryManager`](../../crates/oxyde-fs/src/models/history.rs) k
 
 Not recorded: permanent deletions, renames inside archives, compression and extraction commands, permission and property changes.
 
-Other transfers touching an archive (into it, inside it, a move out of it) are not reversed, but they leave an entry that stops Undo there (`HistoryReach::Barrier`): the button stays disabled with its reason (`UndoArchiveUnavailable`) instead of undoing an older action. Ordinary reversible actions use `UndoAndRedo`. Copies from an archive into a real folder use `UndoOnly`. The engine decides this reach from the archive contract's virtual source and destination checks; the archive implementation forgets the effects recorded at temporary view paths and keeps those written into a real folder, for Undo.
+Other transfers touching an archive (into it, inside it, a move out of it) are not reversed, but they leave an entry that stops Undo there (`HistoryReach::Barrier`): the button stays disabled with its reason (`UndoArchiveUnavailable`) instead of undoing an older action. Ordinary reversible actions use `UndoAndRedo`. Copies from an archive into a real folder use `UndoOnly`. The engine decides this reach from the archive contract's virtual source and destination checks. The [archive implementation](../../crates/oxyde-archive/src/systems/archive_operations/transfer.rs) forgets the effects recorded at temporary view paths and keeps those written into a real folder, for Undo.
 
 ## Guarantees
 
