@@ -406,6 +406,14 @@ Fournir une seule instance de Platform par processus. Conserver l'aiguillage des
 
 Au lot 11, déplacer aussi `build.rs`, `src/updates.rs` (chemin lu par `check-updater-signature.sh`) et `generate_application_icons` (appelé par `distribution-icon.ps1` avec le manifeste racine). Traiter le suivi 10-F avec la suppression de la façade.
 
+### Lot 11 — racine virtuelle
+
+**Sortie du lot 11.** La façade `oxyde_lib` n’existe plus. `crates/oxyde` contient le binaire, `icon_session_worker`, `services.rs`, `updates.rs`, `copy_benchmark`, `generate_application_icons` et `build.rs`. Le manifeste racine est virtuel : membres explicites, `crates/oxyde` seul membre par défaut, version, édition et licence communes, lints, versions des dépendances externes partagées par au moins deux membres, profils, correctifs GPUI et exception zlib-rs. Une dépendance d’un seul membre reste dans son manifeste, comme les fonctionnalités demandées par chacun. Aucun membre n’est publiable.
+
+`oxyde` garde une arête vers `oxyde-archive-codec`, réservée aux fonctionnalités (`features_only` dans la carte). Aucun code ne l’utilise et `crate_graph.py` refuse toute référence. `worker_graph.py` compare les fonctionnalités de `cargo run` et du workspace, et vérifie que chaque membre hérite de l’édition, de la licence et des lints. Cargo ne permet pas de compléter une table de lints héritée : `crates/oxyde` recopie celle du workspace pour y ajouter son exception, et le contrôle refuse un écart.
+
+Le lot 12 part de cette disposition. Il décide de la parité, de la LTO (7a-T) et du sort des outils propres à la migration.
+
 ### Bascule des exécutables, des ressources et du workspace
 
 1. **Lot 2 — version unique.** Définir `version` dans `[workspace.package]` à la valeur actuelle et utiliser `version.workspace = true` dans le package racine puis chaque membre. Adapter ensemble bump-version.ps1, detect-release-commit.ps1, ses tests, build-linux-packages.sh et la lecture de version de build-distribution.ps1. Lire la version dans la section TOML concernée, même si une autre clé `version` la précède. Tester sur des fixtures l'ancien format, la transition à version constante et un changement de version. Vérifier par Cargo la version de tous les membres, notamment pour les ressources Windows, le contrôle des mises à jour, les agents HTTP et la fenêtre À propos. Ne pas modifier le verrou de la DLL.

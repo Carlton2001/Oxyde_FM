@@ -186,7 +186,7 @@ Un compagnon hors sélection peut être signalé après recherche explicite dans
 | Existant dans Oxyde | Évolution proposée |
 |---|---|
 | [Interface](../docs/architecture/interface.md) et [fenêtres](../docs/architecture/windows.md) | État du brouillon dans la vue appelante, composition GPUI dans les composants, fenêtre secondaire via `components::tool_window`. Conserver l’action simple et son identifiant. |
-| [Aperçus](../docs/architecture/previews.md) et [lecteur audio](../src/utils/audio_metadata.rs) | Réutiliser Lofty et les workers isolés. Ajouter une lecture de champs structurés sans pochette ni lecture multimédia, indépendante des libellés traduits. |
+| [Aperçus](../docs/architecture/previews.md) et [lecteur audio](../crates/oxyde-preview/src/utils/audio_metadata.rs) | Réutiliser Lofty et les workers isolés. Ajouter une lecture de champs structurés sans pochette ni lecture multimédia, indépendante des libellés traduits. |
 | Images | L’orientation EXIF est déjà traitée pour l’affichage. Aucun catalogue générique EXIF/XMP exploitable pour ce lot n’a été identifié. Ajouter une extraction commune bornée dans les workers, avec formats vérifiés sur les deux plateformes. |
 | [Opérations](../docs/architecture/operations.md) et [historique](../docs/architecture/undo.md) | Séparer calcul des noms, validation sur le volume et exécution. Ajouter une transaction de lot au lieu d’empiler les renommages simples. |
 | [Noms Linux](../docs/architecture/linux-names.md), [encodage](../docs/architecture/non-utf8-names.md) et [opérations relatives aux dossiers](../docs/architecture/linux-held-effects.md) | Réutiliser les règles par dossier et les identités natives. Vérifier la capacité de publication exclusive indépendamment de la détection de casse. |
