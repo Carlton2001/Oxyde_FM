@@ -18,7 +18,9 @@ pub mod systems {
     pub mod quick_access_watcher;
 }
 pub mod utils {
+    #[cfg(feature = "archive-workers")]
     pub mod archive_io_protocol;
+    #[cfg(feature = "archive-workers")]
     pub mod archive_security;
     pub mod visibility;
     pub use oxyde_core::utils::{archive, path_text};

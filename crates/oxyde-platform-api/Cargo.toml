@@ -5,9 +5,15 @@ edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
+[features]
+# Native hosts supply the archive worker methods. A standalone file engine
+# needs neither their wire types nor the archive source adapters.
+default = ["archive-workers"]
+archive-workers = ["dep:oxyde-archive-protocol"]
+
 [dependencies]
 oxyde-core = { path = "../oxyde-core" }
-oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol", optional = true }
 blake3 = "1.8.3"
 dirs = "7.0.0"
 log = "0.4"

@@ -789,6 +789,7 @@ pub trait Platform: Send + Sync {
             _parents: parents,
         })
     }
+    #[cfg(feature = "archive-workers")]
     fn run_archive_io_worker(
         &self,
         operation: crate::utils::archive_io_protocol::Operation,
@@ -800,6 +801,7 @@ pub trait Platform: Send + Sync {
     ) -> std::io::Result<std::time::Duration>;
     /// Lists one folder of an archive; `checkpoint` stops the wait and the worker
     /// once the listing is no longer wanted.
+    #[cfg(feature = "archive-workers")]
     fn list_archive_directory(
         &self,
         path: &std::path::Path,
@@ -807,6 +809,7 @@ pub trait Platform: Send + Sync {
         internal: &str,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
+    #[cfg(feature = "archive-workers")]
     fn index_archive_contents(
         &self,
         path: &std::path::Path,
@@ -814,6 +817,7 @@ pub trait Platform: Send + Sync {
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
     /// Checks the password remembered for an encrypted archive in a confined worker.
+    #[cfg(feature = "archive-workers")]
     fn verify_archive_password(
         &self,
         path: &std::path::Path,
