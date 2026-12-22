@@ -53,7 +53,7 @@ python scripts/test_workers.py --offline --profile release -- cargo run --offlin
 
 The launcher supplies `OXYDE_TEST_OXYDE`, `OXYDE_TEST_IMAGE_WORKER`, `OXYDE_TEST_ARCHIVE_LIST_WORKER` and `OXYDE_TEST_ARCHIVE_IO_WORKER`. The application never reads them. A missing or invalid path fails the test or benchmark. Go through the launcher after each change to a worker: with paths exported by hand, `cargo test` alone does not rebuild the executables. The native suites already prepare the four paths.
 
-The full Windows suite uses a private TEMP/TMP, compiles all targets, builds binaries explicitly, then runs tests serially and prints the time of each phase:
+The full Windows suite uses a private TEMP/TMP, compiles all targets, builds binaries explicitly, then runs tests serially, documentation examples last, and prints the time of each phase:
 
 ```powershell
 ./scripts/test-windows.ps1 -Offline
