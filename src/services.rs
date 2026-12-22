@@ -44,7 +44,7 @@ impl ShutdownTrace for ProcessShutdown {
 /// One operation manager serves every window of the process.
 pub(crate) fn services() -> Services {
     Services {
-        file_ops: Arc::new(oxyde_lib::systems::file_ops::FileOperationManager::new()),
+        file_ops: Arc::new(oxyde_fs::systems::file_ops::FileOperationManager::new()),
         updates: Arc::new(ReleaseUpdates),
         shutdown: Arc::new(ProcessShutdown),
     }

@@ -1,10 +1,12 @@
-# Target crate of every production item of the root package, the allowed
+# Target crate of every production item, the allowed
 # internal dependencies and the planned transformations that remove the
 # remaining forbidden references. Read by scripts/migration/crate_graph.py.
 #
 # [crates.<name>]   lot of creation, allowed production dependencies (deps),
 #                   extra dependencies allowed to tests only (dev), forbidden
-#                   third-party libraries (forbid).
+#                   third-party libraries (forbid). A "features_only" edge
+#                   is declared in Cargo.toml to align the features of two
+#                   commands: any use in the code stays outside the matrix.
 # [[rule]]          glob on the repository path; the last matching rule wins.
 #                   A separate test file follows the module that declares it.
 # [[split]]         a file whose top-level items go to different crates. Items
@@ -37,7 +39,7 @@ forbid = ["gpui"]
 lot = "5a"
 deps = ["core"]
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars", "lofty", "roxmltree", "usvg"]
-# Only the historical facade adapter may use image. Never resolve it in this package.
+# Never resolve image in this package.
 forbid_resolved = ["image"]
 
 [crates.platform-api]
@@ -134,6 +136,7 @@ forbid = ["gpui"]
 [crates.oxyde]
 lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
+features_only = ["archive-codec"]
 
 # Standalone adversarial programs that the tests compile with rustc; they are
 # not modules of any crate (crates/oxyde-integration-tests/tests/README.md). Then the
@@ -223,20 +226,6 @@ crate = "archive-protocol"
 path = "crates/oxyde-preview-protocol/src/*"
 crate = "preview-protocol"
 
-# models
-[[rule]]
-path = "src/models/*"
-crate = "platform-api"
-
-# commands
-[[rule]]
-path = "src/commands/*"
-crate = "oxyde"
-
-[[rule]]
-path = "src/commands/icon_session_worker.rs"
-crate = "oxyde"
-
 [[rule]]
 path = "crates/oxyde-rename/src/*"
 crate = "rename"
@@ -244,26 +233,6 @@ crate = "rename"
 [[rule]]
 path = "crates/oxyde-config/src/*"
 crate = "config"
-
-[[rule]]
-path = "src/commands/volume_format*"
-crate = "platform-api"
-
-# systems
-[[rule]]
-path = "src/systems/*"
-crate = "oxyde"
-
-# utils
-[[rule]]
-path = "src/utils/*"
-crate = "platform-api"
-
-# Historical API for the wire contract. The image::Frame adapter remains in
-# the transition facade only, outside the actual protocol package.
-[[rule]]
-path = "src/utils/preview_protocol.rs"
-crate = "preview-protocol"
 
 [[rule]]
 path = "crates/oxyde-platform-linux/src/*"
@@ -285,17 +254,6 @@ crate = "preview-protocol"
 
 [[target_split]]
 path = "crates/platform-native/thumbnails*"
-crate = "platform-api"
-windows = "platform-windows"
-linux = "platform-linux"
-
-# platform
-[[rule]]
-path = "src/platform/*"
-crate = "platform-api"
-
-[[target_split]]
-path = "src/platform/*"
 crate = "platform-api"
 windows = "platform-windows"
 linux = "platform-linux"

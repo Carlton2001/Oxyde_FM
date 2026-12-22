@@ -2,7 +2,7 @@
 //! The manifest and the signatures come from the release workflow. Each installation
 //! reads its own manifest entry: Tauri clients ignore the Linux ones.
 use base64::Engine;
-use oxyde_lib::platform::{Installation, ReleaseSignature};
+use oxyde_platform_api::platform::{Installation, ReleaseSignature};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -44,11 +44,11 @@ struct Asset {
 
 /// Fetch the latest manifest; `None` when this build is current or receives no releases.
 pub fn check() -> Result<Option<Update>, String> {
-    let installation = oxyde_lib::platform::platform().installation();
+    let installation = crate::native::platform().installation();
     if installation == Installation::Unmanaged {
         return Ok(None);
     }
-    let bytes = oxyde_lib::platform::platform()
+    let bytes = crate::native::platform()
         .download(MANIFEST_URL, MANIFEST_LIMIT)
         .map_err(|error| error.to_string())?;
     parse_manifest(&bytes, env!("CARGO_PKG_VERSION"), installation)
@@ -57,7 +57,7 @@ pub fn check() -> Result<Option<Update>, String> {
 /// Download the release file and keep it only if its signature matches the key of its
 /// system: the Tauri updater key on Windows, Oxyde's package signing key on Linux.
 pub fn download(update: &Update) -> Result<PathBuf, String> {
-    let platform = oxyde_lib::platform::platform();
+    let platform = crate::native::platform();
     let Installation::SelfUpdating { signature, .. } = platform.installation() else {
         return Err("This copy of Oxyde does not install updates".into());
     };
@@ -104,7 +104,7 @@ pub fn download(update: &Update) -> Result<PathBuf, String> {
 /// Install the downloaded release; Oxyde starts again once this process has exited.
 /// A release that cannot be started is removed with its folder.
 pub fn launch(setup: &std::path::Path) -> Result<(), String> {
-    oxyde_lib::platform::platform()
+    crate::native::platform()
         .launch_update(setup)
         .map_err(|error| {
             discard(setup);

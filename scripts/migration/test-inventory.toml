@@ -1,6 +1,5 @@
 # Empty libtest harnesses are exceptions, never a fallback for an unknown target.
 [empty.windows]
-"oxyde/lib/oxyde_lib" = "Facade without tests, removed with the root package"
 "oxyde-platform-linux/doc/oxyde_platform_linux" = "No runnable documentation examples"
 "oxyde-platform-linux/lib/oxyde_platform_linux" = "cfg(target_os = linux)"
 "oxyde-platform-windows/doc/oxyde_platform_windows" = "No runnable documentation examples"
@@ -27,7 +26,6 @@
 "oxyde-ui/doc/oxyde_ui" = "No runnable documentation examples"
 
 [empty.linux]
-"oxyde/lib/oxyde_lib" = "Facade without tests, removed with the root package"
 "oxyde-platform-linux/doc/oxyde_platform_linux" = "No runnable documentation examples"
 "oxyde-platform-windows/doc/oxyde_platform_windows" = "No runnable documentation examples"
 "oxyde-platform-windows/lib/oxyde_platform_windows" = "cfg(target_os = windows)"
@@ -4222,7 +4220,7 @@ linux = [
     "e6646c1265e030cabe79e434c723618e80c93750",
     "f3ff4bb86884b6c677525bcfdd9e480c4440ed8f",
 ]
-gone = []
+gone = ["oxyde/doc/oxyde_lib", "oxyde/lib/oxyde_lib"]
 [facade.prefixes]
 "oxyde/lib/oxyde_lib/app_paths::tests::" = "oxyde/bin/oxyde/portable_storage_tests::"
 "oxyde/lib/oxyde_lib/utils::visibility::tests::system_takes_precedence_in_all_attribute_and_preference_combinations" = "oxyde-core/lib/oxyde_core/utils::visibility::tests::system_takes_precedence_in_all_attribute_and_preference_combinations"

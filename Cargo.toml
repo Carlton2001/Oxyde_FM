@@ -48,30 +48,22 @@ gpui_windows = { path = "vendor/gpui_windows" }
 gpui = { path = "vendor/gpui" }
 gpui_linux = { path = "vendor/gpui_linux" }
 
-[lints.clippy]
-# Readonly is only cleared on Windows and in tests, where it removes
-# FILE_ATTRIBUTE_READONLY rather than granting Unix world-write access.
-permissions_set_readonly_false = "allow"
-
-[lib]
-name = "oxyde_lib"
+[lints.cargo]
+# oxyde-archive-codec only activates features.
+unused_dependencies = "allow"
 
 [build-dependencies]
 embed-resource = "3.0.11"
 
 [dependencies]
 oxyde-ui = { path = "crates/oxyde-ui" }
-oxyde-search = { path = "crates/oxyde-search" }
 oxyde-archive = { path = "crates/oxyde-archive" }
 oxyde-fs = { path = "crates/oxyde-fs" }
-oxyde-worker-runtime = { path = "crates/oxyde-worker-runtime" }
 oxyde-platform-api = { path = "crates/oxyde-platform-api" }
-# Only the workers decode archives. The edge keeps `cargo run` on the features that
-# `cargo build --workspace --bins` resolves, so that neither rebuilds the other's crates.
+# Never used here: only the workers decode archives. The edge keeps `cargo run` on the
+# features that `cargo build --workspace --bins` resolves, so that neither rebuilds the
+# other's crates. scripts/migration/worker_graph.py compares both.
 oxyde-archive-codec = { path = "crates/oxyde-archive-codec" }
-oxyde-archive-protocol = { path = "crates/oxyde-archive-protocol" }
-oxyde-core = { path = "crates/oxyde-core" }
-oxyde-preview-protocol = { path = "crates/oxyde-preview-protocol" }
 oxyde-config = { path = "crates/oxyde-config" }
 # Keep both GPUI crates on the same Zed stable release; the crates.io release
 # has the same version number but an older API.
@@ -81,12 +73,6 @@ tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 walkdir = "2.5.0"
-# Keep current image decoders and rayon, without the unused AVIF encoder.
-# `avif` enables ravif/rav1e, not AVIF decoding (`avif-native` is separate).
-image = { version = "0.25.1", default-features = false, features = [
-    "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
-    "pnm", "qoi", "rayon", "tga", "tiff", "webp",
-] }
 log = "0.4"
 env_logger = "0.11.11"
 tempfile = "3.10"
@@ -94,18 +80,19 @@ minisign-verify = "0.3"
 base64 = "0.23"
 
 [dev-dependencies]
-oxyde-fs = { path = "crates/oxyde-fs", features = ["test-support"] }
+# Keep current image decoders and rayon, without the unused AVIF encoder.
+# `avif` enables ravif/rav1e, not AVIF decoding (`avif-native` is separate).
+image = { version = "0.25.1", default-features = false, features = [
+    "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
+    "pnm", "qoi", "rayon", "tga", "tiff", "webp",
+] }
 ctor = "1.0.14"
-
-[target.'cfg(target_os = "windows")'.dev-dependencies]
-oxyde-platform-windows = { path = "crates/oxyde-platform-windows", features = ["test-support"] }
-windows = { version = "0.62.2", features = ["Win32_System_Threading"] }
-
-[target.'cfg(target_os = "linux")'.dev-dependencies]
-oxyde-platform-linux = { path = "crates/oxyde-platform-linux", features = ["test-support"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 oxyde-platform-linux = { path = "crates/oxyde-platform-linux" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 oxyde-platform-windows = { path = "crates/oxyde-platform-windows" }
+# The Shell icon sessions, a mode of the application on Windows.
+oxyde-worker-runtime = { path = "crates/oxyde-worker-runtime" }
+oxyde-preview-protocol = { path = "crates/oxyde-preview-protocol" }

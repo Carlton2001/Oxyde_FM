@@ -593,8 +593,6 @@ class Workspace:
             return [self.root_of(module), path[1:]]
         if head.startswith("oxyde_") and head in self.roots:
             return [self.roots[head], path[1:]]
-        if head == "oxyde_lib":
-            return [self.roots["lib"], path[1:]]
         if head in ("self", "super"):
             m, i = module, 0
             while i < len(path) and path[i] in ("self", "super"):
@@ -753,7 +751,7 @@ def references(ws: Workspace, item: Item):
             if where and item.target and where != item.target:
                 i = j
                 continue
-            if head in ("crate", "super", "self", "oxyde_lib") or head in ws.roots:
+            if head in ("crate", "super", "self") or head in ws.roots:
                 # visibility restrictions, receivers and bare roots name no item
                 if len(path) > 1:
                     targets.append(ws.absolute(module, path))
@@ -947,7 +945,6 @@ def main(argv: list[str] | None = None) -> int:
         ws.declare(crate, rel)
     for crate, rel in libs:
         ws.build(crate, rel)
-    ws.build("lib", "src/lib.rs")
     ws.build("bin:oxyde", "src/main.rs")
     for f in sorted((ROOT / "src/bin").glob("*.rs")):
         ws.build("bin:" + f.stem, f"src/bin/{f.name}")
@@ -1126,7 +1123,7 @@ def main(argv: list[str] | None = None) -> int:
         def crate_path(path):
             if not path:
                 return None
-            target = ws.absolute(module, path) if path[0] in ("crate", "super", "self", "oxyde_lib") or path[0] in ws.roots else None
+            target = ws.absolute(module, path) if path[0] in ("crate", "super", "self") or path[0] in ws.roots else None
             if target is None:
                 m = module
                 if path[0] in m.uses:
@@ -1269,7 +1266,7 @@ def cargo_dependencies() -> set[str]:
             for name, spec in table.get(key, {}).items():
                 names.add(spec.get("package", name) if isinstance(spec, dict) else name)
                 names.add(name)
-    # A reader's dependencies can disappear from the facade after extraction.
+    # Every member declares its own third-party dependencies.
     manifests = [data]
     for member in data.get("workspace", {}).get("members", []):
         manifests.append(tomllib.loads((ROOT / member / "Cargo.toml").read_text(encoding="utf-8")))
@@ -1453,7 +1450,7 @@ SELF_TEST_FILES = {
     "crates/oxyde-zz/src/lib.rs": "mod first;\nmod second;\npub use first::*;\npub use second::*;\n",
     "crates/oxyde-zz/src/first.rs": "pub struct Other;\n",
     "crates/oxyde-zz/src/second.rs": "pub struct Thing;\n",
-    "src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\npub mod g;\npub mod s;\npub mod fl;\npub mod nu;\npub mod dual;\n"
+    "crates/oxyde-mm/src/lib.rs": "pub mod a;\npub mod b;\npub mod e;\npub mod g;\npub mod s;\npub mod fl;\npub mod nu;\npub mod dual;\n"
                   "#[path = \"../extra/u.rs\"]\npub mod u;\n"
                   "#[cfg(target_os = \"windows\")]\nmod w;\n#[cfg(target_os = \"linux\")]\nmod l;\n"
                   "#[cfg(not(target_os = \"windows\"))]\nuse l::Impl as Current;\n"
@@ -1462,32 +1459,32 @@ SELF_TEST_FILES = {
                   "pub fn stmt() {\n    #[cfg(target_os = \"windows\")]\n    {\n        let _x: Current = Current;\n    }\n}\n"
                   "pub fn both() { crate::dual::run(); }\n"
                   "pub fn only_linux() {\n    #[cfg(target_os = \"linux\")]\n    crate::dual::run();\n}\n",
-    "src/a.rs": "use crate::b::Thing;\npub trait Marker {}\npub fn f() -> Thing { crate::b::make() }\n"
+    "crates/oxyde-mm/src/a.rs": "use crate::b::Thing;\npub trait Marker {}\npub fn f() -> Thing { crate::b::make() }\n"
                 "pub(crate) fn hidden() {}\n"
                 "impl std::fmt::Display for crate::b::Thing {\n"
                 "    fn fmt(&self, _: &mut std::fmt::Formatter) -> std::fmt::Result { Ok(()) }\n}\n"
                 "#[cfg(test)]\n#[path = \"a/tests/t.rs\"]\nmod tests;\n",
-    "src/a/tests/t.rs": "#[test]\nfn t() { crate::b::make(); }\n",
-    "src/b.rs": "pub struct Thing;\npub fn make() -> Thing {\n    #[cfg(test)]\n    crate::a::hidden();\n    Thing\n}\n"
+    "crates/oxyde-mm/src/a/tests/t.rs": "#[test]\nfn t() { crate::b::make(); }\n",
+    "crates/oxyde-mm/src/b.rs": "pub struct Thing;\npub fn make() -> Thing {\n    #[cfg(test)]\n    crate::a::hidden();\n    Thing\n}\n"
                 "pub use self::inner::*;\nmod inner { pub fn deep() {} }\nimpl crate::a::Marker for Thing {}\n"
                 "pub struct Wire {\n    #[serde(with = \"crate::a::hidden\")]\n    pub field: u8,\n}\n",
-    "src/e.rs": "pub fn early() { crate::a::f(); }\nimpl crate::b::Thing {\n    pub fn extra(&self) {}\n}\n",
-    "src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n    exif::read();\n}\npub fn via() { let _ = crate::Current; }\n",
-    "src/s.rs": "pub struct Shared;\npub fn low_fn() -> Shared { Shared }\npub fn forgotten() {}\n"
+    "crates/oxyde-mm/src/e.rs": "pub fn early() { crate::a::f(); }\nimpl crate::b::Thing {\n    pub fn extra(&self) {}\n}\n",
+    "crates/oxyde-mm/src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n    exif::read();\n}\npub fn via() { let _ = crate::Current; }\n",
+    "crates/oxyde-mm/src/s.rs": "pub struct Shared;\npub fn low_fn() -> Shared { Shared }\npub fn forgotten() {}\n"
                 "#[cfg(target_os = \"windows\")]\npub fn kept() { crate::w::only(); }\n"
                 "pub struct LowWire {\n    #[serde(default = \"shared_default\")]\n    pub v: u8,\n}\n"
                 "pub fn shared_default() -> u8 { 0 }\n",
-    "src/fl.rs": "#![cfg(target_os = \"linux\")]\npub fn on_linux() { crate::a::f(); }\n"
+    "crates/oxyde-mm/src/fl.rs": "#![cfg(target_os = \"linux\")]\npub fn on_linux() { crate::a::f(); }\n"
                  "#[cfg(windows)] pub fn impossible() { crate::a::f(); }\n"
                  "pub fn block() { #[cfg(windows)] crate::a::f(); }\n",
-    "src/nu.rs": "#[cfg(unix)]\npub fn un() { crate::a::f(); }\n#[cfg(not(unix))]\npub fn nu() { crate::a::f(); }\n"
+    "crates/oxyde-mm/src/nu.rs": "#[cfg(unix)]\npub fn un() { crate::a::f(); }\n#[cfg(not(unix))]\npub fn nu() { crate::a::f(); }\n"
                  "#[cfg(target_family = \"unix\")]\npub fn fam() { crate::a::f(); }\n",
-    "src/dual.rs": "#[cfg(target_os = \"windows\")]\npub fn run() {}\n#[cfg(target_os = \"linux\")]\npub fn run() { crate::a::f(); }\n",
-    "src/w.rs": "pub struct Impl;\npub fn only() { crate::b::deep(); crate::a::hidden(); }\n",
-    "src/l.rs": "pub struct Impl;\n",
-    "src/stray.rs": "pub fn nobody() {}\n",
-    "src/allowed.rs": "pub fn compiled_apart() {}\n",
-    "extra/u.rs": "pub fn unmapped() {}\n",
+    "crates/oxyde-mm/src/dual.rs": "#[cfg(target_os = \"windows\")]\npub fn run() {}\n#[cfg(target_os = \"linux\")]\npub fn run() { crate::a::f(); }\n",
+    "crates/oxyde-mm/src/w.rs": "pub struct Impl;\npub fn only() { crate::b::deep(); crate::a::hidden(); }\n",
+    "crates/oxyde-mm/src/l.rs": "pub struct Impl;\n",
+    "crates/oxyde-mm/src/stray.rs": "pub fn nobody() {}\n",
+    "crates/oxyde-mm/src/allowed.rs": "pub fn compiled_apart() {}\n",
+    "crates/oxyde-mm/extra/u.rs": "pub fn unmapped() {}\n",
 }
 
 SELF_TEST_CONFIG = """
@@ -1508,9 +1505,9 @@ deps = ["low", "high", "early"]
 lot = "3"
 deps = []
 [unreached]
-allow = ["src/allowed.rs"]
+allow = ["crates/oxyde-mm/src/allowed.rs"]
 [[rule]]
-path = "src/*"
+path = "crates/oxyde-mm/src/*"
 crate = "high"
 [[rule]]
 path = "crates/oxyde-aa/*"
@@ -1522,19 +1519,19 @@ crate = "low"
 path = "crates/oxyde-zz/*"
 crate = "high"
 [[rule]]
-path = "src/b.rs"
+path = "crates/oxyde-mm/src/b.rs"
 crate = "low"
 [[rule]]
-path = "src/g.rs"
+path = "crates/oxyde-mm/src/g.rs"
 crate = "low"
 [[rule]]
-path = "src/e.rs"
+path = "crates/oxyde-mm/src/e.rs"
 crate = "early"
 [[split]]
-file = "src/s.rs"
+file = "crates/oxyde-mm/src/s.rs"
 items = { Shared = "high", low_fn = "low", kept = "high", LowWire = "low", shared_default = "high" }
 [[target_split]]
-path = "src/*"
+path = "crates/oxyde-mm/src/*"
 crate = "high"
 windows = "native"
 linux = "nativel"
@@ -1558,9 +1555,9 @@ action = "planned after the extraction of low"
 """
 
 CLEAN_FILES = {
-    "src/lib.rs": "pub mod a;\npub mod b;\n",
-    "src/a.rs": "pub fn f() { crate::b::g(); }\n",
-    "src/b.rs": "pub fn g() {}\n",
+    "crates/oxyde-mm/src/lib.rs": "pub mod a;\npub mod b;\n",
+    "crates/oxyde-mm/src/a.rs": "pub fn f() { crate::b::g(); }\n",
+    "crates/oxyde-mm/src/b.rs": "pub fn g() {}\n",
 }
 
 CLEAN_CONFIG = """
@@ -1571,10 +1568,10 @@ deps = ["base"]
 lot = "1"
 deps = []
 [[rule]]
-path = "src/*"
+path = "crates/oxyde-mm/src/*"
 crate = "top"
 [[rule]]
-path = "src/b.rs"
+path = "crates/oxyde-mm/src/b.rs"
 crate = "base"
 """
 
@@ -1618,34 +1615,34 @@ def self_test() -> int:
         def at(file, text):
             return f"{file}:{SELF_TEST_FILES[file].splitlines().index(text) + 1}"
 
-        lib_stmt = at("src/lib.rs", "        let _x: Current = Current;")
-        both, linux_only = at("src/lib.rs", "pub fn both() { crate::dual::run(); }"), at("src/lib.rs", "    crate::dual::run();")
-        via = at("src/g.rs", "pub fn via() { let _ = crate::Current; }")
+        lib_stmt = at("crates/oxyde-mm/src/lib.rs", "        let _x: Current = Current;")
+        both, linux_only = at("crates/oxyde-mm/src/lib.rs", "pub fn both() { crate::dual::run(); }"), at("crates/oxyde-mm/src/lib.rs", "    crate::dual::run();")
+        via = at("crates/oxyde-mm/src/g.rs", "pub fn via() { let _ = crate::Current; }")
         expectations = [
             (has("dev", "low -> high", "a::hidden"), "statement-level cfg(test) reference reported as a test cycle"),
             (has("later", "early -> high", "a::f"), "allowed edge towards a crate extracted later"),
             (not has("prod", sym="a::Marker"), "the planned change C1 covers low -> high a::Marker"),
-            (has("prod", "low -> high", "a::f", "src/g.rs:3"), "production edge outside the matrix"),
-            (has("prod", "low -> high", "a::hidden", "src/b.rs:11"), "path given to a serde attribute"),
+            (has("prod", "low -> high", "a::f", "crates/oxyde-mm/src/g.rs:3"), "production edge outside the matrix"),
+            (has("prod", "low -> high", "a::hidden", "crates/oxyde-mm/src/b.rs:11"), "path given to a serde attribute"),
             (has("prod", "high -> native", "w::Impl") and has("prod", "high -> nativel", "l::Impl"),
              "use bindings under distinct cfg, cfg(target_os = \"linux\")"),
             (has("prod", "high -> native", "w::Impl", lib_stmt) and not has("prod", "high -> nativel", at=lib_stmt),
              "statement-level cfg(target_os) selects the use variant"),
-            (has("prod", "nativel -> high", "a::f", "src/fl.rs:2"), "file-level #![cfg(target_os)]"),
-            (not any(has("prod", edge, "a::f", f"src/fl.rs:{line}")
+            (has("prod", "nativel -> high", "a::f", "crates/oxyde-mm/src/fl.rs:2"), "file-level #![cfg(target_os)]"),
+            (not any(has("prod", edge, "a::f", f"crates/oxyde-mm/src/fl.rs:{line}")
                      for edge in ("nativel -> high", "native -> high") for line in (3, 4)),
              "mutually exclusive module, item and statement targets"),
-            (has("prod", "nativel -> high", "a::f", "src/nu.rs:2") and not has("prod", "nativel -> high", at="src/nu.rs:4"),
+            (has("prod", "nativel -> high", "a::f", "crates/oxyde-mm/src/nu.rs:2") and not has("prod", "nativel -> high", at="crates/oxyde-mm/src/nu.rs:4"),
              "cfg(unix) is Linux, cfg(not(unix)) is Windows"),
-            (has("prod", "nativel -> high", "a::f", "src/nu.rs:6"), "cfg(target_family = \"unix\")"),
-            (has("prod", "nativel -> high", "a::f", "src/dual.rs:4"), "source item of one OS among variants of the same name"),
+            (has("prod", "nativel -> high", "a::f", "crates/oxyde-mm/src/nu.rs:6"), "cfg(target_family = \"unix\")"),
+            (has("prod", "nativel -> high", "a::f", "crates/oxyde-mm/src/dual.rs:4"), "source item of one OS among variants of the same name"),
             (has("prod", "high -> native", "dual::run", both) and has("prod", "high -> nativel", "dual::run", both),
              "reference compiled on both OS to a name defined once per OS"),
             (has("prod", "high -> nativel", "dual::run", linux_only) and not has("prod", "high -> native", at=linux_only),
              "statement-level cfg(target_os) selects the destination variant"),
             (has("prod", "low -> native", "w::Impl", via) and has("prod", "low -> nativel", "l::Impl", via),
              "every cfg variant of a use reached through another module"),
-            (has("prod", "high -> native", "w::only", at("src/s.rs", "pub fn kept() { crate::w::only(); }")),
+            (has("prod", "high -> native", "w::only", at("crates/oxyde-mm/src/s.rs", "pub fn kept() { crate::w::only(); }")),
              "an item named in a split keeps its crate despite its cfg"),
             (has("prod", "low -> high", "s::shared_default"), "bare function name given to a serde attribute"),
             (has("prod", "low -> high", at="crates/oxyde-aa/src/lib.rs:2"),
@@ -1659,10 +1656,10 @@ def self_test() -> int:
             (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),
             (has("third", "low -> gpui"), "forbidden third-party library"),
             (has("third", "low -> exif"), "dependency declared only by a workspace member"),
-            (has("unassigned", at="extra/u.rs"), "production file without target crate"),
-            (any(r[0] == "split" and r[3] == "src/s.rs" and r[4] == "forgotten" for r in rows), "split file with an unassigned item"),
+            (has("unassigned", at="crates/oxyde-mm/extra/u.rs"), "production file without target crate"),
+            (any(r[0] == "split" and r[3] == "crates/oxyde-mm/src/s.rs" and r[4] == "forgotten" for r in rows), "split file with an unassigned item"),
             (has("unused", "native -> early"), "allowed edge without use"),
-            (has("stray", at="src/stray.rs") and not has("stray", at="src/allowed.rs"), "file outside the module tree"),
+            (has("stray", at="crates/oxyde-mm/src/stray.rs") and not has("stray", at="crates/oxyde-mm/src/allowed.rs"), "file outside the module tree"),
             (has("stale", sym="C2"), "stale change"),
             (has("order", sym="C3"), "bare sibling reference covered by a change planned after its source crate"),
             (has("added"), "covered references absent from the frozen inventory"),

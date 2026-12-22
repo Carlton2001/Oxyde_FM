@@ -60,11 +60,8 @@ def check(root, triple, members_only=False):
         if (package["version"] != workspace["package"]["version"]
                 or data["package"]["version"] != {"workspace": True}):
             raise ValueError(f"{name} must inherit the workspace version")
-        facade = path == (root / "Cargo.toml").resolve()
-        if facade and name != "oxyde":
-            raise ValueError("unexpected transition package")
         policy = policies[name]
-        allowed = set(policy["deps"])
+        allowed = set(policy["deps"]).union(policy.get("features_only", []))
         test_allowed = allowed.union(policy.get("dev", []))
         for dep in package["dependencies"]:
             target = dep["name"]
@@ -82,7 +79,7 @@ def check(root, triple, members_only=False):
                 continue
             permitted = test_allowed if dep["kind"] == "dev" else allowed
             if ((target == "oxyde-integration-tests" and dep["kind"] != "dev")
-                    or (not facade and target.removeprefix("oxyde-") not in permitted)):
+                    or target.removeprefix("oxyde-") not in permitted):
                 raise ValueError(f"{name} -> {target} ({dep['kind'] or 'normal'})")
     if members_only:
         return []

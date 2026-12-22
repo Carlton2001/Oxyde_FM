@@ -167,7 +167,7 @@ fn altered_setup_fails_signature_verification() {
 #[ignore = "downloads the published Tauri 1.2.1 setup"]
 fn published_tauri_setup_matches_the_updater_key() {
     let url = "https://github.com/Carlton2001/Oxyde_FM/releases/download/v1.2.1/Oxyde_FM_1.2.1_x64-setup.exe";
-    let bytes = oxyde_lib::platform::platform()
+    let bytes = crate::native::platform()
         .download(url, SETUP_LIMIT)
         .unwrap();
     verify(&bytes, TAURI_1_2_1_NSIS_SIGNATURE, PUBLIC_KEY).unwrap();

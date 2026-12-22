@@ -1,8 +1,8 @@
 //! Bounded, sequential Shell icon requests. No document preview parsers.
-use crate::utils::preview_protocol;
+use oxyde_platform_windows::preview_protocol;
 use std::io::{self, Read, Write};
 
-pub use oxyde_preview_protocol::modes::icon::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
+use oxyde_preview_protocol::modes::icon::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
 
 pub fn run_if_requested() -> bool {
     if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
@@ -44,7 +44,7 @@ fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
             "icon-large"
         };
         let reply =
-            crate::platform::platform().decode_preview_worker(mode, std::path::Path::new(&path));
+            crate::native::platform().decode_preview_worker(mode, std::path::Path::new(&path));
         let mut encoded = Vec::new();
         preview_protocol::encode(reply, &mut encoded)?;
         if encoded.len() > MAX_REPLY {

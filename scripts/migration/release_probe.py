@@ -43,13 +43,16 @@ def selection(owners):
 def build(directory, root):
     # Ask Cargo for the exact artifacts. A glob may pick an earlier build or
     # a library compiled with another feature set. Keep this probe out of tests.json.
-    args = ["cargo", "build", "--release", "--locked", "--offline", *TARGET, "--lib"]
+    args = ["cargo", "build", "--release", "--locked", "--offline", *TARGET]
     for name in BINS:
         args += ["--bin", name]
     packages = executables(root)
+    # The probe links the owners of the code. Exports older than these crates only have
+    # the library of the application.
+    facade = not (root / "crates/oxyde-search").is_dir()
     log = directory / "cargo.jsonl"
     with log.open("wb") as stream:
-        subprocess.run([*args, *selection(packages), "--message-format=json-render-diagnostics"],
+        subprocess.run([*args, *(["--lib"] if facade else []), *selection(packages), "--message-format=json-render-diagnostics"],
                        cwd=root, stdout=stream, check=True)
     # The probe links system crates that belong to the native package since the
     # interface left the application. Older exports declare them in oxyde.
@@ -78,7 +81,7 @@ def build(directory, root):
                 libdirs.add(path.parent)
                 if event["profile"]["opt_level"] == "0":
                     continue
-                if name not in ("oxyde_lib", "oxyde_preview_protocol") and not event["package_id"].endswith(f"#{name}@{versions.get(name)}"):
+                if not name.startswith("oxyde_") and not event["package_id"].endswith(f"#{name}@{versions.get(name)}"):
                     continue
                 libs.setdefault(name, set()).add(path)
     if binaries.keys() != set(BINS):
@@ -90,12 +93,14 @@ def build(directory, root):
                         "--manifest-path", "shell/oxyde-file-dialog/Cargo.toml",
                         "--target-dir", release.parent.parent], cwd=root, check=True)
         files.extend([release / "oxyde_file_dialog.dll", release / "pdfium.dll"])
-    return files, args, packages, compile_probe(directory, libs, libdirs, native, root)
+    return files, args, packages, compile_probe(directory, libs, libdirs, native, root, facade)
 
 
-def compile_probe(directory, libs, libdirs, native, root):
-    required = ["oxyde_lib"]
-    flags = ["--edition=2021", "-O", *TARGET]
+def compile_probe(directory, libs, libdirs, native, root, facade):
+    system = "windows" if WINDOWS else "linux"
+    required = ["oxyde_lib"] if facade else [
+        "oxyde_archive", "oxyde_fs", "oxyde_platform_api", f"oxyde_platform_{system}", "oxyde_search"]
+    flags = ["--edition=2021", "-O", "--check-cfg=cfg(facade)", *(["--cfg=facade"] if facade else []), *TARGET]
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
         shutil.copyfile(Path(__file__).with_name("runtime_probe.rs"), scratch / "main.rs")

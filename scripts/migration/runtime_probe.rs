@@ -1,6 +1,28 @@
 //! Single-use client of Oxyde's production library. Built outside the Cargo
 //! targets by release_probe.py, beside private copies of the release workers.
-use oxyde_lib::{
+#[cfg(facade)]
+use oxyde_lib as app;
+#[cfg(not(facade))]
+mod app {
+    #[cfg(target_os = "linux")]
+    pub use oxyde_platform_linux as native;
+    #[cfg(windows)]
+    pub use oxyde_platform_windows as native;
+
+    pub use native::platform;
+    pub use oxyde_platform_api::app_paths;
+    pub mod commands {
+        pub use oxyde_search::commands::search;
+    }
+    pub mod systems {
+        pub use oxyde_archive::systems::archive_operations;
+        pub use oxyde_fs::systems::file_ops;
+    }
+    pub mod utils {
+        pub use super::native::preview_protocol;
+    }
+}
+use app::{
     commands::search::{advanced_search, AdvancedSearchOptions, QuickSearchEvent},
     platform::platform,
     systems::file_ops::{FileOpType, FileOperation, FileOperationManager},
@@ -13,7 +35,7 @@ use std::time::{Duration, Instant};
 // Linux previews normally launch current_exe(). Use the same native launcher
 // with an explicit path to the shipped executable, never this benchmark client.
 #[cfg(target_os = "linux")]
-use oxyde_lib::app_paths;
+use app::app_paths;
 #[cfg(target_os = "linux")]
 #[allow(dead_code)]
 mod linux_library;
@@ -38,7 +60,7 @@ fn preview(mode: &str, path: &Path) -> Vec<u8> {
 
 #[cfg(windows)]
 fn preview(mode: &str, path: &Path) -> Vec<u8> {
-    use oxyde_lib::platform::worker_test_support::preview as transport;
+    use app::platform::worker_test_support::preview as transport;
     let exe = std::env::current_exe()
         .unwrap()
         .with_file_name("oxyde-image-worker.exe");
@@ -143,10 +165,10 @@ mod memory {
 }
 
 fn main() {
-    oxyde_lib::platform::install();
-    oxyde_lib::systems::archive_operations::install();
-    oxyde_lib::app_paths::initialize().unwrap();
-    assert!(oxyde_lib::app_paths::is_portable());
+    app::platform::install();
+    app::systems::archive_operations::install();
+    app::app_paths::initialize().unwrap();
+    assert!(app::app_paths::is_portable());
     let args: Vec<_> = std::env::args_os().collect();
     let scenario = args[1].to_str().unwrap();
     let input = Path::new(&args[2]);

@@ -40,6 +40,10 @@ def instrument(root):
 windows = { version = "0.62.2", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
 """)
     app = ui / "app"
+    # Paths of the services in the entry point, before and after the facade.
+    native, contract, storage = (("oxyde_lib::platform::", "oxyde_lib::platform::", "oxyde_lib")
+                                 if "oxyde_lib::" in main.read_text(encoding="utf-8")
+                                 else ("native::", "", "oxyde_platform_api"))
     window = root / LAYOUT["window"]
     # One timestamp pair around layout and paint, outside presentation and vsync.
     patch(window, "pub struct Window {", """pub struct Window {
@@ -68,12 +72,10 @@ windows = { version = "0.62.2", features = ["Win32_System_ProcessStatus", "Win32
     shutil.copyfile(PROBE, app / "probe.rs")
     patch(app / "mod.rs", "pub(crate) mod viewer;", "pub mod probe;\npub(crate) mod viewer;")
     patch(main, "fn main() {", f"fn main() {{\n    {prefix}::app::probe::START.set(std::time::Instant::now()).unwrap();")
-    patch(main, "    initialize_logging();", """    assert!(oxyde_lib::app_paths::is_portable());
-    initialize_logging();""")
-    patch(main, "oxyde_lib::platform::platform().startup_locations();",
+    patch(main, "    initialize_logging();", f"    assert!({storage}::app_paths::is_portable());\n    initialize_logging();")
+    patch(main, native + "platform().startup_locations();",
           'vec![std::env::var("OXYDE_PROBE_FOLDER").unwrap()];')
-    patch(main, "oxyde_lib::platform::platform().claim_instance(&startup_locations)",
-          "oxyde_lib::platform::InstanceClaim::Alone")
+    patch(main, native + "platform().claim_instance(&startup_locations)", contract + "InstanceClaim::Alone")
     for action in ("refresh_system_menus", "refresh_file_chooser_setting", "refresh_folder_handler"):
         patch(main, f"this.{action}(cx);", "")
     patch(main, 'trace_shutdown_stage("GPUI event loop returned");', f"{prefix}::app::probe::finish();")

@@ -1,12 +1,15 @@
 //! Run with --help. CSV goes to stdout; diagnostics go to stderr.
-use oxyde_lib::systems::copy_benchmark::{copy_one, digest, Mode};
+use oxyde_fs::systems::copy_benchmark::{copy_one, digest, Mode};
 use std::io;
 use std::path::PathBuf;
 use std::time::Instant;
 
 fn main() {
-    oxyde_lib::platform::install();
-    if let Err(error) = oxyde_lib::app_paths::initialize().and_then(|_| run()) {
+    #[cfg(target_os = "linux")]
+    oxyde_platform_linux::platform::install();
+    #[cfg(target_os = "windows")]
+    oxyde_platform_windows::platform::install();
+    if let Err(error) = oxyde_platform_api::app_paths::initialize().and_then(|_| run()) {
         eprintln!("Benchmark failed: {error}");
         std::process::exit(1);
     }
@@ -63,7 +66,7 @@ fn run() -> io::Result<()> {
         let entry = entry?;
         let metadata = std::fs::symlink_metadata(entry.path())?;
         if metadata.file_type().is_symlink()
-            || oxyde_lib::platform::platform()
+            || oxyde_platform_api::platform::platform()
                 .file_attributes(&metadata, "")
                 .2
         {

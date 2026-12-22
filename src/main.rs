@@ -1,11 +1,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "windows")]
+mod icon_session_worker;
 mod services;
 mod updates;
 
 use gpui::*;
+use oxyde_config::models::{preferences::DateFormat, AppConfig, ConfigManager};
+use oxyde_platform_api::platform::InstanceClaim;
 use oxyde_ui::app::OxydeApp;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The services of the system Oxyde runs on.
+#[cfg(target_os = "linux")]
+use oxyde_platform_linux::platform as native;
+#[cfg(target_os = "windows")]
+use oxyde_platform_windows::platform as native;
 
 static SHUTDOWN_STARTED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_FINISHED: AtomicBool = AtomicBool::new(false);
@@ -105,42 +115,39 @@ fn initialize_logging() {
                 record.args()
             )
         });
-    let log_file = oxyde_lib::models::ConfigManager::config_path()
-        .ok()
-        .and_then(|config| {
-            let directory = config.parent()?;
-            std::fs::create_dir_all(directory).ok()?;
-            let path = directory.join("oxyde.log");
-            // Only when no other Oxyde writes the log: a later launch handed to the running
-            // one must not rename the file under it.
-            let writers = std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .write(true)
-                .open(directory.join("oxyde.log.lock"))
-                .ok();
-            let alone = writers.as_ref().is_some_and(|lock| lock.try_lock().is_ok());
-            if alone
-                && std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 2 * 1024 * 1024)
-            {
-                let previous = directory.join("oxyde.previous.log");
-                let _ = std::fs::remove_file(&previous);
-                let _ = std::fs::rename(&path, previous);
+    let log_file = ConfigManager::config_path().ok().and_then(|config| {
+        let directory = config.parent()?;
+        std::fs::create_dir_all(directory).ok()?;
+        let path = directory.join("oxyde.log");
+        // Only when no other Oxyde writes the log: a later launch handed to the running
+        // one must not rename the file under it.
+        let writers = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(directory.join("oxyde.log.lock"))
+            .ok();
+        let alone = writers.as_ref().is_some_and(|lock| lock.try_lock().is_ok());
+        if alone && std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 2 * 1024 * 1024)
+        {
+            let previous = directory.join("oxyde.previous.log");
+            let _ = std::fs::remove_file(&previous);
+            let _ = std::fs::rename(&path, previous);
+        }
+        // Each process writing the log holds the lock shared until it exits.
+        if let Some(lock) = writers {
+            let _ = lock.unlock();
+            if lock.lock_shared().is_ok() {
+                std::mem::forget(lock);
             }
-            // Each process writing the log holds the lock shared until it exits.
-            if let Some(lock) = writers {
-                let _ = lock.unlock();
-                if lock.lock_shared().is_ok() {
-                    std::mem::forget(lock);
-                }
-            }
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&path)
-                .ok()
-                .map(|file| (path, file))
-        });
+        }
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .ok()
+            .map(|file| (path, file))
+    });
     let path = log_file.as_ref().map(|(path, _)| path.clone());
     if let Some((_, file)) = log_file {
         logger.target(env_logger::Target::Pipe(Box::new(SessionLog {
@@ -161,7 +168,7 @@ fn initialize_logging() {
         // The interface thread takes the file choosers down with it: applications
         // waiting on one get the system's instead, before the process ends.
         if std::thread::current().name() == Some("main") {
-            oxyde_lib::platform::platform().hand_off_file_choosers();
+            native::platform().hand_off_file_choosers();
         }
     }));
 }
@@ -174,13 +181,13 @@ const RESTORE_FOLDER_HANDLER: &str = "--restore-folder-handler";
 /// they open with: another copy keeps its choice.
 #[cfg(target_os = "windows")]
 fn restore_folder_handler() {
-    let platform = oxyde_lib::platform::platform();
+    let platform = native::platform();
     platform.withdraw_from_folder_menus();
     platform.withdraw_from_file_choosers();
     if platform.opens_folders_by_default() == Some(true) {
-        let kept = oxyde_lib::models::ConfigManager::config_path()
+        let kept = ConfigManager::config_path()
             .ok()
-            .and_then(|path| oxyde_lib::models::ConfigManager::read_from_path(&path).ok())
+            .and_then(|path| ConfigManager::read_from_path(&path).ok())
             .and_then(|config| config.folder_handler_before);
         if let Err(error) = platform.open_folders_by_default(false, kept.as_deref()) {
             log::warn!("Cannot give folders back before uninstalling: {error}");
@@ -191,31 +198,31 @@ fn restore_folder_handler() {
 
 /// Assembles the interactive process and its auxiliary modes before dispatch.
 fn install() {
-    oxyde_lib::platform::install();
+    native::install();
     oxyde_ui::thumbnail_readers::install();
-    oxyde_lib::systems::archive_operations::install();
+    oxyde_archive::systems::archive_operations::install();
 }
 
 fn main() {
     install();
     // Staging folders of this process and of its workers are noted, so the next
     // start can remove those an ended process left.
-    oxyde_lib::systems::staging_journal::enable();
+    oxyde_fs::systems::staging_journal::enable();
     #[cfg(target_os = "windows")]
-    if oxyde_lib::commands::icon_session_worker::run_if_requested() {
+    if icon_session_worker::run_if_requested() {
         return;
     }
     if oxyde_ui::preview_worker::run_if_requested() {
         return;
     }
     #[cfg(target_os = "windows")]
-    if oxyde_lib::platform::run_format_helper_if_requested() {
+    if native::run_format_helper_if_requested() {
         return;
     }
-    let idle_gpus = oxyde_lib::platform::platform().prefer_display_gpu();
-    let open_file_limit = oxyde_lib::platform::platform().raise_open_file_limit();
-    if let Err(error) = oxyde_lib::app_paths::initialize() {
-        let platform = oxyde_lib::platform::platform();
+    let idle_gpus = native::platform().prefer_display_gpu();
+    let open_file_limit = native::platform().raise_open_file_limit();
+    if let Err(error) = oxyde_platform_api::app_paths::initialize() {
+        let platform = native::platform();
         let locale = platform.regional_locale().unwrap_or_default();
         let i18n = oxyde_ui::i18n::I18n::for_language(oxyde_ui::i18n::Language::from_id(&locale));
         platform.show_startup_error(
@@ -233,12 +240,11 @@ fn main() {
         restore_folder_handler();
         return;
     }
-    let startup_locations = oxyde_lib::platform::platform().startup_locations();
-    let for_file_chooser = oxyde_lib::platform::platform().started_for_file_chooser();
+    let startup_locations = native::platform().startup_locations();
+    let for_file_chooser = native::platform().started_for_file_chooser();
     // A later launch hands its locations to the running Oxyde and opens no window.
-    let instance_requests = match oxyde_lib::platform::platform().claim_instance(&startup_locations)
-    {
-        oxyde_lib::platform::InstanceClaim::Forwarded => {
+    let instance_requests = match native::platform().claim_instance(&startup_locations) {
+        InstanceClaim::Forwarded => {
             if for_file_chooser {
                 log::info!("file chooser portal handed to the running Oxyde");
             } else {
@@ -247,17 +253,17 @@ fn main() {
             log::logger().flush();
             return;
         }
-        oxyde_lib::platform::InstanceClaim::Relay => {
-            oxyde_lib::platform::platform().relay_file_chooser();
+        InstanceClaim::Relay => {
+            native::platform().relay_file_chooser();
             log::logger().flush();
             return;
         }
-        oxyde_lib::platform::InstanceClaim::First(requests) => Some(requests),
+        InstanceClaim::First(requests) => Some(requests),
         // Nothing could reach a file chooser started without the session bus.
-        oxyde_lib::platform::InstanceClaim::Alone if for_file_chooser => return,
-        oxyde_lib::platform::InstanceClaim::Alone => None,
+        InstanceClaim::Alone if for_file_chooser => return,
+        InstanceClaim::Alone => None,
     };
-    oxyde_lib::platform::platform().identify_process();
+    native::platform().identify_process();
     if let Some(drivers) = idle_gpus {
         log::info!("Vulkan drivers disabled: {drivers}");
     }
@@ -270,28 +276,22 @@ fn main() {
         .expect("Failed to create Tokio runtime");
     let guard = runtime.enter();
 
-    let config_path = oxyde_lib::models::ConfigManager::config_path().ok();
+    let config_path = ConfigManager::config_path().ok();
     let (mut config, load_failed) = match config_path.as_deref() {
-        Some(path) => match oxyde_lib::models::ConfigManager::read_from_path(path) {
+        Some(path) => match ConfigManager::read_from_path(path) {
             Ok(config) => (config, false),
             Err(error) => {
                 log::warn!("Cannot load preferences: {error:?}");
-                (oxyde_lib::models::AppConfig::default(), true)
+                (AppConfig::default(), true)
             }
         },
-        None => (oxyde_lib::models::AppConfig::default(), true),
+        None => (AppConfig::default(), true),
     };
 
-    let initialize_date_format =
-        oxyde_lib::models::preferences::DateFormat::from_id(&config.date_format).is_none();
-    let date_format = oxyde_lib::models::preferences::DateFormat::from_id(&config.date_format)
-        .unwrap_or_else(|| {
-            oxyde_lib::models::preferences::DateFormat::for_locale(
-                &oxyde_lib::platform::platform()
-                    .regional_locale()
-                    .unwrap_or_default(),
-            )
-        });
+    let initialize_date_format = DateFormat::from_id(&config.date_format).is_none();
+    let date_format = DateFormat::from_id(&config.date_format).unwrap_or_else(|| {
+        DateFormat::for_locale(&native::platform().regional_locale().unwrap_or_default())
+    });
     config.date_format = date_format.as_str().into();
     // The shared native folder icons are ready before any file list is painted.
     // No file operation blocks navigation: the first window does not exist yet.
@@ -375,7 +375,7 @@ fn main() {
     trace_shutdown_stage("application cleanup complete; final process exit");
     SHUTDOWN_FINISHED.store(true, Ordering::SeqCst);
     log::logger().flush();
-    if let Err(error) = oxyde_lib::platform::platform().finish_process_shutdown() {
+    if let Err(error) = native::platform().finish_process_shutdown() {
         log::error!("Final process exit failed: {error}");
         log::logger().flush();
     }

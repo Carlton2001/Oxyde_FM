@@ -4117,15 +4117,12 @@ dependencies = [
  "minisign-verify",
  "oxyde-archive",
  "oxyde-archive-codec",
- "oxyde-archive-protocol",
  "oxyde-config",
- "oxyde-core",
  "oxyde-fs",
  "oxyde-platform-api",
  "oxyde-platform-linux",
  "oxyde-platform-windows",
  "oxyde-preview-protocol",
- "oxyde-search",
  "oxyde-ui",
  "oxyde-worker-runtime",
  "serde",
@@ -4133,7 +4130,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "walkdir",
- "windows 0.62.2",
 ]
 
 [[package]]
