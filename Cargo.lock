@@ -4124,7 +4124,6 @@ dependencies = [
  "oxyde-platform-api",
  "oxyde-platform-linux",
  "oxyde-platform-windows",
- "oxyde-preview",
  "oxyde-preview-protocol",
  "oxyde-search",
  "oxyde-ui",
