@@ -1,6 +1,22 @@
-use super::Pool;
+use super::{Cache, Pool};
 use gpui::RenderImage;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// The cover cache of the running test. Tests share a process: with one cache, a
+/// neighbour's lock or invalidation shows through `may_have_cached` and `load_grid`.
+pub(super) struct TestCache;
+pub(super) static CACHE: TestCache = TestCache;
+
+impl std::ops::Deref for TestCache {
+    type Target = OnceLock<Mutex<Cache>>;
+
+    fn deref(&self) -> &Self::Target {
+        thread_local! {
+            static LOCAL: &'static OnceLock<Mutex<Cache>> = Box::leak(Box::default());
+        }
+        LOCAL.with(|cache| *cache)
+    }
+}
 
 impl Pool {
     fn share_hashed(&mut self, image: Arc<RenderImage>) -> Arc<RenderImage> {

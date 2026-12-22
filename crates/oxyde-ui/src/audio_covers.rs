@@ -46,7 +46,10 @@ struct Cache {
     entries: VecDeque<(String, FileStamp, Arc<RenderImage>, bool)>,
     revision: u64,
 }
+#[cfg(not(test))]
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+#[cfg(test)]
+use tests::CACHE;
 static POOL: OnceLock<Mutex<Pool>> = OnceLock::new();
 
 pub(crate) fn diagnostic_snapshot() -> Option<(usize, usize)> {
