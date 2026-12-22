@@ -23,7 +23,8 @@ fn native_columns_fit_on_first_frame_and_after_resize() {
             ));
             cx.set_global(crate::ui::i18n::I18n::default());
             cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-            let app = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+            let app =
+                cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
             app.update(cx, |state, _| {
                 state.handle = Some(app.clone());
                 state.state.layout.visit_panes_mut(&mut |pane| {

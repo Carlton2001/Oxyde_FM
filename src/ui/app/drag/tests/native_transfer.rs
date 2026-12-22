@@ -45,7 +45,8 @@ fn native_external_multiselection_copies_then_moves_once() {
             ));
             cx.set_global(crate::ui::i18n::I18n::default());
             cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-            let app = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+            let app =
+                cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
             app.update(cx, |app, cx| app.handle = Some(cx.entity()));
             let handle = cx
                 .open_window(
@@ -201,7 +202,8 @@ fn native_secondary_drop_asks_then_copies_what_the_menu_chooses() {
             ));
             cx.set_global(crate::ui::i18n::I18n::default());
             cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-            let app = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+            let app =
+                cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
             app.update(cx, |app, cx| app.handle = Some(cx.entity()));
             let target = base.join("target").to_string_lossy().into_owned();
             let handle = cx

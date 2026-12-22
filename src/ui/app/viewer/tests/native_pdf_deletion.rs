@@ -48,7 +48,8 @@ fn native_pdf_deletion_waits_for_file_release_and_blocks_reopening() {
         cx.set_global(crate::ui::theme::OxydeTheme::dark());
         cx.set_global(crate::ui::i18n::I18n::default());
         cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-        let owner = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+        let owner =
+            cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
         let file = oxyde_lib::models::FileEntry {
             name: "selected.pdf".into(),
             path: path.to_string_lossy().into_owned(),

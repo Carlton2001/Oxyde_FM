@@ -229,7 +229,7 @@ fn native_viewer_renders_tracks_selection_and_detaches() {
                 viewer_media_autoplay: false,
                 ..Default::default()
             };
-            let app = cx.new(|cx| OxydeApp::new(config, None, false, cx));
+            let app = cx.new(|cx| OxydeApp::new(config, None, false, Default::default(), cx));
             let (viewer, source) = app.update(cx, |app_state, cx| {
                 app_state.handle = Some(app.clone());
                 app_state.places.pinned_items.clear();

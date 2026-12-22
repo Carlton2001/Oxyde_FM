@@ -114,7 +114,8 @@ fn native_drag_ghost_tracks_modifiers_without_pointer_movement() {
             )));
             cx.set_global(crate::ui::i18n::I18n::default());
             cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-            let app = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+            let app =
+                cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
             app.update(cx, |this, _| this.handle = Some(app.clone()));
             let handle = cx
                 .open_window(

@@ -312,7 +312,9 @@ fn main() {
             // handled by the explorer only while its focus handle is focused.
             crate::ui::components::input::bind_keys(cx);
             crate::ui::app::main_windows::lifecycle::end_with_last_window(cx);
-            let app = cx.new(|cx| OxydeApp::new(config, config_path, load_failed, cx));
+            let file_ops =
+                std::sync::Arc::new(oxyde_lib::systems::file_ops::FileOperationManager::new());
+            let app = cx.new(|cx| OxydeApp::new(config, config_path, load_failed, file_ops, cx));
             crate::ui::app::main_windows::follow_window_scope(&app, cx);
             let operations_panel = cx.new(|cx| {
                 crate::ui::components::operations::OperationsPanelView::new(app.clone(), cx)

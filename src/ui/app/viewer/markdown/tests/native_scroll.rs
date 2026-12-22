@@ -110,7 +110,8 @@ fn native_markdown_scroll_reaches_end_without_visiting_intermediate_blocks() {
             cx.set_global(crate::ui::theme::OxydeTheme::dark());
             cx.set_global(crate::ui::i18n::I18n::default());
             cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-            let owner = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+            let owner =
+                cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
             let viewer = cx.new(|cx| {
                 Viewer::new(
                     owner.clone(),

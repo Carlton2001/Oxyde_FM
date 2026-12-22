@@ -582,6 +582,7 @@ impl OxydeApp {
         config: oxyde_lib::models::AppConfig,
         config_path: Option<std::path::PathBuf>,
         load_failed: bool,
+        file_ops: std::sync::Arc<oxyde_lib::systems::file_ops::FileOperationManager>,
         cx: &mut Context<Self>,
     ) -> Self {
         oxyde_lib::commands::io::set_folder_size_turbo(config.default_turbo_mode);
@@ -790,7 +791,7 @@ impl OxydeApp {
             new_menu_catalog: Default::default(),
             dragging_tab: None,
             tab_drag_over: None,
-            file_ops: std::sync::Arc::new(oxyde_lib::systems::file_ops::FileOperationManager::new()),
+            file_ops,
             watcher_changes: std::sync::Arc::new(std::sync::Mutex::new(
                 std::collections::HashMap::new(),
             )),

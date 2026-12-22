@@ -45,7 +45,8 @@ fn native_viewer_pdf_eviction_retires_current_window_texture() {
         cx.set_global(crate::ui::theme::OxydeTheme::dark());
         cx.set_global(crate::ui::i18n::I18n::default());
         cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-        let owner = cx.new(|cx| OxydeApp::new(Default::default(), None, false, cx));
+        let owner =
+            cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
         let viewer = cx.new(|cx| {
             Viewer::new(
                 owner.clone(),
