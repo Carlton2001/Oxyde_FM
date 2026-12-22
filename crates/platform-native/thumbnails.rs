@@ -12,22 +12,11 @@ use oxyde_preview_protocol::thumbnails::{
     ThumbnailDecodeLimits, CACHE_DECODE_LIMITS, SOURCE_DECODE_LIMITS, THUMB_SIZE,
 };
 
-/// Supplied by the application before dispatch. Installing these functions does
-/// not open a file, load fonts or start a decoder.
-pub struct ThumbnailReaders {
-    pub decode: fn(
-        &mut dyn std::io::Read,
-        ThumbnailDecodeLimits,
-        Option<image::ImageFormat>,
-    ) -> Result<image::DynamicImage, CommandError>,
-    pub limit_error: fn(ThumbnailDecodeLimits) -> CommandError,
-    pub office: fn(String) -> Result<RgbaImage, CommandError>,
-    pub text: fn(String) -> Result<String, CommandError>,
-}
-pub static READERS: std::sync::OnceLock<ThumbnailReaders> = std::sync::OnceLock::new();
-fn readers() -> Result<&'static ThumbnailReaders, CommandError> {
-    READERS
-        .get()
+fn readers() -> Result<
+    &'static super::ThumbnailReaders<image::DynamicImage, RgbaImage, image::ImageFormat>,
+    CommandError,
+> {
+    super::thumbnail_readers()
         .ok_or_else(|| CommandError::Other("Thumbnail readers unavailable".into()))
 }
 pub fn decode_thumbnail_image(

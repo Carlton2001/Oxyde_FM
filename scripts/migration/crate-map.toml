@@ -331,11 +331,6 @@ crate = "platform-api"
 path = "crates/platform-native/preview_protocol.rs"
 crate = "preview-protocol"
 
-[[split]]
-file = "crates/platform-native/thumbnails.rs"
-default = "platform-api"
-items = { READERS = "platform-api", ThumbnailReaders = "platform-api" }
-
 [[target_split]]
 path = "crates/platform-native/thumbnails*"
 crate = "platform-api"

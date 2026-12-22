@@ -2,7 +2,7 @@ use super::{Platform, ThreadPriority};
 
 pub struct LinuxPlatform;
 pub fn install() {
-    static INSTANCE: super::Target = super::Target(&LinuxPlatform);
+    static INSTANCE: super::Target = super::Target::new(&LinuxPlatform);
     oxyde_platform_api::platform::install(&INSTANCE);
 }
 

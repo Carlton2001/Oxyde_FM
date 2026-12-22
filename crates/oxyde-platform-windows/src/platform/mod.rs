@@ -108,7 +108,6 @@ pub use service::platform;
 use service::{audio_cover, Target};
 #[path = "../../../platform-native/thumbnails.rs"]
 mod thumbnails;
-pub use thumbnails::{ThumbnailReaders, READERS};
 pub use windows_folder_launcher::run as run_folder_launcher;
 pub use windows_impl::install;
 

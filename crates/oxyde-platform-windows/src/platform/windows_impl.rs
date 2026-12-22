@@ -3,7 +3,7 @@ use super::{Platform, ThreadPriority};
 
 pub struct WindowsPlatform;
 pub fn install() {
-    static INSTANCE: super::Target = super::Target(&WindowsPlatform);
+    static INSTANCE: super::Target = super::Target::new(&WindowsPlatform);
     oxyde_platform_api::platform::install(&INSTANCE);
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use oxyde_preview_protocol::thumbnails::ThumbnailDecodeLimits;
 /// Image and reply buffers belong to the caller. Keeping these generic prevents
 /// Cargo feature unification from pulling image codecs into the platform contract.
 pub trait MediaPlatform<I, R>: Platform {
@@ -51,6 +52,51 @@ pub trait MediaPlatform<I, R>: Platform {
     #[cfg(target_os = "windows")]
     fn shell_new_menu(&self, folder: &str, icons: bool) -> Result<Vec<ShellNewEntry<I>>, String>;
 }
+/// The installed service with the buffers of its host: `I` images, `R` worker replies.
+/// The same instance as `platform()`.
+pub fn media_platform<I: 'static, R: 'static>() -> &'static dyn MediaPlatform<I, R> {
+    *installed()
+        .media()
+        .downcast_ref::<&'static dyn MediaPlatform<I, R>>()
+        .expect("the installed platform has other buffers")
+}
+
+/// Portable thumbnail decoders, supplied by the application before dispatch: `D` decoded
+/// images, `I` raster buffers, `F` image formats. Installing them opens no file, loads
+/// no font and starts no decoder.
+pub struct ThumbnailReaders<D, I, F> {
+    pub decode: fn(
+        &mut dyn std::io::Read,
+        ThumbnailDecodeLimits,
+        Option<F>,
+    ) -> Result<D, crate::models::CommandError>,
+    pub limit_error: fn(ThumbnailDecodeLimits) -> crate::models::CommandError,
+    pub office: fn(String) -> Result<I, crate::models::CommandError>,
+    pub text: fn(String) -> Result<String, crate::models::CommandError>,
+}
+
+static READERS: std::sync::OnceLock<Box<dyn std::any::Any + Send + Sync>> =
+    std::sync::OnceLock::new();
+
+pub fn install_thumbnail_readers<D: 'static, I: 'static, F: 'static>(
+    readers: ThumbnailReaders<D, I, F>,
+) {
+    assert!(
+        READERS.set(Box::new(readers)).is_ok(),
+        "thumbnail readers already installed"
+    );
+}
+
+/// `None` in a process that installed no reader.
+pub fn thumbnail_readers<D: 'static, I: 'static, F: 'static>(
+) -> Option<&'static ThumbnailReaders<D, I, F>> {
+    READERS.get().map(|readers| {
+        readers
+            .downcast_ref()
+            .expect("the thumbnail readers have other buffers")
+    })
+}
+
 /// An open Viewer PDF. Rendering blocks; call it on a background job.
 pub trait PdfSession<I>: Send {
     /// Release the native document even while obsolete render references remain.

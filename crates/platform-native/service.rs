@@ -1,8 +1,23 @@
 use super::*;
-pub(super) struct Target(pub(super) &'static dyn NativePlatform);
+use crate::utils::preview_protocol::Reply;
+pub(super) struct Target {
+    native: &'static dyn NativePlatform,
+    media: &'static dyn MediaPlatform<image::RgbaImage, Reply>,
+}
+impl Target {
+    pub(super) const fn new(service: &'static impl NativePlatform) -> Self {
+        Self {
+            native: service,
+            media: service,
+        }
+    }
+}
 impl Installed for Target {
     fn service(&self) -> &dyn Platform {
-        self.0
+        self.native
+    }
+    fn media(&self) -> &(dyn std::any::Any + Send + Sync) {
+        &self.media
     }
 }
 
@@ -11,7 +26,7 @@ pub fn platform() -> &'static dyn NativePlatform {
     (installed() as &dyn std::any::Any)
         .downcast_ref::<Target>()
         .expect("unexpected native platform")
-        .0
+        .native
 }
 
 pub(super) fn audio_cover(
@@ -19,7 +34,7 @@ pub(super) fn audio_cover(
     path: &std::path::Path,
     thumbnail: bool,
 ) -> std::io::Result<Option<image::RgbaImage>> {
-    use crate::utils::preview_protocol::{self, Limits, Reply};
+    use crate::utils::preview_protocol::{self, Limits};
     let side = if thumbnail { 128 } else { 512 };
     let bytes = service.run_preview_worker(
         if thumbnail {

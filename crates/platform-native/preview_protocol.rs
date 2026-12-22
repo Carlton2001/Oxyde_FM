@@ -8,53 +8,12 @@ pub use wire::{
     VIEWER_MAX_REPLY,
 };
 
-/// Retain the original enum, including imports of individual variants.
-/// Conversion only moves the frame vector. All wire checks live in the protocol.
-pub enum Reply {
-    Images {
-        frames: Vec<Frame>,
-        limited: bool,
-        natural_size: Option<(u32, u32)>,
-    },
-    Text(String),
-    Error {
-        limit: bool,
-        detail: String,
-    },
-}
-
-impl From<wire::Reply<Frame>> for Reply {
-    fn from(reply: wire::Reply<Frame>) -> Self {
-        match reply {
-            wire::Reply::Images {
-                frames,
-                limited,
-                natural_size,
-            } => Self::Images {
-                frames,
-                limited,
-                natural_size,
-            },
-            wire::Reply::Text(text) => Self::Text(text),
-            wire::Reply::Error { limit, detail } => Self::Error { limit, detail },
-        }
-    }
-}
+/// The protocol's reply with this buffer: one type for every host of the bridge, which
+/// lets the interface name what the native service returns. All wire checks live in the
+/// protocol.
+pub type Reply = wire::Reply<Frame>;
 
 pub fn encode(reply: Reply, out: &mut impl Write) -> io::Result<()> {
-    let reply = match reply {
-        Reply::Images {
-            frames,
-            limited,
-            natural_size,
-        } => wire::Reply::Images {
-            frames,
-            limited,
-            natural_size,
-        },
-        Reply::Text(text) => wire::Reply::Text(text),
-        Reply::Error { limit, detail } => wire::Reply::Error { limit, detail },
-    };
     wire::encode_with(reply, out, |frame| {
         let delay = frame.delay().numer_denom_ms();
         let image = frame.into_buffer();
@@ -84,9 +43,9 @@ pub fn decode(bytes: &[u8]) -> io::Result<Reply> {
 }
 
 pub fn decode_with(bytes: &[u8], limits: Limits) -> io::Result<Reply> {
-    wire::decode_as(bytes, limits, image).map(Reply::from)
+    wire::decode_as(bytes, limits, image)
 }
 
 pub fn decode_owned_with(bytes: Vec<u8>, limits: Limits) -> io::Result<Reply> {
-    wire::decode_owned_as(bytes, limits, image).map(Reply::from)
+    wire::decode_owned_as(bytes, limits, image)
 }

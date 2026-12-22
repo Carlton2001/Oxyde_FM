@@ -8,7 +8,6 @@ use service::{audio_cover, Target};
 #[path = "../../../platform-native/thumbnails.rs"]
 mod thumbnails;
 pub use self::linux_impl::{archive_platform, install, install_archive};
-pub use thumbnails::{ThumbnailReaders, READERS};
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../../../platform-native/archive_workers.rs"]
 pub mod archive_workers;

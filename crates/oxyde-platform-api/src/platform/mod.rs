@@ -1867,6 +1867,8 @@ pub use desktop::*;
 /// The concrete view preserves the caller's pixel types without linking codecs.
 pub trait Installed: std::any::Any + Send + Sync {
     fn service(&self) -> &dyn Platform;
+    /// A `&'static dyn MediaPlatform` of the host's buffers, for `media_platform`.
+    fn media(&self) -> &(dyn std::any::Any + Send + Sync);
 }
 
 enum Registration {

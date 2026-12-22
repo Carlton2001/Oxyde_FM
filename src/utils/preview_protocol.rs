@@ -72,7 +72,7 @@ mod tests {
     }
     #[test]
     fn text_and_errors_are_bounded_and_typed() {
-        use super::Reply::{Error, Text};
+        use oxyde_preview_protocol::wire::Reply::{Error, Text};
         for reply in [
             Text("école".into()),
             Error {
