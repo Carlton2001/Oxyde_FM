@@ -6,7 +6,7 @@ use crate::ui::elements::color_picker::{self, Hsv};
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::{CustomTheme, OxydeTheme, ThemeChoice, ThemeId, ThemeSeed};
 use gpui::*;
-use oxyde_lib::models::custom_theme::{format_hex_color, parse_hex_color};
+use oxyde_config::models::custom_theme::{format_hex_color, parse_hex_color};
 
 pub(super) struct ThemeDraft {
     /// The saved theme being changed; `None` for a new one.

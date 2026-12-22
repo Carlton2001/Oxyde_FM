@@ -119,7 +119,7 @@ fn family_rows_keep_sort_indices_pack_each_grid_group_and_restore_date_mode() {
 
 #[test]
 fn native_categories_fill_unknown_extensions_without_overriding_catalog() {
-    use oxyde_lib::models::file_entry::NativeFileKind;
+    use oxyde_platform_api::models::file_entry::NativeFileKind;
     for (native_kind, expected) in [
         (NativeFileKind::Archives, FileFamily::Archives),
         (NativeFileKind::Documents, FileFamily::Documents),
@@ -149,7 +149,7 @@ fn native_categories_fill_unknown_extensions_without_overriding_catalog() {
 
 #[test]
 fn disk_images_have_their_own_family_even_when_windows_reports_an_archive() {
-    use oxyde_lib::models::file_entry::NativeFileKind;
+    use oxyde_platform_api::models::file_entry::NativeFileKind;
     for name in [
         "system.ISO",
         "disk.img",

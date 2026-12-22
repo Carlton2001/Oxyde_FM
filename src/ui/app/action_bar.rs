@@ -208,7 +208,7 @@ const SLOTS: &[Slot] = &[
 fn slot_shown(slot: &Slot) -> bool {
     match slot.entries[0].0 {
         Label(Message::MoreOptions) => cfg!(target_os = "windows"),
-        Label(Message::OpenTerminal) => oxyde_lib::platform::platform().offers_terminal(),
+        Label(Message::OpenTerminal) => crate::ui::platform::platform().offers_terminal(),
         _ => true,
     }
 }

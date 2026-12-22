@@ -35,7 +35,7 @@ fn inspect_selection(
         if cancellation.load(Ordering::Relaxed) {
             return Err("Cancelled".into());
         }
-        match oxyde_lib::commands::io::get_file_properties(path.clone()) {
+        match oxyde_archive::commands::io::get_file_properties(path.clone()) {
             Ok(item) => properties.push(item),
             Err(error) => {
                 log::warn!("Cannot read the properties of {path}: {error}");
@@ -105,7 +105,7 @@ fn inspect_selection(
         .and_then(|items| {
             super::permissions::PermissionsEdit::new(
                 items,
-                oxyde_lib::commands::io::enclosed_defaults(),
+                oxyde_archive::commands::io::enclosed_defaults(),
             )
         });
     Ok((summary, directories, permissions))
@@ -160,7 +160,7 @@ impl PropertiesWindow {
                 if cancellation.load(Ordering::Relaxed) {
                     return;
                 }
-                let result = oxyde_lib::commands::io::calculate_folder_size_cancellable(
+                let result = oxyde_archive::commands::io::calculate_folder_size_cancellable(
                     path,
                     cancellation.clone(),
                 )

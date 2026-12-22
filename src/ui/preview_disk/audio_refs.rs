@@ -15,7 +15,7 @@ pub(super) fn resolve(source: &Path, bytes: Vec<u8>, limit: usize) -> Option<Vec
     let digest = blake3::Hash::from(digest);
     // Only a hash is stored: a reference can never redirect outside its cache directory.
     let path = source.with_file_name(format!("{}.jpg", digest.to_hex()));
-    let file = oxyde_lib::platform::platform()
+    let file = crate::ui::platform::platform()
         .read_cache_file(&path)
         .ok()?;
     let mut pixels = Vec::new();

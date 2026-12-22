@@ -12,7 +12,7 @@ pub(crate) struct PendingDrop {
     paths: Vec<String>,
     target: String,
     can_move: bool,
-    streamed: Option<oxyde_lib::platform::StreamedFiles>,
+    streamed: Option<crate::ui::platform::StreamedFiles>,
 }
 
 impl PendingDrop {
@@ -26,7 +26,7 @@ impl PendingDrop {
     }
 
     /// Files another application offers as streams: only a copy can take them.
-    pub(crate) fn streamed(streamed: oxyde_lib::platform::StreamedFiles, target: String) -> Self {
+    pub(crate) fn streamed(streamed: crate::ui::platform::StreamedFiles, target: String) -> Self {
         Self {
             paths: Vec::new(),
             target,
@@ -47,7 +47,7 @@ enum Choice {
 fn extracts_into(target: &str) -> bool {
     std::path::Path::new(target).is_absolute()
         && !target.contains("://")
-        && oxyde_lib::utils::archive::split_virtual_path(target).is_none()
+        && oxyde_core::utils::archive::split_virtual_path(target).is_none()
 }
 
 impl OxydeApp {

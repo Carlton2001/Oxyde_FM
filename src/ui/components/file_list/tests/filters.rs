@@ -1,7 +1,7 @@
 use super::{filter_entries, filter_summary};
 use crate::ui::i18n::{I18n, Language};
 use crate::ui::workspace::{FilterColumn, FilterValue, SizeCategory, SizeRange, TabState};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 fn entry(name: &str, size: u64) -> FileEntry {
     FileEntry {

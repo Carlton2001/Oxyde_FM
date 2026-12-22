@@ -9,7 +9,7 @@ use crate::ui::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::error::{ArchiveRecoveryFailure, DeleteBatchFailure, MountNotEntered};
+use oxyde_core::models::error::{ArchiveRecoveryFailure, DeleteBatchFailure, MountNotEntered};
 
 impl OxydeApp {
     /// Closes the notice shown; the next one queued takes its place.
@@ -34,7 +34,7 @@ struct Notice {
 
 fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
     if let Some((failure, _)) =
-        oxyde_lib::commands::volume_format::FormatFailure::from_message(detail)
+        oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
     {
         return Notice {
             title: i18n.text(Message::FormatFailedTitle),

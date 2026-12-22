@@ -4,7 +4,7 @@ use crate::ui::style::TabularFigures;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use oxyde_lib::commands::duplicates::DuplicateStage;
+use oxyde_search::commands::duplicates::DuplicateStage;
 
 /// Space above each group card, and above the list's first and below its last row.
 const CARD_GAP: Rems = rems(0.5);

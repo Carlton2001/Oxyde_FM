@@ -151,7 +151,7 @@ impl BatchRenameWindow {
 
     pub(super) fn import_names(&mut self, window: &Window, cx: &mut Context<Self>) {
         use crate::ui::i18n::{I18nContext, Message};
-        use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
+        use crate::ui::platform::{FileTypeFilter, FileTypePattern};
         let title = cx.i18n().text(Message::BatchImportNamesTitle).to_string();
         let accept = cx.i18n().text(Message::BatchImportAccept).to_string();
         let globs = ["*.txt", "*.csv", "*.tsv"].map(|glob| FileTypePattern::Glob(glob.into()));

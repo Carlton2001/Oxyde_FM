@@ -6,9 +6,9 @@
 //! left included, to show all its zones; it is not activated, so the drag goes on.
 
 use super::super::OxydeApp;
-use gpui::{AnyWindowHandle, Bounds, Context, Pixels, Point, Window, WindowVisibility};
 #[cfg(target_os = "windows")]
-use oxyde_lib::platform::platform;
+use crate::ui::platform::platform;
+use gpui::{AnyWindowHandle, Bounds, Context, Pixels, Point, Window, WindowVisibility};
 #[cfg(target_os = "windows")]
 use raw_window_handle::HasWindowHandle;
 

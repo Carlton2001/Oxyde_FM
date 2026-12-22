@@ -1,6 +1,6 @@
 use super::taskbar_progress;
-use oxyde_lib::platform::TaskbarProgress;
-use oxyde_lib::systems::file_ops::{FileOpType, OpStatus, OperationProgress};
+use crate::ui::platform::TaskbarProgress;
+use oxyde_fs::systems::file_ops::{FileOpType, OpStatus, OperationProgress};
 
 fn operation(status: OpStatus, processed: u64, total: u64) -> OperationProgress {
     OperationProgress {

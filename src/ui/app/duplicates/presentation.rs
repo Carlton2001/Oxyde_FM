@@ -1,5 +1,5 @@
 //! Background-prepared row ranges; rendering resolves only the visible indices.
-use oxyde_lib::commands::duplicates::DuplicateGroup;
+use oxyde_search::commands::duplicates::DuplicateGroup;
 use std::collections::HashSet;
 
 #[derive(Default)]

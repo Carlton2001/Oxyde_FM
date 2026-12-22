@@ -38,7 +38,7 @@ impl Location {
             .split(std::path::is_separator)
             .rfind(|part| !part.is_empty())
             .filter(|_| !is_root(&self.path))
-            .map(oxyde_lib::utils::path_text::display)
+            .map(oxyde_core::utils::path_text::display)
             .unwrap_or_else(|| self.path.clone())
     }
 }
@@ -162,8 +162,8 @@ pub(super) fn searchable_folder(path: &str) -> bool {
         && !path.starts_with("::{")
         && path != "__network_vincinity__"
         && ![
-            oxyde_lib::platform::WSL_ROOT,
-            oxyde_lib::platform::WSL_LEGACY_ROOT,
+            crate::ui::platform::WSL_ROOT,
+            crate::ui::platform::WSL_LEGACY_ROOT,
         ]
         .iter()
         .any(|root| paths_match(path, root))
@@ -193,7 +193,7 @@ impl DuplicateWindow {
             .folders()
             .find(|l| self.locations.is_selected(&l.path))
             .or_else(|| self.locations.folders().next())
-            .map(|l| oxyde_lib::utils::path_text::decode(&l.path))
+            .map(|l| oxyde_core::utils::path_text::decode(&l.path))
             .unwrap_or_else(|| crate::ui::workspace::WorkspaceState::home_location().into());
         let title = cx.i18n().text(Message::DuplicateAddFolderTitle).to_string();
         let accept = cx
@@ -203,7 +203,7 @@ impl DuplicateWindow {
         let this = cx.entity().downgrade();
         let _ = self.owner.update(cx, |owner, cx| {
             owner.choose_folder(title, accept, start, window, cx, move |_, folder, cx| {
-                let folder = oxyde_lib::utils::path_text::encode(&folder);
+                let folder = oxyde_core::utils::path_text::encode(&folder);
                 let _ = this.update(cx, |this, cx| {
                     if !this.running {
                         this.locations.add_folder(folder, LocationKind::Added);

@@ -1,5 +1,5 @@
 use super::DeletePolicy;
-use oxyde_lib::commands::ops::TrashSystemConfig;
+use oxyde_fs::commands::ops::TrashSystemConfig;
 
 #[test]
 fn policy_distinguishes_drives_and_accepts_windows_path_forms() {

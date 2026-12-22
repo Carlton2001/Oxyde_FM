@@ -1,6 +1,6 @@
 use super::confirmation::SHOWN_NAMES;
 use super::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashSet;
 
 /// Longest wait for the volumes to tell whether a deletion would be permanent.
@@ -18,7 +18,7 @@ fn trash_targets(
         .map(|file| {
             (
                 file.path.clone(),
-                oxyde_lib::utils::path_text::display(&file.name),
+                oxyde_core::utils::path_text::display(&file.name),
             )
         })
         .unzip()
@@ -33,7 +33,7 @@ fn purge_needs_confirmation(all: bool, confirm_delete: bool) -> bool {
 fn display_name(path: &str) -> String {
     std::path::Path::new(path)
         .file_name()
-        .map(|name| oxyde_lib::utils::path_text::display(&name.to_string_lossy()))
+        .map(|name| oxyde_core::utils::path_text::display(&name.to_string_lossy()))
         .unwrap_or_else(|| path.to_string())
 }
 
@@ -133,11 +133,11 @@ impl OxydeApp {
             let mut result = tokio::task::spawn_blocking(move || {
                 runtime.block_on(async move {
                     if restore {
-                        oxyde_lib::commands::ops::restore_items_report(paths)
+                        oxyde_fs::commands::ops::restore_items_report(paths)
                             .await
                             .map(Some)
                     } else {
-                        oxyde_lib::commands::ops::purge_recycle_bin(paths)
+                        oxyde_fs::commands::ops::purge_recycle_bin(paths)
                             .await
                             .map(|_| None)
                     }
@@ -285,11 +285,11 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
-        let mut op = oxyde_lib::systems::file_ops::FileOperation::new(
+        let mut op = oxyde_fs::systems::file_ops::FileOperation::new(
             if permanent {
-                oxyde_lib::systems::file_ops::FileOpType::Delete
+                oxyde_fs::systems::file_ops::FileOpType::Delete
             } else {
-                oxyde_lib::systems::file_ops::FileOpType::Trash
+                oxyde_fs::systems::file_ops::FileOpType::Trash
             },
             paths.into_iter().map(std::path::PathBuf::from).collect(),
             None,

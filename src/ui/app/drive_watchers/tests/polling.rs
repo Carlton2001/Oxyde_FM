@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::models::DriveInfo;
+use oxyde_platform_api::models::DriveInfo;
 
 fn drive(path: &str, drive_type: &str) -> DriveInfo {
     DriveInfo {
@@ -21,7 +21,7 @@ fn drive(path: &str, drive_type: &str) -> DriveInfo {
 
 fn polls(path: &str, drives: &[DriveInfo]) -> bool {
     drive_of(path, drives)
-        .is_some_and(|drive| oxyde_lib::platform::platform().volumes().polls(drive))
+        .is_some_and(|drive| crate::ui::platform::platform().volumes().polls(drive))
 }
 
 #[::core::prelude::v1::test]

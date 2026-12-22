@@ -70,7 +70,7 @@ pub(super) fn parse_document(text: &str) -> Vec<Block> {
                 _ => BlockKind::Paragraph,
             };
             let cells = if kind == BlockKind::Row {
-                text.split(oxyde_lib::utils::office_document::CELL_SEPARATOR)
+                text.split(oxyde_preview::utils::office_document::CELL_SEPARATOR)
                     .map(|cell| SharedString::from(cell.to_owned()))
                     .collect()
             } else {
@@ -133,7 +133,7 @@ impl Viewer {
 
     pub(super) fn load_content(
         &mut self,
-        file: &oxyde_lib::models::FileEntry,
+        file: &oxyde_platform_api::models::FileEntry,
         cx: &mut Context<Self>,
     ) {
         use crate::ui::components::icons::get_preview_type;
@@ -155,7 +155,7 @@ impl Viewer {
         let Some(kind) = kind else {
             // Parsed with the reading, off the UI thread: a large workbook is long.
             let work = self.load_work(move || {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .office_document(path)
                     .map(|text| parse_document(&text))
             });

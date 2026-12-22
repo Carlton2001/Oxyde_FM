@@ -1,6 +1,6 @@
 use super::super::ConflictDialogState;
 use super::decision;
-use oxyde_lib::models::{ConflictAction, ConflictEntry, FileEntry};
+use oxyde_platform_api::models::{ConflictAction, ConflictEntry, FileEntry};
 
 fn conflict(path: &str, is_dir: bool) -> ConflictEntry {
     ConflictEntry {

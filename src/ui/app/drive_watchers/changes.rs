@@ -2,7 +2,7 @@ use crate::ui::paths::paths_match;
 use notify::{
     Config, Event, EventKindMask, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher,
 };
-use oxyde_lib::utils::path_text::{decode, encode};
+use oxyde_core::utils::path_text::{decode, encode};
 use std::{
     collections::{HashMap, HashSet},
     sync::{

@@ -5,7 +5,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use oxyde_lib::commands::duplicates::{cancel_find_duplicates, DuplicateSearchState};
+use oxyde_search::commands::duplicates::{cancel_find_duplicates, DuplicateSearchState};
 use std::sync::Arc;
 
 /// Whether the window stays open for the folder chooser it asked for, which then comes

@@ -2,7 +2,7 @@
 //! Only ZIP and 7z can be encrypted (AES-256); other formats keep the choice disabled.
 use super::*;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
-use oxyde_lib::utils::archive_password::ArchiveSecret;
+use oxyde_archive::utils::archive_password::ArchiveSecret;
 
 pub(crate) struct ArchiveProtection {
     pub protected: bool,

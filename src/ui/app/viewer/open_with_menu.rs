@@ -11,7 +11,7 @@ use crate::ui::{
     i18n::{I18nContext, Message},
 };
 use gpui::{prelude::*, *};
-use oxyde_lib::models::{ApplicationChoice, ApplicationFit};
+use oxyde_core::models::application::{ApplicationChoice, ApplicationFit};
 use std::rc::Rc;
 
 #[derive(Default)]
@@ -31,7 +31,7 @@ impl Viewer {
             .filter(|file| offers(&file.path, file.is_dir))
             .map(|file| file.path.clone())
             .filter(|path| {
-                oxyde_lib::platform::platform().open_with_applies(std::slice::from_ref(path))
+                crate::ui::platform::platform().open_with_applies(std::slice::from_ref(path))
             })
     }
 
@@ -60,7 +60,7 @@ impl Viewer {
         cx.spawn(async move |this, cx| {
             let paths = vec![path.clone()];
             let found = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform().open_with_choices(&paths)
+                crate::ui::platform::platform().open_with_choices(&paths)
             })
             .await
             .unwrap_or_else(|error| Err(error.to_string()));
@@ -163,7 +163,7 @@ impl Viewer {
                     .ok()
                     .flatten()
             });
-            if oxyde_lib::platform::platform().choose_open_with_application(&paths, handle) {
+            if crate::ui::platform::platform().choose_open_with_application(&paths, handle) {
                 let _ = owner.update(cx, |owner, cx| {
                     for path in &paths {
                         owner.pause_viewer_media_for_external_open(path, cx);

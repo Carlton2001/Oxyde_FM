@@ -15,7 +15,7 @@ use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 pub(super) struct DetailsRowParams<'a> {
     pub(super) file: &'a FileEntry,

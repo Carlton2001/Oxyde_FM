@@ -2,8 +2,8 @@ use super::*;
 use crate::ui::components::modal::Modal;
 use crate::ui::elements::button::ButtonVariant;
 use crate::ui::elements::toggle::toggle;
+use crate::ui::platform::KdeLimitAction;
 use crate::ui::theme::ThemeContext;
-use oxyde_lib::platform::KdeLimitAction;
 
 pub(crate) fn render(
     view: &OxydeApp,
@@ -499,7 +499,7 @@ fn render_body(
 /// Each KDE trash directory carries its own limits, like Windows drives.
 fn render_locations(
     dialog: &TrashSettings,
-    limits: &[oxyde_lib::platform::KdeTrashLimits],
+    limits: &[crate::ui::platform::KdeTrashLimits],
     handle: &Entity<OxydeApp>,
     window: &mut Window,
     cx: &mut Context<OxydeApp>,

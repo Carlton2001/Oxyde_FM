@@ -5,7 +5,7 @@ use super::{date_pattern, labels, BatchRenameWindow};
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Language};
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{Action, DateFormat, Missing, Part, Rule};
+use oxyde_fs::commands::batch_rename::{Action, DateFormat, Missing, Part, Rule};
 use std::path::PathBuf;
 
 /// The template a rule writes, or the one written where its conditions do not hold.

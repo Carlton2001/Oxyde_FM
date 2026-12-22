@@ -1,5 +1,5 @@
 use super::{Item, PermissionMenu, PermissionsEdit, Pick};
-use oxyde_lib::models::permissions::{Access, Account, Levels, PermissionClass, UnixPermissions};
+use oxyde_core::models::permissions::{Access, Account, Levels, PermissionClass, UnixPermissions};
 
 fn item(name: &str, mode: u32, is_dir: bool, editable: bool) -> Item {
     let account = |id| Account {

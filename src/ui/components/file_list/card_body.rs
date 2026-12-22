@@ -19,7 +19,7 @@ use crate::ui::style::{
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::{CloudStatus, FileEntry};
+use oxyde_platform_api::models::{CloudStatus, FileEntry};
 
 /// The radius of `rounded_md`, which the card and its name's overlay share.
 const CARD_RADIUS: Rems = rems(0.375);

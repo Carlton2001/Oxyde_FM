@@ -7,7 +7,7 @@ use crate::ui::format::format_size;
 use crate::ui::i18n::{I18n, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::{prelude::*, *};
-use oxyde_lib::commands::volume_format::layout::{slots, DiskPartition, Slot};
+use oxyde_platform_api::commands::volume_format::layout::{slots, DiskPartition, Slot};
 
 /// What a partition box reads first: its volume's name, else its table name.
 fn title(partition: &DiskPartition, i18n: &I18n) -> String {

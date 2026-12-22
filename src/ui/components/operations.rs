@@ -20,7 +20,7 @@ pub(crate) use taskbar::sync_taskbar_progress;
 
 use crate::ui::app::OxydeApp;
 use gpui::*;
-use oxyde_lib::systems::file_ops::OpStatus;
+use oxyde_fs::systems::file_ops::OpStatus;
 
 pub struct OperationsPanelView {
     app: WeakEntity<OxydeApp>,

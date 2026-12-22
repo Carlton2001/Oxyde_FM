@@ -15,8 +15,8 @@ fn offered_paths(paths: &[String]) -> Option<Vec<PathBuf>> {
         .map(|path| {
             let offered = !path.is_empty()
                 && Path::new(path).is_absolute()
-                && !oxyde_lib::utils::path_text::is_encoded(path)
-                && !oxyde_lib::utils::archive::split_virtual_path(path)
+                && !oxyde_core::utils::path_text::is_encoded(path)
+                && !oxyde_core::utils::archive::split_virtual_path(path)
                     .is_some_and(|(_, member)| !member.is_empty());
             offered.then(|| PathBuf::from(path))
         })

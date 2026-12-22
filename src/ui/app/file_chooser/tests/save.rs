@@ -1,7 +1,7 @@
 #[cfg(unix)]
 use super::target;
 use super::{stem_end, strictly_typed, Target};
-use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
+use crate::ui::platform::{FileTypeFilter, FileTypePattern};
 use std::path::PathBuf;
 
 #[test]

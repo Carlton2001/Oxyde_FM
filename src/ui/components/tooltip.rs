@@ -66,7 +66,7 @@ struct FileInfo {
     /// Context lines after the location, such as the deletion date.
     extra: Vec<SharedString>,
     notice: Vec<SharedString>,
-    network: Option<oxyde_lib::models::FileEntry>,
+    network: Option<oxyde_platform_api::models::FileEntry>,
     size: (u64, bool, bool),
     /// Unix permission bits, shown above the modification date.
     mode: Option<u32>,
@@ -137,7 +137,7 @@ impl Tooltip {
     }
     pub fn for_drive(
         name: String,
-        drive: oxyde_lib::models::DriveInfo,
+        drive: oxyde_platform_api::models::DriveInfo,
     ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
         move |_, cx| {
             cx.new(|_| DriveTooltip {
@@ -190,7 +190,7 @@ impl Tooltip {
     }
     /// What a pane item's tooltip shows that can change while it is hovered.
     pub(crate) fn item_revision(
-        file: &oxyde_lib::models::FileEntry,
+        file: &oxyde_platform_api::models::FileEntry,
         provisional_size: bool,
     ) -> u64 {
         use std::hash::{Hash, Hasher};
@@ -209,7 +209,7 @@ impl Tooltip {
     /// The single entry point for pane items, in list and grid views alike.
     /// Order: name, type, size, modification date, location, context lines.
     pub(crate) fn for_item(
-        file: oxyde_lib::models::FileEntry,
+        file: oxyde_platform_api::models::FileEntry,
         search_result: bool,
         previews: bool,
         provisional_size: bool,
@@ -464,7 +464,7 @@ impl Tooltip {
 
 struct DriveTooltip {
     name: SharedString,
-    drive: oxyde_lib::models::DriveInfo,
+    drive: oxyde_platform_api::models::DriveInfo,
 }
 
 struct DuplicateResultTooltip {

@@ -139,7 +139,7 @@ pub(super) fn prefetch_more_options(
 ) {
     let label = i18n.text(Message::MoreOptions);
     if items.iter().any(|item| item.label == label.as_ref()) {
-        oxyde_lib::platform::platform().prefetch_native_context_menu(&paths(), is_background);
+        crate::ui::platform::platform().prefetch_native_context_menu(&paths(), is_background);
     }
 }
 
@@ -173,7 +173,7 @@ fn without_writing_actions(items: &mut Vec<dropdown::DropdownItem>, i18n: &I18n)
 /// the network neighbourhood, a remote URI nor the inside of an archive.
 pub(crate) fn is_terminal_folder(path: &str) -> bool {
     std::path::Path::new(path).is_absolute()
-        && oxyde_lib::utils::archive::split_virtual_path(path).is_none()
+        && oxyde_core::utils::archive::split_virtual_path(path).is_none()
 }
 
 /// Adds Open in Console after the opening actions, where the system offers it.
@@ -183,7 +183,7 @@ pub(crate) fn with_terminal_action(
     path: &str,
     i18n: &I18n,
 ) -> Vec<dropdown::DropdownItem> {
-    if !oxyde_lib::platform::platform().offers_terminal() || !is_terminal_folder(path) {
+    if !crate::ui::platform::platform().offers_terminal() || !is_terminal_folder(path) {
         return items;
     }
     let path = path.to_string();
@@ -528,7 +528,7 @@ pub(crate) fn item_actions(
         i18n,
     );
     // A server or a share by URI has no local file to describe until it is opened.
-    if oxyde_lib::platform::platform().is_remote_uri(&path) {
+    if crate::ui::platform::platform().is_remote_uri(&path) {
         let properties = i18n.text(Message::Properties);
         items.retain(|item| item.label != properties.as_ref());
     }
@@ -599,7 +599,7 @@ pub(crate) fn pane_actions(
                 move |_, cx| {
                     handle.update(cx, |this, cx| {
                         this.context_menus.clear();
-                        oxyde_lib::platform::platform()
+                        crate::ui::platform::platform()
                             .show_properties_dialog("__network_vincinity__");
                         cx.notify();
                     });

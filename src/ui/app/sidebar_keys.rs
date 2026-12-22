@@ -43,7 +43,7 @@ fn location(item: &SidebarItem) -> Option<String> {
         | SidebarItem::Favorite { item, .. } => Some(item.path.clone()),
         SidebarItem::Drive { drive, .. } => Some(drive.path.clone()),
         SidebarItem::Directory { node, .. } => Some(node.path.clone()),
-        SidebarItem::Linux { .. } => Some(oxyde_lib::platform::WSL_ROOT.to_string()),
+        SidebarItem::Linux { .. } => Some(crate::ui::platform::WSL_ROOT.to_string()),
         _ => None,
     }
 }
@@ -268,7 +268,7 @@ impl OxydeApp {
                 self.toggle_place_list_expanded(PlaceList::Pinned, cx)
             }
             SidebarItem::Linux { is_expanded: false } => {
-                self.toggle_sidebar_path(oxyde_lib::platform::WSL_ROOT.to_string(), cx)
+                self.toggle_sidebar_path(crate::ui::platform::WSL_ROOT.to_string(), cx)
             }
             SidebarItem::Drive {
                 drive,
@@ -296,7 +296,7 @@ impl OxydeApp {
                 self.toggle_place_list_expanded(PlaceList::Pinned, cx)
             }
             SidebarItem::Linux { is_expanded: true } => {
-                self.toggle_sidebar_path(oxyde_lib::platform::WSL_ROOT.to_string(), cx)
+                self.toggle_sidebar_path(crate::ui::platform::WSL_ROOT.to_string(), cx)
             }
             SidebarItem::Drive {
                 drive,

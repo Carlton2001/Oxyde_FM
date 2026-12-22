@@ -1,6 +1,6 @@
 use super::{SortColumn, SortDirection, TabLoadStatus, TabState, ViewMode};
 use gpui::{ScrollHandle, UniformListScrollHandle};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 mod action_target;
 pub(super) mod created_items;
 mod scroll;

@@ -1,7 +1,7 @@
 use super::*;
 #[cfg(target_os = "windows")]
-use oxyde_lib::commands::ops::TrashSystemConfig;
-use oxyde_lib::models::DriveInfo;
+use oxyde_fs::commands::ops::TrashSystemConfig;
+use oxyde_platform_api::models::DriveInfo;
 
 mod actions;
 mod confirmation;

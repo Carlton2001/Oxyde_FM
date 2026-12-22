@@ -1,6 +1,6 @@
 //! A PDF page's text laid out for selection: its characters, their boxes as
 //! fractions of the page, the lines they form, and where a pointer falls among them.
-use oxyde_lib::platform::PdfPageText;
+use crate::ui::platform::PdfPageText;
 use std::ops::Range;
 
 /// Vertical distance, as a fraction of the page's height, within which lines compete

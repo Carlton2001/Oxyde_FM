@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::components::input::{InputAppearance, TextInputOptions};
-use oxyde_lib::models::DriveInfo;
+use oxyde_platform_api::models::DriveInfo;
 use std::collections::HashSet;
 
 pub(crate) struct NetworkForceConfirmation {
@@ -24,21 +24,21 @@ impl From<String> for NetworkOperationError {
 fn disconnect_safely(
     paths: &[String],
     force: bool,
-    mut disconnect: impl FnMut(&str, bool) -> Result<(), oxyde_lib::platform::NetworkDisconnectError>,
+    mut disconnect: impl FnMut(&str, bool) -> Result<(), crate::ui::platform::NetworkDisconnectError>,
 ) -> Result<(), NetworkOperationError> {
     for (index, path) in paths.iter().enumerate() {
         let force_current = force && index == 0;
         match disconnect(path, force_current) {
             Ok(()) => {}
-            Err(oxyde_lib::platform::NetworkDisconnectError::Busy) if !force_current => {
+            Err(crate::ui::platform::NetworkDisconnectError::Busy) if !force_current => {
                 return Err(NetworkOperationError::Busy(paths[index..].to_vec()))
             }
-            Err(oxyde_lib::platform::NetworkDisconnectError::Busy) => {
+            Err(crate::ui::platform::NetworkDisconnectError::Busy) => {
                 return Err(NetworkOperationError::Other(format!(
                     "{path}: connection remains in use"
                 )))
             }
-            Err(oxyde_lib::platform::NetworkDisconnectError::Other(error)) => {
+            Err(crate::ui::platform::NetworkDisconnectError::Other(error)) => {
                 return Err(NetworkOperationError::Other(format!("{path}: {error}")))
             }
         }
@@ -284,7 +284,7 @@ impl OxydeApp {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
-                oxyde_lib::platform::platform().volumes().list(false)
+                crate::ui::platform::platform().volumes().list(false)
             })
             .await;
             let _ = this.update(cx, |this, cx| {
@@ -477,19 +477,19 @@ impl OxydeApp {
                     }
                 }
                 if let Some((letter, path, user, password)) = request {
-                    oxyde_lib::platform::platform()
+                    crate::ui::platform::platform()
                         .map_network_drive(letter, path, reconnect, user, password)
                         .map_err(NetworkOperationError::Other)
                 } else {
                     disconnect_safely(&paths, force, |path, force| {
-                        oxyde_lib::platform::platform()
+                        crate::ui::platform::platform()
                             .disconnect_network_drive(path.to_string(), force)
                     })
                 }
             })
             .await;
             let roots =
-                tokio::task::spawn_blocking(|| oxyde_lib::platform::platform().volumes().roots())
+                tokio::task::spawn_blocking(|| crate::ui::platform::platform().volumes().roots())
                     .await;
             let _ = this.update(cx, |this, cx| {
                 this.ejecting_drive = false;
@@ -594,7 +594,7 @@ mod tests {
         disconnect_safely, free_letter, mappable_network_path, network_drive, normalized_share,
         NetworkOperationError,
     };
-    use oxyde_lib::models::DriveInfo;
+    use oxyde_platform_api::models::DriveInfo;
     #[test]
     fn only_unc_shares_can_be_mapped() {
         for path in [
@@ -664,7 +664,7 @@ mod tests {
             assert!(!force);
             calls.push(path.to_string());
             if path == "Y:\\" {
-                Err(oxyde_lib::platform::NetworkDisconnectError::Other(
+                Err(crate::ui::platform::NetworkDisconnectError::Other(
                     "offline".into(),
                 ))
             } else {
@@ -691,7 +691,7 @@ mod tests {
         let result = disconnect_safely(&paths, false, |path, force| {
             assert!(!force);
             if path == "Y:\\" {
-                Err(oxyde_lib::platform::NetworkDisconnectError::Busy)
+                Err(crate::ui::platform::NetworkDisconnectError::Busy)
             } else {
                 Ok(())
             }
@@ -704,7 +704,7 @@ mod tests {
         let result = disconnect_safely(&remaining, true, |path, force| {
             calls.push((path.to_string(), force));
             if path == "X:\\" {
-                Err(oxyde_lib::platform::NetworkDisconnectError::Busy)
+                Err(crate::ui::platform::NetworkDisconnectError::Busy)
             } else {
                 Ok(())
             }

@@ -1,6 +1,6 @@
 //! How the physical disk behind a volume is named.
 use crate::ui::i18n::{FluentArgs, I18n, Message};
-use oxyde_lib::models::DriveInfo;
+use oxyde_platform_api::models::DriveInfo;
 
 /// The disk as the system addresses it: « Disk #1 » on Windows, its device node
 /// (`/dev/nvme1n1`) on Linux.

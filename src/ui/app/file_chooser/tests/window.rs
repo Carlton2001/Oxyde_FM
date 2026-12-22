@@ -1,5 +1,5 @@
 use super::{chooser_places, without_labels, DropdownItem, FileChooserExtras, IconName};
-use oxyde_lib::platform::FileChooserPlace;
+use crate::ui::platform::FileChooserPlace;
 
 fn labels(items: &[DropdownItem]) -> Vec<&str> {
     items

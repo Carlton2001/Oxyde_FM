@@ -1,5 +1,6 @@
 use super::{supports_thumbnail, Source};
-use oxyde_lib::models::{file_entry::NativeFileKind, FileEntry};
+use oxyde_platform_api::models::file_entry::NativeFileKind;
+use oxyde_platform_api::models::FileEntry;
 
 #[test]
 fn grid_admits_audio_by_extension_or_native_kind_and_hover_recognizes_audio() {

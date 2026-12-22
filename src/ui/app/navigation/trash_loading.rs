@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::models::{FileEntry, TrashEntry};
+use oxyde_platform_api::models::{FileEntry, TrashEntry};
 
 enum Update {
     Batch(Vec<TrashEntry>, bool),
@@ -25,7 +25,7 @@ impl OxydeApp {
                 let (sender, mut receiver) = tokio::sync::mpsc::channel(2);
                 tokio::task::spawn_blocking(move || {
                     let mut first = true;
-                    let result = oxyde_lib::commands::ops::stream_trash_entries(&mut |batch| {
+                    let result = oxyde_fs::commands::ops::stream_trash_entries(&mut |batch| {
                         let replace = first;
                         first = false;
                         sender.blocking_send(Update::Batch(batch, replace)).is_ok()
@@ -34,7 +34,7 @@ impl OxydeApp {
                         log::warn!(
                             "Progressive trash listing failed, retrying complete listing: {error}"
                         );
-                        oxyde_lib::commands::ops::list_trash_fallback()
+                        oxyde_fs::commands::ops::list_trash_fallback()
                             .map_err(|error| error.to_string())
                             .map(|entries| {
                                 let _ = sender.blocking_send(Update::Batch(entries, true));
@@ -102,7 +102,7 @@ impl OxydeApp {
                                     Err(error) => {
                                         tab.clear_files();
                                         tab.load_status = crate::ui::errors::path_load_status(
-                                            &oxyde_lib::models::CommandError::TrashError(
+                                            &oxyde_core::models::CommandError::TrashError(
                                                 error.clone(),
                                             ),
                                         );

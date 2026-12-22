@@ -5,10 +5,10 @@ use crate::ui::style::TabularFigures;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::OpStatus;
+use oxyde_fs::systems::file_ops::OpStatus;
 
 /// The share of an operation done: by bytes, else by files; past 1 while it finalizes.
-pub(super) fn completed_share(op: &oxyde_lib::systems::file_ops::OperationProgress) -> f64 {
+pub(super) fn completed_share(op: &oxyde_fs::systems::file_ops::OperationProgress) -> f64 {
     if op.total_bytes > 0 {
         op.processed_bytes as f64 / op.total_bytes as f64
     } else if op.total_files > 0 {

@@ -1,7 +1,7 @@
 //! Per-location work queue. Keep completed measurements of busy folders visible
 //! while coalescing their refreshes behind folders without a first measurement.
 use super::TabState;
-use oxyde_lib::models::{FileEntry, FolderSizeResult};
+use oxyde_platform_api::models::{FileEntry, FolderSizeResult};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

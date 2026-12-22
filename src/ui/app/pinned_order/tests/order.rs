@@ -1,5 +1,5 @@
 use super::{apply_order, merged_order, moved};
-use oxyde_lib::models::QuickAccessItem;
+use oxyde_platform_api::models::QuickAccessItem;
 
 fn items(paths: &[&str]) -> Vec<QuickAccessItem> {
     paths

@@ -7,7 +7,7 @@ pub use grouping::{display_rows, group_for_file, GroupKey, GroupMode};
 
 use crate::ui::i18n::Message;
 use chrono::{Datelike, Duration, Local, NaiveDate};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashMap;
 #[cfg(test)]
 use std::collections::HashSet;
@@ -25,7 +25,7 @@ impl CalendarReference {
         Self {
             today: now.date_naive(),
             utc_offset: now.offset().local_minus_utc(),
-            timezone: oxyde_lib::platform::platform().calendar_timezone_signature(),
+            timezone: crate::ui::platform::platform().calendar_timezone_signature(),
         }
     }
 }

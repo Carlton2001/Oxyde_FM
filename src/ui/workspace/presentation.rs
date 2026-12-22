@@ -1,7 +1,7 @@
 //! Immutable data captured by virtualized row closures, shared across redraws.
 use super::TabState;
 use crate::ui::date_groups::{CalendarReference, DisplayRow, GroupKey};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::{collections::HashSet, sync::Arc};
 
 pub(crate) struct Presentation {

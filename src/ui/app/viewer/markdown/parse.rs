@@ -131,7 +131,8 @@ pub(super) fn local_image(base: &str, destination: &str) -> Option<String> {
     // Inside the document's folder, and never a device Windows would open instead.
     let unsafe_part = |part: &std::ffi::OsStr| {
         part.to_str().is_none_or(|part| {
-            cfg!(windows) && oxyde_lib::utils::archive_security::reserved_windows_name(part)
+            cfg!(windows)
+                && oxyde_platform_api::utils::archive_security::reserved_windows_name(part)
         })
     };
     if path.components().any(|component| match component {

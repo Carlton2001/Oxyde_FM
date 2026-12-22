@@ -155,7 +155,7 @@ impl OxydeApp {
                     // Without a selection, the folder's, as its background menu offers.
                     match tab.path.clone().as_str() {
                         "trash://" => self.open_trash_settings(window, cx),
-                        "__network_vincinity__" => oxyde_lib::platform::platform()
+                        "__network_vincinity__" => crate::ui::platform::platform()
                             .show_properties_dialog("__network_vincinity__"),
                         path => self.open_file_properties(path.to_string(), window, cx),
                     }

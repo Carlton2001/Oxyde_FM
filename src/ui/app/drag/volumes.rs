@@ -42,7 +42,7 @@ fn contains(point: &str, path: &str) -> bool {
 /// Drive letter or share of each path, whatever its spelling (`\\?\`, case, `/`).
 #[cfg(target_os = "windows")]
 pub(super) fn roots_differ(src: &str, dst: &str) -> bool {
-    use oxyde_lib::utils::path_text::without_verbatim_prefix;
+    use oxyde_core::utils::path_text::without_verbatim_prefix;
     let root = |path: &str| {
         let path = without_verbatim_prefix(&path.replace('/', "\\")).to_lowercase();
         std::path::Path::new(&path)

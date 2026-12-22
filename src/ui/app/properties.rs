@@ -14,7 +14,7 @@ pub(crate) use window::{close_properties_windows, close_properties_windows_of};
 use crate::ui::components::input::TextInput;
 use crate::ui::i18n::Message;
 use gpui::{Bounds, Entity, FocusHandle, Pixels, Point};
-use oxyde_lib::models::{DriveInfo, FileProperties};
+use oxyde_platform_api::models::{DriveInfo, FileProperties};
 
 pub(crate) struct PropertiesWindow {
     owner: gpui::WeakEntity<super::OxydeApp>,

@@ -36,7 +36,7 @@ pub(super) fn rows(cx: &App) -> Vec<(Message, Trailing)> {
         ]
         .map(|label| (label, Trailing::Toggle)),
     );
-    let limit = oxyde_lib::models::preferences::MAX_SEARCH_LIMIT.to_string();
+    let limit = oxyde_config::models::preferences::MAX_SEARCH_LIMIT.to_string();
     rows.extend([
         (Message::SettingsLanguage, Trailing::Icon),
         (Message::SettingsDateFormat, Trailing::Icon),
@@ -140,7 +140,7 @@ pub(super) fn display_groups(
             |view, cx| view.toggle_hidden_files(cx),
         ))
         .when(
-            oxyde_lib::platform::platform().has_system_file_attribute(),
+            crate::ui::platform::platform().has_system_file_attribute(),
             |column| {
                 column.child(toggle(
                     Toggle {

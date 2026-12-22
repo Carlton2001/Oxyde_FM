@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 const A: &str = "C:/folder/a.txt";
 const B: &str = "C:/folder/b.txt";

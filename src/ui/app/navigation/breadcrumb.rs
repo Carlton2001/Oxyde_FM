@@ -26,7 +26,7 @@ impl OxydeApp {
         let (show_hidden, show_system) = (self.show_hidden, self.show_system);
         let task_window = self.current_window;
         cx.spawn(async move |this, cx| {
-            let listed = oxyde_lib::commands::io::list_dir(
+            let listed = oxyde_archive::commands::io::list_dir(
                 request.1.clone(),
                 Some(show_hidden),
                 Some(show_system),
@@ -117,7 +117,7 @@ impl OxydeApp {
         self.breadcrumb_editing = true;
         // A name that is not UTF-8 is edited with U+FFFD.
         let path = typed.clone().unwrap_or_else(|| {
-            crate::ui::components::input::native_path_text(&oxyde_lib::utils::path_text::display(
+            crate::ui::components::input::native_path_text(&oxyde_core::utils::path_text::display(
                 &path,
             ))
         });
@@ -344,7 +344,7 @@ fn resolved_path(typed: &str, location: &str) -> Option<String> {
 /// A folder, or an archive or a folder in one, opened as a folder like a double click does.
 fn typed_location_exists(path: &str) -> bool {
     let path = std::path::Path::new(path);
-    path.is_dir() || oxyde_lib::utils::archive::resolve_virtual_path(path).is_some()
+    path.is_dir() || oxyde_core::utils::archive::resolve_virtual_path(path).is_some()
 }
 
 async fn validate_path_in_background(
@@ -353,8 +353,8 @@ async fn validate_path_in_background(
 ) -> bool {
     tokio::task::spawn_blocking(move || {
         path == "__network_vincinity__"
-            || oxyde_lib::commands::io::is_network_server(&path)
-            || oxyde_lib::platform::platform().is_remote_uri(&path)
+            || oxyde_archive::commands::io::is_network_server(&path)
+            || crate::ui::platform::platform().is_remote_uri(&path)
             || is_dir(&path)
     })
     .await

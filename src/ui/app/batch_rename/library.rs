@@ -6,7 +6,7 @@ use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::components::input::{InputAppearance, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{
+use oxyde_fs::commands::batch_rename::{
     Action, DateFormat, Draft, Field, Missing, Order, Part, Recipe, Rule, SavedRecipe,
 };
 use std::collections::{HashMap, HashSet};
@@ -257,7 +257,7 @@ impl BatchRenameWindow {
                 Some(recipe) => *recipe = saved,
                 None => {
                     recipes.push(saved);
-                    recipes.sort_by(|a, b| oxyde_lib::utils::compare_natural(&a.name, &b.name));
+                    recipes.sort_by(|a, b| oxyde_core::utils::compare_natural(&a.name, &b.name));
                 }
             }
         });
@@ -274,7 +274,7 @@ impl BatchRenameWindow {
         let shown = self.owner.upgrade().and_then(|owner| {
             let state = &owner.read(cx).state;
             let pane = state.find_pane(&state.active_pane_id)?;
-            let path = oxyde_lib::utils::path_text::decode(&pane.active_tab().path);
+            let path = oxyde_core::utils::path_text::decode(&pane.active_tab().path);
             path.is_absolute().then_some(path)
         });
         shown.unwrap_or_else(|| crate::ui::workspace::WorkspaceState::home_location().into())
@@ -313,7 +313,7 @@ impl BatchRenameWindow {
     }
 
     fn import(&mut self, window: &Window, cx: &mut Context<Self>) {
-        use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
+        use crate::ui::platform::{FileTypeFilter, FileTypePattern};
         let title = cx.i18n().text(Message::BatchImportTitle).to_string();
         let accept = cx.i18n().text(Message::BatchImportAccept).to_string();
         let filters = vec![FileTypeFilter {

@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 fn group(sizes: &[u64]) -> DuplicateGroup {
     DuplicateGroup {

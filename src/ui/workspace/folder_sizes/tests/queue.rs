@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::workspace::{FileUpdate, SortColumn, SortDirection};
-use oxyde_lib::models::FolderSizeResult;
+use oxyde_platform_api::models::FolderSizeResult;
 use std::{
     collections::HashSet,
     sync::{
@@ -239,7 +239,7 @@ fn nested_filesystem_changes_recompute_the_target_and_refresh_keeps_other_totals
     tab.show_size_histogram = true;
     let list = || {
         runtime
-            .block_on(oxyde_lib::commands::io::list_dir_unsorted(
+            .block_on(oxyde_archive::commands::io::list_dir_unsorted(
                 path.clone(),
                 Some(true),
                 Some(true),
@@ -256,7 +256,9 @@ fn nested_filesystem_changes_recompute_the_target_and_refresh_keeps_other_totals
         let count = batch.len();
         for (path, revision) in batch {
             let size = runtime
-                .block_on(oxyde_lib::commands::io::calculate_folder_size(path.clone()))
+                .block_on(oxyde_archive::commands::io::calculate_folder_size(
+                    path.clone(),
+                ))
                 .unwrap();
             assert!(tab.folder_sizes.current(0, &path, revision));
             assert!(tab.apply_preparation(

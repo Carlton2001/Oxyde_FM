@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::models::file_entry::NativeFileKind;
+use oxyde_platform_api::models::file_entry::NativeFileKind;
 
 #[test]
 fn preparation_attaches_native_categories_before_publishing_filtered_files() {

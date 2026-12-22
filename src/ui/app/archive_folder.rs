@@ -23,7 +23,7 @@ impl OxydeApp {
             .text_with_args(Message::NewFolderNumbered, &args)
             .replace(['\u{2068}', '\u{2069}'], "");
         let parent = std::path::PathBuf::from(&folder);
-        let mut operation = oxyde_lib::systems::file_ops::FileOperation::new_archive_folder(
+        let mut operation = oxyde_fs::systems::file_ops::FileOperation::new_archive_folder(
             parent.clone(),
             move |index| {
                 if index == 0 {

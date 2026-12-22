@@ -27,7 +27,7 @@ use super::OxydeApp;
 use crate::ui::components::input::TextInput;
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{
+use oxyde_fs::commands::batch_rename::{
     Action, Cache, Evaluation, Field, Progress, Recipe, Request, Step,
 };
 use std::cell::{Cell, RefCell};
@@ -161,7 +161,7 @@ impl OxydeApp {
         let local = |path: &String| {
             !path.contains("://")
                 && !path.starts_with("::{")
-                && oxyde_lib::utils::path_text::decode(path).is_absolute()
+                && oxyde_core::utils::path_text::decode(path).is_absolute()
         };
         let refused = tab.archive_root.is_some()
             || tab.path == "trash://"
@@ -183,12 +183,12 @@ impl OxydeApp {
             .iter()
             .filter(|path| !shown.contains(path))
             .collect();
-        hidden.sort_by(|a, b| oxyde_lib::utils::compare_natural(a, b));
+        hidden.sort_by(|a, b| oxyde_core::utils::compare_natural(a, b));
         paths.extend(hidden);
         Offer::Paths(
             paths
                 .into_iter()
-                .map(|path| oxyde_lib::utils::path_text::decode(path))
+                .map(|path| oxyde_core::utils::path_text::decode(path))
                 .collect(),
         )
     }

@@ -193,7 +193,7 @@ pub(crate) fn available_size(window: &Window, cx: &App) -> Size<Pixels> {
         let area = raw_window_handle::HasWindowHandle::window_handle(window)
             .ok()
             .and_then(|handle| {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .popup_work_area_size(handle.as_raw())
                     .ok()
             })

@@ -9,7 +9,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use oxyde_lib::models::permissions::{executable, Account, PermissionClass, UnixPermissions};
+use oxyde_core::models::permissions::{executable, Account, PermissionClass, UnixPermissions};
 
 /// The account chosen among those offered, or the item's own.
 fn account_name(offered: &[Account], own: &Account, id: u32) -> String {

@@ -184,7 +184,7 @@ impl Render for OxydeApp {
                 let h = handle.clone();
                 move |event, _, cx| {
                     h.update(cx, |app, cx| {
-                        app.external_drop.effect = oxyde_lib::platform::FileDropEffect::None;
+                        app.external_drop.effect = crate::ui::platform::FileDropEffect::None;
                         app.external_drop.submitted = false;
                         app.sync_pointer_modifiers(event.event.modifiers, cx);
                     })

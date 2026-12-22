@@ -1,6 +1,6 @@
 use crate::ui::date_groups::DateGroup;
 use crate::ui::workspace::{FilterColumn, SizeCategory, TabState};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 #[test]
 fn checking_values_of_a_column_keeps_its_facet_key_and_other_changes_do_not() {

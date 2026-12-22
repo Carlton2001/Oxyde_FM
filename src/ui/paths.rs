@@ -1,6 +1,6 @@
 //! Paths compared as the platform treats them, and the location above each.
 
-use oxyde_lib::models::DriveInfo;
+use oxyde_platform_api::models::DriveInfo;
 use std::path::{Path, PathBuf};
 
 /// The form two spellings of one path share. Windows ignores separators, the
@@ -17,14 +17,14 @@ fn comparable(path: &Path) -> PathBuf {
             text = rest.to_string();
         }
         let text = text.trim_end_matches('\\');
-        if let Some(rest) = oxyde_lib::platform::wsl_relative(text) {
+        if let Some(rest) = crate::ui::platform::wsl_relative(text) {
             // Both names of the root, and the distribution's name, ignore case.
             let rest = rest.trim_start_matches('\\');
             let (distribution, inner) = rest.split_once('\\').unwrap_or((rest, ""));
             return PathBuf::from(
                 format!(
                     r"{}\{}\{inner}",
-                    oxyde_lib::platform::WSL_ROOT,
+                    crate::ui::platform::WSL_ROOT,
                     distribution.to_lowercase()
                 )
                 .trim_end_matches('\\'),
@@ -53,7 +53,7 @@ pub(crate) fn path_within(path: &Path, root: &Path) -> bool {
 /// root to its server, anything else to its parent folder. None at a root. `drives`
 /// gives the shares GVfs mounted, whose root is a local folder named after no server.
 pub(crate) fn parent_location(path: &str, drives: &[DriveInfo]) -> Option<String> {
-    if oxyde_lib::commands::io::is_network_server(path) {
+    if oxyde_archive::commands::io::is_network_server(path) {
         return Some(NETWORK_NEIGHBORHOOD.into());
     }
     #[cfg(target_os = "windows")]
@@ -86,7 +86,7 @@ pub(crate) fn up_location(path: &str, drives: &[DriveInfo]) -> Option<String> {
 /// The network neighbourhood or a server's list of shares: places to open, where
 /// nothing is created, pasted, moved, renamed or removed.
 pub(crate) fn is_network_listing(path: &str) -> bool {
-    path == NETWORK_NEIGHBORHOOD || oxyde_lib::commands::io::is_network_server(path)
+    path == NETWORK_NEIGHBORHOOD || oxyde_archive::commands::io::is_network_server(path)
 }
 
 /// A place no file operation reads or writes: the network neighbourhood, a server, a
@@ -95,7 +95,7 @@ pub(crate) fn is_network_listing(path: &str) -> bool {
 pub(crate) fn is_network_place(path: &str) -> bool {
     is_network_listing(path)
         || path.starts_with("::{")
-        || oxyde_lib::platform::platform().is_remote_uri(path)
+        || crate::ui::platform::platform().is_remote_uri(path)
 }
 
 /// The entry that stands for `previous` in `parent` when Up led there from the root of
@@ -147,7 +147,7 @@ fn share_server(path: &str) -> Option<String> {
         && !matches!(server, "?" | ".")
         && !share.is_empty()
         && !share.contains('\\');
-    (valid && !oxyde_lib::platform::is_wsl_path(path)).then(|| format!(r"\\{server}"))
+    (valid && !crate::ui::platform::is_wsl_path(path)).then(|| format!(r"\\{server}"))
 }
 
 #[cfg(test)]

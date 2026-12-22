@@ -19,7 +19,7 @@ use gpui::{
     AnyView, Entity, FocusHandle, ScrollHandle, Subscription, Task, UniformListScrollHandle,
     WeakEntity,
 };
-use oxyde_lib::commands::duplicates::{
+use oxyde_search::commands::duplicates::{
     cancel_find_duplicates, DuplicateGroup, DuplicateSearchState,
 };
 use std::{collections::HashSet, sync::Arc};

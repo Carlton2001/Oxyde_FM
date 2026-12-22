@@ -209,7 +209,7 @@ impl OxydeApp {
                 cx.i18n().text(Message::SidebarNetwork).to_string()
             } else if tab_data.path == "trash://" {
                 cx.i18n().text(Message::SidebarTrash).to_string()
-            } else if tab_data.path == oxyde_lib::platform::WSL_ROOT {
+            } else if tab_data.path == crate::ui::platform::WSL_ROOT {
                 cx.i18n().text(Message::SidebarLinux).to_string()
             } else if let Some(name) = drive_name {
                 name
@@ -223,7 +223,7 @@ impl OxydeApp {
                     .path
                     .split(std::path::is_separator)
                     .rfind(|p| !p.is_empty())
-                    .map(oxyde_lib::utils::path_text::display)
+                    .map(oxyde_core::utils::path_text::display)
                     .unwrap_or_else(|| cx.i18n().text(Message::UnknownItem).to_string())
             };
 
@@ -247,7 +247,7 @@ impl OxydeApp {
                     "settings://" => TabIcon::Svg("icons/settings.svg"),
                     "__network_vincinity__" => TabIcon::Svg("icons/globe.svg"),
                     "trash://" => TabIcon::Svg("icons/trash-sidebar.svg"),
-                    oxyde_lib::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
+                    crate::ui::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
                     _ => {
                         if let Some(drive) = self.places.drives.iter().find(|drive| {
                             crate::ui::paths::paths_match(&drive.path, &tab_data.path)

@@ -2,10 +2,10 @@
 //! style of the running desktop. The desktop chooses which buttons appear, their
 //! order and their side.
 
+use crate::ui::platform::WindowControlStyle;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use oxyde_lib::platform::WindowControlStyle;
 
 /// Caption symbols use a 12-unit grid and a one-unit stroke, independently of the
 /// Lucide assets and their global stroke setting. Adwaita has bolder symbols on a
@@ -82,7 +82,7 @@ pub(crate) fn render(
     cx: &App,
     on_close: OnClose,
 ) -> impl IntoElement {
-    let style = oxyde_lib::platform::platform().window_control_style();
+    let style = crate::ui::platform::platform().window_control_style();
     let buttons = buttons(cx.button_layout(), side, allow_resize);
     let outermost = match side {
         Side::Left => buttons.first().copied(),

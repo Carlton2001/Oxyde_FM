@@ -27,7 +27,7 @@ pub(crate) use window::close_viewer_windows;
 
 use super::OxydeApp;
 use gpui::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::{collections::HashSet, sync::Arc};
 
 /// Key of the Viewer that Space opens in a window of its own: no tab holds it, so no
@@ -109,7 +109,7 @@ pub(crate) struct Viewer {
 /// whenever no image is shown, so PDF sessions and players can start at once.
 fn release_image_decoder(cx: &mut App) {
     cx.background_executor()
-        .spawn(async { oxyde_lib::platform::platform().release_viewer_images() })
+        .spawn(async { crate::ui::platform::platform().release_viewer_images() })
         .detach();
 }
 
@@ -426,7 +426,7 @@ impl Viewer {
         });
         // Process startup dominates a first image; pay it while the user selects.
         cx.background_executor()
-            .spawn(async { oxyde_lib::platform::platform().warm_viewer_images() })
+            .spawn(async { crate::ui::platform::platform().warm_viewer_images() })
             .detach();
         // The owner is being updated while it constructs this child. Read its
         // initial preferences at the call site, never through owner.read here.
@@ -603,14 +603,15 @@ impl Viewer {
         use crate::ui::components::icons::{AUDIO_EXTENSIONS, VIDEO_EXTENSIONS};
         let extension = media_overlay::file_extension(&file.name);
         self.audio = AUDIO_EXTENSIONS.contains(extension.as_str())
-            || file.native_kind == Some(oxyde_lib::models::file_entry::NativeFileKind::Audio);
+            || file.native_kind
+                == Some(oxyde_platform_api::models::file_entry::NativeFileKind::Audio);
         self.native_media = self.audio
             || VIDEO_EXTENSIONS.contains(extension.as_str())
             || matches!(
                 file.native_kind,
                 Some(
-                    oxyde_lib::models::file_entry::NativeFileKind::Audio
-                        | oxyde_lib::models::file_entry::NativeFileKind::Video
+                    oxyde_platform_api::models::file_entry::NativeFileKind::Audio
+                        | oxyde_platform_api::models::file_entry::NativeFileKind::Video
                 )
             );
         if self.native_media {

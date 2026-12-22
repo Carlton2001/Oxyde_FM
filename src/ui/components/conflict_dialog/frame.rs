@@ -5,7 +5,7 @@ use crate::ui::format::format_number;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::ConflictAction;
+use oxyde_platform_api::models::ConflictAction;
 
 pub(super) fn render_frame(
     pending: &PendingFileOperation,

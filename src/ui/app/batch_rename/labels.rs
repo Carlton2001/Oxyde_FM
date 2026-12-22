@@ -2,7 +2,7 @@
 use super::template::{display, Names};
 use crate::ui::components::dropdown::IconName;
 use crate::ui::i18n::{FluentArgs, I18n, Message as M};
-use oxyde_lib::commands::batch_rename::{
+use oxyde_fs::commands::batch_rename::{
     readable, Action, Branch, CounterStyle, DateFormat, Field, Missing, Numbers, Order, Part,
     Problem, RowProblem, Rule, Scope, Test,
 };

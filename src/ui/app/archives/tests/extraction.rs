@@ -1,5 +1,5 @@
 use super::extraction_jobs;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::path::PathBuf;
 
 fn real(path: &str) -> FileEntry {

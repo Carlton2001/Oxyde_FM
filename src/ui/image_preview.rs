@@ -3,7 +3,7 @@ use crate::ui::i18n::Message;
 use gpui::{RenderImage, SvgRenderer};
 #[cfg(test)]
 use image::{DynamicImage, Frame, ImageFormat, RgbaImage};
-use oxyde_lib::utils::image_preview_decode::{Policy, POLICY};
+use oxyde_preview::utils::image_preview_decode::{Policy, POLICY};
 #[cfg(any(target_os = "windows", test))]
 use std::io::Read;
 use std::{fmt, path::Path, sync::Arc};
@@ -57,11 +57,11 @@ pub(crate) struct PreviewImage {
 
 #[cfg(any(target_os = "windows", test))]
 fn read_bounded(input: impl Read, limit: usize) -> Result<Vec<u8>, PreviewError> {
-    oxyde_lib::utils::image_preview_decode::read_bounded(input, limit).map_err(convert_error)
+    oxyde_preview::utils::image_preview_decode::read_bounded(input, limit).map_err(convert_error)
 }
 #[cfg(any(target_os = "windows", test))]
-fn convert_error(error: oxyde_lib::utils::image_preview_decode::PreviewError) -> PreviewError {
-    use oxyde_lib::utils::image_preview_decode::PreviewError as DecodeError;
+fn convert_error(error: oxyde_preview::utils::image_preview_decode::PreviewError) -> PreviewError {
+    use oxyde_preview::utils::image_preview_decode::PreviewError as DecodeError;
     match error {
         DecodeError::Limit(value) => PreviewError::Limit(value),
         DecodeError::Read(value) => PreviewError::Read(value),
@@ -75,10 +75,11 @@ fn decode(
     renderer: &SvgRenderer,
     policy: Policy,
 ) -> Result<PreviewImage, PreviewError> {
-    let decoded = oxyde_lib::utils::image_preview_decode::decode(data, policy, &|data, policy| {
-        svg(data, renderer, policy)
-    })
-    .map_err(convert_error)?;
+    let decoded =
+        oxyde_preview::utils::image_preview_decode::decode(data, policy, &|data, policy| {
+            svg(data, renderer, policy)
+        })
+        .map_err(convert_error)?;
     let image = Arc::new(RenderImage::new(decoded.frames));
     crate::ui::preview_budget::admit(&image).map_err(PreviewError::Memory)?;
     Ok(PreviewImage {
@@ -117,7 +118,7 @@ pub(crate) fn load_viewer(
         path,
         renderer,
         "image-viewer",
-        oxyde_lib::utils::image_preview_decode::VIEWER_POLICY,
+        oxyde_preview::utils::image_preview_decode::VIEWER_POLICY,
     )?;
     crate::ui::memory_diagnostics::track(
         &preview.image,
@@ -143,16 +144,16 @@ fn load_path_mode(
     }
     let _ = renderer;
     let limits = if viewer {
-        oxyde_lib::utils::preview_protocol::VIEWER
+        crate::ui::preview_protocol::VIEWER
     } else {
-        oxyde_lib::utils::preview_protocol::PREVIEW
+        crate::ui::preview_protocol::PREVIEW
     };
-    let reply = oxyde_lib::platform::platform()
+    let reply = crate::ui::platform::platform()
         .run_preview_worker(mode, path)
-        .and_then(|bytes| oxyde_lib::utils::preview_protocol::decode_owned_with(bytes, limits))
+        .and_then(|bytes| crate::ui::preview_protocol::decode_owned_with(bytes, limits))
         .map_err(|error| PreviewError::Worker(error.to_string()))?;
     match reply {
-        oxyde_lib::utils::preview_protocol::Reply::Images {
+        crate::ui::preview_protocol::Reply::Images {
             frames,
             limited,
             natural_size,
@@ -167,10 +168,10 @@ fn load_path_mode(
                 natural_size,
             })
         }
-        oxyde_lib::utils::preview_protocol::Reply::Error { limit: true, .. } => {
+        crate::ui::preview_protocol::Reply::Error { limit: true, .. } => {
             Err(PreviewError::Limit("worker decoder limits"))
         }
-        oxyde_lib::utils::preview_protocol::Reply::Error { detail, .. } => {
+        crate::ui::preview_protocol::Reply::Error { detail, .. } => {
             Err(PreviewError::Decode(detail))
         }
         _ => Err(PreviewError::Worker("Unexpected preview reply".into())),
@@ -179,11 +180,9 @@ fn load_path_mode(
 
 /// Worker side of the image modes. Fonts load only for an SVG: rasters must not pay.
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn worker_reply(
-    mode: &str,
-    path: &Path,
-) -> Option<oxyde_lib::utils::preview_protocol::Reply> {
-    use oxyde_lib::utils::{image_preview_decode as decoder, preview_protocol::Reply};
+pub(crate) fn worker_reply(mode: &str, path: &Path) -> Option<crate::ui::preview_protocol::Reply> {
+    use crate::ui::preview_protocol::Reply;
+    use oxyde_preview::utils::image_preview_decode as decoder;
     let policy = match mode {
         "image" => POLICY,
         "image-thumbnail" => Policy {
@@ -195,7 +194,7 @@ pub(crate) fn worker_reply(
         _ => return None,
     };
     let renderer = std::sync::OnceLock::new();
-    let decoded = oxyde_lib::utils::open_regular::open_regular(std::path::Path::new(path))
+    let decoded = oxyde_core::utils::open_regular::open_regular(std::path::Path::new(path))
         .map_err(|error| decoder::PreviewError::Read(error.to_string()))
         .and_then(|file| decoder::read_bounded(file, policy.encoded_bytes))
         .and_then(|data| {

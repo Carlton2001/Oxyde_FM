@@ -8,7 +8,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::ConflictAction;
+use oxyde_platform_api::models::ConflictAction;
 
 /// Levels of indentation shown in the advanced list; deeper rows align with the last.
 const MAX_INDENT: usize = 6;

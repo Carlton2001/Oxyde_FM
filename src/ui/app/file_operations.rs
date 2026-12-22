@@ -18,11 +18,13 @@ pub(crate) struct DeleteRetry {
 
 fn actionable_transfer_paths(
     paths: Vec<String>,
-    resolutions: &std::collections::HashMap<String, oxyde_lib::models::ConflictAction>,
+    resolutions: &std::collections::HashMap<String, oxyde_platform_api::models::ConflictAction>,
 ) -> Vec<String> {
     paths
         .into_iter()
-        .filter(|path| resolutions.get(path) != Some(&oxyde_lib::models::ConflictAction::Skip))
+        .filter(|path| {
+            resolutions.get(path) != Some(&oxyde_platform_api::models::ConflictAction::Skip)
+        })
         .collect()
 }
 
@@ -38,10 +40,10 @@ impl OxydeApp {
         // The disabled button tells why; the shortcut says it the same way.
         if let Some(block) = self.history.summary().undo_blocked {
             let message = match block {
-                oxyde_lib::models::transaction::UndoBlock::Overwrite => {
+                oxyde_fs::models::transaction::UndoBlock::Overwrite => {
                     Message::UndoOverwriteUnavailable
                 }
-                oxyde_lib::models::transaction::UndoBlock::Archive => {
+                oxyde_fs::models::transaction::UndoBlock::Archive => {
                     Message::UndoArchiveUnavailable
                 }
             };
@@ -61,7 +63,7 @@ impl OxydeApp {
             async move {
                 let runtime = tokio::runtime::Handle::current();
                 let result = tokio::task::spawn_blocking(move || {
-                    runtime.block_on(oxyde_lib::commands::ops::undo_last_action_report(&history))
+                    runtime.block_on(oxyde_fs::commands::ops::undo_last_action_report(&history))
                 })
                 .await;
                 handle.update(&mut cx, |this, cx| this.reporting_from(origin, |this| {
@@ -85,7 +87,7 @@ impl OxydeApp {
                         }
                     }
                     let refresh_files = matches!(&result, Ok(Ok(report)) if report.transaction.is_some())
-                        || matches!(&result, Ok(Err(oxyde_lib::models::CommandError::TrashError(_))) | Err(_));
+                        || matches!(&result, Ok(Err(oxyde_core::models::CommandError::TrashError(_))) | Err(_));
                     if refresh_files { this.refresh_all_tabs(cx); }
                     cx.notify();
                 }));
@@ -113,7 +115,7 @@ impl OxydeApp {
                 let runtime = tokio::runtime::Handle::current();
                 // A copy made again shows in the operations panel, where it can be stopped.
                 let (queued, shown) = futures::channel::oneshot::channel();
-                let panel = oxyde_lib::systems::file_ops::RedoCopyPanel {
+                let panel = oxyde_fs::systems::file_ops::RedoCopyPanel {
                     manager: operations.clone(),
                     runtime: runtime.clone(),
                     history: history.clone(),
@@ -121,7 +123,7 @@ impl OxydeApp {
                     queued: std::sync::Mutex::new(Some(queued)),
                 };
                 let redo = tokio::task::spawn_blocking(move || {
-                    runtime.block_on(oxyde_lib::commands::ops::redo_last_action_shown(
+                    runtime.block_on(oxyde_fs::commands::ops::redo_last_action_shown(
                         &history, &panel,
                     ))
                 });
@@ -137,7 +139,7 @@ impl OxydeApp {
                 // Stopped from the panel, which shows it: the entry stays to redo.
                 let stopped = copy.as_ref().is_some_and(|id| {
                     operations.operation_progress(id).is_some_and(|progress| {
-                        progress.status == oxyde_lib::systems::file_ops::OpStatus::Cancelled
+                        progress.status == oxyde_fs::systems::file_ops::OpStatus::Cancelled
                     })
                 });
                 handle.update(&mut cx, |this, cx| {
@@ -169,7 +171,7 @@ impl OxydeApp {
                         let refresh_files = matches!(&result, Ok(Ok(Some(_))))
                             || matches!(
                                 &result,
-                                Ok(Err(oxyde_lib::models::CommandError::TrashError(_))) | Err(_)
+                                Ok(Err(oxyde_core::models::CommandError::TrashError(_))) | Err(_)
                             );
                         if refresh_files {
                             this.refresh_all_tabs(cx);
@@ -212,7 +214,7 @@ impl OxydeApp {
     /// them like any other files, with the usual conflicts, progress and undo.
     pub(crate) fn import_streamed_files(
         &mut self,
-        files: oxyde_lib::platform::StreamedFiles,
+        files: crate::ui::platform::StreamedFiles,
         target_dir: String,
         cx: &mut Context<Self>,
     ) {
@@ -254,7 +256,7 @@ impl OxydeApp {
         paths: Vec<String>,
         target_dir: String,
         is_move: bool,
-        staging: Option<std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+        staging: Option<std::rc::Rc<crate::ui::platform::DropStaging>>,
         cx: &mut Context<Self>,
     ) {
         // Menus and keys already refuse these; drops reach here directly.
@@ -284,18 +286,18 @@ impl OxydeApp {
                 let checked = tokio::task::spawn_blocking(move || {
                     if is_move {
                         check_paths.retain(|source| {
-                            !oxyde_lib::commands::ops::is_self_transfer(
+                            !oxyde_fs::commands::ops::is_self_transfer(
                                 std::path::Path::new(source),
                                 std::path::Path::new(&check_destination),
                             )
                         });
                     }
                     let response =
-                        runtime_for_check.block_on(oxyde_lib::commands::ops::check_conflicts(
+                        runtime_for_check.block_on(oxyde_fs::commands::ops::check_conflicts(
                             check_paths.clone(),
                             check_destination,
                         ))?;
-                    Ok::<_, oxyde_lib::models::CommandError>((check_paths, response))
+                    Ok::<_, oxyde_core::models::CommandError>((check_paths, response))
                 })
                 .await;
                 handle.update(&mut cx, |this, cx| {
@@ -344,12 +346,14 @@ impl OxydeApp {
         paths: Vec<String>,
         target_dir: String,
         is_move: bool,
-        resolutions: Option<std::collections::HashMap<String, oxyde_lib::models::ConflictAction>>,
+        resolutions: Option<
+            std::collections::HashMap<String, oxyde_platform_api::models::ConflictAction>,
+        >,
         runtime: tokio::runtime::Handle,
-        staging: Option<std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+        staging: Option<std::rc::Rc<crate::ui::platform::DropStaging>>,
         cx: &mut Context<Self>,
     ) {
-        use oxyde_lib::systems::file_ops::{FileOpType, FileOperation};
+        use oxyde_fs::systems::file_ops::{FileOpType, FileOperation};
         let mut op = FileOperation::new(
             if is_move {
                 FileOpType::Move
@@ -382,7 +386,7 @@ impl OxydeApp {
 
     /// `quiet`: whoever queued the operation reports its end, as a Redo does its copy.
     fn watch_operation(&mut self, op_id: String, quiet: bool, cx: &mut Context<Self>) {
-        use oxyde_lib::systems::file_ops::{FileOpType, OpStatus};
+        use oxyde_fs::systems::file_ops::{FileOpType, OpStatus};
         let operations = self.file_ops.clone();
         let Some(handle) = self.handle.clone() else {
             return;
@@ -612,14 +616,14 @@ impl OxydeApp {
 fn delete_retry(
     outcomes: std::collections::HashMap<
         std::path::PathBuf,
-        oxyde_lib::systems::file_ops::ItemOutcome,
+        oxyde_fs::systems::file_ops::ItemOutcome,
     >,
-    op_type: &oxyde_lib::systems::file_ops::FileOpType,
+    op_type: &oxyde_fs::systems::file_ops::FileOpType,
     error: &str,
 ) -> Option<DeleteRetry> {
-    use oxyde_lib::systems::file_ops::{FileOpType, ItemOutcome};
+    use oxyde_fs::systems::file_ops::{FileOpType, ItemOutcome};
     // Closing programs would not help: the mount stays until unmounted.
-    if oxyde_lib::models::error::MountNotEntered::from_message(error).is_some() {
+    if oxyde_core::models::error::MountNotEntered::from_message(error).is_some() {
         return None;
     }
     let permanent = match op_type {

@@ -24,10 +24,10 @@ async fn calculate(
 ) -> (
     String,
     u64,
-    Result<oxyde_lib::models::FolderSizeResult, oxyde_lib::models::CommandError>,
+    Result<oxyde_platform_api::models::FolderSizeResult, oxyde_core::models::CommandError>,
 ) {
     let result =
-        oxyde_lib::commands::io::calculate_folder_size_cancellable(path.clone(), cancellation)
+        oxyde_archive::commands::io::calculate_folder_size_cancellable(path.clone(), cancellation)
             .await;
     (path, revision, result)
 }

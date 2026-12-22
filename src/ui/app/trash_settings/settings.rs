@@ -76,26 +76,26 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
                 let runtime = tokio::runtime::Handle::current();
-                let drives: Vec<_> = oxyde_lib::platform::platform()
+                let drives: Vec<_> = crate::ui::platform::platform()
                     .volumes()
                     .list(true)
                     .into_iter()
                     // Drives with a Recycle Bin: Windows has none on USB sticks or SUBST drives.
                     .filter(|drive| {
                         matches!(drive.drive_type.as_str(), "fixed" | "removable")
-                            && oxyde_lib::platform::platform()
+                            && crate::ui::platform::platform()
                                 .has_recycle_bin(std::path::Path::new(&drive.path))
                     })
                     .collect();
                 // What can be read shows; failures are reported beside it, the first
                 // one for the drive settings.
                 let usage =
-                    runtime.block_on(oxyde_lib::commands::ops::get_total_recycle_bin_usage());
+                    runtime.block_on(oxyde_fs::commands::ops::get_total_recycle_bin_usage());
                 let mut failure = None;
                 let mut readable = Vec::new();
                 let mut configs = Vec::new();
                 for drive in drives {
-                    match oxyde_lib::platform::platform().recycle_bin_config(drive.path.clone()) {
+                    match crate::ui::platform::platform().recycle_bin_config(drive.path.clone()) {
                         Ok(config) => {
                             readable.push(drive);
                             configs.push(config);
@@ -262,7 +262,7 @@ impl OxydeApp {
                 let mut saved = Vec::new();
                 for config in changed {
                     if let Err(error) =
-                        oxyde_lib::platform::platform().set_recycle_bin_config(config.clone())
+                        crate::ui::platform::platform().set_recycle_bin_config(config.clone())
                     {
                         return (saved, Some(error));
                     }
@@ -336,8 +336,8 @@ impl OxydeApp {
             let result = tokio::task::spawn_blocking(|| {
                 tokio::runtime::Handle::current().block_on(async {
                     // Read again even after a failure: part of the Trash may be gone.
-                    let emptied = oxyde_lib::commands::ops::empty_trash().await;
-                    let usage = oxyde_lib::commands::ops::get_total_recycle_bin_usage().await;
+                    let emptied = oxyde_fs::commands::ops::empty_trash().await;
+                    let usage = oxyde_fs::commands::ops::get_total_recycle_bin_usage().await;
                     (emptied, usage)
                 })
             })

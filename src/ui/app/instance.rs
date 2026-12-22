@@ -2,9 +2,9 @@
 //! in the main window, items selected in their folder, or their Properties; and what
 //! the desktop portal asks for: a file, in a window of its own.
 use super::OxydeApp;
+use crate::ui::platform::{InstanceMessage, InstanceRequest};
 use futures::StreamExt;
 use gpui::Context;
-use oxyde_lib::platform::{InstanceMessage, InstanceRequest};
 
 /// Items grouped by folder, folders in the order their first item came. A root, in
 /// no folder, is shown itself, nothing selected.

@@ -227,7 +227,7 @@ pub(super) fn search_limit_row(
     handle: Entity<OxydeApp>,
     cx: &App,
 ) -> impl IntoElement {
-    use oxyde_lib::models::preferences::{MAX_SEARCH_LIMIT, SEARCH_LIMIT_STEP};
+    use oxyde_config::models::preferences::{MAX_SEARCH_LIMIT, SEARCH_LIMIT_STEP};
     let theme = *cx.theme();
     let limit = view.search_limit();
     let reset_handle = handle.clone();

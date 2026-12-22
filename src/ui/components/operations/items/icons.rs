@@ -1,5 +1,5 @@
 use crate::ui::components::icons::{entry_icon, IconType};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 #[cfg(test)]
 #[path = "tests/icons.rs"]
@@ -10,18 +10,20 @@ mod tests;
 pub(super) fn resolve_entry(
     source: &std::path::Path,
     destination: Option<&std::path::Path>,
-) -> Result<FileEntry, oxyde_lib::models::CommandError> {
-    oxyde_lib::models::get_file_entry_from_path(source).or_else(|error| match destination {
-        Some(destination) => oxyde_lib::models::get_file_entry_from_path(destination),
-        None => Err(error),
-    })
+) -> Result<FileEntry, oxyde_core::models::CommandError> {
+    oxyde_platform_api::models::get_file_entry_from_path(source).or_else(
+        |error| match destination {
+            Some(destination) => oxyde_platform_api::models::get_file_entry_from_path(destination),
+            None => Err(error),
+        },
+    )
 }
 
 #[cfg(test)]
 fn resolve(
     source: &std::path::Path,
     destination: Option<&std::path::Path>,
-) -> Result<(String, IconType), oxyde_lib::models::CommandError> {
+) -> Result<(String, IconType), oxyde_core::models::CommandError> {
     resolve_entry(source, destination).map(|entry| (entry.path.clone(), entry_icon(&entry)))
 }
 

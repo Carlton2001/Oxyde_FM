@@ -1,5 +1,5 @@
 use crate::ui::i18n::Message;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FileFamily {
@@ -67,12 +67,18 @@ impl FileFamily {
             _ if crate::ui::file_types::is_script_file(&file.name) => Self::Scripts,
             _ if crate::ui::file_types::is_code_file(&file.name) => Self::Code,
             _ => match file.native_kind {
-                Some(oxyde_lib::models::file_entry::NativeFileKind::Documents) => Self::Documents,
-                Some(oxyde_lib::models::file_entry::NativeFileKind::Images) => Self::Images,
-                Some(oxyde_lib::models::file_entry::NativeFileKind::Audio) => Self::Audio,
-                Some(oxyde_lib::models::file_entry::NativeFileKind::Video) => Self::Video,
-                Some(oxyde_lib::models::file_entry::NativeFileKind::Archives) => Self::Archives,
-                Some(oxyde_lib::models::file_entry::NativeFileKind::Applications) => {
+                Some(oxyde_platform_api::models::file_entry::NativeFileKind::Documents) => {
+                    Self::Documents
+                }
+                Some(oxyde_platform_api::models::file_entry::NativeFileKind::Images) => {
+                    Self::Images
+                }
+                Some(oxyde_platform_api::models::file_entry::NativeFileKind::Audio) => Self::Audio,
+                Some(oxyde_platform_api::models::file_entry::NativeFileKind::Video) => Self::Video,
+                Some(oxyde_platform_api::models::file_entry::NativeFileKind::Archives) => {
+                    Self::Archives
+                }
+                Some(oxyde_platform_api::models::file_entry::NativeFileKind::Applications) => {
                     Self::Applications
                 }
                 None => Self::Other,

@@ -4,11 +4,11 @@
 //! action waiting for the answer would never hear of it.
 
 use super::OxydeApp;
-use futures::channel::oneshot;
-use gpui::*;
-use oxyde_lib::platform::{
+use crate::ui::platform::{
     FileChooserParent, FileChooserPurpose, FileChooserRequest, FileTypeFilter,
 };
+use futures::channel::oneshot;
+use gpui::*;
 use std::path::PathBuf;
 
 /// Brings `chooser` forward; true when there is one.

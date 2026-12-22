@@ -183,10 +183,10 @@ mod filename_tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn network_tooltips_show_only_available_network_properties() {
-        let file = oxyde_lib::models::FileEntry {
+        let file = oxyde_platform_api::models::FileEntry {
             name: "PC".into(),
             path: "\\\\PC".into(),
-            network_details: Some(oxyde_lib::models::file_entry::NetworkDetails {
+            network_details: Some(oxyde_platform_api::models::file_entry::NetworkDetails {
                 category: "Computer".into(),
                 workgroup: "WORKGROUP".into(),
                 location: "Bbox-445D52D4".into(),
@@ -919,7 +919,7 @@ fn file_detail_lines(info: &super::FileInfo, cx: &App) -> Vec<SharedString> {
 }
 
 fn network_tooltip_lines(
-    file: &oxyde_lib::models::FileEntry,
+    file: &oxyde_platform_api::models::FileEntry,
     i18n: &crate::ui::i18n::I18n,
 ) -> Vec<SharedString> {
     let details = file.network_details.as_ref();

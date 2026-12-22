@@ -2,7 +2,7 @@ use super::OxydeApp;
 use crate::ui::i18n::{I18n, I18nContext, Language, Message};
 use crate::ui::theme::{ColorVision, CustomTheme, OxydeTheme, ThemeChoice};
 use gpui::{Context, Window};
-use oxyde_lib::models::{AppConfig, ConfigManager};
+use oxyde_config::models::{AppConfig, ConfigManager};
 use std::sync::Mutex;
 
 /// Generation of the last snapshot on disk; an older one is never written over it.
@@ -12,7 +12,7 @@ fn write_snapshot(
     path: &std::path::Path,
     snapshot: &AppConfig,
     generation: u64,
-) -> Result<(), oxyde_lib::models::CommandError> {
+) -> Result<(), oxyde_core::models::CommandError> {
     let mut written = WRITTEN_GENERATION
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -31,22 +31,22 @@ impl OxydeApp {
 
     pub(crate) fn toggle_default_turbo(&mut self, cx: &mut Context<Self>) {
         self.config.default_turbo_mode = !self.config.default_turbo_mode;
-        oxyde_lib::commands::io::set_folder_size_turbo(self.config.default_turbo_mode);
+        oxyde_archive::commands::io::set_folder_size_turbo(self.config.default_turbo_mode);
         self.save_preferences(cx);
     }
 
     pub(crate) fn search_limit(&self) -> u32 {
-        oxyde_lib::models::preferences::normalized_search_limit(self.config.search_limit)
+        oxyde_config::models::preferences::normalized_search_limit(self.config.search_limit)
     }
 
     pub(crate) fn reset_search_limit(&mut self, cx: &mut Context<Self>) {
-        self.config.search_limit = oxyde_lib::models::AppConfig::default().search_limit;
+        self.config.search_limit = oxyde_config::models::AppConfig::default().search_limit;
         self.save_preferences(cx);
         cx.notify();
     }
 
     pub(crate) fn step_search_limit(&mut self, increase: bool, cx: &mut Context<Self>) {
-        self.config.search_limit = oxyde_lib::models::preferences::stepped_search_limit(
+        self.config.search_limit = oxyde_config::models::preferences::stepped_search_limit(
             self.config.search_limit,
             increase,
         );
@@ -149,7 +149,7 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async { oxyde_lib::commands::system::clear_app_cache() })
+                .spawn(async { oxyde_fs::commands::system::clear_app_cache() })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.clearing_cache = false;
@@ -204,7 +204,7 @@ impl OxydeApp {
             return;
         }
         self.config.reset_preferences();
-        oxyde_lib::commands::io::set_folder_size_turbo(self.config.default_turbo_mode);
+        oxyde_archive::commands::io::set_folder_size_turbo(self.config.default_turbo_mode);
         self.refresh_quick_access(cx);
         self.show_hidden = self.config.show_hidden;
         self.show_system = self.config.show_system;
@@ -245,7 +245,7 @@ impl OxydeApp {
                 .background_executor()
                 .spawn(async {
                     crate::ui::format::DateFormat::for_locale(
-                        &oxyde_lib::platform::platform()
+                        &crate::ui::platform::platform()
                             .regional_locale()
                             .unwrap_or_default(),
                     )
@@ -675,7 +675,7 @@ impl OxydeApp {
         let subscription = cx.observe_window_bounds(window, |this, window, cx| {
             if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
                 if let Err(error) =
-                    oxyde_lib::platform::platform().follow_fixed_dialog_owner(handle.as_raw())
+                    crate::ui::platform::platform().follow_fixed_dialog_owner(handle.as_raw())
                 {
                     log::debug!("Cannot recenter fixed dialogs: {error}");
                 }

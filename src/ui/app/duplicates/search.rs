@@ -1,6 +1,6 @@
 use super::DuplicateWindow;
 use gpui::{point, px, Context};
-use oxyde_lib::commands::duplicates::{
+use oxyde_search::commands::duplicates::{
     find_duplicates, DuplicateSearchOptions, DuplicateSearchState,
 };
 use std::sync::Arc;

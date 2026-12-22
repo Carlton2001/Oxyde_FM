@@ -202,7 +202,7 @@ impl Viewer {
                     move |bounds, _, window, cx| {
                         use raw_window_handle::HasWindowHandle;
                         if let Ok(handle) = HasWindowHandle::window_handle(window) {
-                            oxyde_lib::platform::platform().viewer_image_cursor(
+                            crate::ui::platform::platform().viewer_image_cursor(
                                 handle.as_raw(),
                                 zooming,
                                 dragging,

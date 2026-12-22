@@ -18,7 +18,7 @@ use crate::ui::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::volume_format::{FormatTarget, LabelProblem, PartitionScheme};
+use oxyde_platform_api::commands::volume_format::{FormatTarget, LabelProblem, PartitionScheme};
 
 /// The labels' column: « Allocation unit size » is the longest.
 const LABEL_WIDTH: Rems = rems(8.5);

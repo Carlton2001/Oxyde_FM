@@ -115,7 +115,7 @@ impl Render for Viewer {
         if !matches!(self.content, super::content::Content::Image(..)) {
             use raw_window_handle::HasWindowHandle;
             if let Ok(handle) = HasWindowHandle::window_handle(window) {
-                oxyde_lib::platform::platform().viewer_image_cursor(handle.as_raw(), false, false);
+                crate::ui::platform::platform().viewer_image_cursor(handle.as_raw(), false, false);
             }
         }
         let theme = *cx.theme();
@@ -125,7 +125,7 @@ impl Render for Viewer {
         let failed = self
             .media
             .as_ref()
-            .is_some_and(|media| media.control.status() == oxyde_lib::platform::MEDIA_FAILED);
+            .is_some_and(|media| media.control.status() == crate::ui::platform::MEDIA_FAILED);
         self.enable_fullscreen_controls(
             window.is_fullscreen() && self.native_media && !self.audio && !failed && !self.blocked,
             cx,
@@ -352,7 +352,7 @@ impl Viewer {
             // A failed audio player keeps its card; a failed video shows only a notice.
             return self.audio
                 || !self.media.as_ref().is_some_and(|media| {
-                    media.control.status() == oxyde_lib::platform::MEDIA_FAILED
+                    media.control.status() == crate::ui::platform::MEDIA_FAILED
                 });
         }
         match &self.content {

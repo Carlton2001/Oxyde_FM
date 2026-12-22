@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::platform::PdfPageText;
+use crate::ui::platform::PdfPageText;
 
 fn laid_out(text: &str) -> Arc<PageText> {
     let boxes = text

@@ -9,7 +9,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::{ApplicationChoice, ApplicationFit, ApplicationIcon};
+use oxyde_core::models::application::{ApplicationChoice, ApplicationFit, ApplicationIcon};
 
 const REMEMBER: usize = 0;
 const CANCEL: usize = 1;

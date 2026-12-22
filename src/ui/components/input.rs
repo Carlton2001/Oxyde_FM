@@ -813,7 +813,7 @@ impl TextInput {
                     dirs::home_dir().as_deref(),
                 );
                 // Unsorted: only the few matching folders are sorted, below.
-                let result = oxyde_lib::commands::io::list_dir_unsorted_until(
+                let result = oxyde_archive::commands::io::list_dir_unsorted_until(
                     listed,
                     Some(show_hidden),
                     Some(show_system),

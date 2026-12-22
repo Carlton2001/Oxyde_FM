@@ -5,7 +5,7 @@ impl PdfSession<image::RgbaImage> for UnusedSession {
     fn sizes(&self) -> &[(f32, f32)] {
         &[]
     }
-    fn page(&mut self, _: u32) -> Result<image::RgbaImage, oxyde_lib::models::CommandError> {
+    fn page(&mut self, _: u32) -> Result<image::RgbaImage, oxyde_core::models::CommandError> {
         panic!("lifetime policy must not decode a page")
     }
 }

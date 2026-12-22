@@ -1,7 +1,7 @@
 use super::{AdvancedSearchWindow, OxydeApp};
 use crate::ui::format::size_in_bytes;
 use gpui::*;
-use oxyde_lib::commands::search::AdvancedSearchOptions;
+use oxyde_search::commands::search::AdvancedSearchOptions;
 
 pub fn parse_advanced_path(path: &str) -> Option<(String, AdvancedSearchOptions)> {
     let (kind, root, options): (String, String, AdvancedSearchOptions) =
@@ -47,7 +47,7 @@ impl AdvancedSearchWindow {
         let folder = folder_text(&crate::ui::components::input::navigation_path_text(&typed));
         let timer = cx.background_executor().timer(FOLDER_CHECK_TIMEOUT);
         d.folder_check = Some(cx.spawn_in(window, async move |this, cx| {
-            let path = oxyde_lib::utils::path_text::decode(&folder);
+            let path = oxyde_core::utils::path_text::decode(&folder);
             let check = cx.background_spawn(async move { path.is_dir() });
             // A share that does not answer: the field says no rather than waiting.
             let found = !folder.is_empty()

@@ -157,7 +157,7 @@ pub fn render_rename_dialog(
     let path = view.editing_path.clone().unwrap_or_default();
     let original = std::path::Path::new(&path)
         .file_name()
-        .map(|name| oxyde_lib::utils::path_text::display(&name.to_string_lossy()))
+        .map(|name| oxyde_core::utils::path_text::display(&name.to_string_lossy()))
         .unwrap_or_default();
     // What is renamed, or where the archive goes, above the field.
     let context = if compressing {

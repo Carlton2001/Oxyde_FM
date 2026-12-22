@@ -5,7 +5,7 @@ use crate::ui::paths::paths_match;
 use crate::ui::scale::logical;
 use crate::ui::workspace::remember_place;
 use gpui::*;
-use oxyde_lib::commands::io::list_dir_unsorted_until as list_dir;
+use oxyde_archive::commands::io::list_dir_unsorted_until as list_dir;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -85,7 +85,7 @@ impl OxydeApp {
                 };
                 let nodes = match nodes {
                     Some(nodes) => nodes,
-                    None => match oxyde_lib::commands::sidebar::get_sidebar_nodes(current.clone())
+                    None => match oxyde_fs::commands::sidebar::get_sidebar_nodes(current.clone())
                         .await
                     {
                         Ok(nodes) => nodes,
@@ -224,7 +224,7 @@ impl OxydeApp {
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
-                let result = oxyde_lib::commands::sidebar::get_subtree_nodes(
+                let result = oxyde_fs::commands::sidebar::get_subtree_nodes(
                     path.clone(),
                     show_hidden,
                     show_system,
@@ -330,7 +330,7 @@ impl OxydeApp {
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
-                let result = oxyde_lib::commands::sidebar::get_sidebar_nodes(path.clone()).await;
+                let result = oxyde_fs::commands::sidebar::get_sidebar_nodes(path.clone()).await;
                 handle.update(&mut cx, move |this, cx| {
                     if this.pending_sidebar_requests.get(&path) != Some(&request_id) {
                         return;
@@ -892,13 +892,13 @@ impl OxydeApp {
             self.request_trash_files(tab_id, request_id, pane_width, reset_scroll, cx);
             return;
         }
-        if oxyde_lib::platform::platform().is_remote_uri(&path)
+        if crate::ui::platform::platform().is_remote_uri(&path)
             && !self.browsable_remotes.contains(&path)
         {
             self.connect_remote_tab(tab_id, request_id, path, cx);
             return;
         }
-        let limit = oxyde_lib::platform::platform().listing_limit(std::path::Path::new(&path));
+        let limit = crate::ui::platform::platform().listing_limit(std::path::Path::new(&path));
         let deadline = limit.map(|limit| cx.background_executor().timer(limit));
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
@@ -909,10 +909,10 @@ impl OxydeApp {
                 let listing = Box::pin(async move {
                     let (archive_root, denied) = tokio::task::spawn_blocking(move || {
                         let path = std::path::Path::new(&context_path);
-                        let archive = oxyde_lib::utils::archive::resolve_virtual_path(path)
+                        let archive = oxyde_core::utils::archive::resolve_virtual_path(path)
                             .map(|(archive, _)| archive);
                         let denied = archive.is_none()
-                            && oxyde_lib::platform::platform().folder_denies_writes(path);
+                            && crate::ui::platform::platform().folder_denies_writes(path);
                         (archive, denied)
                     })
                     .await
@@ -935,11 +935,11 @@ impl OxydeApp {
                             cancelled.store(true, std::sync::atomic::Ordering::Release);
                             log::warn!("Gave up listing {path}: the server did not answer in time");
                             let error =
-                                oxyde_lib::models::error::ServerNoAnswer { path: path.clone() };
+                                oxyde_core::models::error::ServerNoAnswer { path: path.clone() };
                             (
                                 None,
                                 false,
-                                Err(oxyde_lib::models::CommandError::IoError(error.to_string())),
+                                Err(oxyde_core::models::CommandError::IoError(error.to_string())),
                             )
                         }
                     },
@@ -965,7 +965,7 @@ impl OxydeApp {
                         // pre-sort. Keep their UI ties in provider arrival order.
                         let update = if cfg!(target_os = "windows")
                             && (path == "__network_vincinity__"
-                                || oxyde_lib::commands::io::is_network_server(&path))
+                                || oxyde_archive::commands::io::is_network_server(&path))
                         {
                             crate::ui::workspace::FileUpdate::Replace(entries.into())
                         } else {
@@ -1058,7 +1058,7 @@ impl OxydeApp {
                                 vanished = restored
                                     && matches!(
                                         error,
-                                        oxyde_lib::models::CommandError::PathNotFound(_)
+                                        oxyde_core::models::CommandError::PathNotFound(_)
                                     );
                             }
                         }
@@ -1104,7 +1104,7 @@ impl OxydeApp {
                         cx.spawn(move |_, cx: &mut AsyncApp| {
                             let mut cx = cx.clone();
                             async move {
-                                if let Ok(nodes) = oxyde_lib::commands::sidebar::get_sidebar_nodes(
+                                if let Ok(nodes) = oxyde_fs::commands::sidebar::get_sidebar_nodes(
                                     directory.clone(),
                                 )
                                 .await
@@ -1223,7 +1223,7 @@ mod sidebar_tests {
     fn reveal_uses_visible_rows_instead_of_unfiltered_tree_indices() {
         use crate::ui::workspace::SidebarItem;
         let directory = |path: &str, hidden, system| SidebarItem::Directory {
-            node: oxyde_lib::models::SidebarNode {
+            node: oxyde_platform_api::models::SidebarNode {
                 name: path.into(),
                 path: path.into(),
                 is_hidden: hidden,
@@ -1262,13 +1262,13 @@ mod sidebar_tests {
         use crate::ui::workspace::SidebarItem;
         let items = vec![
             SidebarItem::Pinned {
-                item: oxyde_lib::models::QuickAccessItem {
+                item: oxyde_platform_api::models::QuickAccessItem {
                     name: "Network".into(),
                     path: "__network_vincinity__".into(),
                 },
             },
             SidebarItem::Directory {
-                node: oxyde_lib::models::SidebarNode {
+                node: oxyde_platform_api::models::SidebarNode {
                     name: "current".into(),
                     path: "/current".into(),
                     is_hidden: false,

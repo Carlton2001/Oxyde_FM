@@ -6,7 +6,7 @@
 pub use fluent_bundle::FluentArgs;
 use fluent_bundle::{FluentBundle, FluentResource};
 use gpui::{App, Context, Global, ReadGlobal, SharedString};
-pub use oxyde_lib::models::preferences::Language;
+pub use oxyde_config::models::preferences::Language;
 use unic_langid::LanguageIdentifier;
 
 const FRENCH: &str = include_str!("../../locales/fr.ftl");

@@ -6,7 +6,7 @@ use crate::ui::style::TabularFigures;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::{OpStatus, OperationDetail};
+use oxyde_fs::systems::file_ops::{OpStatus, OperationDetail};
 
 pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
     let theme = *cx.theme();

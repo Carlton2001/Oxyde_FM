@@ -1,5 +1,5 @@
 use crate::ui::workspace::{ColumnFilterFlags, SizeCategory, TabState};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 #[test]
 fn all_or_no_present_values_keep_metadata_indicators_inactive() {

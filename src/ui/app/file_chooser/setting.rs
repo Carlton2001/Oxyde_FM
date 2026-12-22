@@ -10,7 +10,7 @@ impl OxydeApp {
         let revision = self.system_setting_revision;
         cx.spawn(async move |this, cx| {
             let state =
-                tokio::task::spawn_blocking(|| oxyde_lib::platform::platform().chooses_files())
+                tokio::task::spawn_blocking(|| crate::ui::platform::platform().chooses_files())
                     .await
                     .ok()
                     .flatten();
@@ -42,7 +42,7 @@ impl OxydeApp {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 (platform.choose_files(enabled), platform.chooses_files())
             })
             .await;

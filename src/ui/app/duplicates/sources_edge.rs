@@ -103,7 +103,7 @@ impl DuplicateWindow {
         };
         let mut widest = 0.0_f32;
         for location in self.locations.folders() {
-            let path = oxyde_lib::utils::path_text::display(&location.path);
+            let path = oxyde_core::utils::path_text::display(&location.path);
             let text = labels
                 .width(&location.name())
                 .max(labels.width(&path) * PATH_SCALE)

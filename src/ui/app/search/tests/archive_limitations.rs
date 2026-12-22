@@ -1,5 +1,6 @@
 use super::*;
-use oxyde_lib::{commands::search::ArchiveSearchLimitation, models::preferences::Language};
+use oxyde_config::models::preferences::Language;
+use oxyde_search::commands::search::ArchiveSearchLimitation;
 
 #[::core::prelude::v1::test]
 fn unsupported_criteria_are_translated_in_all_languages_and_keep_the_archive_path() {

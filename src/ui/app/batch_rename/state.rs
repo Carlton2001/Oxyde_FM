@@ -5,7 +5,7 @@ use super::sources::{find, Depth};
 use super::{banner::Banner, BatchRenameWindow};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{
+use oxyde_fs::commands::batch_rename::{
     evaluate, explain, Evaluation, Progress, Recipe, Request, RowProblem, RowResult,
 };
 use std::path::PathBuf;

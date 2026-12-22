@@ -181,7 +181,7 @@ fn place(root: &NativeTooltip, window: &mut Window, cx: &App) {
         // Shown only once its content is measured: placing a guessed size, then the real one,
         // made the tooltip jump, above its element for instance when the guess did not fit below.
         let Some(measured) = root.view.as_ref().and(valid_size(root.measured)) else {
-            let _ = oxyde_lib::platform::platform().place_hover_window(
+            let _ = crate::ui::platform::platform().place_hover_window(
                 raw.as_raw(),
                 None,
                 window.scale_factor(),
@@ -207,7 +207,7 @@ fn place(root: &NativeTooltip, window: &mut Window, cx: &App) {
                 bounds.size.height.as_f32(),
             )
         });
-        let _ = oxyde_lib::platform::platform().set_popup_anchor(
+        let _ = crate::ui::platform::platform().set_popup_anchor(
             raw.as_raw(),
             anchor,
             false,
@@ -219,7 +219,7 @@ fn place(root: &NativeTooltip, window: &mut Window, cx: &App) {
             measured.height.as_f32(),
             (window.rem_size() * 2.0).as_f32(),
         ));
-        if let Err(error) = oxyde_lib::platform::platform().place_hover_window(
+        if let Err(error) = crate::ui::platform::platform().place_hover_window(
             raw.as_raw(),
             size,
             window.scale_factor(),
@@ -360,7 +360,7 @@ pub(super) fn follow_pointer(
 /// Where the system puts the pointer in `parent`'s client area.
 fn live_pointer(parent: &Window) -> Option<Point<Pixels>> {
     let raw = HasWindowHandle::window_handle(parent).ok()?;
-    let [x, y] = oxyde_lib::platform::platform().cursor_client_position(raw.as_raw())?;
+    let [x, y] = crate::ui::platform::platform().cursor_client_position(raw.as_raw())?;
     let scale = parent.scale_factor().max(0.1);
     Some(point(px(x as f32 / scale), px(y as f32 / scale)))
 }
@@ -444,7 +444,7 @@ pub(super) fn hide(id: WindowId, cx: &mut App) {
                     set_native(&view, false, cx);
                 }
                 if let Ok(handle) = window.window_handle() {
-                    let _ = oxyde_lib::platform::platform().place_hover_window(
+                    let _ = crate::ui::platform::platform().place_hover_window(
                         handle.as_raw(),
                         None,
                         root.scale,
@@ -675,7 +675,7 @@ pub(super) fn present(view: &AnyView, parent: &mut Window, cx: &mut App) -> bool
                     .update(cx, |_, window, _| {
                         let raw = HasWindowHandle::window_handle(window)
                             .map_err(|error| error.to_string())?;
-                        oxyde_lib::platform::platform().configure_hover_window(raw.as_raw(), owner)
+                        crate::ui::platform::platform().configure_hover_window(raw.as_raw(), owner)
                     })
                     .map_err(|error| error.to_string())?;
                 if let Err(error) = configured {

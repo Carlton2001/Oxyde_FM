@@ -6,8 +6,8 @@ mod lifecycle;
 pub(crate) use lifecycle::clear_grid_thumbnails;
 use lifecycle::Source;
 
-pub(super) fn is_audio(file: &oxyde_lib::models::FileEntry) -> bool {
-    file.native_kind == Some(oxyde_lib::models::file_entry::NativeFileKind::Audio)
+pub(super) fn is_audio(file: &oxyde_platform_api::models::FileEntry) -> bool {
+    file.native_kind == Some(oxyde_platform_api::models::file_entry::NativeFileKind::Audio)
         || file.name.rsplit_once('.').is_some_and(|(_, extension)| {
             crate::ui::components::icons::AUDIO_EXTENSIONS
                 .contains(extension.to_ascii_lowercase().as_str())
@@ -16,7 +16,7 @@ pub(super) fn is_audio(file: &oxyde_lib::models::FileEntry) -> bool {
 
 /// Files inside archives have none: their path is not on disk. Nor do files left in the
 /// cloud: reading them would download them.
-pub(crate) fn supports_thumbnail(file: &oxyde_lib::models::FileEntry) -> bool {
+pub(crate) fn supports_thumbnail(file: &oxyde_platform_api::models::FileEntry) -> bool {
     file.archive_path.is_none()
         && !file.is_cloud_placeholder
         && (is_audio(file)
@@ -59,7 +59,7 @@ impl Asset for GridThumbnailAsset {
 /// The thumbnail fills its card's area (`CardSpec::thumbnail_*`) at its proportions;
 /// until it loads, or without one, the card's icon shows at `CardSpec::icon`.
 pub(crate) fn render_grid_thumbnail(
-    file: &oxyde_lib::models::FileEntry,
+    file: &oxyde_platform_api::models::FileEntry,
     pane_id: &str,
     fallback_icon: crate::ui::components::icons::IconType,
     theme: OxydeTheme,

@@ -3,7 +3,7 @@
 use crate::ui::i18n::{FluentArgs, I18n, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::{Hsla, SharedString};
-use oxyde_lib::systems::file_ops::{CopyStage, Verification};
+use oxyde_fs::systems::file_ops::{CopyStage, Verification};
 
 /// The verified fill over the written one, for an operation that verifies by bytes.
 /// Paused, both dim and keep apart by their lightness.

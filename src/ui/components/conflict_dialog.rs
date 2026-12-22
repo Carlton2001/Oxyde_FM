@@ -14,7 +14,7 @@ use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions}
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::ConflictAction;
+use oxyde_platform_api::models::ConflictAction;
 use std::collections::{HashMap, HashSet};
 
 /// The dialog's buttons, Tab stops the arrows also go through within their row.

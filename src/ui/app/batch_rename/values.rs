@@ -8,7 +8,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{DateFormat, Field, Part};
+use oxyde_fs::commands::batch_rename::{DateFormat, Field, Part};
 
 impl BatchRenameWindow {
     pub(super) fn render_value(&self, body: Div, side: Side, cx: &mut Context<Self>) -> Div {
@@ -126,7 +126,7 @@ impl BatchRenameWindow {
         options: Div,
         side: Side,
         field: Field,
-        missing: &oxyde_lib::commands::batch_rename::Missing,
+        missing: &oxyde_fs::commands::batch_rename::Missing,
         cx: &mut Context<Self>,
     ) -> Div {
         // Every entry has a name, a folder and a date of change.

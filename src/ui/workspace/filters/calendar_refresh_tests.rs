@@ -1,5 +1,5 @@
 use crate::ui::date_groups::{CalendarReference, DateGroup};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 use crate::ui::workspace::{LayoutAxis, LayoutNode, PaneState, TabState};
 use chrono::{Duration, Local, NaiveDate, TimeZone};

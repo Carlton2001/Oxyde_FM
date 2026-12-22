@@ -169,7 +169,7 @@ impl PropertiesWindow {
         let window_handle = window.window_handle();
         let owner = self.owner.clone();
         cx.spawn(async move |this, cx| {
-            let result = oxyde_lib::commands::io::set_shortcut_info(path, info).await;
+            let result = oxyde_archive::commands::io::set_shortcut_info(path, info).await;
             // Written: the main window shows it, even when this window closed meanwhile.
             if result.is_ok() {
                 if let Some(owner) = owner.upgrade() {

@@ -1,7 +1,8 @@
 //! What joins the list: the entries given, or the contents of folders. Runs off the UI
 //! thread; entries that cannot be read are reported, never dropped silently.
-use oxyde_lib::commands::batch_rename::Progress;
-use oxyde_lib::utils::{compare_natural, ShownEntries};
+use oxyde_core::utils::compare_natural;
+use oxyde_fs::commands::batch_rename::Progress;
+use oxyde_platform_api::utils::visibility::ShownEntries;
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};

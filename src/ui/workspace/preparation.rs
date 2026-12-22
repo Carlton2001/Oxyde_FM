@@ -1,6 +1,6 @@
 //! Send-only snapshots: sorting, filtering and column summaries stay off the UI.
 use super::{CalendarReference, FileFilters, SortColumn, SortDirection, TabState};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::{collections::HashSet, sync::Arc};
 
 #[derive(Clone)]
@@ -9,7 +9,7 @@ pub(crate) enum FileUpdate {
     Listing(Arc<Vec<FileEntry>>),
     Replace(Arc<Vec<FileEntry>>),
     Append(Arc<Vec<FileEntry>>),
-    FolderSizes(Vec<(String, oxyde_lib::models::FolderSizeResult)>),
+    FolderSizes(Vec<(String, oxyde_platform_api::models::FolderSizeResult)>),
 }
 pub(crate) struct Request {
     id: String,
@@ -293,7 +293,7 @@ pub(crate) fn resolve_native_kinds(files: &mut [FileEntry]) {
             *native_kinds
                 .entry(extension)
                 .or_insert_with_key(|extension| {
-                    oxyde_lib::platform::platform().file_kind_for_extension(extension)
+                    crate::ui::platform::platform().file_kind_for_extension(extension)
                 })
         });
     }

@@ -237,7 +237,7 @@ impl PreviewTask {
                         crate::ui::preview_jobs::load_video(cancellation.clone(), move || {
                             let receiver = tx.clone();
                             let send_cancellation = cancellation.clone();
-                            ::oxyde_lib::platform::platform().video_frames(
+                            crate::ui::platform::platform().video_frames(
                                 path_clone,
                                 Box::new(move |rgba, pts| {
                                     let frame =
@@ -329,7 +329,7 @@ impl PreviewTask {
                             PreviewType::Image => {
                                 let path = path.clone();
                                 match crate::ui::preview_jobs::load_hover(move || {
-                                    ::oxyde_lib::platform::platform().thumbnail(path)
+                                    crate::ui::platform::platform().thumbnail(path)
                                 })
                                 .await
                                 {
@@ -345,7 +345,7 @@ impl PreviewTask {
                             PreviewType::Office => {
                                 let path = path.clone();
                                 match crate::ui::preview_jobs::load_hover(move || {
-                                    ::oxyde_lib::platform::platform().office_thumbnail(path)
+                                    crate::ui::platform::platform().office_thumbnail(path)
                                 })
                                 .await
                                 {
@@ -363,7 +363,7 @@ impl PreviewTask {
                             PreviewType::Pdf => {
                                 let path = path.clone();
                                 match crate::ui::preview_jobs::load_hover(move || {
-                                    ::oxyde_lib::platform::platform().pdf_thumbnail(path)
+                                    crate::ui::platform::platform().pdf_thumbnail(path)
                                 })
                                 .await
                                 {
@@ -396,7 +396,7 @@ impl PreviewTask {
                             // Fallback to text for Office if no image
                             let path_for_text = path.clone();
                             let content = match crate::ui::preview_jobs::load_hover(move || {
-                                ::oxyde_lib::platform::platform().office_text_preview(path_for_text)
+                                crate::ui::platform::platform().office_text_preview(path_for_text)
                             })
                             .await
                             {
@@ -423,11 +423,11 @@ impl PreviewTask {
                     }
                     PreviewType::Text => {
                         let content = crate::ui::preview_jobs::load_hover(move || {
-                            ::oxyde_lib::utils::preview::read_text_preview(std::path::Path::new(
-                                &path,
-                            ))
+                            ::oxyde_preview::utils::preview::read_text_preview(
+                                std::path::Path::new(&path),
+                            )
                             .map_err(|error| {
-                                ::oxyde_lib::models::CommandError::IoError(error.to_string())
+                                ::oxyde_core::models::CommandError::IoError(error.to_string())
                             })
                         })
                         .await;

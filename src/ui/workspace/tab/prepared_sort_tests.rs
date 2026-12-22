@@ -1,4 +1,4 @@
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 use crate::ui::workspace::{SortColumn, SortDirection, TabState};
 use std::cmp::Ordering;
@@ -16,7 +16,7 @@ fn old_sort(tab: &mut TabState) {
 
         let cmp = match col {
             SortColumn::Name => {
-                oxyde_lib::utils::compare_natural(&a.name.to_lowercase(), &b.name.to_lowercase())
+                oxyde_core::utils::compare_natural(&a.name.to_lowercase(), &b.name.to_lowercase())
             }
             SortColumn::Type => {
                 let ext_a = std::path::Path::new(&a.name)
@@ -49,7 +49,7 @@ fn old_sort(tab: &mut TabState) {
         };
 
         let cmp = if cmp == Ordering::Equal {
-            oxyde_lib::utils::compare_natural(&a.name.to_lowercase(), &b.name.to_lowercase())
+            oxyde_core::utils::compare_natural(&a.name.to_lowercase(), &b.name.to_lowercase())
         } else {
             cmp
         };

@@ -34,7 +34,7 @@ mod viewer;
 use crate::ui::date_groups::{CalendarReference, DateGroup};
 use crate::ui::i18n::Message;
 use gpui::{ScrollHandle, UniformListScrollHandle};
-use oxyde_lib::models::{DriveInfo, FileEntry, QuickAccessItem, SidebarNode};
+use oxyde_platform_api::models::{DriveInfo, FileEntry, QuickAccessItem, SidebarNode};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -172,7 +172,7 @@ pub enum SidebarItem {
     },
     /// A filesystem that a left click mounts; Windows lists none.
     Volume {
-        volume: oxyde_lib::platform::UnmountedVolume,
+        volume: crate::ui::platform::UnmountedVolume,
     },
     Directory {
         node: SidebarNode,
@@ -276,7 +276,7 @@ pub struct TabState {
     files_sorted: Option<(
         SortColumn,
         SortDirection,
-        std::sync::Weak<Vec<oxyde_lib::models::FileEntry>>,
+        std::sync::Weak<Vec<oxyde_platform_api::models::FileEntry>>,
     )>,
     calendar_reference: Option<CalendarReference>,
     pub type_col_width: f32,
@@ -299,8 +299,8 @@ pub enum TabLoadStatus {
     Loading,
     Ready,
     Error(Message),
-    ArchiveLimit(oxyde_lib::models::error::ArchiveLimitFailure),
-    ArchiveListing(oxyde_lib::models::error::ArchiveListingFailure),
+    ArchiveLimit(oxyde_core::models::error::ArchiveLimitFailure),
+    ArchiveListing(oxyde_core::models::error::ArchiveListingFailure),
 }
 
 #[derive(Clone, PartialEq)]

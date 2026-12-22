@@ -7,7 +7,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::{ConflictAction, FileEntry};
+use oxyde_platform_api::models::{ConflictAction, FileEntry};
 
 pub(super) fn conflict_icon(
     entry: &FileEntry,

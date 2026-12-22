@@ -1,6 +1,6 @@
 //! Fields read from the content of files, by the isolated preview worker.
-use oxyde_lib::commands::batch_rename::{readable, Field, Media};
-use oxyde_lib::platform::platform;
+use crate::ui::platform::platform;
+use oxyde_fs::commands::batch_rename::{readable, Field, Media};
 use oxyde_preview::utils::file_metadata::FileMetadata;
 use std::collections::BTreeMap;
 use std::path::Path;

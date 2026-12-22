@@ -33,10 +33,12 @@ fn stage(
                 );
                 let mut refreshed = viewer.read(cx).source.clone();
                 let mut refreshed_files = refreshed.files.as_ref().clone();
-                refreshed_files.extend((0..2048).map(|index| oxyde_lib::models::FileEntry {
-                    name: format!("extra-{index}.unknown"),
-                    path: format!("extra-{index}.unknown"),
-                    ..Default::default()
+                refreshed_files.extend((0..2048).map(|index| {
+                    oxyde_platform_api::models::FileEntry {
+                        name: format!("extra-{index}.unknown"),
+                        path: format!("extra-{index}.unknown"),
+                        ..Default::default()
+                    }
                 }));
                 refreshed.files = Arc::new(refreshed_files);
                 viewer.update(cx, |viewer, cx| viewer.set_source(refreshed, cx));
@@ -57,7 +59,7 @@ fn stage(
                     focus: None,
                     files: Arc::new(
                         (0..2048)
-                            .map(|index| oxyde_lib::models::FileEntry {
+                            .map(|index| oxyde_platform_api::models::FileEntry {
                                 name: format!("obsolete-{index}.unknown"),
                                 path: format!("obsolete-{index}.unknown"),
                                 ..Default::default()
@@ -223,7 +225,7 @@ fn native_viewer_renders_tracks_selection_and_detaches() {
             ));
             cx.set_global(crate::ui::i18n::I18n::default());
             cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
-            let config = oxyde_lib::models::AppConfig {
+            let config = oxyde_config::models::AppConfig {
                 viewer_markdown_rendered: false,
                 viewer_syntax_highlighting: false,
                 viewer_media_autoplay: false,
@@ -252,7 +254,7 @@ fn native_viewer_renders_tracks_selection_and_detaches() {
                 tab.path = path.clone();
                 tab.files = Arc::new(
                     ["first.unknown", "second.unknown"]
-                        .map(|name| oxyde_lib::models::FileEntry {
+                        .map(|name| oxyde_platform_api::models::FileEntry {
                             name: name.into(),
                             path: name.into(),
                             ..Default::default()

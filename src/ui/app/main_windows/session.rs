@@ -9,7 +9,8 @@
 
 use super::super::OxydeApp;
 use crate::ui::workspace::{SavedWorkspace, WorkspaceState};
-use oxyde_lib::models::{config::WindowPlacement, AppConfig};
+use oxyde_config::models::config::WindowPlacement;
+use oxyde_config::models::AppConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};

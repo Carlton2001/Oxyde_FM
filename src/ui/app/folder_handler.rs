@@ -10,7 +10,7 @@ impl OxydeApp {
         let revision = self.system_setting_revision;
         cx.spawn(async move |this, cx| {
             let state = tokio::task::spawn_blocking(|| {
-                oxyde_lib::platform::platform().opens_folders_by_default()
+                crate::ui::platform::platform().opens_folders_by_default()
             })
             .await
             .ok()
@@ -45,7 +45,7 @@ impl OxydeApp {
         let previous = self.config.folder_handler_before.clone();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 (
                     platform.open_folders_by_default(enabled, previous.as_deref()),
                     platform.opens_folders_by_default(),

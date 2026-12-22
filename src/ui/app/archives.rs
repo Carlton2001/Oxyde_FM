@@ -16,7 +16,11 @@ impl OxydeApp {
     ];
 
     /// Entry origin was resolved by listing/search workers, never by UI rendering.
-    pub(crate) fn file_for_action(&self, path: &str, is_dir: bool) -> oxyde_lib::models::FileEntry {
+    pub(crate) fn file_for_action(
+        &self,
+        path: &str,
+        is_dir: bool,
+    ) -> oxyde_platform_api::models::FileEntry {
         let mut found = None;
         for workspace in self.workspaces() {
             workspace.layout.visit_panes(&mut |pane| {
@@ -31,7 +35,7 @@ impl OxydeApp {
                 }
             });
         }
-        found.unwrap_or_else(|| oxyde_lib::models::FileEntry {
+        found.unwrap_or_else(|| oxyde_platform_api::models::FileEntry {
             path: path.into(),
             is_dir,
             ..Default::default()
@@ -43,9 +47,11 @@ impl OxydeApp {
         &self,
         paths: &[String],
         is_dir: bool,
-    ) -> Vec<oxyde_lib::models::FileEntry> {
-        let mut found: std::collections::HashMap<&str, Option<oxyde_lib::models::FileEntry>> =
-            paths.iter().map(|path| (path.as_str(), None)).collect();
+    ) -> Vec<oxyde_platform_api::models::FileEntry> {
+        let mut found: std::collections::HashMap<
+            &str,
+            Option<oxyde_platform_api::models::FileEntry>,
+        > = paths.iter().map(|path| (path.as_str(), None)).collect();
         let mut missing = found.len();
         for workspace in self.workspaces() {
             workspace.layout.visit_panes(&mut |pane| {
@@ -67,7 +73,7 @@ impl OxydeApp {
                     .get(path.as_str())
                     .cloned()
                     .flatten()
-                    .unwrap_or_else(|| oxyde_lib::models::FileEntry {
+                    .unwrap_or_else(|| oxyde_platform_api::models::FileEntry {
                         path: path.clone(),
                         is_dir,
                         ..Default::default()
@@ -214,7 +220,7 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         let files = self.files_for_action(paths, false);
-        let folder = oxyde_lib::utils::path_text::decode(target);
+        let folder = oxyde_core::utils::path_text::decode(target);
         self.queue_extractions(extraction_jobs(files, Some(&folder)), cx);
     }
 
@@ -231,7 +237,7 @@ impl OxydeApp {
         let created = self.track_created_items(&folders, jobs.len(), false);
         for (source, destination) in jobs {
             self.queue_archive_operation(
-                oxyde_lib::systems::file_ops::FileOpType::Extract,
+                oxyde_fs::systems::file_ops::FileOpType::Extract,
                 vec![source],
                 destination,
                 None,
@@ -244,7 +250,7 @@ impl OxydeApp {
     /// Where Extract To starts: the other pane's folder when two are shown, the
     /// likeliest target, else the archive's own folder.
     fn extraction_start(&self, archive: &str) -> std::path::PathBuf {
-        let archive = oxyde_lib::utils::path_text::decode(archive);
+        let archive = oxyde_core::utils::path_text::decode(archive);
         let own = archive.parent().unwrap_or(&archive).to_path_buf();
         let mut folders = Vec::new();
         self.state.layout.visit_panes(&mut |pane| {
@@ -259,9 +265,9 @@ impl OxydeApp {
             &first.1
         };
         let real = std::path::Path::new(other).is_absolute()
-            && oxyde_lib::utils::archive::split_virtual_path(other).is_none();
+            && oxyde_core::utils::archive::split_virtual_path(other).is_none();
         if real {
-            oxyde_lib::utils::path_text::decode(other)
+            oxyde_core::utils::path_text::decode(other)
         } else {
             own
         }
@@ -269,10 +275,10 @@ impl OxydeApp {
 
     pub(super) fn queue_archive_operation(
         &mut self,
-        kind: oxyde_lib::systems::file_ops::FileOpType,
+        kind: oxyde_fs::systems::file_ops::FileOpType,
         sources: Vec<std::path::PathBuf>,
         destination: std::path::PathBuf,
-        password: Option<oxyde_lib::utils::archive_password::ArchiveSecret>,
+        password: Option<oxyde_archive::utils::archive_password::ArchiveSecret>,
         created: Option<u64>,
         cx: &mut Context<Self>,
     ) {
@@ -288,7 +294,7 @@ impl OxydeApp {
             async move {
                 let runtime = tokio::runtime::Handle::current();
                 handle.update(&mut cx, |this, cx| {
-                    let mut operation = oxyde_lib::systems::file_ops::FileOperation::new(
+                    let mut operation = oxyde_fs::systems::file_ops::FileOperation::new(
                         kind,
                         sources,
                         Some(destination),
@@ -299,7 +305,7 @@ impl OxydeApp {
                     operation.archive_qualities = this.archive_qualities();
                     operation.set_turbo(this.config.default_turbo_mode);
                     operation.archive_context =
-                        oxyde_lib::utils::archive_password::context(password);
+                        oxyde_archive::utils::archive_password::context(password);
                     let id =
                         this.file_ops
                             .queue_operation_on(&runtime, this.history.clone(), operation);
@@ -326,7 +332,7 @@ fn archive_name(first: &std::path::Path, is_dir: bool, extension: &str) -> std::
 }
 
 fn compression_sources(
-    paths: impl IntoIterator<Item = oxyde_lib::models::FileEntry>,
+    paths: impl IntoIterator<Item = oxyde_platform_api::models::FileEntry>,
 ) -> Vec<std::path::PathBuf> {
     let mut sources: Vec<_> = paths
         .into_iter()
@@ -340,7 +346,7 @@ fn compression_sources(
 /// One job per archive; the volumes of a RAR set make one, from its first volume, into a
 /// folder named after the set. That folder goes in `into`, else beside the archive.
 fn extraction_jobs(
-    paths: Vec<oxyde_lib::models::FileEntry>,
+    paths: Vec<oxyde_platform_api::models::FileEntry>,
     into: Option<&std::path::Path>,
 ) -> Vec<(std::path::PathBuf, std::path::PathBuf)> {
     let mut seen = std::collections::HashSet::new();
@@ -352,12 +358,12 @@ fn extraction_jobs(
             }
             let source = std::path::PathBuf::from(file.path);
             let parent = into.or(source.parent())?;
-            if let Some((first, name)) = oxyde_lib::utils::archive_volumes::rar_set_name(&source) {
+            if let Some((first, name)) = oxyde_core::utils::archive_volumes::rar_set_name(&source) {
                 let destination = parent.join(name);
                 return seen.insert(first.clone()).then_some((first, destination));
             }
             let name = source.file_name().unwrap_or_default().to_string_lossy();
-            let stem = oxyde_lib::utils::archive::split_compound_tar_suffix(&name)
+            let stem = oxyde_core::utils::archive::split_compound_tar_suffix(&name)
                 .map(|(stem, _)| stem)
                 .or_else(|| source.file_stem().and_then(|stem| stem.to_str()))
                 .unwrap_or("archive");

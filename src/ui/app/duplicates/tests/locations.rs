@@ -77,7 +77,7 @@ fn only_folders_on_disk_are_searchable() {
         "search://{}",
         "__network_vincinity__",
         "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
-        oxyde_lib::platform::WSL_ROOT,
+        crate::ui::platform::WSL_ROOT,
     ] {
         assert!(!searchable_folder(path), "{path}");
     }

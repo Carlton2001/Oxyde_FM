@@ -1,5 +1,5 @@
 use super::native_action_opens_media;
-use oxyde_lib::models::WinMenuItem;
+use oxyde_platform_api::models::WinMenuItem;
 
 fn item(id: i32, verb: Option<&str>, children: Vec<WinMenuItem>) -> WinMenuItem {
     WinMenuItem {

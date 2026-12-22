@@ -1,5 +1,5 @@
 use super::ConflictDialogState;
-use oxyde_lib::models::{ConflictAction, ConflictEntry};
+use oxyde_platform_api::models::{ConflictAction, ConflictEntry};
 use std::collections::HashMap;
 
 impl ConflictDialogState {
@@ -156,7 +156,7 @@ mod bulk_tests;
 #[cfg(test)]
 mod tests {
     use super::{category, decision, filtered_indices, ConflictDialogState};
-    use oxyde_lib::models::{ConflictAction, ConflictEntry, FileEntry};
+    use oxyde_platform_api::models::{ConflictAction, ConflictEntry, FileEntry};
     fn conflict(path: &str, source_time: u64, target_time: u64, size: u64) -> ConflictEntry {
         ConflictEntry {
             name: path.rsplit('/').next().unwrap().into(),

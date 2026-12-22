@@ -14,7 +14,7 @@ fn observe(event: Event) {
         Event::PacksLoading => checkpoint("syntax-initialization-start"),
         Event::PacksLoaded => checkpoint("syntax-initialization-complete"),
         Event::Released => {
-            oxyde_lib::platform::platform().return_freed_memory();
+            crate::ui::platform::platform().return_freed_memory();
             checkpoint("syntax-released");
         }
         Event::NoRelease(error) => log::warn!("Compiled syntaxes stay in memory: {error}"),

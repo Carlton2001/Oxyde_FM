@@ -3,10 +3,10 @@ use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::paths::paths_match;
+use crate::ui::platform::WSL_ROOT;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::platform::WSL_ROOT;
 
 /// Stays off the distributions themselves: only their rows can start one.
 pub(super) fn render(

@@ -76,7 +76,7 @@ impl OxydeApp {
             return;
         }
         let text = paths.join("\n");
-        let offers_files = oxyde_lib::platform::platform()
+        let offers_files = crate::ui::platform::platform()
             .file_clipboard()
             .interface_offers_files(&paths);
         let item = if offers_files {
@@ -88,7 +88,7 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let _turn = gate.lock().await;
             let result = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .file_clipboard()
                     .set_files(paths, cut)
             })
@@ -179,7 +179,7 @@ impl OxydeApp {
             let _turn = gate.lock().await;
             let target = target_dir.clone();
             let result = tokio::task::spawn_blocking(move || {
-                let clipboard = oxyde_lib::platform::platform().file_clipboard();
+                let clipboard = crate::ui::platform::platform().file_clipboard();
                 let files = clipboard.get_files(text)?;
                 // Files Oxyde cannot read go through the system's own Paste.
                 if files.0.is_empty() {
@@ -239,7 +239,7 @@ const READ_TYPES: [&str; 2] = ["text/plain;charset=utf-8", "UTF8_STRING"];
 /// another application that took it announces what it offers.
 #[cfg(not(target_os = "windows"))]
 fn foreign_clipboard(cx: &App) -> bool {
-    let clipboard = oxyde_lib::platform::platform().file_clipboard();
+    let clipboard = crate::ui::platform::platform().file_clipboard();
     let files = clipboard.external_files_types();
     if files.is_empty() {
         return false;

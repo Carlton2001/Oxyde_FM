@@ -1,6 +1,6 @@
 //! Worker-only cover cache: file revisions stay separate, identical pixels share storage.
 use gpui::RenderImage;
-use oxyde_lib::models::FileStamp;
+use oxyde_platform_api::models::FileStamp;
 use std::{
     collections::{HashMap, VecDeque},
     path::Path,
@@ -99,7 +99,7 @@ pub(crate) fn load_thumbnail(path: &str) -> Result<Arc<RenderImage>, String> {
 
 fn load_size(path: &str, thumbnail: bool) -> Result<(Arc<RenderImage>, bool), String> {
     with_cache(path, thumbnail, None, || {
-        let pixels = oxyde_lib::platform::platform()
+        let pixels = crate::ui::platform::platform()
             .audio_cover(Path::new(path), thumbnail)
             .map_err(|error| error.to_string())?
             .ok_or("No embedded audio cover")?;

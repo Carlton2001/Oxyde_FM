@@ -1,5 +1,5 @@
 use super::Source;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::sync::Arc;
 
 fn entries(names: &[&str]) -> Arc<Vec<FileEntry>> {

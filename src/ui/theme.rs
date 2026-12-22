@@ -4,8 +4,8 @@ mod legibility;
 mod seed;
 mod states;
 use gpui::*;
-pub use oxyde_lib::models::custom_theme::{CustomTheme, ThemeChoice};
-pub use oxyde_lib::models::preferences::{ColorVision, ThemeId};
+pub use oxyde_config::models::custom_theme::{CustomTheme, ThemeChoice};
+pub use oxyde_config::models::preferences::{ColorVision, ThemeId};
 pub(crate) use seed::ThemeSeed;
 
 #[derive(Debug, Clone, Copy)]

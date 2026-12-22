@@ -132,12 +132,12 @@ pub(crate) fn install_icon_as(key: &'static str, path: &'static str, window: &mu
         });
         if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
             if let Err(error) =
-                oxyde_lib::platform::platform().install_pointer_capture(handle.as_raw())
+                crate::ui::platform::platform().install_pointer_capture(handle.as_raw())
             {
                 log::warn!("Cannot install tool pointer capture: {error}");
             }
             if let Some(icon) = icon {
-                oxyde_lib::platform::platform().set_application_icon(handle.as_raw(), &icon);
+                crate::ui::platform::platform().set_application_icon(handle.as_raw(), &icon);
             }
         }
     });

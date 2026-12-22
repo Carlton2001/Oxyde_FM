@@ -138,7 +138,7 @@ fn action_paths(
 #[path = "context_menus/tests/selection.rs"]
 mod selection_tests;
 
-fn is_open_with_submenu(item: &oxyde_lib::models::WinMenuItem) -> bool {
+fn is_open_with_submenu(item: &oxyde_platform_api::models::WinMenuItem) -> bool {
     if !item.has_submenu {
         return false;
     }
@@ -150,7 +150,7 @@ fn is_open_with_submenu(item: &oxyde_lib::models::WinMenuItem) -> bool {
         .next()
         .unwrap_or_default()
         .replace('&', "");
-    let label = oxyde_lib::utils::remove_accents(&label.to_lowercase());
+    let label = oxyde_core::utils::remove_accents(&label.to_lowercase());
     matches!(
         label.trim().trim_end_matches(['.', '…']).trim_end(),
         "ouvrir avec" | "open with" | "offnen mit" | "abrir con" | "apri con"
@@ -158,7 +158,7 @@ fn is_open_with_submenu(item: &oxyde_lib::models::WinMenuItem) -> bool {
 }
 
 fn native_action_opens_media(
-    items: &[oxyde_lib::models::WinMenuItem],
+    items: &[oxyde_platform_api::models::WinMenuItem],
     id: i32,
     in_open: bool,
 ) -> bool {
@@ -237,7 +237,7 @@ impl OxydeApp {
     pub(super) fn release_closed_shell_menu(&mut self) {
         let open = !self.context_menus.is_empty();
         if self.menus_were_open && !open {
-            oxyde_lib::platform::platform().release_native_context_menu();
+            crate::ui::platform::platform().release_native_context_menu();
         }
         self.menus_were_open = open;
     }
@@ -355,7 +355,7 @@ impl OxydeApp {
             content: ContextMenuContent::NativeItems {
                 path: path.clone(),
                 is_background,
-                items: vec![oxyde_lib::models::WinMenuItem {
+                items: vec![oxyde_platform_api::models::WinMenuItem {
                     id: -1,
                     label: cx.i18n().text(Message::NativeMenuLoading).to_string(),
                     ..Default::default()
@@ -383,7 +383,7 @@ impl OxydeApp {
                     let path_for_worker = path.clone();
                     tokio::task::spawn_blocking(move || {
                         let _load = load;
-                        let platform = oxyde_lib::platform::platform();
+                        let platform = crate::ui::platform::platform();
                         match submenu {
                             None => platform
                                 .native_context_menu_items(&path_for_worker, is_background)
@@ -450,7 +450,7 @@ impl OxydeApp {
                             *current_session = session;
                         }
                         Err(message) => {
-                            *items = vec![oxyde_lib::models::WinMenuItem {
+                            *items = vec![oxyde_platform_api::models::WinMenuItem {
                                 id: -1,
                                 label: message,
                                 ..Default::default()
@@ -468,7 +468,7 @@ impl OxydeApp {
     pub(crate) fn execute_native_context_menu_item(
         &mut self,
         path: Vec<String>,
-        item: oxyde_lib::models::WinMenuItem,
+        item: oxyde_platform_api::models::WinMenuItem,
         is_background: bool,
         session: u64,
         creates_item: bool,
@@ -500,7 +500,7 @@ impl OxydeApp {
             tab_id,
             item.is_folder_sharing_command,
             move |path| {
-                oxyde_lib::platform::platform().execute_native_context_menu_item(
+                crate::ui::platform::platform().execute_native_context_menu_item(
                     path,
                     &item,
                     is_background,

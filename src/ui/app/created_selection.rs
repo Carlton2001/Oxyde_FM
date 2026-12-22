@@ -4,7 +4,7 @@
 //! folder with the same selection gets the items its next listing has.
 use super::OxydeApp;
 use gpui::Context;
-use oxyde_lib::systems::file_ops::{FileOpType, FileOperationManager, ItemOutcome};
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager, ItemOutcome};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

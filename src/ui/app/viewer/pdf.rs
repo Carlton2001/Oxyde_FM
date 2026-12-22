@@ -5,8 +5,8 @@
 //! platform tells where characters sit, a shown page's text follows its pixels,
 //! for selection.
 use super::{content::Content, Viewer};
+use crate::ui::platform::PdfSession;
 use gpui::*;
-use oxyde_lib::platform::PdfSession;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
@@ -150,7 +150,7 @@ impl Viewer {
         let generation = self.generation;
         let source_path = path.clone();
         let work = self.load_work(move || {
-            oxyde_lib::platform::platform().open_pdf_session(std::path::Path::new(&path))
+            crate::ui::platform::platform().open_pdf_session(std::path::Path::new(&path))
         });
         self.finish(
             generation,
@@ -325,7 +325,7 @@ impl Viewer {
                     // Kept empty, so the page is not asked again while shown.
                     Err(error) => {
                         log::warn!("Viewer could not read the text of PDF page {index}: {error}");
-                        Arc::new(oxyde_lib::platform::PdfPageText::default().into())
+                        Arc::new(crate::ui::platform::PdfPageText::default().into())
                     }
                 };
                 if pdf.recent.contains(&index) {

@@ -3,7 +3,7 @@ use crate::ui::workspace::{
     LayoutAxis, LayoutNode, SavedTab, SavedWorkspace, SortColumn, SortDirection, TabState,
     WorkspaceState,
 };
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 #[test]
 fn date_filter_keeps_previous_calendar_day_after_midnight() {
@@ -17,7 +17,7 @@ fn date_filter_keeps_previous_calendar_day_after_midnight() {
         .single()
         .unwrap();
     let mut tab = TabState::new("date-filter".into(), "C:\\".into());
-    tab.files = std::sync::Arc::new(vec![oxyde_lib::models::FileEntry {
+    tab.files = std::sync::Arc::new(vec![oxyde_platform_api::models::FileEntry {
         name: "previous-day.txt".into(),
         modified: modified.timestamp_millis() as u64,
         ..Default::default()
@@ -48,7 +48,7 @@ fn date_filters_counts_and_select_all_share_the_six_calendar_groups() {
             (9, 30),
         ]
         .into_iter()
-        .map(|(month, day)| oxyde_lib::models::FileEntry {
+        .map(|(month, day)| oxyde_platform_api::models::FileEntry {
             name: format!("{month}-{day}.txt"),
             modified: Local
                 .with_ymd_and_hms(2026, month, day, 12, 0, 0)
@@ -59,7 +59,7 @@ fn date_filters_counts_and_select_all_share_the_six_calendar_groups() {
         })
         .collect(),
     );
-    std::sync::Arc::make_mut(&mut tab.files).push(oxyde_lib::models::FileEntry {
+    std::sync::Arc::make_mut(&mut tab.files).push(oxyde_platform_api::models::FileEntry {
         name: "invalid.txt".into(),
         modified: u64::MAX,
         ..Default::default()
@@ -107,7 +107,7 @@ fn monday_filter_uses_calendar_week_and_yesterday_precedence() {
     tab.files = std::sync::Arc::new(
         [(10, 5), (10, 4), (10, 3), (9, 28), (9, 27)]
             .into_iter()
-            .map(|(month, day)| oxyde_lib::models::FileEntry {
+            .map(|(month, day)| oxyde_platform_api::models::FileEntry {
                 name: format!("{month}-{day}.txt"),
                 modified: Local
                     .with_ymd_and_hms(2026, month, day, 12, 0, 0)
@@ -139,7 +139,7 @@ fn monday_filter_uses_calendar_week_and_yesterday_precedence() {
 fn trash_location_filter_matches_displayed_parent_and_combines_with_name() {
     let mut tab = TabState::new("trash".into(), "trash://".into());
     tab.files = std::sync::Arc::new(vec![
-        oxyde_lib::models::FileEntry {
+        oxyde_platform_api::models::FileEntry {
             name: "report.txt".into(),
             original_path: Some(
                 std::path::Path::new("Documents")
@@ -149,7 +149,7 @@ fn trash_location_filter_matches_displayed_parent_and_combines_with_name() {
             ),
             ..Default::default()
         },
-        oxyde_lib::models::FileEntry {
+        oxyde_platform_api::models::FileEntry {
             name: "Documents.txt".into(),
             original_path: Some(
                 std::path::Path::new("Downloads")
@@ -159,7 +159,7 @@ fn trash_location_filter_matches_displayed_parent_and_combines_with_name() {
             ),
             ..Default::default()
         },
-        oxyde_lib::models::FileEntry {
+        oxyde_platform_api::models::FileEntry {
             name: "missing".into(),
             ..Default::default()
         },
@@ -180,7 +180,7 @@ fn trash_location_filter_matches_displayed_parent_and_combines_with_name() {
 fn trash_sort_uses_original_location_and_deletion_time() {
     let mut tab = TabState::new("trash".into(), "trash://".into());
     tab.files = std::sync::Arc::new(vec![
-        oxyde_lib::models::FileEntry {
+        oxyde_platform_api::models::FileEntry {
             name: "A".into(),
             path: "id-a".into(),
             original_path: Some(
@@ -192,7 +192,7 @@ fn trash_sort_uses_original_location_and_deletion_time() {
             deleted_time: Some(100),
             ..Default::default()
         },
-        oxyde_lib::models::FileEntry {
+        oxyde_platform_api::models::FileEntry {
             name: "Z".into(),
             path: "id-z".into(),
             original_path: Some(

@@ -1,6 +1,6 @@
 //! What the application gives the interface at startup. The implementations belong to
 //! the binary, which owns the releases, their keys and the last steps of the process.
-use oxyde_lib::systems::file_ops::FileOperationManager;
+use oxyde_fs::systems::file_ops::FileOperationManager;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

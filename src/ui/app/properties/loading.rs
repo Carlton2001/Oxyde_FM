@@ -7,18 +7,18 @@ impl PropertiesWindow {
         let language = crate::ui::i18n::I18nContext::i18n(&**cx).language();
         self._calculation = Some(cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                let mut properties = oxyde_lib::commands::io::get_file_properties(path)?;
+                let mut properties = oxyde_archive::commands::io::get_file_properties(path)?;
                 // A link keeps its own label; a broken one has no type to read.
                 if properties.link_target.is_none() {
-                    properties.mime_type = oxyde_lib::commands::io::describe_mime_type(
+                    properties.mime_type = oxyde_archive::commands::io::describe_mime_type(
                         &properties.path,
                         properties.is_dir,
                         language.as_str(),
                     );
                 }
-                Ok::<_, oxyde_lib::models::CommandError>((
+                Ok::<_, oxyde_core::models::CommandError>((
                     properties,
-                    oxyde_lib::commands::io::enclosed_defaults(),
+                    oxyde_archive::commands::io::enclosed_defaults(),
                 ))
             })
             .await;
@@ -65,9 +65,11 @@ impl PropertiesWindow {
                 .ok()
                 .flatten();
             if let Some(path) = scan {
-                let result =
-                    oxyde_lib::commands::io::calculate_folder_size_cancellable(path, cancellation)
-                        .await;
+                let result = oxyde_archive::commands::io::calculate_folder_size_cancellable(
+                    path,
+                    cancellation,
+                )
+                .await;
                 let _ = this.update(cx, |this, cx| {
                     let Some(dialog) = this
                         .properties_dialog
@@ -128,7 +130,7 @@ impl PropertiesWindow {
         // The native dialog outlives this GPUI view, including for selections.
         cx.spawn(async move |_, _| {
             let result = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform().show_selection_properties(&paths)
+                crate::ui::platform::platform().show_selection_properties(&paths)
             })
             .await;
             match result {

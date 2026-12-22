@@ -14,7 +14,7 @@ use crate::ui::style::TabularFigures;
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::{OpStatus, OperationProgress, OperationSummary};
+use oxyde_fs::systems::file_ops::{OpStatus, OperationProgress, OperationSummary};
 
 /// As wide as the Duplicates window's sources.
 pub(super) const WIDTH: Rems = rems(17.5);

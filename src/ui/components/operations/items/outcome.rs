@@ -2,7 +2,7 @@ use crate::ui::i18n::Message;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::ItemOutcome;
+use oxyde_fs::systems::file_ops::ItemOutcome;
 
 /// The states in the order the toolbar counts them.
 pub(super) const OUTCOMES: [ItemOutcome; 9] = [

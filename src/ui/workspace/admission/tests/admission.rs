@@ -1,6 +1,6 @@
 use super::Admission;
-use oxyde_lib::models::FileEntry;
-use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
+use crate::ui::platform::{FileTypeFilter, FileTypePattern};
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashMap;
 use std::sync::Arc;
 

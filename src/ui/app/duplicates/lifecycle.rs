@@ -3,8 +3,8 @@ use super::DuplicateWindow;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
-use oxyde_lib::commands::duplicates::{cancel_find_duplicates, DuplicateSearchState};
-use oxyde_lib::models::DriveInfo;
+use oxyde_platform_api::models::DriveInfo;
+use oxyde_search::commands::duplicates::{cancel_find_duplicates, DuplicateSearchState};
 use std::sync::Arc;
 
 /// Secondary searches must not keep Oxyde alive after its main window closes.

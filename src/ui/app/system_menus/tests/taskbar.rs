@@ -1,5 +1,5 @@
 use super::taskbar_folders;
-use oxyde_lib::models::QuickAccessItem;
+use oxyde_platform_api::models::QuickAccessItem;
 
 fn items(entries: &[(&str, &str)]) -> Vec<QuickAccessItem> {
     entries

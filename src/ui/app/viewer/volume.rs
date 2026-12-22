@@ -2,13 +2,13 @@
 //! and a slider at the end of the player bar, in 5 % steps, with a bubble giving the
 //! level. The owner's preference holds the level across sessions.
 use super::{render::icon_button, Viewer};
+use crate::ui::platform::MAX_VOLUME;
 use crate::ui::style::TabularFigures;
 use crate::ui::{
     i18n::{FluentArgs, I18nContext, Message},
     theme::ThemeContext,
 };
 use gpui::{prelude::*, *};
-use oxyde_lib::platform::MAX_VOLUME;
 
 const STEP: u8 = 5;
 /// Touchpad pixels per volume step.

@@ -10,7 +10,7 @@ pub(super) use render::LIST_PADDING;
 
 use crate::ui::workspace::{SortColumn, SortDirection};
 use gpui::{ListAlignment, ListOffset, ListState, Pixels};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
@@ -107,7 +107,7 @@ pub(super) enum Level {
 /// Whole content under the root, shown above the tree whatever is unfolded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Totals {
-    pub(super) content: oxyde_lib::commands::io::ContentTotals,
+    pub(super) content: oxyde_archive::commands::io::ContentTotals,
     pub(super) count: Count,
 }
 
@@ -128,8 +128,8 @@ pub(super) const COUNT_TIME: std::time::Duration = std::time::Duration::from_sec
 pub(super) fn subtree_totals<'a>(
     root: &str,
     levels: impl Iterator<Item = (&'a String, &'a Folder)>,
-) -> oxyde_lib::commands::io::ContentTotals {
-    let mut totals = oxyde_lib::commands::io::ContentTotals::default();
+) -> oxyde_archive::commands::io::ContentTotals {
+    let mut totals = oxyde_archive::commands::io::ContentTotals::default();
     for (path, folder) in levels {
         let inside = path == root
             || path

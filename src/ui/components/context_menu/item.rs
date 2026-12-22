@@ -83,7 +83,7 @@ pub(super) fn oxyde_context_menu_items_raw(
 
     if crate::ui::app::open_with::offers(&path, is_dir)
         && !entry.is_navigable_archive()
-        && oxyde_lib::platform::platform().open_with_applies(&view.open_with_paths(&path))
+        && crate::ui::platform::platform().open_with_applies(&view.open_with_paths(&path))
     {
         let (menu, prompt) = (h_app.clone(), h_app.clone());
         let (hovered, clicked) = (path.clone(), path.clone());
@@ -393,7 +393,7 @@ pub(super) fn oxyde_context_menu_items_raw(
     );
 
     if !is_dir
-        && oxyde_lib::utils::archive::ArchiveFormat::from_path(std::path::Path::new(&path))
+        && oxyde_core::utils::archive::ArchiveFormat::from_path(std::path::Path::new(&path))
             .is_some()
     {
         items.push(crate::ui::components::dropdown::DropdownItem {

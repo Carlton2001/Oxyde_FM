@@ -19,7 +19,7 @@ pub(super) fn path_on_drive(path: &str, root: &str) -> bool {
 /// Whether the innermost mount holding `path` refuses writes. Under Linux, the list
 /// hides most mounts: a read-only `/` leaves the writable `/home` or `/var/home` mounted
 /// on it writable, and a link of `/` leads to where it points.
-fn on_read_only_volume(path: &str, protection: &oxyde_lib::platform::WriteProtection) -> bool {
+fn on_read_only_volume(path: &str, protection: &crate::ui::platform::WriteProtection) -> bool {
     let linked = protection
         .links
         .iter()
@@ -45,8 +45,8 @@ fn on_read_only_volume(path: &str, protection: &oxyde_lib::platform::WriteProtec
 }
 
 fn fixed_archive(root: &std::path::Path) -> bool {
-    !oxyde_lib::utils::archive::ArchiveFormat::from_path(root)
-        .is_some_and(oxyde_lib::utils::archive::ArchiveFormat::writable)
+    !oxyde_core::utils::archive::ArchiveFormat::from_path(root)
+        .is_some_and(oxyde_core::utils::archive::ArchiveFormat::writable)
 }
 
 /// Wait before creating again a watcher that failed, unless the drives change.
@@ -116,8 +116,8 @@ impl OxydeApp {
 /// The innermost drive holding `path`: under Linux, `/` holds every other mount.
 fn drive_of<'a>(
     path: &str,
-    drives: &'a [oxyde_lib::models::DriveInfo],
-) -> Option<&'a oxyde_lib::models::DriveInfo> {
+    drives: &'a [oxyde_platform_api::models::DriveInfo],
+) -> Option<&'a oxyde_platform_api::models::DriveInfo> {
     drives
         .iter()
         .filter(|drive| path_on_drive(path, &drive.path))
@@ -180,9 +180,9 @@ pub(crate) enum AfterMount {
 }
 
 fn merge_drive_roots(
-    roots: Vec<oxyde_lib::models::DriveInfo>,
-    current: &[oxyde_lib::models::DriveInfo],
-) -> Vec<oxyde_lib::models::DriveInfo> {
+    roots: Vec<oxyde_platform_api::models::DriveInfo>,
+    current: &[oxyde_platform_api::models::DriveInfo],
+) -> Vec<oxyde_platform_api::models::DriveInfo> {
     roots
         .into_iter()
         .map(|root| {
@@ -199,7 +199,7 @@ impl OxydeApp {
     /// Unmounts or ejects a drive offered by `Volumes::actions`.
     pub(crate) fn release_drive(&mut self, path: String, eject: bool, cx: &mut Context<Self>) {
         self.context_menus.clear();
-        let volumes = oxyde_lib::platform::platform().volumes();
+        let volumes = crate::ui::platform::platform().volumes();
         if self.ejecting_drive
             || !self.places.drives.iter().any(|drive| {
                 let actions = volumes.actions(drive);
@@ -225,7 +225,7 @@ impl OxydeApp {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                use oxyde_lib::platform::VolumeError;
+                use crate::ui::platform::VolumeError;
                 // Release watches and wait for their handles to close: an open handle keeps
                 // the volume busy.
                 for (watched_path, watcher) in watchers {
@@ -234,14 +234,14 @@ impl OxydeApp {
                         log::warn!("Releasing watcher on {watched_path} failed: {error}");
                     }
                 }
-                let volumes = oxyde_lib::platform::platform().volumes();
+                let volumes = crate::ui::platform::platform().volumes();
                 if eject {
                     volumes.eject(&path)?
                 } else {
                     volumes.unmount(&path)?
                 }
                 Ok::<_, VolumeError>((
-                    oxyde_lib::commands::system::get_drives(Some(false)),
+                    oxyde_fs::commands::system::get_drives(Some(false)),
                     volumes.unmounted(),
                 ))
             })
@@ -256,8 +256,8 @@ impl OxydeApp {
                         None
                     }
                     // The user dismissed the authentication dialog.
-                    Ok(Err(oxyde_lib::platform::VolumeError::Cancelled)) => None,
-                    Ok(Err(oxyde_lib::platform::VolumeError::Busy(holders)))
+                    Ok(Err(crate::ui::platform::VolumeError::Cancelled)) => None,
+                    Ok(Err(crate::ui::platform::VolumeError::Busy(holders)))
                         if !holders.is_empty() =>
                     {
                         let mut args = crate::ui::i18n::FluentArgs::new();
@@ -297,13 +297,13 @@ impl OxydeApp {
         let origin_pane = self.state.active_pane_id.clone();
         cx.notify();
         cx.spawn(async move |this, cx| {
-            use oxyde_lib::platform::VolumeError;
+            use crate::ui::platform::VolumeError;
             let result = tokio::task::spawn_blocking(move || {
-                let volumes = oxyde_lib::platform::platform().volumes();
+                let volumes = crate::ui::platform::platform().volumes();
                 let path = volumes.mount(&id)?;
                 Ok::<_, VolumeError>((
                     path,
-                    oxyde_lib::commands::system::get_drives(Some(false)),
+                    oxyde_fs::commands::system::get_drives(Some(false)),
                     volumes.unmounted(),
                 ))
             })
@@ -355,10 +355,10 @@ impl OxydeApp {
             let mut cx = cx.clone();
             async move {
                 let revision =
-                    std::sync::Arc::new(oxyde_lib::utils::change_signal::ChangeSignal::new());
+                    std::sync::Arc::new(oxyde_core::utils::change_signal::ChangeSignal::new());
                 let registration_revision = revision.clone();
                 let registration = tokio::task::spawn_blocking(move || {
-                    oxyde_lib::platform::platform()
+                    crate::ui::platform::platform()
                         .volumes()
                         .watch(registration_revision)
                 })
@@ -393,14 +393,14 @@ impl OxydeApp {
                         });
                         if let Ok((roots, unmounted, policies)) =
                             tokio::task::spawn_blocking(|| {
-                                let roots = oxyde_lib::platform::platform().volumes().roots();
+                                let roots = crate::ui::platform::platform().volumes().roots();
                                 let unmounted =
-                                    oxyde_lib::platform::platform().volumes().unmounted();
+                                    crate::ui::platform::platform().volumes().unmounted();
                                 super::drag::volumes::replace_mount_points(
-                                    oxyde_lib::platform::platform().volumes().mount_points(),
+                                    crate::ui::platform::platform().volumes().mount_points(),
                                 );
                                 let policies = super::trash_settings::read_drive_policy(&roots);
-                                let protection = oxyde_lib::platform::platform()
+                                let protection = crate::ui::platform::platform()
                                     .volumes()
                                     .write_protection(&roots);
                                 (roots, unmounted, (policies, protection))
@@ -511,7 +511,7 @@ impl OxydeApp {
                         .timer(std::time::Duration::from_millis(500))
                         .await;
                     let clipboard_has_files = tokio::task::spawn_blocking(|| {
-                        oxyde_lib::platform::platform()
+                        crate::ui::platform::platform()
                             .file_clipboard()
                             .has_file_format()
                     })
@@ -520,7 +520,7 @@ impl OxydeApp {
                     h.update(&mut cx, |this, cx| {
                         // Files another file manager copied, from the types its offer announced.
                         let clipboard_has_files = clipboard_has_files
-                            || oxyde_lib::platform::platform()
+                            || crate::ui::platform::platform()
                                 .file_clipboard()
                                 .external_files_types()
                                 .iter()
@@ -610,7 +610,7 @@ impl OxydeApp {
 
     pub(super) fn apply_drive_roots(
         &mut self,
-        roots: Vec<oxyde_lib::models::DriveInfo>,
+        roots: Vec<oxyde_platform_api::models::DriveInfo>,
         cx: &mut Context<Self>,
     ) {
         let drives = merge_drive_roots(roots, &self.places.drives);
@@ -621,7 +621,7 @@ impl OxydeApp {
         let epoch = self.drive_refresh_epoch;
         self.drive_details_task = Some(cx.spawn(async move |this, cx| {
             if let Ok(details) = tokio::task::spawn_blocking(|| {
-                oxyde_lib::platform::platform().volumes().list(false)
+                crate::ui::platform::platform().volumes().list(false)
             })
             .await
             {
@@ -652,7 +652,7 @@ impl OxydeApp {
 
     pub(super) fn apply_drive_snapshot(
         &mut self,
-        drives: Vec<oxyde_lib::models::DriveInfo>,
+        drives: Vec<oxyde_platform_api::models::DriveInfo>,
         cx: &mut Context<Self>,
     ) {
         self.drive_metadata_ready = true;
@@ -738,12 +738,12 @@ impl OxydeApp {
         }
         needed.extend(self.places.drives.iter().map(|drive| drive.path.clone()));
         // Not a directory: only its distributions can be watched.
-        needed.remove(oxyde_lib::platform::WSL_ROOT);
+        needed.remove(crate::ui::platform::WSL_ROOT);
         let wanted: HashMap<_, _> = needed
             .into_iter()
             .map(|path| {
                 let polling = drive_of(&path, &self.places.drives)
-                    .is_some_and(|drive| oxyde_lib::platform::platform().volumes().polls(drive));
+                    .is_some_and(|drive| crate::ui::platform::platform().volumes().polls(drive));
                 let recursive = recursive_paths.contains(&path);
                 (path, (polling, recursive))
             })
@@ -969,7 +969,7 @@ mod tests {
 
     #[::core::prelude::v1::test]
     fn quick_discovery_keeps_existing_details_and_adds_new_mounts_immediately() {
-        let known = oxyde_lib::models::DriveInfo {
+        let known = oxyde_platform_api::models::DriveInfo {
             path: "C:\\".into(),
             label: "System".into(),
             drive_type: "fixed".into(),

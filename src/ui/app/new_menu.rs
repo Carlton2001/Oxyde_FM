@@ -9,9 +9,9 @@ use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::components::icons::get_icon_type;
 use crate::ui::components::icons::IconType;
 use crate::ui::i18n::{I18n, I18nContext, Message};
-use gpui::*;
 #[cfg(target_os = "windows")]
-use oxyde_lib::platform::{platform, ShellNewCommand, ShellNewTemplate};
+use crate::ui::platform::{platform, ShellNewCommand, ShellNewTemplate};
+use gpui::*;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;

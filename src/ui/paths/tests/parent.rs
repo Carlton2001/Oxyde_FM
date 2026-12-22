@@ -1,5 +1,5 @@
 use super::{is_network_listing, is_network_place, parent_location};
-use oxyde_lib::models::DriveInfo;
+use oxyde_platform_api::models::DriveInfo;
 
 fn gvfs_mount(path: &str, uri: &str) -> DriveInfo {
     DriveInfo {

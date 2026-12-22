@@ -27,7 +27,7 @@ pub(crate) trait ClientDecorationsExt: InteractiveElement + Sized {
             self.on_mouse_up(MouseButton::Right, |_, window, _| {
                 if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
                     if let Err(error) =
-                        oxyde_lib::platform::platform().show_window_system_menu(handle.as_raw())
+                        crate::ui::platform::platform().show_window_system_menu(handle.as_raw())
                     {
                         log::warn!("Cannot open the window menu: {error}");
                     }

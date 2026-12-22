@@ -5,8 +5,8 @@ use super::BatchRenameWindow;
 use crate::ui::app::{OxydeApp, ToastKind};
 use crate::ui::i18n::Message;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{execute, Change, Failure, Progress, Registered};
-use oxyde_lib::utils::path_text;
+use oxyde_core::utils::path_text;
+use oxyde_fs::commands::batch_rename::{execute, Change, Failure, Progress, Registered};
 use std::path::PathBuf;
 use std::sync::Arc;
 

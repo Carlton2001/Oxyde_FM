@@ -108,7 +108,7 @@ pub(super) fn park(root: &Entity<MenuWindow>, window: &mut Window, cx: &mut App)
         root.measured = None;
     });
     if let Ok(raw) = HasWindowHandle::window_handle(window) {
-        let _ = oxyde_lib::platform::platform().place_hover_window(
+        let _ = crate::ui::platform::platform().place_hover_window(
             raw.as_raw(),
             None,
             window.scale_factor(),
@@ -133,7 +133,7 @@ pub(super) fn wake(root: &mut MenuWindow, window: &mut Window, cx: &mut Context<
     root.measured = None;
     // Hidden, it would paint nothing: it shows once its first frame is measured.
     if let Ok(raw) = HasWindowHandle::window_handle(window) {
-        let _ = oxyde_lib::platform::platform().ready_hover_window(raw.as_raw());
+        let _ = crate::ui::platform::platform().ready_hover_window(raw.as_raw());
     }
     if root.spec.interactive {
         window.focus(&root.focus, cx);

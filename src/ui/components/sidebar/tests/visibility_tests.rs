@@ -1,6 +1,6 @@
 use super::visible_sidebar_items;
 use crate::ui::workspace::SidebarItem;
-use oxyde_lib::models::SidebarNode;
+use oxyde_platform_api::models::SidebarNode;
 
 fn folder(name: &str, depth: usize, is_hidden: bool) -> SidebarItem {
     SidebarItem::Directory {

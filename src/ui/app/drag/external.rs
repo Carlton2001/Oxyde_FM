@@ -1,8 +1,8 @@
 //! Shared external-file targets for lists, folders, sidebar and tabs.
 use super::super::OxydeApp;
+use crate::ui::platform::FileDropEffect;
 use crate::ui::theme::ThemeContext;
 use gpui::{prelude::*, *};
-use oxyde_lib::platform::FileDropEffect;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -14,7 +14,7 @@ pub(crate) struct ExternalDropState {
     /// Dragged with the secondary button: the drop opens a menu of operations.
     pub secondary: bool,
     /// Files a source provides as streams, handed over at Drop only.
-    pub streamed: Option<oxyde_lib::platform::StreamedFiles>,
+    pub streamed: Option<crate::ui::platform::StreamedFiles>,
     directory_paths: Vec<String>,
     directories: Vec<String>,
     directory_lease: std::rc::Rc<()>,

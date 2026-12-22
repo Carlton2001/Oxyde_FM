@@ -8,8 +8,8 @@ pub(super) const NEIGHBORHOOD: &str = "__network_vincinity__";
 /// The neighborhood, a server, or a location GVfs lists by its URI: browsed, not chosen.
 pub(super) fn is_network_location(path: &str) -> bool {
     path == NEIGHBORHOOD
-        || oxyde_lib::commands::io::is_network_server(path)
-        || oxyde_lib::platform::platform().is_remote_uri(path)
+        || oxyde_archive::commands::io::is_network_server(path)
+        || crate::ui::platform::platform().is_remote_uri(path)
 }
 
 #[cfg(test)]

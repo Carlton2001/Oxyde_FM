@@ -3,7 +3,7 @@ use crate::ui::{
     components::icons::{get_icon_type, get_preview_type, IconType, PreviewType},
     date_groups::FileFamily,
 };
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 #[test]
 fn languages_and_variants_share_code_group_icon_and_text_preview() {

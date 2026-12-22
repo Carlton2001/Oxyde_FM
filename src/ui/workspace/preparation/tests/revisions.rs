@@ -29,7 +29,7 @@ fn profile_background_search_preparation_and_small_ui_installation() {
         assert!(tab
             .files
             .windows(2)
-            .all(|pair| oxyde_lib::utils::compare_natural(&pair[0].name, &pair[1].name).is_le()));
+            .all(|pair| oxyde_core::utils::compare_natural(&pair[0].name, &pair[1].name).is_le()));
     }
 }
 

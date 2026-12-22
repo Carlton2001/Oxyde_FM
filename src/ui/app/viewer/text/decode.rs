@@ -1,7 +1,7 @@
 //! Text files in the encodings Windows tools write: UTF-8 with or without a byte order mark,
 //! UTF-16 with one, and legacy single-byte text, read as Windows-1252.
 
-use ::oxyde_lib::utils::legacy_text::cp1252;
+use ::oxyde_core::utils::legacy_text::cp1252;
 
 /// The text of `bytes`. Valid UTF-8 keeps its buffer; a byte order mark is dropped.
 pub(in super::super) fn decode(mut bytes: Vec<u8>) -> String {

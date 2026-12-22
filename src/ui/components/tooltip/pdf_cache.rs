@@ -147,7 +147,7 @@ pub(super) fn load(path: String) -> Result<(Arc<RenderImage>, bool), String> {
         }
     }
     log::debug!("Tooltip PDF decoded cache miss: {path}");
-    let pixels = oxyde_lib::platform::platform()
+    let pixels = crate::ui::platform::platform()
         .pdf_thumbnail(path.clone())
         .map_err(|error| error.to_string())?;
     let bytes = pixels.as_raw().len();

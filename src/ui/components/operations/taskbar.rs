@@ -1,9 +1,9 @@
 //! The running operations' progress on the main windows' taskbar entries, where the
 //! system shows one; it follows the operations even when the window is minimized.
 use crate::ui::app::OxydeApp;
+use crate::ui::platform::TaskbarProgress;
 use gpui::*;
-use oxyde_lib::platform::TaskbarProgress;
-use oxyde_lib::systems::file_ops::{FileOperationManager, OpStatus, OperationProgress};
+use oxyde_fs::systems::file_ops::{FileOperationManager, OpStatus, OperationProgress};
 use std::cell::Cell;
 
 /// The share shown for the active operations, an average of theirs.
@@ -53,7 +53,7 @@ pub(crate) fn sync_taskbar_progress(operations: &FileOperationManager, cx: &mut 
         // The window alone is borrowed: this may run while the app itself is updated.
         let _ = cx.update_window(handle, |_, window, _| {
             if let Ok(native) = raw_window_handle::HasWindowHandle::window_handle(window) {
-                oxyde_lib::platform::platform().set_taskbar_progress(native.as_raw(), progress);
+                crate::ui::platform::platform().set_taskbar_progress(native.as_raw(), progress);
             }
         });
     }

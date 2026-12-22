@@ -18,7 +18,7 @@ pub(crate) use tab_drag::OutsideTabDrop;
 
 use super::OxydeApp;
 use crate::ui::workspace::WorkspaceState;
-use oxyde_lib::models::config::WindowPlacement;
+use oxyde_config::models::config::WindowPlacement;
 
 /// A main window. Its fields wait in `parked` while another window's are on `OxydeApp`.
 pub(crate) struct MainWindow {

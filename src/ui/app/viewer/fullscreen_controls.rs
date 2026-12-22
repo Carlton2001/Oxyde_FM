@@ -317,7 +317,7 @@ impl Render for ControlsWindow {
                 root.opacity(progress).relative().top(rems((1.0 - progress) * 0.375))
                     .child(canvas(|_, _, _| (), move |_, _, _, cx| {
                         if let Some(raw) = raw { cx.defer(move |_| {
-                            if let Err(error) = oxyde_lib::platform::platform().place_viewer_overlay(raw, owner, rect, visible || progress > 0.01) {
+                            if let Err(error) = crate::ui::platform::platform().place_viewer_overlay(raw, owner, rect, visible || progress > 0.01) {
                                 log::warn!("Cannot place fullscreen playback controls: {error}");
                             }
                         }); }

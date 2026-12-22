@@ -2,7 +2,7 @@ use super::dropdown::{DropdownItem, IconName};
 use crate::ui::app::OxydeApp;
 use crate::ui::i18n::{FluentArgs, I18n, Message};
 use gpui::Entity;
-use oxyde_lib::models::TransactionType;
+use oxyde_fs::models::TransactionType;
 
 pub(super) fn operation_label(i18n: &I18n, message: Message, operation: TransactionType) -> String {
     let operation = match operation {

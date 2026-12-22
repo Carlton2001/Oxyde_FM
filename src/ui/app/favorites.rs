@@ -4,7 +4,7 @@
 use super::OxydeApp;
 use crate::ui::paths::paths_match;
 use gpui::*;
-use oxyde_lib::models::QuickAccessItem;
+use oxyde_platform_api::models::QuickAccessItem;
 use std::collections::HashSet;
 
 /// A favorite named after its folder, or after its path for a drive's root.

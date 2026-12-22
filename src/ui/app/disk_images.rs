@@ -5,7 +5,7 @@ use gpui::*;
 
 /// Whether a mounted image is the file at `path`, under any of its names
 /// (SUBST or mapped letter, folder mount point).
-pub(crate) fn image_named(image: &oxyde_lib::platform::MountedDiskImage, path: &str) -> bool {
+pub(crate) fn image_named(image: &crate::ui::platform::MountedDiskImage, path: &str) -> bool {
     std::iter::once(&image.image_path)
         .chain(&image.aliases)
         .any(|name| paths_match(name, path))
@@ -23,7 +23,7 @@ impl OxydeApp {
         let epoch = self.drive_refresh_epoch;
         self.disk_image_refresh_task = Some(cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .volumes()
                     .mounted_disk_images()
             })
@@ -68,7 +68,7 @@ impl OxydeApp {
             cx.spawn(async move |this, cx| {
                 let image_path = path.clone();
                 let readable = tokio::task::spawn_blocking(move || {
-                    oxyde_lib::commands::archive_probe::probe(image_path).is_ok()
+                    oxyde_archive::commands::archive_probe::probe(image_path).is_ok()
                 })
                 .await
                 .unwrap_or(false);
@@ -80,7 +80,7 @@ impl OxydeApp {
                             (pane.active_tab().id.clone(), pane.active_tab().path.clone())
                         }) != origin
                     {
-                        oxyde_lib::commands::archive_probe::forget();
+                        oxyde_archive::commands::archive_probe::forget();
                         return;
                     }
                     if readable || !mountable {
@@ -168,7 +168,7 @@ impl OxydeApp {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                let volumes = oxyde_lib::platform::platform().volumes();
+                let volumes = crate::ui::platform::platform().volumes();
                 for (watched_path, watcher) in watchers {
                     if let Err(error) = watcher.release(&watched_path) {
                         return (
@@ -252,10 +252,10 @@ impl OxydeApp {
 }
 
 fn image_operations_in_progress(
-    operations: &[oxyde_lib::systems::file_ops::FileOperation],
+    operations: &[oxyde_fs::systems::file_ops::FileOperation],
     roots: &[String],
 ) -> bool {
-    use oxyde_lib::systems::file_ops::OpStatus;
+    use oxyde_fs::systems::file_ops::OpStatus;
     operations.iter().any(|operation| {
         !matches!(
             operation.status,
@@ -275,7 +275,7 @@ fn image_operations_in_progress(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxyde_lib::systems::file_ops::{FileOpType, FileOperation, OpStatus};
+    use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, OpStatus};
     #[::core::prelude::v1::test]
     fn unmount_waits_for_source_and_destination_operations_only_on_its_volume() {
         let temp = tempfile::tempdir().unwrap();

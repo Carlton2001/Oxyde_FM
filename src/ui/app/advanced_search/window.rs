@@ -6,7 +6,7 @@ use crate::ui::{
     i18n::{I18nContext, Message},
 };
 use gpui::*;
-use oxyde_lib::commands::search::AdvancedSearchOptions;
+use oxyde_search::commands::search::AdvancedSearchOptions;
 
 pub(crate) fn close_advanced_search_windows(cx: &mut App) -> bool {
     let mut closed = false;
@@ -377,7 +377,7 @@ impl AdvancedSearchWindow {
         let start = if typed.is_empty() {
             crate::ui::workspace::WorkspaceState::home_location().into()
         } else {
-            oxyde_lib::utils::path_text::decode(typed)
+            oxyde_core::utils::path_text::decode(typed)
         };
         let title = cx
             .i18n()
@@ -390,7 +390,7 @@ impl AdvancedSearchWindow {
         let this = cx.entity().downgrade();
         let _ = self.owner.update(cx, |owner, cx| {
             owner.choose_folder(title, accept, start, window, cx, move |_, folder, cx| {
-                let folder = oxyde_lib::utils::path_text::encode(&folder);
+                let folder = oxyde_core::utils::path_text::encode(&folder);
                 let _ = this.update(cx, |this, cx| {
                     if let Some(d) = &mut this.advanced_search {
                         d.values[1] = folder.clone();

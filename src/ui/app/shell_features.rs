@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::utils::change_signal::ChangeSignal;
+use oxyde_core::utils::change_signal::ChangeSignal;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,17 +15,17 @@ impl OxydeApp {
         let source = path.clone();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                let path = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                let path = oxyde_archive::commands::archive::prepare_archive_file_for_open(
                     std::path::Path::new(&path),
                 )?;
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .open_item(&path.to_string_lossy())
-                    .map_err(oxyde_lib::models::CommandError::SystemError)
+                    .map_err(oxyde_core::models::CommandError::SystemError)
             })
             .await;
             let error = match result {
                 Ok(Ok(())) => return,
-                Ok(Err(oxyde_lib::models::CommandError::ArchiveCache(issue))) => {
+                Ok(Err(oxyde_core::models::CommandError::ArchiveCache(issue))) => {
                     let _ =
                         this.update(cx, |this, cx| this.archive_cache_failed(issue, source, cx));
                     return;
@@ -54,7 +54,7 @@ impl OxydeApp {
     pub(crate) fn open_terminal(&mut self, path: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform().open_terminal(&path)
+                crate::ui::platform::platform().open_terminal(&path)
             })
             .await;
             let error = match result {
@@ -84,7 +84,7 @@ impl OxydeApp {
             })
             .flatten();
         let path = selected.map_or(&tab.path, |file| &file.path).clone();
-        if oxyde_lib::platform::platform().offers_terminal()
+        if crate::ui::platform::platform().offers_terminal()
             && crate::ui::components::is_terminal_folder(&path)
         {
             self.open_terminal(path, cx);
@@ -110,8 +110,8 @@ impl OxydeApp {
         } else if is_dir || navigable_archive {
             self.open_directory_item(pane_id, path, false, cx);
         } else if entry.archive_path.is_none()
-            && oxyde_lib::utils::archive_volumes::old_naming_first_volume(
-                &oxyde_lib::utils::path_text::decode(&path),
+            && oxyde_core::utils::archive_volumes::old_naming_first_volume(
+                &oxyde_core::utils::path_text::decode(&path),
             )
             .is_some()
         {
@@ -130,9 +130,9 @@ impl OxydeApp {
             .find_pane(pane_id)
             .map(|pane| (pane.active_tab().id.clone(), pane.active_tab().path.clone()));
         cx.spawn(async move |this, cx| {
-            let volume = oxyde_lib::utils::path_text::decode(&path);
+            let volume = oxyde_core::utils::path_text::decode(&path);
             let first = tokio::task::spawn_blocking(move || {
-                oxyde_lib::utils::archive_volumes::first_volume_of_old_naming(&volume)
+                oxyde_core::utils::archive_volumes::first_volume_of_old_naming(&volume)
             })
             .await
             .ok()
@@ -145,7 +145,7 @@ impl OxydeApp {
                             (pane.active_tab().id.clone(), pane.active_tab().path.clone())
                         }) == origin
                     {
-                        let first = oxyde_lib::utils::path_text::encode(&first);
+                        let first = oxyde_core::utils::path_text::encode(&first);
                         this.open_directory_item(&pane, first, false, cx);
                     }
                 }
@@ -180,9 +180,9 @@ impl OxydeApp {
         let request = self.quick_access_request;
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 (
-                    oxyde_lib::commands::system::get_quick_access_items(),
+                    oxyde_fs::commands::system::get_quick_access_items(),
                     platform.cloud_sync_roots(),
                     platform.wsl_distributions(),
                 )
@@ -193,7 +193,7 @@ impl OxydeApp {
                     return;
                 }
                 let result = result.map(|(items, roots, distributions)| {
-                    let wsl_root = oxyde_lib::platform::WSL_ROOT;
+                    let wsl_root = crate::ui::platform::WSL_ROOT;
                     let known = this
                         .places
                         .sidebar_nodes
@@ -273,7 +273,7 @@ impl OxydeApp {
             let revision = Arc::new(ChangeSignal::new());
             let callback_revision = revision.clone();
             let registration = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .quick_access()
                     .watch(callback_revision)
             })
@@ -358,7 +358,7 @@ impl OxydeApp {
         };
         cx.spawn_in(window, async move |this, cx| {
             let result =
-                oxyde_lib::commands::system::open_in_viewer_application(application, path).await;
+                oxyde_fs::commands::system::open_in_viewer_application(application, path).await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(true) => {}
                 Ok(false) => this.open_viewer_window(window, cx),
@@ -401,8 +401,8 @@ impl OxydeApp {
     /// Asks for an application to add for Space, starting beside the current choice or
     /// the last one added; the one chosen gets Space.
     pub(crate) fn choose_viewer_application(&mut self, window: &Window, cx: &mut Context<Self>) {
-        use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
-        use oxyde_lib::utils::path_text;
+        use crate::ui::platform::{FileTypeFilter, FileTypePattern};
+        use oxyde_core::utils::path_text;
         self.close_settings_list();
         cx.notify();
         let start = self
@@ -448,7 +448,7 @@ impl OxydeApp {
             return;
         }
         cx.spawn(async move |this, cx| {
-            let found = oxyde_lib::commands::system::typed_viewer_application(text).await;
+            let found = oxyde_fs::commands::system::typed_viewer_application(text).await;
             let _ = this.update(cx, |this, cx| {
                 input.update(cx, |input, cx| match &found {
                     Some(_) => input.set_content(String::new(), cx),
@@ -472,7 +472,7 @@ impl OxydeApp {
     pub(crate) fn find_installed_viewer_applications(&mut self, cx: &mut Context<Self>) {
         let chosen = self.config.viewer_application.clone();
         cx.spawn(async move |this, cx| {
-            use oxyde_lib::commands::system;
+            use oxyde_fs::commands::system;
             let installed = system::installed_viewer_applications().await;
             let chosen_exists = match chosen {
                 Some(chosen) => system::viewer_application_exists(chosen).await,

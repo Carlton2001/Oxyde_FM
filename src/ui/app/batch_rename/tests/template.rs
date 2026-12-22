@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::commands::batch_rename::{CounterStyle, DateFormat, Field, Missing};
+use oxyde_fs::commands::batch_rename::{CounterStyle, DateFormat, Field, Missing};
 
 struct Plain;
 

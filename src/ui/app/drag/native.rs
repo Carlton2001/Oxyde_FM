@@ -1,8 +1,8 @@
 //! Bridge between OLE and GPUI. Native callbacks enter GPUI only from the message loop.
 mod ghost;
 use super::super::OxydeApp;
+use crate::ui::platform::{platform, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop};
 use gpui::*;
-use oxyde_lib::platform::{platform, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop};
 use raw_window_handle::HasWindowHandle;
 
 pub(crate) struct Outgoing {
@@ -159,7 +159,7 @@ impl OxydeApp {
         let weak = cx.entity().downgrade();
         let owner = Window::window_handle(window);
         let asynchronous = cx.to_async();
-        let callback = Box::new(move |feedback: oxyde_lib::platform::FileDragFeedback| {
+        let callback = Box::new(move |feedback: crate::ui::platform::FileDragFeedback| {
             let mut asynchronous = asynchronous.clone();
             let _ = owner.update(&mut asynchronous, |_, window, cx| {
                 let _ = weak.update(cx, |app, cx| {

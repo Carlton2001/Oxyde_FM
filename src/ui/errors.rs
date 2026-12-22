@@ -1,18 +1,18 @@
 use crate::ui::i18n::Message;
-use oxyde_lib::models::CommandError;
+use oxyde_core::models::CommandError;
 
 pub fn undo_failure(error: &CommandError) -> (Message, String) {
     if let CommandError::HistoryRename(failure) = error {
         let message = match failure.issue {
-            oxyde_lib::models::error::HistoryIdentityIssue::Changed => Message::UndoRenameChanged,
-            oxyde_lib::models::error::HistoryIdentityIssue::Unverified => {
+            oxyde_core::models::error::HistoryIdentityIssue::Changed => Message::UndoRenameChanged,
+            oxyde_core::models::error::HistoryIdentityIssue::Unverified => {
                 Message::UndoRenameUnverified
             }
         };
         return (message, failure.path.clone());
     }
     if let CommandError::HistoryMove(failure) = error {
-        use oxyde_lib::models::error::HistoryMoveIssue as Issue;
+        use oxyde_core::models::error::HistoryMoveIssue as Issue;
         let message = match failure.issue {
             Issue::Changed => Message::UndoMoveChanged,
             Issue::Unverified => Message::UndoMoveUnverified,
@@ -25,7 +25,7 @@ pub fn undo_failure(error: &CommandError) -> (Message, String) {
     }
 
     if let CommandError::NewFolderHistory(failure) = error {
-        use oxyde_lib::models::error::NewFolderHistoryIssue as Issue;
+        use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
         let message = match failure.issue {
             Issue::Changed | Issue::Conflict => Message::UndoNewFolderChanged,
             Issue::Unverified => Message::UndoNewFolderUnverified,
@@ -36,10 +36,10 @@ pub fn undo_failure(error: &CommandError) -> (Message, String) {
     }
     if let CommandError::HistoryIdentity(failure) = error {
         let message = match failure.issue {
-            oxyde_lib::models::error::HistoryIdentityIssue::Changed => {
+            oxyde_core::models::error::HistoryIdentityIssue::Changed => {
                 Message::UndoCopyIdentityChanged
             }
-            oxyde_lib::models::error::HistoryIdentityIssue::Unverified => {
+            oxyde_core::models::error::HistoryIdentityIssue::Unverified => {
                 Message::UndoCopyUnverified
             }
         };
@@ -52,15 +52,15 @@ pub fn undo_failure(error: &CommandError) -> (Message, String) {
 pub fn redo_failure(error: &CommandError) -> (Message, String) {
     if let CommandError::HistoryRename(failure) = error {
         let message = match failure.issue {
-            oxyde_lib::models::error::HistoryIdentityIssue::Changed => Message::RedoRenameChanged,
-            oxyde_lib::models::error::HistoryIdentityIssue::Unverified => {
+            oxyde_core::models::error::HistoryIdentityIssue::Changed => Message::RedoRenameChanged,
+            oxyde_core::models::error::HistoryIdentityIssue::Unverified => {
                 Message::RedoRenameUnverified
             }
         };
         return (message, failure.path.clone());
     }
     if let CommandError::HistoryMove(failure) = error {
-        use oxyde_lib::models::error::HistoryMoveIssue as Issue;
+        use oxyde_core::models::error::HistoryMoveIssue as Issue;
         let message = match failure.issue {
             Issue::Changed => Message::RedoMoveChanged,
             Issue::Conflict => Message::RedoMoveConflict,
@@ -71,7 +71,7 @@ pub fn redo_failure(error: &CommandError) -> (Message, String) {
     }
 
     if let CommandError::NewFolderHistory(failure) = error {
-        use oxyde_lib::models::error::NewFolderHistoryIssue as Issue;
+        use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
         let message = match failure.issue {
             Issue::Changed | Issue::Conflict => Message::RedoNewFolderConflict,
             Issue::Missing | Issue::ParentMissing => Message::RedoNewFolderParentMissing,
@@ -81,10 +81,10 @@ pub fn redo_failure(error: &CommandError) -> (Message, String) {
     }
     if let CommandError::HistoryCopy(failure) = error {
         let message = match failure.issue {
-            oxyde_lib::models::error::HistoryCopyIssue::SourceChanged => {
+            oxyde_core::models::error::HistoryCopyIssue::SourceChanged => {
                 Message::RedoCopySourceChanged
             }
-            oxyde_lib::models::error::HistoryCopyIssue::Unverified => Message::RedoCopyUnverified,
+            oxyde_core::models::error::HistoryCopyIssue::Unverified => Message::RedoCopyUnverified,
         };
         (message, failure.path.clone())
     } else {
@@ -94,12 +94,12 @@ pub fn redo_failure(error: &CommandError) -> (Message, String) {
 
 pub fn path_load_status(error: &CommandError) -> crate::ui::workspace::TabLoadStatus {
     if let Some(failure) =
-        oxyde_lib::models::error::ArchiveListingFailure::from_message(&error.to_string())
+        oxyde_core::models::error::ArchiveListingFailure::from_message(&error.to_string())
     {
         return crate::ui::workspace::TabLoadStatus::ArchiveListing(failure);
     }
     if let Some(failure) =
-        oxyde_lib::models::error::ArchiveLimitFailure::from_message(&error.to_string())
+        oxyde_core::models::error::ArchiveLimitFailure::from_message(&error.to_string())
     {
         crate::ui::workspace::TabLoadStatus::ArchiveLimit(failure)
     } else {
@@ -110,16 +110,16 @@ pub fn path_load_status(error: &CommandError) -> crate::ui::workspace::TabLoadSt
 /// Maps backend failures to concise UI message keys.
 /// Technical details remain available in logs instead of leaking OS error strings to users.
 pub fn path_load_message(error: &CommandError) -> Message {
-    match oxyde_lib::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Required) => {
+    match oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Required) => {
             return Message::ArchivePasswordRequired
         }
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Wrong) => {
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Wrong) => {
             return Message::ArchivePasswordRejected
         }
         None => {}
     }
-    if oxyde_lib::models::error::ServerNoAnswer::from_message(&error.to_string()) {
+    if oxyde_core::models::error::ServerNoAnswer::from_message(&error.to_string()) {
         return Message::PathServerNoAnswer;
     }
     match error {
@@ -131,19 +131,19 @@ pub fn path_load_message(error: &CommandError) -> Message {
 
 /// Store a message key, so an error is translated in the current UI language.
 pub fn rename_message(error: &CommandError) -> Message {
-    if oxyde_lib::models::error::ArchiveSourceConflict::from_message(&error.to_string()) {
+    if oxyde_core::models::error::ArchiveSourceConflict::from_message(&error.to_string()) {
         return Message::ArchiveSourceChanged;
     }
-    match oxyde_lib::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Required) => {
+    match oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Required) => {
             return Message::ArchivePasswordRequired
         }
-        Some(oxyde_lib::models::error::ArchivePasswordFailure::Wrong) => {
+        Some(oxyde_core::models::error::ArchivePasswordFailure::Wrong) => {
             return Message::ArchivePasswordRejected
         }
         None => {}
     }
-    if oxyde_lib::models::error::CaseOnlyRenameIgnored::from_message(&error.to_string()) {
+    if oxyde_core::models::error::CaseOnlyRenameIgnored::from_message(&error.to_string()) {
         return Message::RenameCaseOnly;
     }
     match error {
@@ -174,7 +174,7 @@ mod tests {
     fn a_listing_given_up_on_its_server_says_so_in_every_language() {
         use crate::ui::i18n::{I18n, Language};
         let error = CommandError::IoError(
-            oxyde_lib::models::error::ServerNoAnswer {
+            oxyde_core::models::error::ServerNoAnswer {
                 path: "/run/user/1000/gvfs/x".into(),
             }
             .to_string(),
@@ -190,7 +190,7 @@ mod tests {
     fn undo_recovery_error_translates_locations_without_exposing_technical_details() {
         use crate::ui::i18n::{I18n, Language};
         use fluent_bundle::FluentArgs;
-        use oxyde_lib::models::error::HistoryUndoRecoveryFailure;
+        use oxyde_core::models::error::HistoryUndoRecoveryFailure;
         let locations = "C:\\Données_日本語\\{ $detail }\nD:\\Récupération\\output";
         let error = CommandError::from(std::io::Error::other(HistoryUndoRecoveryFailure {
             locations: locations.into(),
@@ -213,7 +213,7 @@ mod tests {
     fn redo_move_errors_are_translated_and_keep_literal_paths_in_all_languages() {
         use crate::ui::i18n::{I18n, Language};
         use fluent_bundle::FluentArgs;
-        use oxyde_lib::models::error::{HistoryMoveFailure, HistoryMoveIssue as Issue};
+        use oxyde_core::models::error::{HistoryMoveFailure, HistoryMoveIssue as Issue};
         let path = "C:\\Données_日本語\\{ $detail }";
         for (issue, expected) in [
             (Issue::Changed, Message::RedoMoveChanged),
@@ -243,7 +243,7 @@ mod tests {
     fn new_folder_history_messages_preserve_literal_paths_in_every_language() {
         use crate::ui::i18n::{I18n, Language};
         use fluent_bundle::FluentArgs;
-        use oxyde_lib::models::error::{NewFolderHistoryFailure, NewFolderHistoryIssue as Issue};
+        use oxyde_core::models::error::{NewFolderHistoryFailure, NewFolderHistoryIssue as Issue};
         let path = "C:\\Données_日本語\\{ $detail }";
         for (redo, issue, message) in [
             (false, Issue::Changed, Message::UndoNewFolderChanged),
@@ -284,7 +284,7 @@ mod tests {
     fn undo_identity_failures_are_translated_and_preserve_literal_paths() {
         use crate::ui::i18n::{I18n, Language};
         use fluent_bundle::FluentArgs;
-        use oxyde_lib::models::error::{HistoryIdentityFailure, HistoryIdentityIssue};
+        use oxyde_core::models::error::{HistoryIdentityFailure, HistoryIdentityIssue};
         for path in [
             "C:\\école\\{ $detail }.txt",
             "C:\\dossier_日本語\\{ $detail }",
@@ -325,7 +325,7 @@ mod tests {
     fn rename_identity_failures_are_translated_for_undo_and_redo() {
         use crate::ui::i18n::{I18n, Language};
         use fluent_bundle::FluentArgs;
-        use oxyde_lib::models::error::{HistoryIdentityIssue, HistoryRenameFailure};
+        use oxyde_core::models::error::{HistoryIdentityIssue, HistoryRenameFailure};
         let path = "C:/école_日本語/{ $detail }";
         for (issue, undo, redo) in [
             (
@@ -361,7 +361,7 @@ mod tests {
     fn move_identity_failures_are_translated_for_undo_and_redo() {
         use crate::ui::i18n::{I18n, Language};
         use fluent_bundle::FluentArgs;
-        use oxyde_lib::models::error::{HistoryMoveFailure, HistoryMoveIssue};
+        use oxyde_core::models::error::{HistoryMoveFailure, HistoryMoveIssue};
         let path = "C:\\école_日本語\\{ $detail }.txt";
         for (issue, undo, redo) in [
             (
@@ -397,8 +397,8 @@ mod tests {
     fn redo_copy_failures_explain_the_cause_with_a_literal_path() {
         use crate::ui::i18n::I18n;
         use fluent_bundle::FluentArgs;
-        use oxyde_lib::models::error::{HistoryCopyFailure, HistoryCopyIssue};
-        use oxyde_lib::models::preferences::Language;
+        use oxyde_config::models::preferences::Language;
+        use oxyde_core::models::error::{HistoryCopyFailure, HistoryCopyIssue};
         let path = "C:\\école\\{ $detail }.txt";
         for (issue, expected) in [
             (
@@ -432,7 +432,7 @@ mod tests {
     fn archive_rename_conflicts_explain_that_the_current_archive_was_preserved() {
         assert_eq!(
             rename_message(&CommandError::IoError(
-                oxyde_lib::models::error::ArchiveSourceConflict.to_string()
+                oxyde_core::models::error::ArchiveSourceConflict.to_string()
             )),
             Message::ArchiveSourceChanged
         );
@@ -440,7 +440,7 @@ mod tests {
 
     #[test]
     fn archive_listing_limits_retain_the_threshold_in_the_tab() {
-        use oxyde_lib::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+        use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
         let failure = ArchiveLimitFailure {
             kind: ArchiveLimitKind::Entries,
             limit: 100_000,

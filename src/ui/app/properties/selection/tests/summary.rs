@@ -47,7 +47,7 @@ fn folders_are_scanned_and_selected_descendants_are_not_counted_twice() {
     assert_eq!(directories, vec![folder.to_string_lossy().into_owned()]);
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let scan = runtime
-        .block_on(oxyde_lib::commands::io::calculate_folder_size(
+        .block_on(oxyde_archive::commands::io::calculate_folder_size(
             directories[0].clone(),
         ))
         .unwrap();

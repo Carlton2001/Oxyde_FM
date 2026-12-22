@@ -306,7 +306,7 @@ pub(crate) fn filters_summary(
 }
 
 fn value_of(
-    file: &oxyde_lib::models::FileEntry,
+    file: &oxyde_platform_api::models::FileEntry,
     column: FilterColumn,
     today: chrono::NaiveDate,
 ) -> Option<FilterValue> {

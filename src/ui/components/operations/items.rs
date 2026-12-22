@@ -10,10 +10,8 @@ use crate::ui::components::icons::IconType;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
 use crate::ui::workspace::SortDirection;
 use gpui::*;
-use oxyde_lib::models::FileEntry;
-use oxyde_lib::systems::file_ops::{
-    FileOpType, FileOperationManager, ItemOutcome, OperationDetail,
-};
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager, ItemOutcome, OperationDetail};
+use oxyde_platform_api::models::FileEntry;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -122,7 +120,7 @@ pub(super) fn arrange(
     direction: SortDirection,
     outcomes: &[ItemOutcome],
 ) -> Vec<usize> {
-    let names = |a: &Item, b: &Item| oxyde_lib::systems::file_ops::compare_names(&a.path, &b.path);
+    let names = |a: &Item, b: &Item| oxyde_fs::systems::file_ops::compare_names(&a.path, &b.path);
     let mut shown: Vec<usize> = rows
         .iter()
         .enumerate()
@@ -133,7 +131,7 @@ pub(super) fn arrange(
         let (a, b) = (&rows[left], &rows[right]);
         let order = match column {
             Column::Name => Ordering::Equal,
-            Column::Location => oxyde_lib::utils::compare_natural(&a.parent_key, &b.parent_key),
+            Column::Location => oxyde_core::utils::compare_natural(&a.parent_key, &b.parent_key),
             // Folders before files, as the type column of the file list.
             Column::Type => b
                 .is_dir()

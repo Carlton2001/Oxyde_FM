@@ -1,5 +1,5 @@
 use super::{SortColumn, SortDirection};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 // Lowercase once when preparing keys; compare digit runs without integer parsing
 // so arbitrarily long numbers retain their numeric order.
@@ -14,7 +14,7 @@ impl Ord for NaturalName {
             if a.is_ascii_digit() && b.is_ascii_digit() {
                 let alen = left.bytes().take_while(u8::is_ascii_digit).count();
                 let blen = right.bytes().take_while(u8::is_ascii_digit).count();
-                let order = oxyde_lib::utils::compare_natural(&left[..alen], &right[..blen]);
+                let order = oxyde_core::utils::compare_natural(&left[..alen], &right[..blen]);
                 if !order.is_eq() {
                     return order;
                 }
@@ -58,7 +58,7 @@ struct ListingTie(Option<String>);
 impl Ord for ListingTie {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         match (&self.0, &other.0) {
-            (Some(left), Some(right)) => oxyde_lib::utils::compare_natural(left, right),
+            (Some(left), Some(right)) => oxyde_core::utils::compare_natural(left, right),
             _ => self.0.is_some().cmp(&other.0.is_some()),
         }
     }

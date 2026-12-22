@@ -1,9 +1,9 @@
 use crate::ui::app::{OxydeApp, PlaceList};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, Message};
+use crate::ui::platform::DriveActions;
 use crate::ui::workspace::SidebarItem;
 use gpui::*;
-use oxyde_lib::platform::DriveActions;
 
 // ── Per-item right-click menus ───────────────────────────────────────────────
 
@@ -587,7 +587,7 @@ pub(super) fn drive_menu_with_image(
 pub(super) fn volume_context_menu(
     i18n: &I18n,
     h: Entity<OxydeApp>,
-    volume: &oxyde_lib::platform::UnmountedVolume,
+    volume: &crate::ui::platform::UnmountedVolume,
 ) -> Vec<DropdownItem> {
     use crate::ui::app::AfterMount;
     let mount = |message: Message, icon, then| {
@@ -607,7 +607,7 @@ pub(super) fn volume_context_menu(
         ),
         mount(Message::MountDrive, IconName::Plug, AfterMount::Stay),
     ];
-    let actions = oxyde_lib::platform::platform()
+    let actions = crate::ui::platform::platform()
         .volumes()
         .actions(&volume.as_drive());
     if actions.format {
@@ -641,7 +641,7 @@ pub(super) fn volume_context_menu(
 /// The parent of the distributions is no folder: it has no properties or shell menu.
 pub(super) fn linux_context_menu(i18n: &I18n, h: Entity<OxydeApp>) -> Vec<DropdownItem> {
     super::super::context_menu_sections(
-        open_items(i18n, h, oxyde_lib::platform::WSL_ROOT.to_string()),
+        open_items(i18n, h, crate::ui::platform::WSL_ROOT.to_string()),
         i18n,
     )
 }
@@ -689,7 +689,7 @@ fn item_menu(item: &SidebarItem, h: Entity<OxydeApp>, cx: &App) -> Option<Vec<Dr
             cx,
             h,
             drive.path.clone(),
-            oxyde_lib::platform::platform().volumes().actions(drive),
+            crate::ui::platform::platform().volumes().actions(drive),
             drive.drive_type == "remote",
         ),
         SidebarItem::Directory { node, .. } => {
@@ -726,7 +726,7 @@ pub(crate) fn open_item_menu(
         SidebarItem::Pinned { item } | SidebarItem::CloudRoot { item } => Some(item.path.clone()),
         SidebarItem::Drive { drive, .. } => Some(drive.path.clone()),
         SidebarItem::Directory { node, .. } => Some(node.path.clone()),
-        SidebarItem::Linux { .. } => Some(oxyde_lib::platform::WSL_ROOT.to_string()),
+        SidebarItem::Linux { .. } => Some(crate::ui::platform::WSL_ROOT.to_string()),
         _ => None,
     };
     let scroll_handle = UniformListScrollHandle::new();

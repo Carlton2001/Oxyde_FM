@@ -14,7 +14,7 @@ impl OxydeApp {
         &self,
         path: &Vec<String>,
         is_background: &bool,
-        items: &Vec<oxyde_lib::models::WinMenuItem>,
+        items: &Vec<oxyde_platform_api::models::WinMenuItem>,
         session: u64,
         m_idx: usize,
         h: Entity<Self>,
@@ -31,7 +31,7 @@ impl OxydeApp {
         // application behind it; otherwise Oxyde's icon for a command it recognizes, in
         // the first level.
         let system_icons = self.use_system_icons();
-        let icon = |item: &oxyde_lib::models::WinMenuItem| {
+        let icon = |item: &oxyde_platform_api::models::WinMenuItem| {
             #[cfg(target_os = "windows")]
             let shell = item
                 .icon
@@ -83,7 +83,7 @@ impl OxydeApp {
                             h_inner.update(app, |this, cx| {
                                 if !has_sub && id >= 0 {
                                     fn is_creation(
-                                        items: &[oxyde_lib::models::WinMenuItem],
+                                        items: &[oxyde_platform_api::models::WinMenuItem],
                                         id: i32,
                                         in_new: bool,
                                     ) -> bool {

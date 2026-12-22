@@ -4,7 +4,7 @@ pub use crate::ui::theme::{OxydeTheme, ThemeContext};
 pub use crate::ui::workspace::WorkspaceState;
 pub use gpui::prelude::*;
 use gpui::*;
-pub use oxyde_lib::models::FileEntry;
+pub use oxyde_platform_api::models::FileEntry;
 
 pub mod filters;
 pub(crate) use filters::GridMenuKind;
@@ -179,7 +179,7 @@ pub enum ContextMenuContent {
     NativeItems {
         path: Vec<String>,
         is_background: bool,
-        items: Vec<oxyde_lib::models::WinMenuItem>,
+        items: Vec<oxyde_platform_api::models::WinMenuItem>,
         /// The Windows menu the entries come from, which runs their commands.
         session: u64,
         /// The late submenu of `session` these entries fill, if any.
@@ -228,11 +228,11 @@ pub(crate) struct PendingFileOperation {
     pub(crate) paths: Vec<String>,
     target_dir: String,
     pub(crate) is_move: bool,
-    pub(crate) conflicts: Vec<oxyde_lib::models::ConflictEntry>,
+    pub(crate) conflicts: Vec<oxyde_platform_api::models::ConflictEntry>,
     pub(crate) dialog: crate::ui::components::conflict_dialog::ConflictDialogState,
     runtime: tokio::runtime::Handle,
     /// Removed with the pending operation unless the operation takes it over.
-    staging: Option<std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+    staging: Option<std::rc::Rc<crate::ui::platform::DropStaging>>,
     /// The main window it was asked in (`reporting_window`).
     window: Option<WindowId>,
 }
@@ -282,7 +282,7 @@ pub struct OxydeApp {
     next_preparation: u64,
     pub folder_has_subdirs: std::sync::Arc<std::collections::HashMap<String, bool>>,
     pub(crate) pending_sidebar_requests: std::collections::HashMap<String, u64>,
-    pub history: std::sync::Arc<oxyde_lib::models::HistoryManager>,
+    pub history: std::sync::Arc<oxyde_fs::models::HistoryManager>,
     pub(crate) history_operation_in_progress: bool,
     pub focus_handle: FocusHandle,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
@@ -351,7 +351,7 @@ pub struct OxydeApp {
     pub dragging_tab: Option<(String, usize)>,
     /// The main window a tab dragged out of its own is over, which the pointer is passed on to.
     pub(crate) tab_drag_over: Option<AnyWindowHandle>,
-    pub file_ops: std::sync::Arc<oxyde_lib::systems::file_ops::FileOperationManager>,
+    pub file_ops: std::sync::Arc<oxyde_fs::systems::file_ops::FileOperationManager>,
     updates: std::sync::Arc<dyn crate::ui::services::Updates>,
     shutdown_trace: std::sync::Arc<dyn crate::ui::services::ShutdownTrace>,
     pub watcher_changes: drive_watchers::WatcherChanges,
@@ -386,14 +386,14 @@ pub struct OxydeApp {
     pub(crate) ejecting_drive: bool,
     /// UDisks2 object being mounted from the sidebar.
     pub(crate) mounting_volume: Option<String>,
-    pub(crate) mounted_disk_images: Vec<oxyde_lib::platform::MountedDiskImage>,
+    pub(crate) mounted_disk_images: Vec<crate::ui::platform::MountedDiskImage>,
     /// Disk images whose readability is being checked before they open.
     pub(super) probing_disk_images: std::collections::HashSet<String>,
     pub(super) disk_image_refresh_task: Option<Task<()>>,
     pub(crate) shift_delete: bool,
     pub(crate) trash_delete_policy: trash_settings::DeletePolicy,
     /// Mounts that refuse writes, from the last drive survey.
-    pub(super) write_protection: oxyde_lib::platform::WriteProtection,
+    pub(super) write_protection: crate::ui::platform::WriteProtection,
     pub(super) trash_delete_check_pending: bool,
     pub(crate) pending_trash_delete: Option<trash_settings::PendingDelete>,
     pub(crate) trash_settings: Option<trash_settings::TrashSettings>,
@@ -423,7 +423,7 @@ pub struct OxydeApp {
     pub _subscriptions: Vec<Subscription>,
     /// A save of the session the windows' moves wait for.
     pub(crate) window_geometry_save_task: Option<Task<()>>,
-    pub(crate) window_placement: Option<oxyde_lib::models::config::WindowPlacement>,
+    pub(crate) window_placement: Option<oxyde_config::models::config::WindowPlacement>,
     /// The saved windows past the first, opened with it, and the one active last.
     pending_windows: Vec<main_windows::WindowFields>,
     pending_active: usize,
@@ -509,7 +509,7 @@ pub struct OxydeApp {
     rename_generation: u64,
     pub(crate) pending_file_operations: std::collections::VecDeque<PendingFileOperation>,
     /// Staging folders of dropped streamed files, kept until their copy ends.
-    drop_stagings: std::collections::HashMap<String, std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+    drop_stagings: std::collections::HashMap<String, std::rc::Rc<crate::ui::platform::DropStaging>>,
     /// Folders being created in archives, by operation: the tab that renames each and its parent.
     archive_folders: std::collections::HashMap<String, (String, String)>,
     file_operation_notice: Option<(Message, String)>,
@@ -570,7 +570,7 @@ pub struct OxydeApp {
     /// Restarts the shake of the settings' application field for each path refused.
     pub(crate) viewer_application_shake: u64,
     pub(crate) clearing_cache: bool,
-    config: oxyde_lib::models::AppConfig,
+    config: oxyde_config::models::AppConfig,
     config_path: Option<std::path::PathBuf>,
     preferences_load_failed: bool,
     /// Opened on given locations: the saved tabs stay as they are for the next launch.
@@ -581,13 +581,13 @@ pub struct OxydeApp {
 
 impl OxydeApp {
     pub fn new(
-        config: oxyde_lib::models::AppConfig,
+        config: oxyde_config::models::AppConfig,
         config_path: Option<std::path::PathBuf>,
         load_failed: bool,
         services: crate::ui::services::Services,
         cx: &mut Context<Self>,
     ) -> Self {
-        oxyde_lib::commands::io::set_folder_size_turbo(config.default_turbo_mode);
+        oxyde_archive::commands::io::set_folder_size_turbo(config.default_turbo_mode);
         tool_geometry::set_owner(cx.weak_entity(), cx);
         let (mut restored, pending_active) = main_windows::session::restore(&config);
         let first = restored.remove(0);
@@ -771,7 +771,7 @@ impl OxydeApp {
             pending_preparations: Default::default(),
             next_preparation: 0,
             pending_sidebar_requests: std::collections::HashMap::new(),
-            history: std::sync::Arc::new(oxyde_lib::models::HistoryManager::new()),
+            history: std::sync::Arc::new(oxyde_fs::models::HistoryManager::new()),
             history_operation_in_progress: false,
             drop_target_idx: None,
             drop_target_pane: None,
@@ -850,7 +850,7 @@ impl OxydeApp {
             _subscriptions: vec![cx.on_app_quit(|this, cx| {
                 // Before the saves below: a folder another launch hands over from now
                 // on would never be shown.
-                oxyde_lib::platform::platform().release_instance();
+                crate::ui::platform::platform().release_instance();
                 this.flush_window_geometry(cx);
                 let trace = this.shutdown_trace.clone();
                 trace.requested("GPUI quit hook");

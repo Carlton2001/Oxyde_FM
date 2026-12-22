@@ -16,7 +16,7 @@ fn assert_kind_at(path: &str, source: &str, token: &str, kind: Kind) {
 #[test]
 #[ignore = "Measures one-time syntax initialization; run alone with --nocapture"]
 fn syntax_initialization_memory() {
-    let platform = oxyde_lib::platform::platform();
+    let platform = crate::ui::platform::platform();
     let before = platform.process_memory_snapshot().unwrap();
     super::warm();
     let after = platform.process_memory_snapshot().unwrap();
@@ -69,7 +69,7 @@ fn syntax_grammar_costs() {
         ("TSX", "x.tsx", format!("{TYPESCRIPT_SAMPLE}{JSX_SAMPLE}")),
         ("JSX", "x.jsx", JSX_SAMPLE.to_owned()),
     ];
-    let platform = oxyde_lib::platform::platform();
+    let platform = crate::ui::platform::platform();
     let run = |path: &str, source: &str| {
         let grammar = mden_syntax::grammar(path, "").unwrap();
         let started = std::time::Instant::now();

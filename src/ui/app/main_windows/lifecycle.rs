@@ -6,7 +6,7 @@ use super::super::OxydeApp;
 use super::WindowFields;
 use crate::ui::workspace::WorkspaceState;
 use gpui::*;
-use oxyde_lib::models::config::WindowPlacement;
+use oxyde_config::models::config::WindowPlacement;
 
 /// Oxyde ends with its last window, as GPUI ends by default, once no application waits
 /// for a file from it: a dialog Oxyde handed to the system's portal has no window here.
@@ -26,7 +26,7 @@ pub(crate) fn end_with_last_window(cx: &mut App) {
 /// Ends Oxyde once it has no window and answers no application.
 pub(crate) fn end_when_unused(cx: &mut App) {
     cx.spawn(async move |cx| {
-        while oxyde_lib::platform::platform().answering_file_chooser() {
+        while crate::ui::platform::platform().answering_file_chooser() {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(250))
                 .await;
@@ -217,7 +217,7 @@ fn open_with(
                 window.focus(&focus_handle, cx);
                 match raw_window_handle::HasWindowHandle::window_handle(window) {
                     Ok(handle) => {
-                        let platform = oxyde_lib::platform::platform();
+                        let platform = crate::ui::platform::platform();
                         if let Err(error) = platform.identify_main_window(handle.as_raw()) {
                             log::warn!("Cannot give the window its taskbar identity: {error}");
                         }
@@ -316,7 +316,7 @@ fn end_last(
     });
     // Oxyde ends with its last window, and a file chooser waiting for the user is one:
     // the shutdown starts when it closes.
-    if !app.read(cx).chooser_open() && !oxyde_lib::platform::platform().answering_file_chooser() {
+    if !app.read(cx).chooser_open() && !crate::ui::platform::platform().answering_file_chooser() {
         app.read(cx).shutdown_trace.requested(reason);
     }
     // Closed here, after the secondary windows have faded out behind it.

@@ -4,7 +4,7 @@ use futures::{
     future::{BoxFuture, Shared},
     FutureExt,
 };
-use oxyde_lib::models::HistoryManager;
+use oxyde_fs::models::HistoryManager;
 use std::sync::{Arc, Mutex};
 
 pub(super) type Cleanup = Shared<BoxFuture<'static, ()>>;
@@ -74,7 +74,7 @@ impl super::OxydeApp {
         cx.spawn(async move |this, cx| {
             let recovered = cx
                 .background_executor()
-                .spawn(async { oxyde_lib::systems::staging_journal::recover() })
+                .spawn(async { oxyde_fs::systems::staging_journal::recover() })
                 .await;
             if recovered.removed.is_empty() {
                 return;

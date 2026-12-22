@@ -85,7 +85,7 @@ pub(crate) type DriveDeletion = (Vec<(String, bool)>, Vec<String>);
 
 /// Blocking; call on a background worker.
 pub(crate) fn read_drive_policy(drives: &[DriveInfo]) -> DriveDeletion {
-    let platform = oxyde_lib::platform::platform();
+    let platform = crate::ui::platform::platform();
     let without_bin: Vec<String> = drives
         .iter()
         .filter(|drive| !platform.has_recycle_bin(std::path::Path::new(&drive.path)))
@@ -138,7 +138,7 @@ pub(super) fn selection_deletes_permanently(paths: &[String]) -> bool {
                 path.clone()
             };
             *roots.entry(root.clone()).or_insert_with(|| {
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 !platform.has_recycle_bin(std::path::Path::new(&root))
                     || platform
                         .recycle_bin_config(root)

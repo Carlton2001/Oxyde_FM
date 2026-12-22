@@ -154,7 +154,7 @@ pub(crate) fn help_items(
 /// No browser to open the link: the main window says so.
 fn open_site(app: WeakEntity<OxydeApp>, cx: &mut App) {
     cx.spawn(async move |cx| {
-        let open = async { oxyde_lib::platform::platform().open_item(&format!("https://{SITE}")) };
+        let open = async { crate::ui::platform::platform().open_item(&format!("https://{SITE}")) };
         if let Err(error) = cx.background_spawn(open).await {
             let _ = app.update(cx, |app, cx| {
                 app.toast(ToastKind::Error, Message::OpenItemFailed, error, 0, cx);

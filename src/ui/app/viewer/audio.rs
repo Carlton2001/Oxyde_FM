@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 pub(super) struct Audio {
     tags: Vec<(String, String)>,
-    format: oxyde_lib::utils::audio_metadata::AudioFormat,
+    format: oxyde_preview::utils::audio_metadata::AudioFormat,
     pub(super) cover: Option<Arc<RenderImage>>,
 }
 
@@ -23,7 +23,7 @@ impl Viewer {
                 return Err("Audio no longer shown".to_owned());
             }
             // Metadata failure must not affect playback or replace the music fallback.
-            let metadata = oxyde_lib::platform::platform()
+            let metadata = crate::ui::platform::platform()
                 .audio_metadata(std::path::Path::new(&path))
                 .unwrap_or_else(|error| {
                     log::warn!("Audio metadata unavailable: {error}");
@@ -164,7 +164,7 @@ impl Viewer {
         let failed = self
             .media
             .as_ref()
-            .is_some_and(|media| media.control.status() == oxyde_lib::platform::MEDIA_FAILED);
+            .is_some_and(|media| media.control.status() == crate::ui::platform::MEDIA_FAILED);
         let handle = cx.entity().downgrade();
         // The player's rectangle keeps previous/next presses off its controls.
         let measure = canvas(
@@ -250,7 +250,7 @@ impl Audio {
 
 /// Technical labels: codec, bitrate, sample rate, bit depth and channels.
 fn format_labels(
-    format: &oxyde_lib::utils::audio_metadata::AudioFormat,
+    format: &oxyde_preview::utils::audio_metadata::AudioFormat,
     cx: &App,
 ) -> Vec<SharedString> {
     use super::media_labels::{channels, sample_rate};

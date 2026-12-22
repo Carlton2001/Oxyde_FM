@@ -7,7 +7,7 @@ use crate::ui::theme::OxydeTheme;
 use crate::ui::workspace::ViewMode;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 fn grouping_button(
     pane_id: &str,
@@ -223,11 +223,13 @@ pub(crate) fn network_category(file: &FileEntry, i18n: &crate::ui::i18n::I18n) -
     {
         return category.clone();
     }
-    i18n.text(if oxyde_lib::commands::io::is_network_server(&file.path) {
-        Message::NetworkComputer
-    } else {
-        Message::NetworkOtherDevices
-    })
+    i18n.text(
+        if oxyde_archive::commands::io::is_network_server(&file.path) {
+            Message::NetworkComputer
+        } else {
+            Message::NetworkOtherDevices
+        },
+    )
     .to_string()
 }
 

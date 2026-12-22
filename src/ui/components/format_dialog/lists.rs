@@ -6,7 +6,7 @@ use crate::ui::components::{popup, select_menu};
 use crate::ui::i18n::{FluentArgs, I18nContext, Language, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::{prelude::*, *};
-use oxyde_lib::commands::volume_format::{
+use oxyde_platform_api::commands::volume_format::{
     cluster_sizes, default_cluster, FileSystem, PartitionScheme, Usage, FAT32_SYSTEM_LIMIT,
 };
 use std::rc::Rc;

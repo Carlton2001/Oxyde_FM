@@ -201,7 +201,7 @@ pub(crate) fn row_bounds(
     #[cfg(target_os = "windows")]
     let coordinate_owner = state.owners.get(&id)?.1;
     #[cfg(target_os = "windows")]
-    let platform = oxyde_lib::platform::platform();
+    let platform = crate::ui::platform::platform();
     #[cfg(target_os = "windows")]
     {
         let (x, y) = platform
@@ -264,7 +264,7 @@ pub(crate) fn owner_point(window: &Window, cx: &App, position: Point<Pixels>) ->
     let Ok(raw) = HasWindowHandle::window_handle(window) else {
         return position;
     };
-    oxyde_lib::platform::platform()
+    crate::ui::platform::platform()
         .popup_point_to_owner(
             raw.as_raw(),
             *parent,
@@ -316,7 +316,7 @@ pub(crate) fn close_for(window: &mut Window, cx: &mut App) {
 
 #[cfg(target_os = "windows")]
 fn family_active(spec: &Spec, _: &mut App) -> bool {
-    oxyde_lib::platform::platform().popup_family_active(spec.raw_owner)
+    crate::ui::platform::platform().popup_family_active(spec.raw_owner)
 }
 /// A grab ends with the compositor's dismissal, which covers leaving the application. Its menu
 /// holds the keyboard, so the owner reads as inactive meanwhile.
@@ -818,7 +818,7 @@ fn show_inner<T: 'static>(
                     HasWindowHandle::window_handle(window)
                         .map_err(|error| error.to_string())
                         .and_then(|raw| {
-                            oxyde_lib::platform::platform().configure_menu_window(
+                            crate::ui::platform::platform().configure_menu_window(
                                 raw.as_raw(),
                                 spec.raw_parent,
                                 spec.raw_owner,
@@ -886,7 +886,7 @@ fn position(root: &MenuWindow, window: &Window, cx: &mut App) {
 fn position(root: &MenuWindow, window: &Window, _: &mut App) {
     if let Ok(raw) = HasWindowHandle::window_handle(window) {
         let b = root.spec.anchor.bounds;
-        let platform = oxyde_lib::platform::platform();
+        let platform = crate::ui::platform::platform();
         let _ = platform.set_popup_anchor(
             raw.as_raw(),
             Some((

@@ -1,6 +1,6 @@
 use super::{arrange, Column, Item};
 use crate::ui::workspace::SortDirection;
-use oxyde_lib::systems::file_ops::ItemOutcome;
+use oxyde_fs::systems::file_ops::ItemOutcome;
 use std::path::{Path, PathBuf};
 
 fn rows(paths: &[&str]) -> Vec<Item> {

@@ -4,7 +4,7 @@ use super::*;
 fn destination_collision_is_translated_and_preserves_the_literal_path() {
     use crate::ui::i18n::{FluentArgs, I18n, Message};
     let path = "C:\\école\\日本語 { $path }.txt";
-    let failure = oxyde_lib::models::error::TransferDestinationCollision { path: path.into() };
+    let failure = oxyde_core::models::error::TransferDestinationCollision { path: path.into() };
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
         let translated = error_detail(&failure.to_string(), &i18n);
@@ -25,7 +25,7 @@ fn refused_replacement_of_a_link_is_translated_in_every_language() {
     use crate::ui::i18n::{I18n, Message};
     let detail = format!(
         "Cannot copy \"/a\" to \"/b\": {}",
-        oxyde_lib::models::error::COPY_TARGET_NOT_REPLACEABLE
+        oxyde_core::models::error::COPY_TARGET_NOT_REPLACEABLE
     );
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
@@ -41,8 +41,8 @@ fn refused_replacement_of_a_link_is_translated_in_every_language() {
 #[test]
 fn a_stale_trash_selection_is_translated_in_every_language() {
     use crate::ui::i18n::{FluentArgs, I18n, Message};
-    let detail = oxyde_lib::models::error::CommandError::TrashError(
-        oxyde_lib::models::error::TrashSelectionUnavailable { count: 3 }.to_string(),
+    let detail = oxyde_core::models::error::CommandError::TrashError(
+        oxyde_core::models::error::TrashSelectionUnavailable { count: 3 }.to_string(),
     )
     .to_string();
     for language in Language::ALL {
@@ -62,7 +62,7 @@ fn a_stale_trash_selection_is_translated_in_every_language() {
 fn a_deletion_refused_at_a_mount_is_translated_with_its_path() {
     use crate::ui::i18n::{FluentArgs, I18n, Message};
     let path = "/home/user/b/lien";
-    let failure = oxyde_lib::models::error::MountNotEntered { path: path.into() };
+    let failure = oxyde_core::models::error::MountNotEntered { path: path.into() };
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
         let translated = error_detail(&failure.to_string(), &i18n);
@@ -105,12 +105,12 @@ fn an_item_listed_but_unreachable_is_translated_with_its_path() {
     let detail = format!(
         "Failed to delete {:?}: {}",
         std::path::Path::new("/mnt/wsl/link"),
-        oxyde_lib::models::error::ITEM_LISTED_BUT_UNREACHABLE
+        oxyde_core::models::error::ITEM_LISTED_BUT_UNREACHABLE
     );
     for language in Language::ALL {
         let translated = error_detail(&detail, &crate::ui::i18n::I18n::for_language(language));
         assert!(translated.contains("/mnt/wsl/link"));
-        assert!(!translated.contains(oxyde_lib::models::error::ITEM_LISTED_BUT_UNREACHABLE));
+        assert!(!translated.contains(oxyde_core::models::error::ITEM_LISTED_BUT_UNREACHABLE));
     }
 }
 
@@ -118,9 +118,9 @@ fn an_item_listed_but_unreachable_is_translated_with_its_path() {
 fn shell_trailing_dot_refusal_is_translated_with_its_path() {
     use crate::ui::i18n::{FluentArgs, I18n, Message};
     let path = r"E:\notes.";
-    let raw = oxyde_lib::models::CommandError::PathError(format!(
+    let raw = oxyde_core::models::CommandError::PathError(format!(
         "{}: {path}",
-        oxyde_lib::models::error::SHELL_NAME_UNADDRESSABLE
+        oxyde_core::models::error::SHELL_NAME_UNADDRESSABLE
     ))
     .to_string();
     for language in Language::ALL {

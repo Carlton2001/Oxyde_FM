@@ -2,7 +2,7 @@ use super::OxydeApp;
 use crate::ui::date_groups::{group_for_file, GroupKey, GroupMode};
 use crate::ui::workspace::TabState;
 use gpui::Context;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

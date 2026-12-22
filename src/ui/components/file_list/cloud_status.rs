@@ -1,7 +1,7 @@
 use crate::ui::{i18n::Message, theme::OxydeTheme};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::CloudStatus;
+use oxyde_platform_api::models::CloudStatus;
 
 const ICON_SIZE: Rems = rems(0.75);
 

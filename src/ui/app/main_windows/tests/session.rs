@@ -151,7 +151,7 @@ fn a_window_closed_long_before_leaves_the_session() {
 
 #[test]
 fn copied_profile_keeps_preview_settings_focus_and_navigation_on_reopen() {
-    use oxyde_lib::models::ConfigManager;
+    use oxyde_config::models::ConfigManager;
     // The pre-extraction profile uses the saved JSON names, independently of
     // the current serializer. Exercise a copy, never the active configuration.
     let folder = tempfile::tempdir().unwrap();

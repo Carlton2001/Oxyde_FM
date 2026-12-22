@@ -1,7 +1,7 @@
 //! Display conventions for the supported languages. File data remains numeric.
 use chrono::{DateTime, Local, NaiveDateTime};
-pub use oxyde_lib::models::preferences::DateFormat;
-use oxyde_lib::models::preferences::Language;
+pub use oxyde_config::models::preferences::DateFormat;
+use oxyde_config::models::preferences::Language;
 pub struct DateFormatPreference(pub DateFormat);
 mod disks;
 #[cfg(test)]
@@ -35,7 +35,7 @@ pub fn drive_label(label: &str, path: &str, i18n: &crate::ui::i18n::I18n) -> Str
     }
 }
 /// A drive's display name: the one the user gave it in Oxyde, else the system's.
-pub fn drive_name(drive: &oxyde_lib::models::DriveInfo, cx: &gpui::App) -> String {
+pub fn drive_name(drive: &oxyde_platform_api::models::DriveInfo, cx: &gpui::App) -> String {
     use crate::ui::i18n::I18nContext;
     match given_volume_name(drive.volume_id.as_deref(), cx) {
         Some(name) => name.to_string(),
@@ -46,7 +46,7 @@ pub fn drive_name(drive: &oxyde_lib::models::DriveInfo, cx: &gpui::App) -> Strin
 /// The name the system gives a drive. Linux names a volume without label by its size, as
 /// Nautilus.
 pub fn system_drive_name(
-    drive: &oxyde_lib::models::DriveInfo,
+    drive: &oxyde_platform_api::models::DriveInfo,
     i18n: &crate::ui::i18n::I18n,
 ) -> String {
     if cfg!(target_os = "windows") || !drive.label.is_empty() || drive.volume_bytes == 0 {
@@ -222,7 +222,7 @@ mod tests {
                 (true, Message::ShellDeleteCompletedError),
                 (false, Message::ShellDeleteUnconfirmed),
             ] {
-                let failure = oxyde_lib::models::error::ShellDeleteFailure {
+                let failure = oxyde_core::models::error::ShellDeleteFailure {
                     completed,
                     path: "C:/école/空".into(),
                     detail: "late native failure".into(),
@@ -257,7 +257,7 @@ mod tests {
                 ("80270021", Message::ShellDeleteAccessDenied),
                 ("80123456", Message::ShellDeleteUnconfirmed),
             ] {
-                let failure = oxyde_lib::models::error::ShellDeleteFailure {
+                let failure = oxyde_core::models::error::ShellDeleteFailure {
                     completed: false,
                     path: "C:/tmp/a".into(),
                     detail: format!(
@@ -282,13 +282,13 @@ mod tests {
             Language::Italian,
         ] {
             let i18n = I18n::for_language(language);
-            let first = oxyde_lib::models::error::DeleteAccessDenied {
+            let first = oxyde_core::models::error::DeleteAccessDenied {
                 path: "/srv/a".into(),
             }
             .to_string();
             let expected = i18n.text(Message::ShellDeleteAccessDenied).to_string();
             assert_eq!(error_detail(&first, &i18n), expected);
-            let batch = oxyde_lib::models::error::DeleteBatchFailure::summarize(
+            let batch = oxyde_core::models::error::DeleteBatchFailure::summarize(
                 5,
                 vec![first, "second".into()],
             )
@@ -311,13 +311,13 @@ mod tests {
             Language::Italian,
         ] {
             let i18n = I18n::for_language(language);
-            let first = oxyde_lib::models::error::ShellDeleteFailure {
+            let first = oxyde_core::models::error::ShellDeleteFailure {
                 completed: false,
                 path: "C:/tmp/a".into(),
                 detail: "locked".into(),
             }
             .to_string();
-            let detail = oxyde_lib::models::error::DeleteBatchFailure::summarize(
+            let detail = oxyde_core::models::error::DeleteBatchFailure::summarize(
                 120,
                 vec![first, "second".into(), "third".into()],
             )
@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn archive_listing_failures_are_clear_and_distinct_from_file_size_in_all_languages() {
         use crate::ui::i18n::{I18n, Message};
-        use oxyde_lib::models::error::ArchiveListingFailure;
+        use oxyde_core::models::error::ArchiveListingFailure;
         for language in [
             Language::French,
             Language::English,
@@ -348,7 +348,7 @@ mod tests {
                 ArchiveListingFailure::WorkerFailed,
             ] {
                 let backend_error =
-                    oxyde_lib::models::CommandError::ArchiveError(failure.to_string());
+                    oxyde_core::models::CommandError::ArchiveError(failure.to_string());
                 assert!(
                     matches!(crate::ui::errors::path_load_status(&backend_error), crate::ui::workspace::TabLoadStatus::ArchiveListing(actual) if actual==failure)
                 );
@@ -385,7 +385,7 @@ mod tests {
                 (true, Message::HistoryDeleteChanged),
                 (false, Message::HistoryDeleteUnverified),
             ] {
-                let failure = oxyde_lib::models::error::HistoryDeleteFailure {
+                let failure = oxyde_core::models::error::HistoryDeleteFailure {
                     changed,
                     path: "C:/école/空".into(),
                 };
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn trash_restore_failures_are_clear_in_every_language() {
         use crate::ui::i18n::{I18n, Message};
-        use oxyde_lib::models::error::{TrashRestoreFailure, TrashRestoreIssue};
+        use oxyde_core::models::error::{TrashRestoreFailure, TrashRestoreIssue};
         for language in [
             Language::French,
             Language::English,
@@ -455,7 +455,7 @@ mod tests {
                 (true, Message::TransferSourceChanged),
                 (false, Message::TransferSourceUnverified),
             ] {
-                let failure = oxyde_lib::models::error::SourceSelectionFailure {
+                let failure = oxyde_core::models::error::SourceSelectionFailure {
                     changed,
                     special: false,
                     path: "C:/écriture/空".into(),
@@ -484,21 +484,21 @@ mod tests {
             let i18n = crate::ui::i18n::I18n::for_language(language);
             let detail = format!(
                 "Archive Error: {}",
-                oxyde_lib::models::error::ArchiveSourceConflict
+                oxyde_core::models::error::ArchiveSourceConflict
             );
             let displayed = error_detail(&detail, &i18n);
             assert!(displayed.starts_with(expected), "{displayed}");
-            assert!(!displayed.contains(oxyde_lib::models::error::ArchiveSourceConflict::MARKER));
+            assert!(!displayed.contains(oxyde_core::models::error::ArchiveSourceConflict::MARKER));
             let unrelated = format!(
                 "File missing: report {}.zip",
-                oxyde_lib::models::error::ArchiveSourceConflict::MARKER
+                oxyde_core::models::error::ArchiveSourceConflict::MARKER
             );
             assert_eq!(error_detail(&unrelated, &i18n), unrelated);
         }
     }
     #[test]
     fn archive_failures_display_localized_thresholds_in_all_languages() {
-        use oxyde_lib::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+        use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
         for language in [
             Language::French,
             Language::English,
@@ -558,7 +558,7 @@ mod tests {
     #[test]
     fn archive_recovery_and_processing_errors_are_localized_without_worker_details() {
         use crate::ui::i18n::Message;
-        use oxyde_lib::models::error::{ArchiveProcessingFailure, ArchiveRecoveryFailure};
+        use oxyde_core::models::error::{ArchiveProcessingFailure, ArchiveRecoveryFailure};
         for language in [
             Language::French,
             Language::English,
@@ -673,7 +673,10 @@ mod tests {
 
 /// Resolve archive limits at render time, including stored operation failures.
 /// The name shown for an entry; one that is not UTF-8 is marked as GLib marks it.
-pub fn entry_name(file: &oxyde_lib::models::FileEntry, i18n: &crate::ui::i18n::I18n) -> String {
+pub fn entry_name(
+    file: &oxyde_platform_api::models::FileEntry,
+    i18n: &crate::ui::i18n::I18n,
+) -> String {
     if !file.has_invalid_name() {
         return file.name.clone();
     }
@@ -685,7 +688,7 @@ pub fn entry_name(file: &oxyde_lib::models::FileEntry, i18n: &crate::ui::i18n::I
 
 /// Whether a recovery cause is one the notice can name rather than a raw system message.
 pub(crate) fn recovery_cause_is_explained(cause: &str) -> bool {
-    use oxyde_lib::models::error::*;
+    use oxyde_core::models::error::*;
     ArchiveLimitFailure::from_message(cause).is_some()
         || ArchiveProcessingFailure::from_message(cause)
         || ArchiveSourceConflict::from_message(cause)
@@ -696,11 +699,11 @@ pub(crate) fn recovery_cause_is_explained(cause: &str) -> bool {
 
 /// Why a format failed, in the interface's language.
 pub fn format_failure(
-    failure: &oxyde_lib::commands::volume_format::FormatFailure,
+    failure: &oxyde_platform_api::commands::volume_format::FormatFailure,
     i18n: &crate::ui::i18n::I18n,
 ) -> String {
     use crate::ui::i18n::Message;
-    use oxyde_lib::commands::volume_format::FormatFailure;
+    use oxyde_platform_api::commands::volume_format::FormatFailure;
     let message = match failure {
         FormatFailure::Busy(programs) if !programs.is_empty() => {
             let mut args = crate::ui::i18n::FluentArgs::new();
@@ -734,13 +737,13 @@ pub fn format_failure(
 
 pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
     use crate::ui::i18n::{FluentArgs, Message};
-    use oxyde_lib::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+    use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
     if let Some((failure, _)) =
-        oxyde_lib::commands::volume_format::FormatFailure::from_message(detail)
+        oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
     {
         return format_failure(&failure, i18n);
     }
-    if let Some(batch) = oxyde_lib::models::error::DeleteBatchFailure::from_message(detail) {
+    if let Some(batch) = oxyde_core::models::error::DeleteBatchFailure::from_message(detail) {
         let mut args = FluentArgs::new();
         args.set(
             "failed",
@@ -754,14 +757,16 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
         text.push_str(&error_detail(&batch.first, i18n));
         return text;
     }
-    if let Some(count) = oxyde_lib::models::error::TrashSelectionUnavailable::from_message(detail) {
+    if let Some(count) = oxyde_core::models::error::TrashSelectionUnavailable::from_message(detail)
+    {
         let mut args = FluentArgs::new();
         args.set("count", count);
         return i18n
             .text_with_args(Message::TrashSelectionUnavailable, &args)
             .to_string();
     }
-    if let Some(recovery) = oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(detail) {
+    if let Some(recovery) = oxyde_core::models::error::ArchiveRecoveryFailure::from_message(detail)
+    {
         let mut args = FluentArgs::new();
         args.set(
             "locations",
@@ -794,29 +799,29 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
         }
         return text;
     }
-    if oxyde_lib::models::error::ArchiveProcessingFailure::from_message(detail) {
+    if oxyde_core::models::error::ArchiveProcessingFailure::from_message(detail) {
         return i18n.text(Message::ArchiveProcessingFailed).to_string();
     }
-    if let Some(failure) = oxyde_lib::models::error::ArchivePasswordFailure::from_message(detail) {
+    if let Some(failure) = oxyde_core::models::error::ArchivePasswordFailure::from_message(detail) {
         return i18n
             .text(match failure {
-                oxyde_lib::models::error::ArchivePasswordFailure::Required => {
+                oxyde_core::models::error::ArchivePasswordFailure::Required => {
                     Message::ArchivePasswordRequired
                 }
-                oxyde_lib::models::error::ArchivePasswordFailure::Wrong => {
+                oxyde_core::models::error::ArchivePasswordFailure::Wrong => {
                     Message::ArchivePasswordRejected
                 }
             })
             .to_string();
     }
-    if let Some(failure) = oxyde_lib::models::error::ArchiveListingFailure::from_message(detail) {
+    if let Some(failure) = oxyde_core::models::error::ArchiveListingFailure::from_message(detail) {
         return match failure {
-            oxyde_lib::models::error::ArchiveListingFailure::MetadataLimit => {
+            oxyde_core::models::error::ArchiveListingFailure::MetadataLimit => {
                 let mut args = FluentArgs::new();
                 args.set(
                     "limit",
                     format_size(
-                        oxyde_lib::utils::archive_listing_protocol::MAX_REPLY as u64,
+                        oxyde_archive_protocol::utils::archive_listing_protocol::MAX_REPLY as u64,
                         false,
                         true,
                         i18n.language(),
@@ -825,19 +830,19 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
                 i18n.text_with_args(Message::ArchiveListingMetadataLimit, &args)
                     .to_string()
             }
-            oxyde_lib::models::error::ArchiveListingFailure::WorkerFailed => {
+            oxyde_core::models::error::ArchiveListingFailure::WorkerFailed => {
                 i18n.text(Message::ArchiveListingWorkerFailed).to_string()
             }
         };
     }
-    if oxyde_lib::models::error::ExclusiveRenameUnavailable::from_message(detail) {
+    if oxyde_core::models::error::ExclusiveRenameUnavailable::from_message(detail) {
         return i18n.text(Message::BatchUnprotected).to_string();
     }
-    if oxyde_lib::models::error::DeleteAccessDenied::from_message(detail) {
+    if oxyde_core::models::error::DeleteAccessDenied::from_message(detail) {
         return i18n.text(Message::ShellDeleteAccessDenied).to_string();
     }
-    if let Some(completed) = oxyde_lib::models::error::ShellDeleteFailure::from_message(detail) {
-        use oxyde_lib::models::error::{ShellDeleteCause, ShellDeleteFailure};
+    if let Some(completed) = oxyde_core::models::error::ShellDeleteFailure::from_message(detail) {
+        use oxyde_core::models::error::{ShellDeleteCause, ShellDeleteFailure};
         // A refusal Windows explains is actionable; only unexplained ones stay generic.
         match (completed, ShellDeleteFailure::cause(detail)) {
             (false, Some(ShellDeleteCause::InUse)) => {
@@ -862,7 +867,7 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
             })
             .to_string();
     }
-    if let Some(changed) = oxyde_lib::models::error::HistoryDeleteFailure::from_message(detail) {
+    if let Some(changed) = oxyde_core::models::error::HistoryDeleteFailure::from_message(detail) {
         return i18n
             .text(if changed {
                 Message::HistoryDeleteChanged
@@ -871,15 +876,16 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
             })
             .to_string();
     }
-    if let Some(path) = oxyde_lib::models::error::UnrepresentablePathFailure::from_message(detail) {
+    if let Some(path) = oxyde_core::models::error::UnrepresentablePathFailure::from_message(detail)
+    {
         let mut args = FluentArgs::new();
         args.set("path", path);
         return i18n
             .text_with_args(Message::UnrepresentablePath, &args)
             .to_string();
     }
-    if let Some(issue) = oxyde_lib::models::error::TrashRestoreFailure::from_message(detail) {
-        use oxyde_lib::models::error::TrashRestoreIssue;
+    if let Some(issue) = oxyde_core::models::error::TrashRestoreFailure::from_message(detail) {
+        use oxyde_core::models::error::TrashRestoreIssue;
         let message = match issue {
             TrashRestoreIssue::Ambiguous => Message::TrashRestoreAmbiguous,
             TrashRestoreIssue::Changed => Message::TrashRestoreChanged,
@@ -888,7 +894,8 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
         };
         return i18n.text(message).to_string();
     }
-    if let Some(path) = oxyde_lib::models::error::TransferDestinationCollision::from_message(detail)
+    if let Some(path) =
+        oxyde_core::models::error::TransferDestinationCollision::from_message(detail)
     {
         let mut args = FluentArgs::new();
         args.set("path", display_paths(path));
@@ -896,28 +903,28 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
             .text_with_args(Message::TransferDestinationCollision, &args)
             .to_string();
     }
-    if let Some(path) = oxyde_lib::models::error::MountNotEntered::from_message(detail) {
+    if let Some(path) = oxyde_core::models::error::MountNotEntered::from_message(detail) {
         let mut args = FluentArgs::new();
         args.set("path", display_paths(path));
         return i18n
             .text_with_args(Message::DeleteMountNotEntered, &args)
             .to_string();
     }
-    if let Some(path) = oxyde_lib::models::error::ArchiveLinkRefusal::from_message(detail) {
+    if let Some(path) = oxyde_core::models::error::ArchiveLinkRefusal::from_message(detail) {
         let mut args = FluentArgs::new();
         args.set("path", display_paths(path));
         return i18n
             .text_with_args(Message::ArchiveLinkRefused, &args)
             .to_string();
     }
-    if let Some(path) = oxyde_lib::models::error::SourceSelectionFailure::special_path(detail) {
+    if let Some(path) = oxyde_core::models::error::SourceSelectionFailure::special_path(detail) {
         let mut args = FluentArgs::new();
         args.set("path", display_paths(path));
         return i18n
             .text_with_args(Message::TransferSourceSpecial, &args)
             .to_string();
     }
-    if let Some(changed) = oxyde_lib::models::error::SourceSelectionFailure::from_message(detail) {
+    if let Some(changed) = oxyde_core::models::error::SourceSelectionFailure::from_message(detail) {
         return i18n
             .text(if changed {
                 Message::TransferSourceChanged
@@ -926,33 +933,34 @@ pub fn error_detail(detail: &str, i18n: &crate::ui::i18n::I18n) -> String {
             })
             .to_string();
     }
-    if detail.contains(oxyde_lib::models::error::DESTINATION_INSIDE_SOURCE) {
+    if detail.contains(oxyde_core::models::error::DESTINATION_INSIDE_SOURCE) {
         return i18n.text(Message::TransferInsideSource).to_string();
     }
-    if detail.contains(oxyde_lib::models::error::OVERLAPPING_SOURCES) {
+    if detail.contains(oxyde_core::models::error::OVERLAPPING_SOURCES) {
         return i18n.text(Message::TransferOverlappingSources).to_string();
     }
-    if detail.contains(oxyde_lib::models::error::FILE_IDENTITY_UNAVAILABLE) {
+    if detail.contains(oxyde_core::models::error::FILE_IDENTITY_UNAVAILABLE) {
         return i18n.text(Message::TransferIdentityUnavailable).to_string();
     }
-    if detail.contains(oxyde_lib::models::error::ITEM_LISTED_BUT_UNREACHABLE) {
+    if detail.contains(oxyde_core::models::error::ITEM_LISTED_BUT_UNREACHABLE) {
         let mut args = FluentArgs::new();
         args.set("path", quoted_paths(detail).join(" → "));
         return i18n
             .text_with_args(Message::DeleteItemUnreachable, &args)
             .to_string();
     }
-    if let Some((_, path)) = detail.split_once(oxyde_lib::models::error::SHELL_NAME_UNADDRESSABLE) {
+    if let Some((_, path)) = detail.split_once(oxyde_core::models::error::SHELL_NAME_UNADDRESSABLE)
+    {
         let mut args = FluentArgs::new();
         args.set("path", display_paths(path.trim_start_matches(':').trim()));
         return i18n
             .text_with_args(Message::ShellNameUnaddressable, &args)
             .to_string();
     }
-    if detail.contains(oxyde_lib::models::error::COPY_TARGET_NOT_REPLACEABLE) {
+    if detail.contains(oxyde_core::models::error::COPY_TARGET_NOT_REPLACEABLE) {
         return i18n.text(Message::TransferTargetNotReplaceable).to_string();
     }
-    if oxyde_lib::models::error::ArchiveSourceConflict::from_message(detail) {
+    if oxyde_core::models::error::ArchiveSourceConflict::from_message(detail) {
         return i18n.text(Message::ArchiveSourceChanged).to_string();
     }
     let Some(failure) = ArchiveLimitFailure::from_message(detail) else {

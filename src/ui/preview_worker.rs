@@ -1,5 +1,5 @@
 //! Headless self-worker entry. No GPUI app, preferences or application logs.
-use oxyde_lib::utils::preview_protocol::{self, Reply};
+use crate::ui::preview_protocol::{self, Reply};
 use std::io::{Read, Write};
 
 pub(crate) fn run_if_requested() -> bool {
@@ -27,13 +27,13 @@ pub(crate) fn run_if_requested() -> bool {
             if arguments.next().is_some() {
                 return Err(std::io::Error::other("Unexpected PDF session argument"));
             }
-            return oxyde_lib::platform::platform().run_pdf_preview_session_worker();
+            return crate::ui::platform::platform().run_pdf_preview_session_worker();
         }
         if mode == "media-registry" {
             if arguments.next().is_some() {
                 return Err(std::io::Error::other("Unexpected registry argument"));
             }
-            return oxyde_lib::platform::platform().run_media_registry_worker();
+            return crate::ui::platform::platform().run_media_registry_worker();
         }
         let path = arguments
             .next()
@@ -43,30 +43,31 @@ pub(crate) fn run_if_requested() -> bool {
         }
         let path = std::path::Path::new(&path);
         if mode == "viewer-media" {
-            return oxyde_lib::platform::platform().run_viewer_media_worker(path);
+            return crate::ui::platform::platform().run_viewer_media_worker(path);
         }
         if mode == "pdf-session" {
-            return oxyde_lib::platform::platform().run_pdf_session_worker(path);
+            return crate::ui::platform::platform().run_pdf_session_worker(path);
         }
         if mode == "video" {
             // A name that is not valid Unicode goes on as `path_text` writes it.
-            let path = oxyde_lib::utils::path_text::encode(path);
+            let path = oxyde_core::utils::path_text::encode(path);
             let mut output = std::io::stdout().lock();
             let mut send_error = None;
-            let result = oxyde_lib::platform::local_video_preview_worker(path, |image, pts| {
-                let reply = Reply::Images {
-                    frames: vec![image::Frame::new(image)],
-                    limited: false,
-                    natural_size: None,
-                };
-                match video_packet(reply, pts, &mut output) {
-                    Ok(()) => true,
-                    Err(error) => {
-                        send_error = Some(error);
-                        false
+            let result =
+                crate::ui::platform::platform().decode_video_worker(path, &mut |image, pts| {
+                    let reply = Reply::Images {
+                        frames: vec![image::Frame::new(image)],
+                        limited: false,
+                        natural_size: None,
+                    };
+                    match video_packet(reply, pts, &mut output) {
+                        Ok(()) => true,
+                        Err(error) => {
+                            send_error = Some(error);
+                            false
+                        }
                     }
-                }
-            });
+                });
             if let Some(error) = send_error {
                 return Err(error);
             }
@@ -128,10 +129,10 @@ pub(crate) fn run_if_requested() -> bool {
                 let file = std::fs::File::open(path)?;
                 let mut output = std::io::stdout().lock();
                 if mode == "file-metadata" {
-                    let metadata = oxyde_lib::utils::file_metadata::read(file)?;
+                    let metadata = oxyde_preview::utils::file_metadata::read(file)?;
                     serde_json::to_writer(&mut output, &metadata)
                 } else {
-                    let metadata = oxyde_lib::utils::audio_metadata::read(file)?;
+                    let metadata = oxyde_preview::utils::audio_metadata::read(file)?;
                     serde_json::to_writer(&mut output, &metadata)
                 }
                 .map_err(std::io::Error::other)?;

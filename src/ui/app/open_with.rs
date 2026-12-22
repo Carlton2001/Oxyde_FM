@@ -6,7 +6,7 @@ use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
 use gpui::*;
-use oxyde_lib::models::{ApplicationChoice, ApplicationFit, ApplicationIcon};
+use oxyde_core::models::application::{ApplicationChoice, ApplicationFit, ApplicationIcon};
 
 pub(crate) struct OpenWithPrompt {
     pub paths: Vec<String>,
@@ -28,14 +28,14 @@ pub(crate) struct OpenWithPrompt {
 impl OpenWithPrompt {
     /// Indices of the choices matching the search, in display order.
     pub(crate) fn visible(&self) -> Vec<usize> {
-        let query = oxyde_lib::utils::remove_accents(&self.query.trim().to_lowercase());
+        let query = oxyde_core::utils::remove_accents(&self.query.trim().to_lowercase());
         self.choices
             .iter()
             .flatten()
             .enumerate()
             .filter(|(_, choice)| {
                 query.is_empty()
-                    || oxyde_lib::utils::remove_accents(&choice.name.to_lowercase())
+                    || oxyde_core::utils::remove_accents(&choice.name.to_lowercase())
                         .contains(&query)
             })
             .map(|(index, _)| index)
@@ -54,9 +54,9 @@ impl OpenWithPrompt {
 /// Whether Oxyde offers « Open With » for `path`: a local file outside an archive.
 pub(crate) fn offers(path: &str, is_dir: bool) -> bool {
     !is_dir
-        && oxyde_lib::platform::platform().offers_open_with()
+        && crate::ui::platform::platform().offers_open_with()
         && !path.contains("://")
-        && oxyde_lib::utils::archive::split_virtual_path(path).is_none()
+        && oxyde_core::utils::archive::split_virtual_path(path).is_none()
 }
 
 /// The menu's icon for an application, the window icon when it has none.
@@ -73,7 +73,7 @@ pub(crate) fn application_icon(icon: Option<&ApplicationIcon>) -> IconName {
 }
 
 async fn load(paths: Vec<String>) -> Result<Vec<ApplicationChoice>, String> {
-    tokio::task::spawn_blocking(move || oxyde_lib::platform::platform().open_with_choices(&paths))
+    tokio::task::spawn_blocking(move || crate::ui::platform::platform().open_with_choices(&paths))
         .await
         .unwrap_or_else(|error| Err(error.to_string()))
 }
@@ -198,7 +198,7 @@ impl OxydeApp {
         }
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform().open_with(&id, &paths, remember)
+                crate::ui::platform::platform().open_with(&id, &paths, remember)
             })
             .await
             .unwrap_or_else(|error| Err(error.to_string()));
@@ -226,7 +226,7 @@ impl OxydeApp {
                 let owner = HasWindowHandle::window_handle(window)
                     .ok()
                     .map(|handle| handle.as_raw());
-                if oxyde_lib::platform::platform().choose_open_with_application(&paths, owner) {
+                if crate::ui::platform::platform().choose_open_with_application(&paths, owner) {
                     let _ = this.update(cx, |this, cx| {
                         for path in &paths {
                             this.pause_viewer_media_for_external_open(path, cx);

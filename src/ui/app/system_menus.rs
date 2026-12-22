@@ -5,9 +5,9 @@
 use super::OxydeApp;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::paths::paths_match;
+use crate::ui::platform::TaskbarMenu;
 use gpui::Context;
-use oxyde_lib::models::QuickAccessItem;
-use oxyde_lib::platform::TaskbarMenu;
+use oxyde_platform_api::models::QuickAccessItem;
 
 /// The favorites found present, then the pinned folders that are not among them, as the
 /// sidebar names them. Places that are not folders have no path to start Oxyde on and
@@ -59,7 +59,7 @@ impl OxydeApp {
         let label = cx.i18n().text(Message::ShellOpenInOxyde).to_string();
         cx.spawn(async move |_, _| {
             let _ = tokio::task::spawn_blocking(move || {
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 platform.set_taskbar_menu(&menu);
                 platform.refresh_folder_menus(&label);
             })
@@ -74,7 +74,7 @@ impl OxydeApp {
         let menu = self.taskbar_menu(cx);
         cx.spawn(async move |_, _| {
             let _ = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform().set_taskbar_menu(&menu);
+                crate::ui::platform::platform().set_taskbar_menu(&menu);
             })
             .await;
         })

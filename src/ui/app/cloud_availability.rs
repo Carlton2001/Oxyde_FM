@@ -3,7 +3,7 @@ use super::{ContextMenuContent, OxydeApp};
 use crate::ui::components::dropdown::{DropdownItem, IconName};
 use crate::ui::i18n::{I18n, I18nContext, Message};
 use gpui::*;
-use oxyde_lib::models::{CloudAvailability, CloudStatus, FileEntry};
+use oxyde_platform_api::models::{CloudAvailability, CloudStatus, FileEntry};
 use std::rc::Rc;
 
 mod progress;
@@ -75,7 +75,7 @@ impl OxydeApp {
             let targets = paths.clone();
             let task = tokio::task::spawn_blocking(move || {
                 let _load = load;
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 common_available_action(&targets, preferred, also_try_offline, |path| {
                     platform
                         .cloud_availability_commands(path)

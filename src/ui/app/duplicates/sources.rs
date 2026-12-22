@@ -66,7 +66,7 @@ impl DuplicateWindow {
         for (index, location) in folders.iter().enumerate() {
             let path = location.path.clone();
             let removed = path.clone();
-            let shown = oxyde_lib::utils::path_text::display(&path);
+            let shown = oxyde_core::utils::path_text::display(&path);
             let content = Self::location_text(location, theme).child(
                 div()
                     .id(("duplicate-folder-path", index))

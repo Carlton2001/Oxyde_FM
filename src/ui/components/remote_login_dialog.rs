@@ -5,10 +5,10 @@ use crate::ui::components::dialog;
 use crate::ui::components::modal::{form_row, Modal};
 use crate::ui::elements::button::ButtonVariant;
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::platform::PasswordSave;
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::platform::PasswordSave;
 
 const ANONYMOUS: usize = 0;
 const REMEMBER: usize = 1;

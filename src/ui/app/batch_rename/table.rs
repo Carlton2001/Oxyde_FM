@@ -9,8 +9,8 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::RowResult;
-use oxyde_lib::utils::path_text;
+use oxyde_core::utils::path_text;
+use oxyde_fs::commands::batch_rename::RowResult;
 use std::ops::Range;
 
 /// Rows dragged to another place of the list.

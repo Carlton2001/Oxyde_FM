@@ -2,7 +2,7 @@
 //! so a large folder or a network share takes a while: the listing shows first, types
 //! come by batches that a navigation stops, and the types read stay known for Back and
 //! Refresh while the file keeps its date and size.
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashMap;
 
 /// Files typed before the list is arranged again.
@@ -53,12 +53,12 @@ impl TypeCache {
 
 /// Reads the types of `files`; blocking.
 pub(super) fn read(files: Vec<Pending>) -> Vec<(Pending, &'static str)> {
-    let platform = oxyde_lib::platform::platform();
+    let platform = crate::ui::platform::platform();
     files
         .into_iter()
         .filter_map(|file| {
             let mime =
-                platform.content_type(&oxyde_lib::utils::path_text::decode(&file.0), false)?;
+                platform.content_type(&oxyde_core::utils::path_text::decode(&file.0), false)?;
             Some((file, mime))
         })
         .collect()

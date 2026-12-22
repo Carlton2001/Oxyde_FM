@@ -13,9 +13,14 @@ pub mod i18n;
 pub(crate) mod image_preview;
 pub(crate) mod memory_diagnostics;
 pub(crate) mod paths;
+pub(crate) mod platform;
 pub(crate) mod preview_budget;
 pub(crate) mod preview_disk;
 pub(crate) mod preview_jobs;
+// The bridge of the native hosts: the interface only decodes whole replies.
+#[allow(dead_code, unused_imports)]
+#[path = "../../crates/platform-native/preview_protocol.rs"]
+pub(crate) mod preview_protocol;
 pub(crate) mod preview_worker;
 pub mod scale;
 pub mod services;

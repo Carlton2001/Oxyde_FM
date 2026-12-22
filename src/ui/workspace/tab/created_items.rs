@@ -1,7 +1,7 @@
 //! Items an operation just created in the folder a tab shows, selected as soon as its
 //! listing has them, as Explorer and Nautilus select what was pasted or compressed.
 use super::TabState;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;

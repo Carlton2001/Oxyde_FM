@@ -11,7 +11,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::{FileOpType, OpStatus, OperationDetail};
+use oxyde_fs::systems::file_ops::{FileOpType, OpStatus, OperationDetail};
 use std::path::{Path, PathBuf};
 
 pub(super) fn status_color(status: &OpStatus, theme: OxydeTheme) -> Hsla {

@@ -9,14 +9,14 @@ use super::{default_title, ChooserForm, ICON};
 use crate::ui::app::main_windows::WindowFields;
 use crate::ui::app::OxydeApp;
 use crate::ui::components::dropdown::{DropdownItem, IconName};
+use crate::ui::platform::{
+    FileChooserExtras, FileChooserParent, FileChooserPurpose, FileChooserRequest,
+};
 use crate::ui::workspace::admission::Admission;
 use crate::ui::workspace::sidebar::ChooserPlaces;
 use crate::ui::workspace::{SortColumn, SortDirection, TabState, ViewMode, WorkspaceState};
 use gpui::*;
-use oxyde_lib::models::QuickAccessItem;
-use oxyde_lib::platform::{
-    FileChooserExtras, FileChooserParent, FileChooserPurpose, FileChooserRequest,
-};
+use oxyde_platform_api::models::QuickAccessItem;
 use std::sync::Arc;
 
 /// What a file chooser's window holds beside its workspace (`WindowFields::chooser`).
@@ -62,7 +62,7 @@ fn initial_folder(request: &FileChooserRequest, options: &Options) -> String {
         request
             .current_folder
             .as_ref()
-            .map(|folder| oxyde_lib::utils::path_text::encode(folder)),
+            .map(|folder| oxyde_core::utils::path_text::encode(folder)),
         request
             .extras
             .client
@@ -72,7 +72,7 @@ fn initial_folder(request: &FileChooserRequest, options: &Options) -> String {
             .extras
             .default_folder
             .as_ref()
-            .map(|folder| oxyde_lib::utils::path_text::encode(folder)),
+            .map(|folder| oxyde_core::utils::path_text::encode(folder)),
         options.folder.clone(),
         dirs::home_dir().map(|home| home.to_string_lossy().into_owned()),
     ]
@@ -155,7 +155,7 @@ fn own_by(parent: Option<FileChooserParent>, window: &Window) {
     };
     if let (Some(owner), Ok(handle)) = (owner, HasWindowHandle::window_handle(window)) {
         let owner = RawWindowHandle::Win32(Win32WindowHandle::new(owner));
-        if let Err(error) = oxyde_lib::platform::platform().set_window_owner(handle.as_raw(), owner)
+        if let Err(error) = crate::ui::platform::platform().set_window_owner(handle.as_raw(), owner)
         {
             log::warn!("Cannot place the file chooser over the application's window: {error}");
         }

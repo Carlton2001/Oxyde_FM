@@ -6,12 +6,12 @@
 use super::ChooserForm;
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::i18n::{I18nContext, Message};
+use crate::ui::platform::{FileChooserPurpose, FileTypeFilter, FileTypePattern};
 use crate::ui::scale::logical;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::platform::{FileChooserPurpose, FileTypeFilter, FileTypePattern};
-use oxyde_lib::utils::path_text;
+use oxyde_core::utils::path_text;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Default)]

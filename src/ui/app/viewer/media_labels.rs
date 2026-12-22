@@ -1,11 +1,11 @@
 //! Technical labels under the image, audio and video players.
+use crate::ui::platform::MediaInfo;
 use crate::ui::{
     i18n::{FluentArgs, I18nContext, Message},
     theme::ThemeContext,
 };
 use gpui::{prelude::*, *};
-use oxyde_lib::models::preferences::Language;
-use oxyde_lib::platform::MediaInfo;
+use oxyde_config::models::preferences::Language;
 
 /// Least height of the label row under the video.
 pub(super) const ROW_HEIGHT: Rems = Rems(2.0);

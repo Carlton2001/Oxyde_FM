@@ -3,8 +3,8 @@
 //! action runs again; a wrong password is forgotten and asked again.
 use super::*;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
-use oxyde_lib::models::error::ArchivePasswordFailure;
-use oxyde_lib::utils::archive_password::{self, ArchiveSecret};
+use oxyde_archive::utils::archive_password::{self, ArchiveSecret};
+use oxyde_core::models::error::ArchivePasswordFailure;
 use std::path::{Path, PathBuf};
 
 type Retry = Box<dyn FnOnce(&mut OxydeApp, &mut Context<OxydeApp>)>;
@@ -44,7 +44,7 @@ pub(crate) struct ArchivePasswordPrompt {
 
 /// The archive holding `path`: the path itself, or the archive of a virtual path.
 pub(crate) fn archive_of(path: &str) -> PathBuf {
-    oxyde_lib::utils::archive::split_virtual_path(path)
+    oxyde_core::utils::archive::split_virtual_path(path)
         .map_or_else(|| PathBuf::from(path), |(archive, _)| archive)
 }
 
@@ -55,19 +55,19 @@ fn transfer_archive(sources: &[PathBuf], destination: Option<&Path>) -> Option<P
     sources
         .iter()
         .find_map(|path| {
-            oxyde_lib::utils::archive::split_virtual_path(&path.to_string_lossy())
+            oxyde_core::utils::archive::split_virtual_path(&path.to_string_lossy())
                 .filter(|(_, internal)| !internal.is_empty())
                 .map(|(archive, _)| archive)
         })
         .or_else(|| {
             destination
                 .map(|path| archive_of(&path.to_string_lossy()))
-                .filter(|archive| oxyde_lib::utils::archive::is_archive(archive))
+                .filter(|archive| oxyde_core::utils::archive::is_archive(archive))
         })
         .or_else(|| {
             sources
                 .iter()
-                .find(|path| oxyde_lib::utils::archive::is_archive(path))
+                .find(|path| oxyde_core::utils::archive::is_archive(path))
                 .cloned()
         })
 }
@@ -81,10 +81,10 @@ pub(crate) fn password_failure(detail: &str) -> Option<ArchivePasswordFailure> {
 pub(crate) fn locks_its_listing(path: &str) -> bool {
     let path = Path::new(path);
     matches!(
-        oxyde_lib::utils::archive::ArchiveFormat::from_path(path),
+        oxyde_core::utils::archive::ArchiveFormat::from_path(path),
         Some(
-            oxyde_lib::utils::archive::ArchiveFormat::SevenZip
-                | oxyde_lib::utils::archive::ArchiveFormat::Rar
+            oxyde_core::utils::archive::ArchiveFormat::SevenZip
+                | oxyde_core::utils::archive::ArchiveFormat::Rar
         )
     ) && archive_password::for_archive(path).is_none()
 }
@@ -105,7 +105,7 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let probe = path.clone();
             let refusal = tokio::task::spawn_blocking(move || {
-                oxyde_lib::commands::archive_probe::probe(probe)
+                oxyde_archive::commands::archive_probe::probe(probe)
                     .err()
                     .map(|error| error.to_string())
                     .filter(|detail| password_failure(detail).is_some())
@@ -120,7 +120,7 @@ impl OxydeApp {
                     .find_pane(&pane)
                     .map(|pane| (pane.active_tab().id.clone(), pane.active_tab().path.clone()));
                 if !new_tab && current != origin {
-                    oxyde_lib::commands::archive_probe::forget();
+                    oxyde_archive::commands::archive_probe::forget();
                     return;
                 }
                 let archive = PathBuf::from(&path);
@@ -310,7 +310,7 @@ impl OxydeApp {
             let result = tokio::task::spawn_blocking(move || {
                 // Resolving the archive's real path reads the disk.
                 archive_password::remember(&path, secret);
-                oxyde_lib::commands::archive::verify_archive_password(&path)
+                oxyde_archive::commands::archive::verify_archive_password(&path)
             })
             .await;
             let wrong = matches!(&result, Ok(Err(error))
@@ -508,7 +508,7 @@ impl OxydeApp {
         paths: Vec<String>,
         target_dir: String,
         is_move: bool,
-        staging: Option<std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+        staging: Option<std::rc::Rc<crate::ui::platform::DropStaging>>,
         error: &str,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -531,8 +531,8 @@ impl OxydeApp {
 
     fn requeue_operation(
         &mut self,
-        operation: oxyde_lib::systems::file_ops::FileOperation,
-        staging: Option<std::rc::Rc<oxyde_lib::platform::DropStaging>>,
+        operation: oxyde_fs::systems::file_ops::FileOperation,
+        staging: Option<std::rc::Rc<crate::ui::platform::DropStaging>>,
         created: Option<(u64, PathBuf)>,
         cx: &mut Context<Self>,
     ) {

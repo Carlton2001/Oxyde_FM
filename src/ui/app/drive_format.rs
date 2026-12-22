@@ -8,15 +8,15 @@ pub(crate) use prompt::{FormatMenu, FormatPrompt, CANCEL, QUICK, SUBMIT, VERIFY}
 use super::{OxydeApp, ToastKind};
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::i18n::Message;
+use crate::ui::platform::VolumeError;
 use gpui::*;
-use oxyde_lib::commands::volume_format::{Usage, VolumeUsers};
-use oxyde_lib::models::DriveInfo;
-use oxyde_lib::platform::VolumeError;
+use oxyde_platform_api::commands::volume_format::{Usage, VolumeUsers};
+use oxyde_platform_api::models::DriveInfo;
 
 impl OxydeApp {
     /// Formats a mounted drive whose actions offer `format`.
     pub(crate) fn format_drive(&mut self, path: String, cx: &mut Context<Self>) {
-        let volumes = oxyde_lib::platform::platform().volumes();
+        let volumes = crate::ui::platform::platform().volumes();
         let drive = self
             .places
             .drives
@@ -31,13 +31,13 @@ impl OxydeApp {
 
     /// Opens the system's format dialog for an unmounted volume of the sidebar.
     pub(crate) fn format_unmounted_volume(&mut self, id: String, cx: &mut Context<Self>) {
-        let volumes = oxyde_lib::platform::platform().volumes();
+        let volumes = crate::ui::platform::platform().volumes();
         let drive = self
             .places
             .unmounted_volumes
             .iter()
             .find(|volume| volume.id == id)
-            .map(oxyde_lib::platform::UnmountedVolume::as_drive)
+            .map(crate::ui::platform::UnmountedVolume::as_drive)
             .filter(|drive| volumes.actions(drive).format);
         self.start_format(drive, cx);
     }
@@ -56,7 +56,7 @@ impl OxydeApp {
                 .and_then(|window| window.update(cx, |_, window, _| native_owner(window)).ok())
                 .flatten();
             let result = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .volumes()
                     .format(&drive, owner)
             })
@@ -146,7 +146,7 @@ impl OxydeApp {
             read_error: None,
             partitions: None,
             usage,
-            file_system: oxyde_lib::commands::volume_format::FileSystem::ExFat,
+            file_system: oxyde_platform_api::commands::volume_format::FileSystem::ExFat,
             cluster: None,
             label,
             label_text: String::new(),
@@ -164,7 +164,7 @@ impl OxydeApp {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .volumes()
                     .format_target(&drive)
             })
@@ -234,7 +234,7 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let users = tokio::task::spawn_blocking(move || {
                 release_watchers(watchers);
-                let volumes = oxyde_lib::platform::platform().volumes();
+                let volumes = crate::ui::platform::platform().volumes();
                 let mut users = VolumeUsers::default();
                 for root in roots {
                     let found = volumes.format_users(&root);
@@ -269,7 +269,7 @@ impl OxydeApp {
 
     fn queue_format(
         &mut self,
-        request: oxyde_lib::commands::volume_format::FormatRequest,
+        request: oxyde_platform_api::commands::volume_format::FormatRequest,
         watchers: Vec<(String, super::drive_watchers::DirectoryWatcher)>,
         cx: &mut Context<Self>,
     ) {
@@ -280,13 +280,13 @@ impl OxydeApp {
         let window = self.current_main_window();
         // As `queue_archive_operation`: the runtime is reached from a spawned task.
         cx.spawn(async move |this, cx| {
-            use oxyde_lib::systems::file_ops::OpStatus;
+            use oxyde_fs::systems::file_ops::OpStatus;
             let mut request = request;
             // A disk reset's elevation prompt sits over the main window.
             request.owner = window
                 .and_then(|window| window.update(cx, |_, window, _| native_owner(window)).ok())
                 .flatten();
-            let operation = oxyde_lib::systems::file_ops::FileOperation::format_volume(request);
+            let operation = oxyde_fs::systems::file_ops::FileOperation::format_volume(request);
             let _ = tokio::task::spawn_blocking(move || release_watchers(watchers)).await;
             let runtime = tokio::runtime::Handle::current();
             let Ok(id) = this.update(cx, |this, cx| {

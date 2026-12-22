@@ -4,7 +4,7 @@ use super::super::OxydeApp;
 use super::tab_drag::OutsideTabDrop;
 use crate::ui::workspace::WorkspaceState;
 use gpui::{point, px, Context, Pixels, Point, Window};
-use oxyde_lib::models::config::WindowPlacement;
+use oxyde_config::models::config::WindowPlacement;
 
 impl OxydeApp {
     /// Whether the tab `index` of `pane_id` may leave for a window of its own: the

@@ -8,7 +8,7 @@ use crate::ui::style::{CardLayout, CARD_BORDER, CARD_MARGIN};
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 pub(super) struct GridCardParams<'a> {
     pub(super) file: &'a FileEntry,

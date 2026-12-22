@@ -115,8 +115,8 @@ fn application_row(
 
 /// An application's name, its whole path in the tooltip.
 fn application_name(id: impl Into<ElementId>, application: &str) -> Stateful<Div> {
-    let path = oxyde_lib::utils::path_text::decode(application);
-    let name = oxyde_lib::models::config::viewer_application_name(application);
+    let path = oxyde_core::utils::path_text::decode(application);
+    let name = oxyde_config::models::config::viewer_application_name(application);
     div()
         .id(id)
         .flex_1()

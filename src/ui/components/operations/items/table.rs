@@ -16,7 +16,7 @@ use crate::ui::theme::{OxydeTheme, ThemeContext};
 use crate::ui::workspace::SortDirection;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::OperationDetail;
+use oxyde_fs::systems::file_ops::OperationDetail;
 
 /// Corners of the box that frames the list, as the Duplicates window's.
 const BOX_RADIUS: Rems = rems(0.375);

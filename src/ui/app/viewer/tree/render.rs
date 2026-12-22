@@ -230,7 +230,7 @@ impl Columns {
 #[allow(clippy::too_many_arguments)]
 fn entry_row(
     index: usize,
-    file: &oxyde_lib::models::FileEntry,
+    file: &oxyde_platform_api::models::FileEntry,
     depth: usize,
     state: Chevron,
     subfolders: bool,

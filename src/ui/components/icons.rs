@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 pub(crate) fn menu_icon(
-    icon: &oxyde_lib::models::MenuIcon,
+    icon: &oxyde_platform_api::models::MenuIcon,
 ) -> Option<std::sync::Arc<gpui::RenderImage>> {
     icon.rendered(|width, height, pixels| {
         let image = image::RgbaImage::from_raw(width, height, pixels.to_vec())
@@ -16,7 +16,7 @@ pub(crate) fn menu_icon(
 }
 
 /// Shared by every surface displaying a mounted drive.
-pub fn drive_icon_path(drive: &oxyde_lib::models::DriveInfo) -> &'static str {
+pub fn drive_icon_path(drive: &oxyde_platform_api::models::DriveInfo) -> &'static str {
     if drive.is_usb() {
         return "icons/usb.svg";
     }
@@ -99,7 +99,7 @@ impl IconType {
     }
 }
 
-pub(crate) fn entry_icon(file: &oxyde_lib::models::FileEntry) -> IconType {
+pub(crate) fn entry_icon(file: &oxyde_platform_api::models::FileEntry) -> IconType {
     if let Some(details) = &file.network_details {
         let category = details.category.to_lowercase();
         if category.contains("phone")
@@ -118,7 +118,7 @@ pub(crate) fn entry_icon(file: &oxyde_lib::models::FileEntry) -> IconType {
             return IconType::Box;
         }
     }
-    if oxyde_lib::commands::io::is_network_server(&file.path) {
+    if oxyde_archive::commands::io::is_network_server(&file.path) {
         return IconType::Monitor;
     }
     #[cfg(not(target_os = "windows"))]
@@ -426,7 +426,7 @@ pub(crate) fn prepare_system_folder_icons(enabled: bool) -> SystemFolderImages {
         return SystemFolderImages::default();
     }
     let load = |large| {
-        oxyde_lib::platform::platform()
+        crate::ui::platform::platform()
             .file_icon("oxyde_dir_generic".into(), large)
             .map(|mut image| {
                 rgba_to_bgra(&mut image);
@@ -449,7 +449,7 @@ pub(crate) fn invalidate_file_icon_assets(path: &str, cx: &mut App) {
         cx.remove_asset::<SystemIconAsset>(&(SharedString::from(path.to_string()), large));
         for (is_dir, preserve_path) in [(false, false), (true, false), (false, true)] {
             let source =
-                oxyde_lib::platform::platform().file_icon_source(path, is_dir, preserve_path);
+                crate::ui::platform::platform().file_icon_source(path, is_dir, preserve_path);
             cx.remove_asset::<SystemIconAsset>(&(SharedString::from(source), large));
         }
     }
@@ -462,7 +462,7 @@ impl Asset for SystemIconAsset {
         _cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
         let task = crate::ui::preview_jobs::load_icon(move || {
-            oxyde_lib::platform::platform()
+            crate::ui::platform::platform()
                 .file_icon(source.0.to_string(), source.1)
                 .map(|mut image| {
                     rgba_to_bgra(&mut image);
@@ -539,7 +539,7 @@ pub(crate) fn render_file_icon(
             | IconType::Box
     );
     let source = (
-        SharedString::from(oxyde_lib::platform::platform().file_icon_source(
+        SharedString::from(crate::ui::platform::platform().file_icon_source(
             &path,
             matches!(icon, IconType::Folder | IconType::FolderOpen),
             preserve_path,
@@ -621,9 +621,9 @@ mod system_icon_tests {
             ("Imprimantes", IconType::Printer),
             ("Autres périphériques", IconType::Box),
         ] {
-            let entry = oxyde_lib::models::FileEntry {
+            let entry = oxyde_platform_api::models::FileEntry {
                 path: "::{device}".into(),
-                network_details: Some(oxyde_lib::models::file_entry::NetworkDetails {
+                network_details: Some(oxyde_platform_api::models::file_entry::NetworkDetails {
                     category: category.into(),
                     ..Default::default()
                 }),
@@ -642,14 +642,14 @@ mod system_icon_tests {
             "smb://SERVEUR/Partage commun"
         };
         assert_eq!(
-            entry_icon(&oxyde_lib::models::FileEntry {
+            entry_icon(&oxyde_platform_api::models::FileEntry {
                 path: server.into(),
                 ..Default::default()
             }),
             IconType::Monitor
         );
         assert_eq!(
-            entry_icon(&oxyde_lib::models::FileEntry {
+            entry_icon(&oxyde_platform_api::models::FileEntry {
                 path: share.into(),
                 is_dir: true,
                 ..Default::default()

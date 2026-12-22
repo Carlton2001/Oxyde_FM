@@ -3,7 +3,7 @@ use super::GridThumbnailAsset;
 use gpui::{
     App, Context, Entity, Global, ImageCacheError, RenderImage, SharedString, Task, Window,
 };
-use oxyde_lib::models::{FileEntry, FileStamp};
+use oxyde_platform_api::models::{FileEntry, FileStamp};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};

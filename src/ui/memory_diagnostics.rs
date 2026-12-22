@@ -137,7 +137,7 @@ pub(crate) fn checkpoint(event: &'static str) {
 
 fn sample(reason: &str) {
     let event = EVENT.try_lock().ok().map(|event| *event);
-    let process = oxyde_lib::platform::platform().process_memory_snapshot();
+    let process = crate::ui::platform::platform().process_memory_snapshot();
     let viewer = pixels();
     let preview_budget = crate::ui::preview_budget::diagnostic_snapshot();
     let tooltip_caches = crate::ui::components::tooltip::diagnostic_cache_snapshot();

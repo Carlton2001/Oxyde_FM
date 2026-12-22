@@ -1,5 +1,5 @@
 use super::{purge_needs_confirmation, trash_targets};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashSet;
 
 fn item(path: &str, name: &str) -> FileEntry {

@@ -1,5 +1,5 @@
 use gpui::{point, px, size, Bounds, Pixels, Size, Window, WindowBounds, WindowVisibility};
-use oxyde_lib::models::config::WindowPlacement;
+use oxyde_config::models::config::WindowPlacement;
 
 pub(crate) fn capture(window: &Window) -> Option<WindowPlacement> {
     // Minimized native placement can report a windowed state: keep the last

@@ -1,8 +1,8 @@
 //! Which files a file chooser's request lets its list show: folders always appear, to
 //! browse; files do unless folders are chosen, those of the type filter shown, as GTK's
 //! filters match them. A tab of a chooser window holds it beside its column filters.
-use oxyde_lib::models::FileEntry;
-use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
+use crate::ui::platform::{FileTypeFilter, FileTypePattern};
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -56,7 +56,7 @@ impl Matcher<'_> {
 
 /// The system's relation between MIME types, which the platform knows.
 pub(crate) fn system_mime_matches(mime: &str, pattern: &str) -> bool {
-    oxyde_lib::platform::platform().content_type_matches(mime, pattern)
+    crate::ui::platform::platform().content_type_matches(mime, pattern)
 }
 
 /// A type filter ready to test names: GTK's shell patterns keep case, those of Windows

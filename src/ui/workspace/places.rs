@@ -2,7 +2,7 @@
 //! roots, drives and volumes, and the subfolders read for unfolded rows.
 
 use super::Favorites;
-use oxyde_lib::models::{DriveInfo, QuickAccessItem, SidebarNode};
+use oxyde_platform_api::models::{DriveInfo, QuickAccessItem, SidebarNode};
 
 #[derive(Default)]
 pub struct Places {
@@ -12,7 +12,7 @@ pub struct Places {
     pub pinned_expanded: bool,
     pub cloud_root_items: Vec<QuickAccessItem>,
     pub drives: Vec<DriveInfo>,
-    pub unmounted_volumes: Vec<oxyde_lib::platform::UnmountedVolume>,
+    pub unmounted_volumes: Vec<crate::ui::platform::UnmountedVolume>,
     /// Subfolders of the sidebar rows read so far, by folder.
     pub sidebar_nodes: std::collections::HashMap<String, Vec<SidebarNode>>,
 }

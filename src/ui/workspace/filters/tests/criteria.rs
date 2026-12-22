@@ -2,7 +2,7 @@ use crate::ui::date_groups::DateGroup;
 use crate::ui::workspace::{
     DateRange, FilterColumn, FilterValue, SizeCategory, SizeRange, TabState,
 };
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 fn tab(files: Vec<FileEntry>) -> TabState {
     let mut tab = TabState::new("criteria".into(), "C:\\".into());
@@ -224,8 +224,8 @@ fn location_filters_search_results_by_their_folder() {
 
 #[test]
 fn a_chooser_admission_applies_before_every_column_filter() {
+    use crate::ui::platform::{FileTypeFilter, FileTypePattern};
     use crate::ui::workspace::admission::Admission;
-    use oxyde_lib::platform::{FileTypeFilter, FileTypePattern};
     let entry = |name: &str, is_dir: bool| FileEntry {
         name: name.into(),
         path: format!("/f/{name}"),

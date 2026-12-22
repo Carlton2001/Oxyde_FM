@@ -34,7 +34,10 @@ fn drive_display(part: &str, view: &OxydeApp, i18n: &crate::ui::i18n::I18n) -> S
 /// The mounted volume or network share holding `path` (Linux), whose mount folder
 /// (`/run/media/user/4E72…`, a GVfs socket) means nothing to users: the breadcrumb starts
 /// there, under the volume's name, as Nautilus's. `/` keeps its folders.
-fn mount_root<'a>(path: &str, view: &'a OxydeApp) -> Option<&'a oxyde_lib::models::DriveInfo> {
+fn mount_root<'a>(
+    path: &str,
+    view: &'a OxydeApp,
+) -> Option<&'a oxyde_platform_api::models::DriveInfo> {
     if cfg!(target_os = "windows") {
         return None;
     }
@@ -59,13 +62,13 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
     if path == "__network_vincinity__" {
         return "icons/globe.svg";
     }
-    if oxyde_lib::platform::is_wsl_path(path) {
+    if crate::ui::platform::is_wsl_path(path) {
         return "icons/box.svg";
     }
     if path.starts_with("\\\\")
         || path.starts_with("::{")
         || path.starts_with('?')
-        || oxyde_lib::platform::platform().is_remote_uri(path)
+        || crate::ui::platform::platform().is_remote_uri(path)
     {
         return "icons/network.svg";
     }
@@ -168,7 +171,7 @@ pub fn render_top_bar(
     // Entries a paste can read: not servers, devices nor shares by URI.
     let copyable = !is_trash_path
         && !is_network_neighborhood
-        && !oxyde_lib::platform::platform().is_remote_uri(&current_path);
+        && !crate::ui::platform::platform().is_remote_uri(&current_path);
     // Nothing can be written here: write actions hide, New folder stays disabled.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
     // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
@@ -279,8 +282,8 @@ pub fn render_top_bar(
                 (folder, "new-folder-btn", "icons/folder-plus.svg", Message::NewFolder, Command::NewFolder.label(_cx.i18n()), 11),
                 (!is_trash_path && has_undo_entry, "undo-btn", "icons/undo-2.svg", Message::Undo,
                     match undo_blocked {
-                        Some(oxyde_lib::models::transaction::UndoBlock::Overwrite) => _cx.i18n().text(Message::UndoOverwriteUnavailable).to_string(),
-                        Some(oxyde_lib::models::transaction::UndoBlock::Archive) => _cx.i18n().text(Message::UndoArchiveUnavailable).to_string(),
+                        Some(oxyde_fs::models::transaction::UndoBlock::Overwrite) => _cx.i18n().text(Message::UndoOverwriteUnavailable).to_string(),
+                        Some(oxyde_fs::models::transaction::UndoBlock::Archive) => _cx.i18n().text(Message::UndoArchiveUnavailable).to_string(),
                         None => undo_tooltip.clone().unwrap_or_default(),
                     }, 1),
                 (!is_trash_path && can_redo, "redo-btn", "icons/redo-2.svg", Message::Redo, redo_tooltip.clone().unwrap_or_default(), 2),
@@ -499,10 +502,10 @@ pub fn render_top_bar(
                             } else if part.ends_with(':') {
                                 drive_display(part, view, _cx.i18n())
                             } else {
-                                oxyde_lib::utils::path_text::display(part)
+                                oxyde_core::utils::path_text::display(part)
                             }
                         } else {
-                            oxyde_lib::utils::path_text::display(part)
+                            oxyde_core::utils::path_text::display(part)
                         };
 
                         let segment_bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()));
@@ -582,7 +585,7 @@ pub fn render_top_bar(
                                             let path = path.clone();
                                             move |_, app| {
                                                 #[cfg(target_os = "windows")]
-                                                let _ = oxyde_lib::platform::platform().set_clipboard_text(path.clone());
+                                                let _ = crate::ui::platform::platform().set_clipboard_text(path.clone());
                                                 #[cfg(not(target_os = "windows"))]
                                                 app.write_to_clipboard(ClipboardItem::new_string(path.clone()));
                                                 h.update(app, |this, cx| { this.context_menus.clear(); cx.notify(); });

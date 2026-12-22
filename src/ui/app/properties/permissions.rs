@@ -15,7 +15,7 @@ use crate::ui::app::OxydeApp;
 use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::*;
-use oxyde_lib::models::permissions::{
+use oxyde_core::models::permissions::{
     shared, symbolic, with_executable, Access, Levels, PermissionChange, PermissionClass,
     UnixPermissions,
 };

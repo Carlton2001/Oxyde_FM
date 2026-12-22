@@ -6,7 +6,7 @@ use super::{
 };
 use crate::ui::app::viewer::{content::Content, Viewer};
 use gpui::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -31,12 +31,12 @@ fn archive_of(file: &FileEntry) -> Option<PathBuf> {
 
 /// Whether the Viewer shows `file` as a tree.
 pub(in crate::ui::app::viewer) fn has_tree(file: &FileEntry) -> bool {
-    (file.is_dir && !oxyde_lib::platform::platform().is_remote_uri(&file.path))
+    (file.is_dir && !crate::ui::platform::platform().is_remote_uri(&file.path))
         || archive_of(file).is_some()
 }
 
 fn read_local(path: &str, listing: Listing) -> Result<Folder, Failure> {
-    let (entries, complete) = oxyde_lib::commands::io::list_local_dir_bounded(
+    let (entries, complete) = oxyde_archive::commands::io::list_local_dir_bounded(
         path,
         listing.show_hidden,
         listing.show_system,
@@ -63,7 +63,7 @@ fn read_contents(
         if cancelled.load(Ordering::Relaxed) {
             break;
         }
-        let (entries, subfolders) = oxyde_lib::commands::io::visible_contents(
+        let (entries, subfolders) = oxyde_archive::commands::io::visible_contents(
             &path,
             listing.show_hidden,
             listing.show_system,
@@ -82,7 +82,7 @@ fn read_contents(
 struct Indexed {
     levels: HashMap<String, Folder>,
     info: ArchiveInfo,
-    totals: oxyde_lib::commands::io::ContentTotals,
+    totals: oxyde_archive::commands::io::ContentTotals,
 }
 
 fn read_archive(
@@ -91,9 +91,9 @@ fn read_archive(
     listing: Listing,
     cancelled: &AtomicBool,
 ) -> Result<Indexed, Failure> {
-    let entries = oxyde_lib::commands::archive::index_archive_for_preview(&archive, cancelled)
+    let entries = oxyde_archive::commands::archive::index_archive_for_preview(&archive, cancelled)
         .map_err(|error| {
-            if oxyde_lib::models::error::ArchivePasswordFailure::from_message(&error.to_string())
+            if oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string())
                 .is_some()
             {
                 Failure::Locked
@@ -115,7 +115,7 @@ fn read_archive(
     let totals = subtree_totals(root, levels.iter());
     // The compression share describes the archive file, so only at its root.
     let whole = root == archive.to_string_lossy();
-    let packed = (whole && !oxyde_lib::utils::archive_volumes::is_rar_volume_set(&archive))
+    let packed = (whole && !oxyde_core::utils::archive_volumes::is_rar_volume_set(&archive))
         .then(|| {
             std::fs::metadata(&archive)
                 .ok()
@@ -123,8 +123,8 @@ fn read_archive(
         })
         .flatten();
     let password =
-        oxyde_lib::commands::archive::verify_archive_password(&archive).is_err_and(|error| {
-            oxyde_lib::models::error::ArchivePasswordFailure::from_message(&error.to_string())
+        oxyde_archive::commands::archive::verify_archive_password(&archive).is_err_and(|error| {
+            oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string())
                 .is_some()
         });
     Ok(Indexed {
@@ -229,7 +229,7 @@ impl Viewer {
             .name("viewer-tree-count".into())
             .spawn(move || {
                 let report = sender.clone();
-                let complete = oxyde_lib::commands::io::walk_contents(
+                let complete = oxyde_archive::commands::io::walk_contents(
                     &root,
                     listing.show_hidden,
                     listing.show_system,

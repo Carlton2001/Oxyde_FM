@@ -3,7 +3,7 @@
 //! its local path; servers and the network list stay listed by URI.
 use super::*;
 use crate::ui::components::input::{InputAppearance, TextInput, TextInputOptions};
-use oxyde_lib::platform::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
+use crate::ui::platform::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
@@ -136,7 +136,7 @@ impl OxydeApp {
         self.context_menus.clear();
         cx.spawn(async move |this, cx| {
             let _ = tokio::task::spawn_blocking(move || {
-                oxyde_lib::platform::platform().forget_recent_server(&uri)
+                crate::ui::platform::platform().forget_recent_server(&uri)
             })
             .await;
             let _ = this.update(cx, |this, cx| {
@@ -410,7 +410,7 @@ pub(super) async fn connect(
     let target = uri.clone();
     let worker_cancel = cancel.clone();
     tokio::task::spawn_blocking(move || {
-        let result = oxyde_lib::platform::platform().connect_remote(
+        let result = crate::ui::platform::platform().connect_remote(
             &target,
             &mut |prompt| {
                 let (reply, answer) = oneshot::channel();

@@ -7,7 +7,7 @@ enum NewItem {
     Folder,
     EmptyFile,
     #[cfg(target_os = "windows")]
-    Template(std::sync::Arc<oxyde_lib::platform::ShellNewTemplate>),
+    Template(std::sync::Arc<crate::ui::platform::ShellNewTemplate>),
     /// A template copied as `name` (Linux).
     #[cfg(not(target_os = "windows"))]
     Document {
@@ -159,7 +159,7 @@ impl OxydeApp {
         let initial_name = std::path::Path::new(&path)
             .file_name()
             .and_then(|name| name.to_str())
-            .map(oxyde_lib::utils::path_text::display)
+            .map(oxyde_core::utils::path_text::display)
             .unwrap_or_default();
         let selected_len = initial_selection_len(&initial_name, is_dir, extension);
         let placeholder = cx.i18n().text(Message::RenameNamePlaceholder);
@@ -332,7 +332,7 @@ impl OxydeApp {
                 .parent()
                 .and_then(|folder| self.track_created_items(&[folder], 1, true));
             self.queue_archive_operation(
-                oxyde_lib::systems::file_ops::FileOpType::Compress,
+                oxyde_fs::systems::file_ops::FileOpType::Compress,
                 sources,
                 destination,
                 secret,
@@ -344,7 +344,7 @@ impl OxydeApp {
         let current_name = std::path::Path::new(&path)
             .file_name()
             .and_then(|name| name.to_str())
-            .map(oxyde_lib::utils::path_text::display)
+            .map(oxyde_core::utils::path_text::display)
             .unwrap_or_default();
         if self.editing_text == current_name {
             self.cancel_rename(cx);
@@ -402,7 +402,7 @@ impl OxydeApp {
                 let runtime = tokio::runtime::Handle::current();
                 let result = tokio::task::spawn_blocking(move || {
                     let result = runtime.block_on(
-                        oxyde_lib::commands::io::rename_item_controlled_with_identity(
+                        oxyde_archive::commands::io::rename_item_controlled_with_identity(
                             old_path.clone(),
                             new_path.clone(),
                             quality,
@@ -410,7 +410,7 @@ impl OxydeApp {
                         ),
                     );
                     if let Ok(Some(identity)) = &result {
-                        oxyde_lib::commands::io::record_captured_rename(
+                        oxyde_archive::commands::io::record_captured_rename(
                             &rename_history,
                             &old_path,
                             &new_path,
@@ -506,7 +506,7 @@ impl OxydeApp {
     pub(super) fn create_new_template(
         &mut self,
         pane_id: &str,
-        template: std::sync::Arc<oxyde_lib::platform::ShellNewTemplate>,
+        template: std::sync::Arc<crate::ui::platform::ShellNewTemplate>,
         cx: &mut Context<Self>,
     ) {
         self.create_new_item(pane_id, NewItem::Template(template), cx);
@@ -552,7 +552,7 @@ impl OxydeApp {
                             let i18n = I18n::for_language(language);
                             let folder = std::path::Path::new(&current_path);
                             let in_archive =
-                                oxyde_lib::utils::archive::resolve_virtual_path(folder).is_some();
+                                oxyde_core::utils::archive::resolve_virtual_path(folder).is_some();
                             let name = |counter: usize| {
                                 if counter == 0 {
                                     i18n.text(name_key).to_string()
@@ -587,7 +587,7 @@ impl OxydeApp {
                                     i18n.text_with_args(Message::NewItemNumbered, &args)
                                         .replace(['\u{2068}', '\u{2069}'], "")
                                 };
-                                let platform = oxyde_lib::platform::platform();
+                                let platform = crate::ui::platform::platform();
                                 return match platform.create_shell_new_file(
                                     folder,
                                     &template,
@@ -641,7 +641,7 @@ impl OxydeApp {
                                         .replace(['\u{2068}', '\u{2069}'], "");
                                     format!("{numbered}{extension}")
                                 };
-                                let platform = oxyde_lib::platform::platform();
+                                let platform = crate::ui::platform::platform();
                                 return match platform.create_from_document_template(
                                     folder,
                                     &template,
@@ -671,9 +671,10 @@ impl OxydeApp {
                                 let path = folder.join(name(counter));
                                 let created = if !is_dir {
                                     // Archives only receive folders from here.
-                                    oxyde_lib::commands::io::create_local_file(&path).map(|()| None)
+                                    oxyde_archive::commands::io::create_local_file(&path)
+                                        .map(|()| None)
                                 } else {
-                                    oxyde_lib::commands::io::create_local_folder(&path)
+                                    oxyde_archive::commands::io::create_local_folder(&path)
                                 };
                                 match created {
                                     Ok(identity) => return Ok(Some((path, identity, in_archive))),
@@ -879,10 +880,10 @@ mod selection_tests;
 /// chooser records its new folders with it too.
 pub(super) fn new_folder_transaction(
     folder_path: &std::path::Path,
-    identity: Option<oxyde_lib::models::transaction::HistoryFileIdentity>,
+    identity: Option<oxyde_fs::models::transaction::HistoryFileIdentity>,
     current_path: String,
-) -> oxyde_lib::models::transaction::Transaction {
-    use oxyde_lib::models::transaction::{Transaction, TransactionDetails, TransactionType};
+) -> oxyde_fs::models::transaction::Transaction {
+    use oxyde_fs::models::transaction::{Transaction, TransactionDetails, TransactionType};
     Transaction::new(
         TransactionType::NewFolder,
         TransactionDetails {

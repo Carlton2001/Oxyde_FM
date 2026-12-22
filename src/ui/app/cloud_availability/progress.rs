@@ -2,7 +2,7 @@ use super::super::{OxydeApp, ToastKind};
 use crate::ui::i18n::Message;
 use crate::ui::paths::{path_within, paths_match};
 use gpui::{AsyncApp, Context};
-use oxyde_lib::models::{CloudAvailability, CloudStatus, FileEntry};
+use oxyde_platform_api::models::{CloudAvailability, CloudStatus, FileEntry};
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
@@ -133,7 +133,7 @@ impl OxydeApp {
             let deadline = started + CONFIRMATION_TIMEOUT;
             let targets = paths.clone();
             let launch = tokio::task::spawn_blocking(move || {
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 targets
                     .into_iter()
                     .filter(
@@ -403,13 +403,13 @@ fn read_confirmations(
     paths: Vec<String>,
     availability: CloudAvailability,
 ) -> Vec<(String, Confirmation)> {
-    let platform = oxyde_lib::platform::platform();
+    let platform = crate::ui::platform::platform();
     let mut probes = HashMap::new();
     paths
         .into_iter()
         .map(|path| {
             let check = (|| {
-                let disk_path = oxyde_lib::utils::path_text::decode(&path);
+                let disk_path = oxyde_core::utils::path_text::decode(&path);
                 let parent = disk_path.parent()?;
                 let metadata = match std::fs::symlink_metadata(&disk_path) {
                     Ok(metadata) => metadata,

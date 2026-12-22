@@ -8,8 +8,8 @@ use crate::ui::components::input::TextInput;
 use crate::ui::i18n::Message;
 use crate::ui::workspace::WorkspaceState;
 use gpui::*;
-use oxyde_lib::models::config::WindowPlacement;
-use oxyde_lib::models::FileEntry;
+use oxyde_config::models::config::WindowPlacement;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashMap;
 use std::time::Instant;
 

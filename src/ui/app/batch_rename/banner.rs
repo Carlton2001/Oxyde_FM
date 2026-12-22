@@ -8,8 +8,8 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::Failure;
-use oxyde_lib::utils::path_text;
+use oxyde_core::utils::path_text;
+use oxyde_fs::commands::batch_rename::Failure;
 use std::path::{Path, PathBuf};
 
 /// Examples and paths shown; the rest is counted.

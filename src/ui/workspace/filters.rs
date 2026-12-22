@@ -6,7 +6,7 @@ use crate::ui::date_groups::{CalendarReference, DateGroup};
 use crate::ui::i18n::Message;
 pub(crate) use criteria::NameMatcher;
 pub use criteria::{DateRange, FilterColumn, FilterValue, SizeRange};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 #[cfg(test)]
 mod calendar_refresh_tests;

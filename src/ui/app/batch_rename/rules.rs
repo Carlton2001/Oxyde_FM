@@ -12,7 +12,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{Action, Condition, Field, Part, Rule, Test};
+use oxyde_fs::commands::batch_rename::{Action, Condition, Field, Part, Rule, Test};
 
 /// A rule dragged to another place.
 struct DraggedRule(usize);

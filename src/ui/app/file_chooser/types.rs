@@ -5,7 +5,7 @@ use super::menus::FooterMenu;
 use super::ChooserForm;
 use crate::ui::workspace::admission::names_mime_types;
 use gpui::*;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 impl ChooserForm {
     /// Hands the window's tab what the request lets it show, which it filters again.

@@ -2,11 +2,11 @@
 //! file system and the allocation unit; changing those by hand shows « Custom ».
 use crate::ui::components::input::TextInput;
 use gpui::*;
-use oxyde_lib::commands::volume_format::{
+use oxyde_platform_api::commands::volume_format::{
     check_label, cluster_sizes, disk_partition, FileSystem, FormatRequest, FormatTarget,
     LabelProblem, PartitionScheme, Usage, VolumeUsers,
 };
-use oxyde_lib::models::DriveInfo;
+use oxyde_platform_api::models::DriveInfo;
 
 /// The lists of the window, one open at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn advanced_history_keeps_filters_without_reinterpreting_quick_queries() {
-        let options = oxyde_lib::commands::search::AdvancedSearchOptions {
+        let options = oxyde_search::commands::search::AdvancedSearchOptions {
             query: r"^Été\d".into(),
             regex: true,
             recursive: true,
@@ -159,7 +159,7 @@ mod tests {
         );
         tab.collapsed_groups
             .insert(crate::ui::date_groups::GroupKey::Date(group));
-        std::sync::Arc::make_mut(&mut tab.files).push(oxyde_lib::models::FileEntry {
+        std::sync::Arc::make_mut(&mut tab.files).push(oxyde_platform_api::models::FileEntry {
             name: "result.json".into(),
             path: "folder/result.json".into(),
             modified,
@@ -224,7 +224,7 @@ impl ArchiveSearchWarnings {
         let Some((path, detail)) = &self.first else {
             return String::new();
         };
-        use oxyde_lib::commands::search::ArchiveSearchLimitation;
+        use oxyde_search::commands::search::ArchiveSearchLimitation;
         let reason = if let Some(limitation) = ArchiveSearchLimitation::from_message(detail) {
             i18n.text(match limitation {
                 ArchiveSearchLimitation::ContentNotSearched => {
@@ -235,9 +235,9 @@ impl ArchiveSearchWarnings {
                 }
             })
             .to_string()
-        } else if oxyde_lib::models::error::ArchiveLimitFailure::from_message(detail).is_some()
-            || oxyde_lib::models::error::ArchiveSourceConflict::from_message(detail)
-            || oxyde_lib::models::error::ArchiveListingFailure::from_message(detail).is_some()
+        } else if oxyde_core::models::error::ArchiveLimitFailure::from_message(detail).is_some()
+            || oxyde_core::models::error::ArchiveSourceConflict::from_message(detail)
+            || oxyde_core::models::error::ArchiveListingFailure::from_message(detail).is_some()
         {
             crate::ui::format::error_detail(detail, i18n)
         } else {
@@ -254,10 +254,8 @@ impl ArchiveSearchWarnings {
 #[cfg(test)]
 mod archive_warning_tests {
     use super::*;
-    use oxyde_lib::models::{
-        error::{ArchiveLimitFailure, ArchiveLimitKind},
-        preferences::Language,
-    };
+    use oxyde_config::models::preferences::Language;
+    use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
 
     #[::core::prelude::v1::test]
     fn archive_warnings_keep_a_single_sample_and_translate_after_a_language_change() {
@@ -309,8 +307,8 @@ mod archive_warning_tests {
             assert!(!detail.contains("Archive limit exceeded"));
         }
         for failure in [
-            oxyde_lib::models::error::ArchiveListingFailure::MetadataLimit,
-            oxyde_lib::models::error::ArchiveListingFailure::WorkerFailed,
+            oxyde_core::models::error::ArchiveListingFailure::MetadataLimit,
+            oxyde_core::models::error::ArchiveListingFailure::WorkerFailed,
         ] {
             let mut warnings = ArchiveSearchWarnings::default();
             warnings.record("C:\\index.zip".into(), failure.to_string());
@@ -918,7 +916,7 @@ impl OxydeApp {
             listing.store(true, std::sync::atomic::Ordering::Release);
         }
         let receiver = if let Some(options) = options {
-            oxyde_lib::commands::search::advanced_search(
+            oxyde_search::commands::search::advanced_search(
                 root,
                 options,
                 self.search_limit() as usize,
@@ -927,7 +925,7 @@ impl OxydeApp {
                 cancellation.clone(),
             )
         } else {
-            oxyde_lib::commands::search::quick_search(
+            oxyde_search::commands::search::quick_search(
                 root,
                 query,
                 self.search_limit() as usize,
@@ -954,9 +952,9 @@ impl OxydeApp {
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                         if !events
                             .iter()
-                            .any(oxyde_lib::commands::search::QuickSearchEvent::is_terminal)
+                            .any(oxyde_search::commands::search::QuickSearchEvent::is_terminal)
                         {
-                            events.push(oxyde_lib::commands::search::QuickSearchEvent::Failed(
+                            events.push(oxyde_search::commands::search::QuickSearchEvent::Failed(
                                 "Search worker disconnected".into(),
                             ));
                         }
@@ -969,10 +967,10 @@ impl OxydeApp {
             }
             let done = events
                 .iter()
-                .any(oxyde_lib::commands::search::QuickSearchEvent::is_terminal);
+                .any(oxyde_search::commands::search::QuickSearchEvent::is_terminal);
             let mut additions = Vec::new();
             for event in &mut events {
-                if let oxyde_lib::commands::search::QuickSearchEvent::Batch(files) = event {
+                if let oxyde_search::commands::search::QuickSearchEvent::Batch(files) = event {
                     additions.append(files);
                 }
             }
@@ -1006,7 +1004,7 @@ impl OxydeApp {
                         return;
                     }
                     for event in events {
-                        use oxyde_lib::commands::search::QuickSearchEvent;
+                        use oxyde_search::commands::search::QuickSearchEvent;
                         match event {
                             QuickSearchEvent::Batch(_) => {}
                             QuickSearchEvent::ArchiveSkipped { path, detail } => {

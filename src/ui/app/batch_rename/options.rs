@@ -5,7 +5,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{numbers, Order};
+use oxyde_fs::commands::batch_rename::{numbers, Order};
 
 impl BatchRenameWindow {
     pub(super) fn render_options(&self, cx: &mut Context<Self>) -> Div {

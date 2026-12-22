@@ -5,14 +5,14 @@ use std::{cell::Cell, rc::Rc};
 
 struct LockedSession(Option<std::fs::File>);
 impl PdfSession<image::RgbaImage> for LockedSession {
-    fn close(&mut self) -> Result<(), oxyde_lib::models::CommandError> {
+    fn close(&mut self) -> Result<(), oxyde_core::models::CommandError> {
         self.0 = None;
         Ok(())
     }
     fn sizes(&self) -> &[(f32, f32)] {
         &[]
     }
-    fn page(&mut self, _: u32) -> Result<image::RgbaImage, oxyde_lib::models::CommandError> {
+    fn page(&mut self, _: u32) -> Result<image::RgbaImage, oxyde_core::models::CommandError> {
         self.0.as_ref().expect("open test session").metadata()?;
         Ok(image::RgbaImage::new(1, 1))
     }
@@ -35,7 +35,7 @@ fn native_pdf_deletion_waits_for_file_release_and_blocks_reopening() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("selected.pdf");
     std::fs::write(&path, b"private lock fixture").unwrap();
-    let lock = oxyde_lib::platform::platform()
+    let lock = crate::ui::platform::platform()
         .open_archive_source(&path, false)
         .unwrap();
     assert!(
@@ -50,7 +50,7 @@ fn native_pdf_deletion_waits_for_file_release_and_blocks_reopening() {
         cx.set_global(crate::ui::format::DateFormatPreference(Default::default()));
         let owner =
             cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
-        let file = oxyde_lib::models::FileEntry {
+        let file = oxyde_platform_api::models::FileEntry {
             name: "selected.pdf".into(),
             path: path.to_string_lossy().into_owned(),
             ..Default::default()

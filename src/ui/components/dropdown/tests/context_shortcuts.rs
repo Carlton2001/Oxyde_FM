@@ -2,7 +2,8 @@ use super::{context_shortcut, DropdownItem, IconName};
 use crate::ui::components::history_actions::operation_label;
 use crate::ui::i18n::{I18n, Message};
 use crate::ui::shortcuts::Command;
-use oxyde_lib::models::{preferences::Language, TransactionType};
+use oxyde_config::models::preferences::Language;
+use oxyde_fs::models::TransactionType;
 
 #[test]
 fn permanent_delete_keeps_del_without_shift() {

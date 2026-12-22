@@ -83,7 +83,7 @@ fn categories_use_the_active_palette_for_every_theme() {
 #[::core::prelude::v1::test]
 fn links_show_their_kind_with_folder_and_link_colors() {
     let theme = OxydeTheme::light();
-    let link = |is_dir, is_broken_link| oxyde_lib::models::FileEntry {
+    let link = |is_dir, is_broken_link| oxyde_platform_api::models::FileEntry {
         name: "link".into(),
         path: "/home/link".into(),
         is_symlink: true,

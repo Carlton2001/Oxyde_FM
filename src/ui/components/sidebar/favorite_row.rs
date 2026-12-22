@@ -12,7 +12,7 @@ use crate::ui::style::HIDDEN_OPACITY;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::QuickAccessItem;
+use oxyde_platform_api::models::QuickAccessItem;
 
 /// What a favorite's row adds before its icon: the room of the Favorites entry's chevron.
 pub(crate) const INDENT: Rems = rems(1.0 + 0.25);

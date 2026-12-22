@@ -2,7 +2,7 @@
 //! manager's order, and the sidebar gesture that reorders them and the favorites.
 use super::OxydeApp;
 use gpui::*;
-use oxyde_lib::models::QuickAccessItem;
+use oxyde_platform_api::models::QuickAccessItem;
 
 /// Pointer travel, in pixels, that turns a press into a move, as for tabs.
 const DRAG_THRESHOLD: f32 = 4.0;

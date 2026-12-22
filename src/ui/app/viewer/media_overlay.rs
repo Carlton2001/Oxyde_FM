@@ -4,7 +4,8 @@
 use super::Viewer;
 use crate::ui::{elements::motion, scale::rem_pixels};
 use gpui::{prelude::*, *};
-use oxyde_lib::models::{file_entry::NativeFileKind, FileEntry};
+use oxyde_platform_api::models::file_entry::NativeFileKind;
+use oxyde_platform_api::models::FileEntry;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::time::{Duration, Instant};
 
@@ -234,7 +235,7 @@ fn presence<E: Styled + IntoElement + 'static>(
 /// surface, which Windows destroys with that window.
 pub(super) fn release_surface_overlays(window: &Window) {
     if let Ok(raw) = HasWindowHandle::window_handle(window) {
-        oxyde_lib::platform::platform().release_viewer_overlays(raw.as_raw());
+        crate::ui::platform::platform().release_viewer_overlays(raw.as_raw());
     }
 }
 
@@ -339,7 +340,7 @@ impl Viewer {
                     let scale = overlay.scale.max(0.1);
                     let pointer = overlay
                         .owner_raw
-                        .and_then(|raw| oxyde_lib::platform::platform().cursor_client_position(raw))
+                        .and_then(|raw| crate::ui::platform::platform().cursor_client_position(raw))
                         .map(|[x, y]| point(px(x as f32 / scale), px(y as f32 / scale)))
                         .filter(|pointer| overlay.area.contains(pointer));
                     this.overlay_pointer_moved(pointer, cx);
@@ -672,7 +673,7 @@ impl Render for OverlayWindow {
                             if let Some(raw) = raw {
                                 cx.defer(move |_| {
                                     let visible = shown || progress > 0.01;
-                                    if let Err(error) = oxyde_lib::platform::platform()
+                                    if let Err(error) = crate::ui::platform::platform()
                                         .place_viewer_overlay(raw, owner, rect, visible)
                                     {
                                         log::warn!("Cannot place Viewer media controls: {error}");

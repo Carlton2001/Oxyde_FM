@@ -147,7 +147,7 @@ impl BatchRenameWindow {
                 if data.from_trash {
                     return;
                 }
-                let decode = |path: &String| oxyde_lib::utils::path_text::decode(path);
+                let decode = |path: &String| oxyde_core::utils::path_text::decode(path);
                 let paths = data.paths.iter().map(decode);
                 let paths = paths.filter(|path| path.is_absolute()).collect();
                 this.add(paths, Depth::Itself, cx);
@@ -204,7 +204,7 @@ impl BatchRenameWindow {
             .items_center()
             .gap(rems(0.5))
             .tabular_figures();
-        let steps = |message, progress: &oxyde_lib::commands::batch_rename::Progress| {
+        let steps = |message, progress: &oxyde_fs::commands::batch_rename::Progress| {
             let (done, total) = progress.counts()?;
             let mut args = FluentArgs::new();
             args.set("done", self.number(done.min(total), cx));

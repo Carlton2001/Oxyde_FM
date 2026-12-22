@@ -26,14 +26,14 @@ pub(crate) use own_request::{keeps_open_for_chooser, keeps_open_for_own_chooser}
 pub(crate) use window::ChooserMode;
 
 use super::OxydeApp;
-use crate::ui::workspace::admission::Admission;
-use futures::channel::oneshot;
-use gpui::*;
-use oxyde_lib::models::FileEntry;
-use oxyde_lib::platform::{
+use crate::ui::platform::{
     FileChooserAnswer, FileChooserExtras, FileChooserParent, FileChooserPurpose,
     FileChooserRequest, FileTypeFilter,
 };
+use crate::ui::workspace::admission::Admission;
+use futures::channel::oneshot;
+use gpui::*;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -367,7 +367,7 @@ impl ChooserForm {
     /// window Windows picks while the application's own is still disabled.
     fn return_foreground(&self) {
         if let Some(parent) = &self.parent {
-            oxyde_lib::platform::platform().return_foreground(parent);
+            crate::ui::platform::platform().return_foreground(parent);
         }
     }
 }

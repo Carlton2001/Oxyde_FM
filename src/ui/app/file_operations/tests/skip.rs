@@ -1,5 +1,5 @@
 use super::actionable_transfer_paths;
-use oxyde_lib::models::ConflictAction::{Replace, Skip};
+use oxyde_platform_api::models::ConflictAction::{Replace, Skip};
 use std::collections::HashMap;
 
 #[test]

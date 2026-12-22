@@ -7,10 +7,10 @@ use super::ChooserForm;
 use crate::ui::components::input::{TextInput, TextInputOptions};
 use crate::ui::elements::button::{action, button_style, menu_chevron, ButtonVariant};
 use crate::ui::elements::focus_ring::{focus_ring, keyboard_focused};
+use crate::ui::platform::FileChooserField;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::platform::FileChooserField;
 
 /// A text the application asks for, with its label.
 pub(super) struct Field {

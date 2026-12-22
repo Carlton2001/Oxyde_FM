@@ -295,7 +295,7 @@ impl OxydeApp {
                     native_owner,
                     raw_window_handle::HasWindowHandle::window_handle(window),
                 ) {
-                    let platform = oxyde_lib::platform::platform();
+                    let platform = crate::ui::platform::platform();
                     let attached = if kind.is_fixed() {
                         platform
                             .configure_fixed_dialog(handle.as_raw(), owner)

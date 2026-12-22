@@ -1,7 +1,7 @@
 use super::*;
+use crate::ui::platform::WSL_ROOT;
 use crate::ui::workspace::{LayoutNode, PaneState, Places, TabState};
-use oxyde_lib::models::SidebarNode;
-use oxyde_lib::platform::WSL_ROOT;
+use oxyde_platform_api::models::SidebarNode;
 
 fn workspace() -> (WorkspaceState, Places) {
     let pane = PaneState::new(TabState::new("tab".into(), "C:\\".into()));

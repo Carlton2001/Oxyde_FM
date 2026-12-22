@@ -8,7 +8,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use oxyde_lib::models::FileProperties;
+use oxyde_platform_api::models::FileProperties;
 
 pub(super) fn label_width(
     presentation: Option<&PropertyPresentation<'_>>,
@@ -100,7 +100,7 @@ fn media_badge(media: &str, theme: OxydeTheme) -> Div {
 
 /// Used space as a bar, then what is used and free, and the capacity.
 fn space_card(
-    drive: &oxyde_lib::models::DriveInfo,
+    drive: &oxyde_platform_api::models::DriveInfo,
     label_width: Pixels,
     compact: bool,
     theme: OxydeTheme,
@@ -352,7 +352,11 @@ fn title(name: String, cx: &App) -> Stateful<Div> {
 }
 
 /// « Drive · ext4 », then the kind of disk as a badge.
-fn drive_subtitle(drive: &oxyde_lib::models::DriveInfo, theme: OxydeTheme, cx: &App) -> Div {
+fn drive_subtitle(
+    drive: &oxyde_platform_api::models::DriveInfo,
+    theme: OxydeTheme,
+    cx: &App,
+) -> Div {
     let kind = cx.i18n().text(Message::PropertiesDrive).to_string();
     let text = match &drive.file_system {
         Some(file_system) => format!("{kind} · {file_system}"),
@@ -372,7 +376,7 @@ fn drive_subtitle(drive: &oxyde_lib::models::DriveInfo, theme: OxydeTheme, cx: &
 
 /// Where the volume is mounted (Linux), its device, then the physical disk.
 fn drive_details(
-    drive: &oxyde_lib::models::DriveInfo,
+    drive: &oxyde_platform_api::models::DriveInfo,
     location: String,
     label_width: Pixels,
     compact: bool,
@@ -416,7 +420,7 @@ fn drive_details(
 /// but neither the space used nor dates.
 pub(super) fn render_unmounted(
     body: Div,
-    drive: &oxyde_lib::models::DriveInfo,
+    drive: &oxyde_platform_api::models::DriveInfo,
     label_width: f32,
     compact: bool,
     theme: OxydeTheme,

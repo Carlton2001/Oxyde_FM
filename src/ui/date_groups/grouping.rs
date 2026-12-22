@@ -2,7 +2,7 @@ use super::{DateGroup, DisplayRow, FileFamily};
 use crate::ui::i18n::{I18n, Message};
 use chrono::NaiveDate;
 use gpui::SharedString;
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 use std::collections::{BTreeMap, HashSet};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

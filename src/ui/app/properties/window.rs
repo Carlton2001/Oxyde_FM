@@ -84,14 +84,14 @@ impl OxydeApp {
         // Servers and shares by URI: nothing local to describe (Alt+Enter).
         if paths
             .iter()
-            .any(|path| oxyde_lib::platform::platform().is_remote_uri(path))
+            .any(|path| crate::ui::platform::platform().is_remote_uri(path))
         {
             return;
         }
         if paths.len() == 1 && path == "__network_vincinity__" {
             cx.spawn(async move |_, _| {
                 let _ = tokio::task::spawn_blocking(move || {
-                    oxyde_lib::platform::platform().show_properties_dialog(&path)
+                    crate::ui::platform::platform().show_properties_dialog(&path)
                 })
                 .await;
             })
@@ -121,7 +121,7 @@ impl OxydeApp {
             .unmounted_volumes
             .iter()
             .find(|volume| volume.id == id)
-            .map(oxyde_lib::platform::UnmountedVolume::as_drive)
+            .map(crate::ui::platform::UnmountedVolume::as_drive)
         else {
             cx.notify();
             return;
@@ -133,7 +133,7 @@ impl OxydeApp {
     fn open_properties_window(
         &mut self,
         paths: Vec<String>,
-        drive: Option<oxyde_lib::models::DriveInfo>,
+        drive: Option<oxyde_platform_api::models::DriveInfo>,
         unmounted: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -213,7 +213,7 @@ impl OxydeApp {
                         raw_window_handle::HasWindowHandle::window_handle(window),
                     ) {
                         if let Err(error) =
-                            oxyde_lib::platform::platform().set_window_owner(handle.as_raw(), owner)
+                            crate::ui::platform::platform().set_window_owner(handle.as_raw(), owner)
                         {
                             log::warn!("Cannot attach properties window to Oxyde: {error}");
                         }

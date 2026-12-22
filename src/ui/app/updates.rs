@@ -61,7 +61,7 @@ impl OxydeApp {
         self.update_status = match result {
             Ok(Some(update)) => {
                 // Announced at each start until installed; portable copies are updated by hand.
-                if !manual && !oxyde_lib::app_paths::is_portable() {
+                if !manual && !oxyde_platform_api::app_paths::is_portable() {
                     self.announce_update(update.version().into(), cx);
                 }
                 UpdateStatus::Available(update)
@@ -188,14 +188,14 @@ impl OxydeApp {
 
 /// Whether this copy checks for releases at all; the About page shows its row only then.
 pub(crate) fn receives_updates() -> bool {
-    oxyde_lib::platform::platform().installation() != oxyde_lib::platform::Installation::Unmanaged
+    crate::ui::platform::platform().installation() != crate::ui::platform::Installation::Unmanaged
 }
 
 /// Portable copies and system packages download releases; the user installs them.
 pub(crate) fn updates_by_hand() -> bool {
-    oxyde_lib::app_paths::is_portable()
+    oxyde_platform_api::app_paths::is_portable()
         || matches!(
-            oxyde_lib::platform::platform().installation(),
-            oxyde_lib::platform::Installation::Package { .. }
+            crate::ui::platform::platform().installation(),
+            crate::ui::platform::Installation::Package { .. }
         )
 }

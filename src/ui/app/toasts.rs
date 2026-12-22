@@ -40,8 +40,8 @@ impl Toast {
         matches!(
             self.action,
             Some(ToastAction::ExtractArchive(_) | ToastAction::InstallUpdate)
-        ) || oxyde_lib::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
-            || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&self.detail)
+        ) || oxyde_core::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
+            || oxyde_core::models::error::ArchiveRecoveryFailure::from_message(&self.detail)
                 .is_some()
     }
 }
@@ -56,8 +56,8 @@ impl OxydeApp {
         &mut self,
         detail: &str,
         cx: &mut Context<Self>,
-    ) -> Option<oxyde_lib::models::error::ArchiveRecoveryFailure> {
-        let recovery = oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(detail)?;
+    ) -> Option<oxyde_core::models::error::ArchiveRecoveryFailure> {
+        let recovery = oxyde_core::models::error::ArchiveRecoveryFailure::from_message(detail)?;
         self.refresh_all_tabs(cx);
         self.refresh_sidebars();
         self.reconcile_watchers(cx);
@@ -86,9 +86,9 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
                 if remove {
-                    oxyde_lib::commands::system::remove_from_quick_access(path)
+                    oxyde_fs::commands::system::remove_from_quick_access(path)
                 } else {
-                    oxyde_lib::commands::system::add_to_quick_access(path)
+                    oxyde_fs::commands::system::add_to_quick_access(path)
                 }
             })
             .await;
@@ -180,11 +180,11 @@ impl OxydeApp {
 
     pub(crate) fn archive_cache_failed(
         &mut self,
-        issue: oxyde_lib::models::error::ArchiveCacheIssue,
+        issue: oxyde_core::models::error::ArchiveCacheIssue,
         source: String,
         cx: &mut Context<Self>,
     ) {
-        use oxyde_lib::models::error::ArchiveCacheIssue;
+        use oxyde_core::models::error::ArchiveCacheIssue;
         let message = match issue {
             ArchiveCacheIssue::Full => Message::ArchiveCacheFull,
             ArchiveCacheIssue::Busy => Message::ArchiveCacheBusy,
@@ -271,12 +271,12 @@ impl OxydeApp {
                 cx.notify();
             });
             let result = tokio::task::spawn_blocking(move || {
-                let path = oxyde_lib::commands::archive::extract_archive_file_to(
+                let path = oxyde_archive::commands::archive::extract_archive_file_to(
                     std::path::Path::new(&source),
                     &folder,
                 )?;
-                let opened = oxyde_lib::platform::platform().open_item(&path.to_string_lossy());
-                Ok::<_, oxyde_lib::models::CommandError>((path, opened))
+                let opened = crate::ui::platform::platform().open_item(&path.to_string_lossy());
+                Ok::<_, oxyde_core::models::CommandError>((path, opened))
             })
             .await;
             let _ = this.update(cx, |this, cx| match result {
@@ -360,8 +360,10 @@ impl OxydeApp {
             args.set(
                 "detail",
                 if toast.kind == ToastKind::Error
-                    || oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&toast.detail)
-                        .is_some()
+                    || oxyde_core::models::error::ArchiveRecoveryFailure::from_message(
+                        &toast.detail,
+                    )
+                    .is_some()
                 {
                     crate::ui::format::error_detail(&toast.detail, cx.i18n())
                 } else {

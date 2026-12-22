@@ -30,7 +30,8 @@ fn grid_cache_reuses_disk_pixels_beyond_32_cards_and_checks_revisions() {
     }
     let (path, original) = first.unwrap();
     let stamp =
-        oxyde_lib::models::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap()).unwrap();
+        oxyde_platform_api::models::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap())
+            .unwrap();
     let cached = super::load_grid(&path, Some(&stamp), || {
         panic!("Must not reload the disk thumbnail")
     })

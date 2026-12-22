@@ -5,11 +5,11 @@ use crate::ui::app::{AfterMount, OxydeApp};
 use crate::ui::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::ui::components::tooltip::Tooltip;
 use crate::ui::i18n::I18nContext;
+use crate::ui::platform::UnmountedVolume;
 use crate::ui::theme::OxydeTheme;
 use crate::ui::workspace::SidebarItem;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::platform::UnmountedVolume;
 
 /// As a mounted drive is named: the user's name, else the label, else the size.
 pub(crate) fn name(volume: &UnmountedVolume, cx: &App) -> String {

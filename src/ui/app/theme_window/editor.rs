@@ -7,7 +7,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::{contrast, OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::models::custom_theme::format_hex_color;
+use oxyde_config::models::custom_theme::format_hex_color;
 
 /// Label and role of each seed, in `ThemeSeed::colors` order.
 const SEEDS: [(Message, Message); 6] = [

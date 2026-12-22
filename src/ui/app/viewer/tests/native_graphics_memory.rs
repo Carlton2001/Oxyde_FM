@@ -38,7 +38,7 @@ fn measure_then(
         let memory = cx
             .background_executor()
             .spawn(async {
-                oxyde_lib::platform::platform()
+                crate::ui::platform::platform()
                     .process_memory_snapshot()
                     .unwrap()
             })

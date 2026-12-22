@@ -1,5 +1,6 @@
 use super::*;
-use oxyde_lib::{commands::search::AdvancedSearchOptions, models::preferences::Language};
+use oxyde_config::models::preferences::Language;
+use oxyde_search::commands::search::AdvancedSearchOptions;
 
 #[::core::prelude::v1::test]
 fn a_content_only_advanced_search_is_titled_with_its_content() {

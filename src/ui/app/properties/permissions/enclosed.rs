@@ -8,7 +8,7 @@ use crate::ui::i18n::{I18nContext, Message};
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use oxyde_lib::models::permissions::PermissionClass;
+use oxyde_core::models::permissions::PermissionClass;
 
 pub(super) fn render(
     body: Div,

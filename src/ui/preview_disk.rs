@@ -1,7 +1,7 @@
 //! Compact disk thumbnails for the grid; tooltip previews remain RAM-only.
 use gpui::{RenderImage, SvgRenderer};
 use image::{Frame, RgbaImage};
-use oxyde_lib::models::FileStamp as Stamp;
+use oxyde_platform_api::models::FileStamp as Stamp;
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-const SIDE: u32 = oxyde_lib::utils::image_preview_decode::POLICY.output_side;
+const SIDE: u32 = oxyde_preview::utils::image_preview_decode::POLICY.output_side;
 const MAX_BYTES: usize = 24 * 1024;
 const GRID_SIDE: u32 = 128;
 const MARKER: &[u8; 8] = b"OXYDEpv2";
@@ -56,7 +56,7 @@ impl Key {
         Self::in_root(
             source,
             kind,
-            &oxyde_lib::app_paths::cache_dir()?.join("thumbnails"),
+            &oxyde_platform_api::app_paths::cache_dir()?.join("thumbnails"),
         )
     }
     fn in_root(source: &Path, kind: &str, root: &Path) -> Option<Self> {
@@ -84,9 +84,9 @@ impl Key {
         read_stamp(&self.source).as_ref() == Some(&self.stamp)
     }
     fn read(&self) -> Option<Pixels> {
-        let file = oxyde_lib::platform::platform()
+        let file = crate::ui::platform::platform()
             .read_cache_file(&self.file)
-            .or_else(|_| oxyde_lib::platform::platform().read_cache_file(&self.png_file()))
+            .or_else(|_| crate::ui::platform::platform().read_cache_file(&self.png_file()))
             .ok()?;
         let mut bytes = Vec::new();
         file.take(self.max_bytes as u64 + 1)
@@ -205,7 +205,7 @@ fn publish_cache_bytes(destination: &Path, bytes: &[u8]) -> std::io::Result<()> 
         std::process::id(),
         TEMP_ID.fetch_add(1, Ordering::Relaxed)
     ));
-    oxyde_lib::platform::platform()
+    crate::ui::platform::platform()
         .write_preview_cache(destination, &temporary, &mut |file| file.write_all(bytes))
 }
 
@@ -306,13 +306,13 @@ fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<R
             first_frame(&cover).ok_or("Missing audio cover frame")?
         } else if video {
             // Hover keeps the first frames, not the one at two seconds.
-            oxyde_lib::platform::platform()
+            crate::ui::platform::platform()
                 .video_grid_thumbnail(path.into())
                 .map_err(|error| error.to_string())?
         } else if let Some(image) = crate::ui::components::tooltip::cached_media_pixels(path, pdf) {
             first_frame(&image).ok_or("Missing cached preview frame")?
         } else if pdf {
-            oxyde_lib::platform::platform()
+            crate::ui::platform::platform()
                 .pdf_grid_thumbnail(path.into())
                 .map_err(|error| error.to_string())?
         } else {

@@ -5,7 +5,7 @@ use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use crate::ui::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::systems::file_ops::{FileOpType, OperationDetail, OperationSummary};
+use oxyde_fs::systems::file_ops::{FileOpType, OperationDetail, OperationSummary};
 
 /// Scrollbar tracks, told apart by their name's end.
 pub(super) const LIST_TRACK: &str = "operations-list";

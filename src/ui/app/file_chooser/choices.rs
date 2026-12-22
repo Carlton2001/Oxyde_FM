@@ -4,10 +4,10 @@
 //! chooser offers them.
 use super::menus::FooterMenu;
 use super::ChooserForm;
+use crate::ui::platform::FileChooserChoice;
 use crate::ui::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_lib::platform::FileChooserChoice;
 
 pub(super) struct Choice {
     choice: FileChooserChoice,

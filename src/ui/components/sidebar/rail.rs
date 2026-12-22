@@ -152,7 +152,7 @@ pub(super) fn render_sidebar_rail(
                 None,
             ),
             SidebarItem::Linux { .. } => (
-                oxyde_lib::platform::WSL_ROOT.to_string(),
+                crate::ui::platform::WSL_ROOT.to_string(),
                 cx.i18n().text(Message::SidebarLinux).to_string(),
                 Some("icons/box.svg"),
                 None,
@@ -237,7 +237,7 @@ pub(super) fn render_sidebar_rail(
                         cx,
                         menu.clone(),
                         menu_path.clone(),
-                        oxyde_lib::platform::platform().volumes().actions(drive),
+                        crate::ui::platform::platform().volumes().actions(drive),
                         drive.drive_type == "remote",
                     ),
                     SidebarItem::Linux { .. } => {

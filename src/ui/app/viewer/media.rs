@@ -1,8 +1,8 @@
 use super::{OxydeApp, Viewer};
-use gpui::*;
-use oxyde_lib::platform::{
+use crate::ui::platform::{
     ViewerMediaControl, MEDIA_ENDED, MEDIA_FAILED, MEDIA_LOADING, MEDIA_PAUSED,
 };
+use gpui::*;
 use std::sync::{atomic::Ordering, Arc};
 
 pub(super) struct MediaSession {
@@ -27,7 +27,7 @@ impl Drop for MediaSession {
             .map(|command| command.parent)
             .unwrap_or(0);
         if let Some(parent) = std::num::NonZeroIsize::new(parent as isize) {
-            oxyde_lib::platform::platform().release_viewer_overlays(
+            crate::ui::platform::platform().release_viewer_overlays(
                 raw_window_handle::RawWindowHandle::Win32(
                     raw_window_handle::Win32WindowHandle::new(parent),
                 ),
@@ -120,7 +120,7 @@ impl Viewer {
         let Some(parent) = HasWindowHandle::window_handle(window)
             .ok()
             .and_then(|handle| {
-                oxyde_lib::platform::platform().viewer_media_parent(handle.as_raw())
+                crate::ui::platform::platform().viewer_media_parent(handle.as_raw())
             })
         else {
             return;
@@ -151,7 +151,7 @@ impl Viewer {
             let (resume_ms, resume_paused) =
                 self.resume.take().unwrap_or((0, !self.media_autoplay));
             *control.command.lock().expect("new media controls") =
-                oxyde_lib::platform::ViewerMediaCommand {
+                crate::ui::platform::ViewerMediaCommand {
                     parent,
                     controls: 0,
                     rect,
@@ -174,7 +174,7 @@ impl Viewer {
             let completion = self.jobs.register(&path);
             // Admission and parsing run on a worker, never during render/paint.
             let work = crate::ui::preview_jobs::load_media(cancellation, move || {
-                let result = oxyde_lib::platform::platform()
+                let result = crate::ui::platform::platform()
                     .play_viewer_media(std::path::Path::new(&path), &work_control);
                 if result.is_err() && !work_control.is_cancelled() {
                     work_control.status.store(MEDIA_FAILED, Ordering::Release);

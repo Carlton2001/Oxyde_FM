@@ -1,7 +1,7 @@
 use super::{display_rows, rem_pixels, row_height, DisplayRow, TabState};
 use crate::ui::workspace::ViewMode;
 use gpui::{point, px, rems, size};
-use oxyde_lib::models::FileEntry;
+use oxyde_platform_api::models::FileEntry;
 
 fn fixture(mode: ViewMode) -> TabState {
     crate::ui::scale::set_reference(16);

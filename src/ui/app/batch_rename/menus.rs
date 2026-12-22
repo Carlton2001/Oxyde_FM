@@ -10,7 +10,7 @@ use crate::ui::components::regex_field::{self, Syntax};
 use crate::ui::format::format_size;
 use crate::ui::i18n::{FluentArgs, I18nContext, Language, Message};
 use gpui::*;
-use oxyde_lib::commands::batch_rename::{
+use oxyde_fs::commands::batch_rename::{
     Action, Condition, CounterStyle, DateFormat, Field, Missing, Numbers, Order, Part, Scope,
 };
 use std::path::PathBuf;

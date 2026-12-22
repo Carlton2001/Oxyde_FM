@@ -2,7 +2,7 @@
 //! housekeeping or KDE trash limits) and the delete confirmation preference.
 use super::*;
 use crate::ui::components::input::{InputAppearance, TextInputOptions};
-use oxyde_lib::platform::TrashRetention;
+use crate::ui::platform::TrashRetention;
 
 mod render;
 pub(crate) use render::render;
@@ -162,7 +162,7 @@ impl OxydeApp {
         let usage_after_emptying = self.trash_emptying;
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
-                let platform = oxyde_lib::platform::platform();
+                let platform = crate::ui::platform::platform();
                 let usage = platform.recycle_bin_usage();
                 // Without desktop settings the summary and confirmation remain usable.
                 let retention = platform.trash_retention().unwrap_or_else(|error| {
@@ -323,7 +323,7 @@ impl OxydeApp {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || match changed {
-                Some(retention) => oxyde_lib::platform::platform().set_trash_retention(&retention),
+                Some(retention) => crate::ui::platform::platform().set_trash_retention(&retention),
                 None => Ok(()),
             })
             .await;
@@ -384,8 +384,8 @@ impl OxydeApp {
             let result = tokio::task::spawn_blocking(|| {
                 tokio::runtime::Handle::current().block_on(async {
                     // Read again even after a failure: part of the Trash may be gone.
-                    let emptied = oxyde_lib::commands::ops::empty_trash().await;
-                    let usage = oxyde_lib::commands::ops::get_total_recycle_bin_usage().await;
+                    let emptied = oxyde_fs::commands::ops::empty_trash().await;
+                    let usage = oxyde_fs::commands::ops::get_total_recycle_bin_usage().await;
                     (emptied, usage)
                 })
             })

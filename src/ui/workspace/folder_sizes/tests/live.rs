@@ -266,7 +266,9 @@ fn real_folder_changes_produce_a_first_estimate_then_a_fresh_exact_total() {
     sizes.enqueue_at(path.clone(), now);
     let first = sizes.take_available_at(1, now);
     let initial = runtime
-        .block_on(oxyde_lib::commands::io::calculate_folder_size(path.clone()))
+        .block_on(oxyde_archive::commands::io::calculate_folder_size(
+            path.clone(),
+        ))
         .unwrap();
     std::fs::write(root.path().join("file"), [0; 70]).unwrap();
     sizes.enqueue_at(path.clone(), now);
@@ -276,7 +278,9 @@ fn real_folder_changes_produce_a_first_estimate_then_a_fresh_exact_total() {
     assert!(sizes.provisional_paths().contains(&path));
     let next = sizes.take_available_at(1, now + RESCAN_INTERVAL);
     let latest = runtime
-        .block_on(oxyde_lib::commands::io::calculate_folder_size(path.clone()))
+        .block_on(oxyde_archive::commands::io::calculate_folder_size(
+            path.clone(),
+        ))
         .unwrap();
     sizes.complete_at(path.clone(), next[0].1, latest, now + RESCAN_INTERVAL);
     assert_eq!(sizes.ready_batch()[0].2.size, 70);

@@ -1,5 +1,5 @@
 use super::{Places, SidebarItem, WorkspaceState};
-use oxyde_lib::models::QuickAccessItem;
+use oxyde_platform_api::models::QuickAccessItem;
 
 /// What a file chooser's sidebar shows of the places, as its application asks: its
 /// folders a file can be in, without the trash, and without the user's pinned ones,
@@ -101,7 +101,7 @@ impl WorkspaceState {
         }
 
         new_items.push(SidebarItem::Header);
-        let wsl_root = oxyde_lib::platform::WSL_ROOT;
+        let wsl_root = crate::ui::platform::WSL_ROOT;
         if places
             .sidebar_nodes
             .get(wsl_root)

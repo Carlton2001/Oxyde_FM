@@ -11,7 +11,7 @@
 
 use super::{config, unmounted, DirectoryChanges, Observed, WatcherChanges};
 use notify::{Event, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
-use oxyde_lib::utils::path_text::decode;
+use oxyde_core::utils::path_text::decode;
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;

@@ -1,7 +1,7 @@
 use super::{Chord, Command};
 use crate::ui::i18n::I18n;
 use gpui::{Keystroke, Modifiers};
-use oxyde_lib::models::preferences::Language;
+use oxyde_config::models::preferences::Language;
 
 fn stroke(chord: &Chord) -> Keystroke {
     Keystroke {

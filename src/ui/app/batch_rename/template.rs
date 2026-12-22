@@ -1,7 +1,7 @@
 //! A rule's template as one line of text: what the user types, with a `‹name›` for each
 //! value read from the file. A name keeps its options while the text around it changes,
 //! and goes away whole.
-use oxyde_lib::commands::batch_rename::Part;
+use oxyde_fs::commands::batch_rename::Part;
 use regex::Regex;
 use std::ops::Range;
 use std::sync::LazyLock;

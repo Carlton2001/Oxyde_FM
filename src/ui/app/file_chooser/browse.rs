@@ -3,9 +3,9 @@
 //! the button that accepts chooses what is selected, or where it saves.
 use super::network::is_network_location;
 use super::{Browsed, ChooserForm};
+use crate::ui::platform::FileChooserPurpose;
 use gpui::*;
-use oxyde_lib::models::FileEntry;
-use oxyde_lib::platform::FileChooserPurpose;
+use oxyde_platform_api::models::FileEntry;
 use std::path::PathBuf;
 
 impl Browsed {
@@ -41,7 +41,7 @@ impl ChooserForm {
             self.take_name(&path, cx);
             self.save(window, cx);
         } else {
-            let path = oxyde_lib::utils::path_text::decode(&path);
+            let path = oxyde_core::utils::path_text::decode(&path);
             self.finish(Some(vec![path]), window, cx);
         }
     }
@@ -88,13 +88,13 @@ impl ChooserForm {
             self.save(window, cx);
             return;
         }
-        let decode = |entry: &FileEntry| oxyde_lib::utils::path_text::decode(&entry.path);
+        let decode = |entry: &FileEntry| oxyde_core::utils::path_text::decode(&entry.path);
         if self.directory {
             let chosen: Vec<PathBuf> = if browsed.selected.is_empty() {
                 if !browsed.folder_choosable() {
                     return;
                 }
-                vec![oxyde_lib::utils::path_text::decode(&browsed.folder)]
+                vec![oxyde_core::utils::path_text::decode(&browsed.folder)]
             } else {
                 browsed.selected.iter().map(decode).collect()
             };

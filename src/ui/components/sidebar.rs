@@ -114,7 +114,7 @@ pub(crate) fn visible_sidebar_items(
 #[path = "sidebar/tests/visibility_tests.rs"]
 mod visibility_tests;
 
-fn pinned_display_name(item: &oxyde_lib::models::QuickAccessItem, i18n: &I18n) -> String {
+fn pinned_display_name(item: &oxyde_platform_api::models::QuickAccessItem, i18n: &I18n) -> String {
     match item.path.as_str() {
         "__network_vincinity__" => i18n.text(Message::SidebarNetwork).to_string(),
         "trash://" => i18n.text(Message::SidebarTrash).to_string(),

@@ -4,7 +4,7 @@
 use crate::ui::app::properties::PropertiesWindow;
 use crate::ui::i18n::{FluentArgs, I18nContext, Message};
 use gpui::*;
-use oxyde_lib::models::permissions::{PermissionChange, PermissionError};
+use oxyde_core::models::permissions::{PermissionChange, PermissionError};
 
 /// Text of a failure, named after its item in a selection.
 fn detail(path: &str, error: &PermissionError, cx: &App) -> String {
@@ -17,7 +17,7 @@ fn detail(path: &str, error: &PermissionError, cx: &App) -> String {
     };
     let name = std::path::Path::new(path)
         .file_name()
-        .map(|name| oxyde_lib::utils::path_text::display(&name.to_string_lossy()));
+        .map(|name| oxyde_core::utils::path_text::display(&name.to_string_lossy()));
     match (error, name) {
         (PermissionError::Incomplete { .. }, _) | (_, None) => text,
         (_, Some(name)) => format!("{name}: {text}"),
@@ -33,9 +33,10 @@ impl PropertiesWindow {
                     paths
                         .into_iter()
                         .filter_map(|path| {
-                            let loaded = oxyde_lib::commands::io::get_file_properties(path.clone())
-                                .ok()?
-                                .permissions?;
+                            let loaded =
+                                oxyde_archive::commands::io::get_file_properties(path.clone())
+                                    .ok()?
+                                    .permissions?;
                             Some((path, loaded))
                         })
                         .collect::<Vec<_>>()
@@ -84,7 +85,8 @@ impl PropertiesWindow {
         let cancel = self.cancellation.clone();
         cx.spawn(async move |this, cx| {
             let results =
-                oxyde_lib::commands::io::set_selection_permissions(changes.clone(), cancel).await;
+                oxyde_archive::commands::io::set_selection_permissions(changes.clone(), cancel)
+                    .await;
             let _ = window_handle.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
                     let Some(dialog) = this

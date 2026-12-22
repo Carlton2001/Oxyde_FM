@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::platform::WriteProtection;
+use crate::ui::platform::WriteProtection;
 
 fn protection(mounts: &[(&str, bool)], links: &[(&str, &str)]) -> WriteProtection {
     WriteProtection {

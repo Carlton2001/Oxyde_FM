@@ -1,5 +1,5 @@
 use super::MediaSession;
-use oxyde_lib::platform::ViewerMediaControl;
+use crate::ui::platform::ViewerMediaControl;
 use std::sync::Arc;
 
 #[test]

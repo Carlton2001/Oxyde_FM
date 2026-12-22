@@ -24,7 +24,7 @@ pub(crate) struct QuitConfirmation {
 impl OxydeApp {
     /// What closing would cut short: file operations and batch renames.
     pub(super) fn unfinished_operations(&self) -> usize {
-        self.file_ops.operation_counts().1 + oxyde_lib::commands::batch_rename::running_batches()
+        self.file_ops.operation_counts().1 + oxyde_fs::commands::batch_rename::running_batches()
     }
 
     /// Whether the main window may close now; otherwise asks first and returns false.
@@ -87,12 +87,12 @@ impl OxydeApp {
         for operation in manager.list_active_progress() {
             manager.cancel_operation(&operation.id);
         }
-        oxyde_lib::commands::batch_rename::cancel_running_batches();
+        oxyde_fs::commands::batch_rename::cancel_running_batches();
         cx.spawn(async move |this, cx| {
             let started = std::time::Instant::now();
             let mut noticed = false;
             let unfinished = || {
-                manager.operation_counts().1 + oxyde_lib::commands::batch_rename::running_batches()
+                manager.operation_counts().1 + oxyde_fs::commands::batch_rename::running_batches()
             };
             while unfinished() > 0 && started.elapsed() < CANCEL_TIMEOUT {
                 cx.background_executor().timer(CANCEL_POLL).await;
