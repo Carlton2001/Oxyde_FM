@@ -146,14 +146,15 @@ def source_revision():
     return output("git", "rev-parse", "HEAD")
 
 
-def prepare(directory, ref=None):
+def prepare(directory, ref=None, scratch=None):
     if sys.platform not in ("win32", "linux"):
         raise ValueError("native Windows or Linux required")
     version = version_info(ref or source_revision())
     sha = version["sha"]
     directory.mkdir(parents=True, exist_ok=False)
     if ref:
-        with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:
+        # Cargo refuses an export without its own workspace table below this one.
+        with tempfile.TemporaryDirectory(dir=scratch or ROOT / "target") as tmp:
             root = Path(tmp) / "src"
             export(sha, root)
             record(directory, root, version)
@@ -199,5 +200,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--sha")
+    parser.add_argument("--scratch", type=Path, help="existing folder for the export, outside the repository for 88d9c79f")
     args = parser.parse_args()
-    prepare(args.directory.resolve(), args.sha)
+    prepare(args.directory.resolve(), args.sha, args.scratch and args.scratch.resolve(strict=True))
