@@ -947,8 +947,8 @@ def main(argv: list[str] | None = None) -> int:
     ws.build("bin:oxyde", "src/main.rs")
     for f in sorted((ROOT / "src/bin").glob("*.rs")):
         ws.build("bin:" + f.stem, f"src/bin/{f.name}")
-    for f in sorted((ROOT / "tests").glob("*.rs")):
-        ws.build("test:" + f.stem, f"tests/{f.name}", test=True)
+    for f in sorted([*ROOT.glob("tests/*.rs"), *ROOT.glob("crates/*/tests/*.rs")]):
+        ws.build("test:" + f.stem, f.relative_to(ROOT).as_posix(), test=True)
     for f in sorted((ROOT / "examples").glob("*.rs")):
         ws.build("example:" + f.stem, f"examples/{f.name}")
 
@@ -1015,8 +1015,7 @@ def main(argv: list[str] | None = None) -> int:
     def crate_base(module: Module, top: str | None) -> str | None:
         # a separate test file follows the module that declares it
         m = module
-        while (is_test_path(m.file) or m.file.startswith("tests/support/")) and m.parent is not None \
-                and not mapping.explicit(m.file) and not (m.file.startswith("tests/") and m.parent.file.startswith("tests/")):
+        while is_test_path(m.file) and m.parent is not None and not mapping.explicit(m.file):
             top = m.name if m.parent.top is None else m.parent.top
             m = m.parent
             while m.top is not None and m.parent is not None and m.parent.file == m.file:

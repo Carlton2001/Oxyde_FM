@@ -1,5 +1,5 @@
 use super::*;
-use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
 
 fn fixture(root: &Path) -> Vec<PathBuf> {
     let paths = ["source-a.zip", "source-b.zip", "target.zip"].map(|name| root.join(name));
@@ -55,7 +55,7 @@ fn grouped_publication_restores_every_original_on_late_failure_and_between_publi
             );
             let error = result.unwrap_err();
             assert!(
-                oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&error).is_none(),
+                oxyde_core::models::error::ArchiveRecoveryFailure::from_message(&error).is_none(),
                 "{error}"
             );
             for (path, expected) in paths.iter().zip(before) {
@@ -99,7 +99,7 @@ fn failed_group_rollback_preserves_foreign_replacements_and_reports_original_bac
             || transfer(&paths, &operation(FileOpType::Move)),
         );
         let report =
-            oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&result.unwrap_err())
+            oxyde_core::models::error::ArchiveRecoveryFailure::from_message(&result.unwrap_err())
                 .unwrap();
         assert!(!report.completed);
         let backup = backup.lock().unwrap().clone().unwrap();
@@ -127,7 +127,7 @@ fn two_archive_names_for_the_same_original_object_are_refused_before_publication
         let selected = source.join("first");
         let resolutions = std::collections::HashMap::from([(
             selected.to_string_lossy().into_owned(),
-            oxyde_lib::models::ConflictAction::Replace,
+            oxyde_platform_api::models::ConflictAction::Replace,
         )]);
         let result = FileOperationManager::perform_copy(
             &operation(FileOpType::Move),
@@ -142,10 +142,10 @@ fn two_archive_names_for_the_same_original_object_are_refused_before_publication
             .contains("Aliased archives are not supported"));
         assert_eq!(fs::read(&source).unwrap(), before);
         assert_eq!(fs::read(&target).unwrap(), before);
-        let first = oxyde_lib::platform::platform()
+        let first = oxyde_platform_windows::platform::platform()
             .file_identity(&fs::File::open(source).unwrap())
             .unwrap();
-        let second = oxyde_lib::platform::platform()
+        let second = oxyde_platform_windows::platform::platform()
             .file_identity(&fs::File::open(target).unwrap())
             .unwrap();
         assert_eq!(first, second);

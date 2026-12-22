@@ -1,9 +1,11 @@
 #![cfg(target_os = "windows")]
-use oxyde_lib::platform::worker_test_support::{
+#[path = "../../platform-native/built_binary.rs"]
+mod built_binary;
+use oxyde_platform_api::utils;
+use oxyde_platform_windows::platform::worker_test_support::{
     archive_io as windows_archive_io_worker, archive_listing as windows_archive_worker,
     preview as windows_preview_worker,
 };
-use oxyde_lib::utils;
 #[path = "support/iso.rs"]
 mod iso;
 #[path = "support/native_process.rs"]
@@ -14,7 +16,7 @@ use test_slots::slot;
 #[path = "support/archive_transport.rs"]
 mod transport_tests;
 use native_process::native_probe;
-use oxyde_lib::utils::archive_io_state::ExtractionState;
+use oxyde_archive_protocol::utils::archive_io_state::ExtractionState;
 use std::io::{self, Cursor, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::Command;
@@ -61,7 +63,7 @@ fn encoded(format: Format, quality: Quality) -> Vec<u8> {
         .collect();
     let mut output = Cursor::new(Vec::new());
     let stats = windows_archive_io_worker::run_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
+        &built_binary::path("oxyde-archive-io-worker"),
         encode_operation(format, quality),
         &|| Ok(Control::default()),
         &mut |frame| match frame.message {
@@ -128,7 +130,7 @@ fn encoded(format: Format, quality: Quality) -> Vec<u8> {
         limits: limits(),
     };
     windows_archive_io_worker::run_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
+        &built_binary::path("oxyde-archive-io-worker"),
         operation,
         &|| Ok(Control::default()),
         &mut |frame| {
@@ -191,7 +193,7 @@ fn decode_fixture(format: Format, bytes: Vec<u8>, selected: &str, expected: &[u8
     let mut state = ExtractionState::new(limits(), Some(selected), true).unwrap();
     let mut extracted = Vec::new();
     windows_archive_io_worker::run_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
+        &built_binary::path("oxyde-archive-io-worker"),
         Operation::Decode {
             format,
             source_size: bytes.len() as u64,
@@ -307,7 +309,7 @@ fn confirmed_pause_excludes_elapsed_time_and_produces_no_effects() {
     };
     let mut state = ExtractionState::new(limits(), Some("école_日本語.txt"), true).unwrap();
     windows_archive_io_worker::run_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
+        &built_binary::path("oxyde-archive-io-worker"),
         operation,
         &controls,
         &mut |frame| {
@@ -364,7 +366,7 @@ fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
         let sent = AtomicBool::new(false);
         let mut state = ExtractionState::new(limits(), Some("école_日本語.txt"), true).unwrap();
         let result = windows_archive_io_worker::run_in(
-            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
+            &built_binary::path("oxyde-archive-io-worker"),
             Operation::Decode {
                 format: Format::Zip,
                 source_size: bytes.len() as u64,
@@ -416,7 +418,7 @@ fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
     let run = || {
         waiting.recv_timeout(Duration::from_secs(12)).unwrap();
         assert_eq!(effects.load(Ordering::Relaxed), 0);
-        let executable = Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker"));
+        let executable = &built_binary::path("oxyde-archive-list-worker");
         assert_eq!(
             windows_archive_worker::run_in(executable, &archive, "", Duration::from_secs(15))
                 .unwrap()
@@ -435,14 +437,14 @@ fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
             1
         );
         let reply = windows_preview_worker::run_image_in(
-            Path::new(env!("CARGO_BIN_EXE_oxyde-image-worker")),
+            &built_binary::path("oxyde-image-worker"),
             &image,
             Duration::from_secs(15),
         )
         .unwrap();
-        let utils::preview_protocol::Reply::Images {
+        let oxyde_platform_windows::preview_protocol::Reply::Images {
             frames, limited, ..
-        } = utils::preview_protocol::decode(&reply).unwrap()
+        } = oxyde_platform_windows::preview_protocol::decode(&reply).unwrap()
         else {
             panic!("Expected image");
         };
@@ -731,7 +733,7 @@ fn cancellation_remains_live_during_a_confirmed_pause() {
     let bytes = encoded(Format::Zip, Quality::Fast);
     let started = Instant::now();
     let error = windows_archive_io_worker::run_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
+        &built_binary::path("oxyde-archive-io-worker"),
         Operation::Decode {
             format: Format::Zip,
             source_size: bytes.len() as u64,
@@ -762,5 +764,5 @@ fn cancellation_remains_live_during_a_confirmed_pause() {
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
+    oxyde_platform_windows::platform::install();
 }

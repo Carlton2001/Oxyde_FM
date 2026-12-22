@@ -284,21 +284,38 @@ def compare(reference, candidate, policy):
             source = "oxyde/lib/oxyde_lib/" + name
             require(source not in moves, f"duplicate move source: {source}")
             moves[source] = group["target"] + "/" + name
+    # Apply whole-harness moves after earlier per-test changes, whose names predate them.
+    integrations = policy.get("integrations", {})
+    targets = {}
+    if reference["sha"] in integrations.get(reference["os"], []):
+        targets = integrations["targets"]
+        before_keys = {t["target"] for t in reference["targets"]}
+        after_keys = {t["target"] for t in candidate["targets"]}
+        require(targets.keys() <= before_keys - after_keys
+                and set(targets.values()) <= after_keys - before_keys
+                and len(set(targets.values())) == len(targets), "invalid integration target move")
+
+    def retarget(key):
+        package, kind, binary, test = key.split("/", 3)
+        target = f"{package}/{kind}/{binary}"
+        return targets.get(target, target) + "/" + test
+
     added, removed = rules("added"), rules("removed")
     for section in (added, removed):
         require(all(isinstance(reason, str) and reason.strip() for reason in section.values()),
                 "missing justification")
     require(moves.keys() <= old.keys(), f"unknown move sources: {moves.keys() - old.keys()}")
-    require(added.keys() <= new.keys() - old.keys() and removed.keys() <= old.keys() - new.keys(),
-            "stale test exception")
+    current = {retarget(name) for name in old}
+    require({retarget(name) for name in added} <= new.keys() - current and removed.keys() <= old.keys()
+            and not ({retarget(name) for name in removed} & new.keys()), "stale test exception")
     require(not (removed.keys() & moves.keys() or added.keys() & set(moves.values())),
             "move overlaps test exception")
-    require(not any(new[name] for name in added), "new ignored test")
+    require(not any(new[retarget(name)] for name in added), "new ignored test")
     for name in removed:
         del old[name]
     for name in added:
         old[name] = False
-    mapped = {moves.get(name, name): value for name, value in old.items()}
+    mapped = {retarget(moves.get(name, name)): value for name, value in old.items()}
     require(len(mapped) == len(old), "rename collision")
     errors = []
     for name in sorted(mapped.keys() | new.keys()):
@@ -313,6 +330,7 @@ def compare(reference, candidate, policy):
         return {t["target"] for t in data["targets"] if not t["tests"]}
 
     before, after = empty_targets(reference), empty_targets(candidate)
+    before = {targets.get(key, key) for key in before}
     require(introduced <= after - before, f"missing new empty targets: {sorted(introduced - (after - before))}")
     changed = (before ^ after) - introduced
     # A justified first/last test may change an existing empty harness.

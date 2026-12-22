@@ -1,10 +1,11 @@
 //! Exercise production planning, including the native archive worker path.
 #![cfg(target_os = "windows")]
-use oxyde_lib::{
-    models::{error::TransferDestinationCollision, ConflictAction},
-    systems::file_ops::{FileOpType, FileOperation, FileOperationManager},
-    utils::archive_io_protocol::with_worker_executable_for_tests,
-};
+#[path = "../../platform-native/built_binary.rs"]
+mod built_binary;
+use oxyde_core::models::error::TransferDestinationCollision;
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
+use oxyde_platform_api::models::ConflictAction;
+use oxyde_platform_api::utils::archive_io_protocol::with_worker_executable_for_tests;
 use std::{
     fs,
     io::Write,
@@ -77,67 +78,61 @@ fn production_transfer_rejects_before_replacing_or_removing_any_source() {
 
 #[test]
 fn production_archive_destination_stays_byte_identical_on_collision() {
-    with_worker_executable_for_tests(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
-        || {
-            for is_move in [false, true] {
-                let root = tempfile::tempdir().unwrap();
-                let archive = root.path().join("target.zip");
-                zip(&archive, &[("report.txt", b"original")]);
-                let before = fs::read(&archive).unwrap();
-                let sources: Vec<_> = ["a", "b"]
-                    .into_iter()
-                    .map(|parent| {
-                        let dir = root.path().join(parent);
-                        fs::create_dir(&dir).unwrap();
-                        let source = dir.join("report.txt");
-                        fs::write(&source, parent.as_bytes()).unwrap();
-                        source
-                    })
-                    .collect();
-                reject(sources.clone(), archive.clone(), is_move, 1);
-                assert_eq!(fs::read(archive).unwrap(), before);
-                for (source, expected) in sources.iter().zip([b"a", b"b"]) {
-                    assert_eq!(fs::read(source).unwrap(), expected);
-                }
+    with_worker_executable_for_tests(&built_binary::path("oxyde-archive-io-worker"), || {
+        for is_move in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let archive = root.path().join("target.zip");
+            zip(&archive, &[("report.txt", b"original")]);
+            let before = fs::read(&archive).unwrap();
+            let sources: Vec<_> = ["a", "b"]
+                .into_iter()
+                .map(|parent| {
+                    let dir = root.path().join(parent);
+                    fs::create_dir(&dir).unwrap();
+                    let source = dir.join("report.txt");
+                    fs::write(&source, parent.as_bytes()).unwrap();
+                    source
+                })
+                .collect();
+            reject(sources.clone(), archive.clone(), is_move, 1);
+            assert_eq!(fs::read(archive).unwrap(), before);
+            for (source, expected) in sources.iter().zip([b"a", b"b"]) {
+                assert_eq!(fs::read(source).unwrap(), expected);
             }
-        },
-    );
+        }
+    });
 }
 
 #[test]
 fn production_archive_sources_and_real_destination_stay_unchanged() {
-    with_worker_executable_for_tests(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
-        || {
-            for is_move in [false, true] {
-                let root = tempfile::tempdir().unwrap();
-                let archive = root.path().join("sources.zip");
-                zip(
-                    &archive,
-                    &[("a/report.txt", b"first"), ("b/report.txt", b"second")],
-                );
-                let before = fs::read(&archive).unwrap();
-                let target = root.path().join("target");
-                fs::create_dir(&target).unwrap();
-                fs::write(target.join("report.txt"), b"original").unwrap();
-                reject(
-                    vec![archive.join("a/report.txt"), archive.join("b/report.txt")],
-                    target.clone(),
-                    is_move,
-                    2,
-                );
-                assert_eq!(fs::read(archive).unwrap(), before);
-                assert_eq!(fs::read(target.join("report.txt")).unwrap(), b"original");
-                assert_eq!(fs::read_dir(target).unwrap().count(), 1);
-            }
-        },
-    );
+    with_worker_executable_for_tests(&built_binary::path("oxyde-archive-io-worker"), || {
+        for is_move in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let archive = root.path().join("sources.zip");
+            zip(
+                &archive,
+                &[("a/report.txt", b"first"), ("b/report.txt", b"second")],
+            );
+            let before = fs::read(&archive).unwrap();
+            let target = root.path().join("target");
+            fs::create_dir(&target).unwrap();
+            fs::write(target.join("report.txt"), b"original").unwrap();
+            reject(
+                vec![archive.join("a/report.txt"), archive.join("b/report.txt")],
+                target.clone(),
+                is_move,
+                2,
+            );
+            assert_eq!(fs::read(archive).unwrap(), before);
+            assert_eq!(fs::read(target.join("report.txt")).unwrap(), b"original");
+            assert_eq!(fs::read_dir(target).unwrap().count(), 1);
+        }
+    });
 }
 
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
-    oxyde_lib::systems::archive_operations::install();
+    oxyde_platform_windows::platform::install();
+    oxyde_archive::systems::archive_operations::install();
 }

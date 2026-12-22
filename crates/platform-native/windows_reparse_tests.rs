@@ -1,4 +1,4 @@
-#[path = "../../tests/support/windows_reparse.rs"]
+#[path = "../oxyde-integration-tests/tests/support/windows_reparse.rs"]
 mod fixtures;
 pub(crate) use fixtures::Retarget;
 

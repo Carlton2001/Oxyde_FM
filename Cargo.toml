@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 # Cargo includes the root implicitly. Listing "." also pulls in vendored path dependencies.
-members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-archive", "crates/oxyde-search", "crates/oxyde-fs"]
+members = ["crates/oxyde-core", "crates/oxyde-archive-protocol", "crates/oxyde-archive-codec", "crates/oxyde-preview-protocol", "crates/oxyde-preview", "crates/oxyde-platform-api", "crates/oxyde-worker-runtime", "crates/oxyde-platform-windows", "crates/oxyde-platform-linux", "crates/oxyde-rename", "crates/oxyde-config", "crates/oxyde-archive", "crates/oxyde-search", "crates/oxyde-fs", "crates/oxyde-integration-tests"]
 default-members = ["."]
 exclude = [
     "shell/oxyde-file-dialog",
@@ -122,13 +122,7 @@ oxyde-fs = { path = "crates/oxyde-fs", features = ["test-support"] }
 ctor = "1.0.14"
 # Direct uses outside the codec are fixtures and benchmarks.
 sevenz-rust2 = "0.25.0"
-# Pure Rust xz and LZMA-alone, already locked through zip and sevenz-rust2.
-lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
 zstd = { version = "0.14.0", features = ["zstdmt"] }
-bzip2 = "0.6.1"
-lz4_flex = "0.14.0"
-# Builds RAR fixtures; the application itself never writes RAR.
-rars = { version = "0.13.2", default-features = false, features = ["encryption", "write"] }
 # The grammar packs of mden-syntax, whose extensions the file types must cover.
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-onig"] }
 two-face = { version = "=0.5.3", default-features = false, features = ["syntect-onig"] }

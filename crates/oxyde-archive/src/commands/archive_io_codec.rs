@@ -27,7 +27,7 @@ fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
     }
 }
 #[cfg(test)]
-#[path = "../../../../tests/support/archive_broker.rs"]
+#[path = "../../../oxyde-integration-tests/tests/support/archive_broker.rs"]
 mod broker;
 
 #[cfg(test)]

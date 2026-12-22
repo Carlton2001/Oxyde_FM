@@ -8,14 +8,15 @@ use std::{fs, io::Write, path::Path};
 
 #[cfg(target_os = "windows")]
 fn check_listing(archive: &Path, member: &str) {
-    let entries = oxyde_lib::platform::worker_test_support::archive_listing::run_with_secret(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
-        archive,
-        oxyde_lib::utils::archive_password::for_archive(archive).as_ref(),
-        "",
-        std::time::Duration::from_secs(120),
-    )
-    .unwrap();
+    let entries =
+        oxyde_platform_windows::platform::worker_test_support::archive_listing::run_with_secret(
+            &crate::built_binary::path("oxyde-archive-list-worker"),
+            archive,
+            oxyde_archive::utils::archive_password::for_archive(archive).as_ref(),
+            "",
+            std::time::Duration::from_secs(120),
+        )
+        .unwrap();
     assert!(entries
         .iter()
         .any(|entry| entry.name == member && !entry.is_dir));
@@ -24,14 +25,15 @@ fn check_listing(archive: &Path, member: &str) {
 #[cfg(target_os = "windows")]
 fn check_verification(
     archive: &Path,
-    expected: Option<oxyde_lib::models::error::ArchivePasswordFailure>,
+    expected: Option<oxyde_core::models::error::ArchivePasswordFailure>,
 ) {
-    use oxyde_lib::models::error::ArchivePasswordFailure;
-    let result = oxyde_lib::platform::worker_test_support::archive_listing::verify_with_secret(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
-        archive,
-        oxyde_lib::utils::archive_password::for_archive(archive).as_ref(),
-    );
+    use oxyde_core::models::error::ArchivePasswordFailure;
+    let result =
+        oxyde_platform_windows::platform::worker_test_support::archive_listing::verify_with_secret(
+            &crate::built_binary::path("oxyde-archive-list-worker"),
+            archive,
+            oxyde_archive::utils::archive_password::for_archive(archive).as_ref(),
+        );
     match expected {
         None => result.unwrap(),
         Some(kind) => assert_eq!(
@@ -43,8 +45,8 @@ fn check_verification(
 
 /// Encrypted ZIP (AES-256) and 7z extract and open only with the remembered password.
 pub(super) fn encrypted_archives_extract_and_open_with_their_password() {
-    use oxyde_lib::models::error::ArchivePasswordFailure;
-    use oxyde_lib::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_core::models::error::ArchivePasswordFailure;
     confined(|| {
         let temp = tempfile::tempdir().unwrap();
         let zip_path = temp.path().join("locked.zip");
@@ -103,8 +105,8 @@ pub(super) fn encrypted_archives_extract_and_open_with_their_password() {
             check_listing(&archive, "note.txt");
             extract(&target).unwrap();
             assert_eq!(fs::read(target.join("note.txt")).unwrap(), b"secret");
-            oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
-                let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+            oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
+                let cached = oxyde_archive::commands::archive::prepare_archive_file_for_open(
                     &archive.join("note.txt"),
                 )
                 .unwrap();
@@ -117,8 +119,8 @@ pub(super) fn encrypted_archives_extract_and_open_with_their_password() {
 
 /// A protected ZIP or 7z is created encrypted and stays encrypted when Oxyde adds to it.
 pub(super) fn protected_archives_are_created_and_rebuilt_encrypted() {
-    use oxyde_lib::models::error::ArchivePasswordFailure;
-    use oxyde_lib::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_core::models::error::ArchivePasswordFailure;
     confined(|| {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("dossier");
@@ -214,8 +216,8 @@ fn rar(password: Option<&str>, headers: bool, solid: bool) -> Vec<u8> {
 
 /// RAR is read through `rars` in the worker: extraction, a selected file, and passwords.
 pub(super) fn rar_archives_extract_and_open_with_or_without_password() {
-    use oxyde_lib::models::error::ArchivePasswordFailure;
-    use oxyde_lib::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_core::models::error::ArchivePasswordFailure;
     confined(|| {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
@@ -276,12 +278,12 @@ pub(super) fn rar_archives_extract_and_open_with_or_without_password() {
                 400_000,
                 "{name}"
             );
-            oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
+            oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
                 for (member, expected) in [
                     ("docs/note.txt", &b"secret payload"[..]),
                     ("last.txt", &b"tail"[..]),
                 ] {
-                    let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    let cached = oxyde_archive::commands::archive::prepare_archive_file_for_open(
                         &archive.join(member),
                     )
                     .unwrap();

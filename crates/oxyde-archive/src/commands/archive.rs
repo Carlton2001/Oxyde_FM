@@ -475,7 +475,7 @@ fn safe_seven_zip_destination(root: &Path, name: &str) -> io::Result<PathBuf> {
 mod archive_tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/support/iso.rs"]
+#[path = "../../../oxyde-integration-tests/tests/support/iso.rs"]
 mod iso;
 #[cfg(test)]
 pub(crate) use iso::iso_fixture as test_iso_image;

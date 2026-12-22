@@ -1,8 +1,8 @@
 #![cfg(target_os = "windows")]
-use oxyde_lib::{
-    systems::file_ops::{FileOpType, FileOperation, FileOperationManager},
-    utils::archive_io_protocol::with_worker_executable_for_tests,
-};
+#[path = "../../platform-native/built_binary.rs"]
+mod built_binary;
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
+use oxyde_platform_api::utils::archive_io_protocol::with_worker_executable_for_tests;
 use std::{
     fs,
     io::Write,
@@ -31,10 +31,7 @@ mod seven_crc;
 mod tar_fidelity;
 
 fn native<T>(run: impl FnOnce() -> T) -> T {
-    with_worker_executable_for_tests(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
-        run,
-    )
+    oxyde_platform_windows::platform::fixtures::ArchiveWorkers::from_env().run(run)
 }
 fn operation(kind: FileOpType) -> Arc<Mutex<FileOperation>> {
     Arc::new(Mutex::new(FileOperation::new(kind, vec![], None, None)))
@@ -145,7 +142,7 @@ fn production_truncated_archives_fail_without_publishing_in_all_eight_families()
             )
             .unwrap_err();
             assert!(
-                oxyde_lib::models::error::ArchiveProcessingFailure::from_message(&error),
+                oxyde_core::models::error::ArchiveProcessingFailure::from_message(&error),
                 "{}: {error}",
                 archive.display()
             );
@@ -159,7 +156,7 @@ fn production_truncated_archives_fail_without_publishing_in_all_eight_families()
 #[test]
 fn native_rebuild_rejects_an_original_replaced_with_identical_content_and_date() {
     let _slot = slot();
-    use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let archive = temp.path().join("identity.zip");
@@ -182,7 +179,7 @@ fn native_rebuild_rejects_an_original_replaced_with_identical_content_and_date()
                 Ok(())
             },
             || {
-                oxyde_lib::commands::archive::create_archive_directory_with_quality(
+                oxyde_archive::commands::archive::create_archive_directory_with_quality(
                     &archive.join("new"),
                     "fast",
                 )
@@ -190,7 +187,7 @@ fn native_rebuild_rejects_an_original_replaced_with_identical_content_and_date()
         )
         .unwrap_err();
         assert!(
-            oxyde_lib::models::error::ArchiveSourceConflict::from_message(&error.to_string()),
+            oxyde_core::models::error::ArchiveSourceConflict::from_message(&error.to_string()),
             "{error}"
         );
         assert_eq!(fs::read(&archive).unwrap(), before);
@@ -207,7 +204,7 @@ fn production_full_extraction_uses_the_worker_for_all_eight_families() {
         for (index, (source, name, expected)) in fixtures(temp.path()).into_iter().enumerate() {
             let before = fs::read(&source).unwrap();
             let provenance = b"[ZoneTransfer]\r\nZoneId=3\r\n";
-            oxyde_lib::platform::platform()
+            oxyde_platform_windows::platform::platform()
                 .write_file_provenance(&source, provenance)
                 .unwrap();
             let target = temp.path().join(format!("output-{index}"));
@@ -216,7 +213,7 @@ fn production_full_extraction_uses_the_worker_for_all_eight_families() {
                 .unwrap();
             assert_eq!(fs::read(target.join(name)).unwrap(), expected);
             assert_eq!(
-                oxyde_lib::platform::platform()
+                oxyde_platform_windows::platform::platform()
                     .read_file_provenance(&target.join(name))
                     .unwrap()
                     .as_deref(),
@@ -309,7 +306,7 @@ fn workspace_decode_uses_native_worker_before_parent_owned_reconstruction() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("source.zip");
         zip(&path, "docs/original", b"safe", false);
-        oxyde_lib::commands::archive::create_archive_directory_with_quality(
+        oxyde_archive::commands::archive::create_archive_directory_with_quality(
             &path.join("docs/new"),
             "fast",
         )
@@ -345,14 +342,14 @@ fn native_mutations_and_transfers_preserve_all_four_reconstruction_formats() {
             .unwrap();
             let before = fs::read(&archive).unwrap();
             let provenance = b"[ZoneTransfer]\r\nZoneId=3\r\n";
-            oxyde_lib::platform::platform()
+            oxyde_platform_windows::platform::platform()
                 .write_file_provenance(&archive, provenance)
                 .unwrap();
             let roots = Arc::new(Mutex::new(Vec::<PathBuf>::new()));
             let observed = roots.clone();
-            oxyde_lib::utils::archive_mutation_test::with_hook_for_tests(
+            oxyde_archive::utils::archive_mutation_test::with_hook_for_tests(
                 move |stage, root, _| {
-                    if stage == oxyde_lib::utils::archive_mutation_test::Stage::BeforeRebuild {
+                    if stage == oxyde_archive::utils::archive_mutation_test::Stage::BeforeRebuild {
                         observed.lock().unwrap().push(root.into());
                     }
                     Ok(())
@@ -367,7 +364,7 @@ fn native_mutations_and_transfers_preserve_all_four_reconstruction_formats() {
                     )
                     .unwrap();
                     runtime
-                        .block_on(oxyde_lib::commands::io::rename_item_controlled(
+                        .block_on(oxyde_archive::commands::io::rename_item_controlled(
                             archive.join("added").to_string_lossy().into_owned(),
                             archive.join("renamed").to_string_lossy().into_owned(),
                             "fast".into(),
@@ -386,7 +383,7 @@ fn native_mutations_and_transfers_preserve_all_four_reconstruction_formats() {
             }
             assert_ne!(fs::read(&archive).unwrap(), before);
             assert_eq!(
-                oxyde_lib::platform::platform()
+                oxyde_platform_windows::platform::platform()
                     .read_file_provenance(&archive)
                     .unwrap()
                     .as_deref(),
@@ -438,7 +435,7 @@ fn native_mutations_and_transfers_preserve_all_four_reconstruction_formats() {
 #[test]
 fn rebuild_refuses_foreign_workspace_objects_and_changed_original_bytes() {
     let _slot = slot();
-    use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         for replace in [false, true] {
@@ -460,7 +457,7 @@ fn rebuild_refuses_foreign_workspace_objects_and_changed_original_bytes() {
                     Ok(())
                 },
                 || {
-                    oxyde_lib::commands::archive::create_archive_directory_with_quality(
+                    oxyde_archive::commands::archive::create_archive_directory_with_quality(
                         &archive.join("docs/new"),
                         "fast",
                     )
@@ -469,7 +466,7 @@ fn rebuild_refuses_foreign_workspace_objects_and_changed_original_bytes() {
             assert!(result.is_err());
             assert_eq!(fs::read(&archive).unwrap(), before);
             let root = roots.lock().unwrap()[0].clone();
-            let recovery = oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(
+            let recovery = oxyde_core::models::error::ArchiveRecoveryFailure::from_message(
                 &result.unwrap_err().to_string(),
             )
             .unwrap();
@@ -503,14 +500,14 @@ fn rebuild_refuses_foreign_workspace_objects_and_changed_original_bytes() {
                 Ok(())
             },
             || {
-                oxyde_lib::commands::archive::create_archive_directory_with_quality(
+                oxyde_archive::commands::archive::create_archive_directory_with_quality(
                     &archive.join("new"),
                     "fast",
                 )
             },
         );
         assert!(
-            oxyde_lib::models::error::ArchiveSourceConflict::from_message(
+            oxyde_core::models::error::ArchiveSourceConflict::from_message(
                 &result.unwrap_err().to_string()
             )
         );
@@ -523,7 +520,7 @@ fn rebuild_refuses_foreign_workspace_objects_and_changed_original_bytes() {
 #[test]
 fn native_rebuild_rolls_back_or_keeps_original_backup_on_publication_failure() {
     let _slot = slot();
-    use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         for collision in [false, true] {
@@ -545,7 +542,7 @@ fn native_rebuild_rolls_back_or_keeps_original_backup_on_publication_failure() {
                     Ok(())
                 },
                 || {
-                    oxyde_lib::commands::archive::create_archive_directory_with_quality(
+                    oxyde_archive::commands::archive::create_archive_directory_with_quality(
                         &archive.join("new"),
                         "fast",
                     )
@@ -554,7 +551,7 @@ fn native_rebuild_rolls_back_or_keeps_original_backup_on_publication_failure() {
             assert!(result.is_err());
             let backup = backup.lock().unwrap().clone().unwrap();
             if collision {
-                let recovery = oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(
+                let recovery = oxyde_core::models::error::ArchiveRecoveryFailure::from_message(
                     &result.unwrap_err().to_string(),
                 )
                 .unwrap();
@@ -581,7 +578,7 @@ fn native_rebuild_rolls_back_or_keeps_original_backup_on_publication_failure() {
 #[test]
 fn native_commit_finishes_publication_after_backup_even_if_cancel_arrives() {
     let _slot = slot();
-    use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let archive = temp.path().join("cancel.zip");
@@ -634,7 +631,7 @@ fn replacing_a_workspace_file_uses_owned_deletion_and_exclusive_publication() {
         fs::write(&source, b"replacement").unwrap();
         let resolutions = std::collections::HashMap::from([(
             source.to_string_lossy().into_owned(),
-            oxyde_lib::models::ConflictAction::Replace,
+            oxyde_platform_api::models::ConflictAction::Replace,
         )]);
         FileOperationManager::perform_copy(
             &operation(FileOpType::Copy),
@@ -652,7 +649,7 @@ fn replacing_a_workspace_file_uses_owned_deletion_and_exclusive_publication() {
 #[test]
 fn a_completed_update_reports_a_retained_backup_instead_of_silent_success() {
     let _slot = slot();
-    use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let archive = temp.path().join("cleanup.zip");
@@ -669,13 +666,13 @@ fn a_completed_update_reports_a_retained_backup_instead_of_silent_success() {
                 Ok(())
             },
             || {
-                oxyde_lib::commands::archive::create_archive_directory_with_quality(
+                oxyde_archive::commands::archive::create_archive_directory_with_quality(
                     &archive.join("new"),
                     "fast",
                 )
             },
         );
-        let report = oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(
+        let report = oxyde_core::models::error::ArchiveRecoveryFailure::from_message(
             &result.unwrap_err().to_string(),
         )
         .unwrap();
@@ -694,7 +691,7 @@ fn a_completed_update_reports_a_retained_backup_instead_of_silent_success() {
 #[test]
 fn interrupted_preparation_leaves_every_original_archive_unchanged() {
     let _slot = slot();
-    use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("source.zip");
@@ -736,7 +733,7 @@ fn interrupted_preparation_leaves_every_original_archive_unchanged() {
         let error = result.unwrap_err();
         assert!(error.contains("Operation cancelled"));
         assert!(
-            oxyde_lib::models::error::ArchiveRecoveryFailure::from_message(&error).is_none(),
+            oxyde_core::models::error::ArchiveRecoveryFailure::from_message(&error).is_none(),
             "{error}"
         );
         assert_eq!(fs::read(source).unwrap(), before);
@@ -751,16 +748,16 @@ fn production_selected_cache_and_permanent_export_cover_all_eight_families() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
         fs::create_dir(&base).unwrap();
-        oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
+        oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
             for (index, (source, name, expected)) in fixtures(temp.path()).into_iter().enumerate() {
                 let provenance = b"[ZoneTransfer]\r\nZoneId=3\r\n";
-                oxyde_lib::platform::platform()
+                oxyde_platform_windows::platform::platform()
                     .write_file_provenance(&source, provenance)
                     .unwrap();
                 let before = fs::read(&source).unwrap();
                 let virtual_file = source.join(name);
                 let cached =
-                    oxyde_lib::commands::archive::prepare_archive_file_for_open(&virtual_file)
+                    oxyde_archive::commands::archive::prepare_archive_file_for_open(&virtual_file)
                         .unwrap();
                 assert_eq!(fs::read(&cached).unwrap(), expected);
                 let payload = cached
@@ -775,19 +772,23 @@ fn production_selected_cache_and_permanent_export_cover_all_eight_families() {
                 assert_eq!(files.len(), 1);
                 let folder = temp.path().join(format!("export-{index}"));
                 fs::create_dir(&folder).unwrap();
-                let first =
-                    oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder)
-                        .unwrap();
-                let second =
-                    oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder)
-                        .unwrap();
+                let first = oxyde_archive::commands::archive::extract_archive_file_to(
+                    &virtual_file,
+                    &folder,
+                )
+                .unwrap();
+                let second = oxyde_archive::commands::archive::extract_archive_file_to(
+                    &virtual_file,
+                    &folder,
+                )
+                .unwrap();
                 assert_ne!(first, second);
                 assert_eq!(fs::read(&first).unwrap(), expected);
                 assert_eq!(fs::read(&second).unwrap(), expected);
                 assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
                 for path in [&cached, &first, &second] {
                     assert_eq!(
-                        oxyde_lib::platform::platform()
+                        oxyde_platform_windows::platform::platform()
                             .read_file_provenance(path)
                             .unwrap()
                             .as_deref(),
@@ -807,17 +808,19 @@ fn selected_failure_keeps_cache_and_export_clean_and_refuses_missing_or_director
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
         fs::create_dir(&base).unwrap();
-        oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
+        oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
             let source = temp.path().join("bad.zip");
             zip(&source, "docs/safe", b"safe", true);
             let export = temp.path().join("export");
             fs::create_dir(&export).unwrap();
             for name in ["docs/safe", "missing", "docs"] {
-                assert!(oxyde_lib::commands::archive::prepare_archive_file_for_open(
-                    &source.join(name)
-                )
-                .is_err());
-                assert!(oxyde_lib::commands::archive::extract_archive_file_to(
+                assert!(
+                    oxyde_archive::commands::archive::prepare_archive_file_for_open(
+                        &source.join(name)
+                    )
+                    .is_err()
+                );
+                assert!(oxyde_archive::commands::archive::extract_archive_file_to(
                     &source.join(name),
                     &export
                 )
@@ -837,7 +840,7 @@ fn selected_seven_wrapper_verifies_unselected_block_crc_tail_before_publication(
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
         fs::create_dir(&base).unwrap();
-        oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
+        oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
             let source = temp.path().join("block.7z");
             let folder = temp.path().join("export");
             fs::create_dir(&folder).unwrap();
@@ -845,9 +848,11 @@ fn selected_seven_wrapper_verifies_unselected_block_crc_tail_before_publication(
                 seven_crc::block_crc_fixture_with_method(&source, corrupt, 0);
                 let virtual_file = source.join("selected.txt");
                 let cached =
-                    oxyde_lib::commands::archive::prepare_archive_file_for_open(&virtual_file);
-                let exported =
-                    oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder);
+                    oxyde_archive::commands::archive::prepare_archive_file_for_open(&virtual_file);
+                let exported = oxyde_archive::commands::archive::extract_archive_file_to(
+                    &virtual_file,
+                    &folder,
+                );
                 if corrupt {
                     assert!(cached.is_err());
                     assert!(exported.is_err());
@@ -950,10 +955,8 @@ fn production_encoder_roundtrips_all_formats_qualities_dates_and_incompressible_
 #[test]
 fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_collision() {
     let _slot = slot();
-    use oxyde_lib::{
-        models::error::{ArchiveLimitFailure, ArchiveLimitKind},
-        utils::ArchiveLimits,
-    };
+    use oxyde_archive_protocol::utils::archive_limits::ArchiveLimits;
+    use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("source");
@@ -967,7 +970,7 @@ fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_
         };
         let error =
             with_worker_executable_for_tests(&temp.path().join("missing-worker.exe"), || {
-                oxyde_lib::systems::archive_operations::compress_with_limits_for_tests(
+                oxyde_archive::systems::archive_operations::compress_with_limits_for_tests(
                     &operation(FileOpType::Compress),
                     vec![source.clone()],
                     Some(target.clone()),
@@ -988,7 +991,7 @@ fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_
         assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
         fs::write(&target, b"existing").unwrap();
         let op = operation(FileOpType::Compress);
-        oxyde_lib::systems::archive_operations::compress_with_limits_for_tests(
+        oxyde_archive::systems::archive_operations::compress_with_limits_for_tests(
             &op,
             vec![source.clone()],
             Some(target.clone()),
@@ -1025,7 +1028,7 @@ fn production_compression_boundaries_fail_before_worker_or_staging_and_preserve_
             ),
         ] {
             let rejected = temp.path().join("rejected.zip");
-            let error = oxyde_lib::systems::archive_operations::compress_with_limits_for_tests(
+            let error = oxyde_archive::systems::archive_operations::compress_with_limits_for_tests(
                 &operation(FileOpType::Compress),
                 vec![folder.clone()],
                 Some(rejected.clone()),
@@ -1192,6 +1195,6 @@ fn zip_members_keep_their_dates_through_compression_and_extraction() {
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
-    oxyde_lib::systems::archive_operations::install();
+    oxyde_platform_windows::platform::install();
+    oxyde_archive::systems::archive_operations::install();
 }

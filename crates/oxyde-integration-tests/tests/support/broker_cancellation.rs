@@ -28,9 +28,11 @@ fn real_archive_broker_cancels_blocked_native_io_before_private_output_publicati
         });
         let observed = Arc::new(std::sync::atomic::AtomicI32::new(0));
         let witness = observed.clone();
-        let result = oxyde_lib::utils::archive_mutation_test::with_hook_for_tests(
+        let result = oxyde_archive::utils::archive_mutation_test::with_hook_for_tests(
             move |stage, _, _| {
-                if stage == oxyde_lib::utils::archive_mutation_test::Stage::BrokerBeforeSourceRead {
+                if stage
+                    == oxyde_archive::utils::archive_mutation_test::Stage::BrokerBeforeSourceRead
+                {
                     sender.send(()).unwrap();
                     let error = input.read_exact(&mut [0]).unwrap_err();
                     witness.store(error.raw_os_error().unwrap_or(-1), Ordering::Release);

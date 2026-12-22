@@ -118,6 +118,6 @@ mod tests;
 mod explorer_argument_tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/support/native_probe.rs"]
+#[path = "../../../oxyde-integration-tests/tests/support/native_probe.rs"]
 #[allow(dead_code)]
 pub(super) mod native_probe;

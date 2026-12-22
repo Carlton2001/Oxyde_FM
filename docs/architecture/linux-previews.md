@@ -79,4 +79,4 @@ On Windows the worker shows video in a native surface above the window. Wayland 
 
 ## Tests
 
-`cargo test --offline --lib -- linux_sandbox linux_pdf linux_video linux_media linux_preview linux_archive` and `cargo test --offline --test linux_archive_workers`, the only one exercising the production archive path: unit tests compile the local codecs. Videos are encoded by `gst-launch-1.0` during the test (skipped without an encoder). Parent-side tests launch the real worker and first require `cargo build --offline --bins`.
+Prefix these commands with `python3 scripts/test_workers.py --offline --`, which builds the workers and passes their paths: `cargo test --offline -p oxyde -p oxyde-platform-linux --lib -- linux_sandbox linux_pdf linux_video linux_media linux_preview linux_archive` and `cargo test --offline -p oxyde-integration-tests --test linux_archive_workers`, the only one exercising the production archive path: unit tests compile the local codecs. Videos are encoded by `gst-launch-1.0` during the test (skipped without an encoder).

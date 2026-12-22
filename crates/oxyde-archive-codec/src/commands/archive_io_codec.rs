@@ -842,7 +842,7 @@ impl<W: Write> Write for HashWriter<W> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/support/archive_broker.rs"]
+#[path = "../../../oxyde-integration-tests/tests/support/archive_broker.rs"]
 mod broker;
 
 #[cfg(test)]

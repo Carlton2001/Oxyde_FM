@@ -1,0 +1,38 @@
+[package]
+name = "oxyde-integration-tests"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dev-dependencies]
+oxyde-archive = { path = "../oxyde-archive" }
+oxyde-search = { path = "../oxyde-search" }
+oxyde-fs = { path = "../oxyde-fs", features = ["test-support"] }
+oxyde-platform-api = { path = "../oxyde-platform-api" }
+oxyde-core = { path = "../oxyde-core" }
+oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
+oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }
+ctor = "1.0.14"
+tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
+zip = { version = "9.0.4", features = ["chrono"] }
+tar = "0.4.40"
+walkdir = "2.5.0"
+tempfile = "3.10"
+sevenz-rust2 = "0.25.0"
+# Pure Rust xz and LZMA-alone, already locked through zip and sevenz-rust2.
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
+zstd = { version = "0.14.0", features = ["zstdmt"] }
+bzip2 = "0.6.1"
+lz4_flex = "0.14.0"
+# Builds RAR fixtures; the application itself never writes RAR.
+rars = { version = "0.13.2", default-features = false, features = ["encryption", "write"] }
+flate2 = "1.0.30"
+
+[target.'cfg(windows)'.dev-dependencies]
+oxyde-platform-windows = { path = "../oxyde-platform-windows", features = ["test-support"] }
+image = { version = "0.25.1", default-features = false, features = ["png", "gif", "jpeg"] }
+windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem", "Win32_System_Ioctl", "Win32_System_IO", "Win32_System_Pipes", "Win32_Security"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+oxyde-platform-linux = { path = "../oxyde-platform-linux", features = ["test-support"] }

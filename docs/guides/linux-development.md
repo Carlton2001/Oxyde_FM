@@ -34,7 +34,7 @@ The log goes to `$P/config/Oxyde/oxyde.log` (chosen GPU adapter, decorations). A
 
 `bash scripts/install-linux-desktop.sh --exec <binary> --profile ~/oxyde-test` installs the desktop entry and icon for the user: see [desktop identity](../architecture/desktop-identity.md).
 
-`oxyde-image-worker` is an empty `main` on Linux; previews run in a worker of Oxyde itself, confined by bubblewrap and seccomp ([Linux previews](../architecture/linux-previews.md)). For worker tests use `python3 scripts/test_workers.py --offline -- cargo test --offline --locked -p oxyde-search --lib commands::search::`. The [launcher](development.md#check-a-change) builds the binaries and passes their paths to the tests. WSL works for `check-linux.sh` but validates neither GPU, desktop nor volumes.
+`oxyde-image-worker` is an empty `main` on Linux; previews run in a worker of Oxyde itself, confined by bubblewrap and seccomp ([Linux previews](../architecture/linux-previews.md)). For worker tests use `python3 scripts/test_workers.py --offline -- cargo test --offline --locked -p oxyde-search --lib commands::search::` or `-p oxyde-integration-tests --test linux_archive_workers`. The [launcher](development.md#check-a-change) builds the binaries and passes their paths to the tests. WSL works for `check-linux.sh` but validates neither GPU, desktop nor volumes.
 
 Root permission tests run in a user namespace: `unshare --map-auto --map-root-user <test binary> linux_permissions`.
 

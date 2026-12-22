@@ -1,5 +1,5 @@
 //! Separate executable: allocator counters must not include other test suites.
-use oxyde_lib::commands::search::{advanced_search, AdvancedSearchOptions, QuickSearchEvent};
+use oxyde_search::commands::search::{advanced_search, AdvancedSearchOptions, QuickSearchEvent};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     fs::File,
@@ -178,5 +178,8 @@ fn advanced_search_allocations_remain_bounded_as_a_line_grows() {
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
+    #[cfg(windows)]
+    oxyde_platform_windows::platform::install();
+    #[cfg(target_os = "linux")]
+    oxyde_platform_linux::platform::install();
 }

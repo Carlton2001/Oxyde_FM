@@ -1,27 +1,16 @@
 #![cfg(target_os = "windows")]
-use models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure};
-use oxyde_lib::models;
-use oxyde_lib::platform::worker_test_support::archive_listing as windows_archive_worker;
+#[path = "../../platform-native/built_binary.rs"]
+mod built_binary;
+use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure};
+use oxyde_platform_api::models;
+use oxyde_platform_windows::platform::worker_test_support::archive_listing as windows_archive_worker;
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 fn listing(path: &Path, internal: &str) -> Result<Vec<models::FileEntry>, models::CommandError> {
-    if std::env::var_os("OXYDE_TEST_ARCHIVE_IO_WORKER").is_some()
-        || std::env::var_os("OXYDE_TEST_ARCHIVE_LIST_WORKER").is_some()
-    {
-        let workers = oxyde_platform_windows::platform::fixtures::ArchiveWorkers::from_env();
-        assert_eq!(
-            workers.list,
-            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker"))
-        );
-        assert_eq!(
-            workers.io,
-            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker"))
-        );
-    }
     windows_archive_worker::run_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
+        &built_binary::path("oxyde-archive-list-worker"),
         path,
         internal,
         Duration::from_secs(120),
@@ -29,7 +18,7 @@ fn listing(path: &Path, internal: &str) -> Result<Vec<models::FileEntry>, models
 }
 fn index(path: &Path) -> Result<Vec<models::FileEntry>, models::CommandError> {
     windows_archive_worker::index_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
+        &built_binary::path("oxyde-archive-list-worker"),
         path,
         Duration::from_secs(120),
         &|| Ok(()),
@@ -158,8 +147,8 @@ fn actual_worker_refuses_unsafe_names_corruption_and_invalid_requests_without_si
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
 fn powershell(script: &str) -> std::process::Command {
-    let path = oxyde_lib::platform::platform()
-        .system_executable(oxyde_lib::platform::SystemExecutable::PowerShell)
+    let path = oxyde_platform_windows::platform::platform()
+        .system_executable(oxyde_platform_api::platform::SystemExecutable::PowerShell)
         .unwrap();
     let mut command = std::process::Command::new(path);
     command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
@@ -255,5 +244,5 @@ use iso::iso_fixture;
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
+    oxyde_platform_windows::platform::install();
 }

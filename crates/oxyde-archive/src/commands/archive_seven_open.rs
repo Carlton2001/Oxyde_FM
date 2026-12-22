@@ -34,7 +34,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 #[cfg(test)]
-#[path = "../../../../tests/support/seven_block.rs"]
+#[path = "../../../oxyde-integration-tests/tests/support/seven_block.rs"]
 mod seven_block;
 #[cfg(test)]
 pub(crate) use seven_block::block_crc_fixture_with_method;

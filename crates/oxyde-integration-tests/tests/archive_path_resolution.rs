@@ -1,10 +1,10 @@
 #![cfg(target_os = "windows")]
-use oxyde_lib::{
-    models::get_file_entry_from_path,
-    platform::worker_test_support::archive_listing,
-    systems::file_ops::{FileOpType, FileOperation, FileOperationManager},
-    utils::archive_io_protocol::with_worker_executable_for_tests,
-};
+#[path = "../../platform-native/built_binary.rs"]
+mod built_binary;
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
+use oxyde_platform_api::models::get_file_entry_from_path;
+use oxyde_platform_api::utils::archive_io_protocol::with_worker_executable_for_tests;
+use oxyde_platform_windows::platform::worker_test_support::archive_listing;
 use std::{
     fs,
     io::Write,
@@ -14,10 +14,7 @@ use std::{
 };
 
 fn native(run: impl FnOnce()) {
-    with_worker_executable_for_tests(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
-        run,
-    );
+    with_worker_executable_for_tests(&built_binary::path("oxyde-archive-io-worker"), run);
 }
 fn operation(kind: FileOpType) -> Arc<Mutex<FileOperation>> {
     Arc::new(Mutex::new(FileOperation::new(kind, Vec::new(), None, None)))
@@ -123,7 +120,7 @@ fn production_listing_supplies_origin_for_ui_actions_without_nested_archive_navi
         let archive = folder.join("inside.zip");
         zip(&archive, &["nested.zip", "disk.vhdx"]);
         let entries = archive_listing::run_in(
-            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker")),
+            &built_binary::path("oxyde-archive-list-worker"),
             &archive,
             "",
             Duration::from_secs(15),
@@ -154,6 +151,6 @@ fn production_listing_supplies_origin_for_ui_actions_without_nested_archive_navi
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
-    oxyde_lib::systems::archive_operations::install();
+    oxyde_platform_windows::platform::install();
+    oxyde_archive::systems::archive_operations::install();
 }

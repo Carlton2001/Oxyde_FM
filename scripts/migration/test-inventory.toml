@@ -9,6 +9,7 @@
 "oxyde/example/delete_tree_benchmark" = "Benchmark CLI"
 "oxyde/example/generate_application_icons" = "Icon generator CLI"
 "oxyde/test/linux_archive_workers" = "cfg(target_os = linux)"
+"oxyde-integration-tests/test/linux_archive_workers" = "cfg(target_os = linux)"
 "oxyde/bin/copy_benchmark" = "CLI only, benchmark engine tested in the library"
 "oxyde/bin/oxyde-archive-io-worker" = "Entry point only, exercised by integration tests"
 "oxyde/bin/oxyde-archive-list-worker" = "Entry point only, exercised by integration tests"
@@ -21,12 +22,19 @@
 "oxyde-platform-windows/doc/oxyde_platform_windows" = "No runnable documentation examples"
 "oxyde-platform-windows/lib/oxyde_platform_windows" = "cfg(target_os = windows)"
 "oxyde/test/archive_io_pipeline" = "cfg(target_os = windows)"
+"oxyde-integration-tests/test/archive_io_pipeline" = "cfg(target_os = windows)"
 "oxyde/test/archive_io_worker" = "cfg(target_os = windows)"
+"oxyde-integration-tests/test/archive_io_worker" = "cfg(target_os = windows)"
 "oxyde/test/archive_listing_worker" = "cfg(target_os = windows)"
+"oxyde-integration-tests/test/archive_listing_worker" = "cfg(target_os = windows)"
 "oxyde/test/archive_path_resolution" = "cfg(target_os = windows)"
+"oxyde-integration-tests/test/archive_path_resolution" = "cfg(target_os = windows)"
 "oxyde/test/preview_worker" = "cfg(target_os = windows)"
+"oxyde-integration-tests/test/preview_worker" = "cfg(target_os = windows)"
 "oxyde/test/search_office" = "cfg(target_os = windows)"
+"oxyde-integration-tests/test/search_office" = "cfg(target_os = windows)"
 "oxyde/test/transfer_destination_collisions" = "cfg(target_os = windows)"
+"oxyde-integration-tests/test/transfer_destination_collisions" = "cfg(target_os = windows)"
 "oxyde/bin/copy_benchmark" = "CLI only, benchmark engine tested in the library"
 "oxyde/bin/oxyde-archive-io-worker" = "Entry point only, exercised by integration tests"
 "oxyde/bin/oxyde-archive-list-worker" = "Entry point only, exercised by integration tests"
@@ -4078,3 +4086,32 @@ windows_names = [
 ]
 linux_names = [
 ]
+
+# Lot 8. Whole libtest targets, including the empty harnesses of the other OS.
+[integrations]
+windows = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "8b939711f2995e0e102fcc5181e6aec52065df78",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+    "e6646c1265e030cabe79e434c723618e80c93750",
+    "f3ff4bb86884b6c677525bcfdd9e480c4440ed8f",
+]
+linux = [
+    "1365392065786db25899a7f8ceafa178174a6cf4",
+    "44542c06544aab22093f3b0a339f93ff9eb3f7f5",
+    "88d9c79fde8dd6d184ed072a963489c53593ac54",
+    "dc1690d0715316f433b41db054cb38b6da3697a9",
+    "e6646c1265e030cabe79e434c723618e80c93750",
+    "f3ff4bb86884b6c677525bcfdd9e480c4440ed8f",
+]
+[integrations.targets]
+"oxyde/test/archive_io_pipeline" = "oxyde-integration-tests/test/archive_io_pipeline"
+"oxyde/test/archive_io_worker" = "oxyde-integration-tests/test/archive_io_worker"
+"oxyde/test/archive_listing_worker" = "oxyde-integration-tests/test/archive_listing_worker"
+"oxyde/test/archive_path_resolution" = "oxyde-integration-tests/test/archive_path_resolution"
+"oxyde/test/linux_archive_workers" = "oxyde-integration-tests/test/linux_archive_workers"
+"oxyde/test/preview_worker" = "oxyde-integration-tests/test/preview_worker"
+"oxyde/test/search_content_memory" = "oxyde-integration-tests/test/search_content_memory"
+"oxyde/test/search_office" = "oxyde-integration-tests/test/search_office"
+"oxyde/test/transfer_destination_collisions" = "oxyde-integration-tests/test/transfer_destination_collisions"

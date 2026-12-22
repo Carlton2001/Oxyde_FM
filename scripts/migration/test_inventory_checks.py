@@ -58,6 +58,32 @@ class Comparison(unittest.TestCase):
     def test_identical(self):
         self.check()
 
+    def test_integration_targets(self):
+        old = sample()
+        old["targets"][0]["target"] = "oxyde/test/preview_worker"
+        new = copy.deepcopy(old)
+        policy = tomllib.loads(inventory.POLICY.read_text(encoding="utf-8"))
+        policy["integrations"]["windows"] = [old["sha"]]
+        moves = policy["integrations"]["targets"]
+        policy["integrations"]["targets"] = {t["target"]: moves[t["target"]] for t in old["targets"]}
+        for target in new["targets"]:
+            target["target"] = moves[target["target"]]
+        inventory.compare(old, new, policy)
+        # An addition declared under the historical target follows the move.
+        row = new["targets"][0]["tests"][0]
+        for target in old["targets"]:
+            target["tests"] = [t for t in target["tests"] if t["name"] != row["name"]]
+        with self.assertRaisesRegex(ValueError, "added: "):
+            inventory.compare(old, new, policy)
+        policy["added"] = {old["sha"]: {old["os"]: {f"oxyde/test/preview_worker/{row['name']}": "New scenario."}}}
+        inventory.compare(old, new, policy)
+        row.update(ignored=True, result="ignored")
+        with self.assertRaisesRegex(ValueError, "new ignored test"):
+            inventory.compare(old, new, policy)
+        new["targets"].pop()
+        with self.assertRaisesRegex(ValueError, "invalid integration target move"):
+            inventory.compare(old, new, policy)
+
     def test_removed(self):
         self.rows.pop()
         self.check("removed:")

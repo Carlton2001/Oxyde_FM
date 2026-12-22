@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn native_workspace_rejects_changed_provenance_on_the_same_original_object() {
     let _slot = slot();
-    use oxyde_lib::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
     native(|| {
         let root = tempfile::tempdir().unwrap();
         let archive = root.path().join("provenance.zip");
@@ -25,14 +25,14 @@ fn native_workspace_rejects_changed_provenance_on_the_same_original_object() {
                 Ok(())
             },
             || {
-                oxyde_lib::commands::archive::create_archive_directory_with_quality(
+                oxyde_archive::commands::archive::create_archive_directory_with_quality(
                     &archive.join("after"),
                     "fast",
                 )
             },
         );
         assert!(
-            oxyde_lib::models::error::ArchiveSourceConflict::from_message(
+            oxyde_core::models::error::ArchiveSourceConflict::from_message(
                 &result.unwrap_err().to_string()
             )
         );

@@ -1,9 +1,9 @@
 //! Exercise the public search and its real Windows LPAC worker, not cfg(test) fallbacks.
 #![cfg(target_os = "windows")]
-use oxyde_lib::{
-    commands::search::{advanced_search, AdvancedSearchOptions, QuickSearchEvent},
-    platform::worker_test_support,
-};
+#[path = "../../platform-native/built_binary.rs"]
+mod built_binary;
+use oxyde_platform_windows::platform::worker_test_support;
+use oxyde_search::commands::search::{advanced_search, AdvancedSearchOptions, QuickSearchEvent};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     fs::File,
@@ -55,7 +55,7 @@ fn isolated(test: &str) -> bool {
     };
     copy(&std::env::current_exe().unwrap(), &caller);
     copy(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-image-worker")),
+        &built_binary::path("oxyde-image-worker"),
         &directory.path().join("oxyde-image-worker.exe"),
     );
     let mut command = std::process::Command::new(caller);
@@ -225,7 +225,7 @@ fn office_search_refuses_missing_workers_and_observes_cancellation_and_deadline(
             "<w:p><w:t>positive control</w:t></w:p>",
         )],
     );
-    let executable = Path::new(env!("CARGO_BIN_EXE_oxyde-image-worker"));
+    let executable = &built_binary::path("oxyde-image-worker");
     let run = worker_test_support::preview::run_office_search_in;
     assert_eq!(
         run(executable, &path, Duration::from_secs(15), &|| Ok(())).unwrap(),
@@ -261,5 +261,5 @@ fn office_search_refuses_missing_workers_and_observes_cancellation_and_deadline(
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
+    oxyde_platform_windows::platform::install();
 }

@@ -9,10 +9,11 @@ The `archive_extraction_benchmark` example measures production extraction withou
 Close Oxyde before rebuilding shared binaries:
 
 ```powershell
-cargo build --offline --bins --example archive_compression_benchmark
 $env:RUST_LOG = "warn,oxyde_lib::archive_timing=info"
-cargo run --offline --example archive_compression_benchmark -- "C:\data\folder"
+python scripts/test_workers.py --offline -- cargo run --offline --locked --example archive_compression_benchmark -- "C:\data\folder"
 ```
+
+The [launcher](../guides/development.md#check-a-change) builds the I/O worker and passes its path, which the tool prints. Without it, the tool stops. For a release measurement, add `--profile release` before the first `--`.
 
 A second argument picks the format: `zip` (default), `7z`, `tar` or `tar.zst`. An optional third filters a mode, such as `production-normal-turbo`, or `turbo` for both Turbo qualities. The report shows the codec's effective level (TAR: 0).
 

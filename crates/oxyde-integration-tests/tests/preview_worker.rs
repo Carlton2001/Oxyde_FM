@@ -1,7 +1,9 @@
 #![cfg(target_os = "windows")]
-use oxyde_lib::platform;
-use oxyde_lib::platform::worker_test_support::preview as transport;
-use oxyde_lib::utils::preview_protocol::{self, Reply};
+#[path = "../../platform-native/built_binary.rs"]
+mod built_binary;
+use oxyde_platform_windows::platform;
+use oxyde_platform_windows::platform::worker_test_support::preview as transport;
+use oxyde_platform_windows::preview_protocol::{self, Reply};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -17,8 +19,8 @@ fn minimal_image_worker_renders_png_and_svg_under_zero_capability_lpac() {
         let source = directory.path().join(name);
         std::fs::write(&source, data).unwrap();
         let held = platform::platform().retain_archive_source(&source).unwrap();
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_oxyde-image-worker"));
-        command.arg(oxyde_lib::commands::image_handle_worker::FLAG);
+        let mut command = std::process::Command::new(built_binary::path("oxyde-image-worker"));
+        command.arg(oxyde_preview_protocol::modes::image::FLAG);
         let bytes = transport::supervise_source(command, &held.file, Duration::from_secs(15),
             512 * 1024 * 1024, preview_protocol::MAX_REPLY, &|| Ok(())).unwrap();
         let Reply::Images { frames, .. } = preview_protocol::decode(&bytes).unwrap() else { panic!("LPAC image unavailable") };
@@ -44,7 +46,7 @@ fn isolated_office_text_uses_only_selected_handle_and_rejects_missing_worker_wit
     zip.finish().unwrap();
     let before = std::fs::read(&source).unwrap();
     let bytes = transport::run_office_text_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-image-worker")),
+        &built_binary::path("oxyde-image-worker"),
         &source,
         Duration::from_secs(15),
     )
@@ -53,9 +55,9 @@ fn isolated_office_text_uses_only_selected_handle_and_rejects_missing_worker_wit
         matches!(preview_protocol::decode(&bytes).unwrap(), Reply::Text(text) if text == "selected text")
     );
     let held = platform::platform().retain_archive_source(&source).unwrap();
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_oxyde-image-worker"));
+    let mut command = std::process::Command::new(built_binary::path("oxyde-image-worker"));
     command
-        .arg(oxyde_lib::commands::office_handle_worker::FLAG)
+        .arg(oxyde_preview_protocol::modes::office::FLAG)
         .arg("document:docx");
     let bytes = transport::supervise_source(
         command,
@@ -86,7 +88,7 @@ fn isolated_office_text_uses_only_selected_handle_and_rejects_missing_worker_wit
 
 fn worker(mode: &str, source: &Path) -> Reply {
     let bytes = transport::run_in(
-        Path::new(env!("CARGO_BIN_EXE_oxyde")),
+        &built_binary::path("oxyde"),
         mode,
         source,
         Duration::from_secs(15),
@@ -273,8 +275,8 @@ fn actual_worker_renders_pdf_and_reads_office_thumbnail_and_text() {
 }
 
 fn powershell(script: &str) -> std::process::Command {
-    let path = oxyde_lib::platform::platform()
-        .system_executable(oxyde_lib::platform::SystemExecutable::PowerShell)
+    let path = oxyde_platform_windows::platform::platform()
+        .system_executable(oxyde_platform_api::platform::SystemExecutable::PowerShell)
         .unwrap();
     let mut command = std::process::Command::new(path);
     command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
@@ -387,7 +389,7 @@ fn actual_video_worker_streams_pixels_timestamps_and_releases_source_on_stop() {
         tiny_video(&path, jpeg);
         let mut frames = Vec::new();
         transport::stream_in(
-            Path::new(env!("CARGO_BIN_EXE_oxyde")),
+            &built_binary::path("oxyde"),
             &path,
             &mut |image, pts| {
                 frames.push((image, pts));
@@ -434,5 +436,5 @@ fn stream_supervisor_cancels_stalled_native_work_and_rejects_invalid_packets() {
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
+    oxyde_platform_windows::platform::install();
 }

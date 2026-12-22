@@ -9,10 +9,10 @@ fn crashing_cache_child() {
     let base = PathBuf::from(base);
     let receipt = base.join("crash-receipt");
     native(|| {
-        oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
-            oxyde_lib::utils::archive_mutation_test::with_hook_for_tests(
+        oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
+            oxyde_archive::utils::archive_mutation_test::with_hook_for_tests(
                 move |stage, _, data| {
-                    if stage == oxyde_lib::utils::archive_mutation_test::Stage::CacheWritten {
+                    if stage == oxyde_archive::utils::archive_mutation_test::Stage::CacheWritten {
                         fs::write(
                             &receipt,
                             data.parent().unwrap().to_string_lossy().as_bytes(),
@@ -22,7 +22,7 @@ fn crashing_cache_child() {
                     Ok(())
                 },
                 || {
-                    oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    oxyde_archive::commands::archive::prepare_archive_file_for_open(
                         &base.join("input.zip/document"),
                     )
                 },
@@ -67,8 +67,8 @@ fn native_cache_recovers_a_durable_entry_after_the_preparing_process_exits_witho
     // production or rewriting a protected ownership record in the fixture.
     std::thread::sleep(Duration::from_secs(61));
     let opened = native(|| {
-        oxyde_lib::commands::archive::with_archive_cache_base_for_tests(base.path(), || {
-            oxyde_lib::commands::archive::prepare_archive_file_for_open(
+        oxyde_archive::commands::archive::with_archive_cache_base_for_tests(base.path(), || {
+            oxyde_archive::commands::archive::prepare_archive_file_for_open(
                 &base.path().join("input.zip/document"),
             )
         })

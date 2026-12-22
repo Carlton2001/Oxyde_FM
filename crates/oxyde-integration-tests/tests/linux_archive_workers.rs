@@ -1,10 +1,7 @@
 //! The production archive path on Linux: codecs in confined workers, effects in the
 //! parent. Unit tests compile the local codecs instead and do not prove this one.
 #![cfg(target_os = "linux")]
-use oxyde_lib::{
-    systems::file_ops::{FileOpType, FileOperation, FileOperationManager},
-    utils::archive_io_protocol::with_worker_executable_for_tests,
-};
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
 use std::{
     fs,
     io::Write,
@@ -15,23 +12,7 @@ use std::{
 mod iso;
 
 fn confined<T>(run: impl FnOnce() -> T) -> T {
-    if std::env::var_os("OXYDE_TEST_ARCHIVE_IO_WORKER").is_some()
-        || std::env::var_os("OXYDE_TEST_ARCHIVE_LIST_WORKER").is_some()
-    {
-        let workers = oxyde_platform_linux::platform::fixtures::ArchiveWorkers::from_env();
-        assert_eq!(
-            workers.list,
-            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-list-worker"))
-        );
-        assert_eq!(
-            workers.io,
-            Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker"))
-        );
-    }
-    with_worker_executable_for_tests(
-        Path::new(env!("CARGO_BIN_EXE_oxyde-archive-io-worker")),
-        run,
-    )
+    oxyde_platform_linux::platform::fixtures::ArchiveWorkers::from_env().run(run)
 }
 
 fn operation(kind: FileOpType) -> Arc<Mutex<FileOperation>> {
@@ -239,21 +220,25 @@ fn a_selected_file_opens_and_exports_from_every_family() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("cache");
         fs::create_dir(&base).unwrap();
-        oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
+        oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
             for (index, (source, name, expected)) in fixtures(temp.path()).into_iter().enumerate() {
                 let virtual_file = source.join(name);
                 let cached =
-                    oxyde_lib::commands::archive::prepare_archive_file_for_open(&virtual_file)
+                    oxyde_archive::commands::archive::prepare_archive_file_for_open(&virtual_file)
                         .unwrap();
                 assert_eq!(fs::read(&cached).unwrap(), expected, "{source:?}");
                 let folder = temp.path().join(format!("export-{index}"));
                 fs::create_dir(&folder).unwrap();
-                let first =
-                    oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder)
-                        .unwrap();
-                let second =
-                    oxyde_lib::commands::archive::extract_archive_file_to(&virtual_file, &folder)
-                        .unwrap();
+                let first = oxyde_archive::commands::archive::extract_archive_file_to(
+                    &virtual_file,
+                    &folder,
+                )
+                .unwrap();
+                let second = oxyde_archive::commands::archive::extract_archive_file_to(
+                    &virtual_file,
+                    &folder,
+                )
+                .unwrap();
                 assert_ne!(first, second);
                 assert_eq!(fs::read(&first).unwrap(), expected);
                 assert_eq!(
@@ -261,10 +246,12 @@ fn a_selected_file_opens_and_exports_from_every_family() {
                     2,
                     "staging left behind"
                 );
-                assert!(oxyde_lib::commands::archive::prepare_archive_file_for_open(
-                    &source.join("absent.txt")
-                )
-                .is_err());
+                assert!(
+                    oxyde_archive::commands::archive::prepare_archive_file_for_open(
+                        &source.join("absent.txt")
+                    )
+                    .is_err()
+                );
             }
         });
     });
@@ -360,16 +347,18 @@ fn a_single_compressed_file_extracts_beside_its_archive_and_opens() {
             assert_eq!(fs::read(&source).unwrap(), data);
             let base = temp.path().join("cache");
             fs::create_dir(&base).unwrap();
-            oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
-                let opened = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+            oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
+                let opened = oxyde_archive::commands::archive::prepare_archive_file_for_open(
                     &source.join("notes.txt"),
                 )
                 .unwrap();
                 assert_eq!(fs::read(opened).unwrap(), content, "{extension}");
-                assert!(oxyde_lib::commands::archive::prepare_archive_file_for_open(
-                    &source.join("other.txt")
-                )
-                .is_err());
+                assert!(
+                    oxyde_archive::commands::archive::prepare_archive_file_for_open(
+                        &source.join("other.txt")
+                    )
+                    .is_err()
+                );
             });
         }
     });
@@ -404,7 +393,7 @@ fn a_foreign_or_truncated_compressed_file_publishes_nothing() {
     });
 }
 
-/// `OXYDE_ARCHIVE_BENCH_DIR=<folder> cargo test --offline --test linux_archive_workers -- --ignored --nocapture`
+/// `OXYDE_ARCHIVE_BENCH_DIR=<folder> python3 scripts/test_workers.py --offline -- cargo test --offline -p oxyde-integration-tests --test linux_archive_workers -- --ignored --nocapture`
 #[test]
 #[ignore = "measures throughput on a chosen filesystem"]
 fn throughput() {
@@ -554,8 +543,8 @@ fn rar_set(folder: &Path, password: Option<&str>, headers: bool) -> Vec<PathBuf>
 /// A split RAR is listed, extracted and opened from any of its volumes, through the broker.
 #[test]
 fn rar_volume_sets_list_extract_and_open() {
-    use oxyde_lib::models::error::ArchivePasswordFailure;
-    use oxyde_lib::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_core::models::error::ArchivePasswordFailure;
     confined(|| {
         for (password, headers) in [
             (None, false),
@@ -568,7 +557,7 @@ fn rar_volume_sets_list_extract_and_open() {
             let volumes = rar_set(temp.path(), password, headers);
             let (first, second) = (&volumes[0], &volumes[1]);
             let list = |path: &Path| {
-                oxyde_lib::commands::archive::list_archive_contents(
+                oxyde_archive::commands::archive::list_archive_contents(
                     path.to_string_lossy().into_owned(),
                     String::new(),
                 )
@@ -579,7 +568,7 @@ fn rar_volume_sets_list_extract_and_open() {
                     Some(ArchivePasswordFailure::Required)
                 );
                 remember(first, ArchiveSecret::new("wrong".into()).unwrap());
-                let refused = oxyde_lib::commands::archive::verify_archive_password(first)
+                let refused = oxyde_archive::commands::archive::verify_archive_password(first)
                     .unwrap_err()
                     .to_string();
                 assert_eq!(
@@ -589,7 +578,7 @@ fn rar_volume_sets_list_extract_and_open() {
             }
             if let Some(password) = password {
                 remember(first, ArchiveSecret::new(password.into()).unwrap());
-                oxyde_lib::commands::archive::verify_archive_password(first).unwrap();
+                oxyde_archive::commands::archive::verify_archive_password(first).unwrap();
             }
             let mut names: Vec<_> = list(first)
                 .unwrap()
@@ -622,12 +611,12 @@ fn rar_volume_sets_list_extract_and_open() {
             );
             assert_eq!(fs::read(target.join("noise.bin")).unwrap().len(), 300_000);
             assert_eq!(fs::read(target.join("last.txt")).unwrap(), b"tail");
-            oxyde_lib::commands::archive::with_archive_cache_base_for_tests(&base, || {
+            oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
                 for (member, expected) in [
                     ("docs/note.txt", &b"secret payload"[..]),
                     ("last.txt", &b"tail"[..]),
                 ] {
-                    let cached = oxyde_lib::commands::archive::prepare_archive_file_for_open(
+                    let cached = oxyde_archive::commands::archive::prepare_archive_file_for_open(
                         &first.join(member),
                     )
                     .unwrap();
@@ -652,6 +641,6 @@ fn rar_volume_sets_list_extract_and_open() {
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn install_test_platform() {
-    oxyde_lib::platform::install();
-    oxyde_lib::systems::archive_operations::install();
+    oxyde_platform_linux::platform::install();
+    oxyde_archive::systems::archive_operations::install();
 }

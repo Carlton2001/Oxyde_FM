@@ -25,7 +25,7 @@ The [archive contract](../../crates/oxyde-fs/src/systems/file_ops/archives.rs) b
 
 The implementation calls back into the engine to copy resolved paths with `perform_copy_real`. It lends opaque guards and a budget to the copy and keeps ownership of the trees through the last effect. The guards let the copy adopt and verify outputs and remove replacements. Both sides report through the same `FileOperation`, including pause, cancellation, progress, publication and per-item outcomes. The implementation clears effects at temporary paths before history is recorded. The engine decides which real effects can be undone.
 
-Local `cfg(test)` variants only serve unit tests, which do not prove the production path (`cfg(not(test))`). `tests/archive_io_pipeline.rs` and `tests/linux_archive_workers.rs` link the library without `cfg(test)` and exercise the real Windows and Linux workers.
+Local `cfg(test)` variants only serve unit tests, which do not prove the production path (`cfg(not(test))`). `archive_io_pipeline` and `linux_archive_workers`, in [`oxyde-integration-tests`](../../crates/oxyde-integration-tests/tests/README.md), link the engine crates without `cfg(test)` and exercise the real Windows and Linux workers.
 
 ## Formats and mutations
 

@@ -318,7 +318,7 @@ L'ordre recommandé est 0 → 1 → 2 → 2b → 3 → 4 → 5a → 5b → 6 →
 
 **Fixtures avant le premier déplacement du lot 3.** Une dépendance n'est pas compilée avec le `cfg(test)` de son consommateur. Recenser les aides privées utilisées par plusieurs futurs packages, dont `test_iso_image`, `windows_reparse_tests` et les auxiliaires du simulateur de flux de archive_io_codec.rs. Pour chaque aide, identifier ses consommateurs et distinguer les données de test des fonctions de production à tester.
 
-- Réutiliser tests/support/iso.rs après comparaison des images produites. Inclure la source commune dans les modules de tests concernés par `#[path]`, sous `#[cfg(test)]`. Garder les noms des scénarios, leur parent Rust et les éventuels adaptateurs privés locaux.
+- Réutiliser support/iso.rs (dans crates/oxyde-integration-tests/tests depuis le lot 8) après comparaison des images produites. Inclure la source commune dans les modules de tests concernés par `#[path]`, sous `#[cfg(test)]`. Garder les noms des scénarios, leur parent Rust et les éventuels adaptateurs privés locaux.
 - Pour les jonctions, isoler les utilitaires Windows dans tests/support avec `#[cfg(all(test, target_os = "windows"))]` côté consommateur. Fournir depuis le test le service natif ou le chemin de PowerShell requis par l'aide. Garder les dépendances Windows en développement sous condition de cible.
 - Ne pas exporter de fonction privée pour les besoins d'un autre package. Si un scénario exige des détails internes de deux modules, conserver les assertions privées chez leur propriétaire et tester leur interaction via le contrat public. Compiler et exécuter les filtres de chaque consommateur séparément dès son extraction, puis après le transfert de tests/support au lot 8.
 
@@ -424,7 +424,7 @@ Dans src, 531 fichiers portent les 2 139 annotations déjà rangées. Sur les 56
 
 - **Unité et comportement interne** — au plus près du module, dans son sous-dossier tests/. Nommer le fichier d'après le comportement. Garder le parent Rust, les imports privés, les attributs de cible et les fixtures. Quand le module change de package, ses tests le suivent dans le même commit, sauf ceux que les transformations T01 à T06 renvoient au consommateur.
 - **Contrat public autonome** — dans crates/<package>/tests/ si le scénario vérifie réellement la frontière publique sans l'application. Les tests de fonctions privées restent locaux. Les tests binaires de compatibilité interprocessus rejoignent oxyde-integration-tests.
-- **Application et processus** — garder les neuf cibles de tests/ et leurs noms. Un fichier racine est un binaire Cargo. Ne pas multiplier les binaires pour classer les scénarios. Utiliser des sous-modules dans un dossier de la suite et garder tests/support/ pour les ressources partagées. Les modules de fixtures inclus par les tests unitaires ne créent ni cible supplémentaire ni dépendance Cargo vers oxyde-integration-tests. Les programmes auxiliaires compilés séparément gardent leurs chemins jusqu'à mise à jour des références.
+- **Application et processus** — garder les neuf cibles de crates/oxyde-integration-tests/tests/ et leurs noms. Un fichier racine est un binaire Cargo. Ne pas multiplier les binaires pour classer les scénarios. Utiliser des sous-modules dans un dossier de la suite et garder tests/support/ pour les ressources partagées. Les modules de fixtures inclus par les tests unitaires ne créent ni cible supplémentaire ni dépendance Cargo vers oxyde-integration-tests. Les programmes auxiliaires compilés séparément gardent leurs chemins jusqu'à mise à jour des références.
 - **DLL, scripts, visuel** — conserver les tests de la DLL dans son package autonome, les contrôles PowerShell sous scripts/tests et les parcours manuels dans le guide visuel. Un test de modèle GPUI ne vérifie pas le rendu natif.
 
 ### Cartographie des suites publiques à conserver
@@ -441,11 +441,11 @@ Dans src, 531 fichiers portent les 2 139 annotations déjà rangées. Sur les 56
 | search_content_memory | Les deux | Mémoire de recherche. Garder un binaire isolé pour les compteurs d'allocation |
 | transfer_destination_collisions | Windows | Planification et collisions de destination |
 
-Avant le lot 8, les suites utilisent notamment CARGO_BIN_EXE_oxyde-archive-io-worker, CARGO_BIN_EXE_oxyde-image-worker et CARGO_BIN_EXE_oxyde. Déplacer les cibles binaires hors du package de ces tests oblige à revoir leur localisation. Appliquer les deux bascules de sondes des lots 6 et 8, y compris les références à CARGO_MANIFEST_DIR. Éviter la recherche implicite dans PATH ou un ancien target/debug.
+Avant le lot 8, les suites utilisaient notamment CARGO_BIN_EXE_oxyde-archive-io-worker, CARGO_BIN_EXE_oxyde-image-worker et CARGO_BIN_EXE_oxyde. Depuis, elles reçoivent les chemins `OXYDE_TEST_*` de scripts/test_workers.py, ce qui les rend indépendantes du package des binaires. Éviter la recherche implicite dans PATH ou un ancien target/debug.
 
 ### Ordre de rangement
 
-1. Compléter tests/README.md avec les filtres locaux, les deux plateformes et les prérequis. Le guide de développement reste l'autorité pour les tests unitaires. Ne pas maintenir une seconde liste manuelle des milliers de fonctions.
+1. Compléter crates/oxyde-integration-tests/tests/README.md avec les filtres locaux, les deux plateformes et les prérequis. Le guide de développement reste l'autorité pour les tests unitaires. Ne pas maintenir une seconde liste manuelle des milliers de fonctions.
 2. Comparer les noms qualifiés et les résultats des deux modules du pilote sous Windows avec `windows/run4/tests.json` du lot 0. `platform::windows_preview_cache::tests::` compte 20 tests et `systems::file_copy::tests::` en compte 27. Les 11 tests Linux de `platform::linux_file_copy::tests::` exercent un autre module.
 3. Revoir les 27 annotations de file_copy/tests/scenarios.rs, renommé au lot 1, par thèmes de publication, identité, reprise et jonctions. Pour history_file_undo/tests/tests.rs, 37 annotations, distinguer preuves, dossiers, corbeille et reprise après erreur. Si une séparation physique modifie le parent Rust ou impose de publier des helpers, garder un fichier thématique unique et des sections internes. Éviter les déplacements de masse.
 4. Au lot 3, distinguer tests de noms dans archive_security/tests/names.rs et scénarios natifs de rétention des dossiers aujourd'hui dans le module. Préparer les fixtures ISO et de jonctions selon les lots 3 et 4. Conserver les sondes externes et la suite lente ensemble jusqu'au transfert du lot 8. Avant de déplacer les helpers doc(hidden), vérifier leur usage par les tests d'intégration qui lient la bibliothèque sans cfg(test).
@@ -463,6 +463,4 @@ Avant le lot 8, les suites utilisent notamment CARGO_BIN_EXE_oxyde-archive-io-wo
 
 ### Références du dépôt
 
-Au lot 8, actualiser les liens vers tests/README.md dans ce rapport et les guides.
-
-[Développement](../guides/development.md) · [Suites publiques](../../tests/README.md) · [Graphe des crates](crate-graph.md) · [Archives](../architecture/archives.md) · [Limites de sécurité](../security/status.md) · [Aperçus](../architecture/previews.md) · [Interface](../architecture/interface.md) · [Intégration système](../architecture/system-integration.md) · [Arrêt](../diagnostics/shutdown.md)
+[Développement](../guides/development.md) · [Suites publiques](../../crates/oxyde-integration-tests/tests/README.md) · [Graphe des crates](crate-graph.md) · [Archives](../architecture/archives.md) · [Limites de sécurité](../security/status.md) · [Aperçus](../architecture/previews.md) · [Interface](../architecture/interface.md) · [Intégration système](../architecture/system-integration.md) · [Arrêt](../diagnostics/shutdown.md)
