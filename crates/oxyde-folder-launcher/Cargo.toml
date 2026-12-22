@@ -1,13 +1,16 @@
 [package]
 name = "oxyde-folder-launcher"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
 build = "../platform-native/helper_build.rs"
 
+[lints]
+workspace = true
+
 [build-dependencies]
-embed-resource = "3.0.11"
+embed-resource.workspace = true
 
 # An empty program on Linux, where the desktop opens folders with Oxyde itself.
 [target.'cfg(target_os = "windows")'.dependencies]

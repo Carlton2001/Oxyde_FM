@@ -34,6 +34,61 @@ exclude = [
 
 [workspace.package]
 version = "2.3.3"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[workspace.lints.clippy]
+# Readonly is only cleared on Windows and in tests, where it removes
+# FILE_ATTRIBUTE_READONLY rather than granting Unix world-write access.
+permissions_set_readonly_false = "allow"
+
+# External crates that several members use. Each member adds the features it needs.
+[workspace.dependencies]
+base64 = "0.23"
+blake3 = "1.8.3"
+bzip2 = "0.6.1"
+chrono = "0.4.43"
+ctor = "1.0.14"
+dirs = "7.0.0"
+embed-resource = "3.0.11"
+env_logger = "0.11.11"
+flate2 = "1.0.30"
+futures = "0.3"
+glob = "0.3.1"
+# Keep both GPUI crates on the same Zed stable release; the crates.io release
+# has the same version number but an older API.
+gpui = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+image = { version = "0.25.1", default-features = false }
+jwalk = "0.9.0"
+libc = "0.2"
+lofty = "0.25.4"
+log = "0.4"
+lz4_flex = "0.14.0"
+lzma-rust2 = { version = "0.25", default-features = false }
+notify = "9.0.0"
+percent-encoding = "2.3.1"
+rars = { version = "0.13.2", default-features = false }
+raw-window-handle = "0.6.2"
+rayon = "1.11.0"
+regex = "1.10"
+roxmltree = "0.21"
+rustix = { version = "1.1.6", default-features = false }
+serde = "1"
+serde_json = "1"
+sevenz-rust2 = "0.25.0"
+tar = "0.4.40"
+tempfile = "3.10"
+tokio = "1"
+trash = "5.2.9"
+unicode-normalization = "0.1.23"
+unicode-segmentation = "1.11.0"
+uuid = "1.20.0"
+walkdir = "2.5.0"
+windows = "0.62.2"
+zeroize = "1.9.0"
+zip = "9.0.4"
+zstd = "0.14.0"
 
 # GPUI refreshes the scene while the native window moves. Keep development
 # builds responsive while preserving debug information and assertions.

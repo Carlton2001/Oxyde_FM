@@ -1,22 +1,25 @@
 [package]
 name = "oxyde-archive-codec"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
 oxyde-core = { path = "../oxyde-core" }
-zip = { version = "9.0.4", features = ["chrono"] }
-sevenz-rust2 = "0.25.0"
+zip = { workspace = true, features = ["chrono"] }
+sevenz-rust2.workspace = true
 # Read-only, in confined workers: young and fast-moving, never trusted in the parent.
-rars = { version = "0.13.2", default-features = false, features = ["encryption"] }
-chrono = { version = "0.4.43", features = ["serde"] }
-tar = "0.4.40"
-flate2 = "1.0.30"
-lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
-zstd = { version = "0.14.0", features = ["zstdmt"] }
-bzip2 = "0.6.1"
-lz4_flex = "0.14.0"
-blake3 = "1.8.3"
+rars = { workspace = true, features = ["encryption"] }
+chrono = { workspace = true, features = ["serde"] }
+tar.workspace = true
+flate2.workspace = true
+lzma-rust2 = { workspace = true, features = ["std", "encoder", "optimization", "xz"] }
+zstd = { workspace = true, features = ["zstdmt"] }
+bzip2.workspace = true
+lz4_flex.workspace = true
+blake3.workspace = true

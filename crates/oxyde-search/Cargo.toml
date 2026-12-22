@@ -1,40 +1,43 @@
 [package]
 name = "oxyde-search"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 oxyde-core = { path = "../oxyde-core" }
 oxyde-platform-api = { path = "../oxyde-platform-api" }
 oxyde-archive = { path = "../oxyde-archive" }
-blake3 = "1.8.3"
+blake3.workspace = true
 dashmap = "6.1.0"
-glob = "0.3.1"
-jwalk = "0.9.0"
-log = "0.4"
-rayon = "1.11.0"
-regex = "1.10"
+glob.workspace = true
+jwalk.workspace = true
+log.workspace = true
+rayon.workspace = true
+regex.workspace = true
 regex-automata = { version = "0.4.18", default-features = false, features = ["std", "syntax", "nfa-thompson", "unicode"] }
-tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
-unicode-normalization = "0.1.23"
-walkdir = "2.5.0"
-serde = { version = "1", features = ["derive"] }
-tempfile = "3.10"
+tokio = { workspace = true, features = ["fs", "sync", "time", "rt-multi-thread"] }
+unicode-normalization.workspace = true
+walkdir.workspace = true
+serde = { workspace = true, features = ["derive"] }
+tempfile.workspace = true
 
 [dev-dependencies]
-ctor = "1.0.14"
+ctor.workspace = true
 oxyde-archive-codec = { path = "../oxyde-archive-codec" }
-sevenz-rust2 = "0.25.0"
-lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
-zstd = { version = "0.14.0", features = ["zstdmt"] }
-bzip2 = "0.6.1"
-flate2 = "1.0.30"
-zip = { version = "9.0.4", features = ["chrono"] }
-rars = { version = "0.13.2", default-features = false, features = ["encryption", "write"] }
+sevenz-rust2.workspace = true
+lzma-rust2 = { workspace = true, features = ["std", "encoder", "optimization", "xz"] }
+zstd = { workspace = true, features = ["zstdmt"] }
+bzip2.workspace = true
+flate2.workspace = true
+zip = { workspace = true, features = ["chrono"] }
+rars = { workspace = true, features = ["encryption", "write"] }
 oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
-tar = "0.4.40"
+tar.workspace = true
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 oxyde-platform-windows = { path = "../oxyde-platform-windows", features = ["test-support"] }

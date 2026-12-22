@@ -1,9 +1,12 @@
 [package]
 name = "oxyde-integration-tests"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dev-dependencies]
 oxyde-archive = { path = "../oxyde-archive" }
@@ -13,26 +16,26 @@ oxyde-platform-api = { path = "../oxyde-platform-api" }
 oxyde-core = { path = "../oxyde-core" }
 oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
 oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }
-ctor = "1.0.14"
-tokio = { version = "1", features = ["fs", "sync", "time", "rt-multi-thread"] }
-zip = { version = "9.0.4", features = ["chrono"] }
-tar = "0.4.40"
-walkdir = "2.5.0"
-tempfile = "3.10"
-sevenz-rust2 = "0.25.0"
+ctor.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "time", "rt-multi-thread"] }
+zip = { workspace = true, features = ["chrono"] }
+tar.workspace = true
+walkdir.workspace = true
+tempfile.workspace = true
+sevenz-rust2.workspace = true
 # Pure Rust xz and LZMA-alone, already locked through zip and sevenz-rust2.
-lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
-zstd = { version = "0.14.0", features = ["zstdmt"] }
-bzip2 = "0.6.1"
-lz4_flex = "0.14.0"
+lzma-rust2 = { workspace = true, features = ["std", "encoder", "optimization", "xz"] }
+zstd = { workspace = true, features = ["zstdmt"] }
+bzip2.workspace = true
+lz4_flex.workspace = true
 # Builds RAR fixtures; the application itself never writes RAR.
-rars = { version = "0.13.2", default-features = false, features = ["encryption", "write"] }
-flate2 = "1.0.30"
+rars = { workspace = true, features = ["encryption", "write"] }
+flate2.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 oxyde-platform-windows = { path = "../oxyde-platform-windows", features = ["test-support"] }
-image = { version = "0.25.1", default-features = false, features = ["png", "gif", "jpeg"] }
-windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem", "Win32_System_Ioctl", "Win32_System_IO", "Win32_System_Pipes", "Win32_Security"] }
+image = { workspace = true, features = ["png", "gif", "jpeg"] }
+windows = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Ioctl", "Win32_System_IO", "Win32_System_Pipes", "Win32_Security"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 oxyde-platform-linux = { path = "../oxyde-platform-linux", features = ["test-support"] }

@@ -1,16 +1,19 @@
 [package]
 name = "oxyde-archive-io-worker"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
 build = "../platform-native/helper_build.rs"
 
+[lints]
+workspace = true
+
 [build-dependencies]
-embed-resource = "3.0.11"
+embed-resource.workspace = true
 
 [dependencies]
 oxyde-archive-codec = { path = "../oxyde-archive-codec" }
 oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
 oxyde-worker-runtime = { path = "../oxyde-worker-runtime" }
-uuid = "1.20.0"
+uuid.workspace = true

@@ -1,15 +1,18 @@
 [package]
 name = "oxyde-rename"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 oxyde-core = { path = "../oxyde-core" }
-chrono = { version = "0.4.43", features = ["serde"] }
-regex = "1.10"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-unicode-normalization = "0.1.23"
-unicode-segmentation = "1.11.0"
+chrono = { workspace = true, features = ["serde"] }
+regex.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+unicode-normalization.workspace = true
+unicode-segmentation.workspace = true

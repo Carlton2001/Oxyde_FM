@@ -1,21 +1,24 @@
 [package]
 name = "oxyde-config"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 oxyde-core = { path = "../oxyde-core" }
 oxyde-platform-api = { path = "../oxyde-platform-api" }
 oxyde-rename = { path = "../oxyde-rename" }
-log = "0.4"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tempfile = "3.10"
+log.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
-ctor = "1.0.14"
+ctor.workspace = true
 
 # A configuration missing on disk takes the interface's language from the platform.
 [target.'cfg(target_os = "windows")'.dev-dependencies]

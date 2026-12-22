@@ -1,28 +1,33 @@
 [package]
 name = "oxyde-preview"
 version.workspace = true
-edition = "2021"
-license = "GPL-3.0-only"
+edition.workspace = true
+license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 oxyde-core = { path = "../oxyde-core" }
 oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }
-blake3 = "1.8.3"
-chrono = { version = "0.4.43", features = ["serde"] }
-flate2 = "1.0.30"
-image = { version = "0.25.1", default-features = false, features = [
+blake3.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+flate2.workspace = true
+# Keep current image decoders and rayon, without the unused AVIF encoder.
+# `avif` enables ravif/rav1e, not AVIF decoding (`avif-native` is separate).
+image = { workspace = true, features = [
     "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",
     "pnm", "qoi", "rayon", "tga", "tiff", "webp",
 ] }
 kamadak-exif = "0.6.1"
-lofty = "0.25.4"
-log = "0.4"
-regex = "1.10"
-roxmltree = "0.21"
-serde = { version = "1", features = ["derive"] }
+lofty.workspace = true
+log.workspace = true
+regex.workspace = true
+roxmltree.workspace = true
+serde = { workspace = true, features = ["derive"] }
 usvg = { version = "0.49", default-features = false, features = ["svgz"] }
-zip = { version = "9.0.4", features = ["chrono"] }
+zip = { workspace = true, features = ["chrono"] }
 
 [dev-dependencies]
-tempfile = "3.10"
+tempfile.workspace = true
