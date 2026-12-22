@@ -56,8 +56,8 @@ The `gpu-atlas-create`, `gpu-atlas-remove` and `gpu-atlas-destroy` logs come fro
 Manual probes, each run alone:
 
 ```powershell
-cargo test --offline --locked --lib directx_image_upload_memory_lifecycle -- --ignored --test-threads=1 --nocapture
-cargo test --offline --locked --lib directx_image_initial_data_memory_lifecycle -- --ignored --test-threads=1 --nocapture
+cargo test --offline --locked -p oxyde-platform-windows --lib directx_image_upload_memory_lifecycle -- --ignored --test-threads=1 --nocapture
+cargo test --offline --locked -p oxyde-platform-windows --lib directx_image_initial_data_memory_lifecycle -- --ignored --test-threads=1 --nocapture
 cargo test --offline --locked -p oxyde-ui --lib native_viewer_large_image_graphics_memory -- --ignored --test-threads=1 --nocapture
 ```
 

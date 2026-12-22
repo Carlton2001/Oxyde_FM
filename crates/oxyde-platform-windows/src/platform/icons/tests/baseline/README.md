@@ -15,7 +15,7 @@ Lancer manuellement sous Windows, avec un TEMP/TMP privé et les permissions
 natives de création des fichiers temporaires :
 
 ```powershell
-cargo test --offline --locked --lib platform::icons::comparison_tests::compare_original_and_optimized_icons -- --ignored --exact --test-threads=1 --nocapture
+cargo test --offline --locked -p oxyde-platform-windows --lib platform::icons::comparison_tests::compare_original_and_optimized_icons -- --ignored --exact --test-threads=1 --nocapture
 ```
 
 `OXYDE_ICON_BENCH_REPORT` permet de choisir le fichier JSON des mesures brutes.

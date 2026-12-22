@@ -18,7 +18,7 @@ le profil de GPUI. Il s'agit d'une comparaison des méthodes, pas des deux
 applications complètes ni de leurs versions de bibliothèques respectives.
 
 ```powershell
-cargo test --offline --locked --lib platform::icons::tauri_comparison_tests::compare_tauri_and_gpui_icons -- --ignored --exact --test-threads=1 --nocapture
+cargo test --offline --locked -p oxyde-platform-windows --lib platform::icons::tauri_comparison_tests::compare_tauri_and_gpui_icons -- --ignored --exact --test-threads=1 --nocapture
 ```
 
 Utiliser un TEMP/TMP privé et les permissions natives de création des fichiers

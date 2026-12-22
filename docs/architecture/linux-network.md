@@ -38,15 +38,15 @@ Nautilus does not speak SMB itself: GIO asks GVfs to mount the location, GVfs as
 
 ## Testing
 
-- `cargo test linux_gio`: recognized schemes, network mounts in the FUSE folder.
-- `cargo test --lib linux_gio -- --ignored recent_servers` (alone: it changes `XDG_CONFIG_HOME`) and `a_cancelled_connection` (needs GVfs).
+- `cargo test -p oxyde-platform-linux linux_gio`: recognized schemes, network mounts in the FUSE folder.
+- `cargo test -p oxyde-platform-linux --lib linux_gio -- --ignored recent_servers` (alone: it changes `XDG_CONFIG_HOME`) and `a_cancelled_connection` (needs GVfs).
 - Local Samba server, then the ignored test (wrong password asked again then canceled, mount, no new prompt once mounted, share list, double unmount):
 
   ```sh
   podman run -d --name oxyde-smb -p 4450:445 -e USER=oxyde -e PASS=secret \
     -v ~/oxyde-test/smb-share:/storage:Z docker.io/dockurr/samba:latest
   OXYDE_SMB_URI=smb://127.0.0.1:4450/Shared OXYDE_SMB_USER=oxyde OXYDE_SMB_PASSWORD=secret \
-    cargo test --offline --lib linux_gio -- --include-ignored --test-threads=1
+    cargo test --offline -p oxyde-platform-linux --lib linux_gio -- --include-ignored --test-threads=1
   ```
 
 - SFTP host key: same ignored suite with `OXYDE_SFTP_URI` (see `an_unknown_sftp_host_key_is_asked_then_accepted`), against `podman run -d --name oxyde-sftp -p 2222:22 docker.io/atmoz/sftp:alpine oxyde:secret:::upload` reached by the LAN address.
