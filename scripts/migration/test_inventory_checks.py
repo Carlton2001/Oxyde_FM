@@ -84,6 +84,48 @@ class Comparison(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid integration target move"):
             inventory.compare(old, new, policy)
 
+    def test_interface_namespace(self):
+        old = sample()
+        new = copy.deepcopy(old)
+        policy = tomllib.loads(inventory.POLICY.read_text(encoding="utf-8"))
+        moved = "oxyde-ui/lib/oxyde_ui"
+        scenario = moved + "/new"
+        policy["interface"].update(
+            windows=[old["sha"]], prefixes={"oxyde/bin/oxyde/ui::": moved + "/"}, added={},
+            examples={"oxyde/example/tool": "oxyde-fs/example/tool"})
+        # Earlier rules keep the former names.
+        policy["added"] = {old["sha"]: {"windows": {"oxyde/bin/oxyde/ui::late": "Earlier lot."}}}
+        new["compiled_examples"] = ["oxyde-fs/example/tool"]
+        harness = new["targets"][0]
+        harness["target"] = moved
+        for row in harness["tests"]:
+            row["name"] = row["name"].removeprefix("ui::")
+        harness["tests"].append(dict(harness["tests"][0], name="late"))
+        with self.assertRaisesRegex(ValueError, "missing new empty"):
+            inventory.compare(old, new, policy)
+        new["targets"].append({"target": "oxyde-ui/doc/oxyde_ui", "tests": []})
+        inventory.compare(old, new, policy)
+
+        def refused(message, edit):
+            changed = copy.deepcopy(new)
+            edit(changed)
+            with self.assertRaisesRegex(ValueError, message):
+                inventory.compare(old, changed, policy)
+
+        refused("removed: " + moved + "/a", lambda data: data["targets"][0]["tests"].pop(0))
+        refused("newly ignored", lambda data: data["targets"][0]["tests"][0].update(
+            ignored=True, result="ignored"))
+        refused("left under a moved prefix", lambda data: data["targets"].append(
+            {"target": "oxyde/bin/oxyde", "tests": [dict(harness["tests"][0], name="ui::a")]}))
+        refused("invalid example move", lambda data: data["compiled_examples"].append("oxyde/example/tool"))
+        refused("added: " + scenario, lambda data: data["targets"][0]["tests"].append(
+            dict(harness["tests"][0], name="new")))
+        policy["interface"]["added"] = {scenario: "New contract."}
+        refused("stale test exception", lambda data: None)
+        policy["interface"]["added"] = {}
+        policy["interface"]["prefixes"]["oxyde/lib/oxyde_lib/x::"] = moved + "/x::"
+        refused("unused prefix", lambda data: None)
+
     def test_removed(self):
         self.rows.pop()
         self.check("removed:")

@@ -19,6 +19,8 @@ POLICY = Path(__file__).with_name("test-inventory.toml")
 DIALOG = "shell/oxyde-file-dialog/Cargo.toml"
 CARGO = ["--offline", "--locked"]
 PREVIEW = "preview_jobs"
+# linux.yml skips PREVIEW in the whole workspace, then runs it in this harness only.
+PREVIEW_OWNER = "oxyde-ui/lib/oxyde_ui"
 STRICT = ("linux_sandbox::", "linux_media::", "linux_video::")
 
 
@@ -193,6 +195,8 @@ def capture(path, policy):
                 continue
             print(key, flush=True)
             rows = run_harness(run, ["cargo", "test", *CARGO, *flags, *selector], system == "linux")
+            require(key == PREVIEW_OWNER or not any(row["isolated"] for row in rows),
+                    f"{PREVIEW} tests outside {PREVIEW_OWNER}: {key}")
             data["targets"].append({"target": key, "tests": rows})
             print(f"  {len(rows)} tests, {sum(row['ignored'] for row in rows)} ignored", flush=True)
     require(run("git", "rev-parse", "HEAD").strip() == sha, "HEAD changed during capture")
@@ -295,12 +299,33 @@ def compare(reference, candidate, policy):
                 and set(targets.values()) <= after_keys - before_keys
                 and len(set(targets.values())) == len(targets), "invalid integration target move")
 
+    # Then whole namespaces and examples. The comparison stays exact: every test keeps the
+    # rest of its name, and none may remain under the former prefix.
+    interface = policy.get("interface", {})
+    prefixes, example_moves, shared = {}, {}, {}
+    if reference["sha"] in interface.get(reference["os"], []):
+        prefixes, example_moves, shared = (interface[key] for key in ("prefixes", "examples", "added"))
+        introduced.update(interface["empty"])
+
+        def examples_of(data):
+            return {t["target"] for t in data["targets"]} | set(data["compiled_examples"])
+
+        require(example_moves.keys() <= examples_of(reference) - examples_of(candidate)
+                and set(example_moves.values()) <= examples_of(candidate) - examples_of(reference)
+                and len(set(example_moves.values())) == len(example_moves), "invalid example move")
+        targets = targets | example_moves
+        require(not any(name.startswith(tuple(prefixes)) for name in new), "test left under a moved prefix")
+
     def retarget(key):
         package, kind, binary, test = key.split("/", 3)
         target = f"{package}/{kind}/{binary}"
-        return targets.get(target, target) + "/" + test
+        key = targets.get(target, target) + "/" + test
+        for before, after in prefixes.items():
+            if key.startswith(before):
+                return after + key.removeprefix(before)
+        return key
 
-    added, removed = rules("added"), rules("removed")
+    added, removed = {**rules("added"), **shared}, rules("removed")
     for section in (added, removed):
         require(all(isinstance(reason, str) and reason.strip() for reason in section.values()),
                 "missing justification")
@@ -315,8 +340,10 @@ def compare(reference, candidate, policy):
         del old[name]
     for name in added:
         old[name] = False
-    mapped = {retarget(moves.get(name, name)): value for name, value in old.items()}
-    require(len(mapped) == len(old), "rename collision")
+    renamed = {moves.get(name, name): value for name, value in old.items()}
+    require(all(any(name.startswith(prefix) for name in renamed) for prefix in prefixes), "unused prefix")
+    mapped = {retarget(name): value for name, value in renamed.items()}
+    require(len(mapped) == len(renamed) == len(old), "rename collision")
     errors = []
     for name in sorted(mapped.keys() | new.keys()):
         if name not in new:
@@ -339,7 +366,7 @@ def compare(reference, candidate, policy):
     changed -= common & declared
     if changed:
         errors.append(f"changed empty targets: {sorted(changed)}")
-    examples = set(reference["compiled_examples"]) ^ set(candidate["compiled_examples"])
+    examples = {example_moves.get(e, e) for e in reference["compiled_examples"]} ^ set(candidate["compiled_examples"])
     if examples:
         errors.append(f"changed compiled examples: {sorted(examples)}")
     require(not errors, "\n".join(errors))
