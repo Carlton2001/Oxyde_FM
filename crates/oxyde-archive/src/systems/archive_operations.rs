@@ -4,7 +4,7 @@
 use crate::models::{CommandError, ConflictAction, ConflictEntry};
 use crate::systems::archive_workspace::{
     lock_for_operation, mutation_locks, virtual_destination, virtual_source, writable,
-    ArchiveWorkspace, ArchiveWorkspaces,
+    ArchiveWorkspace,
 };
 use crate::systems::file_ops::archives::{ArchiveOperations, ArchiveViewBudget};
 use crate::systems::file_ops::{FileOperation, FileOperationManager, OpStatus};
@@ -15,11 +15,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub(in crate::systems) mod compress;
+mod conflicts;
 pub(in crate::systems) mod extract;
 pub(in crate::systems) mod transfer;
 
 #[doc(hidden)]
 pub use compress::compress_with_limits_for_tests;
+#[doc(hidden)]
+pub use conflicts::{from_indexes as conflicts_from_indexes, from_views as conflicts_from_views};
 
 #[cfg(test)]
 #[path = "archive_operations/tests/mod.rs"]
@@ -95,31 +98,10 @@ impl ArchiveOperations for Archives {
         target: String,
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
     ) -> Result<Vec<ConflictEntry>, CommandError> {
-        let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata);
-        let target = workspaces
-            .resolve(Path::new(&target), true)
-            .map_err(CommandError::ArchiveError)?;
-        let sources = sources
-            .iter()
-            .map(|p| {
-                workspaces
-                    .resolve(Path::new(p), false)
-                    .map(|p| p.to_string_lossy().into_owned())
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(CommandError::ArchiveError)?;
-        let mut response = check(sources, target.to_string_lossy().into_owned())?;
-        for conflict in &mut response {
-            conflict.source.path = workspaces
-                .display(Path::new(&conflict.source.path))
-                .to_string_lossy()
-                .into_owned();
-            conflict.target.path = workspaces
-                .display(Path::new(&conflict.target.path))
-                .to_string_lossy()
-                .into_owned();
+        match conflicts::from_indexes(&sources, &target) {
+            Some(conflicts) => Ok(conflicts),
+            None => conflicts::from_views(sources, target, check),
         }
-        Ok(response)
     }
 
     fn view_budget(&self) -> Box<dyn ArchiveViewBudget> {

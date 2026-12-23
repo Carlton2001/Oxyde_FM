@@ -133,9 +133,14 @@ pub fn indexed_file(
             if !matches!(mode, 0 | 0o100000 | 0o040000) {
                 return Err(invalid("Archive links and special files are not supported"));
             }
-            // The DOS date is local time, not UTC.
+            // The DOS date is local time, not UTC. To the millisecond, as an extracted
+            // file's date is read back.
             let modified = super::archive_io_codec::zip_time::from_zip(&file)
-                .and_then(|time| time.seconds.checked_mul(1000))
+                .and_then(|time| {
+                    time.seconds
+                        .checked_mul(1000)?
+                        .checked_add(i64::from(time.nanos / 1_000_000))
+                })
                 .and_then(|millis| u64::try_from(millis).ok())
                 .unwrap_or(0);
             if let Some(entry) = member(
