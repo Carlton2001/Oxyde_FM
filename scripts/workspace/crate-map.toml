@@ -179,6 +179,10 @@ path = "crates/oxyde-fs/examples/*"
 crate = "fs"
 
 [[rule]]
+path = "crates/oxyde-search/examples/*"
+crate = "search"
+
+[[rule]]
 path = "crates/oxyde/examples/*"
 crate = "oxyde"
 
