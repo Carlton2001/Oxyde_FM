@@ -7,6 +7,6 @@ Development tools, not API samples. Each lives with the package it exercises and
 | `archive_compression_benchmark` | `oxyde-archive` | Production compression against the same codec used directly | [Archive compression](../diagnostics/archive-compression.md) |
 | `archive_extraction_benchmark` | `oxyde-archive` | Production extraction without and with Turbo | [Archive compression](../diagnostics/archive-compression.md) |
 | `content_search_benchmark` | `oxyde-search` | Content search on a generated corpus | [Navigation and search](../architecture/search.md#content-reads) |
-| `copy_concurrency_benchmark` | `oxyde-fs` | Turbo copy worker counts | [Copy](../diagnostics/copy.md) |
+| `copy_concurrency_benchmark` | `oxyde-fs` | Normal mode and Turbo copy worker counts | [Copy](../diagnostics/copy.md) |
 | `delete_tree_benchmark` | `oxyde-fs` | Permanent deletion without and with Turbo | [Deletion](../diagnostics/delete.md) |
 | `generate_application_icons` | `oxyde` | Regenerate raster icons from the SVG logo, through `scripts/distribution-icon.ps1` | [Distribution](distribution.md) |

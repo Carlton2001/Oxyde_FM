@@ -1,7 +1,8 @@
-//! Compare Turbo copy worker counts on generated file sets, per destination directory.
+//! Compare normal mode and Turbo copy worker counts on generated file sets, per
+//! destination directory.
 //! Usage: copy_concurrency_benchmark DESTINATION_DIRECTORY... ; each destination gets a
 //! private subdirectory that is removed afterwards. Sources live under target/.
-//! COPY_BENCH_SET=large|medium|small limits the timed copies to one set.
+//! COPY_BENCH_SET=large|medium|small limits the run to one set.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(windows)]
     oxyde_platform_windows::platform::install();
@@ -50,7 +51,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("medium", 64, 8 << 20),
         ("small", 2000, 64 << 10),
     ];
-    for (name, count, size) in sets {
+    let only = std::env::var("COPY_BENCH_SET").ok();
+    let sets = sets
+        .into_iter()
+        .filter(|(name, ..)| only.as_deref().is_none_or(|only| only == *name))
+        .collect::<Vec<_>>();
+    for &(name, count, size) in &sets {
         let directory = root.join(name);
         fs::create_dir(&directory)?;
         let block = noise(size.min(8 << 20));
@@ -64,24 +70,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    println!("destination,set,workers,repetition,seconds,mib_per_s");
+    println!("destination,set,turbo,workers,repetition,seconds,mib_per_s");
     for destination in &destinations {
         let base = fs::canonicalize(destination)?
             .join(format!("oxyde-copy-bench-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&base)?;
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let only = std::env::var("COPY_BENCH_SET").ok();
-            for (name, count, size) in sets {
-                if only.as_deref().is_some_and(|only| only != name) {
-                    continue;
-                }
+            for &(name, count, size) in &sets {
                 for repetition in 0..2 {
                     // Rotate the order so cache warm-up does not favour one count.
                     // 0 runs the production policy.
-                    let mut counts = vec![0usize, 1, 2, 4];
-                    counts.rotate_left(repetition % 4);
-                    for workers in counts {
-                        let target = base.join(format!("{name}-{workers}-{repetition}"));
+                    let mut cases =
+                        vec![(false, 0usize), (true, 0), (true, 1), (true, 2), (true, 4)];
+                    cases.rotate_left(repetition);
+                    for (turbo, workers) in cases {
+                        let target = base.join(format!("{name}-{turbo}-{workers}-{repetition}"));
                         fs::create_dir(&target)?;
                         let operation = FileOperation::new(
                             FileOpType::Copy,
@@ -89,7 +92,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             Some(target.clone()),
                             None,
                         );
-                        operation.turbo_flag.store(true, Ordering::Relaxed);
+                        operation.turbo_flag.store(turbo, Ordering::Relaxed);
                         let operation = Arc::new(Mutex::new(operation));
                         let started = Instant::now();
                         with_copy_workers_for_benchmark(workers, || {
@@ -104,7 +107,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let seconds = started.elapsed().as_secs_f64();
                         let mib = (count * size) as f64 / (1 << 20) as f64;
                         println!(
-                            "{},{name},{workers},{repetition},{seconds:.3},{:.1}",
+                            "{},{name},{turbo},{workers},{repetition},{seconds:.3},{:.1}",
                             destination.display(),
                             mib / seconds
                         );
