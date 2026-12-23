@@ -1,8 +1,8 @@
 //! Kept indexes in production: real workers, then none, to tell a reading from a reuse.
 use super::{fixtures, native, operation, rar_sets, slot};
 use oxyde_archive::commands::archive::{
-    index_archive_for_preview, list_archive_contents, list_archive_contents_checked,
-    verify_archive_password,
+    index_archive_for_preview, index_held_for_tests, list_archive_contents,
+    list_archive_contents_checked, verify_archive_password,
 };
 use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
 use oxyde_core::models::{error::ArchivePasswordFailure, file_entry::FileEntry, CommandError};
@@ -224,7 +224,7 @@ fn an_archive_modified_by_oxyde_is_read_again() {
         let archive = fixtures(temp.path()).remove(0).0;
         let added = temp.path().join("added.txt");
         fs::write(&added, b"added").unwrap();
-        let steps: [(&dyn Fn(), &[&str]); 3] = [
+        let steps: [(&dyn Fn(), &[&str]); 4] = [
             (
                 &|| {
                     FileOperationManager::perform_copy(
@@ -258,12 +258,26 @@ fn an_archive_modified_by_oxyde_is_read_again() {
                 },
                 &["created", "docs"],
             ),
+            (
+                &|| {
+                    fs::remove_file(&archive).unwrap();
+                    FileOperationManager::perform_compress(
+                        &operation(FileOpType::Compress),
+                        vec![added.clone()],
+                        Some(archive.clone()),
+                    )
+                    .unwrap()
+                },
+                &["added.txt"],
+            ),
         ];
         for (change, expected) in steps {
             settle();
             list(&archive, "").unwrap();
             assert!(without_workers(|| list(&archive, "")).is_ok());
             change();
+            // Its names are out of memory at once, before any listing compares the stamps.
+            assert!(!index_held_for_tests(&archive), "{expected:?}");
             assert!(without_workers(|| list(&archive, "")).is_err());
             assert_eq!(names(&list(&archive, "").unwrap()), expected);
         }

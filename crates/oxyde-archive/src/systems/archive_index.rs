@@ -250,6 +250,14 @@ pub(crate) fn whole(archive: &Path, secret: Option<&ArchiveSecret>) -> Option<Ve
     Some(find(archive, secret)?.index.entries(archive, "").collect())
 }
 
+/// Whether the names of `archive` are in memory, up to date or not.
+pub(crate) fn holds(archive: &Path) -> bool {
+    store()
+        .kept
+        .iter()
+        .any(|(kept, _)| same_archive(&kept.archive, archive))
+}
+
 /// Drops the index of `archive`: Oxyde changed the file or its password.
 pub(crate) fn forget(archive: &Path) {
     store().forget(archive);

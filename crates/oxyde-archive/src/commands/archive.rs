@@ -96,6 +96,12 @@ pub fn extract_archive_file_to(path: &Path, folder: &Path) -> Result<PathBuf, Co
     crate::systems::archive_workspace::export_file(path, folder)
 }
 
+/// What an integration test sees of the kept indexes, whose stamp hides the rest.
+#[doc(hidden)]
+pub fn index_held_for_tests(path: &Path) -> bool {
+    crate::systems::archive_index::holds(path)
+}
+
 /// Keep cache integration fixtures inside their owned test directory.
 #[doc(hidden)]
 pub fn with_archive_cache_base_for_tests<T>(base: &Path, run: impl FnOnce() -> T) -> T {
