@@ -30,6 +30,7 @@ pub(super) fn notify<T: Exchange>(connection: &Connection<T>, frame: Frame) -> i
 }
 
 mod encode;
+mod zip_members;
 pub mod zip_time;
 use encode::encode;
 use std::time::Duration;
@@ -283,26 +284,12 @@ fn decode<T: Exchange + Send + 'static>(
     let requested = selected.map(relative_archive_path).transpose()?;
     match format {
         Format::Zip => {
-            let mut archive =
-                zip::ZipArchive::new(source(connection, size)).map_err(io::Error::other)?;
+            let mut archive = zip_members::read_archive(Box::new(source(connection, size)))?;
             budget.check_entry_count(archive.len())?;
             let mut selection = None;
             for index in 0..archive.len() {
                 budget.checkpoint(checkpoint)?;
-                let entry = archive.by_index_raw(index).map_err(io::Error::other)?;
-                if entry
-                    .unix_mode()
-                    .is_some_and(|mode| mode & 0o170000 == 0o120000)
-                {
-                    return Err(invalid().into());
-                }
-                let mut meta = empty_entry(
-                    index as u64,
-                    entry.name().map_err(io::Error::other)?.into_owned(),
-                    entry.is_dir(),
-                    entry.size(),
-                );
-                meta.modified = zip_time::from_zip(&entry);
+                let meta = zip_members::described(&mut archive, index)?;
                 let chosen = requested.as_ref().is_none_or(|requested| {
                     relative_archive_path(&meta.name).is_ok_and(|path| path == *requested)
                 });
@@ -319,49 +306,14 @@ fn decode<T: Exchange + Send + 'static>(
                 return Err(invalid().into());
             }
             notify(connection, Frame::new(Message::ManifestEnd))?;
-            // Set once a member decoded with the password: a later checksum error is damage.
-            let mut password_proven = false;
-            for index in 0..archive.len() {
-                if requested.is_some() && selection != Some(index) {
-                    continue;
-                }
-                let encrypted = archive
-                    .by_index_raw(index)
-                    .map_err(io::Error::other)?
-                    .encrypted();
-                let opened = match (encrypted, password) {
-                    (true, Some(password)) => {
-                        archive.by_index_decrypt(index, password.expose().as_bytes())
-                    }
-                    _ => archive.by_index(index),
-                };
-                let mut entry =
-                    opened.map_err(|error| match archive_password::zip_failure(&error) {
-                        Some(failure) => CommandError::from(failure),
-                        None => io::Error::other(error).into(),
-                    })?;
-                let mut meta = empty_entry(
-                    index as u64,
-                    entry.name().map_err(io::Error::other)?.into_owned(),
-                    entry.is_dir(),
-                    entry.size(),
-                );
-                meta.modified = zip_time::from_zip(&entry);
-                let copied = copy_entry(connection, &meta, &mut entry, budget, checkpoint);
-                // ZipCrypto accepts one wrong password in 256: the checksum then refuses it.
-                // Once the password has decoded a member, it is the archive that is damaged,
-                // and asking for the password again would never end.
-                if encrypted
-                    && !password_proven
-                    && copied
-                        .as_ref()
-                        .is_err_and(|error| error.to_string().contains("Invalid checksum"))
-                {
-                    return Err(ArchivePasswordFailure::Wrong.into());
-                }
-                copied?;
-                password_proven |= encrypted;
-            }
+            zip_members::send(
+                connection,
+                &mut archive,
+                selection,
+                password,
+                budget,
+                checkpoint,
+            )?;
         }
         Format::SevenZip => decode_seven(
             connection,

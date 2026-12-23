@@ -165,3 +165,109 @@ fn turbo_reports_the_first_refused_file_and_removes_all() {
         }
     });
 }
+
+const LARGE: usize = 24;
+
+fn large_content(index: usize) -> Vec<u8> {
+    (0..1_500_000 + index)
+        .map(|i| ((i * (index + 3)) ^ (i / 251)) as u8)
+        .collect()
+}
+/// Members large enough for the worker to decode them side by side.
+fn large_archive(folder: &Path) -> PathBuf {
+    let path = folder.join("large.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+    for index in 0..LARGE {
+        zip.start_file(index.to_string(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(&large_content(index)).unwrap();
+    }
+    zip.finish().unwrap();
+    path
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Midway {
+    Nothing,
+    TurboOff,
+    TurboOn,
+    Pause,
+    Cancel,
+}
+
+#[test]
+fn members_decoded_side_by_side_follow_every_control_midway() {
+    let _slot = alone();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = large_archive(temp.path());
+        for midway in [
+            Midway::Nothing,
+            Midway::TurboOff,
+            Midway::TurboOn,
+            Midway::Pause,
+            Midway::Cancel,
+        ] {
+            let target = temp.path().join(format!("{midway:?}"));
+            let op = extraction(midway != Midway::TurboOn);
+            let control = op.clone();
+            let mut files = 0;
+            let result = with_hook_for_tests(
+                move |stage, _, _| {
+                    files += usize::from(stage == Stage::OutputComplete);
+                    if stage != Stage::OutputComplete || files != LARGE / 3 {
+                        return Ok(());
+                    }
+                    let locked = control.lock().unwrap();
+                    match midway {
+                        Midway::Nothing => {}
+                        Midway::TurboOff => locked.turbo_flag.store(false, Ordering::Release),
+                        Midway::TurboOn => locked.turbo_flag.store(true, Ordering::Release),
+                        Midway::Cancel => locked.cancel_flag.store(true, Ordering::Release),
+                        Midway::Pause => {
+                            let pause = locked.pause_flag.clone();
+                            pause.store(true, Ordering::Release);
+                            std::thread::spawn(move || {
+                                std::thread::sleep(Duration::from_millis(400));
+                                pause.store(false, Ordering::Release);
+                            });
+                        }
+                    }
+                    Ok(())
+                },
+                || run(&op, &archive, &target),
+            );
+            if midway == Midway::Cancel {
+                assert!(result.is_err());
+                assert!(!target.exists());
+            } else {
+                result.unwrap();
+                for index in 0..LARGE {
+                    let extracted = fs::read(target.join(index.to_string())).unwrap();
+                    assert!(extracted == large_content(index), "{midway:?} {index}");
+                }
+            }
+            assert_eq!(kept_handles::open(), 0);
+        }
+    });
+}
+
+#[test]
+fn a_damaged_member_decoded_ahead_leaves_nothing() {
+    let _slot = alone();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = large_archive(temp.path());
+        let mut bytes = fs::read(&archive).unwrap();
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0x55;
+        fs::write(&archive, bytes).unwrap();
+        let mut errors = Vec::new();
+        for turbo in [false, true] {
+            let target = temp.path().join("target");
+            errors.push(run(&extraction(turbo), &archive, &target).unwrap_err());
+            assert!(!target.exists());
+            assert_eq!(kept_handles::open(), 0);
+        }
+        assert_eq!(errors[0], errors[1]);
+    });
+}
