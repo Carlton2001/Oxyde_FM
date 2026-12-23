@@ -87,14 +87,15 @@ pub fn install_thumbnail_readers<D: 'static, I: 'static, F: 'static>(
     );
 }
 
-/// `None` in a process that installed no reader.
-pub fn thumbnail_readers<D: 'static, I: 'static, F: 'static>(
-) -> Option<&'static ThumbnailReaders<D, I, F>> {
-    READERS.get().map(|readers| {
-        readers
-            .downcast_ref()
-            .expect("the thumbnail readers have other buffers")
-    })
+/// Stops a process that installed no reader, as `platform()` does: an ordinary error
+/// would pass for an unreadable file.
+pub fn thumbnail_readers<D: 'static, I: 'static, F: 'static>() -> &'static ThumbnailReaders<D, I, F>
+{
+    READERS
+        .get()
+        .expect("Thumbnail readers must be installed before use")
+        .downcast_ref()
+        .expect("the thumbnail readers have other buffers")
 }
 
 /// An open Viewer PDF. Rendering blocks; call it on a background job.

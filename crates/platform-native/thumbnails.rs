@@ -12,19 +12,16 @@ use oxyde_preview_protocol::thumbnails::{
     ThumbnailDecodeLimits, CACHE_DECODE_LIMITS, SOURCE_DECODE_LIMITS, THUMB_SIZE,
 };
 
-fn readers() -> Result<
-    &'static super::ThumbnailReaders<image::DynamicImage, RgbaImage, image::ImageFormat>,
-    CommandError,
-> {
+fn readers() -> &'static super::ThumbnailReaders<image::DynamicImage, RgbaImage, image::ImageFormat>
+{
     super::thumbnail_readers()
-        .ok_or_else(|| CommandError::Other("Thumbnail readers unavailable".into()))
 }
 pub fn decode_thumbnail_image(
     mut input: impl std::io::Read,
     policy: ThumbnailDecodeLimits,
     format: Option<image::ImageFormat>,
 ) -> Result<image::DynamicImage, CommandError> {
-    (readers()?.decode)(&mut input, policy, format)
+    (readers().decode)(&mut input, policy, format)
 }
 
 fn load_thumbnail_image(
@@ -33,7 +30,7 @@ fn load_thumbnail_image(
 ) -> Result<image::DynamicImage, CommandError> {
     let file = fs::File::open(path)?;
     if file.metadata()?.len() > policy.encoded_bytes {
-        return Err((readers()?.limit_error)(policy));
+        return Err((readers().limit_error)(policy));
     }
     // Keep image::open's extension-based dispatch, especially JPEG-only cache files.
     let format = image::ImageFormat::from_path(path)
@@ -44,7 +41,7 @@ fn load_thumbnail_image(
 pub fn load_cached_thumbnail(path: &Path) -> Result<image::DynamicImage, CommandError> {
     let file = super::platform().read_cache_file(path)?;
     if file.metadata()?.len() > CACHE_DECODE_LIMITS.encoded_bytes {
-        return Err((readers()?.limit_error)(CACHE_DECODE_LIMITS));
+        return Err((readers().limit_error)(CACHE_DECODE_LIMITS));
     }
     let format = if path.extension().is_some_and(|extension| extension == "png") {
         image::ImageFormat::Png
@@ -586,17 +583,17 @@ fn shell_thumbnail_raw(path: &str) -> Result<RgbaImage, CommandError> {
 
 #[cfg(not(target_os = "windows"))]
 pub(super) fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
-    (readers()?.office)(path)
+    (readers().office)(path)
 }
 #[cfg(target_os = "windows")]
 fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
     if let Ok(image) = shell_thumbnail_raw(&path) {
         return Ok(image);
     }
-    (readers()?.office)(path)
+    (readers().office)(path)
 }
 pub(super) fn get_office_text_preview_local(path: String) -> Result<String, CommandError> {
-    (readers()?.text)(path)
+    (readers().text)(path)
 }
 
 pub fn get_office_text_preview(path: String) -> Result<String, CommandError> {
