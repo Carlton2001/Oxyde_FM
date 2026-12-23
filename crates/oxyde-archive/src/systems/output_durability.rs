@@ -1,5 +1,6 @@
 //! What becomes of the files an archive is decoded into, and how far each one is written
 //! before its receipt.
+use crate::utils::archive_mutation_test::Stage;
 use std::fs::File;
 use std::io;
 
@@ -21,31 +22,40 @@ pub(crate) enum Durability {
     Metadata,
 }
 
+/// How a decoded file reaches its device.
+pub(crate) trait Output {
+    /// Waits for the device, its own cache included.
+    fn sync(&self) -> io::Result<()>;
+    /// Hands the bytes to the device without waiting for its cache.
+    fn write_back(&self) -> io::Result<()>;
+}
+
+impl Output for File {
+    fn sync(&self) -> io::Result<()> {
+        self.sync_all()
+    }
+    fn write_back(&self) -> io::Result<()> {
+        crate::platform::platform().write_back_private_file(self)
+    }
+}
+
 impl Durability {
-    pub(crate) fn settle(self, file: &File) -> io::Result<()> {
+    /// What was done to the file, for the integration tests.
+    pub(crate) fn settle(self, file: &impl Output) -> io::Result<Option<Stage>> {
         match self {
-            #[cfg(target_os = "windows")]
-            Self::Kept => file.sync_all(),
-            #[cfg(not(target_os = "windows"))]
-            Self::Kept => {
-                let _ = file;
-                Ok(())
+            Self::Kept if cfg!(target_os = "windows") => {
+                file.sync()?;
+                Ok(Some(Stage::OutputDurable))
             }
-            Self::View => crate::platform::platform().write_back_private_file(file),
-            Self::Metadata => Ok(()),
+            Self::View => {
+                file.write_back()?;
+                Ok(Some(Stage::OutputWrittenBack))
+            }
+            Self::Kept | Self::Metadata => Ok(None),
         }
     }
 }
 
-#[cfg(not(test))]
-impl Durability {
-    /// What an integration test sees of [`Durability::settle`].
-    pub(crate) fn stage(self) -> Option<crate::utils::archive_mutation_test::Stage> {
-        use crate::utils::archive_mutation_test::Stage;
-        match self {
-            Self::Kept => Some(Stage::OutputDurable),
-            Self::View => Some(Stage::OutputWrittenBack),
-            Self::Metadata => None,
-        }
-    }
-}
+#[cfg(test)]
+#[path = "output_durability/tests/settling.rs"]
+mod tests;

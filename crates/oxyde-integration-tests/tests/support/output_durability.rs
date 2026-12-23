@@ -5,15 +5,24 @@ use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager};
 use std::{
     fs,
     path::PathBuf,
-    sync::{atomic::AtomicBool, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 
-/// The files `run` settled, each with whether its device was waited for.
+/// The files `run` settled, each with whether its device was waited for. It must have
+/// decoded an archive.
 fn settled(run: impl FnOnce()) -> Vec<(bool, PathBuf)> {
     let files = Arc::new(Mutex::new(Vec::new()));
     let observed = files.clone();
+    let decoded = Arc::new(AtomicBool::new(false));
+    let read = decoded.clone();
     with_hook_for_tests(
         move |stage, file, root| {
+            if stage == Stage::BrokerBeforeSourceRead {
+                read.store(true, Ordering::Relaxed);
+            }
             if matches!(stage, Stage::OutputDurable | Stage::OutputWrittenBack) {
                 assert!(file.starts_with(root) && file.is_file());
                 let durable = stage == Stage::OutputDurable;
@@ -23,6 +32,7 @@ fn settled(run: impl FnOnce()) -> Vec<(bool, PathBuf)> {
         },
         run,
     );
+    assert!(decoded.load(Ordering::Relaxed), "no archive was decoded");
     let files = files.lock().unwrap().clone();
     files
 }
@@ -94,15 +104,21 @@ pub fn only_files_the_user_keeps_wait_for_their_device() {
             assert_all(&files, false);
             assert_eq!(fs::read(copied.join(&leaf)).unwrap(), bytes);
 
-            // A conflict check reads names, sizes and dates, never the bytes.
+            // A conflict check reads names, sizes and dates, never the bytes. A folder to
+            // merge is compared in a view.
+            let merged = folder("merged");
+            let source = member.parent().unwrap();
+            let taken = merged.join(source.file_name().unwrap());
+            fs::create_dir(&taken).unwrap();
+            fs::write(taken.join(&leaf), b"here").unwrap();
             let files = settled(|| {
                 let conflicts = runtime
                     .block_on(oxyde_fs::commands::ops::check_conflicts(
-                        vec![member.to_string_lossy().into_owned()],
-                        copied.to_string_lossy().into_owned(),
+                        vec![source.to_string_lossy().into_owned()],
+                        merged.to_string_lossy().into_owned(),
                     ))
                     .unwrap();
-                assert_eq!(conflicts.len(), 1);
+                assert_eq!(conflicts.len(), 2);
             });
             assert!(files.is_empty(), "{files:?}");
 
