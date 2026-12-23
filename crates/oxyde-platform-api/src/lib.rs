@@ -1,5 +1,9 @@
 //! Platform contracts and process storage shared by Oxyde and its helpers.
 //!
+//! A process installs its native platform (`install()` of the native package) before
+//! any call to `platform()`, which panics otherwise. It calls
+//! `app_paths::initialize()` before using application folders.
+//!
 //! ```
 //! use oxyde_platform_api::commands::volume_format::{FileSystem, check_label};
 //! assert!(check_label(FileSystem::Fat32, "a.b").is_err());
