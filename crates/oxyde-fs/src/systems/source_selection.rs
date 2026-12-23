@@ -1,4 +1,5 @@
 //! Capture sources before traversal and bind every child to its opened parent.
+use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use crate::{
     models::{error::SourceSelectionFailure, transaction::HistoryFileIdentity},
@@ -12,7 +13,8 @@ use std::{
 };
 
 struct BoundDirectory {
-    file: Arc<File>,
+    file: Arc<KeptFile>,
+    room: Arc<HandleRoom>,
     resolved: PathBuf,
     root: Arc<HeldParents>,
     ancestor: Option<Arc<BoundDirectory>>,
@@ -154,9 +156,17 @@ impl SelectedLink {
 #[derive(Default)]
 pub struct SelectionParents {
     held: std::collections::HashMap<PathBuf, Arc<BoundDirectory>>,
+    room: Arc<HandleRoom>,
 }
 
 impl SelectionParents {
+    /// The folders selected beneath are counted where their operation counts its handles.
+    pub fn counted_in(room: Arc<HandleRoom>) -> Self {
+        Self {
+            room,
+            ..Self::default()
+        }
+    }
     fn parent_of(&mut self, path: &Path) -> io::Result<Arc<BoundDirectory>> {
         let absolute = std::path::absolute(path)?;
         let key = absolute
@@ -169,6 +179,7 @@ impl SelectionParents {
         let root = Arc::new(HeldParents::new(path)?);
         let parent = Arc::new(BoundDirectory {
             file: root.shared_directory(),
+            room: self.room.clone(),
             resolved: root.resolved_directory().to_path_buf(),
             root,
             ancestor: None,
@@ -223,13 +234,15 @@ impl SelectedEntry {
         let identity = HistoryFileIdentity::from_file(&captured)
             .map_err(|_| SourceSelectionFailure::unverified(&path))?;
         let (directory, file) = if metadata.is_dir() {
+            let handle = parent.room.keep()?;
             let reader = platform().open_source_directory(&parent.file, &path)?;
             if !identity.matches(&reader)? {
                 return Err(SourceSelectionFailure::changed(&path));
             }
             (
                 Some(Arc::new(BoundDirectory {
-                    file: Arc::new(reader),
+                    file: Arc::new(KeptFile::new(reader, handle)),
+                    room: Arc::clone(&parent.room),
                     resolved: parent.resolved.join(path.file_name().unwrap()),
                     root: Arc::clone(&parent.root),
                     ancestor: Some(Arc::clone(&parent)),

@@ -8,6 +8,7 @@ use super::archives::archive_operations;
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
+use crate::systems::kept_handles::HandleRoom;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -232,9 +233,18 @@ impl FileOperationManager {
         }
         let target_dir = destination.ok_or("No destination provided for copy/move".to_string())?;
 
+        // An archive transfer counts what it keeps open; a plain copy has no such bound.
+        let room = Arc::new(if op.lock().unwrap().archive_path_mappings.is_empty() {
+            HandleRoom::default()
+        } else {
+            HandleRoom::counted()
+        });
         let destination_tree = Arc::new(
-            crate::systems::destination_tree::DestinationTree::new(&target_dir)
-                .map_err(|e| format!("Cannot hold destination {:?}: {e}", target_dir))?,
+            crate::systems::destination_tree::DestinationTree::counted_in(
+                &target_dir,
+                room.clone(),
+            )
+            .map_err(|e| format!("Cannot hold destination {:?}: {e}", target_dir))?,
         );
         let target_dir = destination_tree.path().to_path_buf();
         #[cfg(all(target_os = "windows", not(test)))]
@@ -250,7 +260,8 @@ impl FileOperationManager {
         let mut canonical_sources = Vec::with_capacity(sources.len());
         let mut source_paths = crate::systems::source_path_set::SourcePathSet::default();
         let selection_started = std::time::Instant::now();
-        let mut selection_parents = crate::systems::source_selection::SelectionParents::default();
+        let mut selection_parents =
+            crate::systems::source_selection::SelectionParents::counted_in(room.clone());
         for source in &sources {
             Self::archive_checkpoint(op)?;
             let selected = crate::systems::source_selection::SelectedEntry::select_in(
@@ -317,7 +328,7 @@ impl FileOperationManager {
             .iter()
             .any(|(root, _)| target_dir.starts_with(root));
         let mut source_directories =
-            crate::systems::source_directories::SourceDirectories::default();
+            crate::systems::source_directories::SourceDirectories::counted_in(room.clone());
         let mut reserved_copy_names = std::collections::HashSet::new();
         let mut fresh_copy_directories = Vec::new();
         let copy_name_suffix = op.lock().unwrap().copy_name_suffix.clone();
@@ -534,6 +545,27 @@ impl FileOperationManager {
             &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
         )
         .map_err(|error| error.to_string())?;
+
+        // All that the transfer will keep open, set aside before it creates anything.
+        let kept_files = if deferred_moves.is_some() {
+            2 * files_to_process.len()
+        } else {
+            0
+        };
+        room.set_aside(directories_to_create.len() + kept_files)
+            .map_err(|error| error.to_string())?;
+        #[cfg(all(target_os = "windows", not(test)))]
+        {
+            let owners = op.lock().unwrap().archive_owned_roots.clone();
+            for (_, owner) in owners
+                .iter()
+                .filter(|(root, _)| target_dir.starts_with(root))
+            {
+                owner
+                    .set_aside(directories_to_create.len() + files_to_process.len())
+                    .map_err(|error| error.to_string())?;
+            }
+        }
 
         log::info!(target: "oxyde::copy_timing",
             "copy_plan_traversal op={} files={} directories={} wall_s={:.6}",

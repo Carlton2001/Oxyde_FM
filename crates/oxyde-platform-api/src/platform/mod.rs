@@ -910,7 +910,7 @@ pub trait Platform: Send + Sync {
     /// from the handles; any doubt answers no. Linux never freezes names.
     fn held_names_are_fixed(
         &self,
-        _held: &[std::sync::Arc<std::fs::File>],
+        _held: &[std::sync::Arc<crate::systems::kept_handles::KeptFile>],
         _directory: &std::fs::File,
         _resolved: &std::path::Path,
     ) -> bool {

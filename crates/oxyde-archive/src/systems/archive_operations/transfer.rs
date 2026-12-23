@@ -28,7 +28,7 @@ pub(in crate::systems) fn transfer_with(
 ) -> Result<(), String> {
     use crate::systems::archive_workspace::{
         lock_for_operation, mutation_locks, virtual_destination, virtual_source, writable,
-        ArchiveWorkspaces,
+        ArchiveWorkspace, ArchiveWorkspaces, Rebuild,
     };
 
     FileOperationManager::archive_checkpoint(op)?;
@@ -107,6 +107,20 @@ pub(in crate::systems) fn transfer_with(
             crate::systems::archive_move_sources::ArchiveMoveSources::default(),
         ))
     });
+    // A move rebuilds its sources once its files are published: refused now rather than then.
+    let mut rebuild = Rebuild::counted();
+    if is_move {
+        rebuild
+            .room
+            .set_aside(
+                workspaces
+                    .0
+                    .values()
+                    .map(ArchiveWorkspace::rebuild_handles)
+                    .sum(),
+            )
+            .map_err(|error| error.to_string())?;
+    }
     let trash_entries = platform().trash_transfer_entries(&real_sources)?;
     // Until here only private views were written: a failure, a refused password
     // among them, left every source untouched.
@@ -186,12 +200,20 @@ pub(in crate::systems) fn transfer_with(
             )
             .map_err(|error| error.to_string())?;
     }
-    let retained_outputs = deferred_moves
-        .as_ref()
-        .map(|moves| moves.lock().unwrap().retained_outputs())
-        .transpose()
-        .map_err(|error| error.to_string())?
-        .unwrap_or_default();
+    let moves = deferred_moves.as_ref().map(|moves| moves.lock().unwrap());
+    if let Some(moves) = &moves {
+        rebuild.outputs = moves
+            .retained_outputs()
+            .map_err(|error| error.to_string())?;
+    }
+    // The target is rebuilt with the folders it received: refused before any publication.
+    if target_archive.is_some() {
+        let received = op.lock().unwrap().created_dirs.len();
+        rebuild
+            .room
+            .set_aside(received)
+            .map_err(|error| error.to_string())?;
+    }
     // Prepare every replacement before any original is moved. Stable order
     // keeps the destination first, with rollback across the complete group.
     if let Some(archive) = &target_archive {
@@ -200,8 +222,9 @@ pub(in crate::systems) fn transfer_with(
     let mut remaining: Vec<_> = changed.into_iter().collect();
     remaining.sort();
     let ordered: Vec<_> = target_archive.iter().cloned().chain(remaining).collect();
-    crate::systems::archive_workspace::commit_group(&workspaces, &ordered, op, &retained_outputs)?;
-    drop(retained_outputs);
+    crate::systems::archive_workspace::commit_group(&workspaces, &ordered, op, &rebuild)?;
+    drop(rebuild);
+    drop(moves);
     if is_move {
         // Sources have remained held since copy, including during reconstruction.
         deferred_moves

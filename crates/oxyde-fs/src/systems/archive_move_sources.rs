@@ -1,7 +1,7 @@
 //! Keep copied archive-transfer sources alive through publication and native deletion.
 use super::{
     copied_source::CopiedSource, destination_tree::DestinationTree, file_copy::CopiedFile,
-    source_directories::SourceDirectories,
+    kept_handles::KeptHandle, source_directories::SourceDirectories,
 };
 use std::{
     io,
@@ -14,6 +14,7 @@ struct Entry {
     destination: PathBuf,
     source: CopiedSource,
     output: CopiedFile,
+    _handles: [KeptHandle; 2],
 }
 
 #[derive(Default)]
@@ -76,6 +77,7 @@ impl ArchiveMoveSources {
         destination: PathBuf,
         source: CopiedSource,
         output: CopiedFile,
+        handles: [KeptHandle; 2],
     ) {
         self.verified = false;
         self.entries.push(Entry {
@@ -83,18 +85,20 @@ impl ArchiveMoveSources {
             destination,
             source,
             output,
+            _handles: handles,
         });
     }
 
+    /// The copies by path, read through the handles this move holds.
     pub fn retained_outputs(
         &self,
-    ) -> io::Result<std::collections::HashMap<PathBuf, std::fs::File>> {
+    ) -> io::Result<std::collections::HashMap<PathBuf, &std::fs::File>> {
         self.entries
             .iter()
             .map(|entry| {
                 Ok((
                     entry.output._parents.resolved_path(&entry.destination)?,
-                    entry.output.file.try_clone()?,
+                    &entry.output.file,
                 ))
             })
             .collect()
@@ -161,6 +165,7 @@ mod tests {
     use std::fs;
 
     fn record(moves: &mut ArchiveMoveSources, source: &Path, destination: &Path) {
+        let room = super::super::kept_handles::HandleRoom::default();
         let held = CopiedSource::open(source).unwrap();
         let output = super::super::file_copy::copy_with_source(
             source,
@@ -175,6 +180,7 @@ mod tests {
             destination.to_path_buf(),
             held,
             output,
+            [room.keep().unwrap(), room.keep().unwrap()],
         );
     }
 

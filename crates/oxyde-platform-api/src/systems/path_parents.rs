@@ -1,4 +1,5 @@
 //! Hold both the requested namespace and resolved directory parents on Windows.
+use super::kept_handles::KeptFile;
 use crate::platform::platform;
 use std::fs::File;
 use std::io;
@@ -8,8 +9,8 @@ use std::sync::Arc;
 /// The handles are shared, not duplicated: the files of one folder bind the same
 /// handles, where each file held its own copies (M57).
 pub struct HeldParents {
-    _handles: Vec<Arc<File>>,
-    directory: Arc<File>,
+    _handles: Vec<Arc<KeptFile>>,
+    directory: Arc<KeptFile>,
     resolved: PathBuf,
 }
 impl HeldParents {
@@ -34,7 +35,7 @@ impl HeldParents {
         // local volume keeps refusing.
         let mut hold = |ancestor: &Path| match service.hold_operation_directory(ancestor) {
             Ok(handle) => {
-                handles.push(Arc::new(handle));
+                handles.push(Arc::new(handle.into()));
                 Ok(())
             }
             Err(error)
@@ -52,7 +53,7 @@ impl HeldParents {
         for ancestor in resolved.ancestors().collect::<Vec<_>>().into_iter().rev() {
             hold(ancestor)?;
         }
-        let directory = Arc::new(service.hold_resolved_operation_directory(&resolved)?);
+        let directory = Arc::new(service.hold_resolved_operation_directory(&resolved)?.into());
         if service.canonical_path(parent)? != resolved {
             return Err(io::Error::other("File parent changed during the operation"));
         }
@@ -80,7 +81,7 @@ impl HeldParents {
     }
 
     /// The bound folder, for children bound beneath it.
-    pub fn shared_directory(&self) -> Arc<File> {
+    pub fn shared_directory(&self) -> Arc<KeptFile> {
         self.directory.clone()
     }
 
@@ -90,8 +91,8 @@ impl HeldParents {
 
     pub fn with_bound_directory(
         &self,
-        directory: Arc<File>,
-        mut ancestors: Vec<Arc<File>>,
+        directory: Arc<KeptFile>,
+        mut ancestors: Vec<Arc<KeptFile>>,
         resolved: PathBuf,
     ) -> io::Result<Self> {
         let mut handles = self._handles.clone();

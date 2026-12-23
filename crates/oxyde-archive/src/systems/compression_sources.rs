@@ -17,7 +17,7 @@ pub(super) struct Entry {
 impl Entry {
     pub fn open(
         &self,
-        retained: Option<&std::collections::HashMap<PathBuf, File>>,
+        retained: Option<&std::collections::HashMap<PathBuf, &File>>,
     ) -> io::Result<(HeldParents, File)> {
         if let Some(file) = retained.and_then(|files| files.get(&self.source.resolved_path())) {
             return self.source.open_retained_archive(file);
@@ -68,12 +68,13 @@ pub(super) fn plan(
     sources: &[PathBuf],
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
 ) -> io::Result<Vec<Entry>> {
-    plan_controlled(sources, checkpoint, None)
+    plan_controlled(sources, checkpoint, None, Default::default())
 }
 pub(super) fn plan_controlled(
     sources: &[PathBuf],
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
     budget: Option<&crate::utils::archive_limits::ArchiveBudget>,
+    room: std::sync::Arc<super::kept_handles::HandleRoom>,
 ) -> io::Result<Vec<Entry>> {
     if let Some(budget) = budget {
         budget.check_entry_count(sources.len())?;
@@ -86,7 +87,7 @@ pub(super) fn plan_controlled(
         }
     };
     let mut roots = Vec::with_capacity(sources.len());
-    let mut parents = super::source_selection::SelectionParents::default();
+    let mut parents = super::source_selection::SelectionParents::counted_in(room);
     for path in sources {
         check()?;
         roots.push(SelectedEntry::select_in(path, &mut parents)?);
@@ -198,10 +199,9 @@ mod tests {
         std::fs::write(&source, b"same bytes").unwrap();
         std::fs::write(&foreign, b"same bytes").unwrap();
         let entries = plan(std::slice::from_ref(&source), &mut || Ok(())).unwrap();
-        let retained = std::collections::HashMap::from([(
-            entries[0].source.resolved_path(),
-            File::open(&foreign).unwrap(),
-        )]);
+        let foreign_file = File::open(&foreign).unwrap();
+        let retained =
+            std::collections::HashMap::from([(entries[0].source.resolved_path(), &foreign_file)]);
         let error = entries[0].open(Some(&retained)).err().unwrap();
         assert_eq!(
             crate::models::error::SourceSelectionFailure::from_message(&error.to_string()),
@@ -229,6 +229,7 @@ mod tests {
             std::slice::from_ref(&folder),
             &mut || Ok(()),
             Some(&ArchiveBudget::new(value)),
+            Default::default(),
         )
         .err()
         .unwrap();
@@ -247,7 +248,8 @@ mod tests {
             plan_controlled(
                 std::slice::from_ref(&folder),
                 &mut || Ok(()),
-                Some(&ArchiveBudget::new(value))
+                Some(&ArchiveBudget::new(value)),
+                Default::default(),
             )
             .unwrap()
             .len(),
@@ -260,6 +262,7 @@ mod tests {
                 max_depth: 1,
                 ..value
             })),
+            Default::default(),
         )
         .err()
         .unwrap();
@@ -279,7 +282,8 @@ mod tests {
         assert!(plan_controlled(
             &[left.join("same"), right.join("same")],
             &mut || Ok(()),
-            Some(&ArchiveBudget::new(value))
+            Some(&ArchiveBudget::new(value)),
+            Default::default(),
         )
         .is_err());
     }

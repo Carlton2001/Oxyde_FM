@@ -10,6 +10,7 @@ use crate::commands::archive::{
     extract_zip_file_for_open,
 };
 use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
+use crate::systems::kept_handles::HandleRoom;
 use crate::systems::output_durability::Durability;
 use crate::utils::archive::{resolve_virtual_path, ArchiveFormat};
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
@@ -18,13 +19,30 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
 
 type MutationMutex = Arc<Mutex<()>>;
+
+/// What the rebuild of an archive takes over from the transfer that asks for it.
+#[derive(Default)]
+pub(crate) struct Rebuild<'a> {
+    /// The copies of a move, by path, read through the handles it holds.
+    pub outputs: HashMap<PathBuf, &'a std::fs::File>,
+    /// Handles set aside for the rebuild before anything was published.
+    pub room: Arc<HandleRoom>,
+}
+impl Rebuild<'_> {
+    pub fn counted() -> Self {
+        Self {
+            room: Arc::new(HandleRoom::counted()),
+            ..Self::default()
+        }
+    }
+}
 pub(crate) fn commit_group(
     workspaces: &ArchiveWorkspaces,
     archives: &[PathBuf],
     op: &Arc<Mutex<FileOperation>>,
-    retained: &HashMap<PathBuf, std::fs::File>,
+    rebuild: &Rebuild<'_>,
 ) -> Result<(), String> {
-    let published = publish_group(workspaces, archives, op, retained);
+    let published = publish_group(workspaces, archives, op, rebuild);
     // Rolled back or not, each archive is read again.
     for archive in archives {
         super::archive_index::forget(&workspaces.0[archive].archive);
@@ -36,20 +54,20 @@ fn publish_group(
     workspaces: &ArchiveWorkspaces,
     archives: &[PathBuf],
     op: &Arc<Mutex<FileOperation>>,
-    retained: &HashMap<PathBuf, std::fs::File>,
+    rebuild: &Rebuild<'_>,
 ) -> Result<(), String> {
     #[cfg(all(target_os = "windows", not(test)))]
     {
         let mut prepared = archives
             .iter()
-            .map(|archive| workspaces.0[archive].prepare_native(op, retained))
+            .map(|archive| workspaces.0[archive].prepare_native(op, rebuild))
             .collect::<Result<Vec<_>, _>>()?;
         native_commit::publish_all(&mut prepared, op)
     }
     #[cfg(any(not(target_os = "windows"), test))]
     {
         for archive in archives {
-            workspaces.0[archive].commit_with_retained(op, retained)?;
+            workspaces.0[archive].commit_with(op, rebuild)?;
         }
         Ok(())
     }
@@ -79,6 +97,14 @@ impl WorkspaceDirectory {
 struct ViewGuard(Weak<Mutex<super::archive_owned_tree::OwnedTree>>);
 #[cfg(all(target_os = "windows", not(test)))]
 impl crate::systems::file_ops::archives::ArchiveViewGuard for ViewGuard {
+    fn set_aside(&self, count: usize) -> std::io::Result<()> {
+        self.0
+            .upgrade()
+            .ok_or_else(|| std::io::Error::other("Archive ownership expired"))?
+            .lock()
+            .unwrap()
+            .set_aside(count)
+    }
     fn adopt_created(
         &self,
         path: &Path,
@@ -176,6 +202,8 @@ pub(crate) fn writable(path: &Path) -> bool {
 pub(crate) struct ArchiveWorkspace {
     pub archive: PathBuf,
     directory: WorkspaceDirectory,
+    /// Folders decoded: each is held open while the archive is rebuilt.
+    folders: usize,
     length: u64,
     modified: Option<std::time::SystemTime>,
     original_identity: crate::platform::FileIdentity,
@@ -313,9 +341,13 @@ impl ArchiveWorkspace {
             _durability,
         )
         .map_err(|e| e.to_string())?;
+        #[cfg(test)]
+        let folders = 0;
+        #[cfg(all(target_os = "windows", not(test)))]
+        let folders = directory.owner.lock().unwrap().folders();
         // The temporary directory goes away by itself; later edits work on plain files.
         #[cfg(all(not(target_os = "windows"), not(test)))]
-        {
+        let folders = {
             let mut owner = super::archive_owned_tree::OwnedTree::new(directory.path(), false)
                 .map_err(|e| e.to_string())?;
             super::archive_io::decode(
@@ -329,7 +361,8 @@ impl ArchiveWorkspace {
             )
             .map_err(|e| e.to_string())?;
             owner.hand_over();
-        }
+            owner.folders()
+        };
         // Never follow archive-provided links when copying or rebuilding a workspace.
         for entry in walkdir::WalkDir::new(directory.path()).follow_links(false) {
             if entry.map_err(|e| e.to_string())?.file_type().is_symlink() {
@@ -367,6 +400,7 @@ impl ArchiveWorkspace {
         Ok(Self {
             archive: display_archive,
             directory,
+            folders,
             length: metadata.len(),
             modified: metadata.modified().ok(),
             original_identity,
@@ -381,6 +415,11 @@ impl ArchiveWorkspace {
 
     pub fn root(&self) -> &Path {
         self.directory.path()
+    }
+
+    /// The handles its rebuild keeps open: its folders and the rebuilt archive.
+    pub fn rebuild_handles(&self) -> usize {
+        self.folders + 1
     }
 
     pub fn path(&self, internal: &str) -> Result<PathBuf, String> {
@@ -484,18 +523,18 @@ impl ArchiveWorkspace {
     }
 
     pub fn commit(&self, op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
-        let published = self.commit_with_retained(op, &HashMap::new());
+        let published = self.commit_with(op, &Rebuild::counted());
         super::archive_index::forget(&self.archive);
         published
     }
-    pub fn commit_with_retained(
+    pub fn commit_with(
         &self,
         op: &Arc<Mutex<FileOperation>>,
-        retained: &HashMap<PathBuf, std::fs::File>,
+        rebuild: &Rebuild<'_>,
     ) -> Result<(), String> {
         #[cfg(all(target_os = "windows", not(test)))]
         {
-            self.commit_native(op, retained)
+            self.commit_native(op, rebuild)
         }
         #[cfg(any(not(target_os = "windows"), test))]
         {
@@ -539,7 +578,7 @@ impl ArchiveWorkspace {
                 op,
                 sources,
                 Some(destination.clone()),
-                retained,
+                rebuild,
             );
             op.lock().unwrap().archive_context = original_context;
             op.lock().unwrap().destination = original_destination;

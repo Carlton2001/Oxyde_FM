@@ -4,6 +4,7 @@ fn measured_thresholds_refuse_each_exhausted_resource_and_accept_recovery() {
     let healthy = Sample {
         parent_commit: PARENT_COMMIT - 1,
         parent_handles: PARENT_HANDLES - 1,
+        kept_handles: 0,
         available_physical: MIN_AVAILABLE,
         total_physical: 16 * 1024 * 1024 * 1024,
         available_commit: MIN_AVAILABLE,
@@ -30,6 +31,30 @@ fn measured_thresholds_refuse_each_exhausted_resource_and_accept_recovery() {
         assert!(!pressured.admitted());
         assert!(healthy.admitted());
     }
+}
+#[test]
+fn handles_kept_for_archives_neither_trip_nor_hide_the_leak_guard() {
+    let kept = kept_handles::CEILING;
+    let extracting = Sample {
+        parent_commit: 0,
+        parent_handles: kept as u32 + PARENT_HANDLES - 1,
+        kept_handles: kept,
+        available_physical: MIN_AVAILABLE,
+        total_physical: 16 * 1024 * 1024 * 1024,
+        available_commit: MIN_AVAILABLE,
+    };
+    assert!(extracting.admitted());
+    // One more handle than the operations account for is a leak like any other.
+    assert!(!Sample {
+        parent_handles: extracting.parent_handles + 1,
+        ..extracting
+    }
+    .admitted());
+    assert!(!Sample {
+        kept_handles: kept - 1,
+        ..extracting
+    }
+    .admitted());
 }
 #[test]
 fn native_measurements_return_real_parent_and_system_counters() {
@@ -62,6 +87,7 @@ fn a_small_machine_needs_a_smaller_physical_floor() {
     let small = Sample {
         parent_commit: 0,
         parent_handles: 0,
+        kept_handles: 0,
         available_physical: 300 * 1024 * 1024,
         total_physical: 4 * 1024 * 1024 * 1024,
         available_commit: MIN_AVAILABLE,

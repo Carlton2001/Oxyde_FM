@@ -18,6 +18,7 @@ pub mod systems {
     pub mod copy_diagnostics;
     pub mod copy_durability;
     pub mod copy_stages;
+    pub mod kept_handles;
     pub mod path_parents;
     pub mod quick_access_watcher;
 }

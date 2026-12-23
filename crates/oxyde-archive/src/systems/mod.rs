@@ -21,6 +21,7 @@ pub(crate) use oxyde_fs::systems::file_ops;
 pub(crate) use oxyde_fs::systems::{
     archive_move_sources, archive_recovery, copy_output, file_copy, item_rename, source_selection,
 };
+pub(crate) use oxyde_platform_api::systems::kept_handles;
 pub(crate) mod path_parents {
     pub(crate) use oxyde_platform_api::systems::path_parents::HeldParents;
 }

@@ -95,6 +95,9 @@ pub trait ArchiveOperations: Send + Sync {
 /// A temporary view of an archive lent to a copy. The archive side owns the view until the
 /// end of the transfer's effects; the guard only reaches it while it lives.
 pub trait ArchiveViewGuard: Send + Sync + std::fmt::Debug {
+    /// Refuses beforehand the `count` entries the copy will add, if the view could not hold
+    /// them all open.
+    fn set_aside(&self, count: usize) -> std::io::Result<()>;
     /// Records `file`, created at `path` by the copy, as part of the view.
     fn adopt_created(
         &self,

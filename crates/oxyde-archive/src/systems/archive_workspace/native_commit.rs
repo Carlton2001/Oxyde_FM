@@ -25,15 +25,15 @@ impl ArchiveWorkspace {
     pub(super) fn commit_native(
         &self,
         op: &Arc<Mutex<FileOperation>>,
-        retained: &HashMap<PathBuf, std::fs::File>,
+        rebuild: &Rebuild<'_>,
     ) -> Result<(), String> {
-        let prepared = self.prepare_native(op, retained)?;
+        let prepared = self.prepare_native(op, rebuild)?;
         publish_all(&mut [prepared], op)
     }
     pub(super) fn prepare_native(
         &self,
         op: &Arc<Mutex<FileOperation>>,
-        retained: &HashMap<PathBuf, File>,
+        rebuild: &Rebuild<'_>,
     ) -> Result<Prepared<'_>, String> {
         let _io_cancellation =
             crate::systems::archive_io::watch_io(Some(op), ArchiveLimits::WORKSPACE.max_duration)
@@ -48,6 +48,8 @@ impl ArchiveWorkspace {
             .map_err(|e| e.to_string())?;
         let mut output =
             OwnedTree::temporary(self._parents.resolved_directory()).map_err(|e| e.to_string())?;
+        // The rebuilt archive's own handle first: created and then refused, it would stay.
+        output.draw_from(rebuild.room.share(1).map_err(|e| e.to_string())?);
         let destination = output
             .path()
             .join(archive.file_name().ok_or("Invalid archive name")?);
@@ -114,7 +116,7 @@ impl ArchiveWorkspace {
             op,
             sources,
             destination.clone(),
-            retained,
+            rebuild,
             &expected,
             rename
                 .as_ref()

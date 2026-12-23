@@ -8,6 +8,7 @@ pub(crate) use oxyde_platform_api::systems::copy_durability;
 mod copy_hash;
 pub mod copy_output;
 pub(crate) use oxyde_platform_api::systems::copy_stages;
+pub(crate) use oxyde_platform_api::systems::kept_handles;
 pub mod destination_tree;
 pub mod file_copy;
 pub mod file_ops;

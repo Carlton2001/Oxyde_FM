@@ -1,4 +1,5 @@
 //! Measured high-water admission/stop policy. These are not hard process limits.
+use oxyde_platform_api::systems::kept_handles;
 use std::{
     io,
     sync::{Mutex, OnceLock},
@@ -20,6 +21,8 @@ const SAMPLE_INTERVAL: Duration = Duration::from_millis(250);
 struct Sample {
     parent_commit: u64,
     parent_handles: u32,
+    /// Those archive operations keep for their files, which have a ceiling of their own.
+    kept_handles: usize,
     available_physical: u64,
     total_physical: u64,
     available_commit: u64,
@@ -30,11 +33,14 @@ impl Sample {
         let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
         counters.cb = std::mem::size_of_val(&counters) as u32;
         let mut handles = 0;
+        let kept;
         let mut memory = MEMORYSTATUSEX {
             dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
             ..Default::default()
         };
         unsafe {
+            // Before the count of all: one more kept in between adds to the others.
+            kept = kept_handles::open();
             GetProcessMemoryInfo(
                 process,
                 (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
@@ -46,6 +52,7 @@ impl Sample {
         Ok(Self {
             parent_commit: counters.PrivateUsage as u64,
             parent_handles: handles,
+            kept_handles: kept,
             available_physical: memory.ullAvailPhys,
             total_physical: memory.ullTotalPhys,
             available_commit: memory.ullAvailPageFile,
@@ -56,9 +63,13 @@ impl Sample {
     fn minimum_physical(&self) -> u64 {
         (self.total_physical / 16).clamp(128 * 1024 * 1024, MIN_AVAILABLE)
     }
+    /// What a leak would grow: every handle the archive operations do not account for.
+    fn other_handles(&self) -> usize {
+        (self.parent_handles as usize).saturating_sub(self.kept_handles)
+    }
     fn admitted(self) -> bool {
         self.parent_commit < PARENT_COMMIT
-            && self.parent_handles < PARENT_HANDLES
+            && self.other_handles() < PARENT_HANDLES as usize
             && self.available_physical >= self.minimum_physical()
             && self.available_commit >= MIN_AVAILABLE
     }

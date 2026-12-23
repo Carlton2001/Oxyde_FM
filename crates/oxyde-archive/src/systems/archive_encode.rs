@@ -47,7 +47,7 @@ pub(super) fn source_failure(error: io::Error) -> io::Error {
 pub(super) fn run(
     path: &Path,
     entries: &[Planned],
-    retained: Option<&HashMap<PathBuf, File>>,
+    retained: Option<&HashMap<PathBuf, &File>>,
     expected: Option<&HashMap<PathBuf, crate::platform::FileIdentity>>,
     output: &mut File,
     budget: &ArchiveBudget,

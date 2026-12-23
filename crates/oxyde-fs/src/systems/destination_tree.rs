@@ -1,4 +1,5 @@
 //! Retain a copy destination before planning, and bind every child creation.
+use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use crate::platform::platform;
 use std::{
@@ -11,17 +12,32 @@ use std::{
 
 pub struct DestinationTree {
     root: HeldParents,
-    directories: Mutex<HashMap<PathBuf, Arc<File>>>,
+    directories: Mutex<HashMap<PathBuf, Arc<KeptFile>>>,
+    room: Arc<HandleRoom>,
 }
 
 impl DestinationTree {
     pub fn new(path: &Path) -> io::Result<Self> {
+        Self::counted_in(path, Default::default())
+    }
+    /// A destination whose folders are counted where its operation counts its handles.
+    pub fn counted_in(path: &Path, room: Arc<HandleRoom>) -> io::Result<Self> {
         // The placeholder is never created: HeldParents binds its directory.
         let root = HeldParents::new(&path.join(".oxyde-destination-root"))?;
         Ok(Self {
             root,
             directories: Mutex::new(HashMap::new()),
+            room,
         })
+    }
+
+    pub(super) fn room(&self) -> &HandleRoom {
+        &self.room
+    }
+
+    /// Whether this folder is held already, as its parents then are.
+    pub fn retains(&self, path: &Path) -> bool {
+        self.directories.lock().unwrap().contains_key(path)
     }
 
     pub(super) fn directory_identity(
@@ -157,9 +173,10 @@ impl DestinationTree {
                 if let Some(held) = directories.get(&resolved) {
                     (io::Result::Ok(held.clone()), false)
                 } else {
+                    let handle = self.room.keep()?;
                     let (held, is_new) =
                         platform().ensure_operation_directory(&directory, &resolved)?;
-                    let held = Arc::new(held);
+                    let held = Arc::new(KeptFile::new(held, handle));
                     let child = io::Result::Ok(held.clone());
                     directories.insert(resolved.clone(), held);
                     (child, is_new)
@@ -193,6 +210,7 @@ impl DestinationTree {
             ));
         }
         ordinary(self.root.directory())?;
+        let handle = self.room.keep()?;
         let (file, is_new) = platform().ensure_operation_directory(self.root.directory(), path)?;
         if !is_new {
             return Err(io::Error::new(
@@ -203,7 +221,7 @@ impl DestinationTree {
         self.directories
             .lock()
             .unwrap()
-            .insert(path.to_path_buf(), Arc::new(file));
+            .insert(path.to_path_buf(), Arc::new(KeptFile::new(file, handle)));
         created(path);
         Ok(())
     }

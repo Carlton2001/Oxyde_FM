@@ -2,6 +2,7 @@
 //! from their handles alone: no text of the requested path is compared.
 use super::windows_archive_source::identity;
 use super::windows_final_path::{final_name, is_volume_root};
+use oxyde_platform_api::systems::kept_handles::KeptFile;
 use std::fs::File;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
@@ -12,13 +13,13 @@ use windows::Win32::Storage::FileSystem::VOLUME_NAME_NT;
 const SEPARATOR: u16 = b'\\' as u16;
 
 /// Held without delete sharing, such folders can be neither renamed nor replaced.
-pub(super) fn are_fixed(held: &[Arc<File>], directory: &File, resolved: &Path) -> bool {
+pub(super) fn are_fixed(held: &[Arc<KeptFile>], directory: &File, resolved: &Path) -> bool {
     // A server alone decides where a name leads and whether a sharing mode counts.
     !super::hardware::is_network_path(resolved)
         && matches!(same_folders(held, directory, resolved), Ok(true))
 }
 
-fn same_folders(held: &[Arc<File>], directory: &File, resolved: &Path) -> io::Result<bool> {
+fn same_folders(held: &[Arc<KeptFile>], directory: &File, resolved: &Path) -> io::Result<bool> {
     let mut components = resolved.components();
     let drive = matches!(
         components.next(),

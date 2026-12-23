@@ -175,6 +175,15 @@ impl FileOperationManager {
 
                 let destination_prepare = prepare_started.elapsed();
                 let source_started = std::time::Instant::now();
+                // An archive's rebuild keeps the source and its copy open until published.
+                let kept = deferred_moves
+                    .is_some()
+                    .then(|| {
+                        let room = destination_tree.room();
+                        Ok::<_, std::io::Error>([room.keep()?, room.keep()?])
+                    })
+                    .transpose()
+                    .map_err(|error| error.to_string())?;
                 let source_guard = if is_move || deferred_moves.is_some() {
                     Some(
                         crate::systems::copied_source::CopiedSource::open_selected(selected)
@@ -357,12 +366,13 @@ impl FileOperationManager {
                 }
                 drop(journal);
                 if let Some(source) = source_guard {
-                    if let Some(moves) = &deferred_moves {
+                    if let (Some(moves), Some(kept)) = (&deferred_moves, kept) {
                         moves.lock().unwrap().record(
                             src.to_path_buf(),
                             dest.clone(),
                             source,
                             output,
+                            kept,
                         );
                         processed_files.fetch_add(1, Ordering::Relaxed);
                         continue;

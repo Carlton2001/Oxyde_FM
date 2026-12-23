@@ -364,7 +364,7 @@ impl Platform for WindowsPlatform {
     }
     fn held_names_are_fixed(
         &self,
-        held: &[std::sync::Arc<std::fs::File>],
+        held: &[std::sync::Arc<oxyde_platform_api::systems::kept_handles::KeptFile>],
         directory: &std::fs::File,
         resolved: &std::path::Path,
     ) -> bool {

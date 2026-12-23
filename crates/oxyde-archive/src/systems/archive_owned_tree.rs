@@ -1,19 +1,32 @@
 //! Cleanup follows only identities captured at creation; never enumerate to claim ownership.
-use super::{destination_tree::DestinationTree, path_parents::HeldParents};
+use super::{
+    destination_tree::DestinationTree,
+    kept_handles::{HandleRoom, KeptFile, KeptHandle},
+    path_parents::HeldParents,
+};
 use crate::platform::{platform, FileIdentity};
 #[cfg(target_os = "windows")]
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::{
     collections::HashMap,
     fs::File,
     io,
     path::{Path, PathBuf},
+    sync::Arc,
+};
+
+// The largest archive accepted fits alone, even if it holds nothing but folders.
+const _: () = {
+    use crate::utils::archive_limits::ArchiveLimits;
+    assert!(super::kept_handles::CEILING == 2 * ArchiveLimits::EXTRACTION.max_entries);
+    assert!(ArchiveLimits::WORKSPACE.max_entries == ArchiveLimits::EXTRACTION.max_entries);
 };
 
 struct Owned {
     path: PathBuf,
-    parent: File,
-    tracking: File,
+    /// The folder's own `tracking`, shared by all it holds.
+    parent: Arc<KeptFile>,
+    tracking: Arc<KeptFile>,
     identity: FileIdentity,
 }
 
@@ -24,6 +37,8 @@ pub(crate) struct OwnedTree {
     directories: HashMap<PathBuf, Owned>,
     files: HashMap<PathBuf, Owned>,
     name_bytes: usize,
+    /// Counts one handle for a file; two for a folder, one once released.
+    room: Arc<HandleRoom>,
     cleanup: bool,
     remove_root: bool,
     #[cfg(target_os = "windows")]
@@ -59,7 +74,8 @@ impl OwnedTree {
                 "Created archive root replaced; preserving it",
             ));
         }
-        let tree = DestinationTree::new(&path)?;
+        let room = Arc::new(HandleRoom::counted());
+        let tree = DestinationTree::counted_in(&path, room.clone())?;
         if tree.retained_identity(&path)? != identity {
             return Err(io::Error::other("Archive destination changed"));
         }
@@ -69,13 +85,14 @@ impl OwnedTree {
             tree: Some(tree),
             root: Owned {
                 path,
-                parent: parents.directory().try_clone()?,
-                tracking,
+                parent: parents.shared_directory(),
+                tracking: Arc::new(tracking.into()),
                 identity,
             },
             directories: HashMap::new(),
             files: HashMap::new(),
             name_bytes: 0,
+            room,
             cleanup: true,
             remove_root,
             #[cfg(target_os = "windows")]
@@ -131,7 +148,21 @@ impl OwnedTree {
         }
         Ok(self.path().join(relative))
     }
-    fn parent(&self, path: &Path) -> io::Result<&File> {
+    /// Sets aside the handles of `count` files or folders, to refuse them all beforehand.
+    #[cfg(all(target_os = "windows", not(test)))]
+    pub fn set_aside(&self, count: usize) -> io::Result<()> {
+        self.room.set_aside(count)
+    }
+    /// Counts the handles of the entries to come in `room`, and first in what it set aside.
+    #[cfg(all(target_os = "windows", not(test)))]
+    pub fn draw_from(&mut self, room: HandleRoom) {
+        self.room = Arc::new(room);
+    }
+    #[cfg(not(test))]
+    pub fn folders(&self) -> usize {
+        self.directories.len()
+    }
+    fn parent(&self, path: &Path) -> io::Result<&Arc<KeptFile>> {
         let parent = path
             .parent()
             .ok_or_else(|| io::Error::other("Missing archive parent"))?;
@@ -145,8 +176,9 @@ impl OwnedTree {
         }
     }
     fn capture_directory(&mut self, path: &Path) -> io::Result<()> {
-        let parent = self.parent(path)?.try_clone()?;
-        let tracking = platform().track_operation_directory(&parent, path)?;
+        let handle = self.room.keep()?;
+        let parent = Arc::clone(self.parent(path)?);
+        let tracking = KeptFile::new(platform().track_operation_directory(&parent, path)?, handle);
         let identity = platform().file_identity(&tracking)?;
         if self.tree.as_ref().unwrap().retained_identity(path)? != identity {
             return Err(io::Error::other("Created archive directory changed"));
@@ -156,7 +188,7 @@ impl OwnedTree {
             Owned {
                 path: path.into(),
                 parent,
-                tracking,
+                tracking: Arc::new(tracking),
                 identity,
             },
         );
@@ -177,14 +209,18 @@ impl OwnedTree {
     }
     pub fn ensure_directory(&mut self, path: &Path) -> io::Result<()> {
         let path = self.resolved(path)?;
+        let tree = self.tree.as_ref().unwrap();
+        // Both handles of every new folder first: one created without its proof of
+        // creation would escape the cleanup.
+        let new = path
+            .ancestors()
+            .take_while(|folder| *folder != self.path() && !tree.retains(folder))
+            .count();
+        self.room.set_aside(2 * new)?;
         let mut created = Vec::new();
-        let result =
-            self.tree
-                .as_ref()
-                .unwrap()
-                .ensure_directory(&path, &mut || Ok(()), &mut |path| {
-                    created.push(path.to_path_buf())
-                });
+        let result = tree.ensure_directory(&path, &mut || Ok(()), &mut |path| {
+            created.push(path.to_path_buf())
+        });
         // Record creations even if a later component fails.
         let mut capture_error = None;
         for path in created {
@@ -210,18 +246,25 @@ impl OwnedTree {
                 .as_ref()
                 .unwrap()
                 .file_parents(path, &mut || Ok(()), &mut |_| {})?;
+        let handle = self.room.keep()?;
         let file = platform().create_operation_output(parents.directory(), path)?;
-        let result = self.adopt_created_file(path, &file);
+        let result = self.adopt_file(path, &file, handle);
         if let Err(error) = result {
             let _ = platform().remove_copied_file(&file, path);
             return Err(error);
         }
         Ok(file)
     }
+    #[cfg(all(target_os = "windows", not(test)))]
     pub fn adopt_created_file(&mut self, path: &Path, file: &File) -> io::Result<()> {
         let path = self.resolved(path)?;
-        let parent = self.parent(&path)?.try_clone()?;
-        let tracking = platform().track_source_item(&parent, &path)?;
+        let handle = self.room.keep()?;
+        self.adopt_file(&path, file, handle)
+    }
+    fn adopt_file(&mut self, path: &Path, file: &File, handle: KeptHandle) -> io::Result<()> {
+        let path = path.to_path_buf();
+        let parent = Arc::clone(self.parent(&path)?);
+        let tracking = KeptFile::new(platform().track_source_item(&parent, &path)?, handle);
         let identity = platform().file_identity(&tracking)?;
         if platform().file_identity(file)? != identity {
             return Err(io::Error::other("Created archive output changed"));
@@ -231,7 +274,7 @@ impl OwnedTree {
             Owned {
                 path: path.clone(),
                 parent,
-                tracking,
+                tracking: Arc::new(tracking),
                 identity,
             },
         );
@@ -253,8 +296,12 @@ impl OwnedTree {
     #[cfg(target_os = "windows")]
     pub fn adopt_created_directory(&mut self, path: &Path, file: &File) -> io::Result<()> {
         let path = self.resolved(path)?;
-        let parent = self.parent(&path)?.try_clone()?;
-        let tracking = platform().track_operation_directory(&parent, &path)?;
+        let handle = self.room.keep()?;
+        let parent = Arc::clone(self.parent(&path)?);
+        let tracking = KeptFile::new(
+            platform().track_operation_directory(&parent, &path)?,
+            handle,
+        );
         let identity = platform().file_identity(&tracking)?;
         if platform().file_identity(file)? != identity {
             return Err(io::Error::other("Created archive directory changed"));
@@ -264,7 +311,7 @@ impl OwnedTree {
             Owned {
                 path: path.clone(),
                 parent,
-                tracking,
+                tracking: Arc::new(tracking),
                 identity,
             },
         );
@@ -326,11 +373,11 @@ impl OwnedTree {
     pub(super) fn recovery_records(&self) -> impl Iterator<Item = (&Path, &File, bool)> {
         self.directories
             .values()
-            .map(|entry| (entry.path.as_path(), &entry.tracking, true))
+            .map(|entry| (entry.path.as_path(), &**entry.tracking, true))
             .chain(
                 self.files
                     .values()
-                    .map(|entry| (entry.path.as_path(), &entry.tracking, false)),
+                    .map(|entry| (entry.path.as_path(), &**entry.tracking, false)),
             )
     }
     #[cfg(target_os = "windows")]
@@ -414,8 +461,8 @@ impl OwnedTree {
     #[cfg(target_os = "windows")]
     pub fn create_directory(&mut self, path: &Path) -> io::Result<()> {
         let path = self.resolved(path)?;
-        let parent = self.parent(&path)?.try_clone()?;
-        let file = platform().create_journal_directory(&parent, &path, false)?;
+        self.room.set_aside(1)?;
+        let file = platform().create_journal_directory(self.parent(&path)?, &path, false)?;
         self.adopt_created_directory(&path, &file)
     }
     #[cfg(target_os = "windows")]
@@ -636,6 +683,10 @@ impl Drop for OwnedTree {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "archive_owned_tree/tests/shared_handles.rs"]
+mod shared_handle_tests;
 
 #[cfg(test)]
 mod tests {

@@ -34,7 +34,7 @@ fn changes(folder: &Path) -> Vec<Change> {
 }
 
 /// The object behind the guards, to tell kept ones from new ones.
-fn held(folder: &mut Folder, path: &Path) -> *const fs::File {
+fn held(folder: &mut Folder, path: &Path) -> *const crate::systems::kept_handles::KeptFile {
     Arc::as_ptr(&folder.of(path).unwrap().shared_directory())
 }
 

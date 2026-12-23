@@ -1,4 +1,7 @@
+use crate::systems::archive_workspace::Rebuild;
 use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager, OpStatus};
+#[cfg(not(test))]
+use crate::systems::kept_handles::HandleRoom;
 #[cfg(not(test))]
 use crate::utils::archive_limits::ArchiveBudget;
 use crate::utils::archive_limits::ArchiveLimits;
@@ -63,14 +66,14 @@ pub(in crate::systems) fn compress_retained(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
-    retained: &HashMap<PathBuf, std::fs::File>,
+    rebuild: &Rebuild<'_>,
 ) -> Result<(), String> {
     compress_impl(
         op,
         sources,
         destination,
         &mut || Ok(()),
-        Some(retained),
+        Some(rebuild),
         None,
         None,
         None,
@@ -82,7 +85,7 @@ pub(in crate::systems) fn compress_workspace(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: PathBuf,
-    retained: &HashMap<PathBuf, std::fs::File>,
+    rebuild: &Rebuild<'_>,
     expected: &HashMap<PathBuf, crate::platform::FileIdentity>,
     rename: Option<(&Path, &Path)>,
 ) -> Result<std::fs::File, String> {
@@ -92,7 +95,7 @@ pub(in crate::systems) fn compress_workspace(
         sources,
         Some(destination),
         &mut || Ok(()),
-        Some(retained),
+        Some(rebuild),
         None,
         Some(expected),
         Some(&mut completed),
@@ -127,13 +130,14 @@ fn compress_impl(
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
     after_plan: &mut dyn FnMut() -> std::io::Result<()>,
-    retained: Option<&HashMap<PathBuf, std::fs::File>>,
+    rebuild: Option<&Rebuild<'_>>,
     _limits: Option<ArchiveLimits>,
     _expected: Option<&HashMap<PathBuf, crate::platform::FileIdentity>>,
     completed: Option<&mut Option<std::fs::File>>,
     _rename: Option<(&Path, &Path)>,
 ) -> Result<(), String> {
     let requested = destination.ok_or("Missing archive destination")?;
+    let retained = rebuild.map(|rebuild| &rebuild.outputs);
     let timing_started = std::time::Instant::now();
     let update_destination = matches!(op.lock().unwrap().op_type, FileOpType::Compress);
     let destination_parents = crate::systems::path_parents::HeldParents::new(&requested)
@@ -153,6 +157,10 @@ fn compress_impl(
         &sources,
         &mut || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
         Some(&budget),
+        rebuild.map_or_else(
+            || Arc::new(HandleRoom::counted()),
+            |rebuild| rebuild.room.clone(),
+        ),
     )
     .map_err(|e| crate::systems::archive_encode::source_failure(e).to_string())?;
     #[cfg(not(test))]
@@ -399,7 +407,7 @@ fn append_tar_entries<W: Write>(
     op: &Arc<Mutex<FileOperation>>,
     entries: Vec<crate::systems::compression_sources::Entry>,
     writer: &mut tar::Builder<W>,
-    retained: Option<&HashMap<PathBuf, std::fs::File>>,
+    retained: Option<&HashMap<PathBuf, &std::fs::File>>,
 ) -> Result<(), String> {
     for selected in entries {
         let path = selected.source.path();

@@ -4,12 +4,12 @@ use crate::platform::windows_reparse_tests::junction;
 use std::path::PathBuf;
 
 /// The folders of `path`, from the root down, held as `HeldParents` does.
-fn held(path: &Path) -> Vec<Arc<File>> {
+fn held(path: &Path) -> Vec<Arc<KeptFile>> {
     let ancestors: Vec<_> = path.ancestors().collect();
     ancestors
         .into_iter()
         .rev()
-        .map(|folder| Arc::new(platform().hold_operation_directory(folder).unwrap()))
+        .map(|folder| Arc::new(platform().hold_operation_directory(folder).unwrap().into()))
         .collect()
 }
 

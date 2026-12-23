@@ -1,4 +1,5 @@
 //! Capture source directories before moving contents; never rediscover cleanup by name.
+use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use crate::platform::{platform, FileIdentity};
 use std::{
@@ -14,20 +15,28 @@ type BeforeRemove<'a> = dyn FnMut(&Path, &mut dyn FnMut() -> io::Result<()>) -> 
 struct Entry {
     path: PathBuf,
     destination: PathBuf,
-    parent: Arc<File>,
+    parent: Arc<KeptFile>,
     // Retain the object until removal so its ID cannot be reused after deletion.
-    _directory: Arc<File>,
+    _directory: Arc<KeptFile>,
     identity: FileIdentity,
 }
 
 #[derive(Default)]
 pub(super) struct SourceDirectories {
     entries: Vec<Entry>,
-    directories: HashMap<PathBuf, Arc<File>>,
+    directories: HashMap<PathBuf, Arc<KeptFile>>,
     roots: Vec<HeldParents>,
+    room: Arc<HandleRoom>,
 }
 
 impl SourceDirectories {
+    /// Folders counted where their operation counts its handles.
+    pub fn counted_in(room: Arc<HandleRoom>) -> Self {
+        Self {
+            room,
+            ..Self::default()
+        }
+    }
     #[cfg(all(test, target_os = "windows"))]
     pub fn capture(&mut self, path: &Path, destination: &Path) -> io::Result<()> {
         if self.directories.contains_key(path) {
@@ -40,11 +49,15 @@ impl SourceDirectories {
             Arc::clone(parent)
         } else {
             let parents = HeldParents::new(path)?;
-            let parent = Arc::new(parents.directory().try_clone()?);
+            let parent = parents.shared_directory();
             self.roots.push(parents);
             parent
         };
-        let directory = Arc::new(platform().track_operation_directory(&parent, path)?);
+        let handle = self.room.keep()?;
+        let directory = Arc::new(KeptFile::new(
+            platform().track_operation_directory(&parent, path)?,
+            handle,
+        ));
         let identity = platform().file_identity(&directory)?;
         self.entries.push(Entry {
             path: path.to_path_buf(),
@@ -71,12 +84,16 @@ impl SourceDirectories {
         {
             Arc::clone(parent)
         } else {
-            let parent = Arc::new(parents.directory().try_clone()?);
+            let parent = parents.shared_directory();
             self.roots.push(parents);
             parent
         };
         // Reopen only the selected child for tracking, permitting later deletion.
-        let directory = Arc::new(platform().track_operation_directory(&parent, path)?);
+        let handle = self.room.keep()?;
+        let directory = Arc::new(KeptFile::new(
+            platform().track_operation_directory(&parent, path)?,
+            handle,
+        ));
         let identity = platform().file_identity(&directory)?;
         if identity != platform().file_identity(selected)? {
             return Err(crate::models::error::SourceSelectionFailure::changed(path));
