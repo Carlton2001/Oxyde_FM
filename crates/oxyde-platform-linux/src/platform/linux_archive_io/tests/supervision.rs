@@ -1,5 +1,5 @@
 use super::*;
-use crate::utils::archive_io_protocol::{Entry, Limits, Quality};
+use crate::utils::archive_io_protocol::{encode_memory, Entry, Format, Limits, Quality};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
@@ -41,7 +41,7 @@ fn encoded(
         quality: Quality::Fast,
         entries: 1,
         output_limit: 64 * 1024 * 1024,
-        memory: crate::utils::archive_io_protocol::encode_memory(format),
+        memory: encode_memory(format),
         password: None,
         limits: limits(),
     };
