@@ -678,11 +678,12 @@ fn hidden_overwrite_copies_streams_and_preserves_monotonic_main_progress() {
     )
     .unwrap();
     fs::write(&fixture.destination, b"old contents").unwrap();
-    platform()
-        .set_hidden_attribute(&fixture.source, true)
+    // Hidden and archive.
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_file_attributes(&fixture.source, 0x22)
         .unwrap();
-    platform()
-        .set_hidden_attribute(&fixture.destination, true)
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_file_attributes(&fixture.destination, 0x22)
         .unwrap();
     let mut last = 0;
     let hash = copy(&fixture.source, &fixture.destination, true, &mut |bytes| {

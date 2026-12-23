@@ -507,7 +507,10 @@ fn forced_history_copy_preserves_streams_hidden_attribute_and_modified_time() {
         b"[ZoneTransfer]\r\nZoneId=3\r\n",
     )
     .unwrap();
-    platform().set_hidden_attribute(&ops.source, true).unwrap();
+    // Hidden and archive.
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_file_attributes(&ops.source, 0x22)
+        .unwrap();
     let modified = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
     File::options()
         .write(true)

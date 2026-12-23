@@ -17,15 +17,6 @@ impl Platform for WindowsPlatform {
     fn process_memory_snapshot(&self) -> Result<super::ProcessMemorySnapshot, String> {
         super::memory::read_windows()
     }
-    fn place_viewer_controls(
-        &self,
-        window: raw_window_handle::RawWindowHandle,
-        owner: raw_window_handle::RawWindowHandle,
-        rect: [i32; 4],
-        visible: bool,
-    ) -> Result<(), String> {
-        super::windows_viewer_controls::place(window, owner, rect, visible, false)
-    }
     fn place_viewer_overlay(
         &self,
         window: raw_window_handle::RawWindowHandle,
@@ -872,32 +863,6 @@ impl Platform for WindowsPlatform {
     }
     fn file_icon_source(&self, path: &str, is_dir: bool, preserve_path: bool) -> String {
         super::windows_icon_source::source(path, is_dir, preserve_path)
-    }
-
-    fn set_hidden_attribute(&self, path: &std::path::Path, hidden: bool) -> Result<(), String> {
-        use windows::core::PCWSTR;
-        use windows::Win32::Storage::FileSystem::{
-            GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN,
-            FILE_FLAGS_AND_ATTRIBUTES,
-        };
-
-        let wide_path = crate::utils::path_text::wide(path).map_err(|error| error.to_string())?;
-        unsafe {
-            let attributes = GetFileAttributesW(PCWSTR(wide_path.as_ptr()));
-            if attributes == u32::MAX {
-                return Err(std::io::Error::last_os_error().to_string());
-            }
-            let attributes = if hidden {
-                attributes | FILE_ATTRIBUTE_HIDDEN.0
-            } else {
-                attributes & !FILE_ATTRIBUTE_HIDDEN.0
-            };
-            SetFileAttributesW(
-                PCWSTR(wide_path.as_ptr()),
-                FILE_FLAGS_AND_ATTRIBUTES(attributes),
-            )
-            .map_err(|error| error.to_string())
-        }
     }
 
     fn native_context_menu_items(

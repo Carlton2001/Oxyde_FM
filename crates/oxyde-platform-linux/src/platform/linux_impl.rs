@@ -823,11 +823,6 @@ impl Platform for LinuxPlatform {
         path.to_string()
     }
 
-    fn set_hidden_attribute(&self, _path: &std::path::Path, _hidden: bool) -> Result<(), String> {
-        // Linux uses dot-prefixed names for app-owned staging files.
-        Ok(())
-    }
-
     fn mount_place(&self, path: &std::path::Path) -> Option<super::MountPlace> {
         super::linux_mount_place::status_at(path)
             .ok()

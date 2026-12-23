@@ -17,11 +17,6 @@ impl FileOperation {
         operation.volume_format = Some(Arc::new(request));
         operation
     }
-
-    /// The format this operation runs, if it is one.
-    pub fn format_request(&self) -> Option<&FormatRequest> {
-        self.volume_format.as_deref()
-    }
 }
 
 /// Shows the format's share done as the share of the volume written. A capacity check

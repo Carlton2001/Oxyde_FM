@@ -226,7 +226,10 @@ fn native_initial_copy_preserves_streams_attributes_and_modified_time() {
         .unwrap()
         .set_times(std::fs::FileTimes::new().set_modified(modified))
         .unwrap();
-    platform().set_hidden_attribute(&source, true).unwrap();
+    // Hidden and archive.
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_file_attributes(&source, 0x22)
+        .unwrap();
     FileOperationManager::perform_copy(
         &operation(),
         vec![source],

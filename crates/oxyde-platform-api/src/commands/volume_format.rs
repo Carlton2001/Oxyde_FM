@@ -32,13 +32,6 @@ impl FileSystem {
         }
     }
 
-    /// The system's name of a mounted volume's format, as `GetVolumeInformation` gives it.
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|system| system.name().eq_ignore_ascii_case(name))
-    }
-
     /// Characters a volume name may hold: FAT keeps 11 bytes, exFAT 11 UTF-16 units, NTFS 32.
     pub fn label_limit(self) -> usize {
         match self {

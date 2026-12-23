@@ -547,17 +547,8 @@ pub trait Platform: Send + Sync {
     fn viewer_media_parent(&self, _handle: raw_window_handle::RawWindowHandle) -> Option<u64> {
         None
     }
-    /// Place a nonactivating playback overlay in physical owner-client coordinates.
-    fn place_viewer_controls(
-        &self,
-        _window: raw_window_handle::RawWindowHandle,
-        _owner: raw_window_handle::RawWindowHandle,
-        _rect: [i32; 4],
-        _visible: bool,
-    ) -> Result<(), String> {
-        Ok(())
-    }
-    /// Like `place_viewer_controls`, stacked directly above the owner's video surface.
+    /// Place a nonactivating playback overlay in physical owner-client coordinates,
+    /// stacked directly above the owner's video surface.
     fn place_viewer_overlay(
         &self,
         _window: raw_window_handle::RawWindowHandle,
@@ -1348,9 +1339,6 @@ pub trait Platform: Send + Sync {
     fn has_system_file_attribute(&self) -> bool {
         false
     }
-
-    /// Mark an application-owned staging or undo-backup file as hidden.
-    fn set_hidden_attribute(&self, path: &std::path::Path, hidden: bool) -> Result<(), String>;
 
     /// Applies an absolute scheduling priority to the current worker thread.
     /// Callers go through `apply_thread_priority`, which tracks the applied state.
