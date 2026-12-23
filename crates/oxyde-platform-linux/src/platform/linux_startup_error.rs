@@ -45,3 +45,7 @@ fn escaped(text: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
 }
+
+#[cfg(test)]
+#[path = "linux_startup_error/tests/escaping.rs"]
+mod tests;
