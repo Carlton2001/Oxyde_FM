@@ -215,14 +215,7 @@ fn encode_mode(
             output.write_all(&[0])?;
             output.write_all(&(entries.len() as u32).to_le_bytes())?;
             for entry in entries {
-                output.write_all(&(entry.name.len() as u32).to_le_bytes())?;
-                let flags = u8::from(entry.is_dir)
-                    | (u8::from(entry.is_hidden) << 1)
-                    | (u8::from(entry.is_system) << 2);
-                output.write_all(&[flags])?;
-                output.write_all(&entry.size.to_le_bytes())?;
-                output.write_all(&entry.modified.to_le_bytes())?;
-                output.write_all(entry.name.as_bytes())?;
+                write_entry(&entry, entry.name.as_bytes(), output)?;
             }
         }
         // Its own status: the parent never recognizes a refusal in a worker's text.
@@ -249,6 +242,51 @@ fn encode_mode(
     output.flush()
 }
 
+fn write_entry(entry: &FileEntry, name: &[u8], output: &mut impl Write) -> io::Result<()> {
+    output.write_all(&(name.len() as u32).to_le_bytes())?;
+    let flags = u8::from(entry.is_dir)
+        | (u8::from(entry.is_hidden) << 1)
+        | (u8::from(entry.is_system) << 2);
+    output.write_all(&[flags])?;
+    output.write_all(&entry.size.to_le_bytes())?;
+    output.write_all(&entry.modified.to_le_bytes())?;
+    output.write_all(name)
+}
+
+/// The reply of [`encode_index`], whose names are not checked here: the reader of the format
+/// has done it, the parent does it again before it keeps anything, and the folder this
+/// index travels with waits for it. None when the parent could not keep it for its size.
+fn unchecked_index(entries: &[FileEntry], archive: &Path) -> Option<Vec<u8>> {
+    if entries.len() > MAX_ENTRIES || metadata_size(entries.len(), archive).is_err() {
+        return None;
+    }
+    let archive = archive.to_string_lossy();
+    let mut index = Vec::with_capacity(
+        entries
+            .iter()
+            .map(|entry| 21 + entry.path.len().saturating_sub(archive.len()))
+            .sum::<usize>()
+            + 13,
+    );
+    index.extend_from_slice(INDEX_MAGIC);
+    index.push(0);
+    index.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    for entry in entries {
+        let name = entry
+            .path
+            .strip_prefix(&*archive)?
+            .strip_prefix(std::path::MAIN_SEPARATOR)?;
+        write_entry(entry, name.as_bytes(), &mut index).ok()?;
+        let start = index.len() - name.len();
+        for byte in &mut index[start..] {
+            if *byte == b'\\' {
+                *byte = b'/';
+            }
+        }
+    }
+    Some(index)
+}
+
 /// The reply to a folder's listing, with the index of the archive when both fit: the
 /// folder never fails, nor waits for a second read, because of the index beside it.
 pub fn encode_listed(
@@ -263,21 +301,14 @@ pub fn encode_listed(
     };
     let mut folder = Vec::new();
     encode(directory_entries(archive, internal, &entries), &mut folder)?;
-    let mut index = Vec::new();
-    // An index the parent would refuse for its size is not worth sending.
-    if metadata_size(entries.len(), archive).is_ok() {
-        // The names left out of a folder's listing, a duplicate or a member nested too
-        // deep, refuse the index alone.
-        if encode_index(Ok(entries), archive, &mut index).is_err() {
-            index.clear();
-        }
-    }
-    if index.is_empty() || LISTED_HEADER + folder.len() + index.len() > MAX_REPLY {
-        output.write_all(&folder)?;
-    } else {
+    let index = unchecked_index(&entries, archive)
+        .filter(|index| LISTED_HEADER + folder.len() + index.len() <= MAX_REPLY);
+    if index.is_some() {
         output.write_all(LISTED_MAGIC)?;
         output.write_all(&(folder.len() as u32).to_le_bytes())?;
-        output.write_all(&folder)?;
+    }
+    output.write_all(&folder)?;
+    if let Some(index) = index {
         output.write_all(&index)?;
     }
     output.flush()

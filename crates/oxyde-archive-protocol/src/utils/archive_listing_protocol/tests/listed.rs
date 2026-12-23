@@ -76,19 +76,40 @@ fn a_folder_comes_with_the_index_it_was_taken_from() {
 #[test]
 fn an_index_that_cannot_be_sent_leaves_the_folder_alone() {
     let archive = Path::new(ARCHIVE);
-    let duplicate = vec![member("a.txt"), member("a.txt")];
-    let deep = vec![member(&["d"; 65].join("/")), member("a.txt")];
     // Few enough for a folder, too many for an index in the parent.
-    let many = (0..MAX_REPLY / std::mem::size_of::<FileEntry>())
+    let entries: Vec<_> = (0..MAX_REPLY / std::mem::size_of::<FileEntry>())
         .map(|index| member(&format!("docs/{index}")))
         .collect();
-    for entries in [duplicate, deep, many] {
+    let expected = facts(&alone(entries.clone(), ""));
+    let bytes = reply(entries, "");
+    assert!(bytes.starts_with(MAGIC));
+    let listed = decode_listed(bytes, archive, "").unwrap();
+    assert_eq!(facts(&listed.entries), expected);
+    assert!(listed.index.is_none());
+}
+
+/// The worker does not check the names of the index: the folder would wait for it.
+#[test]
+fn only_the_parent_checks_the_index_beside_a_folder() {
+    let archive = Path::new(ARCHIVE);
+    let entries = || {
+        let mut folder = member("docs");
+        folder.is_dir = true;
+        let mut hidden = member("docs/école.txt");
+        hidden.is_hidden = true;
+        vec![folder, hidden, member("docs/b/c.txt")]
+    };
+    let mut whole = Vec::new();
+    encode_index(Ok(entries()), archive, &mut whole).unwrap();
+    assert!(reply(entries(), "docs").ends_with(&whole));
+
+    let duplicate = vec![member("a.txt"), member("a.txt")];
+    let deep = vec![member(&["d"; 65].join("/")), member("a.txt")];
+    for entries in [duplicate, deep] {
         let expected = facts(&alone(entries.clone(), ""));
-        let bytes = reply(entries, "");
-        assert!(bytes.starts_with(MAGIC));
-        let listed = decode_listed(bytes, archive, "").unwrap();
+        let listed = decode_listed(reply(entries, ""), archive, "").unwrap();
         assert_eq!(facts(&listed.entries), expected);
-        assert!(listed.index.is_none());
+        assert!(listed.index.unwrap().validate(archive).is_none());
     }
 }
 
