@@ -1,26 +1,25 @@
 use crate::models::FileEntry;
 
-use crate::utils::archive::{is_archive, ArchiveFormat};
-use crate::utils::hardware::get_physical_disk_id;
-use dashmap::DashMap;
+use crate::utils::archive::ArchiveFormat;
 use glob::Pattern;
 use regex::RegexBuilder;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::SystemTime;
 
+mod advanced;
 mod content;
+mod content_pool;
 mod criteria;
+mod disk_turns;
 mod utf16_text;
 use content::{text_reader_contains_content, ContentPattern};
 pub use criteria::ArchiveSearchLimitation;
 use criteria::{SearchParams, SearchPattern};
-
-static DISK_IO_LOCKS: LazyLock<DashMap<u64, Arc<Mutex<()>>>> = LazyLock::new(DashMap::new);
 
 /// Native quick search, independent of the legacy two-panel session.
 pub enum QuickSearchEvent {
@@ -200,147 +199,18 @@ fn advanced_search_with_indexer(
                 max_date: options.max_date,
                 content,
             };
-            let mut batch = Vec::new();
-            let mut count = 0;
-            let mut flush = std::time::Instant::now();
-            let mut attributes = crate::utils::visibility::WalkAttributes::default();
-            let cloud_status = crate::platform::platform().cloud_status_probe(Path::new(&root));
-            let mut walker = walkdir::WalkDir::new(&root)
-                .follow_links(false)
-                .max_depth(if options.recursive { usize::MAX } else { 1 })
-                .into_iter();
-            while let Some(entry) = walker.next() {
-                if cancellation.load(Ordering::Relaxed) {
-                    return Ok(());
-                }
-                let entry = match entry {
-                    Ok(e) => e,
-                    Err(e) if e.depth() == 0 => return Err(e.to_string()),
-                    Err(_) => continue,
-                };
-                if entry.depth() == 0 {
-                    continue;
-                }
-                let path = entry.path();
-                let name = entry.file_name().to_string_lossy().into_owned();
-                // One metadata read per entry decides its visibility and describes it:
-                // outside Windows, each read is a system call. A hidden folder is not entered.
-                let Ok(m) = entry.metadata() else {
-                    if entry.file_type().is_dir() {
-                        walker.skip_current_dir();
-                    }
-                    continue;
-                };
-                let (hidden, system, _) = attributes.of(path, &m, &name);
-                if !crate::utils::visibility::is_visible(hidden, system, show_hidden, show_system) {
-                    if m.is_dir() {
-                        walker.skip_current_dir();
-                    }
-                    continue;
-                }
-                let modified = m
-                    .modified()
-                    .ok()
-                    .and_then(|date| date.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|date| date.as_millis() as u64);
-                let mut matches = params.matches_metadata(&name, m.is_dir(), m.len(), modified);
-                if let Some(pattern) = params.content.as_ref().filter(|_| matches) {
-                    matches = match file_contains_content(
-                        path,
-                        pattern,
-                        options.ignore_accents,
-                        &cancellation,
-                    ) {
-                        Ok(matched) => matched,
-                        Err(_) if cancellation.load(Ordering::Relaxed) => return Ok(()),
-                        Err(error) => {
-                            log::warn!("Content search skipped {}: {error}", path.display());
-                            if sender
-                                .send(QuickSearchEvent::ContentSkipped {
-                                    path: path.to_string_lossy().into_owned(),
-                                    detail: error.to_string(),
-                                })
-                                .is_err()
-                            {
-                                return Ok(());
-                            }
-                            false
-                        }
-                    };
-                }
-                if cancellation.load(Ordering::Relaxed) {
-                    return Ok(());
-                }
-                if matches {
-                    batch.push(
-                        FileEntry {
-                            content_stamp: crate::models::FileStamp::for_entry(path, &m),
-                            created: m
-                                .created()
-                                .ok()
-                                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
-                                .and_then(|duration| duration.as_millis().try_into().ok()),
-                            name,
-                            path: crate::utils::path_text::encode(path),
-                            is_dir: m.is_dir(),
-                            size: if m.is_dir() { 0 } else { m.len() },
-                            modified: modified.unwrap_or_default(),
-                            is_hidden: hidden,
-                            is_system: system,
-                            is_symlink: entry.file_type().is_symlink(),
-                            mode: crate::models::file_entry::unix_mode(&m),
-                            is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(
-                                &m,
-                            ),
-                            ..Default::default()
-                        }
-                        .with_cloud_status(cloud_status.as_ref().and_then(|probe| probe(path, &m))),
-                    );
-                }
-                if options.archives && !m.is_dir() && is_archive(path) {
-                    match search_archive(path, &index, &params, &cancellation) {
-                        Ok(entries) => batch.extend(entries),
-                        Err(_) if cancellation.load(Ordering::Relaxed) => return Ok(()),
-                        Err(error) => {
-                            log::warn!("Archive search skipped {}: {error}", path.display());
-                            if sender
-                                .send(QuickSearchEvent::ArchiveSkipped {
-                                    path: path.to_string_lossy().into_owned(),
-                                    detail: error.to_string(),
-                                })
-                                .is_err()
-                            {
-                                return Ok(());
-                            }
-                        }
-                    }
-                }
-                let remaining = limit.max(1).saturating_sub(count);
-                batch.truncate(remaining);
-                if !batch.is_empty()
-                    && (batch.len() >= 100
-                        || flush.elapsed().as_millis() >= 100
-                        || batch.len() >= remaining)
-                {
-                    count += batch.len();
-                    if sender
-                        .send(QuickSearchEvent::Batch(std::mem::take(&mut batch)))
-                        .is_err()
-                    {
-                        return Ok(());
-                    }
-                    flush = std::time::Instant::now();
-                }
-                if count >= limit.max(1) {
-                    let _ = sender.send(QuickSearchEvent::Finished { limited: true });
-                    return Ok(());
-                }
+            advanced::Search {
+                root: Path::new(&root),
+                options: &options,
+                params: &params,
+                limit,
+                show_hidden,
+                show_system,
+                cancellation: &cancellation,
+                index: &index,
+                sender: &sender,
             }
-            if !batch.is_empty() && sender.send(QuickSearchEvent::Batch(batch)).is_err() {
-                return Ok(());
-            }
-            let _ = sender.send(QuickSearchEvent::Finished { limited: false });
-            Ok(())
+            .run()
         };
         if let Err(error) = run() {
             let _ = sender.send(QuickSearchEvent::Failed(error));
@@ -611,21 +481,31 @@ impl<R: Read> Read for ContentReader<'_, R> {
     }
 }
 
-fn content_lock<'a>(
-    lock: &'a Mutex<()>,
-    cancellation: &AtomicBool,
-) -> Option<std::sync::MutexGuard<'a, ()>> {
-    loop {
-        if cancellation.load(Ordering::Relaxed) {
-            return None;
+/// Ends content reads: the user cancels, or the search already has all its results.
+#[derive(Clone, Copy)]
+struct Stop<'a> {
+    cancellation: &'a AtomicBool,
+    finished: &'a AtomicBool,
+}
+
+impl Stop<'_> {
+    fn requested(&self) -> bool {
+        self.cancellation.load(Ordering::Relaxed) || self.finished.load(Ordering::Relaxed)
+    }
+}
+
+/// Fails the next read once the search has ended. The cancellation is checked further on.
+struct UntilFinished<'a, R> {
+    inner: R,
+    finished: &'a AtomicBool,
+}
+
+impl<R: Read> Read for UntilFinished<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.finished.load(Ordering::Relaxed) {
+            return Err(std::io::Error::other("Search finished"));
         }
-        match lock.try_lock() {
-            Ok(guard) => return Some(guard),
-            Err(std::sync::TryLockError::Poisoned(error)) => return Some(error.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => {
-                thread::sleep(std::time::Duration::from_millis(10))
-            }
-        }
+        self.inner.read(buffer)
     }
 }
 
@@ -636,62 +516,57 @@ fn is_cloud_placeholder(path: &std::path::Path) -> bool {
         .is_ok_and(|metadata| crate::models::file_entry::is_cloud_placeholder(&metadata))
 }
 
+/// Nothing is read before the turn of `path` on its disk.
 fn file_contains_content(
     path: &std::path::Path,
     pattern: &ContentPattern,
     ignore_accents: bool,
-    cancellation: &AtomicBool,
+    stop: Stop<'_>,
+    disks: &disk_turns::Disks,
 ) -> std::io::Result<bool> {
-    // A placeholder is left before anything opens it.
-    if cancellation.load(Ordering::Relaxed) || is_cloud_placeholder(path) {
-        return Ok(false);
-    }
-    let office = is_office_doc(path);
-    let text = if office {
-        None
+    let cancelled = || stop.requested();
+    let office = if is_office_doc(path) {
+        match disk_turns::office_turn(&cancelled) {
+            Some(turn) => Some(turn),
+            None => return Ok(false),
+        }
     } else {
-        let Some(text) = open_text(path) else {
+        None
+    };
+    let read = || {
+        // A placeholder is left before anything opens it.
+        if is_cloud_placeholder(path) {
             return Ok(false);
-        };
-        Some(text)
-    };
-    let vol_id = get_physical_disk_id(path);
-    let lock = DISK_IO_LOCKS
-        .entry(vol_id)
-        .or_insert_with(|| Arc::new(Mutex::new(())))
-        .clone();
-    let Some(_guard) = content_lock(&lock, cancellation) else {
-        return Ok(false);
-    };
-    match text {
-        Some((file, start)) => Ok(text_contains_content(
-            file,
-            start,
+        }
+        if office.is_none() {
+            return Ok(open_text(path).is_some_and(|(file, start)| {
+                let file = UntilFinished {
+                    inner: file,
+                    finished: stop.finished,
+                };
+                text_contains_content(file, start, pattern, ignore_accents, stop.cancellation)
+            }));
+        }
+        let text = crate::platform::platform().office_search_text(path, &|| {
+            if cancelled() {
+                Err(std::io::ErrorKind::Interrupted.into())
+            } else {
+                Ok(())
+            }
+        })?;
+        Ok(text_reader_contains_content(
+            std::io::Cursor::new(text),
             pattern,
             ignore_accents,
-            cancellation,
-        )),
-        None => {
-            let text = crate::platform::platform().office_search_text(path, &|| {
-                if cancellation.load(Ordering::Relaxed) {
-                    Err(std::io::ErrorKind::Interrupted.into())
-                } else {
-                    Ok(())
-                }
-            })?;
-            Ok(text_reader_contains_content(
-                std::io::Cursor::new(text),
-                pattern,
-                ignore_accents,
-                cancellation,
-            ))
-        }
-    }
+            stop.cancellation,
+        ))
+    };
+    disks.with_turn(path, &cancelled, read).unwrap_or(Ok(false))
 }
 
 /// Searches a file opened by [`open_text`], its first bytes already read.
 fn text_contains_content(
-    file: File,
+    file: impl Read,
     start: Vec<u8>,
     pattern: &ContentPattern,
     ignore_accents: bool,

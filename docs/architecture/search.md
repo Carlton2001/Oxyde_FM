@@ -52,6 +52,14 @@ Results arrive in bounded batches; Stop keeps those received. The virtual view o
 
 Files with candidates of the same size are compared by the BLAKE3 hash of their whole content, computed in the last pass. Files over 4,096 bytes first go through the hash of their first, then of their last 4,096 bytes, so that most different files are never read in full. Smaller files skip these two passes and are read once, in the last pass with the others. A single read cannot reveal a change, so a small file whose size or date is no longer the scan's once it is read leaves its group, even if its content now matches. Each pass reports its own number of files. A file that cannot be read counts once as unreadable.
 
+## Content reads
+
+[`disk_turns.rs`](../../crates/oxyde-search/src/commands/search/disk_turns.rs) paces the files read for their content on each physical disk, all searches together. An internal solid-state disk takes up to eight at once. A hard disk, a network share, a removable or USB drive and an unknown medium take one: the disk must report no seek penalty, and its drive must be listed as fixed. Nothing is opened before its turn, and waiting for one checks cancellation every 10 ms.
+
+A content search whose root allows it uses up to eight threads, capped by logical processors ([`content_pool.rs`](../../crates/oxyde-search/src/commands/search/content_pool.rs)); any other search reads in its walking thread. On an NVMe disk with cached files, eight threads searched the generated corpus about three times faster than one, and sixteen were no faster than eight. One thread walks the folders, up to 4,096 entries ahead of the oldest file still being read, and publishes the results in the order of the walk. The result limit therefore keeps the same files as a sequential search, and a large file delays the results behind it, never the reading of the others within that range. Reaching the limit stops the reads in progress at their next block; cancellation is checked by each thread as described below.
+
+Office documents stay at one confined worker at a time for the whole application, whatever the number of threads: they wait for each other before the time allowed for a document starts. Archives are never read by these threads. Each thread has its own line buffer and matching state, whose size depends on the pattern alone.
+
 ## Text content: bounded memory
 
 [`commands/search/content.rs`](../../crates/oxyde-search/src/commands/search/content.rs) keeps short lines up to 64 KiB, then uses an incremental Thompson automaton. Block boundaries must change neither anchors, Unicode nor matching: no truncation or approximate fixed overlap.

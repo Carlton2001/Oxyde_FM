@@ -1,0 +1,314 @@
+use super::*;
+use std::{
+    sync::{mpsc, Condvar, Mutex},
+    thread,
+    time::Duration,
+};
+
+#[derive(Debug, PartialEq)]
+struct Found {
+    matches: Vec<String>,
+    skipped: Vec<String>,
+    limited: Option<bool>,
+}
+
+fn options(content: &str) -> AdvancedSearchOptions {
+    AdvancedSearchOptions {
+        content: content.into(),
+        recursive: true,
+        archives: true,
+        ..Default::default()
+    }
+}
+
+fn params(options: &AdvancedSearchOptions) -> SearchParams {
+    let pattern = regex::escape(&options.content);
+    SearchParams {
+        pattern: options.pattern(&options.query, options.regex).unwrap(),
+        min_size: options.min_size,
+        max_size: options.max_size,
+        min_date: options.min_date,
+        max_date: options.max_date,
+        content: Some(super::super::content::ContentPattern::new(&pattern, false).unwrap()),
+    }
+}
+
+/// Walks with `threads` content threads, or none for 0, whatever the disk; `read` replaces
+/// the content search of the paths it answers.
+fn find(
+    root: &Path,
+    limit: usize,
+    threads: usize,
+    cancellation: &Arc<AtomicBool>,
+    read: &(dyn Fn(&Path) -> Option<std::io::Result<bool>> + Sync),
+) -> Found {
+    let options = options("needle");
+    let params = params(&options);
+    let index = |_: &Path, _: &dyn Fn() -> std::io::Result<()>| Ok(Vec::new());
+    let (sender, receiver) = mpsc::sync_channel(8);
+    let collector = thread::spawn(move || {
+        let mut found = Found {
+            matches: Vec::new(),
+            skipped: Vec::new(),
+            limited: None,
+        };
+        for event in receiver {
+            match event {
+                QuickSearchEvent::Batch(batch) => {
+                    found
+                        .matches
+                        .extend(batch.into_iter().map(|file| file.path));
+                }
+                QuickSearchEvent::ArchiveSkipped { path, .. }
+                | QuickSearchEvent::ContentSkipped { path, .. } => found.skipped.push(path),
+                QuickSearchEvent::Finished { limited } => found.limited = Some(limited),
+                QuickSearchEvent::Failed(error) => panic!("{error}"),
+            }
+        }
+        found
+    });
+    let search = Search {
+        root,
+        options: &options,
+        params: &params,
+        limit,
+        show_hidden: false,
+        show_system: false,
+        cancellation,
+        index: &index,
+        sender: &sender,
+    };
+    let disks = Disks::new();
+    let finished = AtomicBool::new(false);
+    let stop = Stop {
+        cancellation,
+        finished: &finished,
+    };
+    let matches = |path: &Path| {
+        read(path).unwrap_or_else(|| {
+            file_contains_content(path, params.content.as_ref().unwrap(), false, stop, &disks)
+        })
+    };
+    if threads == 0 {
+        search.walk(&matches, None).unwrap();
+    } else {
+        with_content_pool(threads, &finished, &matches, |pool| {
+            search.walk(&matches, Some(pool))
+        })
+        .unwrap();
+    }
+    drop(sender);
+    collector.join().unwrap()
+}
+
+fn running() -> Arc<AtomicBool> {
+    Arc::new(AtomicBool::new(false))
+}
+
+/// Every kind of file a content search meets; names say what is expected of them.
+fn corpus() -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    for folder in 0..12 {
+        let folder = root.path().join(format!("{folder:02}"));
+        std::fs::create_dir_all(folder.join("nested")).unwrap();
+        let write =
+            |name: &str, content: &[u8]| std::fs::write(folder.join(name), content).unwrap();
+        for index in 0..15 {
+            write(&format!("{index:02}-no.txt"), b"nothing here\n");
+            write(&format!("nested/{index:02}-yes.txt"), b"one\na NEEDLE\n");
+        }
+        let mut large = b"filler text\n".repeat(60_000);
+        write("large-no.log", &large);
+        large.extend_from_slice(b"needle");
+        write("large-yes.log", &large);
+        write(
+            "line-yes.min.js",
+            &[&vec![b'x'; 200_000][..], b"needle"].concat(),
+        );
+        write("legacy-yes.txt", b"caf\xe9\nneedle\n");
+        let utf16: Vec<u8> = "\u{feff}needle"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        write("utf16-yes.reg", &utf16);
+        write("binary-no.bin", b"\0needle");
+        write("empty-no.txt", b"");
+        write("archive.zip", b"\0not searched");
+        write("unreadable-error.txt", b"needle");
+        write(".hidden-no.txt", b"needle");
+    }
+    root
+}
+
+fn unreadable(path: &Path) -> Option<std::io::Result<bool>> {
+    path.ends_with("unreadable-error.txt")
+        .then(|| Err(std::io::Error::other("unreadable")))
+}
+
+#[test]
+fn threads_find_the_same_files_in_the_same_order_at_every_limit() {
+    let root = corpus();
+    let every = find(root.path(), 100_000, 0, &running(), &unreadable);
+    assert_eq!(every.limited, Some(false));
+    assert_eq!(every.matches.len(), 12 * (15 + 4));
+    assert!(every.matches.iter().all(|path| path.contains("-yes.")));
+    // One archive whose content is not searched and one file in error per folder.
+    assert_eq!(every.skipped.len(), 12 * 2);
+    for limit in [1, 7, 100, every.matches.len(), 100_000] {
+        let expected = find(root.path(), limit, 0, &running(), &unreadable);
+        assert_eq!(expected.matches.len(), limit.min(every.matches.len()));
+        assert_eq!(expected.limited, Some(limit <= every.matches.len()));
+        for threads in [1, 3, MAX_READERS] {
+            let found = find(root.path(), limit, threads, &running(), &unreadable);
+            assert_eq!(found, expected, "{limit} {threads}");
+        }
+    }
+}
+
+#[test]
+fn a_slow_first_file_keeps_its_place_without_stopping_the_others() {
+    let root = tempfile::tempdir().unwrap();
+    for index in 0..50 {
+        std::fs::write(root.path().join(format!("{index:02}.txt")), b"needle").unwrap();
+    }
+    let expected = find(root.path(), 100, 0, &running(), &|_| None);
+    let first = expected.matches[0].clone();
+    let others = Mutex::new(0);
+    let read = Condvar::new();
+    // The first file ends after all the others.
+    let slow = |path: &Path| {
+        let mut count = others.lock().unwrap();
+        if path == Path::new(&first) {
+            let (count, wait) = read
+                .wait_timeout_while(count, Duration::from_secs(30), |count| *count < 49)
+                .unwrap();
+            assert!(!wait.timed_out(), "{count} files read");
+        } else {
+            *count += 1;
+            read.notify_all();
+        }
+        Some(Ok(true))
+    };
+    assert_eq!(find(root.path(), 100, 2, &running(), &slow), expected);
+}
+
+#[test]
+fn cancelling_ends_every_thread_without_a_final_event() {
+    let root = corpus();
+    let cancellation = running();
+    let reading = AtomicBool::new(false);
+    let blocked = |_: &Path| {
+        // Cancelled while every thread reads: nothing else ends these reads.
+        reading.store(true, Ordering::SeqCst);
+        while !cancellation.load(Ordering::Relaxed) {
+            thread::yield_now();
+        }
+        Some(Ok(true))
+    };
+    let found = thread::scope(|scope| {
+        scope.spawn(|| {
+            while !reading.load(Ordering::SeqCst) {
+                thread::yield_now();
+            }
+            cancellation.store(true, Ordering::Relaxed);
+        });
+        find(root.path(), 100, 4, &cancellation, &blocked)
+    });
+    assert_eq!(found.limited, None);
+    assert_eq!(found.matches, Vec::<String>::new());
+}
+
+#[test]
+fn a_search_cancelled_while_waiting_for_its_disk_ends() {
+    let root = corpus();
+    let file = root.path().join("00/00-no.txt");
+    let cancellation = running();
+    let disks = Disks::new();
+    let found = thread::scope(|scope| {
+        let (held_tx, held_rx) = mpsc::channel();
+        // Every turn of the disk is taken by other searches.
+        for _ in 0..MAX_READERS {
+            let (disks, file, held) = (&disks, &file, held_tx.clone());
+            scope.spawn({
+                let cancellation = &cancellation;
+                move || {
+                    disks.with_turn(file, &|| false, || {
+                        held.send(()).unwrap();
+                        while !cancellation.load(Ordering::Relaxed) {
+                            thread::yield_now();
+                        }
+                    })
+                }
+            });
+        }
+        held_rx.recv().unwrap();
+        scope.spawn(|| {
+            thread::sleep(Duration::from_millis(50));
+            cancellation.store(true, Ordering::Relaxed);
+        });
+        find(root.path(), 100, 4, &cancellation, &|_| None)
+    });
+    assert_eq!(found.limited, None);
+}
+
+#[test]
+fn concurrent_searches_each_find_everything() {
+    let root = corpus();
+    let expected = find(root.path(), 100_000, 0, &running(), &unreadable);
+    thread::scope(|scope| {
+        let searches: Vec<_> = [0, 4, MAX_READERS, MAX_READERS]
+            .into_iter()
+            .map(|threads| {
+                let root = root.path();
+                scope.spawn(move || find(root, 100_000, threads, &running(), &unreadable))
+            })
+            .collect();
+        for search in searches {
+            assert_eq!(search.join().unwrap(), expected);
+        }
+    });
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_locked_by_another_program_does_not_stop_the_search() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        std::fs::write(root.path().join(name), b"needle").unwrap();
+    }
+    let _locked = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(root.path().join("b.txt"))
+        .unwrap();
+    for threads in [0, 4] {
+        let found = find(root.path(), 100, threads, &running(), &|_| None);
+        assert_eq!(found.matches.len(), 2);
+        assert_eq!(found.limited, Some(false));
+    }
+}
+
+#[test]
+fn the_public_search_finds_what_a_sequential_walk_finds() {
+    let root = corpus();
+    let expected = find(root.path(), 100_000, 0, &running(), &|_| None);
+    let events = super::super::advanced_search(
+        root.path().to_string_lossy().into_owned(),
+        AdvancedSearchOptions {
+            archives: false,
+            ..options("needle")
+        },
+        100_000,
+        false,
+        false,
+        running(),
+    );
+    let mut matches = Vec::new();
+    for event in events {
+        if let QuickSearchEvent::Batch(batch) = event {
+            matches.extend(batch.into_iter().map(|file| file.path));
+        }
+    }
+    assert_eq!(matches, expected.matches);
+}

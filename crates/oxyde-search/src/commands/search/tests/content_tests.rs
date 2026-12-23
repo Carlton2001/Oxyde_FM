@@ -47,28 +47,3 @@ fn text_cancellation_stops_inside_a_large_line_before_publishing_a_match() {
         &AtomicBool::new(false)
     ));
 }
-
-#[test]
-fn waiting_for_disk_lock_can_be_cancelled_without_releasing_the_lock() {
-    let lock = Arc::new(Mutex::new(()));
-    let guard = lock.lock().unwrap();
-    let cancellation = Arc::new(AtomicBool::new(false));
-    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
-    let (done_tx, done_rx) = std::sync::mpsc::channel();
-    let worker_lock = lock.clone();
-    let worker_cancel = cancellation.clone();
-    let worker = thread::spawn(move || {
-        ready_tx.send(()).unwrap();
-        done_tx
-            .send(content_lock(&worker_lock, &worker_cancel).is_none())
-            .unwrap();
-    });
-    ready_rx.recv().unwrap();
-    thread::sleep(std::time::Duration::from_millis(20));
-    cancellation.store(true, Ordering::Relaxed);
-    assert!(done_rx
-        .recv_timeout(std::time::Duration::from_secs(1))
-        .unwrap());
-    worker.join().unwrap();
-    drop(guard);
-}
