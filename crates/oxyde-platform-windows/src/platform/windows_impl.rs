@@ -331,7 +331,7 @@ impl Platform for WindowsPlatform {
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<super::FileIdentity> {
         super::windows_archive_source::identity(file)
     }
-    fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<std::time::SystemTime>> {
+    fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<super::FileChange>> {
         super::windows_archive_source::changed(file)
     }
     fn retained_file_path(

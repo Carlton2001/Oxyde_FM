@@ -1,8 +1,11 @@
 //! Opened archive identities and sharing policies, kept behind Platform.
-use super::FileIdentity;
+use super::{ChangeProof, FileChange, FileIdentity};
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+use std::os::windows::{
+    fs::{FileExt, OpenOptionsExt},
+    io::AsRawHandle,
+};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 use windows::Win32::Foundation::HANDLE;
@@ -11,6 +14,10 @@ use windows::Win32::Storage::FileSystem::{
     GetVolumeInformationByHandleW, BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
     FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
+};
+use windows::Win32::System::{
+    Ioctl::{FSCTL_READ_FILE_USN_DATA, READ_FILE_USN_DATA},
+    IO::DeviceIoControl,
 };
 
 fn io_error(error: windows::core::Error) -> io::Error {
@@ -128,9 +135,10 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
     }
 }
 
-/// The change time of a local NTFS or ReFS file, which every write moves. FAT and exFAT
-/// have none, and a server answers with its own rules.
-pub(super) fn changed(file: &File) -> io::Result<Option<SystemTime>> {
+/// The last change of a local NTFS or ReFS file. FAT and exFAT have no change time, and a
+/// server answers with its own rules. Any program may set that time back
+/// (`FILE_BASIC_INFO`): the volume's journal or the content completes it.
+pub(super) fn changed(file: &File) -> io::Result<Option<FileChange>> {
     /// 1601 to 1970, in the 100 ns steps of a Windows date.
     const UNIX_EPOCH: u64 = 116_444_736_000_000_000;
     let handle = HANDLE(file.as_raw_handle());
@@ -155,13 +163,83 @@ pub(super) fn changed(file: &File) -> io::Result<Option<SystemTime>> {
         )
     }
     .map_err(io_error)?;
-    Ok(u64::try_from(info.ChangeTime)
+    let Some(time) = u64::try_from(info.ChangeTime)
         .ok()
         .and_then(|time| time.checked_sub(UNIX_EPOCH))
-        .map(|time| {
-            SystemTime::UNIX_EPOCH
-                + Duration::new(time / 10_000_000, (time % 10_000_000) as u32 * 100)
-        }))
+    else {
+        return Ok(None);
+    };
+    Ok(Some(FileChange {
+        time: SystemTime::UNIX_EPOCH
+            + Duration::new(time / 10_000_000, (time % 10_000_000) as u32 * 100),
+        proof: change_proof(journal_number(file), file)?,
+    }))
+}
+
+/// Zero for a file its volume's journal has not recorded: it proves nothing by itself, since
+/// a journal can be stopped and started again.
+fn change_proof(journal: Option<i64>, file: &File) -> io::Result<ChangeProof> {
+    match journal {
+        Some(number) if number != 0 => Ok(ChangeProof::Journal(number)),
+        _ => content_ends(file).map(ChangeProof::Ends),
+    }
+}
+
+/// The number of the file's last record in the volume's change journal. None where there is
+/// no journal, as on many data disks. Asks for no privilege.
+fn journal_number(file: &File) -> Option<i64> {
+    let request = READ_FILE_USN_DATA {
+        MinMajorVersion: 2,
+        MaxMajorVersion: 3,
+    };
+    // A record and the longest name it can hold.
+    let mut record = [0u64; 80];
+    let mut length = 0;
+    unsafe {
+        DeviceIoControl(
+            HANDLE(file.as_raw_handle()),
+            FSCTL_READ_FILE_USN_DATA,
+            Some((&raw const request).cast()),
+            std::mem::size_of_val(&request) as u32,
+            Some((&raw mut record).cast()),
+            std::mem::size_of_val(&record) as u32,
+            Some(&mut length),
+            None,
+        )
+    }
+    .ok()?;
+    // USN_RECORD_V2 holds 64-bit file numbers, USN_RECORD_V3 128-bit ones: the file's and
+    // its parent's stand before the record's own number.
+    let number = match (record[0] >> 32) as u16 {
+        2 => 3,
+        3 => 5,
+        _ => return None,
+    };
+    ((number + 1) * 8 <= length as usize).then_some(record[number] as i64)
+}
+
+/// A hash of the size and of the first and last 64 KiB, read through the open handle.
+fn content_ends(file: &File) -> io::Result<[u8; 32]> {
+    const END: u64 = 64 * 1024;
+    let size = file.metadata()?.len();
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&size.to_le_bytes());
+    let mut buffer = vec![0; END as usize];
+    for (mut at, end) in [
+        (0, size.min(END)),
+        (size.saturating_sub(END).max(size.min(END)), size),
+    ] {
+        while at < end {
+            let length = (end - at).min(END) as usize;
+            let read = file.seek_read(&mut buffer[..length], at)?;
+            if read == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            hasher.update(&buffer[..read]);
+            at += read as u64;
+        }
+    }
+    Ok(hasher.finalize().into())
 }
 
 #[cfg(test)]

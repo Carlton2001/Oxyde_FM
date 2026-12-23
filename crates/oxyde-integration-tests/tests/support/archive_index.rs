@@ -103,6 +103,74 @@ fn the_folders_and_the_tree_of_an_unchanged_archive_start_no_worker() {
     });
 }
 
+/// Writes `bytes`, of the same size, in the archive's place, then gives the file back all
+/// its dates: NTFS lets any program restore the change time too.
+#[cfg(target_os = "windows")]
+pub(super) fn rewrite_under_its_dates(archive: &Path, bytes: &[u8]) {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        FileBasicInfo, GetFileInformationByHandleEx, SetFileInformationByHandle, FILE_BASIC_INFO,
+    };
+    const SIZE: u32 = std::mem::size_of::<FILE_BASIC_INFO>() as u32;
+    let dates = |file: &fs::File| {
+        let mut dates = FILE_BASIC_INFO::default();
+        unsafe {
+            GetFileInformationByHandleEx(
+                HANDLE(file.as_raw_handle()),
+                FileBasicInfo,
+                (&raw mut dates).cast(),
+                SIZE,
+            )
+        }
+        .unwrap();
+        dates
+    };
+    let mut file = fs::File::options()
+        .read(true)
+        .write(true)
+        .open(archive)
+        .unwrap();
+    assert_eq!(file.metadata().unwrap().len(), bytes.len() as u64);
+    let before = dates(&file);
+    io::Write::write_all(&mut file, bytes).unwrap();
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileBasicInfo,
+            (&raw const before).cast(),
+            SIZE,
+        )
+    }
+    .unwrap();
+    drop(file);
+    let after = dates(&fs::File::open(archive).unwrap());
+    assert_eq!(
+        (after.ChangeTime, after.LastWriteTime),
+        (before.ChangeTime, before.LastWriteTime)
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn an_archive_rewritten_under_all_its_dates_is_read_again() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let (archive, other) = (
+            temp.path().join("source.zip"),
+            temp.path().join("other.zip"),
+        );
+        super::zip(&archive, "old.txt", b"old", false);
+        super::zip(&other, "new.txt", b"new", false);
+        settle();
+        assert_eq!(names(&list(&archive, "").unwrap()), ["old.txt"]);
+        assert!(without_workers(|| list(&archive, "")).is_ok());
+        rewrite_under_its_dates(&archive, &fs::read(&other).unwrap());
+        assert_eq!(names(&list(&archive, "").unwrap()), ["new.txt"]);
+    });
+}
+
 #[test]
 fn a_split_rar_keeps_its_index_until_one_of_its_volumes_changes() {
     let _slot = slot();

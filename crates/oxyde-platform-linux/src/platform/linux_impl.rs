@@ -111,7 +111,7 @@ impl Platform for LinuxPlatform {
         }
         Ok(file)
     }
-    fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<std::time::SystemTime>> {
+    fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<super::FileChange>> {
         use std::os::unix::fs::MetadataExt;
         /// `statfs` types whose change time is the kernel's own: ext2 to ext4, Btrfs, XFS,
         /// F2FS, bcachefs, ZFS and tmpfs. FAT has none, a server keeps its own.
@@ -131,8 +131,9 @@ impl Platform for LinuxPlatform {
         Ok(u64::try_from(metadata.ctime())
             .ok()
             .zip(u32::try_from(metadata.ctime_nsec()).ok())
-            .map(|(seconds, nanos)| {
-                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::new(seconds, nanos)
+            .map(|(seconds, nanos)| super::FileChange {
+                time: std::time::SystemTime::UNIX_EPOCH + std::time::Duration::new(seconds, nanos),
+                proof: super::ChangeProof::Kernel,
             }))
     }
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<super::FileIdentity> {

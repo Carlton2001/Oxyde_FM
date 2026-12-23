@@ -1,6 +1,6 @@
 //! What tells that an archive is still the file an index was read from.
 use crate::models::transaction::HistoryFileIdentity;
-use crate::platform::platform;
+use crate::platform::{platform, FileChange};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -16,8 +16,7 @@ struct Volume {
     identity: HistoryFileIdentity,
     length: u64,
     modified: SystemTime,
-    /// Moved by every write, and by the dates a program sets back.
-    changed: SystemTime,
+    changed: FileChange,
 }
 
 /// Every volume of an archive, in order: one that appears, leaves or changes is a change.
@@ -37,7 +36,7 @@ impl Stamp {
         let now = SystemTime::now();
         Self::open(archive).filter(|(stamp, _)| {
             stamp.0.iter().all(|volume| {
-                now.duration_since(volume.changed)
+                now.duration_since(volume.changed.time)
                     .is_ok_and(|age| age > STEP)
             })
         })

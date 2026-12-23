@@ -1,5 +1,5 @@
 //! Conflicts told by the archives' indexes, against those a view shows, for each format.
-use super::{fixtures, native, operation, rar_sets, slot};
+use super::{fixtures, native, operation, rar_sets, test_slots::alone};
 use oxyde_archive::systems::archive_operations::{conflicts_from_indexes, conflicts_from_views};
 use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
 use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
@@ -113,7 +113,7 @@ fn rar(root: &Path) -> PathBuf {
 
 #[test]
 fn a_copy_out_of_each_format_shows_the_conflicts_of_a_view() {
-    let _slot = slot();
+    let _slot = alone();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let mut members: Vec<_> = fixtures(temp.path())
@@ -170,7 +170,7 @@ fn a_copy_out_of_each_format_shows_the_conflicts_of_a_view() {
 
 #[test]
 fn a_copy_into_an_archive_shows_the_conflicts_of_a_view() {
-    let _slot = slot();
+    let _slot = alone();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let members = written(temp.path());
@@ -207,7 +207,7 @@ fn a_copy_into_an_archive_shows_the_conflicts_of_a_view() {
 
 #[test]
 fn a_refused_password_is_still_asked_before_queuing() {
-    let _slot = slot();
+    let _slot = alone();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let target = temp.path().join("target");
@@ -244,7 +244,7 @@ fn a_refused_password_is_still_asked_before_queuing() {
 
 #[test]
 fn the_check_before_running_sees_the_archive_as_it_is() {
-    let _slot = slot();
+    let _slot = alone();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let archive = temp.path().join("source.zip");
@@ -265,6 +265,16 @@ fn the_check_before_running_sees_the_archive_as_it_is() {
             .set_modified(date)
             .unwrap();
         assert_eq!(conflicts(sources, &docs, true).len(), 1);
+        // Rewritten in place, with every date restored.
+        #[cfg(target_os = "windows")]
+        {
+            let other = temp.path().join("other.zip");
+            super::zip(&other, "docs/set.txt", b"old", false);
+            std::thread::sleep(Duration::from_millis(2_100));
+            assert_eq!(conflicts(sources, &docs, true).len(), 1);
+            super::archive_index::rewrite_under_its_dates(&archive, &fs::read(&other).unwrap());
+            assert!(conflicts(sources, &docs, true).is_empty());
+        }
         // A member that left the archive is an error, as in a view.
         let gone = docs.join("old.txt");
         fs::write(temp.path().join("old.txt"), b"here").unwrap();

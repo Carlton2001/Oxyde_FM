@@ -115,6 +115,27 @@ impl FileIdentity {
     }
 }
 
+/// The last change of a file, as its file system tells it: equal twice, nothing wrote the
+/// file in between.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct FileChange {
+    /// Moved by every write, and by a program that sets the modification date back.
+    pub time: std::time::SystemTime,
+    pub proof: ChangeProof,
+}
+
+/// What still tells a change once a program has restored [`FileChange::time`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ChangeProof {
+    /// Nothing else is needed: only the kernel sets that time.
+    Kernel,
+    /// The file's number in its volume's change journal, which only grows.
+    Journal(i64),
+    /// Without a journal, a hash of both ends of the content. A change limited to the middle
+    /// of the file, with its size kept and all its dates restored, does not show.
+    Ends([u8; 32]),
+}
+
 /// The file system and mount an item lies on: a walk that stays on its own never counts
 /// another file system nor a folder bind-mounted inside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -848,13 +869,9 @@ pub trait Platform: Send + Sync {
         allow_changes: bool,
     ) -> std::io::Result<std::fs::File>;
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<FileIdentity>;
-    /// When anything in `file` last changed, its dates included: a program that sets the
-    /// modification date back moves it. None where no such time can be relied on, on a
-    /// server or a file system without one.
-    fn file_changed(
-        &self,
-        _file: &std::fs::File,
-    ) -> std::io::Result<Option<std::time::SystemTime>> {
+    /// The last change of anything in `file`, its dates included. None where the file system
+    /// has no reliable change time, or on a server.
+    fn file_changed(&self, _file: &std::fs::File) -> std::io::Result<Option<FileChange>> {
         Ok(None)
     }
     fn retained_file_path(
