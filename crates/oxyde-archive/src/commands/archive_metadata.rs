@@ -1,20 +1,15 @@
-#[cfg(test)]
 use crate::platform::platform;
-#[cfg(test)]
 use crate::systems::path_parents::HeldParents;
-#[cfg(test)]
 use crate::{
     models::{CommandError, FileEntry},
     utils::{archive::ArchiveFormat, archive_limits::ArchiveLimits},
 };
 pub(super) use oxyde_archive_codec::commands::archive_metadata::indexed_file;
-#[cfg(test)]
 use std::{
     fs::File,
     io::{self, Read},
     path::Path,
 };
-#[cfg(test)]
 pub(super) fn indexed_files(
     path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -22,7 +17,6 @@ pub(super) fn indexed_files(
     indexed_with_limits(path, ArchiveLimits::LISTING, checkpoint)
 }
 
-#[cfg(test)]
 fn indexed_with_limits(
     path: &Path,
     limits: ArchiveLimits,
@@ -40,11 +34,9 @@ fn indexed_with_limits(
     )
 }
 
-#[cfg(test)]
 #[path = "archive_metadata/tests/streams.rs"]
 mod stream_tests;
 
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind};

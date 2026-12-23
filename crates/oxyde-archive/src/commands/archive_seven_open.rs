@@ -1,50 +1,29 @@
-#[cfg(test)]
 use crate::models::{CommandError, FileEntry};
-#[cfg(test)]
 use crate::platform::platform;
-#[cfg(test)]
 use crate::systems::path_parents::HeldParents;
-#[cfg(test)]
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
-#[cfg(test)]
 use crate::utils::archive_security::relative_archive_path;
-#[cfg(test)]
 use crate::utils::{archive_limits::BudgetReader, archive_security::ExtractionRoot};
-#[cfg(test)]
 pub(super) use oxyde_archive_codec::commands::archive_seven_open::archive_error;
-#[cfg(any(test, target_os = "windows"))]
 pub(super) use oxyde_archive_codec::commands::archive_seven_open::indexed_file;
-#[cfg(test)]
 pub(super) use oxyde_archive_codec::commands::archive_seven_open::validate_entry_type;
-#[cfg(test)]
 use oxyde_archive_codec::commands::archive_seven_open::CheckedSource;
-#[cfg(test)]
 use sevenz_rust2::{Archive, ArchiveEntry, Password};
-#[cfg(test)]
 use sevenz_rust2::{ArchiveReader, BlockDecoder};
-#[cfg(test)]
 use std::fs;
-#[cfg(test)]
 use std::fs::File;
-#[cfg(test)]
 use std::io;
-#[cfg(test)]
 use std::path::Path;
-#[cfg(test)]
 use std::path::PathBuf;
 
-#[cfg(test)]
 #[path = "../../../oxyde-integration-tests/tests/support/seven_block.rs"]
 mod seven_block;
-#[cfg(test)]
 pub(crate) use seven_block::block_crc_fixture_with_method;
 
-#[cfg(test)]
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-#[cfg(test)]
 pub(super) fn checked_reader<'a>(
     file: File,
     budget: &'a ArchiveBudget,
@@ -57,7 +36,6 @@ pub(super) fn checked_reader<'a>(
     .map_err(archive_error)
 }
 
-#[cfg(test)]
 pub(super) fn indexed_files(
     archive_path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -65,7 +43,6 @@ pub(super) fn indexed_files(
     indexed_with_limits(archive_path, ArchiveLimits::LISTING, checkpoint)
 }
 
-#[cfg(test)]
 fn indexed_with_limits(
     archive_path: &Path,
     limits: ArchiveLimits,
@@ -81,7 +58,6 @@ fn indexed_with_limits(
         checkpoint,
     )
 }
-#[cfg(test)]
 fn selection(
     archive: &Archive,
     requested: &Path,
@@ -106,7 +82,6 @@ fn selection(
     selected.ok_or_else(|| invalid("Archive file not found").into())
 }
 
-#[cfg(test)]
 fn set_times(output: &File, entry: &ArchiveEntry) -> io::Result<()> {
     let mut times = fs::FileTimes::new();
     if entry.has_last_modified_date {
@@ -118,7 +93,6 @@ fn set_times(output: &File, entry: &ArchiveEntry) -> io::Result<()> {
     output.set_times(times)
 }
 
-#[cfg(test)]
 pub(crate) fn extract_seven_file_for_open(
     archive: &Path,
     internal: &str,
@@ -128,7 +102,6 @@ pub(crate) fn extract_seven_file_for_open(
     extract_with_checkpoint(archive, internal, target, limits, &|| Ok(()))
 }
 
-#[cfg(test)]
 fn extract_with_checkpoint(
     archive: &Path,
     internal: &str,
@@ -242,7 +215,6 @@ fn extract_with_checkpoint(
     Ok(destination.path)
 }
 
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind};

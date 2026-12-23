@@ -1,5 +1,4 @@
-//! Historical worker entry point and disk-backed codec fixtures.
-#[cfg(test)]
+//! Test-only fixtures driving the `oxyde-archive-codec` streams through an in-memory broker.
 use crate::{
     models::CommandError,
     utils::{
@@ -7,13 +6,10 @@ use crate::{
         archive_io_stream::Exchange,
     },
 };
-pub use oxyde_archive_codec::commands::archive_io_codec::run;
-#[cfg(test)]
+use oxyde_archive_codec::commands::archive_io_codec::run;
 pub(crate) use oxyde_archive_codec::commands::archive_io_codec::zip_time;
-#[cfg(test)]
 use std::io::{self, Seek, Write};
 
-#[cfg(test)]
 fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
     Entry {
         id,
@@ -26,11 +22,9 @@ fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
         mode: if directory { 0o755 } else { 0o644 },
     }
 }
-#[cfg(test)]
 #[path = "../../../oxyde-integration-tests/tests/support/archive_broker.rs"]
 mod broker;
 
-#[cfg(test)]
 mod tests {
     use super::broker::*;
     use super::*;
@@ -74,6 +68,5 @@ mod tests {
 
     mod passwords;
 }
-#[cfg(test)]
 #[path = "archive_io_codec/tests/large_zip.rs"]
 mod large_zip_tests;

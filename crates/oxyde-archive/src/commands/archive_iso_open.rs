@@ -1,33 +1,24 @@
 //! Disk-backed ISO extraction fixtures use the same validated streams as the worker.
-#[cfg(test)]
 use oxyde_archive_codec::commands::archive_iso_open::list_iso_file;
-#[cfg(test)]
 use oxyde_archive_codec::commands::archive_iso_open::stream_iso;
 
-#[cfg(test)]
 use crate::models::{CommandError, FileEntry};
-#[cfg(test)]
 use crate::platform::platform;
-#[cfg(test)]
 use crate::systems::path_parents::HeldParents;
-#[cfg(test)]
 use crate::utils::{
     archive_limits::{ArchiveBudget, ArchiveLimits},
     archive_security::{relative_archive_path, ExtractionRoot},
 };
-#[cfg(test)]
 use std::{
     fs::File,
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 
-#[cfg(test)]
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_owned())
 }
 
-#[cfg(test)]
 fn copy_extents(input: &mut dyn Read, output: &mut File, budget: &ArchiveBudget) -> io::Result<()> {
     let mut buffer = [0u8; 64 * 1024];
     loop {
@@ -40,13 +31,11 @@ fn copy_extents(input: &mut dyn Read, output: &mut File, budget: &ArchiveBudget)
     }
 }
 
-#[cfg(test)]
 fn list_iso(archive: &Path, internal: &str) -> Result<Vec<FileEntry>, CommandError> {
     crate::utils::archive_security::with_archive_source(archive, Some(internal), |file| {
         list_iso_file(archive, file, internal)
     })
 }
-#[cfg(test)]
 pub(super) fn extract_iso(
     file: File,
     root: &ExtractionRoot,
@@ -77,7 +66,6 @@ pub(super) fn extract_iso(
     )
 }
 
-#[cfg(test)]
 pub(crate) fn extract_iso_file_for_open(
     archive: &Path,
     internal: &str,
@@ -87,7 +75,6 @@ pub(crate) fn extract_iso_file_for_open(
     extract_with_checkpoint(archive, internal, target, limits, &|| Ok(()))
 }
 
-#[cfg(test)]
 fn extract_with_checkpoint(
     archive: &Path,
     internal: &str,
@@ -133,19 +120,15 @@ fn extract_with_checkpoint(
     output_path.ok_or_else(|| invalid("Archive file not found").into())
 }
 
-#[cfg(test)]
 #[path = "archive_iso_open/tests/udf.rs"]
 mod udf_tests;
 
-#[cfg(test)]
 #[path = "archive_iso_open/tests/joliet.rs"]
 mod joliet_tests;
 
-#[cfg(test)]
 #[path = "archive_iso_open/tests/rock_ridge.rs"]
 mod rock_ridge_tests;
 
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::commands::archive::test_iso_image;
