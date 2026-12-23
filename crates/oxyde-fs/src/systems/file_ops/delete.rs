@@ -53,7 +53,7 @@ impl FileOperationManager {
         // for its subfolders; several items split them. Fixed per item start.
         let tree_workers = (concurrency / total_items.min(concurrency)).max(1);
 
-        let mut handles = Vec::with_capacity(concurrency);
+        let mut handles = Vec::with_capacity(concurrency.min(total_items));
         let real_sources_arc = Arc::new(real_sources);
         let processed_files_atomic = Arc::new(AtomicUsize::new(0));
         let error_captured = Arc::new(Mutex::new(None));
@@ -69,7 +69,7 @@ impl FileOperationManager {
             };
         }
 
-        for thread_idx in 0..concurrency {
+        for thread_idx in 0..concurrency.min(total_items) {
             let sources = real_sources_arc.clone();
             let processed_files = processed_files_atomic.clone();
             let cancel = cancel_flag.clone();
@@ -94,7 +94,8 @@ impl FileOperationManager {
                         if idx.load(Ordering::Relaxed) >= total_items {
                             break;
                         }
-                        std::thread::sleep(std::time::Duration::from_millis(100));
+                        // Short: the deletion ends once every worker has noticed it.
+                        std::thread::sleep(std::time::Duration::from_millis(20));
                         continue;
                     }
 

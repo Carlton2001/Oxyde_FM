@@ -126,7 +126,8 @@ impl FileOperationManager {
                     if idx.load(Ordering::Relaxed) >= num_tasks {
                         break;
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    // Short: the copy ends once every worker has noticed it.
+                    std::thread::sleep(std::time::Duration::from_millis(20));
                     continue;
                 }
 
