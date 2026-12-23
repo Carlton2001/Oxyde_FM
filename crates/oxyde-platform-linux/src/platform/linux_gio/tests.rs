@@ -29,7 +29,8 @@ fn only_network_mounts_of_the_fuse_folder_are_shares() {
 }
 
 /// A live Samba share: `OXYDE_SMB_URI=smb://127.0.0.1:4450/Shared OXYDE_SMB_USER=oxyde
-/// OXYDE_SMB_PASSWORD=secret cargo test linux_gio -- --ignored --test-threads=1`.
+/// OXYDE_SMB_PASSWORD=secret cargo test -p oxyde-platform-linux --lib linux_gio -- --ignored
+/// --test-threads=1`.
 #[test]
 #[ignore = "needs a Samba server, see the comment"]
 fn mounts_lists_and_unmounts_a_live_share() {
@@ -123,7 +124,7 @@ fn mounts_lists_and_unmounts_a_live_share() {
 }
 
 /// Writes the GTK bookmark file Nautilus reads, under a temporary configuration folder:
-/// `cargo test linux_gio::tests::recent_servers -- --ignored`.
+/// `cargo test -p oxyde-platform-linux --lib linux_gio::tests::recent_servers -- --ignored`.
 #[test]
 #[ignore = "changes XDG_CONFIG_HOME for the process"]
 fn recent_servers_round_trip_through_the_gtk_bookmark_file() {
@@ -183,8 +184,9 @@ fn a_cancelled_connection_gives_up() {
 
 /// A live SFTP server GVfs has never seen, by a LAN address: GVfs skips the host key check
 /// for localhost. `OXYDE_SFTP_URI=sftp://oxyde@<LAN IP>:2222/ OXYDE_SFTP_PASSWORD=secret
-/// cargo test linux_gio -- --ignored --test-threads=1`, then `ssh-keygen -R '[<LAN IP>]:2222'`
-/// forgets the accepted key. Refusing the key counts as cancelled, not as a failure.
+/// cargo test -p oxyde-platform-linux --lib linux_gio -- --ignored --test-threads=1`, then
+/// `ssh-keygen -R '[<LAN IP>]:2222'` forgets the accepted key. Refusing the key counts as
+/// cancelled, not as a failure.
 #[test]
 #[ignore = "needs an SFTP server unknown to known_hosts, see the comment"]
 fn an_unknown_sftp_host_key_is_asked_then_accepted() {

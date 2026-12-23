@@ -196,8 +196,8 @@ fn a_pipe_is_named_without_being_opened() {
     assert_eq!(mime_type(&pipe, false, "en").name, "inode/fifo");
 }
 
-/// Diagnostic: `OXYDE_TEST_MIME_DIR=<folder> cargo test -- --ignored gio_on_a_folder`
-/// compares up to 3000 files of a folder with GIO and lists the differences.
+/// Diagnostic: `OXYDE_TEST_MIME_DIR=<folder> cargo test -p oxyde-platform-linux --lib
+/// gio_on_a_folder -- --ignored` compares up to 3000 files of a folder with GIO and lists the differences.
 #[test]
 #[ignore = "compares a real folder with GIO"]
 fn gio_on_a_folder() {
