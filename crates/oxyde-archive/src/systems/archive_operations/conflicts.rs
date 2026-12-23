@@ -16,6 +16,11 @@ use crate::utils::archive_security::relative_archive_path;
 use crate::utils::path_security::validate_path;
 use std::collections::hash_map::{Entry, HashMap};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How long a check waits for a worker that a search or a listing uses: a view needs neither,
+/// so a longer wait would only delay the user.
+const PATIENCE: Option<Duration> = Some(Duration::from_millis(300));
 
 /// The conflicts `check`, the engine's comparison, finds in views of the archives.
 pub fn from_views(
@@ -77,13 +82,14 @@ impl Contents {
         if crate::utils::archive_volumes::is_rar_volume_set(&archive) {
             return None;
         }
-        let entries = crate::commands::archive::index_and_keep(&archive, &|| Ok(())).ok()?;
+        let entries =
+            crate::commands::archive::index_and_keep(&archive, PATIENCE, &|| Ok(())).ok()?;
         if matches!(
             format,
             ArchiveFormat::Zip | ArchiveFormat::SevenZip | ArchiveFormat::Rar
         ) {
             // Names in clear say nothing of the password the transfer will need.
-            crate::commands::archive::verify_archive_password(&archive).ok()?;
+            crate::commands::archive::verify_password(&archive, PATIENCE).ok()?;
         }
         let limits = ArchiveLimits::WORKSPACE;
         let bytes = entries

@@ -1123,16 +1123,18 @@ impl Platform for WindowsPlatform {
         &self,
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+        patience: Option<std::time::Duration>,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
-        super::windows_archive_worker::index(path, secret, checkpoint)
+        super::windows_archive_worker::index(path, secret, patience, checkpoint)
     }
     fn verify_archive_password(
         &self,
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+        patience: Option<std::time::Duration>,
     ) -> Result<(), crate::models::CommandError> {
-        super::windows_archive_worker::verify(path, secret)
+        super::windows_archive_worker::verify(path, secret, patience)
     }
 
     fn initialize_preview_worker(&self) -> std::io::Result<()> {

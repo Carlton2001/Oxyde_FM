@@ -836,19 +836,24 @@ pub trait Platform: Send + Sync {
         oxyde_archive_protocol::utils::archive_listing_protocol::Listed,
         crate::models::CommandError,
     >;
+    /// Every entry of an archive. One index is read at a time: `patience` bounds the wait
+    /// for the one under way, a long search perhaps, before giving up with an error.
     #[cfg(feature = "archive-workers")]
     fn index_archive_contents(
         &self,
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+        patience: Option<std::time::Duration>,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
-    /// Checks the password remembered for an encrypted archive in a confined worker.
+    /// Checks the password remembered for an encrypted archive in a confined worker;
+    /// `patience` bounds the wait for a listing under way.
     #[cfg(feature = "archive-workers")]
     fn verify_archive_password(
         &self,
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+        patience: Option<std::time::Duration>,
     ) -> Result<(), crate::models::CommandError>;
     fn initialize_preview_worker(&self) -> std::io::Result<()> {
         Ok(())

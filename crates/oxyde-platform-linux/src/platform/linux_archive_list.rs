@@ -33,16 +33,24 @@ fn executable() -> Result<PathBuf, CommandError> {
         .with_file_name("oxyde-archive-list-worker"))
 }
 
+/// With `patience`, a slot still held after that long is an error the caller works around.
 fn admission(
     slot: &'static Mutex<()>,
+    patience: Option<Duration>,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<MutexGuard<'static, ()>, CommandError> {
+    let started = Instant::now();
     loop {
         checkpoint()?;
         match slot.try_lock() {
             Ok(slot) => return Ok(slot),
             // The slot guards no data: a panic that poisoned it left nothing to repair.
             Err(TryLockError::Poisoned(poisoned)) => return Ok(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock)
+                if patience.is_some_and(|patience| started.elapsed() >= patience) =>
+            {
+                return Err(io::Error::from(io::ErrorKind::WouldBlock).into());
+            }
             Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
         }
     }
@@ -56,7 +64,7 @@ pub(super) fn list(
     with_index: bool,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Listed, CommandError> {
-    let _slot = admission(&SLOT, checkpoint)?;
+    let _slot = admission(&SLOT, None, checkpoint)?;
     let executable = executable()?;
     // The one member of a compressed file is renamed in its listing: no index to keep.
     if !with_index
@@ -99,9 +107,10 @@ pub fn listed_in(
 pub(super) fn index(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    patience: Option<Duration>,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    let _slot = admission(&SEARCH_SLOT, checkpoint)?;
+    let _slot = admission(&SEARCH_SLOT, patience, checkpoint)?;
     index_in(&executable()?, path, secret, DEADLINE, checkpoint)
 }
 
@@ -109,8 +118,9 @@ pub(super) fn index(
 pub(super) fn verify(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    patience: Option<Duration>,
 ) -> Result<(), CommandError> {
-    let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _slot = admission(&SLOT, patience, &|| Ok(()))?;
     verify_in(&executable()?, path, secret, DEADLINE)
 }
 

@@ -10,8 +10,9 @@ use oxyde_core::models::{
 };
 use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager};
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
+    sync::mpsc::channel,
     time::{Duration, UNIX_EPOCH},
 };
 
@@ -279,5 +280,80 @@ fn the_check_before_running_sees_the_archive_as_it_is() {
         let gone = docs.join("old.txt");
         fs::write(temp.path().join("old.txt"), b"here").unwrap();
         assert!(check(vec![text(&gone)], text(temp.path())).is_err());
+    });
+}
+
+/// Runs `action` while `request` holds the slot of its worker, as a long search does; false
+/// when `action` ended only because the slot was given up.
+fn while_held(
+    request: impl FnOnce(&dyn Fn() -> io::Result<()>) + Send,
+    action: impl FnOnce(),
+) -> bool {
+    std::thread::scope(|scope| {
+        let (hold, held) = channel();
+        let (release, released) = channel::<()>();
+        let holder = scope.spawn(move || {
+            let calls = std::cell::Cell::new(0);
+            let in_time = std::cell::Cell::new(false);
+            native(|| {
+                request(&|| {
+                    calls.set(calls.get() + 1);
+                    // Asked before the request, before its slot, then once it holds it.
+                    if calls.get() < 3 {
+                        return Ok(());
+                    }
+                    hold.send(()).unwrap();
+                    in_time.set(released.recv_timeout(Duration::from_secs(30)).is_ok());
+                    Err(io::Error::new(io::ErrorKind::Interrupted, "released"))
+                })
+            });
+            in_time.get()
+        });
+        held.recv_timeout(Duration::from_secs(60))
+            .expect("the request must take its slot");
+        action();
+        let _ = release.send(());
+        holder.join().unwrap()
+    })
+}
+
+#[test]
+fn a_check_does_not_wait_for_a_search_or_a_listing_under_way() {
+    let _slot = alone();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let (archive, other) = (
+            temp.path().join("source.zip"),
+            temp.path().join("other.zip"),
+        );
+        for path in [&archive, &other] {
+            super::zip(path, "docs/old.txt", b"old", false);
+        }
+        let added = temp.path().join("docs");
+        fs::write(&added, b"added").unwrap();
+        std::thread::sleep(Duration::from_millis(2_100));
+        let found = || check(vec![text(&added)], text(&archive)).unwrap().len();
+        // The index is not kept yet: the check reads it where a search does.
+        assert!(while_held(
+            |checkpoint| {
+                oxyde_archive::commands::archive::index_archive_contents(&other, checkpoint)
+                    .unwrap_err();
+            },
+            || assert_eq!(found(), 1),
+        ));
+        // Once kept, only the password is checked, where the folders are listed.
+        oxyde_archive::commands::archive::list_archive_contents(text(&archive), String::new())
+            .unwrap();
+        assert!(while_held(
+            |checkpoint| {
+                oxyde_archive::commands::archive::list_archive_contents_checked(
+                    text(&other),
+                    String::new(),
+                    checkpoint,
+                )
+                .unwrap_err();
+            },
+            || assert_eq!(found(), 1),
+        ));
     });
 }

@@ -35,6 +35,7 @@ use std::fs;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 #[cfg(test)]
 use tar::Archive as TarArchive;
 #[cfg(test)]
@@ -49,8 +50,14 @@ pub fn create_archive_directory_with_quality(
 
 /// Checks the password remembered for `path` before the action it unlocks.
 pub fn verify_archive_password(path: &Path) -> Result<(), CommandError> {
+    verify_password(path, None)
+}
+
+/// Like [`verify_archive_password`]; `patience` bounds the wait for the worker's slot.
+pub(crate) fn verify_password(path: &Path, patience: Option<Duration>) -> Result<(), CommandError> {
     #[cfg(test)]
     {
+        let _ = patience;
         super::archive_verify::verify_file(
             path,
             File::open(path)?,
@@ -65,7 +72,7 @@ pub fn verify_archive_password(path: &Path) -> Result<(), CommandError> {
             crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), &|| Ok(()))
                 .map(drop)
         } else {
-            platform().verify_archive_password(path, secret.as_ref())
+            platform().verify_archive_password(path, secret.as_ref(), patience)
         };
         verified.map_err(|error| refused(path, error))
     }
@@ -240,25 +247,28 @@ pub fn index_archive_contents(
     path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    index(path, false, checkpoint)
+    index(path, false, None, checkpoint)
 }
 
 /// Like [`index_archive_contents`], for an archive the user is in: its index is kept.
+/// `patience` bounds the wait for the worker's slot.
 pub(crate) fn index_and_keep(
     path: &Path,
+    patience: Option<Duration>,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    index(path, true, checkpoint)
+    index(path, true, patience, checkpoint)
 }
 
 fn index(
     path: &Path,
     keep: bool,
+    patience: Option<Duration>,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     #[cfg(test)]
     {
-        let _ = keep;
+        let _ = (keep, patience);
         crate::utils::archive_security::with_archive_source(path, None, |file| {
             index_archive_contents_local(
                 path,
@@ -281,7 +291,7 @@ fn index(
         let entries = if crate::utils::archive_volumes::is_rar_volume_set(path) {
             crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), checkpoint)
         } else {
-            platform().index_archive_contents(path, secret.as_ref(), checkpoint)
+            platform().index_archive_contents(path, secret.as_ref(), patience, checkpoint)
         }
         .map_err(|error| refused(path, error))?;
         if let Some(reading) = reading {
@@ -297,7 +307,7 @@ pub fn index_archive_for_preview(
     path: &Path,
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    index_and_keep(path, &|| {
+    index_and_keep(path, None, &|| {
         if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
             Err(io::Error::new(
                 io::ErrorKind::Interrupted,

@@ -5,7 +5,7 @@ use crate::utils::archive_listing_protocol::{self, Listed};
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, TryLockError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 static SLOT: Mutex<()> = Mutex::new(());
 static SEARCH_SLOT: Mutex<()> = Mutex::new(());
@@ -24,7 +24,7 @@ pub(super) fn run(
     with_index: bool,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<Listed, CommandError> {
-    let _slot = admission(&SLOT, checkpoint)?;
+    let _slot = admission(&SLOT, None, checkpoint)?;
     let executable = executable()?;
     if !with_index {
         return run_in(&executable, path, secret, internal, DEADLINE, checkpoint).map(|entries| {
@@ -93,16 +93,24 @@ pub(super) fn supervise(
     archive_listing_protocol::decode(&bytes, path, internal)
 }
 
+/// With `patience`, a slot still held after that long is an error the caller works around.
 fn admission(
     slot: &'static Mutex<()>,
+    patience: Option<Duration>,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<MutexGuard<'static, ()>, CommandError> {
+    let started = Instant::now();
     loop {
         checkpoint()?;
         match slot.try_lock() {
             Ok(slot) => return Ok(slot),
             // The slot guards no data: a panic that poisoned it left nothing to repair.
             Err(TryLockError::Poisoned(poisoned)) => return Ok(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock)
+                if patience.is_some_and(|patience| started.elapsed() >= patience) =>
+            {
+                return Err(std::io::Error::from(std::io::ErrorKind::WouldBlock).into());
+            }
             Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
         }
     }
@@ -110,9 +118,10 @@ fn admission(
 pub(super) fn index(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    patience: Option<Duration>,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    let _slot = admission(&SEARCH_SLOT, checkpoint)?;
+    let _slot = admission(&SEARCH_SLOT, patience, checkpoint)?;
     let executable = executable()?;
     index_in(&executable, path, secret, DEADLINE, checkpoint)
 }
@@ -136,8 +145,9 @@ pub(super) fn index_in(
 pub(super) fn verify(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    patience: Option<Duration>,
 ) -> Result<(), CommandError> {
-    let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _slot = admission(&SLOT, patience, &|| Ok(()))?;
     verify_in(&executable()?, path, secret)
 }
 
@@ -262,10 +272,10 @@ mod tests {
                 Ok(())
             }
         };
-        assert!(admission(&SEARCH_SLOT, &checkpoint).is_err());
+        assert!(admission(&SEARCH_SLOT, None, &checkpoint).is_err());
         assert_eq!(calls.get(), 3);
         drop(slot);
-        assert!(admission(&SEARCH_SLOT, &|| Ok(())).is_ok());
+        assert!(admission(&SEARCH_SLOT, None, &|| Ok(())).is_ok());
     }
     #[test]
     fn a_panic_while_holding_a_slot_does_not_close_it_for_good() {
@@ -276,7 +286,18 @@ mod tests {
         })
         .join();
         assert!(POISONED.is_poisoned());
-        assert!(admission(&POISONED, &|| Ok(())).is_ok());
+        assert!(admission(&POISONED, None, &|| Ok(())).is_ok());
+    }
+    #[test]
+    fn a_bounded_wait_gives_a_busy_slot_up() {
+        static BUSY: Mutex<()> = Mutex::new(());
+        let slot = BUSY.lock().unwrap();
+        let bounded = || admission(&BUSY, Some(Duration::from_millis(50)), &|| Ok(()));
+        let started = Instant::now();
+        assert!(bounded().is_err());
+        assert!((50..5_000).contains(&started.elapsed().as_millis()));
+        drop(slot);
+        assert!(bounded().is_ok());
     }
     #[test]
     fn a_listing_the_user_left_stops_waiting_for_the_navigation_slot() {
