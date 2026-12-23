@@ -73,14 +73,21 @@ fn a_reader_that_panics_gives_its_turn_back() {
 
 #[test]
 fn files_of_one_folder_and_of_the_next_get_their_own_disk() {
-    let root = tempfile::tempdir().unwrap();
-    let disks = Disks::new();
+    let root = Path::new("root");
+    // One disk per folder, named by it.
+    let disks = Disks::with(
+        root,
+        |path| path.parent().unwrap().as_os_str().len() as u64,
+        |_| true,
+    );
     for name in ["a.txt", "b.txt", "nested/c.txt", "a.txt"] {
-        let path = root.path().join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, b"x").unwrap();
-        assert_eq!(disks.disk_of_file(&path), get_physical_disk_id(&path));
+        let path = root.join(name);
+        let disk = disks.disk_of_file(&path);
+        assert_eq!(disk, disks.disk_of_target(&path));
+        assert!(disk.several);
         let last = disks.folder.lock().unwrap().clone();
-        assert_eq!(last.unwrap().0, path.parent().unwrap());
+        assert_eq!(last.unwrap(), (path.parent().unwrap().into(), disk));
     }
+    let unknown = Disks::with(root, |_| 0, |_| true);
+    assert!(!unknown.reads_several());
 }

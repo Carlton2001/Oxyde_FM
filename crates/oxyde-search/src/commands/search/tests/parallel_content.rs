@@ -42,6 +42,17 @@ fn find(
     cancellation: &Arc<AtomicBool>,
     read: &(dyn Fn(&Path) -> Option<std::io::Result<bool>> + Sync),
 ) -> Found {
+    find_on(&Disks::new(root), root, limit, threads, cancellation, read)
+}
+
+fn find_on(
+    disks: &Disks,
+    root: &Path,
+    limit: usize,
+    threads: usize,
+    cancellation: &Arc<AtomicBool>,
+    read: &(dyn Fn(&Path) -> Option<std::io::Result<bool>> + Sync),
+) -> Found {
     let options = options("needle");
     let params = params(&options);
     let index = |_: &Path, _: &dyn Fn() -> std::io::Result<()>| Ok(Vec::new());
@@ -78,15 +89,14 @@ fn find(
         index: &index,
         sender: &sender,
     };
-    let disks = Disks::new();
     let finished = AtomicBool::new(false);
     let stop = Stop {
         cancellation,
         finished: &finished,
     };
-    let matches = |path: &Path| {
-        read(path).unwrap_or_else(|| {
-            file_contains_content(path, params.content.as_ref().unwrap(), false, stop, &disks)
+    let matches = |file: &ContentFile| {
+        read(&file.path).unwrap_or_else(|| {
+            file_contains_content(file, params.content.as_ref().unwrap(), false, stop, disks)
         })
     };
     if threads == 0 {
@@ -223,7 +233,7 @@ fn a_search_cancelled_while_waiting_for_its_disk_ends() {
     let root = corpus();
     let file = root.path().join("00/00-no.txt");
     let cancellation = running();
-    let disks = Disks::new();
+    let disks = Disks::new(root.path());
     let found = thread::scope(|scope| {
         let (held_tx, held_rx) = mpsc::channel();
         // Every turn of the disk is taken by other searches.
@@ -232,7 +242,7 @@ fn a_search_cancelled_while_waiting_for_its_disk_ends() {
             scope.spawn({
                 let cancellation = &cancellation;
                 move || {
-                    disks.with_turn(file, &|| false, || {
+                    disks.with_turn(disks.disk_of_file(file), &|| false, || {
                         held.send(()).unwrap();
                         while !cancellation.load(Ordering::Relaxed) {
                             thread::yield_now();
@@ -311,4 +321,122 @@ fn the_public_search_finds_what_a_sequential_walk_finds() {
         }
     }
     assert_eq!(matches, expected.matches);
+}
+
+#[cfg(unix)]
+use std::os::unix::fs::symlink as symlink_file;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file;
+
+/// Files under `elsewhere` are on disk 2, a hard disk; the others on disk 1.
+fn two_disks(path: &Path) -> u64 {
+    1 + u64::from(
+        path.components()
+            .any(|part| part.as_os_str() == "elsewhere"),
+    )
+}
+
+#[test]
+fn a_link_is_read_on_the_disk_of_its_target_and_leaves_its_folder_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let (folder, elsewhere) = (root.path().join("folder"), root.path().join("elsewhere"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(folder.join("a.txt"), b"needle").unwrap();
+    std::fs::write(folder.join("c.txt"), b"needle").unwrap();
+    std::fs::write(elsewhere.join("target.txt"), b"needle").unwrap();
+    symlink_file(elsewhere.join("target.txt"), folder.join("b.txt")).unwrap();
+    symlink_file(elsewhere.join("missing.txt"), folder.join("broken.txt")).unwrap();
+
+    let disks = Disks::with(&folder, two_disks, |path| two_disks(path) == 1);
+    let target = super::super::link_target(&folder.join("b.txt"))
+        .unwrap()
+        .unwrap();
+    let (own, linked) = (
+        disks.disk_of_file(&folder.join("a.txt")),
+        disks.disk_of_target(&target),
+    );
+    assert_ne!(own, linked);
+    assert_eq!(disks.disk_of_file(&folder.join("c.txt")), own);
+
+    // While another search reads the hard disk, only the link waits.
+    let cancellation = running();
+    let read = Mutex::new(Vec::new());
+    let found = disks
+        .with_turn(linked, &|| false, || {
+            thread::scope(|scope| {
+                scope.spawn(|| {
+                    let options = options("needle");
+                    let params = params(&options);
+                    let never = AtomicBool::new(false);
+                    let stop = Stop {
+                        cancellation: &cancellation,
+                        finished: &never,
+                    };
+                    for (name, link) in [("a.txt", false), ("c.txt", false), ("b.txt", true)] {
+                        let file = ContentFile {
+                            path: folder.join(name),
+                            link,
+                        };
+                        let pattern = params.content.as_ref().unwrap();
+                        if file_contains_content(&file, pattern, false, stop, &disks).unwrap() {
+                            read.lock().unwrap().push(name);
+                        }
+                    }
+                });
+                let started = Instant::now();
+                while read.lock().unwrap().len() < 2 && started.elapsed().as_secs() < 30 {
+                    thread::yield_now();
+                }
+                // Time for the link to be read, if it did not wait.
+                thread::sleep(Duration::from_millis(100));
+                let found = read.lock().unwrap().clone();
+                cancellation.store(true, Ordering::Relaxed);
+                found
+            })
+        })
+        .unwrap();
+    assert_eq!(found, ["a.txt", "c.txt"]);
+
+    let found = find_on(&disks, &folder, 100, 4, &running(), &|_| None);
+    assert_eq!(found.matches.len(), 3);
+    assert_eq!(found.skipped, Vec::<String>::new());
+}
+
+#[test]
+fn a_searched_folder_reached_through_a_link_is_paced_by_its_real_disk() {
+    let root = tempfile::tempdir().unwrap();
+    let elsewhere = root.path().join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("nested")).unwrap();
+    std::fs::write(elsewhere.join("nested/a.txt"), b"needle").unwrap();
+    let link = root.path().join("link");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(&elsewhere, &link).unwrap();
+    #[cfg(unix)]
+    symlink_file(&elsewhere, &link).unwrap();
+    let disks = Disks::with(&link, two_disks, |path| two_disks(path) == 1);
+    assert!(!disks.reads_several());
+    let real = std::fs::canonicalize(elsewhere.join("nested/a.txt")).unwrap();
+    assert_eq!(
+        disks.disk_of_file(&link.join("nested/a.txt")),
+        disks.disk_of_target(&real)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_link_to_a_cloud_placeholder_is_not_opened() {
+    const OFFLINE: u32 = 0x1000;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("folder")).unwrap();
+    let target = root.path().join("placeholder.txt");
+    std::fs::write(&target, b"needle").unwrap();
+    symlink_file(&target, root.path().join("folder/link.txt")).unwrap();
+    let folder = root.path().join("folder");
+    let search = || find(&folder, 100, 0, &running(), &|_| None).matches.len();
+    assert_eq!(search(), 1);
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_file_attributes(&target, OFFLINE)
+        .unwrap();
+    assert_eq!(search(), 0);
 }

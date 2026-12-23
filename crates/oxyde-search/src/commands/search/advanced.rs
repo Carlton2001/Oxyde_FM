@@ -4,7 +4,8 @@ use super::{
     content_pool::{with_content_pool, ContentPool},
     criteria::SearchParams,
     disk_turns::{Disks, MAX_READERS},
-    file_contains_content, search_archive, AdvancedSearchOptions, Indexer, QuickSearchEvent, Stop,
+    file_contains_content, search_archive, AdvancedSearchOptions, ContentFile, Indexer,
+    QuickSearchEvent, Stop,
 };
 use crate::{
     models::FileEntry,
@@ -58,20 +59,20 @@ impl Search<'_> {
         let Some(pattern) = &self.params.content else {
             return self.walk(&|_| Ok(true), None);
         };
-        let disks = Disks::new();
+        let disks = Disks::new(self.root);
         // Set once this search needs no more content, unlike the caller's cancellation.
         let finished = AtomicBool::new(false);
         let stop = Stop {
             cancellation: self.cancellation,
             finished: &finished,
         };
-        let matches = |path: &Path| {
-            file_contains_content(path, pattern, self.options.ignore_accents, stop, &disks)
+        let matches = |file: &ContentFile| {
+            file_contains_content(file, pattern, self.options.ignore_accents, stop, &disks)
         };
         let threads = std::thread::available_parallelism()
             .map_or(1, usize::from)
             .min(MAX_READERS);
-        if threads > 1 && disks.reads_several(self.root) {
+        if threads > 1 && disks.reads_several() {
             with_content_pool(threads, &finished, &matches, |pool| {
                 self.walk(&matches, Some(pool))
             })
@@ -83,7 +84,7 @@ impl Search<'_> {
     /// Reads contents in `pool`, or here, one after the other, without one.
     fn walk(
         &self,
-        matches: &dyn Fn(&Path) -> std::io::Result<bool>,
+        matches: &dyn Fn(&ContentFile) -> std::io::Result<bool>,
         pool: Option<&ContentPool>,
     ) -> Result<(), String> {
         let mut results = Results {
@@ -123,10 +124,13 @@ impl Search<'_> {
                             Entry::Hidden | Entry::Other => {}
                             Entry::Candidate(mut candidate) => {
                                 if candidate.matches.is_none() {
-                                    let path = candidate.entry.path();
+                                    let file = ContentFile {
+                                        path: candidate.entry.path().to_path_buf(),
+                                        link: candidate.entry.file_type().is_symlink(),
+                                    };
                                     match pool {
-                                        Some(pool) => pool.submit(oldest + candidates.len(), path),
-                                        None => candidate.matches = Some(matches(path)),
+                                        Some(pool) => pool.submit(oldest + candidates.len(), file),
+                                        None => candidate.matches = Some(matches(&file)),
                                     }
                                 }
                                 candidates.push_back(candidate);

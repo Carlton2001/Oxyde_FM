@@ -5,7 +5,7 @@ use glob::Pattern;
 use regex::RegexBuilder;
 use std::fs::File;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -519,23 +519,59 @@ impl<R: Read> Read for UntilFinished<'_, R> {
     }
 }
 
-/// A file whose content is not on this disk: reading it would download it, so a content
-/// search leaves it out (OneDrive Files On-Demand, offline files).
-fn is_cloud_placeholder(path: &std::path::Path) -> bool {
-    std::fs::symlink_metadata(path)
-        .is_ok_and(|metadata| crate::models::file_entry::is_cloud_placeholder(&metadata))
+/// A file of the walk whose content is searched.
+struct ContentFile {
+    path: PathBuf,
+    /// A symbolic link: its content is its target's, maybe on another disk.
+    link: bool,
 }
 
-/// Nothing is read before the turn of `path` on its disk.
+/// The file holding the content of `link`, `None` when it has none.
+fn link_target(link: &Path) -> std::io::Result<Option<PathBuf>> {
+    match std::fs::canonicalize(link) {
+        Ok(target) => Ok(Some(target)),
+        // A broken or looping link has no content; a target that exists was not searched.
+        Err(error) => std::fs::metadata(link).map_or(Ok(None), |_| Err(error)),
+    }
+}
+
+/// A file that must not be opened: its content is not on this disk and reading it would
+/// download it (OneDrive Files On-Demand, offline files), or it became a link since the
+/// walk and its target was not examined.
+fn is_left_out(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| {
+        metadata.file_type().is_symlink()
+            || crate::models::file_entry::is_cloud_placeholder(&metadata)
+    })
+}
+
+/// Nothing is read before the turn of the file on its disk.
 fn file_contains_content(
-    path: &std::path::Path,
+    file: &ContentFile,
     pattern: &ContentPattern,
     ignore_accents: bool,
     stop: Stop<'_>,
     disks: &disk_turns::Disks,
 ) -> std::io::Result<bool> {
     let cancelled = || stop.requested();
-    let office = if is_office_doc(path) {
+    if cancelled() {
+        return Ok(false);
+    }
+    let target = if file.link {
+        match link_target(&file.path)? {
+            Some(target) => Some(target),
+            None => return Ok(false),
+        }
+    } else {
+        None
+    };
+    let path = target.as_deref().unwrap_or(&file.path);
+    let disk = if file.link {
+        disks.disk_of_target(path)
+    } else {
+        disks.disk_of_file(path)
+    };
+    let office = if is_office_doc(&file.path) {
         match disk_turns::office_turn(&cancelled) {
             Some(turn) => Some(turn),
             None => return Ok(false),
@@ -544,8 +580,7 @@ fn file_contains_content(
         None
     };
     let read = || {
-        // A placeholder is left before anything opens it.
-        if is_cloud_placeholder(path) {
+        if is_left_out(path) {
             return Ok(false);
         }
         if office.is_none() {
@@ -557,7 +592,8 @@ fn file_contains_content(
                 text_contains_content(file, start, pattern, ignore_accents, stop.cancellation)
             }));
         }
-        let text = crate::platform::platform().office_search_text(path, &|| {
+        // The name of the link tells the format; its target may have another one.
+        let text = crate::platform::platform().office_search_text(&file.path, &|| {
             if cancelled() {
                 Err(std::io::ErrorKind::Interrupted.into())
             } else {
@@ -571,7 +607,7 @@ fn file_contains_content(
             stop.cancellation,
         ))
     };
-    disks.with_turn(path, &cancelled, read).unwrap_or(Ok(false))
+    disks.with_turn(disk, &cancelled, read).unwrap_or(Ok(false))
 }
 
 /// Searches a file opened by [`open_text`], its first bytes already read.

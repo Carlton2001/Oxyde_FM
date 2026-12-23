@@ -1,10 +1,9 @@
 //! Threads that read the content of files while one search walks its folders.
-use super::disk_turns::CANCELLATION_CHECK;
+use super::{disk_turns::CANCELLATION_CHECK, ContentFile};
 use std::{
     any::Any,
     io,
     panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
-    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{channel, Receiver, RecvTimeoutError, Sender},
@@ -17,7 +16,7 @@ type Matched = io::Result<bool>;
 type Answer = (usize, Result<Matched, Box<dyn Any + Send>>);
 
 pub(super) struct ContentPool {
-    jobs: Sender<(usize, PathBuf)>,
+    jobs: Sender<(usize, ContentFile)>,
     answers: Receiver<Answer>,
 }
 
@@ -35,10 +34,10 @@ impl Drop for Finish<'_> {
 pub(super) fn with_content_pool<T>(
     count: usize,
     finished: &AtomicBool,
-    matches: &(dyn Fn(&Path) -> Matched + Sync),
+    matches: &(dyn Fn(&ContentFile) -> Matched + Sync),
     search: impl FnOnce(&ContentPool) -> T,
 ) -> T {
-    let (jobs, queue) = channel::<(usize, PathBuf)>();
+    let (jobs, queue) = channel::<(usize, ContentFile)>();
     let (sender, answers) = channel();
     let queue = Mutex::new(queue);
     thread::scope(|scope| {
@@ -46,13 +45,13 @@ pub(super) fn with_content_pool<T>(
             let (queue, sender) = (&queue, sender.clone());
             scope.spawn(move || loop {
                 let job = queue.lock().unwrap_or_else(PoisonError::into_inner).recv();
-                let Ok((index, path)) = job else {
+                let Ok((index, file)) = job else {
                     return;
                 };
                 if finished.load(Ordering::Relaxed) {
                     return;
                 }
-                let answer = catch_unwind(AssertUnwindSafe(|| matches(&path)));
+                let answer = catch_unwind(AssertUnwindSafe(|| matches(&file)));
                 if sender.send((index, answer)).is_err() {
                     return;
                 }
@@ -66,9 +65,9 @@ pub(super) fn with_content_pool<T>(
 }
 
 impl ContentPool {
-    pub(super) fn submit(&self, index: usize, path: &Path) {
+    pub(super) fn submit(&self, index: usize, file: ContentFile) {
         // The threads only leave their queue once the search has ended.
-        let _ = self.jobs.send((index, path.to_path_buf()));
+        let _ = self.jobs.send((index, file));
     }
 
     /// The next answer, or `None` when it does not come soon.
