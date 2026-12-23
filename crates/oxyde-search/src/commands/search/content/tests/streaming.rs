@@ -12,7 +12,8 @@ impl<R: Read> Read for Chunks<R> {
     }
 }
 
-fn reference(bytes: &[u8], pattern: &ContentPattern, accents: bool) -> bool {
+/// What the `regex` crate itself finds, line by line: neither engine of the search is used.
+fn reference(bytes: &[u8], pattern: &regex::Regex, accents: bool) -> bool {
     BufReader::new(Cursor::new(bytes))
         .lines()
         .map_while(Result::ok)
@@ -23,6 +24,13 @@ fn reference(bytes: &[u8], pattern: &ContentPattern, accents: bool) -> bool {
                 line
             })
         })
+}
+
+fn reference_pattern(expression: &str, case_sensitive: bool) -> regex::Regex {
+    regex::RegexBuilder::new(expression)
+        .case_insensitive(!case_sensitive)
+        .build()
+        .unwrap()
 }
 
 #[test]
@@ -87,9 +95,10 @@ fn streaming_agrees_with_line_regex_for_unicode_assertions_flags_and_chunks() {
     for case_sensitive in [false, true] {
         for expression in patterns {
             let pattern = ContentPattern::new(expression, case_sensitive).unwrap();
+            let regex = reference_pattern(expression, case_sensitive);
             for accents in [false, true] {
                 for text in texts {
-                    let expected = reference(text.as_bytes(), &pattern, accents);
+                    let expected = reference(text.as_bytes(), &regex, accents);
                     for limit in [0, 3, 64] {
                         for size in [1, 2, 7] {
                             let actual = contains(
@@ -234,7 +243,7 @@ fn long_combining_sequences_keep_stable_nfd_order_even_across_removed_starters()
         r"\u{05b1}\u{05b0}",
     ] {
         let pattern = ContentPattern::new(expression, true).unwrap();
-        let expected = reference(text.as_bytes(), &pattern, true);
+        let expected = reference(text.as_bytes(), &reference_pattern(expression, true), true);
         assert_eq!(
             contains(
                 Chunks {
@@ -361,9 +370,10 @@ fn generated_unicode_inputs_keep_boolean_equivalence_with_the_existing_regex() {
         r"\A.*\z",
     ] {
         let pattern = ContentPattern::new(expression, false).unwrap();
+        let regex = reference_pattern(expression, false);
         for accents in [false, true] {
             for (index, text) in texts.iter().enumerate() {
-                let expected = reference(text.as_bytes(), &pattern, accents);
+                let expected = reference(text.as_bytes(), &regex, accents);
                 let actual = contains(
                     Chunks {
                         inner: Cursor::new(text.as_bytes()),
