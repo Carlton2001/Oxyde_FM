@@ -201,11 +201,14 @@ pub(super) fn supervise(
         let before_controls = Instant::now();
         let control = check(controls)?;
         timing.controlled(before_controls.elapsed());
-        if priority != Some(control.turbo) {
+        // After its result the worker has nothing left to compute: at low priority, programs
+        // that keep every core busy could delay its exit beyond the grace.
+        let normal = control.turbo || terminal_at.is_some();
+        if priority != Some(normal) {
             unsafe {
                 SetPriorityClass(
                     HANDLE(worker.child.as_raw_handle()),
-                    if control.turbo {
+                    if normal {
                         NORMAL_PRIORITY_CLASS
                     } else {
                         BELOW_NORMAL_PRIORITY_CLASS
@@ -213,7 +216,7 @@ pub(super) fn supervise(
                 )
             }
             .map_err(|e| io::Error::other(e.to_string()))?;
-            priority = Some(control.turbo);
+            priority = Some(normal);
         }
         let active = started
             .elapsed()
@@ -233,6 +236,7 @@ pub(super) fn supervise(
             ));
         }
         if terminal_at.is_some_and(|at: Instant| at.elapsed() >= EXIT_GRACE) {
+            log::warn!("Archive worker still running {EXIT_GRACE:?} after its result");
             return Err(invalid());
         }
         if let Some(packet) = pending_output.take() {
@@ -258,10 +262,10 @@ pub(super) fn supervise(
                 }),
             )?;
             if frame.message != Message::Checkpoint {
-                if frame.message == Message::Finished {
-                    terminal_at = Some(Instant::now());
-                }
+                let finished = frame.message == Message::Finished;
                 wire.write(&mut packet, &timing.handle(frame, handler)?)?;
+                // The parent's own last step is not the worker's delay.
+                terminal_at = finished.then(Instant::now);
             }
             pending_output = Some(packet);
             continue;
@@ -312,10 +316,9 @@ pub(super) fn supervise(
                         }),
                     )?;
                 } else {
-                    if frame.message == Message::Finished {
-                        terminal_at = Some(Instant::now());
-                    }
+                    let finished = frame.message == Message::Finished;
                     wire.write(&mut packet, &timing.handle(frame, handler)?)?;
+                    terminal_at = finished.then(Instant::now);
                 }
             }
             if !packet.is_empty() {
@@ -327,9 +330,8 @@ pub(super) fn supervise(
         if let Some(status) = worker.child.try_wait()? {
             if closed && incoming.is_none() && writes == 0 {
                 if !status.success() || terminal_at.is_none() || pending_output.is_some() {
-                    #[cfg(test)]
-                    eprintln!(
-                        "Archive LPAC worker exit without complete protocol: {status}; terminal={}",
+                    log::warn!(
+                        "Archive worker exit without complete protocol: {status}; terminal={}",
                         terminal_at.is_some()
                     );
                     return Err(invalid());
@@ -368,6 +370,7 @@ pub(super) fn supervise(
                 result?;
                 closed = true;
                 if terminal_at.is_none() && incoming.is_none() {
+                    log::warn!("Archive worker closed its output before its result");
                     return Err(invalid());
                 }
             }

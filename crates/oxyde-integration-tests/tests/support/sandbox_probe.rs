@@ -6,6 +6,7 @@ type Handle = *mut std::ffi::c_void;
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcess() -> Handle;
+    fn GetPriorityClass(process: Handle) -> u32;
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
     fn CloseHandle(handle: Handle) -> i32;
     fn LocalFree(memory: Handle) -> Handle;
@@ -161,6 +162,23 @@ fn main() {
                 }
             } else { println!("winrt_load_error={}", std::io::Error::last_os_error()); }
         },
+        // Sends its frames once lowered, then exits only once raised.
+        "raised-exit" => {
+            let wait = |class| {
+                for _ in 0..500 {
+                    if unsafe { GetPriorityClass(GetCurrentProcess()) } == class { return; }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                std::process::exit(9);
+            };
+            wait(0x4000);
+            let frames: Vec<u8> = args[2].as_bytes().chunks_exact(2)
+                .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+                .collect();
+            std::io::stdout().write_all(&frames).unwrap();
+            std::io::stdout().flush().unwrap();
+            wait(0x20);
+        }
         "sleep" => std::thread::sleep(Duration::from_secs(10)),
         "crash" => std::process::exit(9),
         "malformed" => {

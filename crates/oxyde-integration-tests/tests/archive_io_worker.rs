@@ -626,6 +626,10 @@ fn cancelled_session_does_not_launch_even_with_a_missing_executable() {
 }
 
 fn fake_frames(messages: &[Message]) -> Command {
+    frames_probe("frames", messages)
+}
+
+fn frames_probe(mode: &str, messages: &[Message]) -> Command {
     let mut wire = utils::archive_io_protocol::Wire::new([7; 16]);
     let mut bytes = Vec::new();
     for message in messages {
@@ -633,9 +637,26 @@ fn fake_frames(messages: &[Message]) -> Command {
             .unwrap();
     }
     let bytes = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    let mut command = native_probe::command("frames");
+    let mut command = native_probe::command(mode);
     command.arg(bytes);
     command
+}
+
+/// Where other programs keep every core busy, a low priority would hold back an exit the
+/// parent waits for only so long.
+#[test]
+fn a_worker_exits_at_normal_priority_after_its_result() {
+    let _slot = slot();
+    windows_archive_io_worker::supervise(
+        frames_probe("raised-exit", &[Message::Finished]),
+        [7; 16],
+        encode_operation(Format::Zip, Quality::Fast),
+        &|| Ok(Control::default()),
+        &mut noop,
+        Duration::from_secs(30),
+        1024 * 1024 * 1024,
+    )
+    .unwrap();
 }
 
 #[test]
