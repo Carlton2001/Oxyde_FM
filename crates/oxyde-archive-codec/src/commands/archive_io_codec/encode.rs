@@ -222,7 +222,7 @@ pub(super) fn encode<T: Exchange>(
                 Quality::Normal => crate::utils::archive_codec::Level::Normal,
                 Quality::Best => crate::utils::archive_codec::Level::Best,
             };
-            // Thread count is fixed at stream start; later Turbo changes only priority.
+            // Thread count is fixed at stream start; a later Turbo change has no effect.
             let encoder = crate::utils::archive_codec::encoder(
                 format.tar_codec().ok_or_else(invalid)?,
                 io::BufWriter::with_capacity(MAX_BLOCK, output),

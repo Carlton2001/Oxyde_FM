@@ -642,21 +642,28 @@ fn frames_probe(mode: &str, messages: &[Message]) -> Command {
     command
 }
 
-/// Where other programs keep every core busy, a low priority would hold back an exit the
-/// parent waits for only so long.
+/// Where other programs keep every core busy, a lowered worker would not run at all: the
+/// user's extraction, or the one file they open, would never end.
 #[test]
-fn a_worker_exits_at_normal_priority_after_its_result() {
+fn a_worker_keeps_its_normal_priority_with_and_without_turbo() {
     let _slot = slot();
-    windows_archive_io_worker::supervise(
-        frames_probe("raised-exit", &[Message::Finished]),
-        [7; 16],
-        encode_operation(Format::Zip, Quality::Fast),
-        &|| Ok(Control::default()),
-        &mut noop,
-        Duration::from_secs(30),
-        1024 * 1024 * 1024,
-    )
-    .unwrap();
+    for turbo in [false, true] {
+        windows_archive_io_worker::supervise(
+            frames_probe("steady-priority", &[Message::Finished]),
+            [7; 16],
+            encode_operation(Format::Zip, Quality::Fast),
+            &|| {
+                Ok(Control {
+                    turbo,
+                    ..Control::default()
+                })
+            },
+            &mut noop,
+            Duration::from_secs(30),
+            1024 * 1024 * 1024,
+        )
+        .unwrap();
+    }
 }
 
 #[test]

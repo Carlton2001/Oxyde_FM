@@ -63,8 +63,8 @@ All priorities go through `apply_thread_priority` / `follow_turbo_priority` (`cr
 | Same-volume rename | Normal | None | At operation start |
 | Permanent deletion | High, from start | Up to 4 selected items; in a single selected folder, its first-level subfolders on up to 4 workers. Linux: one worker on Btrfs, slower in parallel ([details](linux-access.md#turbo-and-parallelism)) | Priority: between items and during traversal. Workers: fixed at each item's start. |
 | Trash | Normal | None | Before each batch and at Shell checkpoints, folders included |
-| Compression | Worker process priority | ZIP, 7z, TAR.ZST: [limits](archives.md#compression-and-turbo-on-windows) | At file or block boundaries; TAR.ZST at stream start |
-| Extraction | Worker process priority | None; decoding stays single-threaded | At checkpoints |
+| Compression | Normal in both modes | ZIP, 7z, TAR.ZST, TAR.XZ: [limits](archives.md#compression-and-turbo-on-windows) | At file or block boundaries; TAR.ZST and TAR.XZ at stream start |
+| Extraction | Normal in both modes | None; decoding stays single-threaded | No effect |
 | Folder sizes | Normal | Two global traversals; on SSD, up to 2 workers per traversal without Turbo and up to 8 with it, by available logical processors. HDD, network or unknown: 1 worker per traversal in both modes | Priority: during traversal. Worker budget: at each traversal's start. |
 
 Storage type comes from `Platform::is_ssd` (seek penalty), queried once per drive; `\\?\` paths are normalized. Each copy rereads its output to verify it. On Windows it reads through the handle `CopyFileEx` created, which shares nothing, not even reading (`Platform::copy_writer_verifies`): reopening a file just written waits for the antivirus scan, 1 to 4 ms per small file measured, up to 25 ms. A small file then takes about 2 ms instead of 6 with one worker; several workers already overlapped that wait (1.0 to 0.9 ms per file with four). Archive moves still reopen their outputs, which compression reads later in order, as does a volume identifying files by path (WebDAV), which applies the copied dates on close.

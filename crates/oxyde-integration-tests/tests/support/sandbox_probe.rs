@@ -162,22 +162,17 @@ fn main() {
                 }
             } else { println!("winrt_load_error={}", std::io::Error::last_os_error()); }
         },
-        // Sends its frames once lowered, then exits only once raised.
-        "raised-exit" => {
-            let wait = |class| {
-                for _ in 0..500 {
-                    if unsafe { GetPriorityClass(GetCurrentProcess()) } == class { return; }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                std::process::exit(9);
-            };
-            wait(0x4000);
+        // Sends its frames if its priority class stays normal for half a second.
+        "steady-priority" => {
+            for _ in 0..50 {
+                if unsafe { GetPriorityClass(GetCurrentProcess()) } != 0x20 { std::process::exit(9); }
+                std::thread::sleep(Duration::from_millis(10));
+            }
             let frames: Vec<u8> = args[2].as_bytes().chunks_exact(2)
                 .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
                 .collect();
             std::io::stdout().write_all(&frames).unwrap();
             std::io::stdout().flush().unwrap();
-            wait(0x20);
         }
         "sleep" => std::thread::sleep(Duration::from_secs(10)),
         "crash" => std::process::exit(9),

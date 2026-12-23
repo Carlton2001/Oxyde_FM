@@ -16,9 +16,6 @@ use windows::Win32::System::JobObjects::{
     JobObjectExtendedLimitInformation, QueryInformationJobObject,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
 };
-use windows::Win32::System::Threading::{
-    SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
-};
 
 const MEMORY_BYTES: usize = 1024 * 1024 * 1024;
 const SEVEN_ENCODE_MEMORY_BYTES: usize = 2 * MEMORY_BYTES;
@@ -164,6 +161,9 @@ pub(super) fn run_in(
 
 /// One bounded input queue, one bounded completion queue. A blocked pipe writer
 /// never blocks the supervisor's timeout/cancellation loop or an unbounded join.
+/// The worker keeps the normal priority it starts with: lowered, it would not run at all
+/// while other programs keep every core busy. One thread and the job's CPU cap keep it
+/// discreet without Turbo.
 pub(super) fn supervise(
     command: Command,
     session: [u8; 16],
@@ -196,28 +196,10 @@ pub(super) fn supervise(
     let mut paused_time = Duration::ZERO;
     let mut deferred: Option<(Frame, bool)> = None;
     let mut terminal_at = None;
-    let mut priority = None;
     let result = (|| loop {
         let before_controls = Instant::now();
         let control = check(controls)?;
         timing.controlled(before_controls.elapsed());
-        // After its result the worker has nothing left to compute: at low priority, programs
-        // that keep every core busy could delay its exit beyond the grace.
-        let normal = control.turbo || terminal_at.is_some();
-        if priority != Some(normal) {
-            unsafe {
-                SetPriorityClass(
-                    HANDLE(worker.child.as_raw_handle()),
-                    if normal {
-                        NORMAL_PRIORITY_CLASS
-                    } else {
-                        BELOW_NORMAL_PRIORITY_CLASS
-                    },
-                )
-            }
-            .map_err(|e| io::Error::other(e.to_string()))?;
-            priority = Some(normal);
-        }
         let active = started
             .elapsed()
             .saturating_sub(paused_time)

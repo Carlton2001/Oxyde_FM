@@ -47,7 +47,9 @@ Windows mounting uses `virtdisk.dll` directly (`OpenVirtualDisk`, `AttachVirtual
 
 ### Compression and Turbo on Windows
 
-Turbo keeps the chosen quality level and raises parallelism, on top of process priority. The job's CPU limit stays active: Turbo does not promise 100% CPU.
+Turbo keeps the chosen quality level and raises parallelism. The job's CPU limit (70%) stays active: Turbo does not promise 100% CPU.
+
+The worker runs at normal priority in both modes. Lowered, it starves as soon as other programs keep every core busy: an extraction of 3 s was not over after 100 s, and opening one file inside an archive, which has no operation and so never had Turbo, starved the same way. Without Turbo, one thread keeps it discreet.
 
 7z creation/rebuild reserves a 2 GiB job, even without Turbo so it can be turned on midway. Other Decode/Encode paths keep 1 GiB. The global budget stays 2.5 GiB, with 512 MiB reserved for small navigation workers; another targeted archive read needing 1 GiB may wait up to 30 s, then be refused if its reservation stays unavailable.
 
@@ -55,10 +57,10 @@ Turbo keeps the chosen quality level and raises parallelism, on top of process p
 | --- | --- |
 | ZIP | Up to 16 files compressed at once depending on CPU, assembled in order without recompression. Admission estimated at 768 MiB for sources, results and encoders; a file over 256 MiB streams on one thread. A single file is not split into parallel DEFLATE. |
 | 7z | Multithreaded LZMA2, large files included; thread count reduced by dictionary and a 1.5 GiB encoder estimate. Small files grouped in solid blocks of 128 MiB at most, separated by large files. Fast/normal/best dictionaries: 1/16/32 MiB. |
-| TAR.ZST | Up to 8 Zstandard threads, 2 at best level, 8 MiB window. Thread count fixed at stream start; toggling Turbo later only changes priority. |
+| TAR.ZST | Up to 8 Zstandard threads, 2 at best level, 8 MiB window. Thread count fixed at stream start; toggling Turbo later changes nothing. |
 | TAR.XZ | xz presets 1/6/8 through lzma-rust2, in pure Rust. With several threads, independent blocks of three dictionaries, as `xz -T` writes them; threads reduced until the estimate (encoders, blocks in flight and their worst-case output) fits 512 MiB, so best runs on one thread as a single block. Fixed at stream start like TAR.ZST. |
-| TAR.GZ, TAR.BZ2, TAR.LZ4 | Single-threaded streams (gzip/bzip2 levels 1/6/9; LZ4 has no level, 4 MiB blocks with a content checksum). Turbo keeps priority only. |
-| TAR | No compression: sequential traversal and writing, Turbo priority kept. |
+| TAR.GZ, TAR.BZ2, TAR.LZ4 | Single-threaded streams (gzip/bzip2 levels 1/6/9; LZ4 has no level, 4 MiB blocks with a content checksum). Turbo changes nothing. |
+| TAR | No compression: sequential traversal and writing. Turbo changes nothing. |
 
 Since sevenz-rust2 0.24 (lzma-rust2 0.22), the multithreaded LZMA2 encoder keeps at most one pending segment per thread, so memory no longer grows with file size and the 256 MiB single-thread limit only concerns ZIP. Directories are recorded immediately, even if earlier files still await their solid block, so internal 7z entry order may change. Admission estimates do not replace the job's hard memory limit. ZIP and 7z parallelism is reassessed at file/block boundaries; running tasks may finish computing after Turbo is turned off or during a pause, but effects stay blocked by the parent.
 
