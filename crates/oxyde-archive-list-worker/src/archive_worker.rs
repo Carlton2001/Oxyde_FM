@@ -7,15 +7,19 @@ use std::io::{Read, Write};
 
 pub fn run_if_requested() -> bool {
     let mut arguments = std::env::args_os().skip(1);
-    let (index, verify) = match arguments.next().as_deref() {
+    // `listed` is a folder and the index it is taken from.
+    let (index, verify, listed) = match arguments.next().as_deref() {
         Some(flag) if flag == std::ffi::OsStr::new(archive_listing_protocol::LIST_FLAG) => {
-            (false, false)
+            (false, false, false)
+        }
+        Some(flag) if flag == std::ffi::OsStr::new(archive_listing_protocol::LISTED_FLAG) => {
+            (false, false, true)
         }
         Some(flag) if flag == std::ffi::OsStr::new(archive_listing_protocol::INDEX_FLAG) => {
-            (true, false)
+            (true, false, false)
         }
         Some(flag) if flag == std::ffi::OsStr::new(archive_listing_protocol::VERIFY_FLAG) => {
-            (true, true)
+            (true, true, false)
         }
         _ => return false,
     };
@@ -60,7 +64,7 @@ pub fn run_if_requested() -> bool {
                 &path,
                 (!index).then_some(internal.as_str()),
                 |file| {
-                    if index {
+                    if index || listed {
                         oxyde_archive_codec::commands::archive::index_archive_contents_local(
                             &path,
                             file,
@@ -79,7 +83,9 @@ pub fn run_if_requested() -> bool {
             )
         };
         let encode = |result, output: &mut std::io::StdoutLock<'_>| {
-            if index {
+            if listed {
+                archive_listing_protocol::encode_listed(result, &path, &internal, output)
+            } else if index {
                 archive_listing_protocol::encode_index(result, &path, output)
             } else {
                 archive_listing_protocol::encode(result, output)

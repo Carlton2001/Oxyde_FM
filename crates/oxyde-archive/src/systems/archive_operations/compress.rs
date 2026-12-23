@@ -34,6 +34,7 @@ pub(in crate::systems) fn compress(
         compress_prepared(op, sources, destination, &mut || Ok(()))?;
         if let Some(destination) = &op.lock().unwrap().destination {
             crate::systems::archive_recovery::published(destination);
+            crate::systems::archive_index::forget(destination);
         }
         Ok(())
     })

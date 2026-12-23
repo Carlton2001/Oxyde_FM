@@ -4,6 +4,7 @@ use crate::models::error::{
     ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure, ArchivePasswordFailure,
 };
 use crate::models::{file_entry::FileEntry, CommandError};
+use std::borrow::Borrow;
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -12,8 +13,11 @@ pub const HANDLE_FLAG: &str = "--oxyde-archive-handle-worker-v1";
 pub const LIST_FLAG: &str = "--oxyde-archive-list-worker-v1";
 pub const INDEX_FLAG: &str = "--oxyde-archive-index-worker-v1";
 pub const VERIFY_FLAG: &str = "--oxyde-archive-verify-worker-v1";
+pub const LISTED_FLAG: &str = "--oxyde-archive-listed-worker-v1";
 
 pub const DIRECTORY_MODE: &str = "directory";
+/// A folder with the index it was taken from, read once.
+pub const LISTED_MODE: &str = "directory-with-index";
 pub const INDEX_MODE: &str = "index";
 pub const VERIFY_MODE: &str = "verify";
 
@@ -25,6 +29,9 @@ const PASSWORD_REQUIRED: u8 = 2;
 const PASSWORD_WRONG: u8 = 3;
 const MAGIC: &[u8; 8] = b"OXYARCH1";
 const INDEX_MAGIC: &[u8; 8] = b"OXYARIX1";
+/// A folder's reply followed by the archive's index, after the length of the first.
+const LISTED_MAGIC: &[u8; 8] = b"OXYARLI1";
+const LISTED_HEADER: usize = LISTED_MAGIC.len() + 4;
 #[derive(Clone, Copy)]
 enum Mode {
     Directory,
@@ -110,14 +117,15 @@ fn validate_name(name: &str) -> io::Result<()> {
 pub fn directory_entries(
     path: &Path,
     internal_prefix: &str,
-    entries: Vec<FileEntry>,
+    entries: impl IntoIterator<Item = impl Borrow<FileEntry>>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let relative_prefix = relative_archive_path(internal_prefix)?;
     let mut seen = HashSet::new();
     let mut files = Vec::new();
     // A folder that the archive no longer has is an error, not an empty listing.
     let mut found = relative_prefix.as_os_str().is_empty();
-    for mut entry in entries {
+    for entry in entries {
+        let entry: &FileEntry = entry.borrow();
         let relative = Path::new(&entry.path)
             .strip_prefix(path)
             .map_err(|_| CommandError::ArchiveError("Invalid archive entry path".into()))?;
@@ -133,6 +141,7 @@ pub fn directory_entries(
         if !seen.insert(name.clone()) {
             continue;
         }
+        let mut entry = entry.clone();
         entry.is_dir |= parts.next().is_some();
         if entry.is_dir {
             entry.size = 0;
@@ -238,6 +247,97 @@ fn encode_mode(
         }
     }
     output.flush()
+}
+
+/// The reply to a folder's listing, with the index of the archive when both fit: the
+/// folder never fails, nor waits for a second read, because of the index beside it.
+pub fn encode_listed(
+    entries: Result<Vec<FileEntry>, CommandError>,
+    archive: &Path,
+    internal: &str,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    let entries = match entries {
+        Ok(entries) => entries,
+        Err(error) => return encode(Err(error), output),
+    };
+    let mut folder = Vec::new();
+    encode(directory_entries(archive, internal, &entries), &mut folder)?;
+    let mut index = Vec::new();
+    // An index the parent would refuse for its size is not worth sending.
+    if metadata_size(entries.len(), archive).is_ok() {
+        // The names left out of a folder's listing, a duplicate or a member nested too
+        // deep, refuse the index alone.
+        if encode_index(Ok(entries), archive, &mut index).is_err() {
+            index.clear();
+        }
+    }
+    if index.is_empty() || LISTED_HEADER + folder.len() + index.len() > MAX_REPLY {
+        output.write_all(&folder)?;
+    } else {
+        output.write_all(LISTED_MAGIC)?;
+        output.write_all(&(folder.len() as u32).to_le_bytes())?;
+        output.write_all(&folder)?;
+        output.write_all(&index)?;
+    }
+    output.flush()
+}
+
+/// A folder of an archive, with the reply of the index it was taken from if any.
+pub struct Listed {
+    pub entries: Vec<FileEntry>,
+    pub index: Option<IndexReply>,
+}
+
+/// An index received beside a folder, not validated yet: that takes time a listing
+/// must not wait for.
+pub struct IndexReply {
+    bytes: Vec<u8>,
+    start: usize,
+}
+
+impl IndexReply {
+    pub fn size(&self) -> usize {
+        self.bytes.len() - self.start
+    }
+
+    /// None when the worker's index is refused.
+    pub fn validate(&self, archive: &Path) -> Option<Vec<FileEntry>> {
+        decode_index(&self.bytes[self.start..], archive, &|| Ok(())).ok()
+    }
+}
+
+/// Decodes the reply of [`encode_listed`]; only the folder decides of the result.
+pub fn decode_listed(
+    bytes: Vec<u8>,
+    archive: &Path,
+    internal: &str,
+) -> Result<Listed, CommandError> {
+    let split = bytes.strip_prefix(LISTED_MAGIC).and_then(|rest| {
+        let (length, rest) = rest.split_first_chunk::<4>()?;
+        let length = u32::from_le_bytes(*length) as usize;
+        (length <= rest.len()).then_some(LISTED_HEADER + length)
+    });
+    let folder = match split {
+        Some(start) => &bytes[LISTED_HEADER..start],
+        None => &bytes[..],
+    };
+    Ok(Listed {
+        entries: decode(folder, archive, internal)?,
+        index: split.map(|start| IndexReply { bytes, start }),
+    })
+}
+
+/// The memory of `count` entries rebuilt under `parent`, names left out. Reconstructed
+/// paths repeat the trusted archive prefix: a bounded wire reply alone would still allow
+/// huge parent allocations for long paths.
+fn metadata_size(count: usize, parent: &Path) -> io::Result<usize> {
+    std::mem::size_of::<FileEntry>()
+        .checked_add(parent.to_string_lossy().len())
+        .and_then(|n| n.checked_add(1))
+        .and_then(|per_entry| count.checked_mul(per_entry))
+        .filter(|size| *size <= MAX_REPLY)
+        .ok_or_else(metadata_limit)
 }
 
 fn read_u32(input: &mut &[u8]) -> io::Result<u32> {
@@ -346,16 +446,7 @@ fn decode_io(
     if count > bytes.len() / 22 {
         return Err(invalid());
     }
-    // Reconstructed paths repeat the trusted archive prefix. A bounded wire
-    // reply alone would still allow huge parent allocations for long paths.
-    let per_entry = std::mem::size_of::<FileEntry>()
-        .checked_add(parent.to_string_lossy().len())
-        .and_then(|n| n.checked_add(1))
-        .ok_or_else(metadata_limit)?;
-    let mut metadata_bytes = count.checked_mul(per_entry).ok_or_else(metadata_limit)?;
-    if metadata_bytes > MAX_REPLY {
-        return Err(metadata_limit());
-    }
+    let mut metadata_bytes = metadata_size(count, &parent)?;
     let mut entries = Vec::new();
     entries.try_reserve_exact(count).map_err(|_| invalid())?;
     let mut seen = HashSet::new();
@@ -412,6 +503,10 @@ fn decode_io(
 #[cfg(test)]
 #[path = "archive_listing_protocol/tests/display.rs"]
 mod display_tests;
+
+#[cfg(test)]
+#[path = "archive_listing_protocol/tests/listed.rs"]
+mod listed_tests;
 
 #[cfg(test)]
 #[path = "archive_listing_protocol/tests/passwords.rs"]

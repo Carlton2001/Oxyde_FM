@@ -4,11 +4,13 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
-    FileIdInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
-    BY_HANDLE_FILE_INFORMATION, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_SHARE_DELETE,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
+    FileBasicInfo, FileIdInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
+    GetVolumeInformationByHandleW, BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
 };
 
 fn io_error(error: windows::core::Error) -> io::Error {
@@ -126,6 +128,45 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
     }
 }
 
+/// The change time of a local NTFS or ReFS file, which every write moves. FAT and exFAT
+/// have none, and a server answers with its own rules.
+pub(super) fn changed(file: &File) -> io::Result<Option<SystemTime>> {
+    /// 1601 to 1970, in the 100 ns steps of a Windows date.
+    const UNIX_EPOCH: u64 = 116_444_736_000_000_000;
+    let handle = HANDLE(file.as_raw_handle());
+    let mut name = [0u16; 32];
+    unsafe { GetVolumeInformationByHandleW(handle, None, None, None, None, Some(&mut name)) }
+        .map_err(io_error)?;
+    let length = name.iter().position(|unit| *unit == 0).unwrap_or(0);
+    let name = String::from_utf16_lossy(&name[..length]);
+    let path = super::windows_final_path::final_name(file, GETFINALPATHNAMEBYHANDLE_FLAGS(0))?;
+    if !matches!(name.as_str(), "NTFS" | "ReFS")
+        || super::platform().is_network_path(Path::new(&path))
+    {
+        return Ok(None);
+    }
+    let mut info = FILE_BASIC_INFO::default();
+    unsafe {
+        GetFileInformationByHandleEx(
+            handle,
+            FileBasicInfo,
+            (&mut info as *mut FILE_BASIC_INFO).cast(),
+            std::mem::size_of_val(&info) as u32,
+        )
+    }
+    .map_err(io_error)?;
+    Ok(u64::try_from(info.ChangeTime)
+        .ok()
+        .and_then(|time| time.checked_sub(UNIX_EPOCH))
+        .map(|time| {
+            SystemTime::UNIX_EPOCH
+                + Duration::new(time / 10_000_000, (time % 10_000_000) as u32 * 100)
+        }))
+}
+
+#[cfg(test)]
+#[path = "windows_archive_source/tests/change_time.rs"]
+mod change_time_tests;
 #[cfg(test)]
 #[path = "windows_archive_source/tests/path_identity.rs"]
 mod path_identity_tests;

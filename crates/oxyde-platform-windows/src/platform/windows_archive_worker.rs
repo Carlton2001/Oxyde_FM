@@ -1,7 +1,7 @@
 //! Independent navigation/search admissions, bounded before archive parsing.
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure};
 use crate::models::{CommandError, FileEntry};
-use crate::utils::archive_listing_protocol;
+use crate::utils::archive_listing_protocol::{self, Listed};
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, TryLockError};
@@ -21,11 +21,27 @@ pub(super) fn run(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     internal: &str,
+    with_index: bool,
     checkpoint: &dyn Fn() -> std::io::Result<()>,
-) -> Result<Vec<FileEntry>, CommandError> {
+) -> Result<Listed, CommandError> {
     let _slot = admission(&SLOT, checkpoint)?;
     let executable = executable()?;
-    run_in(&executable, path, secret, internal, DEADLINE, checkpoint)
+    if !with_index {
+        return run_in(&executable, path, secret, internal, DEADLINE, checkpoint).map(|entries| {
+            Listed {
+                entries,
+                index: None,
+            }
+        });
+    }
+    let mut command = Command::new(executable);
+    command
+        .arg(archive_listing_protocol::HANDLE_FLAG)
+        .arg(archive_listing_protocol::LISTED_MODE)
+        .arg(path)
+        .arg(internal);
+    let bytes = confined(command, path, secret, DEADLINE, checkpoint)?;
+    archive_listing_protocol::decode_listed(bytes, path, internal)
 }
 pub(super) fn run_in(
     executable: &Path,
@@ -268,7 +284,7 @@ mod tests {
         let slot = SLOT.lock().unwrap();
         let left = || Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "left"));
         let started = std::time::Instant::now();
-        assert!(run(Path::new(r"C:\absent.zip"), None, "", &left).is_err());
+        assert!(run(Path::new(r"C:\absent.zip"), None, "", true, &left).is_err());
         assert!(started.elapsed() < Duration::from_secs(5));
         drop(slot);
     }

@@ -800,16 +800,21 @@ pub trait Platform: Send + Sync {
         )
             -> std::io::Result<crate::utils::archive_io_protocol::Frame>,
     ) -> std::io::Result<std::time::Duration>;
-    /// Lists one folder of an archive; `checkpoint` stops the wait and the worker
-    /// once the listing is no longer wanted.
+    /// Lists one folder of an archive, with the index it was read from if `with_index`
+    /// and it fits; `checkpoint` stops the wait and the worker once the listing is no
+    /// longer wanted.
     #[cfg(feature = "archive-workers")]
     fn list_archive_directory(
         &self,
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         internal: &str,
+        with_index: bool,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
-    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
+    ) -> Result<
+        oxyde_archive_protocol::utils::archive_listing_protocol::Listed,
+        crate::models::CommandError,
+    >;
     #[cfg(feature = "archive-workers")]
     fn index_archive_contents(
         &self,
@@ -843,6 +848,15 @@ pub trait Platform: Send + Sync {
         allow_changes: bool,
     ) -> std::io::Result<std::fs::File>;
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<FileIdentity>;
+    /// When anything in `file` last changed, its dates included: a program that sets the
+    /// modification date back moves it. None where no such time can be relied on, on a
+    /// server or a file system without one.
+    fn file_changed(
+        &self,
+        _file: &std::fs::File,
+    ) -> std::io::Result<Option<std::time::SystemTime>> {
+        Ok(None)
+    }
     fn retained_file_path(
         &self,
         file: &std::fs::File,

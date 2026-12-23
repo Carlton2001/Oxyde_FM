@@ -331,6 +331,9 @@ impl Platform for WindowsPlatform {
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<super::FileIdentity> {
         super::windows_archive_source::identity(file)
     }
+    fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<std::time::SystemTime>> {
+        super::windows_archive_source::changed(file)
+    }
     fn retained_file_path(
         &self,
         file: &std::fs::File,
@@ -1108,9 +1111,13 @@ impl Platform for WindowsPlatform {
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         internal: &str,
+        with_index: bool,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
-    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
-        super::windows_archive_worker::run(path, secret, internal, checkpoint)
+    ) -> Result<
+        oxyde_archive_protocol::utils::archive_listing_protocol::Listed,
+        crate::models::CommandError,
+    > {
+        super::windows_archive_worker::run(path, secret, internal, with_index, checkpoint)
     }
     fn index_archive_contents(
         &self,

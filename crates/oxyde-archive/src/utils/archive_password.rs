@@ -35,6 +35,11 @@ fn key(archive: &Path) -> PathBuf {
     archive.to_path_buf()
 }
 
+/// Whether two paths name one archive for the store.
+pub(crate) fn same_archive(left: &Path, right: &Path) -> bool {
+    left == right || key(left) == key(right)
+}
+
 /// Remembers `secret` for `archive` until Oxyde exits, under the displayed path
 /// and the resolved one operations open: a mapped drive's share, a SUBST
 /// target, links followed. Resolving reads the disk: never on the UI thread.
@@ -45,6 +50,7 @@ pub fn remember(archive: &Path, secret: ArchiveSecret) {
 
 fn remember_as(archive: &Path, resolved: Option<&Path>, secret: ArchiveSecret) {
     let origin = key(archive);
+    let names = [Some(archive), resolved];
     let resolved = resolved.map(key);
     if let Ok(mut store) = store().lock() {
         forget_in(&mut store, &origin);
@@ -53,6 +59,10 @@ fn remember_as(archive: &Path, resolved: Option<&Path>, secret: ArchiveSecret) {
         }
         store.insert(origin.clone(), (secret, origin));
     }
+    // After the store: an index read with the previous password is dropped or refused.
+    for name in names.into_iter().flatten() {
+        crate::systems::archive_index::forget(name);
+    }
 }
 
 /// Forgets the password found for `archive` under every path it was remembered.
@@ -60,6 +70,7 @@ pub fn forget(archive: &Path) {
     if let Ok(mut store) = store().lock() {
         forget_in(&mut store, &key(archive));
     }
+    crate::systems::archive_index::forget(archive);
 }
 
 fn forget_in(store: &mut Store, key: &Path) {

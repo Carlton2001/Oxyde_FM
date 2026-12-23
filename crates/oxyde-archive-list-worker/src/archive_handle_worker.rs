@@ -94,7 +94,9 @@ pub fn run_if_requested() -> bool {
             indexed(path, file, secret.as_ref())
         };
         let mut output = io::stdout().lock();
-        let encoded = if mode == archive_listing_protocol::INDEX_MODE
+        let encoded = if mode == archive_listing_protocol::LISTED_MODE {
+            archive_listing_protocol::encode_listed(entries, path, &internal, &mut output)
+        } else if mode == archive_listing_protocol::INDEX_MODE
             || mode == archive_listing_protocol::VERIFY_MODE
         {
             archive_listing_protocol::encode_index(entries, path, &mut output)

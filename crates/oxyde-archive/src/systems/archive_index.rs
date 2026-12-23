@@ -1,0 +1,337 @@
+//! Indexes of the archives read lately: navigating between the folders of one, or showing
+//! its tree, then reads no archive. Built only from a confined worker's validated reply,
+//! served only for the unchanged file and the password they were read with.
+//!
+//! Names stay in memory: nothing here implements `Debug`, reaches a log or the disk.
+mod stamp;
+
+use crate::models::{CommandError, FileEntry};
+use crate::utils::archive_listing_protocol::{directory_entries, IndexReply};
+use crate::utils::archive_password::{same_archive, ArchiveSecret};
+use stamp::Stamp;
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// Bounds of what is kept, all archives together.
+#[derive(Clone, Copy)]
+struct Limits {
+    bytes: usize,
+    entries: usize,
+    /// Without use for this long, an index leaves the memory.
+    idle: Duration,
+}
+
+const LIMITS: Limits = Limits {
+    bytes: 32 * 1024 * 1024,
+    entries: 200_000,
+    idle: Duration::from_secs(5 * 60),
+};
+
+/// A reply this small is validated in some ten milliseconds.
+const SMALL_REPLY: usize = 512 * 1024;
+
+/// One entry; its path inside the archive ends at `end` in the shared text.
+struct Member {
+    end: u32,
+    is_dir: bool,
+    is_hidden: bool,
+    is_system: bool,
+    size: u64,
+    modified: u64,
+}
+
+/// A worker's reply in little memory: the fields it carries, in the archive's order.
+struct Index {
+    paths: String,
+    members: Vec<Member>,
+}
+
+impl Index {
+    /// None for entries a rebuilt one would not equal.
+    fn new(archive: &Path, entries: &[FileEntry]) -> Option<Self> {
+        // A path that is not Unicode is only known through a lossy text.
+        archive.to_str()?;
+        let mut paths = String::new();
+        let mut members = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let relative = Path::new(&entry.path).strip_prefix(archive).ok()?;
+            paths.push_str(relative.to_str()?);
+            members.push(Member {
+                end: u32::try_from(paths.len()).ok()?,
+                is_dir: entry.is_dir,
+                is_hidden: entry.is_hidden,
+                is_system: entry.is_system,
+                size: entry.size,
+                modified: entry.modified,
+            });
+        }
+        paths.shrink_to_fit();
+        Some(Self { paths, members })
+    }
+
+    fn bytes(&self) -> usize {
+        self.paths.capacity() + self.members.capacity() * std::mem::size_of::<Member>()
+    }
+
+    /// The entries whose path inside the archive starts with `prefix`, as the worker's reply
+    /// gave them.
+    fn entries<'a>(
+        &'a self,
+        archive: &'a Path,
+        prefix: &'a str,
+    ) -> impl Iterator<Item = FileEntry> + 'a {
+        let origin = Arc::new(archive.to_path_buf());
+        let mut start = 0;
+        self.members.iter().filter_map(move |member| {
+            let relative = &self.paths[start..member.end as usize];
+            start = member.end as usize;
+            relative.starts_with(prefix).then(|| FileEntry {
+                archive_path: Some(origin.clone()),
+                name: relative
+                    .rsplit(MAIN_SEPARATOR)
+                    .next()
+                    .unwrap_or(relative)
+                    .to_owned(),
+                path: archive.join(relative).to_string_lossy().into_owned(),
+                is_dir: member.is_dir,
+                is_hidden: member.is_hidden,
+                is_system: member.is_system,
+                size: member.size,
+                modified: member.modified,
+                ..FileEntry::default()
+            })
+        })
+    }
+}
+
+struct Kept {
+    archive: PathBuf,
+    stamp: Stamp,
+    secret: Option<ArchiveSecret>,
+    index: Index,
+}
+
+/// The kept indexes, the last used at the end.
+struct Store {
+    limits: Limits,
+    kept: Vec<(Arc<Kept>, Instant)>,
+    /// A thread is waiting to release what is no longer used.
+    releasing: bool,
+}
+
+impl Store {
+    const fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            kept: Vec::new(),
+            releasing: false,
+        }
+    }
+
+    fn totals(&self) -> (usize, usize) {
+        self.kept
+            .iter()
+            .fold((0, 0), |(bytes, entries), (kept, _)| {
+                (
+                    bytes + kept.index.bytes(),
+                    entries + kept.index.members.len(),
+                )
+            })
+    }
+
+    fn add(&mut self, kept: Kept) {
+        self.kept.retain(|(other, _)| other.archive != kept.archive);
+        let (bytes, entries) = (kept.index.bytes(), kept.index.members.len());
+        // Too large alone: the archive is read at each listing, as if nothing were kept.
+        if bytes > self.limits.bytes || entries > self.limits.entries {
+            return;
+        }
+        loop {
+            let (kept_bytes, kept_entries) = self.totals();
+            if kept_bytes + bytes <= self.limits.bytes
+                && kept_entries + entries <= self.limits.entries
+            {
+                break;
+            }
+            self.kept.remove(0);
+        }
+        self.kept.push((Arc::new(kept), Instant::now()));
+    }
+
+    fn of(&self, archive: &Path) -> Option<Arc<Kept>> {
+        self.kept
+            .iter()
+            .find(|(kept, _)| kept.archive == archive)
+            .map(|(kept, _)| kept.clone())
+    }
+
+    /// Marks `kept` as used, unless it was dropped or replaced meanwhile.
+    fn touch(&mut self, kept: &Arc<Kept>) -> bool {
+        let Some(position) = self
+            .kept
+            .iter()
+            .position(|(other, _)| Arc::ptr_eq(other, kept))
+        else {
+            return false;
+        };
+        let (kept, _) = self.kept.remove(position);
+        self.kept.push((kept, Instant::now()));
+        true
+    }
+
+    fn drop_kept(&mut self, kept: &Arc<Kept>) {
+        self.kept.retain(|(other, _)| !Arc::ptr_eq(other, kept));
+    }
+
+    fn forget(&mut self, archive: &Path) {
+        self.kept
+            .retain(|(kept, _)| !same_archive(&kept.archive, archive));
+    }
+
+    /// Releases what is no longer used; the wait until the next release, if any is left.
+    fn release(&mut self, now: Instant) -> Option<Duration> {
+        let idle = self.limits.idle;
+        self.kept
+            .retain(|(_, used)| now.saturating_duration_since(*used) < idle);
+        self.kept
+            .first()
+            .map(|(_, used)| idle.saturating_sub(now.saturating_duration_since(*used)))
+    }
+}
+
+static STORE: Mutex<Store> = Mutex::new(Store::new(LIMITS));
+
+/// Never held during a disk access or a worker's run.
+fn store() -> MutexGuard<'static, Store> {
+    STORE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The kept index of `archive`, if the file did not change since and `secret` is still
+/// the password it was read with. Any doubt drops it.
+fn find(archive: &Path, secret: Option<&ArchiveSecret>) -> Option<Arc<Kept>> {
+    let kept = store().of(archive)?;
+    let valid = kept.secret.as_ref() == secret && Stamp::of(archive).as_ref() == Some(&kept.stamp);
+    let mut store = store();
+    if !valid {
+        store.drop_kept(&kept);
+        return None;
+    }
+    store.touch(&kept).then_some(kept)
+}
+
+/// The direct children of `internal` in `archive`, as its worker lists them.
+pub(crate) fn folder(
+    archive: &Path,
+    internal: &str,
+    secret: Option<&ArchiveSecret>,
+) -> Option<Result<Vec<FileEntry>, CommandError>> {
+    let kept = find(archive, secret)?;
+    // Only a first cut on the text: `directory_entries` compares whole components.
+    let prefix = crate::utils::archive_security::relative_archive_path(internal).ok()?;
+    let entries = kept.index.entries(archive, prefix.to_str()?);
+    Some(directory_entries(archive, internal, entries))
+}
+
+/// Every entry of `archive`.
+pub(crate) fn whole(archive: &Path, secret: Option<&ArchiveSecret>) -> Option<Vec<FileEntry>> {
+    Some(find(archive, secret)?.index.entries(archive, "").collect())
+}
+
+/// Drops the index of `archive`: Oxyde changed the file or its password.
+pub(crate) fn forget(archive: &Path) {
+    store().forget(archive);
+}
+
+/// A read of an archive under way, whose index may be kept.
+pub(crate) struct Reading {
+    archive: PathBuf,
+    secret: Option<ArchiveSecret>,
+    stamp: Stamp,
+    /// Held during the read: on Windows, no program writes or replaces the file meanwhile.
+    _files: Vec<std::fs::File>,
+}
+
+impl Reading {
+    /// None when no index of `archive` can be proved up to date later.
+    pub(crate) fn begin(archive: &Path, secret: Option<&ArchiveSecret>) -> Option<Self> {
+        let (stamp, files) = Stamp::settled(archive)?;
+        Some(Self {
+            archive: archive.to_path_buf(),
+            secret: secret.cloned(),
+            stamp,
+            _files: files,
+        })
+    }
+
+    /// Keeps the index received beside a folder; a large one is validated aside, so the
+    /// folder shows at once.
+    pub(crate) fn keep_reply(self, reply: IndexReply) {
+        let small = reply.size() <= SMALL_REPLY;
+        let keep = move || {
+            if let Some(entries) = reply.validate(&self.archive) {
+                self.keep(&entries);
+            }
+        };
+        if small {
+            keep();
+        } else {
+            // Without a thread, the next listing reads the archive again.
+            let _ = std::thread::Builder::new()
+                .name("archive-index".into())
+                .spawn(keep);
+        }
+    }
+
+    /// Keeps the validated `entries` read since [`Reading::begin`], unless the file changed.
+    pub(crate) fn keep(self, entries: &[FileEntry]) {
+        let Some(index) = Index::new(&self.archive, entries) else {
+            return;
+        };
+        if Stamp::of(&self.archive).as_ref() != Some(&self.stamp) {
+            return;
+        }
+        // Compared under the lock that `forget` takes: a password forgotten during the
+        // read either differs here or drops what is added.
+        let mut store = store();
+        if crate::utils::archive_password::for_archive(&self.archive) != self.secret {
+            return;
+        }
+        store.add(Kept {
+            archive: self.archive,
+            stamp: self.stamp,
+            secret: self.secret,
+            index,
+        });
+        if !store.releasing && !store.kept.is_empty() {
+            store.releasing = std::thread::Builder::new()
+                .name("archive-index-release".into())
+                .spawn(release_unused)
+                .is_ok();
+            if !store.releasing {
+                store.kept.clear();
+            }
+        }
+    }
+}
+
+/// Ends with the last kept index.
+fn release_unused() {
+    loop {
+        let wait = {
+            let mut store = store();
+            let Some(wait) = store.release(Instant::now()) else {
+                store.releasing = false;
+                return;
+            };
+            wait
+        };
+        std::thread::sleep(wait.max(Duration::from_millis(100)));
+    }
+}
+
+#[cfg(test)]
+#[path = "archive_index/tests/keeping.rs"]
+mod tests;

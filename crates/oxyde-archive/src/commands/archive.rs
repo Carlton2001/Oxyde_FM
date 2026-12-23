@@ -8,6 +8,8 @@ pub(crate) use super::archive_seven_open::extract_seven_file_for_open;
 pub(crate) use super::archive_tar_open::extract_tar_file_for_open;
 use crate::models::{CommandError, FileEntry};
 use crate::platform::platform;
+#[cfg(not(test))]
+use crate::systems::archive_index;
 pub use crate::utils::archive::{is_archive, split_virtual_path, ArchiveFormat};
 #[cfg(test)]
 use crate::utils::archive_limits::ArchiveBudget;
@@ -57,15 +59,26 @@ pub fn verify_archive_password(path: &Path) -> Result<(), CommandError> {
     }
     #[cfg(not(test))]
     {
+        let secret = crate::utils::archive_password::for_archive(path);
         // A split RAR is checked by listing it: RAR 5 refuses a wrong password there.
-        if crate::utils::archive_volumes::is_rar_volume_set(path) {
-            return crate::systems::archive_volumes::index_rar_set(path, &|| Ok(())).map(drop);
-        }
-        platform().verify_archive_password(
-            path,
-            crate::utils::archive_password::for_archive(path).as_ref(),
-        )
+        let verified = if crate::utils::archive_volumes::is_rar_volume_set(path) {
+            crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), &|| Ok(()))
+                .map(drop)
+        } else {
+            platform().verify_archive_password(path, secret.as_ref())
+        };
+        verified.map_err(|error| refused(path, error))
     }
+}
+
+/// A refused password also drops what an earlier one gave to read.
+#[cfg(not(test))]
+fn refused(path: &Path, error: CommandError) -> CommandError {
+    use crate::models::error::ArchivePasswordFailure;
+    if ArchivePasswordFailure::from_message(&error.to_string()).is_some() {
+        archive_index::forget(path);
+    }
+    error
 }
 
 pub fn prepare_archive_file_for_open(path: &Path) -> Result<PathBuf, CommandError> {
@@ -190,27 +203,62 @@ pub fn list_archive_contents_checked(
     {
         let path = validate_path(&archive_path)?;
         relative_archive_path(&internal_path)?;
+        checkpoint()?;
+        let secret = crate::utils::archive_password::for_archive(&path);
+        if let Some(listed) = archive_index::folder(&path, &internal_path, secret.as_ref()) {
+            return listed;
+        }
+        let reading = archive_index::Reading::begin(&path, secret.as_ref());
         if crate::utils::archive_volumes::is_rar_volume_set(&path) {
-            let entries = crate::systems::archive_volumes::index_rar_set(&path, checkpoint)?;
+            let entries =
+                crate::systems::archive_volumes::index_rar_set(&path, secret.as_ref(), checkpoint)
+                    .map_err(|error| refused(&path, error))?;
+            if let Some(reading) = reading {
+                reading.keep(&entries);
+            }
             return directory_entries(&path, &internal_path, entries);
         }
-        platform().list_archive_directory(
-            &path,
-            crate::utils::archive_password::for_archive(&path).as_ref(),
-            &internal_path,
-            checkpoint,
-        )
+        let listed = platform()
+            .list_archive_directory(
+                &path,
+                secret.as_ref(),
+                &internal_path,
+                reading.is_some(),
+                checkpoint,
+            )
+            .map_err(|error| refused(&path, error))?;
+        if let (Some(reading), Some(index)) = (reading, listed.index) {
+            reading.keep_reply(index);
+        }
+        Ok(listed.entries)
     }
 }
 
-/// Index through the confined listing worker or the split RAR broker.
-/// The checkpoint can interrupt admission, parsing and response validation.
+/// Index through the confined listing worker or the split RAR broker, unless a kept index
+/// answers. The checkpoint can interrupt admission, parsing and response validation.
 pub fn index_archive_contents(
     path: &Path,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
+    index(path, false, checkpoint)
+}
+
+/// Like [`index_archive_contents`], for an archive the user is in: its index is kept.
+pub(crate) fn index_and_keep(
+    path: &Path,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
+    index(path, true, checkpoint)
+}
+
+fn index(
+    path: &Path,
+    keep: bool,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
     #[cfg(test)]
     {
+        let _ = keep;
         crate::utils::archive_security::with_archive_source(path, None, |file| {
             index_archive_contents_local(
                 path,
@@ -222,14 +270,24 @@ pub fn index_archive_contents(
     }
     #[cfg(not(test))]
     {
-        if crate::utils::archive_volumes::is_rar_volume_set(path) {
-            return crate::systems::archive_volumes::index_rar_set(path, checkpoint);
+        checkpoint()?;
+        let secret = crate::utils::archive_password::for_archive(path);
+        if let Some(entries) = archive_index::whole(path, secret.as_ref()) {
+            return Ok(entries);
         }
-        platform().index_archive_contents(
-            path,
-            crate::utils::archive_password::for_archive(path).as_ref(),
-            checkpoint,
-        )
+        let reading = keep
+            .then(|| archive_index::Reading::begin(path, secret.as_ref()))
+            .flatten();
+        let entries = if crate::utils::archive_volumes::is_rar_volume_set(path) {
+            crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), checkpoint)
+        } else {
+            platform().index_archive_contents(path, secret.as_ref(), checkpoint)
+        }
+        .map_err(|error| refused(path, error))?;
+        if let Some(reading) = reading {
+            reading.keep(&entries);
+        }
+        Ok(entries)
     }
 }
 
@@ -239,7 +297,7 @@ pub fn index_archive_for_preview(
     path: &Path,
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> Result<Vec<FileEntry>, CommandError> {
-    index_archive_contents(path, &|| {
+    index_and_keep(path, &|| {
         if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
             Err(io::Error::new(
                 io::ErrorKind::Interrupted,

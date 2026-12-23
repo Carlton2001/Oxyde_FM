@@ -13,6 +13,8 @@ use std::{
 #[path = "support/test_slots.rs"]
 mod test_slots;
 use test_slots::slot;
+#[path = "support/archive_index.rs"]
+mod archive_index;
 #[path = "support/archive_turbo.rs"]
 mod archive_turbo;
 #[path = "support/broker_cancellation.rs"]

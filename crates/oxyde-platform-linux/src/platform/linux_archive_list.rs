@@ -4,7 +4,9 @@ use super::linux_sandbox::Profile;
 use super::linux_worker::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure};
 use crate::models::{CommandError, FileEntry};
-use crate::utils::archive_listing_protocol::{INDEX_FLAG, LIST_FLAG, VERIFY_FLAG};
+use crate::utils::archive_listing_protocol::{
+    Listed, INDEX_FLAG, LISTED_FLAG, LIST_FLAG, VERIFY_FLAG,
+};
 use crate::utils::{archive::ArchiveFormat, archive_listing_protocol};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -51,10 +53,47 @@ pub(super) fn list(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     internal: &str,
+    with_index: bool,
     checkpoint: &dyn Fn() -> io::Result<()>,
-) -> Result<Vec<FileEntry>, CommandError> {
+) -> Result<Listed, CommandError> {
     let _slot = admission(&SLOT, checkpoint)?;
-    list_in(&executable()?, path, secret, internal, DEADLINE, checkpoint)
+    let executable = executable()?;
+    // The one member of a compressed file is renamed in its listing: no index to keep.
+    if !with_index
+        || matches!(
+            ArchiveFormat::from_path(path),
+            Some(ArchiveFormat::Stream(_))
+        )
+    {
+        return list_in(&executable, path, secret, internal, DEADLINE, checkpoint).map(|entries| {
+            Listed {
+                entries,
+                index: None,
+            }
+        });
+    }
+    listed_in(&executable, path, secret, internal, DEADLINE, checkpoint)
+}
+
+/// A folder with the index it was read from, for the listings that follow.
+pub fn listed_in(
+    executable: &Path,
+    path: &Path,
+    secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    internal: &str,
+    deadline: Duration,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Listed, CommandError> {
+    let bytes = confined(
+        executable,
+        LISTED_FLAG,
+        Some(internal),
+        path,
+        secret,
+        deadline,
+        checkpoint,
+    )?;
+    archive_listing_protocol::decode_listed(bytes, path, internal)
 }
 
 pub(super) fn index(

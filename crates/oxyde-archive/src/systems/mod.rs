@@ -1,5 +1,7 @@
 #[cfg(not(test))]
 mod archive_encode;
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) mod archive_index;
 #[cfg(not(test))]
 pub(crate) mod archive_io;
 pub(crate) mod archive_open_cache;

@@ -101,6 +101,7 @@ fn ack() -> Frame {
 #[cfg(not(test))]
 pub(crate) fn index_rar_set(
     path: &Path,
+    secret: Option<&crate::utils::archive_password::ArchiveSecret>,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let parents = HeldParents::new(path)?;
@@ -112,7 +113,7 @@ pub(crate) fn index_rar_set(
         source_size: files.first_size(),
         selected: None,
         stream_name: None,
-        password: crate::utils::archive_password::for_archive(path),
+        password: secret.cloned(),
         volumes: files.later_sizes(),
         manifest_only: true,
         limits,

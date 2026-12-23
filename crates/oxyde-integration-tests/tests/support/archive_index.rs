@@ -1,0 +1,294 @@
+//! Kept indexes in production: real workers, then none, to tell a reading from a reuse.
+use super::{fixtures, native, operation, rar_sets, slot};
+use oxyde_archive::commands::archive::{
+    index_archive_for_preview, list_archive_contents, list_archive_contents_checked,
+    verify_archive_password,
+};
+use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
+use oxyde_core::models::{error::ArchivePasswordFailure, file_entry::FileEntry, CommandError};
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager};
+use oxyde_platform_windows::platform::fixtures::ArchiveWorkers;
+use std::{
+    fs,
+    io::{self, Read},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+/// Past the step of a file system's clock, before which nothing is kept.
+fn settle() {
+    std::thread::sleep(Duration::from_millis(2_100));
+}
+
+/// Runs `action` where every worker is missing: only a kept index can answer.
+fn without_workers<T>(action: impl FnOnce() -> T) -> T {
+    let missing = std::env::current_dir().unwrap().join("no-such-worker.exe");
+    ArchiveWorkers {
+        list: missing.clone(),
+        io: missing,
+    }
+    .run(action)
+}
+
+fn list(archive: &Path, internal: &str) -> Result<Vec<FileEntry>, CommandError> {
+    list_archive_contents(archive.to_string_lossy().into_owned(), internal.into())
+}
+
+fn tree(archive: &Path) -> Result<Vec<FileEntry>, CommandError> {
+    index_archive_for_preview(archive, &Default::default())
+}
+
+fn text(entries: Result<Vec<FileEntry>, CommandError>) -> String {
+    format!("{:?}", entries.unwrap())
+}
+
+fn names(entries: &[FileEntry]) -> Vec<&str> {
+    let mut names: Vec<_> = entries.iter().map(|entry| entry.name.as_str()).collect();
+    names.sort_unstable();
+    names
+}
+
+/// `internal` as the worker lists it alone, without index.
+fn alone(archive: &Path, internal: &str) -> Vec<FileEntry> {
+    oxyde_platform_windows::platform::worker_test_support::archive_listing::run_in(
+        &crate::built_binary::path("oxyde-archive-list-worker"),
+        archive,
+        internal,
+        Duration::from_secs(120),
+    )
+    .unwrap()
+}
+
+/// Writes the archive again in place, under its size and date.
+fn rewrite(archive: &Path) {
+    let date = fs::metadata(archive).unwrap().modified().unwrap();
+    let bytes = fs::read(archive).unwrap();
+    fs::write(archive, &bytes).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(archive)
+        .unwrap()
+        .set_modified(date)
+        .unwrap();
+}
+
+#[test]
+fn the_folders_and_the_tree_of_an_unchanged_archive_start_no_worker() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archives: Vec<_> = fixtures(temp.path())
+            .into_iter()
+            .map(|(archive, name, _)| (archive, name.split('/').next().unwrap()))
+            .collect();
+        settle();
+        for (archive, folder) in &archives {
+            let (root, nested) = (alone(archive, ""), alone(archive, folder));
+            assert!(without_workers(|| list(archive, "")).is_err());
+            assert_eq!(text(list(archive, "")), format!("{root:?}"));
+            without_workers(|| {
+                assert_eq!(text(list(archive, "")), format!("{root:?}"));
+                assert_eq!(text(list(archive, folder)), format!("{nested:?}"));
+                assert!(tree(archive).unwrap().len() >= nested.len());
+                let absent = list(archive, "absent").unwrap_err().to_string();
+                assert!(absent.contains("Archive directory not found"), "{absent}");
+            });
+            let kept = without_workers(|| text(tree(archive)));
+            rewrite(archive);
+            assert!(without_workers(|| list(archive, "")).is_err());
+            assert!(without_workers(|| tree(archive)).is_err());
+            // The tree read by a worker is the one the index gave.
+            assert_eq!(text(tree(archive)), kept);
+        }
+    });
+}
+
+#[test]
+fn a_split_rar_keeps_its_index_until_one_of_its_volumes_changes() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let volumes = rar_sets::rar_set(temp.path(), None, false);
+        settle();
+        let root = text(list(&volumes[0], ""));
+        without_workers(|| {
+            assert_eq!(text(list(&volumes[0], "")), root);
+            assert_eq!(names(&list(&volumes[0], "docs").unwrap()), ["note.txt"]);
+        });
+        rewrite(&volumes[1]);
+        assert!(without_workers(|| list(&volumes[0], "")).is_err());
+        assert_eq!(text(list(&volumes[0], "")), root);
+    });
+}
+
+#[test]
+fn an_archive_modified_by_oxyde_is_read_again() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = fixtures(temp.path()).remove(0).0;
+        let added = temp.path().join("added.txt");
+        fs::write(&added, b"added").unwrap();
+        let steps: [(&dyn Fn(), &[&str]); 3] = [
+            (
+                &|| {
+                    FileOperationManager::perform_copy(
+                        &operation(FileOpType::Copy),
+                        vec![added.clone()],
+                        Some(archive.clone()),
+                        false,
+                        None,
+                    )
+                    .unwrap()
+                },
+                &["added.txt", "docs"],
+            ),
+            (
+                &|| {
+                    oxyde_archive::commands::archive::create_archive_directory_with_quality(
+                        &archive.join("created"),
+                        "fast",
+                    )
+                    .unwrap()
+                },
+                &["added.txt", "created", "docs"],
+            ),
+            (
+                &|| {
+                    FileOperationManager::perform_delete(
+                        &operation(FileOpType::Delete),
+                        vec![archive.join("added.txt")],
+                    )
+                    .unwrap()
+                },
+                &["created", "docs"],
+            ),
+        ];
+        for (change, expected) in steps {
+            settle();
+            list(&archive, "").unwrap();
+            assert!(without_workers(|| list(&archive, "")).is_ok());
+            change();
+            assert!(without_workers(|| list(&archive, "")).is_err());
+            assert_eq!(names(&list(&archive, "").unwrap()), expected);
+        }
+    });
+}
+
+#[test]
+fn names_read_with_a_password_need_it_again_once_forgotten_or_changed() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = temp.path().join("secret.rar");
+        let mut builder = rars::Builder::new(rars::ArchiveVersion::Rar50)
+            .password(Some(b"right".to_vec()))
+            .header_encryption(true);
+        builder
+            .add_bytes(b"note.txt".to_vec(), b"secret".to_vec(), None, None)
+            .unwrap();
+        fs::write(&archive, builder.to_bytes().unwrap()).unwrap();
+        settle();
+        let secret = |text: &str| ArchiveSecret::new(text.into()).unwrap();
+        let refusal = |result: Result<Vec<FileEntry>, CommandError>| {
+            ArchivePasswordFailure::from_message(&result.unwrap_err().to_string())
+        };
+        remember(&archive, secret("right"));
+        assert_eq!(names(&list(&archive, "").unwrap()), ["note.txt"]);
+        assert!(without_workers(|| list(&archive, "")).is_ok());
+
+        forget(&archive);
+        assert_eq!(
+            refusal(list(&archive, "")),
+            Some(ArchivePasswordFailure::Required)
+        );
+        remember(&archive, secret("wrong"));
+        assert!(verify_archive_password(&archive).is_err());
+        assert_eq!(
+            refusal(list(&archive, "")),
+            Some(ArchivePasswordFailure::Wrong)
+        );
+        assert_eq!(refusal(tree(&archive)), Some(ArchivePasswordFailure::Wrong));
+        remember(&archive, secret("right"));
+        assert!(list(&archive, "").is_ok());
+        forget(&archive);
+    });
+}
+
+#[test]
+fn a_cancelled_listing_keeps_nothing_and_an_archive_without_index_still_lists() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = fixtures(temp.path()).remove(0).0;
+        // Two members of one name: an index refuses them, a folder shows the first.
+        let twice = temp.path().join("twice.tar");
+        let mut tar = tar::Builder::new(fs::File::create(&twice).unwrap());
+        for size in [1u64, 2] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(size);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tar.append_data(&mut header, "note.txt", io::repeat(b'a').take(size))
+                .unwrap();
+        }
+        tar.finish().unwrap();
+        drop(tar);
+        settle();
+
+        let calls = std::cell::Cell::new(0);
+        let cancelled = |after: u32| {
+            calls.set(0);
+            list_archive_contents_checked(
+                archive.to_string_lossy().into_owned(),
+                String::new(),
+                &|| {
+                    calls.set(calls.get() + 1);
+                    if calls.get() > after {
+                        return Err(io::Error::new(io::ErrorKind::Interrupted, "left"));
+                    }
+                    Ok(())
+                },
+            )
+        };
+        for after in [0, 1, 2] {
+            assert!(cancelled(after).is_err());
+            assert!(without_workers(|| list(&archive, "")).is_err());
+        }
+        list(&archive, "").unwrap();
+        assert!(without_workers(|| list(&archive, "")).is_ok());
+        assert!(cancelled(0).is_err());
+
+        for _ in 0..2 {
+            let entries = list(&twice, "").unwrap();
+            assert_eq!((entries.len(), entries[0].size), (1, 1));
+            assert!(without_workers(|| list(&twice, "")).is_err());
+        }
+    });
+}
+
+#[test]
+fn simultaneous_requests_for_one_archive_all_answer() {
+    let _slot = slot();
+    let temp = tempfile::tempdir().unwrap();
+    let archive = fixtures(temp.path()).remove(0).0;
+    settle();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    for index in 0..6 {
+        let (archive, sender): (PathBuf, _) = (archive.clone(), sender.clone());
+        std::thread::spawn(move || {
+            let found = native(|| match index % 3 {
+                0 => list(&archive, "").unwrap().len(),
+                1 => list(&archive, "docs").unwrap().len(),
+                _ => tree(&archive).unwrap().len(),
+            });
+            sender.send(found).unwrap();
+        });
+    }
+    for _ in 0..6 {
+        let found = receiver
+            .recv_timeout(Duration::from_secs(90))
+            .expect("requests must not deadlock");
+        assert_eq!(found, 1);
+    }
+}

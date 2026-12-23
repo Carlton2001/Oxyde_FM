@@ -12,9 +12,7 @@ pub(crate) use oxyde_platform_api::utils::{archive_io_protocol, archive_security
 pub(crate) mod tar_fidelity;
 #[cfg(test)]
 pub(crate) mod tar_members;
-#[cfg(not(test))]
 pub(crate) use oxyde_archive_protocol::utils::archive_listing_protocol;
 #[cfg(test)]
 pub(crate) use oxyde_archive_protocol::utils::{archive_io_failure, archive_io_stream};
-#[cfg(any(not(test), unix))]
 pub(crate) use oxyde_core::utils::archive_volumes;

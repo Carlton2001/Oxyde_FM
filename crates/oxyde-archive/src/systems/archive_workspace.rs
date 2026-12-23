@@ -24,6 +24,20 @@ pub(crate) fn commit_group(
     op: &Arc<Mutex<FileOperation>>,
     retained: &HashMap<PathBuf, std::fs::File>,
 ) -> Result<(), String> {
+    let published = publish_group(workspaces, archives, op, retained);
+    // Rolled back or not, each archive is read again.
+    for archive in archives {
+        super::archive_index::forget(&workspaces.0[archive].archive);
+    }
+    published
+}
+
+fn publish_group(
+    workspaces: &ArchiveWorkspaces,
+    archives: &[PathBuf],
+    op: &Arc<Mutex<FileOperation>>,
+    retained: &HashMap<PathBuf, std::fs::File>,
+) -> Result<(), String> {
     #[cfg(all(target_os = "windows", not(test)))]
     {
         let mut prepared = archives
@@ -470,7 +484,9 @@ impl ArchiveWorkspace {
     }
 
     pub fn commit(&self, op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
-        self.commit_with_retained(op, &HashMap::new())
+        let published = self.commit_with_retained(op, &HashMap::new());
+        super::archive_index::forget(&self.archive);
+        published
     }
     pub fn commit_with_retained(
         &self,

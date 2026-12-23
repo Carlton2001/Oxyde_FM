@@ -83,9 +83,13 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         internal: &str,
+        with_index: bool,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
-    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
-        super::linux_archive_list::list(path, secret, internal, checkpoint)
+    ) -> Result<
+        oxyde_archive_protocol::utils::archive_listing_protocol::Listed,
+        crate::models::CommandError,
+    > {
+        super::linux_archive_list::list(path, secret, internal, with_index, checkpoint)
     }
     fn verify_archive_password(
         &self,
@@ -106,6 +110,30 @@ impl Platform for LinuxPlatform {
             ));
         }
         Ok(file)
+    }
+    fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<std::time::SystemTime>> {
+        use std::os::unix::fs::MetadataExt;
+        /// `statfs` types whose change time is the kernel's own: ext2 to ext4, Btrfs, XFS,
+        /// F2FS, bcachefs, ZFS and tmpfs. FAT has none, a server keeps its own.
+        const LOCAL: &[i64] = &[
+            0xEF53,
+            0x9123_683E,
+            0x5846_5342,
+            0xF2F5_2010,
+            0xCA45_1A4E,
+            0x2FC1_2FC1,
+            0x0102_1994,
+        ];
+        if !LOCAL.contains(&(rustix::fs::fstatfs(file)?.f_type as i64)) {
+            return Ok(None);
+        }
+        let metadata = file.metadata()?;
+        Ok(u64::try_from(metadata.ctime())
+            .ok()
+            .zip(u32::try_from(metadata.ctime_nsec()).ok())
+            .map(|(seconds, nanos)| {
+                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::new(seconds, nanos)
+            }))
     }
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<super::FileIdentity> {
         use std::os::unix::fs::MetadataExt;
