@@ -571,19 +571,12 @@ fn file_contains_content(
     } else {
         disks.disk_of_file(path)
     };
-    let office = if is_office_doc(&file.path) {
-        match disk_turns::office_turn(&cancelled) {
-            Some(turn) => Some(turn),
-            None => return Ok(false),
-        }
-    } else {
-        None
-    };
+    let office = is_office_doc(&file.path);
     let read = || {
         if is_left_out(path) {
             return Ok(false);
         }
-        if office.is_none() {
+        if !office {
             return Ok(open_text(path).is_some_and(|(file, start)| {
                 let file = UntilFinished {
                     inner: file,
@@ -607,7 +600,7 @@ fn file_contains_content(
             stop.cancellation,
         ))
     };
-    disks.with_turn(disk, &cancelled, read).unwrap_or(Ok(false))
+    disk_turns::with_turn(disk, office, &cancelled, read).unwrap_or(Ok(false))
 }
 
 /// Searches a file opened by [`open_text`], its first bytes already read.

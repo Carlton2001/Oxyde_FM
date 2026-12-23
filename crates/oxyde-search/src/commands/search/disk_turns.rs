@@ -1,10 +1,9 @@
 //! Paces content reads on each physical disk, for every search at once.
 use crate::utils::hardware::{get_physical_disk_id, is_internal_ssd};
-use dashmap::DashMap;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap, VecDeque},
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError},
+    sync::{Condvar, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
@@ -14,11 +13,17 @@ pub(super) const MAX_READERS: usize = 8;
 /// Longest wait before the cancellation is checked again.
 pub(super) const CANCELLATION_CHECK: Duration = Duration::from_millis(10);
 
-static DISKS: LazyLock<DashMap<u64, Arc<Turns>>> = LazyLock::new(DashMap::new);
+static ADMISSION: Admission = Admission::new();
 
-/// One Office document at a time: each starts a confined worker, whose own admission counts
-/// the wait against the time allowed for the document.
-static OFFICE: Turns = Turns::new();
+/// What a read needs before it starts, granted all at once: a request that waits holds
+/// nothing, so that no two reads can wait for each other.
+#[derive(Clone, Copy)]
+struct Request {
+    disk: Disk,
+    /// One Office document at a time for the whole application: each starts a confined
+    /// worker, whose own admission counts its wait against the time allowed for the document.
+    office: bool,
+}
 
 #[derive(Default)]
 struct Readers {
@@ -26,50 +31,115 @@ struct Readers {
     alone: bool,
 }
 
-/// Readers alternate between one alone and a bounded number together.
-pub(super) struct Turns {
-    readers: Mutex<Readers>,
-    released: Condvar,
+struct State {
+    disks: BTreeMap<u64, Readers>,
+    office: bool,
+    /// Oldest first.
+    waiting: VecDeque<(u64, Request)>,
+    /// Numbers of the requests granted, until their thread notices.
+    granted: Vec<u64>,
+    next: u64,
 }
 
-/// Held while reading; the next reader starts when it drops.
-pub(super) struct Turn<'a>(&'a Turns);
+struct Admission {
+    state: Mutex<State>,
+    changed: Condvar,
+}
 
-impl Turns {
-    pub(super) const fn new() -> Self {
+/// Held while reading.
+struct Turn<'a>(&'a Admission, Request);
+
+impl State {
+    /// Grants every request that can start. First come, first served on each disk; an Office
+    /// document whose disk is busy leaves the permit to the documents of the other disks.
+    fn grant(&mut self) {
+        // Disks whose next turn belongs to an older request.
+        let mut reserved = Vec::new();
+        // A shared turn kept for the oldest document while another one is being read.
+        let mut kept = None;
+        let mut oldest_document = true;
+        let mut index = 0;
+        while let Some(&(number, request)) = self.waiting.get(index) {
+            let disk = request.disk;
+            let (count, alone) = self
+                .disks
+                .get(&disk.number)
+                .map_or((0, false), |readers| (readers.count, readers.alone));
+            let count = count + usize::from(kept == Some(disk.number));
+            let disk_ready = !reserved.contains(&disk.number)
+                && if disk.several {
+                    !alone && count < MAX_READERS
+                } else {
+                    count == 0
+                };
+            if disk_ready && !(request.office && self.office) {
+                let readers = self.disks.entry(disk.number).or_default();
+                readers.count += 1;
+                readers.alone = !disk.several;
+                self.office |= request.office;
+                self.waiting.remove(index);
+                self.granted.push(number);
+                continue;
+            }
+            // A document that would wait for the permit anyway delays nobody, except the
+            // oldest: its disk is ready for it when the permit comes back.
+            if !request.office || !self.office || oldest_document {
+                if disk_ready && disk.several {
+                    kept = Some(disk.number);
+                } else {
+                    reserved.push(disk.number);
+                }
+            }
+            oldest_document &= !request.office;
+            index += 1;
+        }
+    }
+}
+
+impl Admission {
+    const fn new() -> Self {
         Self {
-            readers: Mutex::new(Readers {
-                count: 0,
-                alone: false,
+            state: Mutex::new(State {
+                disks: BTreeMap::new(),
+                office: false,
+                waiting: VecDeque::new(),
+                granted: Vec::new(),
+                next: 0,
             }),
-            released: Condvar::new(),
+            changed: Condvar::new(),
         }
     }
 
-    fn readers(&self) -> MutexGuard<'_, Readers> {
-        self.readers.lock().unwrap_or_else(PoisonError::into_inner)
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Waits for a turn, `None` once cancelled.
-    pub(super) fn take(&self, alone: bool, cancelled: &dyn Fn() -> bool) -> Option<Turn<'_>> {
-        let mut readers = self.readers();
+    fn take(&self, request: Request, cancelled: &dyn Fn() -> bool) -> Option<Turn<'_>> {
+        if cancelled() {
+            return None;
+        }
+        let mut state = self.state();
+        let number = state.next;
+        state.next += 1;
+        state.waiting.push_back((number, request));
+        // Older requests cannot start any sooner: only this one may be granted here.
+        state.grant();
         loop {
+            if let Some(index) = state.granted.iter().position(|&granted| granted == number) {
+                state.granted.swap_remove(index);
+                return Some(Turn(self, request));
+            }
             if cancelled() {
+                state.waiting.retain(|&(waiting, _)| waiting != number);
+                // What it reserved goes to the others.
+                state.grant();
+                self.changed.notify_all();
                 return None;
             }
-            let free = if alone {
-                readers.count == 0
-            } else {
-                !readers.alone && readers.count < MAX_READERS
-            };
-            if free {
-                readers.count += 1;
-                readers.alone = alone;
-                return Some(Turn(self));
-            }
-            readers = self
-                .released
-                .wait_timeout(readers, CANCELLATION_CHECK)
+            state = self
+                .changed
+                .wait_timeout(state, CANCELLATION_CHECK)
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
@@ -78,16 +148,35 @@ impl Turns {
 
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        let mut readers = self.0.readers();
-        readers.count -= 1;
-        readers.alone = false;
-        drop(readers);
-        self.0.released.notify_all();
+        let Request { disk, office } = self.1;
+        let mut state = self.0.state();
+        if let Some(readers) = state.disks.get_mut(&disk.number) {
+            readers.count -= 1;
+            readers.alone = false;
+            if readers.count == 0 {
+                state.disks.remove(&disk.number);
+            }
+        }
+        state.office &= !office;
+        state.grant();
+        let granted = !state.granted.is_empty();
+        drop(state);
+        if granted {
+            self.0.changed.notify_all();
+        }
     }
 }
 
-pub(super) fn office_turn(cancelled: &dyn Fn() -> bool) -> Option<Turn<'static>> {
-    OFFICE.take(true, cancelled)
+/// Reads with a turn of `disk`, and the Office permit for a document; `None` once cancelled.
+pub(super) fn with_turn<T>(
+    disk: Disk,
+    office: bool,
+    cancelled: &dyn Fn() -> bool,
+    read: impl FnOnce() -> T,
+) -> Option<T> {
+    let _turn = ADMISSION.take(Request { disk, office }, cancelled)?;
+    // The search may have ended while the turn was coming.
+    (!cancelled()).then(read)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,21 +249,6 @@ impl Disks {
         let disk = self.disk_of_target(real.as_deref().unwrap_or(path));
         *last = path.parent().map(|folder| (folder.to_path_buf(), disk));
         disk
-    }
-
-    /// Reads with a turn of `disk`; `None` once cancelled.
-    pub(super) fn with_turn<T>(
-        &self,
-        disk: Disk,
-        cancelled: &dyn Fn() -> bool,
-        read: impl FnOnce() -> T,
-    ) -> Option<T> {
-        let turns = DISKS
-            .entry(disk.number)
-            .or_insert_with(|| Arc::new(Turns::new()))
-            .clone();
-        let _turn = turns.take(!disk.several, cancelled)?;
-        Some(read())
     }
 }
 

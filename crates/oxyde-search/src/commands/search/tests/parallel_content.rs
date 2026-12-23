@@ -1,4 +1,4 @@
-use super::*;
+use super::{super::disk_turns::with_turn, *};
 use std::{
     sync::{mpsc, Condvar, Mutex},
     thread,
@@ -241,9 +241,9 @@ fn a_search_cancelled_while_waiting_for_its_disk_ends() {
         // Other searches hold every turn of the disk until the cancelled one has returned.
         // The delay only turns a wait that ignores the cancellation into a failure.
         for _ in 0..MAX_READERS {
-            let (disks, held, ended) = (&disks, held_tx.clone(), &ended);
+            let (held, ended) = (held_tx.clone(), &ended);
             scope.spawn(move || {
-                disks.with_turn(disk, &|| false, || {
+                with_turn(disk, false, &|| false, || {
                     held.send(()).unwrap();
                     let started = Instant::now();
                     while !ended.load(Ordering::SeqCst) && started.elapsed().as_secs() < 20 {
@@ -371,40 +371,39 @@ fn a_link_is_read_on_the_disk_of_its_target_and_leaves_its_folder_alone() {
     // While another search reads the hard disk, only the link waits.
     let cancellation = running();
     let read = Mutex::new(Vec::new());
-    let found = disks
-        .with_turn(linked, &|| false, || {
-            thread::scope(|scope| {
-                scope.spawn(|| {
-                    let options = options("needle");
-                    let params = params(&options);
-                    let never = AtomicBool::new(false);
-                    let stop = Stop {
-                        cancellation: &cancellation,
-                        finished: &never,
+    let found = with_turn(linked, false, &|| false, || {
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let options = options("needle");
+                let params = params(&options);
+                let never = AtomicBool::new(false);
+                let stop = Stop {
+                    cancellation: &cancellation,
+                    finished: &never,
+                };
+                for (name, link) in [("a.txt", false), ("c.txt", false), ("b.txt", true)] {
+                    let file = ContentFile {
+                        path: folder.join(name),
+                        link,
                     };
-                    for (name, link) in [("a.txt", false), ("c.txt", false), ("b.txt", true)] {
-                        let file = ContentFile {
-                            path: folder.join(name),
-                            link,
-                        };
-                        let pattern = params.content.as_ref().unwrap();
-                        if file_contains_content(&file, pattern, false, stop, &disks).unwrap() {
-                            read.lock().unwrap().push(name);
-                        }
+                    let pattern = params.content.as_ref().unwrap();
+                    if file_contains_content(&file, pattern, false, stop, &disks).unwrap() {
+                        read.lock().unwrap().push(name);
                     }
-                });
-                let started = Instant::now();
-                while read.lock().unwrap().len() < 2 && started.elapsed().as_secs() < 30 {
-                    thread::yield_now();
                 }
-                // Time for the link to be read, if it did not wait.
-                thread::sleep(Duration::from_millis(100));
-                let found = read.lock().unwrap().clone();
-                cancellation.store(true, Ordering::Relaxed);
-                found
-            })
+            });
+            let started = Instant::now();
+            while read.lock().unwrap().len() < 2 && started.elapsed().as_secs() < 30 {
+                thread::yield_now();
+            }
+            // Time for the link to be read, if it did not wait.
+            thread::sleep(Duration::from_millis(100));
+            let found = read.lock().unwrap().clone();
+            cancellation.store(true, Ordering::Relaxed);
+            found
         })
-        .unwrap();
+    })
+    .unwrap();
     assert_eq!(found, ["a.txt", "c.txt"]);
 
     let found = find_on(&disks, &folder, 100, 4, &running(), &|_| None);
