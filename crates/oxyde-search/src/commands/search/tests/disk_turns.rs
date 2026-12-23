@@ -176,6 +176,19 @@ fn the_oldest_document_keeps_a_turn_of_its_disk_and_the_next_ones_none() {
 }
 
 #[test]
+fn a_document_that_only_waits_for_the_permit_does_not_hold_back_its_disk() {
+    let admission = Admission::new();
+    let permit = admission.try_take(office(1, false)).unwrap();
+    let oldest = admission.ask(office(2, true));
+    let next = admission.ask(office(3, false));
+    drop(admission.try_take(text(3, false)).unwrap());
+    drop(permit);
+    drop(admission.granted(oldest, office(2, true)).unwrap());
+    assert!(admission.granted(next, office(3, false)).is_some());
+    assert!(admission.is_idle());
+}
+
+#[test]
 fn a_cancelled_request_gives_up_what_it_reserved() {
     let admission = Admission::new();
     let first = admission.try_take(text(1, true)).unwrap();
