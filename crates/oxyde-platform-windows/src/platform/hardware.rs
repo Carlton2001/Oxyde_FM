@@ -9,13 +9,16 @@ use std::{
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    BusTypeAta, BusTypeNvme, BusTypeRAID, BusTypeSata, BusTypeUfs, CreateFileW,
+    GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, OPEN_EXISTING,
+    STORAGE_BUS_TYPE,
 };
 use windows::Win32::System::Ioctl::{
-    PropertyStandardQuery, StorageDeviceSeekPenaltyProperty, DEVICE_SEEK_PENALTY_DESCRIPTOR,
-    IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_NUMBER,
-    STORAGE_PROPERTY_QUERY,
+    PropertyStandardQuery, StorageDeviceProperty, StorageDeviceSeekPenaltyProperty,
+    DEVICE_SEEK_PENALTY_DESCRIPTOR, DISK_EXTENT, IOCTL_STORAGE_GET_DEVICE_NUMBER,
+    IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_DESCRIPTOR, STORAGE_DEVICE_NUMBER,
+    STORAGE_PROPERTY_QUERY, VOLUME_DISK_EXTENTS,
 };
 use windows::Win32::System::IO::DeviceIoControl;
 
@@ -68,6 +71,27 @@ pub fn is_ssd(path: &Path) -> bool {
     };
     let device = folder_mounted_volume(&path_str).unwrap_or_else(|| format!(r"\\.\{letter}:"));
     with_device(&device, no_seek_penalty).unwrap_or(false)
+}
+
+/// Every disk of the volume must qualify: a spanned volume is as slow as its slowest disk.
+/// Linux answers from `linux_volumes::disks`.
+pub fn is_internal_ssd(path: &Path) -> bool {
+    if is_network_path(path) {
+        return false;
+    }
+    let path_str = plain_path(path);
+    let Some(letter) = drive_letter(&path_str) else {
+        return false;
+    };
+    let volume = folder_mounted_volume(&path_str).unwrap_or_else(|| format!(r"\\.\{letter}:"));
+    let disks = with_device(&volume, volume_disks).unwrap_or_default();
+    !disks.is_empty()
+        && disks.into_iter().all(|disk| {
+            with_device(&format!(r"\\.\PhysicalDrive{disk}"), |handle| {
+                Some(on_internal_bus(handle)? && no_seek_penalty(handle)?)
+            })
+            .unwrap_or(false)
+        })
 }
 
 /// Answers per folder, kept briefly: a drive can be replugged or remounted.
@@ -188,6 +212,78 @@ fn no_seek_penalty(handle: HANDLE) -> Option<bool> {
     }
     .ok()?;
     Some(!descriptor.IncursSeekPenalty)
+}
+
+/// The numbers of the physical disks holding a volume; `None` past 32 extents.
+fn volume_disks(handle: HANDLE) -> Option<Vec<u32>> {
+    const EXTENTS: usize = 32;
+    #[repr(C)]
+    struct Reply {
+        head: VOLUME_DISK_EXTENTS,
+        rest: [DISK_EXTENT; EXTENTS - 1],
+    }
+    let mut reply = Reply {
+        head: VOLUME_DISK_EXTENTS::default(),
+        rest: [DISK_EXTENT::default(); EXTENTS - 1],
+    };
+    let mut bytes_returned = 0u32;
+    unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+            None,
+            0,
+            Some(&mut reply as *mut _ as *mut _),
+            std::mem::size_of::<Reply>() as u32,
+            Some(&mut bytes_returned),
+            None,
+        )
+    }
+    .ok()?;
+    let mut extents = reply.head.Extents.iter().chain(&reply.rest);
+    (0..reply.head.NumberOfDiskExtents)
+        .map(|_| extents.next().map(|extent| extent.DiskNumber))
+        .collect()
+}
+
+fn on_internal_bus(handle: HANDLE) -> Option<bool> {
+    let mut query = STORAGE_PROPERTY_QUERY {
+        PropertyId: StorageDeviceProperty,
+        QueryType: PropertyStandardQuery,
+        ..Default::default()
+    };
+    // The identification strings that follow the descriptor are left out.
+    let mut descriptor = STORAGE_DEVICE_DESCRIPTOR::default();
+    let mut bytes_returned = 0u32;
+    unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            Some(&mut query as *mut _ as *mut _),
+            std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
+            Some(&mut descriptor as *mut _ as *mut _),
+            std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() as u32,
+            Some(&mut bytes_returned),
+            None,
+        )
+    }
+    .ok()?;
+    Some(!descriptor.RemovableMedia && is_internal_bus(descriptor.BusType))
+}
+
+/// RAID is the machine's own storage controller, as Intel RST presents its NVMe and SATA
+/// disks; a USB enclosure reports USB whatever it holds. UFS is flash soldered to the board.
+/// USB, 1394, SD, MMC, iSCSI, Fibre Channel, SAS shelves, storage spaces, virtual disks and
+/// unknown or future buses are not known to be internal.
+fn is_internal_bus(bus: STORAGE_BUS_TYPE) -> bool {
+    [
+        BusTypeNvme,
+        BusTypeSata,
+        BusTypeAta,
+        BusTypeRAID,
+        BusTypeUfs,
+    ]
+    .contains(&bus)
 }
 
 #[cfg(test)]

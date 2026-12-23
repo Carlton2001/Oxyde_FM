@@ -34,3 +34,57 @@ fn drive_root_volume_is_named_by_its_letter() {
         get_physical_disk_id(Path::new(r"\\?\C:\Windows\b.txt"))
     );
 }
+
+#[test]
+fn only_buses_known_to_be_internal_qualify() {
+    use windows::Win32::Storage::FileSystem::*;
+    for bus in [
+        BusTypeNvme,
+        BusTypeSata,
+        BusTypeAta,
+        BusTypeRAID,
+        BusTypeUfs,
+    ] {
+        assert!(is_internal_bus(bus), "{bus:?}");
+    }
+    for bus in [
+        BusTypeUnknown,
+        BusTypeScsi,
+        BusTypeAtapi,
+        BusType1394,
+        BusTypeSsa,
+        BusTypeFibre,
+        BusTypeUsb,
+        BusTypeiScsi,
+        BusTypeSas,
+        BusTypeSd,
+        BusTypeMmc,
+        BusTypeVirtual,
+        BusTypeFileBackedVirtual,
+        BusTypeSpaces,
+        BusTypeSCM,
+        STORAGE_BUS_TYPE(999),
+    ] {
+        assert!(!is_internal_bus(bus), "{bus:?}");
+    }
+}
+
+#[test]
+fn an_internal_disk_is_read_from_its_volume_and_unknown_paths_are_not_internal() {
+    let system = with_device(r"\\.\C:", volume_disks).unwrap();
+    assert!(!system.is_empty());
+    let system = Path::new(r"C:\Windows");
+    assert!(!is_internal_ssd(system) || is_ssd(system));
+    assert_eq!(
+        is_internal_ssd(system),
+        is_internal_ssd(Path::new(r"\\?\C:\Windows"))
+    );
+    for path in [
+        r"\\host\share\a",
+        r"\\?\UNC\host\share",
+        r"é:\x",
+        r"relative",
+    ] {
+        assert!(!is_internal_ssd(Path::new(path)), "{path}");
+    }
+}

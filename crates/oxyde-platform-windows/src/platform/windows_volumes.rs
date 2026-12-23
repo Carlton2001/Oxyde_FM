@@ -70,6 +70,10 @@ impl Volumes for WindowsVolumes {
         super::hardware::is_ssd(path)
     }
 
+    fn is_internal_ssd(&self, path: &std::path::Path) -> bool {
+        super::hardware::is_internal_ssd(path)
+    }
+
     fn mounted_disk_images(&self) -> Result<Vec<MountedDiskImage>, String> {
         super::windows_disk_images::mounted_images()
     }

@@ -15,6 +15,8 @@ pub(super) struct Disk {
     /// 0 when unknown; network shares set the high bit, as on Windows.
     pub id: u64,
     pub ssd: bool,
+    /// Every disk behind the filesystem is solid-state and known to be internal.
+    pub internal_ssd: bool,
 }
 
 /// Callers query every file of a copy or search: one answer per filesystem, kept briefly
@@ -76,14 +78,16 @@ pub(super) fn resolve(
         host.hash(&mut hasher);
         return Disk {
             id: hasher.finish() | (1 << 63),
-            ssd: false,
+            ..Disk::default()
         };
     }
     if !entry.source.starts_with("/dev/") {
         return Disk::default();
     }
-    let Some(disk) = device(&entry.source).and_then(|(major, minor)| whole_disk(sys, major, minor))
-    else {
+    let Some((major, minor)) = device(&entry.source) else {
+        return Disk::default();
+    };
+    let Some(disk) = whole_disk(sys, major, minor) else {
         return Disk::default();
     };
     let id = std::fs::read_to_string(disk.join("dev"))
@@ -95,7 +99,88 @@ pub(super) fn resolve(
         .unwrap_or(0);
     let ssd = std::fs::read_to_string(disk.join("queue/rotational"))
         .is_ok_and(|rotational| rotational.trim() == "0");
-    Disk { id, ssd }
+    let internal_ssd = id != 0
+        && every_disk(sys, major, minor, entry.fs_type == "btrfs").is_some_and(|disks| {
+            !disks.is_empty() && disks.iter().all(|disk| is_internal_ssd(sys, disk))
+        });
+    Disk {
+        id,
+        ssd,
+        internal_ssd,
+    }
+}
+
+/// All the disks behind a block device: those under a LUKS, LVM or RAID volume, and the
+/// other devices of a Btrfs filesystem, which the mount table does not name.
+fn every_disk(sys: &Path, major: u32, minor: u32, btrfs: bool) -> Option<Vec<PathBuf>> {
+    let device = std::fs::canonicalize(sys.join(format!("dev/block/{major}:{minor}"))).ok()?;
+    let mut devices = vec![device];
+    if btrfs {
+        let mut members = None;
+        for filesystem in std::fs::read_dir(sys.join("fs/btrfs")).ok()?.flatten() {
+            // `features` sits beside the filesystems and has no devices.
+            let Ok(entries) = std::fs::read_dir(filesystem.path().join("devices")) else {
+                continue;
+            };
+            let paths: Option<Vec<_>> = entries
+                .map(|entry| std::fs::canonicalize(entry.ok()?.path()).ok())
+                .collect();
+            if paths
+                .as_ref()
+                .is_none_or(|paths| paths.contains(&devices[0]))
+            {
+                members = paths;
+                break;
+            }
+        }
+        devices = members?;
+    }
+    let mut disks = Vec::new();
+    // Stacked volumes are a few levels deep; a longer chain is not understood.
+    for _ in 0..64 {
+        let Some(device) = devices.pop() else {
+            return Some(disks);
+        };
+        let below: Vec<PathBuf> = match std::fs::read_dir(device.join("slaves")) {
+            Ok(slaves) => slaves
+                .map(|slave| std::fs::canonicalize(slave.ok()?.path()).ok())
+                .collect::<Option<_>>()?,
+            Err(_) => Vec::new(),
+        };
+        if !below.is_empty() {
+            devices.extend(below);
+        } else if device.join("partition").exists() {
+            devices.push(device.parent()?.to_path_buf());
+        } else {
+            disks.push(device);
+        }
+    }
+    None
+}
+
+/// The place of a disk among the devices tells its bus: `…/nvme/nvme0/nvme0n1` for a local
+/// NVMe disk, `…/ata1/…/block/sda` for SATA. USB, SD and eMMC, iSCSI, Fibre Channel, NVMe
+/// over a network, virtual and loop devices have other paths, and are not known to be internal.
+fn is_internal_ssd(sys: &Path, disk: &Path) -> bool {
+    let attribute = |path: &Path, name: &str| {
+        std::fs::read_to_string(path.join(name)).map(|value| value.trim().to_owned())
+    };
+    let internal_bus = disk.components().any(|component| {
+        let name = component.as_os_str().to_string_lossy();
+        name == "nvme"
+            || name.strip_prefix("ata").is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
+            })
+    });
+    // A Thunderbolt enclosure holds an NVMe disk too: its PCI port says `removable`.
+    let removable = disk
+        .ancestors()
+        .take_while(|path| *path != sys)
+        .any(|path| attribute(path, "removable").is_ok_and(|value| value == "removable"));
+    internal_bus
+        && !removable
+        && attribute(disk, "removable").is_ok_and(|value| value == "0")
+        && attribute(disk, "queue/rotational").is_ok_and(|value| value == "0")
 }
 
 /// The sysfs directory of the disk holding a block device: a partition's parent, and for a

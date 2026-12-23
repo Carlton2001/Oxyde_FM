@@ -187,6 +187,10 @@ impl Volumes for LinuxVolumes {
         disks::disk(path).ssd
     }
 
+    fn is_internal_ssd(&self, path: &std::path::Path) -> bool {
+        disks::disk(path).internal_ssd
+    }
+
     fn mounted_disk_images(&self) -> Result<Vec<MountedDiskImage>, String> {
         udisks::blocks()
             .map(|blocks| images::mounted(&blocks))

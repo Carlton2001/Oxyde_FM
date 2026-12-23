@@ -71,47 +71,6 @@ fn a_reader_that_panics_gives_its_turn_back() {
     assert!(turns.take(true, NEVER).is_some());
 }
 
-fn drive(path: &Path, drive_type: &str, media_type: Option<&str>) -> DriveInfo {
-    DriveInfo {
-        path: path.to_string_lossy().into_owned(),
-        label: String::new(),
-        drive_type: drive_type.into(),
-        total_bytes: 0,
-        free_bytes: 0,
-        media_type: media_type.map(Into::into),
-        physical_id: None,
-        remote_path: None,
-        file_system: None,
-        volume_bytes: 0,
-        volume_id: None,
-        device: None,
-        disk_model: None,
-    }
-}
-
-#[test]
-fn only_a_known_internal_drive_reads_several_files() {
-    let root = Path::new(if cfg!(windows) { r"C:\" } else { "/" });
-    let nested = root.join("mnt");
-    let file = nested.join("folder/a.txt");
-    let fixed = drive(root, "fixed", None);
-    assert!(on_fixed_drive(&file, std::slice::from_ref(&fixed)));
-    assert!(!on_fixed_drive(&file, &[]));
-    for (kind, media) in [
-        ("removable", None),
-        ("remote", None),
-        ("cdrom", None),
-        ("unknown", None),
-        ("fixed", Some("USB-SSD")),
-    ] {
-        assert!(!on_fixed_drive(&file, &[drive(root, kind, media)]));
-        // The deepest mount decides, whatever the order of the list.
-        let drives = [drive(&nested, kind, media), fixed.clone()];
-        assert!(!on_fixed_drive(&file, &drives), "{kind}");
-        assert!(on_fixed_drive(&root.join("other.txt"), &drives));
-    }
-}
-
 #[test]
 fn files_of_one_folder_and_of_the_next_get_their_own_disk() {
     let root = tempfile::tempdir().unwrap();

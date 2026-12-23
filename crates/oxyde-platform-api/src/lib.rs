@@ -41,6 +41,10 @@ pub mod utils {
         pub fn is_ssd(path: &std::path::Path) -> bool {
             crate::platform::platform().volumes().is_ssd(path)
         }
+
+        pub fn is_internal_ssd(path: &std::path::Path) -> bool {
+            crate::platform::platform().volumes().is_internal_ssd(path)
+        }
     }
 
     /// Returns (is_hidden, is_system, is_reparse_point) attributes from metadata

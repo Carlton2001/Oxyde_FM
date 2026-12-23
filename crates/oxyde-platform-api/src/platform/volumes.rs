@@ -183,6 +183,9 @@ pub trait Volumes: Send + Sync {
     }
     fn physical_disk_id(&self, path: &std::path::Path) -> u64;
     fn is_ssd(&self, path: &std::path::Path) -> bool;
+    /// Whether every disk behind `path` is solid-state and known to sit on an internal bus.
+    /// A USB, network, card or virtual disk is not, nor one that cannot be identified.
+    fn is_internal_ssd(&self, path: &std::path::Path) -> bool;
     fn mounted_disk_images(&self) -> Result<Vec<MountedDiskImage>, String>;
     fn mount_disk_image(&self, path: &str) -> Result<Vec<String>, String>;
     fn unmount_disk_image(&self, path: &str) -> Result<(), String>;

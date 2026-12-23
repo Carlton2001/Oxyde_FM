@@ -1,6 +1,5 @@
 //! Paces content reads on each physical disk, for every search at once.
-use crate::models::DriveInfo;
-use crate::utils::hardware::{get_physical_disk_id, is_ssd};
+use crate::utils::hardware::{get_physical_disk_id, is_internal_ssd};
 use dashmap::DashMap;
 use std::{
     collections::HashMap,
@@ -93,8 +92,6 @@ pub(super) fn office_turn(cancelled: &dyn Fn() -> bool) -> Option<Turn<'static>>
 
 /// What one search knows of the disks it reads.
 pub(super) struct Disks {
-    /// Mounted drives, listed only when a solid-state disk may take several readers.
-    drives: LazyLock<Vec<DriveInfo>>,
     several: Mutex<HashMap<u64, bool>>,
     /// The last folder asked for and its disk. Files come folder by folder: without it,
     /// every thread would query the system for the same new folder at the same time.
@@ -104,7 +101,6 @@ pub(super) struct Disks {
 impl Disks {
     pub(super) fn new() -> Self {
         Self {
-            drives: LazyLock::new(|| crate::platform::platform().volumes().roots()),
             several: Mutex::default(),
             folder: Mutex::default(),
         }
@@ -133,7 +129,8 @@ impl Disks {
         let mut several = self.several.lock().unwrap_or_else(PoisonError::into_inner);
         *several
             .entry(disk)
-            .or_insert_with(|| is_ssd(path) && on_fixed_drive(path, &self.drives))
+            // 0 stands for every unknown disk.
+            .or_insert_with(|| disk != 0 && is_internal_ssd(path))
     }
 
     /// Reads with the turn `path` needs on its disk; `None` once cancelled.
@@ -151,15 +148,6 @@ impl Disks {
         let _turn = turns.take(!self.several(disk, path), cancelled)?;
         Some(read())
     }
-}
-
-/// The deepest listed drive holding `path` decides; a path outside all of them is unknown.
-fn on_fixed_drive(path: &Path, drives: &[DriveInfo]) -> bool {
-    drives
-        .iter()
-        .filter(|drive| !drive.path.is_empty() && path.starts_with(&drive.path))
-        .max_by_key(|drive| Path::new(&drive.path).components().count())
-        .is_some_and(|drive| drive.drive_type == "fixed" && !drive.is_usb())
 }
 
 #[cfg(test)]
