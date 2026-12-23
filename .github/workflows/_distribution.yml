@@ -25,16 +25,19 @@ jobs:
             choco install innosetup --no-progress -y
           }
       - name: Test portable storage
-        # Match the distribution profile and target to reuse compiled dependencies.
+        # One selection for both tests: the packages of build-distribution.ps1 and the
+        # tested contract. The features, hence the compiled dependencies, are the build's.
         shell: pwsh
         run: |
-          foreach ($package in 'oxyde-platform-api', 'oxyde') {
-            # The second runs the assembled process, with preferences and caches.
-            $selection = if ($package -eq 'oxyde') { '--bin', 'oxyde', 'portable_storage_tests::' } else { '--lib', 'app_paths::tests::' }
-            $result = cargo test --locked --release --target x86_64-pc-windows-msvc -p $package @selection -- --test-threads=1
+          $selection = 'oxyde', 'oxyde-archive-io-worker', 'oxyde-archive-list-worker',
+              'oxyde-image-worker', 'oxyde-folder-launcher', 'oxyde-platform-api' |
+              ForEach-Object { '-p', $_ }
+          # The second runs the assembled process, with preferences and caches.
+          foreach ($tests in @('--lib', 'app_paths::tests::'), @('--bin', 'oxyde', 'portable_storage_tests::')) {
+            $result = cargo test --locked --release --target x86_64-pc-windows-msvc @selection @tests -- --test-threads=1
             $result
             if ($LASTEXITCODE -ne 0 -or -not ($result -match '^test result: ok\. [1-9][0-9]* passed;')) {
-              throw "Portable storage tests missing or failed in $package"
+              throw "Portable storage tests missing or failed: $($tests[-1])"
             }
           }
       - name: Build setup and portable ZIP
