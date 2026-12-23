@@ -6,6 +6,7 @@ fn entry(point: &str, read_only: bool) -> MountEntry {
         fs_type: "btrfs".into(),
         source: "/dev/vda3".into(),
         read_only,
+        real_time_device: false,
     }
 }
 

@@ -100,6 +100,7 @@ pub(super) fn resolve(
     let ssd = std::fs::read_to_string(disk.join("queue/rotational"))
         .is_ok_and(|rotational| rotational.trim() == "0");
     let internal_ssd = id != 0
+        && !has_unnamed_devices(entry)
         && every_disk(sys, major, minor, entry.fs_type == "btrfs").is_some_and(|disks| {
             !disks.is_empty() && disks.iter().all(|disk| is_internal_ssd(sys, disk))
         });
@@ -108,6 +109,12 @@ pub(super) fn resolve(
         ssd,
         internal_ssd,
     }
+}
+
+/// Whether the content may also be on devices that neither the mount table nor sysfs lists:
+/// F2FS and bcachefs may span several and do not say so.
+fn has_unnamed_devices(entry: &MountEntry) -> bool {
+    matches!(entry.fs_type.as_str(), "f2fs" | "bcachefs") || entry.real_time_device
 }
 
 /// All the disks behind a block device: those under a LUKS, LVM or RAID volume, and the

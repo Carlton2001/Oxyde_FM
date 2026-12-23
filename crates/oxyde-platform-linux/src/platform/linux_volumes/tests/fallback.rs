@@ -6,6 +6,7 @@ fn entry(point: &str, fs_type: &str, source: &str) -> MountEntry {
         fs_type: fs_type.into(),
         source: source.into(),
         read_only: false,
+        real_time_device: false,
     }
 }
 

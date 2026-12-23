@@ -7,6 +7,7 @@ fn entry(point: &str, fs_type: &str, source: &str) -> MountEntry {
         fs_type: fs_type.into(),
         source: source.into(),
         read_only: false,
+        real_time_device: false,
     }
 }
 
@@ -160,7 +161,11 @@ impl Devices {
     }
 
     fn internal(&self, fs_type: &str, minor: u32) -> bool {
-        let entries = [entry("/", fs_type, "/dev/any")];
+        self.internal_mount(entry("/", fs_type, "/dev/any"), minor)
+    }
+
+    fn internal_mount(&self, mount: MountEntry, minor: u32) -> bool {
+        let entries = [mount];
         let sys = std::fs::canonicalize(self.sys.path()).unwrap();
         resolve(Path::new("/a"), &entries, &sys, &|_| Some((7, minor))).internal_ssd
     }
@@ -227,4 +232,19 @@ fn a_volume_on_several_disks_is_internal_only_when_all_are() {
     devices.btrfs("two", &[nvme, usb]);
     assert!(devices.internal("btrfs", nvme_partition));
     assert!(!devices.internal("btrfs", nvme));
+}
+
+#[test]
+fn a_filesystem_that_may_span_unnamed_devices_is_not_internal() {
+    let mut devices = Devices::new();
+    let nvme = devices.add(NVME, "0", &[]);
+    assert!(devices.internal("xfs", nvme));
+    for fs_type in ["f2fs", "bcachefs"] {
+        assert!(!devices.internal(fs_type, nvme), "{fs_type}");
+    }
+    let real_time = MountEntry {
+        real_time_device: true,
+        ..entry("/", "xfs", "/dev/any")
+    };
+    assert!(!devices.internal_mount(real_time, nvme));
 }

@@ -62,3 +62,16 @@ fn read_only_comes_from_the_mount_or_its_filesystem() {
         ]
     );
 }
+
+#[test]
+fn a_real_time_device_is_read_from_the_options_of_xfs() {
+    let table = "\
+30 1 259:2 / / rw,relatime shared:1 - xfs /dev/nvme0n1p2 rw,attr2,inode64,noquota
+31 1 259:3 / /data rw,relatime - xfs /dev/nvme0n1p3 rw,attr2,rtdev=/dev/sda1,noquota
+";
+    let found: Vec<_> = entries(table)
+        .into_iter()
+        .map(|entry| (entry.point, entry.real_time_device))
+        .collect();
+    assert_eq!(found, [("/".into(), false), ("/data".into(), true)]);
+}

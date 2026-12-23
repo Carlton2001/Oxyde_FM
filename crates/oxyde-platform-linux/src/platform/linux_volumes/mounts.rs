@@ -7,6 +7,8 @@ pub(super) struct MountEntry {
     pub source: String,
     /// The mount or its filesystem refuses writes, as `statvfs` reports `ST_RDONLY`.
     pub read_only: bool,
+    /// An XFS filesystem keeps the content of some files on another device, `rtdev`.
+    pub real_time_device: bool,
 }
 
 /// Every mount of this process's namespace, in kernel order; empty when unreadable.
@@ -32,14 +34,19 @@ fn entries(table: &str) -> Vec<MountEntry> {
             let options = mount.next()?;
             let fs_type = unescape(filesystem.next()?);
             let source = unescape(filesystem.next()?);
-            let read_only = [options, filesystem.next().unwrap_or("")]
+            let own_options = filesystem.next().unwrap_or("");
+            let read_only = [options, own_options]
                 .iter()
                 .any(|options| options.split(',').any(|option| option == "ro"));
+            let real_time_device = own_options
+                .split(',')
+                .any(|option| option.starts_with("rtdev="));
             Some(MountEntry {
                 point,
                 fs_type,
                 source,
                 read_only,
+                real_time_device,
             })
         })
         .filter(|entry| entry.point.starts_with('/'))
