@@ -231,34 +231,43 @@ fn cancelling_ends_every_thread_without_a_final_event() {
 #[test]
 fn a_search_cancelled_while_waiting_for_its_disk_ends() {
     let root = corpus();
-    let file = root.path().join("00/00-no.txt");
     let cancellation = running();
-    let disks = Disks::new(root.path());
-    let found = thread::scope(|scope| {
+    let ended = AtomicBool::new(false);
+    // A disk of its own, so that no other test waits for these turns.
+    let disks = Disks::with(root.path(), |_| 1 << 40, |_| true);
+    let disk = disks.disk_of_file(&root.path().join("00/00-no.txt"));
+    let (found, waited) = thread::scope(|scope| {
         let (held_tx, held_rx) = mpsc::channel();
-        // Every turn of the disk is taken by other searches.
+        // Other searches hold every turn of the disk until the cancelled one has returned.
+        // The delay only turns a wait that ignores the cancellation into a failure.
         for _ in 0..MAX_READERS {
-            let (disks, file, held) = (&disks, &file, held_tx.clone());
-            scope.spawn({
-                let cancellation = &cancellation;
-                move || {
-                    disks.with_turn(disks.disk_of_file(file), &|| false, || {
-                        held.send(()).unwrap();
-                        while !cancellation.load(Ordering::Relaxed) {
-                            thread::yield_now();
-                        }
-                    })
-                }
+            let (disks, held, ended) = (&disks, held_tx.clone(), &ended);
+            scope.spawn(move || {
+                disks.with_turn(disk, &|| false, || {
+                    held.send(()).unwrap();
+                    let started = Instant::now();
+                    while !ended.load(Ordering::SeqCst) && started.elapsed().as_secs() < 20 {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                })
             });
         }
-        held_rx.recv().unwrap();
-        scope.spawn(|| {
+        for _ in 0..MAX_READERS {
+            held_rx.recv().unwrap();
+        }
+        let canceller = scope.spawn(|| {
             thread::sleep(Duration::from_millis(50));
             cancellation.store(true, Ordering::Relaxed);
+            Instant::now()
         });
-        find(root.path(), 100, 4, &cancellation, &|_| None)
+        let found = find_on(&disks, root.path(), 100, 4, &cancellation, &|_| None);
+        let returned = Instant::now();
+        ended.store(true, Ordering::SeqCst);
+        (found, returned - canceller.join().unwrap())
     });
     assert_eq!(found.limited, None);
+    assert_eq!(found.matches, Vec::<String>::new());
+    assert!(waited < Duration::from_secs(5), "{waited:?}");
 }
 
 #[test]
