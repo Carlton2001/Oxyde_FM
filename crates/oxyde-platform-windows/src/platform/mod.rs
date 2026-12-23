@@ -1,7 +1,6 @@
 pub use oxyde_platform_api::platform::*;
 
 pub type ViewerMediaControl = viewer_media::ViewerMediaControl<image::RgbaImage>;
-#[cfg(windows)]
 pub type ShellNewEntry = oxyde_platform_api::platform::ShellNewEntry<image::RgbaImage>;
 #[cfg(test)]
 #[path = "../../../platform-native/built_binary.rs"]
@@ -138,14 +137,14 @@ pub mod fixtures {
 pub trait NativePlatform:
     MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Reply>
 {
-    /// Native fixture setup only; absent from production builds and other targets.
-    #[cfg(all(feature = "test-support", windows))]
+    /// Native fixture setup only; absent from production builds.
+    #[cfg(feature = "test-support")]
     fn set_fixture_file_attributes(
         &self,
         path: &std::path::Path,
         attributes: u32,
     ) -> Result<(), String>;
 
-    #[cfg(all(feature = "test-support", windows))]
+    #[cfg(feature = "test-support")]
     fn set_fixture_case_sensitive(&self, path: &std::path::Path) -> std::io::Result<()>;
 }

@@ -1,4 +1,3 @@
-#[cfg(target_os = "windows")]
 pub(super) fn get_shortcut_info(path: &std::path::Path) -> Option<crate::models::ShortcutInfo> {
     use windows::core::{Interface, PCWSTR};
     use windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW;

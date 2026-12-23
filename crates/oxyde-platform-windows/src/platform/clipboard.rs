@@ -1,5 +1,3 @@
-#![cfg(target_os = "windows")]
-
 use crate::models::CommandError;
 use crate::utils::path_security::validate_path;
 use log::info;

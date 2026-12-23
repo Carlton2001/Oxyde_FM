@@ -1,5 +1,3 @@
-#![cfg(target_os = "windows")]
-
 use crate::models::CommandError;
 use image::RgbaImage;
 use std::path::PathBuf;

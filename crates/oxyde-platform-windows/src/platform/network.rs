@@ -1,5 +1,3 @@
-#![cfg(target_os = "windows")]
-
 use super::windows_com::{take_string, ComApartment};
 use crate::models::NetResource;
 use log::info;
@@ -102,251 +100,226 @@ pub fn list_network_entries(
 }
 
 pub fn get_network_resources(path: Option<String>) -> Result<Vec<NetResource>, String> {
-    #[cfg(target_os = "windows")]
-    {
-        let mut resources = Vec::new();
+    let mut resources = Vec::new();
 
-        unsafe {
-            if path.is_none() {
-                let _com = ComApartment::sta_or_existing().map_err(|error| error.to_string())?;
+    unsafe {
+        if path.is_none() {
+            let _com = ComApartment::sta_or_existing().map_err(|error| error.to_string())?;
 
-                if let Ok(folder_item) = SHGetKnownFolderItem::<IShellItem>(
-                    &FOLDERID_NetworkFolder,
-                    KF_FLAG_DEFAULT,
-                    None,
-                ) {
-                    let bind_ctx: Option<&IBindCtx> = None;
-                    if let Ok(enum_items) = folder_item
-                        .BindToHandler::<Option<&IBindCtx>, IEnumShellItems>(
-                            bind_ctx,
-                            &BHID_EnumItems,
-                        )
-                    {
-                        let mut item: [Option<IShellItem>; 1] = [None];
-                        let mut fetched = 0;
+            if let Ok(folder_item) =
+                SHGetKnownFolderItem::<IShellItem>(&FOLDERID_NetworkFolder, KF_FLAG_DEFAULT, None)
+            {
+                let bind_ctx: Option<&IBindCtx> = None;
+                if let Ok(enum_items) = folder_item
+                    .BindToHandler::<Option<&IBindCtx>, IEnumShellItems>(bind_ctx, &BHID_EnumItems)
+                {
+                    let mut item: [Option<IShellItem>; 1] = [None];
+                    let mut fetched = 0;
 
-                        while enum_items.Next(&mut item, Some(&mut fetched)).is_ok() && fetched == 1
-                        {
-                            if let Some(i) = &item[0] {
-                                let name =
-                                    if let Ok(name_ptr) = i.GetDisplayName(SIGDN_NORMALDISPLAY) {
-                                        take_string(name_ptr).unwrap_or_default()
-                                    } else {
-                                        "Unknown".to_string()
-                                    };
+                    while enum_items.Next(&mut item, Some(&mut fetched)).is_ok() && fetched == 1 {
+                        if let Some(i) = &item[0] {
+                            let name = if let Ok(name_ptr) = i.GetDisplayName(SIGDN_NORMALDISPLAY) {
+                                take_string(name_ptr).unwrap_or_default()
+                            } else {
+                                "Unknown".to_string()
+                            };
 
-                                let mut remote_path = if let Ok(p_ptr) =
-                                    i.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING)
-                                {
+                            let mut remote_path =
+                                if let Ok(p_ptr) = i.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING) {
                                     take_string(p_ptr).unwrap_or_default()
                                 } else {
                                     "".to_string()
                                 };
 
-                                let mut is_media_device = Some(false);
+                            let mut is_media_device = Some(false);
 
-                                // Clean up non-UNC paths
-                                if remote_path.is_empty() {
-                                    remote_path = format!("\\\\{}", name);
-                                } else if remote_path.starts_with("::{")
-                                    || remote_path.starts_with("?")
-                                {
-                                    // Found a UPnP or WSD device! Ensure we keep the full path so ShellExecute works.
-                                    is_media_device = Some(true);
-                                }
+                            // Clean up non-UNC paths
+                            if remote_path.is_empty() {
+                                remote_path = format!("\\\\{}", name);
+                            } else if remote_path.starts_with("::{") || remote_path.starts_with("?")
+                            {
+                                // Found a UPnP or WSD device! Ensure we keep the full path so ShellExecute works.
+                                is_media_device = Some(true);
+                            }
 
-                                // Ignore empty unreadable names
-                                if !name.is_empty() {
-                                    resources.push(NetResource {
-                                        network_details: shell_network_details(i),
-                                        name,
-                                        remote_path,
-                                        resource_type: 1, // Disk
-                                        is_media_device,
-                                    });
-                                }
+                            // Ignore empty unreadable names
+                            if !name.is_empty() {
+                                resources.push(NetResource {
+                                    network_details: shell_network_details(i),
+                                    name,
+                                    remote_path,
+                                    resource_type: 1, // Disk
+                                    is_media_device,
+                                });
                             }
                         }
                     }
                 }
-
-                // --- NEW: Discover Connected Servers (Mapped Drives / Active UNC Sessions) ---
-                // This captures servers that are reachable but might not respond to WSD/UPnP discovery
-                let mut connected_handle = windows::Win32::Foundation::HANDLE::default();
-                if WNetOpenEnumW(
-                    RESOURCE_CONNECTED,
-                    RESOURCETYPE_ANY,
-                    WNET_OPEN_ENUM_USAGE(0),
-                    None,
-                    &mut connected_handle,
-                )
-                .is_ok()
-                {
-                    let mut buffer = NetBuffer::new();
-                    loop {
-                        let mut count = 0xFFFFFFFFu32;
-                        let mut buffer_size = buffer.byte_len();
-                        let enum_res = WNetEnumResourceW(
-                            connected_handle,
-                            &mut count,
-                            buffer.as_mut_ptr(),
-                            &mut buffer_size,
-                        );
-                        if enum_res == ERROR_MORE_DATA {
-                            buffer.grow(buffer_size);
-                            continue;
-                        }
-                        if enum_res.is_ok() {
-                            let ptr = buffer.resources();
-                            for i in 0..count as usize {
-                                let item = &*ptr.add(i);
-                                if !item.lpRemoteName.is_null() {
-                                    let remote_path =
-                                        item.lpRemoteName.to_string().unwrap_or_default();
-                                    if let Some(stripped) = remote_path.strip_prefix("\\\\") {
-                                        // Extract server name from \\SERVER\SHARE or \\SERVER
-                                        let parts: Vec<&str> = stripped.split('\\').collect();
-                                        // A WebDAV mapping (`\\host@SSL\DavWWWRoot`) is no SMB server to browse.
-                                        let webdav = parts
-                                            .first()
-                                            .is_some_and(|server| server.contains('@'))
-                                            || parts.get(1).is_some_and(|share| {
-                                                share.eq_ignore_ascii_case("DavWWWRoot")
-                                            });
-                                        if let Some(server_name) = parts.first().filter(|_| !webdav)
-                                        {
-                                            let server_path = format!("\\\\{}", server_name);
-
-                                            // Only add if not already discovered by Shell
-                                            let exists = resources.iter().any(|r| {
-                                                r.remote_path.to_lowercase()
-                                                    == server_path.to_lowercase()
-                                                    || r.name.to_lowercase()
-                                                        == server_name.to_lowercase()
-                                            });
-
-                                            if !exists && !server_name.is_empty() {
-                                                resources.push(NetResource {
-                                                    network_details: None,
-                                                    name: server_name.to_string(),
-                                                    remote_path: server_path,
-                                                    resource_type: 1, // Disk
-                                                    is_media_device: Some(false),
-                                                });
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            // Connected servers only complete the Shell's discovery:
-                            // keep what was found, but leave a trace of the gap.
-                            if enum_res != ERROR_NO_MORE_ITEMS {
-                                log::warn!(
-                                    "Connected network resources stopped at error {}",
-                                    enum_res.0
-                                );
-                            }
-                            break;
-                        }
-                    }
-                    let _ = WNetCloseEnum(connected_handle);
-                }
-                // Sort by name
-                resources.sort_by_key(|resource| resource.name.to_lowercase());
-                return Ok(resources);
             }
 
-            // Path is Some (a specific server like \\SERVER)
-            let mut handle = windows::Win32::Foundation::HANDLE::default();
-            let mut nr = NETRESOURCEW::default();
-            let mut wide_path: Vec<u16>;
-
-            let p = path.unwrap();
-            wide_path = p.encode_utf16().chain(std::iter::once(0)).collect();
-            nr.lpRemoteName = PWSTR(wide_path.as_mut_ptr());
-            nr.dwUsage = RESOURCEUSAGE_CONTAINER.0;
-            let nr_ptr = &nr as *const _;
-
-            let res = WNetOpenEnumW(
-                RESOURCE_GLOBALNET,
+            // --- NEW: Discover Connected Servers (Mapped Drives / Active UNC Sessions) ---
+            // This captures servers that are reachable but might not respond to WSD/UPnP discovery
+            let mut connected_handle = windows::Win32::Foundation::HANDLE::default();
+            if WNetOpenEnumW(
+                RESOURCE_CONNECTED,
                 RESOURCETYPE_ANY,
                 WNET_OPEN_ENUM_USAGE(0),
-                Some(nr_ptr),
-                &mut handle,
-            );
-
-            if res.is_ok() {
+                None,
+                &mut connected_handle,
+            )
+            .is_ok()
+            {
                 let mut buffer = NetBuffer::new();
                 loop {
                     let mut count = 0xFFFFFFFFu32;
                     let mut buffer_size = buffer.byte_len();
-
                     let enum_res = WNetEnumResourceW(
-                        handle,
+                        connected_handle,
                         &mut count,
                         buffer.as_mut_ptr(),
                         &mut buffer_size,
                     );
-
+                    if enum_res == ERROR_MORE_DATA {
+                        buffer.grow(buffer_size);
+                        continue;
+                    }
                     if enum_res.is_ok() {
                         let ptr = buffer.resources();
                         for i in 0..count as usize {
                             let item = &*ptr.add(i);
-                            let remote_name = if !item.lpRemoteName.is_null() {
-                                item.lpRemoteName.to_string().unwrap_or_default()
-                            } else {
-                                String::new()
-                            };
+                            if !item.lpRemoteName.is_null() {
+                                let remote_path = item.lpRemoteName.to_string().unwrap_or_default();
+                                if let Some(stripped) = remote_path.strip_prefix("\\\\") {
+                                    // Extract server name from \\SERVER\SHARE or \\SERVER
+                                    let parts: Vec<&str> = stripped.split('\\').collect();
+                                    // A WebDAV mapping (`\\host@SSL\DavWWWRoot`) is no SMB server to browse.
+                                    let webdav =
+                                        parts.first().is_some_and(|server| server.contains('@'))
+                                            || parts.get(1).is_some_and(|share| {
+                                                share.eq_ignore_ascii_case("DavWWWRoot")
+                                            });
+                                    if let Some(server_name) = parts.first().filter(|_| !webdav) {
+                                        let server_path = format!("\\\\{}", server_name);
 
-                            let name = if !item.lpRemoteName.is_null() {
-                                let rn = item.lpRemoteName.to_string().unwrap_or_default();
-                                let parts: Vec<&str> =
-                                    rn.split('\\').filter(|s| !s.is_empty()).collect();
-                                parts.last().unwrap_or(&"Unknown").to_string()
-                            } else if !item.lpComment.is_null()
-                                && !item.lpComment.to_string().unwrap_or_default().is_empty()
-                            {
-                                item.lpComment.to_string().unwrap_or_default()
-                            } else {
-                                "Unknown".to_string()
-                            };
+                                        // Only add if not already discovered by Shell
+                                        let exists = resources.iter().any(|r| {
+                                            r.remote_path.to_lowercase()
+                                                == server_path.to_lowercase()
+                                                || r.name.to_lowercase()
+                                                    == server_name.to_lowercase()
+                                        });
 
-                            resources.push(NetResource {
-                                network_details: None,
-                                name,
-                                remote_path: remote_name,
-                                resource_type: item.dwType.0,
-                                is_media_device: None,
-                            });
+                                        if !exists && !server_name.is_empty() {
+                                            resources.push(NetResource {
+                                                network_details: None,
+                                                name: server_name.to_string(),
+                                                remote_path: server_path,
+                                                resource_type: 1, // Disk
+                                                is_media_device: Some(false),
+                                            });
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } else {
-                        if enum_res == ERROR_MORE_DATA {
-                            buffer.grow(buffer_size);
-                            continue;
+                        // Connected servers only complete the Shell's discovery:
+                        // keep what was found, but leave a trace of the gap.
+                        if enum_res != ERROR_NO_MORE_ITEMS {
+                            log::warn!(
+                                "Connected network resources stopped at error {}",
+                                enum_res.0
+                            );
                         }
-                        if enum_res == ERROR_NO_MORE_ITEMS {
-                            break;
-                        }
-                        let _ = WNetCloseEnum(handle);
-                        return Err(
-                            std::io::Error::from_raw_os_error(enum_res.0 as i32).to_string()
-                        );
+                        break;
                     }
                 }
-                let _ = WNetCloseEnum(handle);
-            } else {
-                return Err(std::io::Error::from_raw_os_error(res.0 as i32).to_string());
+                let _ = WNetCloseEnum(connected_handle);
             }
+            // Sort by name
+            resources.sort_by_key(|resource| resource.name.to_lowercase());
+            return Ok(resources);
         }
 
-        resources.sort_by_key(|resource| resource.name.to_lowercase());
-        Ok(resources)
+        // Path is Some (a specific server like \\SERVER)
+        let mut handle = windows::Win32::Foundation::HANDLE::default();
+        let mut nr = NETRESOURCEW::default();
+        let mut wide_path: Vec<u16>;
+
+        let p = path.unwrap();
+        wide_path = p.encode_utf16().chain(std::iter::once(0)).collect();
+        nr.lpRemoteName = PWSTR(wide_path.as_mut_ptr());
+        nr.dwUsage = RESOURCEUSAGE_CONTAINER.0;
+        let nr_ptr = &nr as *const _;
+
+        let res = WNetOpenEnumW(
+            RESOURCE_GLOBALNET,
+            RESOURCETYPE_ANY,
+            WNET_OPEN_ENUM_USAGE(0),
+            Some(nr_ptr),
+            &mut handle,
+        );
+
+        if res.is_ok() {
+            let mut buffer = NetBuffer::new();
+            loop {
+                let mut count = 0xFFFFFFFFu32;
+                let mut buffer_size = buffer.byte_len();
+
+                let enum_res =
+                    WNetEnumResourceW(handle, &mut count, buffer.as_mut_ptr(), &mut buffer_size);
+
+                if enum_res.is_ok() {
+                    let ptr = buffer.resources();
+                    for i in 0..count as usize {
+                        let item = &*ptr.add(i);
+                        let remote_name = if !item.lpRemoteName.is_null() {
+                            item.lpRemoteName.to_string().unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
+
+                        let name = if !item.lpRemoteName.is_null() {
+                            let rn = item.lpRemoteName.to_string().unwrap_or_default();
+                            let parts: Vec<&str> =
+                                rn.split('\\').filter(|s| !s.is_empty()).collect();
+                            parts.last().unwrap_or(&"Unknown").to_string()
+                        } else if !item.lpComment.is_null()
+                            && !item.lpComment.to_string().unwrap_or_default().is_empty()
+                        {
+                            item.lpComment.to_string().unwrap_or_default()
+                        } else {
+                            "Unknown".to_string()
+                        };
+
+                        resources.push(NetResource {
+                            network_details: None,
+                            name,
+                            remote_path: remote_name,
+                            resource_type: item.dwType.0,
+                            is_media_device: None,
+                        });
+                    }
+                } else {
+                    if enum_res == ERROR_MORE_DATA {
+                        buffer.grow(buffer_size);
+                        continue;
+                    }
+                    if enum_res == ERROR_NO_MORE_ITEMS {
+                        break;
+                    }
+                    let _ = WNetCloseEnum(handle);
+                    return Err(std::io::Error::from_raw_os_error(enum_res.0 as i32).to_string());
+                }
+            }
+            let _ = WNetCloseEnum(handle);
+        } else {
+            return Err(std::io::Error::from_raw_os_error(res.0 as i32).to_string());
+        }
     }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Err("Network discovery is only available on Windows".to_string())
-    }
+
+    resources.sort_by_key(|resource| resource.name.to_lowercase());
+    Ok(resources)
 }
 
 pub fn map_network_drive(
@@ -365,74 +338,67 @@ pub fn map_network_drive(
         username.is_some()
     );
     let password = password.map(zeroize::Zeroizing::new);
-    #[cfg(target_os = "windows")]
-    {
-        unsafe {
-            let mut nr = NETRESOURCEW {
-                dwType: RESOURCETYPE_DISK,
-                ..Default::default()
-            };
+    unsafe {
+        let mut nr = NETRESOURCEW {
+            dwType: RESOURCETYPE_DISK,
+            ..Default::default()
+        };
 
-            // Ensure path starts with \\
-            let clean_path = if !path.starts_with("\\\\") {
-                format!("\\\\{}", path.trim_start_matches('\\'))
-            } else {
-                path.clone()
-            };
+        // Ensure path starts with \\
+        let clean_path = if !path.starts_with("\\\\") {
+            format!("\\\\{}", path.trim_start_matches('\\'))
+        } else {
+            path.clone()
+        };
 
-            let mut wide_remote: Vec<u16> = clean_path
-                .encode_utf16()
-                .chain(std::iter::once(0))
-                .collect();
+        let mut wide_remote: Vec<u16> = clean_path
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
 
-            // Make sure the letter is formatted e.g., "Z:" not just "Z"
-            let local_name = if letter.len() == 1 || !letter.ends_with(':') {
-                format!("{}:", letter)
-            } else {
-                letter.clone()
-            };
-            let mut wide_local: Vec<u16> = local_name
-                .encode_utf16()
-                .chain(std::iter::once(0))
-                .collect();
+        // Make sure the letter is formatted e.g., "Z:" not just "Z"
+        let local_name = if letter.len() == 1 || !letter.ends_with(':') {
+            format!("{}:", letter)
+        } else {
+            letter.clone()
+        };
+        let mut wide_local: Vec<u16> = local_name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
 
-            nr.lpLocalName = PWSTR(wide_local.as_mut_ptr());
-            nr.lpRemoteName = PWSTR(wide_remote.as_mut_ptr());
+        nr.lpLocalName = PWSTR(wide_local.as_mut_ptr());
+        nr.lpRemoteName = PWSTR(wide_remote.as_mut_ptr());
 
-            // Do not silently replace an existing connection or close its open files.
-            // WNetAddConnection2W reports an occupied drive letter to the caller.
-            let flags = if reconnect {
-                CONNECT_UPDATE_PROFILE
-            } else {
-                NET_CONNECT_FLAGS(0)
-            };
+        // Do not silently replace an existing connection or close its open files.
+        // WNetAddConnection2W reports an occupied drive letter to the caller.
+        let flags = if reconnect {
+            CONNECT_UPDATE_PROFILE
+        } else {
+            NET_CONNECT_FLAGS(0)
+        };
 
-            let wide_user: Option<Vec<u16>> =
-                username.map(|u| u.encode_utf16().chain(std::iter::once(0)).collect());
-            let wide_pass: Option<zeroize::Zeroizing<Vec<u16>>> = password.as_ref().map(|p| {
-                zeroize::Zeroizing::new(p.encode_utf16().chain(std::iter::once(0)).collect())
-            });
+        let wide_user: Option<Vec<u16>> =
+            username.map(|u| u.encode_utf16().chain(std::iter::once(0)).collect());
+        let wide_pass: Option<zeroize::Zeroizing<Vec<u16>>> = password
+            .as_ref()
+            .map(|p| zeroize::Zeroizing::new(p.encode_utf16().chain(std::iter::once(0)).collect()));
 
-            let user_ptr = wide_user
-                .as_ref()
-                .map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr()));
-            let pass_ptr = wide_pass
-                .as_ref()
-                .map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr()));
+        let user_ptr = wide_user
+            .as_ref()
+            .map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr()));
+        let pass_ptr = wide_pass
+            .as_ref()
+            .map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr()));
 
-            // WNetAddConnection2W returns a WIN32_ERROR (u32 wrapped), we check if it is 0 (NO_ERROR)
-            let result = WNetAddConnection2W(&nr, pass_ptr, user_ptr, flags);
-            if result == WIN32_ERROR(0) {
-                info!("Successfully mapped network drive {}", local_name);
-                Ok(())
-            } else {
-                Err(std::io::Error::from_raw_os_error(result.0 as i32).to_string())
-            }
+        // WNetAddConnection2W returns a WIN32_ERROR (u32 wrapped), we check if it is 0 (NO_ERROR)
+        let result = WNetAddConnection2W(&nr, pass_ptr, user_ptr, flags);
+        if result == WIN32_ERROR(0) {
+            info!("Successfully mapped network drive {}", local_name);
+            Ok(())
+        } else {
+            Err(std::io::Error::from_raw_os_error(result.0 as i32).to_string())
         }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Err("Network drive mapping is only available on Windows".to_string())
     }
 }
 
@@ -440,35 +406,26 @@ pub fn disconnect_network_drive(
     letter: String,
     force: bool,
 ) -> Result<(), super::NetworkDisconnectError> {
-    #[cfg(target_os = "windows")]
-    {
-        unsafe {
-            let local_name = letter.trim_end_matches(['\\', '/']).to_string();
-            let wide_local: Vec<u16> = local_name
-                .encode_utf16()
-                .chain(std::iter::once(0))
-                .collect();
+    unsafe {
+        let local_name = letter.trim_end_matches(['\\', '/']).to_string();
+        let wide_local: Vec<u16> = local_name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
 
-            let result =
-                WNetCancelConnection2W(PCWSTR(wide_local.as_ptr()), CONNECT_UPDATE_PROFILE, force);
-            if result == WIN32_ERROR(0) {
-                Ok(())
-            } else if result == windows::Win32::Foundation::ERROR_OPEN_FILES
-                || result == windows::Win32::Foundation::ERROR_DEVICE_IN_USE
-            {
-                Err(super::NetworkDisconnectError::Busy)
-            } else {
-                Err(super::NetworkDisconnectError::Other(
-                    std::io::Error::from_raw_os_error(result.0 as i32).to_string(),
-                ))
-            }
+        let result =
+            WNetCancelConnection2W(PCWSTR(wide_local.as_ptr()), CONNECT_UPDATE_PROFILE, force);
+        if result == WIN32_ERROR(0) {
+            Ok(())
+        } else if result == windows::Win32::Foundation::ERROR_OPEN_FILES
+            || result == windows::Win32::Foundation::ERROR_DEVICE_IN_USE
+        {
+            Err(super::NetworkDisconnectError::Busy)
+        } else {
+            Err(super::NetworkDisconnectError::Other(
+                std::io::Error::from_raw_os_error(result.0 as i32).to_string(),
+            ))
         }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Err(super::NetworkDisconnectError::Other(
-            "Network drive disconnect is only available on Windows".to_string(),
-        ))
     }
 }
 

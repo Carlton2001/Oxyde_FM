@@ -112,16 +112,9 @@ fn remove_content(content: &Path) -> std::io::Result<()> {
     if !kind.is_dir() {
         return std::fs::remove_file(content);
     }
-    #[cfg(target_os = "linux")]
-    {
-        let files = content.parent().unwrap_or(content);
-        let parent = std::fs::File::open(files)?;
-        super::linux_file_tree::remove_what_can_go(&parent, content)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        std::fs::remove_dir_all(content)
-    }
+    let files = content.parent().unwrap_or(content);
+    let parent = std::fs::File::open(files)?;
+    super::linux_file_tree::remove_what_can_go(&parent, content)
 }
 pub(super) fn restore(item: &trash::TrashItem) -> Result<(), String> {
     let original = item.original_path();

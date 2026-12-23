@@ -1,34 +1,25 @@
 pub use oxyde_platform_api::platform::hardware_paths::is_network_path;
-#[cfg(windows)]
 use oxyde_platform_api::platform::hardware_paths::{drive_letter, plain_path};
-#[cfg(windows)]
 use std::path::Path;
 
-#[cfg(target_os = "windows")]
 use std::{
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
 };
-#[cfg(target_os = "windows")]
 use windows::core::PCWSTR;
-#[cfg(target_os = "windows")]
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
-#[cfg(target_os = "windows")]
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
-#[cfg(target_os = "windows")]
 use windows::Win32::System::Ioctl::{
     PropertyStandardQuery, StorageDeviceSeekPenaltyProperty, DEVICE_SEEK_PENALTY_DESCRIPTOR,
     IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_NUMBER,
     STORAGE_PROPERTY_QUERY,
 };
-#[cfg(target_os = "windows")]
 use windows::Win32::System::IO::DeviceIoControl;
 
 /// Linux answers from `linux_volumes::disks`.
-#[cfg(target_os = "windows")]
 pub fn get_physical_disk_id(path: &Path) -> u64 {
     let path_str = plain_path(path);
     if let Some(stripped) = path_str.strip_prefix(r"\\") {
@@ -67,7 +58,6 @@ pub fn get_physical_disk_id(path: &Path) -> u64 {
 }
 
 /// Linux answers from `linux_volumes::disks`.
-#[cfg(target_os = "windows")]
 pub fn is_ssd(path: &Path) -> bool {
     if is_network_path(path) {
         return false;
@@ -81,17 +71,14 @@ pub fn is_ssd(path: &Path) -> bool {
 }
 
 /// Answers per folder, kept briefly: a drive can be replugged or remounted.
-#[cfg(target_os = "windows")]
 struct FolderCache(
     std::sync::LazyLock<
         std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (u64, std::time::Instant)>>,
     >,
 );
 
-#[cfg(target_os = "windows")]
 static DISK_IDS: FolderCache = FolderCache(std::sync::LazyLock::new(Default::default));
 
-#[cfg(target_os = "windows")]
 impl FolderCache {
     const LIFETIME: std::time::Duration = std::time::Duration::from_secs(30);
     const CAPACITY: usize = 4096;
@@ -124,7 +111,6 @@ impl FolderCache {
 
 /// `\\?\Volume{…}` when `path` lies on a volume mounted in a folder such as
 /// `C:\mnt\hdd\`; `None` on a drive root, where the letter names the volume.
-#[cfg(target_os = "windows")]
 fn folder_mounted_volume(path: &str) -> Option<String> {
     let wide = crate::utils::path_text::wide(path).ok()?;
     let mut mount = vec![0u16; wide.len() + 1];
@@ -140,7 +126,6 @@ fn folder_mounted_volume(path: &str) -> Option<String> {
     Some(name.trim_end_matches('\\').to_owned())
 }
 
-#[cfg(target_os = "windows")]
 fn with_device<T>(device: &str, query: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
     let wide: Vec<u16> = device.encode_utf16().chain(std::iter::once(0)).collect();
     let handle = unsafe {
@@ -161,7 +146,6 @@ fn with_device<T>(device: &str, query: impl FnOnce(HANDLE) -> Option<T>) -> Opti
     result
 }
 
-#[cfg(target_os = "windows")]
 fn device_number(handle: HANDLE) -> Option<u64> {
     let mut device_number = STORAGE_DEVICE_NUMBER::default();
     let mut bytes_returned = 0u32;
@@ -182,7 +166,6 @@ fn device_number(handle: HANDLE) -> Option<u64> {
     Some(((device_number.DeviceType as u64) << 32) | (device_number.DeviceNumber as u64 + 1))
 }
 
-#[cfg(target_os = "windows")]
 fn no_seek_penalty(handle: HANDLE) -> Option<bool> {
     let mut query = STORAGE_PROPERTY_QUERY {
         PropertyId: StorageDeviceSeekPenaltyProperty,
@@ -207,6 +190,6 @@ fn no_seek_penalty(handle: HANDLE) -> Option<bool> {
     Some(!descriptor.IncursSeekPenalty)
 }
 
-#[cfg(all(test, target_os = "windows"))]
+#[cfg(test)]
 #[path = "hardware/tests/paths.rs"]
 mod tests;

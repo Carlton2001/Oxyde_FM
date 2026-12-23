@@ -134,24 +134,10 @@ impl Platform for LinuxPlatform {
                 "Archive parent is not an ordinary directory",
             ));
         }
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_access::hold_directory(path, false)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            std::fs::File::open(path)
-        }
+        super::linux_access::hold_directory(path, false)
     }
     fn hold_operation_directory(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_access::hold_directory(path, true)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            std::fs::File::open(path)
-        }
+        super::linux_access::hold_directory(path, true)
     }
     fn hold_resolved_operation_directory(
         &self,
@@ -164,35 +150,14 @@ impl Platform for LinuxPlatform {
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<(std::fs::File, bool)> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::ensure_directory(parent, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = parent;
-            let created = match std::fs::create_dir(path) {
-                Ok(()) => true,
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
-                Err(error) => return Err(error),
-            };
-            Ok((self.hold_archive_directory(path)?, created))
-        }
+        super::linux_held::ensure_directory(parent, path)
     }
     fn track_operation_directory(
         &self,
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::open_directory(parent, super::linux_held::leaf(path)?)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = parent;
-            self.hold_archive_directory(path)
-        }
+        super::linux_held::open_directory(parent, super::linux_held::leaf(path)?)
     }
     fn create_journal_directory(
         &self,
@@ -200,16 +165,7 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
         _hidden: bool,
     ) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::create_directory(parent, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = parent;
-            std::fs::create_dir(path)?;
-            self.hold_archive_directory(path)
-        }
+        super::linux_held::create_directory(parent, path)
     }
     fn restore_journal_directory(
         &self,
@@ -232,14 +188,7 @@ impl Platform for LinuxPlatform {
                 "Source directory changed; its replacement was preserved",
             ));
         }
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::remove_directory(parent, path, &directory)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            std::fs::remove_dir(path)
-        }
+        super::linux_held::remove_directory(parent, path, &directory)
     }
     fn open_operation_file(
         &self,
@@ -248,82 +197,36 @@ impl Platform for LinuxPlatform {
         read_contents: bool,
     ) -> std::io::Result<std::fs::File> {
         // Moving changes the parent's entry: the file itself needs no read permission.
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::open_file(parent, path, read_contents)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (parent, read_contents);
-            if !std::fs::symlink_metadata(path)?.is_file() {
-                return Err(std::io::Error::other(
-                    "Operation source is not an ordinary file",
-                ));
-            }
-            self.open_file_for_move(path)
-        }
+        super::linux_held::open_file(parent, path, read_contents)
     }
     fn track_source_item(
         &self,
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_source_selection::open(parent, path, None)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (parent, path);
-            Err(std::io::ErrorKind::Unsupported.into())
-        }
+        super::linux_source_selection::open(parent, path, None)
     }
     fn open_source_directory(
         &self,
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_source_selection::open(parent, path, Some(true))
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (parent, path);
-            Err(std::io::ErrorKind::Unsupported.into())
-        }
+        super::linux_source_selection::open(parent, path, Some(true))
     }
     fn open_copy_source(
         &self,
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_source_selection::open(parent, path, Some(false))
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (parent, path);
-            Err(std::io::ErrorKind::Unsupported.into())
-        }
+        super::linux_source_selection::open(parent, path, Some(false))
     }
     fn enumerate_source_directory(
         &self,
         directory: &std::fs::File,
         visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_source_selection::enumerate(directory, visitor)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (directory, visitor);
-            Err(std::io::ErrorKind::Unsupported.into())
-        }
+        super::linux_source_selection::enumerate(directory, visitor)
     }
-    #[cfg(target_os = "linux")]
     fn source_link_target(
         &self,
         captured: &std::fs::File,
@@ -334,7 +237,6 @@ impl Platform for LinuxPlatform {
             .is_symlink()
             .then(|| super::linux_links::target(captured))
     }
-    #[cfg(target_os = "linux")]
     fn create_link(
         &self,
         parent: &std::fs::File,
@@ -344,7 +246,6 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<std::fs::File> {
         super::linux_links::create(parent, path, target, replace)
     }
-    #[cfg(target_os = "linux")]
     fn rename_link(
         &self,
         source_parent: &std::fs::File,
@@ -355,7 +256,6 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<std::fs::File> {
         super::linux_links::rename(source_parent, source, parent, destination, replace)
     }
-    #[cfg(target_os = "linux")]
     fn remove_link(
         &self,
         parent: &std::fs::File,
@@ -370,14 +270,7 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File> {
         // Verifying a copy must not replace the access date it kept.
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::open_copy(parent, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            self.open_operation_file(parent, path, true)
-        }
+        super::linux_held::open_copy(parent, path)
     }
     fn open_rename_item(
         &self,
@@ -385,18 +278,7 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File> {
         // Metadata-only, including the final symlink itself.
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::open_item(parent, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (parent, path);
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "Exclusive item rename is unavailable on this platform",
-            ))
-        }
+        super::linux_held::open_item(parent, path)
     }
     fn rename_operation_item(
         &self,
@@ -406,18 +288,7 @@ impl Platform for LinuxPlatform {
         parent: &std::fs::File,
         destination: &std::path::Path,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::rename_item(file, source_parent, source, parent, destination)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (file, source, source_parent, parent, destination);
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "Exclusive item rename is unavailable on this platform",
-            ))
-        }
+        super::linux_held::rename_item(file, source_parent, source, parent, destination)
     }
     fn remove_copied_file(
         &self,
@@ -434,21 +305,8 @@ impl Platform for LinuxPlatform {
         destination: &std::path::Path,
         replace: bool,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::rename_file(file, source, parent, destination, replace)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = parent;
-            if replace {
-                self.replace_open_file(file, source, destination)
-            } else {
-                self.rename_open_file_exclusive(file, source, destination)
-            }
-        }
+        super::linux_held::rename_file(file, source, parent, destination, replace)
     }
-    #[cfg(target_os = "linux")]
     fn parallel_deletion(&self, path: &std::path::Path) -> bool {
         super::linux_file_tree::parallel(path)
     }
@@ -459,54 +317,20 @@ impl Platform for LinuxPlatform {
         workers: usize,
         checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync),
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_file_tree::remove(parent, path, workers, checkpoint)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (parent, workers);
-            checkpoint()?;
-            if std::fs::symlink_metadata(path)?.is_dir() {
-                std::fs::remove_dir_all(path)
-            } else {
-                std::fs::remove_file(path)
-            }
-        }
+        super::linux_file_tree::remove(parent, path, workers, checkpoint)
     }
     fn create_copy_staging(
         &self,
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<(std::fs::File, std::fs::File)> {
-        #[cfg(target_os = "linux")]
-        {
-            let directory = super::linux_held::create_directory(parent, path)?;
-            match super::linux_held::create_file(&directory, std::path::Path::new(".pin")) {
-                Ok(pin) => Ok((directory, pin)),
-                Err(error) => {
-                    let _ = super::linux_held::remove_directory(parent, path, &directory);
-                    Err(error)
-                }
+        let directory = super::linux_held::create_directory(parent, path)?;
+        match super::linux_held::create_file(&directory, std::path::Path::new(".pin")) {
+            Ok(pin) => Ok((directory, pin)),
+            Err(error) => {
+                let _ = super::linux_held::remove_directory(parent, path, &directory);
+                Err(error)
             }
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = parent;
-            std::fs::create_dir(path)?;
-            let result = (|| {
-                let directory = std::fs::File::open(path)?;
-                let pin = std::fs::OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .create_new(true)
-                    .open(path.join(".pin"))?;
-                Ok((directory, pin))
-            })();
-            if result.is_err() {
-                let _ = std::fs::remove_dir(path);
-            }
-            result
         }
     }
     fn create_operation_output(
@@ -514,19 +338,7 @@ impl Platform for LinuxPlatform {
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::create_file(parent, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = parent;
-            std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create_new(true)
-                .open(path)
-        }
+        super::linux_held::create_file(parent, path)
     }
     fn open_copy_staging(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         self.hold_archive_directory(path)
@@ -537,7 +349,6 @@ impl Platform for LinuxPlatform {
         pin: std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
         {
             let pin_path = path.join(".pin");
             // Unlinked while open, a FUSE name would linger as .fuse_hidden: close first.
@@ -549,12 +360,6 @@ impl Platform for LinuxPlatform {
             }
             drop(pin);
             super::linux_held::remove(&pin_file, &pin_path)?;
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = directory;
-            drop(pin);
-            std::fs::remove_file(path.join(".pin"))?;
         }
         // FUSE learns of closes asynchronously and keeps names unlinked while open as
         // .fuse_hidden files until then.
@@ -614,7 +419,6 @@ impl Platform for LinuxPlatform {
         let result = (|| {
             write(&mut file)?;
             file.sync_all()?;
-            #[cfg(target_os = "linux")]
             let _lease = super::linux_preview_quota::admit_beside(
                 &path,
                 &temporary,
@@ -633,21 +437,8 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
         directory: bool,
     ) -> std::io::Result<std::fs::File> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_cache::open_cleanup(path, directory)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (path, directory);
-            // Unix flock cannot prove that external readers have closed a file.
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "Safe cache eviction requires an exclusive check",
-            ))
-        }
+        super::linux_cache::open_cleanup(path, directory)
     }
-    #[cfg(target_os = "linux")]
     fn confirm_cache_cleanup(&self, file: &std::fs::File) -> std::io::Result<()> {
         super::linux_cache::still_exclusive(file)
     }
@@ -694,21 +485,13 @@ impl Platform for LinuxPlatform {
         source: &std::path::Path,
         destination: &std::path::Path,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::rename_file(
-                file,
-                source,
-                &super::linux_held::hold_parent(destination)?,
-                destination,
-                true,
-            )
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = file;
-            std::fs::rename(source, destination)
-        }
+        super::linux_held::rename_file(
+            file,
+            source,
+            &super::linux_held::hold_parent(destination)?,
+            destination,
+            true,
+        )
     }
     fn copy_file_with_progress(
         &self,
@@ -719,29 +502,14 @@ impl Platform for LinuxPlatform {
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_file_copy::copy(
-                source,
-                destination,
-                held_source,
-                destination_parent,
-                created,
-                progress,
-            )
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (
-                source,
-                destination,
-                held_source,
-                destination_parent,
-                created,
-                progress,
-            );
-            Err(std::io::ErrorKind::Unsupported.into())
-        }
+        super::linux_file_copy::copy(
+            source,
+            destination,
+            held_source,
+            destination_parent,
+            created,
+            progress,
+        )
     }
     fn restore_access_date(
         &self,
@@ -750,11 +518,9 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<()> {
         file.set_times(std::fs::FileTimes::new().set_accessed(accessed))
     }
-    #[cfg(target_os = "linux")]
     fn same_mount(&self, first: &std::fs::File, second: &std::fs::File) -> std::io::Result<bool> {
         super::linux_rename::same_mount(first, second)
     }
-    #[cfg(target_os = "linux")]
     fn unix_permissions(
         &self,
         path: &std::path::Path,
@@ -763,11 +529,9 @@ impl Platform for LinuxPlatform {
             .inspect_err(|error| log::warn!("Permissions of {}: {error}", path.display()))
             .ok()
     }
-    #[cfg(target_os = "linux")]
     fn umask(&self) -> Option<u32> {
         super::linux_permissions::umask()
     }
-    #[cfg(target_os = "linux")]
     fn mime_type(
         &self,
         path: &std::path::Path,
@@ -776,15 +540,12 @@ impl Platform for LinuxPlatform {
     ) -> Option<crate::models::MimeType> {
         Some(super::linux_mime::mime_type(path, is_dir, language))
     }
-    #[cfg(target_os = "linux")]
     fn content_type(&self, path: &std::path::Path, is_dir: bool) -> Option<&'static str> {
         Some(super::linux_mime::type_name(path, is_dir))
     }
-    #[cfg(target_os = "linux")]
     fn content_type_matches(&self, mime: &str, pattern: &str) -> bool {
         super::linux_mime::type_matches(mime, pattern)
     }
-    #[cfg(target_os = "linux")]
     fn set_unix_permissions(
         &self,
         path: &std::path::Path,
@@ -793,14 +554,12 @@ impl Platform for LinuxPlatform {
     ) -> Result<(), crate::models::permissions::PermissionError> {
         super::linux_permissions::write(path, change, cancel)
     }
-    #[cfg(target_os = "linux")]
     fn extended_attributes(
         &self,
         file: &std::fs::File,
     ) -> std::io::Result<super::ExtendedAttributes> {
         super::linux_extended_attributes::read(file)
     }
-    #[cfg(target_os = "linux")]
     fn restore_directory_attributes(
         &self,
         directory: &std::fs::File,
@@ -817,36 +576,16 @@ impl Platform for LinuxPlatform {
         source: &std::path::Path,
         destination: &std::path::Path,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::rename_file(
-                file,
-                source,
-                &super::linux_held::hold_parent(destination)?,
-                destination,
-                false,
-            )
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = file;
-            std::fs::hard_link(source, destination)?;
-            if let Err(error) = std::fs::remove_file(source) {
-                let _ = std::fs::remove_file(destination);
-                return Err(error);
-            }
-            Ok(())
-        }
+        super::linux_held::rename_file(
+            file,
+            source,
+            &super::linux_held::hold_parent(destination)?,
+            destination,
+            false,
+        )
     }
     fn sync_volume(&self, file: &std::fs::File) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            rustix::fs::syncfs(file).map_err(Into::into)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            file.sync_all()
-        }
+        rustix::fs::syncfs(file).map_err(Into::into)
     }
     fn remove_open_file(
         &self,
@@ -854,17 +593,7 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
     ) -> std::io::Result<()> {
         // The held object only, file or empty folder, never a replacement at its path.
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::remove(file, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            if file.metadata()?.is_dir() {
-                return self.remove_open_empty_directory(file, path);
-            }
-            std::fs::remove_file(path)
-        }
+        super::linux_held::remove(file, path)
     }
     fn remove_open_empty_directory(
         &self,
@@ -878,19 +607,7 @@ impl Platform for LinuxPlatform {
                 "Ordinary directory required",
             ));
         }
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::remove(directory, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let parents = crate::systems::path_parents::HeldParents::new(path)?;
-            self.remove_empty_operation_directory(
-                parents.directory(),
-                &parents.resolved_path(path)?,
-                self.file_identity(directory)?,
-            )
-        }
+        super::linux_held::remove(directory, path)
     }
     fn list_trash_items(&self) -> Result<Vec<trash::TrashItem>, String> {
         trash::os_limited::list().map_err(|error| error.to_string())
@@ -1352,24 +1069,20 @@ impl Platform for LinuxPlatform {
     }
 
     fn offers_open_with(&self) -> bool {
-        cfg!(target_os = "linux")
+        true
     }
-    #[cfg(target_os = "linux")]
     fn open_with_choices(
         &self,
         paths: &[String],
     ) -> Result<Vec<crate::models::ApplicationChoice>, String> {
         super::linux_gio::applications::choices(paths)
     }
-    #[cfg(target_os = "linux")]
     fn open_with(&self, id: &str, paths: &[String], remember: bool) -> Result<(), String> {
         super::linux_gio::applications::launch(id, paths, remember)
     }
-    #[cfg(target_os = "linux")]
     fn opens_folders_by_default(&self) -> Option<bool> {
         super::linux_gio::applications::opens_folders()
     }
-    #[cfg(target_os = "linux")]
     fn open_folders_by_default(
         &self,
         enabled: bool,
@@ -1505,15 +1218,7 @@ impl LinuxPlatform {
         directory: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            super::linux_held::remove(directory, path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = directory;
-            std::fs::remove_dir(path)
-        }
+        super::linux_held::remove(directory, path)
     }
 }
 
