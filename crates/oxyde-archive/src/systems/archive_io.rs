@@ -1,6 +1,7 @@
 //! Parent-owned files and destinations for the headless archive codecs.
 use super::archive_owned_tree::OwnedTree;
 use super::file_ops::{FileOperation, FileOperationManager};
+use super::output_durability::Durability;
 use crate::{
     platform::platform,
     utils::{
@@ -91,6 +92,8 @@ pub(crate) fn watch_io(
     platform().watch_broker_io(remaining, cancel, pause)
 }
 
+/// `durability` says what becomes of the files decoded: only a private view may ask for
+/// less than [`Durability::Kept`].
 pub(crate) fn decode(
     path: &Path,
     mut source: File,
@@ -98,6 +101,7 @@ pub(crate) fn decode(
     selected: Option<&str>,
     budget: &ArchiveBudget,
     op: Option<&Arc<Mutex<FileOperation>>>,
+    durability: Durability,
 ) -> io::Result<()> {
     let (cancel, pause) = op
         .map(|op| {
@@ -276,10 +280,14 @@ pub(crate) fn decode(
                         times = times.set_accessed(time.system()?);
                     }
                     file.set_times(times)?;
-                    // Linux file managers leave extraction to the page cache: flushing
-                    // each file costs seconds per thousand on Btrfs.
-                    #[cfg(target_os = "windows")]
-                    file.sync_all()?;
+                    durability.settle(&file)?;
+                    if let Some(stage) = durability.stage() {
+                        crate::utils::archive_mutation_test::checkpoint(
+                            stage,
+                            &target.path().join(relative_archive_path(&entry.name)?),
+                            target.path(),
+                        )?;
+                    }
                     target.check_at(
                         target
                             .path()

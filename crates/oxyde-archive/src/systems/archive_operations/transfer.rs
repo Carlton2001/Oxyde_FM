@@ -1,6 +1,7 @@
 use crate::models::ConflictAction;
 use crate::platform::platform;
 use crate::systems::file_ops::{FileOperation, FileOperationManager, ItemOutcome};
+use crate::systems::output_durability::Durability;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -65,7 +66,7 @@ pub(in crate::systems) fn transfer_with(
         .iter()
         .map(|lock| lock_for_operation(lock, op))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut workspaces = ArchiveWorkspaces::default();
+    let mut workspaces = ArchiveWorkspaces::new(Durability::View);
     let real_target = workspaces.resolve_for_operation(&target, true, op)?;
     let mut real_sources = Vec::new();
     for source in &sources {
@@ -281,7 +282,7 @@ fn remove_archive_entries(
         return Err("This archive format is read-only".into());
     }
     FileOperationManager::archive_checkpoint(op)?;
-    let workspace = ArchiveWorkspace::open_for_operation(archive, op)?;
+    let workspace = ArchiveWorkspace::open_for_operation(archive, op, Durability::View)?;
     {
         let mut locked = op.lock().unwrap();
         locked.set_archive_path_mappings(vec![(

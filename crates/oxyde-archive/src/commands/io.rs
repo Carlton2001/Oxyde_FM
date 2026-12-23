@@ -188,6 +188,7 @@ pub async fn rename_item_controlled_with_identity(
             use crate::systems::archive_workspace::{
                 mutation_locks, mutation_operation, virtual_source, writable, ArchiveWorkspace,
             };
+            use crate::systems::output_durability::Durability;
             let Some((target_archive, target_internal)) = virtual_source(&new_pb) else {
                 return Err(CommandError::PathError(
                     "Rename must stay inside the archive".into(),
@@ -204,8 +205,9 @@ pub async fn rename_item_controlled_with_identity(
             let _lock =
                 crate::systems::archive_workspace::lock_for_operation(&locks[0], &operation)
                     .map_err(CommandError::ArchiveError)?;
-            let workspace = ArchiveWorkspace::open_for_operation(archive, &operation)
-                .map_err(CommandError::ArchiveError)?;
+            let workspace =
+                ArchiveWorkspace::open_for_operation(archive, &operation, Durability::View)
+                    .map_err(CommandError::ArchiveError)?;
             let source = workspace.path(&internal).map_err(CommandError::PathError)?;
             let destination = workspace
                 .path(&target_internal)

@@ -1,5 +1,7 @@
 use crate::platform::platform;
 use crate::systems::file_ops::{FileOperation, FileOperationManager, OpStatus};
+#[cfg(not(test))]
+use crate::systems::output_durability::Durability;
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
 #[cfg(test)]
 use std::io::{Read, Write};
@@ -144,8 +146,17 @@ pub(in crate::systems) fn extract_prepared(
             op.total_bytes = 0;
             op.status = OpStatus::Running;
         }
-        crate::systems::archive_io::decode(&source, file, &mut tree, None, &budget, Some(op))
-            .map_err(|e| e.to_string())?;
+        // The user keeps these files, a single member through a rename.
+        crate::systems::archive_io::decode(
+            &source,
+            file,
+            &mut tree,
+            None,
+            &budget,
+            Some(op),
+            Durability::Kept,
+        )
+        .map_err(|e| e.to_string())?;
         if let Some(name) = stream {
             let published = publish_stream_member(&mut tree, &target_parents, &name)
                 .map_err(|e| e.to_string())?;

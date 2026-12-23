@@ -32,7 +32,7 @@ unsafe extern "system" {
 
 /// Writes the file's data to the device, without its metadata nor waiting for
 /// the device's cache: the final flush still does both.
-fn write_back(file: &File) -> io::Result<()> {
+pub(super) fn write_back(file: &File) -> io::Result<()> {
     const FLUSH_FLAGS_FILE_DATA_ONLY: u32 = 0x1;
     const FLUSH_FLAGS_NO_SYNC: u32 = 0x2;
     const STATUS_PENDING: i32 = 0x103;

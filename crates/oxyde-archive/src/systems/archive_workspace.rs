@@ -10,6 +10,7 @@ use crate::commands::archive::{
     extract_zip_file_for_open,
 };
 use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
+use crate::systems::output_durability::Durability;
 use crate::utils::archive::{resolve_virtual_path, ArchiveFormat};
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
 use std::collections::HashMap;
@@ -174,32 +175,47 @@ pub(crate) struct ArchiveWorkspace {
 }
 
 impl ArchiveWorkspace {
+    #[cfg(test)]
     pub fn open(archive: PathBuf) -> Result<Self, String> {
-        Self::open_with_checkpoint(archive, &|| Ok(()), ArchiveLimits::WORKSPACE)
+        Self::open_view(archive, Durability::default())
+    }
+    /// `durability`: what the caller does with the view's files ([`Durability`]).
+    pub fn open_view(archive: PathBuf, durability: Durability) -> Result<Self, String> {
+        Self::open_controlled(
+            archive,
+            &|| Ok(()),
+            ArchiveLimits::WORKSPACE,
+            None,
+            durability,
+        )
     }
     pub fn open_for_operation(
         archive: PathBuf,
         op: &Arc<Mutex<FileOperation>>,
+        durability: Durability,
     ) -> Result<Self, String> {
         Self::open_controlled(
             archive,
             &|| FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
             ArchiveLimits::WORKSPACE,
             Some(op),
+            durability,
         )
     }
+    #[cfg(all(test, target_os = "windows"))]
     fn open_with_checkpoint(
         archive: PathBuf,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
         limits: ArchiveLimits,
     ) -> Result<Self, String> {
-        Self::open_controlled(archive, checkpoint, limits, None)
+        Self::open_controlled(archive, checkpoint, limits, None, Durability::default())
     }
     fn open_controlled(
         archive: PathBuf,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
         limits: ArchiveLimits,
         op: Option<&Arc<Mutex<FileOperation>>>,
+        durability: Durability,
     ) -> Result<Self, String> {
         #[cfg(not(test))]
         let _io_cancellation = super::archive_io::watch_io(op, limits.max_duration)
@@ -215,7 +231,7 @@ impl ArchiveWorkspace {
             )
             .map_err(|e| e.to_string())?,
         );
-        Self::open_in_directory_controlled(archive, checkpoint, limits, directory, op)
+        Self::open_in_directory_controlled(archive, checkpoint, limits, directory, op, durability)
     }
 
     #[cfg(test)]
@@ -225,7 +241,14 @@ impl ArchiveWorkspace {
         limits: ArchiveLimits,
         directory: WorkspaceDirectory,
     ) -> Result<Self, String> {
-        Self::open_in_directory_controlled(archive, checkpoint, limits, directory, None)
+        Self::open_in_directory_controlled(
+            archive,
+            checkpoint,
+            limits,
+            directory,
+            None,
+            Durability::default(),
+        )
     }
     fn open_in_directory_controlled(
         archive: PathBuf,
@@ -233,6 +256,7 @@ impl ArchiveWorkspace {
         limits: ArchiveLimits,
         directory: WorkspaceDirectory,
         _op: Option<&Arc<Mutex<FileOperation>>>,
+        _durability: Durability,
     ) -> Result<Self, String> {
         let archive = crate::utils::path_security::validate_path(&archive.to_string_lossy())
             .map_err(|e| e.to_string())?;
@@ -272,6 +296,7 @@ impl ArchiveWorkspace {
             None,
             &budget,
             _op,
+            _durability,
         )
         .map_err(|e| e.to_string())?;
         // The temporary directory goes away by itself; later edits work on plain files.
@@ -286,6 +311,7 @@ impl ArchiveWorkspace {
                 None,
                 &budget,
                 _op,
+                _durability,
             )
             .map_err(|e| e.to_string())?;
             owner.hand_over();
@@ -619,8 +645,11 @@ fn fingerprint(
 }
 
 #[derive(Default)]
-pub(crate) struct ArchiveWorkspaces(pub HashMap<PathBuf, ArchiveWorkspace>);
+pub(crate) struct ArchiveWorkspaces(pub HashMap<PathBuf, ArchiveWorkspace>, Durability);
 impl ArchiveWorkspaces {
+    pub fn new(durability: Durability) -> Self {
+        Self(HashMap::new(), durability)
+    }
     pub fn resolve(&mut self, path: &Path, destination: bool) -> Result<PathBuf, String> {
         self.resolve_controlled(path, destination, None)
     }
@@ -649,9 +678,9 @@ impl ArchiveWorkspaces {
         let key = std::fs::canonicalize(&archive).map_err(|e| e.to_string())?;
         if !self.0.contains_key(&key) {
             let workspace = if let Some(op) = op {
-                ArchiveWorkspace::open_for_operation(archive.clone(), op)?
+                ArchiveWorkspace::open_for_operation(archive.clone(), op, self.1)?
             } else {
-                ArchiveWorkspace::open(archive.clone())?
+                ArchiveWorkspace::open_view(archive.clone(), self.1)?
             };
             self.0.insert(key.clone(), workspace);
         }
@@ -687,7 +716,8 @@ fn create_directory_inner(path: &Path, quality: &str) -> Result<(), std::io::Err
     if !writable(&archive) {
         return Err(std::io::Error::other("This archive format is read-only"));
     }
-    let workspace = ArchiveWorkspace::open(archive).map_err(std::io::Error::other)?;
+    let workspace =
+        ArchiveWorkspace::open_view(archive, Durability::View).map_err(std::io::Error::other)?;
     workspace.create_directory(&internal)?;
     workspace
         .commit(&mutation_operation(quality))
@@ -836,6 +866,8 @@ fn prepare_selection_owned(
         Some(internal),
         &ArchiveBudget::new(limits),
         None,
+        // The open cache keeps the file itself, for as long as programs use it.
+        Durability::Kept,
     )
     .map_err(|e| e.to_string())?;
     Ok(target.path().join(requested))

@@ -23,6 +23,8 @@ mod cache_crash_recovery;
 mod grouped_publication;
 #[path = "support/iso.rs"]
 mod iso;
+#[path = "support/output_durability.rs"]
+mod output_durability;
 #[path = "support/provenance_mutation.rs"]
 mod provenance_mutation;
 #[path = "support/seven_crc.rs"]
@@ -55,6 +57,12 @@ fn protected_archives_are_created_and_rebuilt_encrypted() {
 fn rar_archives_extract_and_open_with_or_without_password() {
     let _slot = slot();
     protected_archives::rar_archives_extract_and_open_with_or_without_password();
+}
+
+#[test]
+fn only_files_the_user_keeps_wait_for_their_device() {
+    let _slot = slot();
+    output_durability::only_files_the_user_keeps_wait_for_their_device();
 }
 
 fn assert_no_cache_entries(base: &Path) {

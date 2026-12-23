@@ -467,6 +467,9 @@ impl Platform for WindowsPlatform {
     fn copy_writer_verifies(&self, writer: &std::fs::File) -> bool {
         super::windows_file_copy::writer_verifies(writer)
     }
+    fn write_back_private_file(&self, file: &std::fs::File) -> std::io::Result<()> {
+        super::windows_copy_flush::write_back(file)
+    }
     fn read_output_at(
         &self,
         file: &std::fs::File,

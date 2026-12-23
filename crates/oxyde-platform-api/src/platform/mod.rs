@@ -1037,6 +1037,13 @@ pub trait Platform: Send + Sync {
     fn copy_writer_verifies(&self, _writer: &std::fs::File) -> bool {
         false
     }
+    /// Hands what was written to `file` to its device, so that a write the system
+    /// deferred and could not finish is reported here, without waiting for the device's
+    /// own cache as `sync_all` does: the file may not survive a power cut. For private
+    /// files nobody reads after a restart. Linux leaves them to the page cache.
+    fn write_back_private_file(&self, _file: &std::fs::File) -> std::io::Result<()> {
+        Ok(())
+    }
     /// Reads a copy's output at `offset`, without its cursor. Windows waits on an
     /// event of its own: the creation handle is asynchronous, and the native copy
     /// may still be using it.

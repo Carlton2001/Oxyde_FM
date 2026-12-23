@@ -9,6 +9,10 @@ pub enum Stage {
     BeforeBackupRemoval,
     CacheWritten,
     BrokerBeforeSourceRead,
+    /// A decoded file is on its device: the first path is the file, the second its root.
+    OutputDurable,
+    /// A view's file was handed to its device, whose cache was not waited for.
+    OutputWrittenBack,
 }
 type Hook = Box<dyn FnMut(Stage, &Path, &Path) -> io::Result<()>>;
 thread_local! { static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) }; }

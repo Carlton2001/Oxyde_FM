@@ -11,6 +11,8 @@ pub(crate) mod archive_volumes;
 pub(crate) mod archive_workspace;
 mod compression_output;
 mod compression_sources;
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) mod output_durability;
 #[cfg(any(target_os = "windows", not(test)))]
 pub(crate) use oxyde_fs::systems::destination_tree;
 pub(crate) use oxyde_fs::systems::file_ops;

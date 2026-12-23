@@ -8,6 +8,7 @@ use crate::systems::archive_workspace::{
 };
 use crate::systems::file_ops::archives::{ArchiveOperations, ArchiveViewBudget};
 use crate::systems::file_ops::{FileOperation, FileOperationManager, OpStatus};
+use crate::systems::output_durability::Durability;
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -94,7 +95,7 @@ impl ArchiveOperations for Archives {
         target: String,
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
     ) -> Result<Vec<ConflictEntry>, CommandError> {
-        let mut workspaces = ArchiveWorkspaces::default();
+        let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata);
         let target = workspaces
             .resolve(Path::new(&target), true)
             .map_err(CommandError::ArchiveError)?;
@@ -192,7 +193,7 @@ fn create_folder(
             locked.status = OpStatus::Running;
         }
     }
-    let workspace = ArchiveWorkspace::open_for_operation(archive, op)?;
+    let workspace = ArchiveWorkspace::open_for_operation(archive, op, Durability::View)?;
     op.lock().unwrap().set_archive_path_mappings(vec![(
         workspace.root().to_path_buf(),
         workspace.archive.clone(),
