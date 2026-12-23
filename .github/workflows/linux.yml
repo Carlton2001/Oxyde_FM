@@ -11,6 +11,8 @@ on:
       - about.toml
       - 'locales/**'
       - 'assets/**'
+      - 'assets_linux/**'
+      - 'docs/guides/shortcuts/*.md'
       - 'packaging/linux/**'
       - scripts/build-linux-packages.sh
       - scripts/check-linux.sh
