@@ -1,5 +1,8 @@
 //! Separate executable: allocator counters must not include other test suites.
-use oxyde_search::commands::search::{advanced_search, AdvancedSearchOptions, QuickSearchEvent};
+use oxyde_search::commands::search::{
+    advanced_search, search_as_on_an_internal_ssd_for_tests, AdvancedSearchOptions,
+    QuickSearchEvent,
+};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     fs::File,
@@ -214,6 +217,7 @@ fn peak_of_a_content_search(root: &std::path::Path, pattern: String) -> usize {
 
 #[test]
 fn the_threads_of_a_content_search_share_a_bounded_matching_memory() {
+    search_as_on_an_internal_ssd_for_tests();
     let limit = 48 * 1024 * 1024;
 
     // Random letters exhaust the cached automata, which leaves the state sets of the engine.

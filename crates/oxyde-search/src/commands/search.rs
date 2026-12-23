@@ -20,6 +20,8 @@ mod utf16_text;
 use content::{text_reader_contains_content, ContentPattern};
 pub use criteria::ArchiveSearchLimitation;
 use criteria::{SearchParams, SearchPattern};
+#[cfg(feature = "test-support")]
+pub use disk_turns::search_as_on_an_internal_ssd_for_tests;
 
 /// Native quick search, independent of the legacy two-panel session.
 pub enum QuickSearchEvent {

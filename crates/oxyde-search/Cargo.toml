@@ -8,6 +8,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Lets the tests of other crates read several files at once on any disk.
+test-support = []
+
 [dependencies]
 oxyde-core = { path = "../oxyde-core" }
 oxyde-platform-api = { path = "../oxyde-platform-api" }

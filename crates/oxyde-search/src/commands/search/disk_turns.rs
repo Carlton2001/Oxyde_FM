@@ -187,6 +187,17 @@ pub(super) struct Disk {
     several: bool,
 }
 
+#[cfg(feature = "test-support")]
+static INTERNAL_DISKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Every later search of the process takes its files for those of an internal solid-state
+/// disk, so that tests read several at once wherever their folder is.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub fn search_as_on_an_internal_ssd_for_tests() {
+    INTERNAL_DISKS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// What one search knows of the disks it reads.
 pub(super) struct Disks {
     /// The searched folder, and where it really is: the walk enters it through a link, the
@@ -203,6 +214,10 @@ pub(super) struct Disks {
 
 impl Disks {
     pub(super) fn new(root: &Path) -> Self {
+        #[cfg(feature = "test-support")]
+        if INTERNAL_DISKS.load(std::sync::atomic::Ordering::Relaxed) {
+            return Self::with(root, |_| 1 << 41, |_| true);
+        }
         Self::with(root, get_physical_disk_id, is_internal_ssd)
     }
 

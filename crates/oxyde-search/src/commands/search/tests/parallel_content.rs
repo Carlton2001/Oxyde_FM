@@ -33,8 +33,13 @@ fn params(options: &AdvancedSearchOptions) -> SearchParams {
     }
 }
 
-/// Walks with `threads` content threads, or none for 0, whatever the disk; `read` replaces
-/// the content search of the paths it answers.
+/// The disk of an internal solid-state drive, wherever the temporary folder is.
+fn internal_disk(root: &Path) -> Disks {
+    Disks::with(root, |_| 1 << 41, |_| true)
+}
+
+/// Walks with `threads` content threads, or none for 0; `read` replaces the content search
+/// of the paths it answers.
 fn find(
     root: &Path,
     limit: usize,
@@ -42,7 +47,14 @@ fn find(
     cancellation: &Arc<AtomicBool>,
     read: &(dyn Fn(&Path) -> Option<std::io::Result<bool>> + Sync),
 ) -> Found {
-    find_on(&Disks::new(root), root, limit, threads, cancellation, read)
+    find_on(
+        &internal_disk(root),
+        root,
+        limit,
+        threads,
+        cancellation,
+        read,
+    )
 }
 
 fn find_on(
@@ -52,6 +64,35 @@ fn find_on(
     threads: usize,
     cancellation: &Arc<AtomicBool>,
     read: &(dyn Fn(&Path) -> Option<std::io::Result<bool>> + Sync),
+) -> Found {
+    find_with(root, limit, cancellation, &|search| {
+        let finished = AtomicBool::new(false);
+        let stop = Stop {
+            cancellation,
+            finished: &finished,
+        };
+        let matches = |file: &ContentFile| {
+            read(&file.path).unwrap_or_else(|| {
+                let pattern = search.params.content.as_ref().unwrap();
+                file_contains_content(file, pattern, false, stop, disks)
+            })
+        };
+        if threads == 0 {
+            search.walk(&matches, None)
+        } else {
+            with_content_pool(threads, &finished, &matches, |pool| {
+                search.walk(&matches, Some(pool))
+            })
+        }
+    })
+}
+
+/// What `run` finds with a search for "needle" under `root`.
+fn find_with(
+    root: &Path,
+    limit: usize,
+    cancellation: &Arc<AtomicBool>,
+    run: &dyn Fn(&Search) -> Result<(), String>,
 ) -> Found {
     let options = options("needle");
     let params = params(&options);
@@ -89,24 +130,7 @@ fn find_on(
         index: &index,
         sender: &sender,
     };
-    let finished = AtomicBool::new(false);
-    let stop = Stop {
-        cancellation,
-        finished: &finished,
-    };
-    let matches = |file: &ContentFile| {
-        read(&file.path).unwrap_or_else(|| {
-            file_contains_content(file, params.content.as_ref().unwrap(), false, stop, disks)
-        })
-    };
-    if threads == 0 {
-        search.walk(&matches, None).unwrap();
-    } else {
-        with_content_pool(threads, &finished, &matches, |pool| {
-            search.walk(&matches, Some(pool))
-        })
-        .unwrap();
-    }
+    run(&search).unwrap();
     drop(sender);
     collector.join().unwrap()
 }
@@ -330,6 +354,34 @@ fn the_public_search_finds_what_a_sequential_walk_finds() {
         }
     }
     assert_eq!(matches, expected.matches);
+}
+
+#[test]
+fn a_search_on_an_internal_disk_reads_in_several_threads() {
+    static READERS: Mutex<Vec<thread::ThreadId>> = Mutex::new(Vec::new());
+    fn number(_: &Path) -> u64 {
+        READERS.lock().unwrap().push(thread::current().id());
+        1 << 41
+    }
+    let root = corpus();
+    let expected = find(root.path(), 100_000, 0, &running(), &|_| None);
+    for internal in [true, false] {
+        let disks = Disks::with(
+            root.path(),
+            number,
+            if internal { |_| true } else { |_| false },
+        );
+        let found = find_with(root.path(), 100_000, &running(), &|search| {
+            search.run_on(&disks)
+        });
+        assert_eq!(found, expected);
+        // The walking thread asks for the root; each file is asked for by its reader.
+        let own = thread::current().id();
+        let readers = std::mem::take(&mut *READERS.lock().unwrap());
+        let in_threads = readers.iter().any(|reader| *reader != own);
+        let processors = thread::available_parallelism().map_or(1, usize::from);
+        assert_eq!(in_threads, internal && processors > 1);
+    }
 }
 
 #[cfg(unix)]

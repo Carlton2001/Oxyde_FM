@@ -56,10 +56,13 @@ struct Candidate {
 
 impl Search<'_> {
     pub(super) fn run(&self) -> Result<(), String> {
+        self.run_on(&Disks::new(self.root))
+    }
+
+    fn run_on(&self, disks: &Disks) -> Result<(), String> {
         let Some(pattern) = &self.params.content else {
             return self.walk(&|_| Ok(true), None);
         };
-        let disks = Disks::new(self.root);
         // Set once this search needs no more content, unlike the caller's cancellation.
         let finished = AtomicBool::new(false);
         let stop = Stop {
@@ -67,7 +70,7 @@ impl Search<'_> {
             finished: &finished,
         };
         let matches = |file: &ContentFile| {
-            file_contains_content(file, pattern, self.options.ignore_accents, stop, &disks)
+            file_contains_content(file, pattern, self.options.ignore_accents, stop, disks)
         };
         let threads = std::thread::available_parallelism()
             .map_or(1, usize::from)
