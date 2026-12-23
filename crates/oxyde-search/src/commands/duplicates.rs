@@ -8,6 +8,7 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use crate::utils::hardware::{get_physical_disk_id, is_ssd};
 
@@ -63,6 +64,13 @@ pub struct DuplicateSearchOptions {
 }
 
 const PARTIAL_HASH_SIZE: usize = 4096;
+
+/// A file as the scan found it.
+#[derive(Debug)]
+struct ScannedFile {
+    path: PathBuf,
+    modified: Option<SystemTime>,
+}
 
 fn is_recycle_bin_name(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy().eq_ignore_ascii_case("$Recycle.Bin")
@@ -124,6 +132,233 @@ fn calculate_hash<P: AsRef<Path>>(
     }
 
     Ok(hasher.finalize())
+}
+
+/// Hash of a whole file no larger than the partial hashes, read once. `None` when it is no
+/// longer the file the scan found: a single read cannot notice a change by itself, so the
+/// size and date are compared once the content is read.
+fn hash_small_file(
+    path: &Path,
+    size: u64,
+    modified: Option<SystemTime>,
+) -> std::io::Result<Option<blake3::Hash>> {
+    let mut content = Vec::with_capacity(PARTIAL_HASH_SIZE + 1);
+    File::open(path)?
+        .take(PARTIAL_HASH_SIZE as u64 + 1)
+        .read_to_end(&mut content)?;
+    // The same query as the scan's, so that both dates come from the same source.
+    let metadata = std::fs::symlink_metadata(path)?;
+    let unchanged = content.len() as u64 == size
+        && metadata.is_file()
+        && metadata.len() == size
+        && metadata.modified().ok() == modified;
+    Ok(unchanged.then(|| blake3::hash(&content)))
+}
+
+fn report(
+    progress: &Mutex<DuplicatesProgress>,
+    stage: DuplicateStage,
+    current: usize,
+    total: usize,
+) {
+    if let Ok(mut value) = progress.lock() {
+        value.stage = stage;
+        value.current = current;
+        value.total = total;
+    }
+}
+
+/// Groups of at least two files whose whole contents have the same hash.
+fn identical_files(
+    groups_to_process: Vec<(u64, Vec<ScannedFile>)>,
+    by_name: bool,
+    progress: &Mutex<DuplicatesProgress>,
+    cancel: &AtomicBool,
+) -> Vec<(u64, Vec<PathBuf>)> {
+    // A locked or vanished file is skipped, but the window says the result is incomplete.
+    let skip_unreadable = |_error: std::io::Error| {
+        if !cancel.load(Ordering::Relaxed) {
+            if let Ok(mut value) = progress.lock() {
+                value.unreadable += 1;
+            }
+        }
+    };
+    let hash_or_skip = |result: std::io::Result<blake3::Hash>| result.map_err(skip_unreadable).ok();
+    // A partial hash of a small file already reads all of it. Small files wait for the last
+    // pass and are read once, as late as the full hash that decides for the larger ones.
+    let mut final_check_list = Vec::new();
+    let mut flat_potential = Vec::new();
+    for (size, files) in groups_to_process {
+        if size <= PARTIAL_HASH_SIZE as u64 {
+            final_check_list.extend(files.into_iter().map(|file| (size, file)));
+        } else {
+            flat_potential.extend(files.into_iter().map(|file| (size, file)));
+        }
+    }
+
+    // One file at a time per disk that pays for seeks; a solid-state disk
+    // reads several at once, bounded by the pool.
+    let vol_semaphores: Arc<DashMap<u64, Option<Arc<Mutex<()>>>>> = Arc::new(DashMap::new());
+    let disk_lock = |path: &Path| {
+        vol_semaphores
+            .entry(get_physical_disk_id(path))
+            .or_insert_with(|| (!is_ssd(path)).then(|| Arc::new(Mutex::new(()))))
+            .clone()
+    };
+    let hashed = AtomicUsize::new(0);
+    let hash_total = flat_potential.len();
+    if hash_total > 0 {
+        report(progress, DuplicateStage::Hashing, 0, hash_total);
+    }
+    let partial_results: Vec<Option<(u64, ScannedFile, blake3::Hash)>> = flat_potential
+        .into_par_iter()
+        .map(|(size, file)| {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let lock = disk_lock(&file.path);
+            let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
+            let hash = hash_or_skip(calculate_hash(
+                &file.path,
+                Some(PARTIAL_HASH_SIZE),
+                false,
+                cancel,
+            ))?;
+            let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
+            if count.is_multiple_of(20) {
+                report(progress, DuplicateStage::Hashing, count, hash_total);
+            }
+            Some((size, file, hash))
+        })
+        .collect();
+
+    if cancel.load(Ordering::Relaxed) {
+        return vec![];
+    }
+
+    let mut partial_start_groups: HashMap<(u64, blake3::Hash), Vec<ScannedFile>> = HashMap::new();
+    for res in partial_results.into_iter().flatten() {
+        partial_start_groups
+            .entry((res.0, res.2))
+            .or_default()
+            .push(res.1);
+    }
+
+    // The start hash stays in the key: files that only share their end
+    // are not sent to the full hash together.
+    let mut end_check_list = Vec::new();
+    for ((size, start), files) in partial_start_groups {
+        if files.len() > 1 {
+            for file in files {
+                end_check_list.push((size, start, file));
+            }
+        }
+    }
+
+    hashed.store(0, Ordering::Relaxed);
+    let hash_total = end_check_list.len();
+    if hash_total > 0 {
+        report(progress, DuplicateStage::Hashing, 0, hash_total);
+    }
+    let partial_end_results: Vec<Option<(u64, blake3::Hash, ScannedFile, blake3::Hash)>> =
+        end_check_list
+            .into_par_iter()
+            .map(|(size, start, file)| {
+                if cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
+                let lock = disk_lock(&file.path);
+                let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
+                let hash = hash_or_skip(calculate_hash(
+                    &file.path,
+                    Some(PARTIAL_HASH_SIZE),
+                    true,
+                    cancel,
+                ))?;
+                let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
+                if count.is_multiple_of(20) {
+                    report(progress, DuplicateStage::Hashing, count, hash_total);
+                }
+                Some((size, start, file, hash))
+            })
+            .collect();
+
+    if cancel.load(Ordering::Relaxed) {
+        return vec![];
+    }
+
+    let mut partial_end_groups: HashMap<(u64, blake3::Hash, blake3::Hash), Vec<ScannedFile>> =
+        HashMap::new();
+    for (size, start, file, end) in partial_end_results.into_iter().flatten() {
+        partial_end_groups
+            .entry((size, start, end))
+            .or_default()
+            .push(file);
+    }
+
+    for ((size, _, _), files) in partial_end_groups {
+        if files.len() > 1 {
+            final_check_list.extend(files.into_iter().map(|file| (size, file)));
+        }
+    }
+
+    let hash_total = final_check_list.len();
+    if hash_total == 0 {
+        return vec![];
+    }
+
+    hashed.store(0, Ordering::Relaxed);
+    report(progress, DuplicateStage::Hashing, 0, hash_total);
+    let full_results: Vec<Option<(u64, PathBuf, blake3::Hash)>> = final_check_list
+        .into_par_iter()
+        .map(|(size, file)| {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let lock = disk_lock(&file.path);
+            let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
+            // A small file that changed since the scan is dropped, without counting as unreadable.
+            let hash = if size <= PARTIAL_HASH_SIZE as u64 {
+                hash_small_file(&file.path, size, file.modified)
+            } else {
+                calculate_hash(&file.path, None, false, cancel).map(Some)
+            }
+            .unwrap_or_else(|error| {
+                skip_unreadable(error);
+                None
+            })?;
+            let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
+            if count.is_multiple_of(20) {
+                report(progress, DuplicateStage::Hashing, count, hash_total);
+            }
+            Some((size, file.path, hash))
+        })
+        .collect();
+
+    if cancel.load(Ordering::Relaxed) {
+        return vec![];
+    }
+
+    let mut final_groups: HashMap<(u64, blake3::Hash, Option<String>), Vec<PathBuf>> =
+        HashMap::new();
+    for res in full_results.into_iter().flatten() {
+        let name = by_name.then(|| {
+            res.1
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase()
+        });
+        final_groups
+            .entry((res.0, res.2, name))
+            .or_default()
+            .push(res.1);
+    }
+    final_groups
+        .into_iter()
+        .filter(|(_, paths)| paths.len() > 1)
+        .map(|((size, _, _), paths)| (size, paths))
+        .collect()
 }
 
 pub async fn find_duplicates(
@@ -192,25 +427,7 @@ pub async fn find_duplicates(
                 return Err(error);
             }
         }
-        let report = |stage: DuplicateStage, current: usize, total: usize| {
-            if let Ok(mut value) = progress.lock() {
-                value.stage = stage;
-                value.current = current;
-                value.total = total;
-            }
-        };
-        report(DuplicateStage::Scanning, 0, 0);
-        // A locked or vanished file is skipped, but the window says the result is incomplete.
-        let hash_or_skip = |result: std::io::Result<blake3::Hash>| match result {
-            Ok(hash) => Some(hash),
-            Err(_) if cancel_flag.load(Ordering::Relaxed) => None,
-            Err(_) => {
-                if let Ok(mut value) = progress.lock() {
-                    value.unreadable += 1;
-                }
-                None
-            }
-        };
+        report(&progress, DuplicateStage::Scanning, 0, 0);
         // 1. Collect all files and group by selected criteria (Parallel Scan)
         #[derive(PartialEq, Eq, Hash, Debug)]
         struct GroupKey {
@@ -218,7 +435,7 @@ pub async fn find_duplicates(
             size: Option<u64>,
         }
 
-        let initial_groups: Arc<Mutex<HashMap<GroupKey, Vec<PathBuf>>>> =
+        let initial_groups: Arc<Mutex<HashMap<GroupKey, Vec<ScannedFile>>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let file_count = Arc::new(AtomicUsize::new(0));
 
@@ -272,13 +489,13 @@ pub async fn find_duplicates(
                         }
 
                         let mut groups = initial_groups.lock().unwrap();
-                        groups
-                            .entry(key)
-                            .or_default()
-                            .push(entry.path().to_path_buf());
+                        groups.entry(key).or_default().push(ScannedFile {
+                            path: entry.path(),
+                            modified: metadata.modified().ok(),
+                        });
                         let count = file_count.fetch_add(1, Ordering::Relaxed) + 1;
                         if count.is_multiple_of(100) {
-                            report(DuplicateStage::Scanning, count, 0);
+                            report(&progress, DuplicateStage::Scanning, count, 0);
                         }
                     }
                 }
@@ -286,6 +503,7 @@ pub async fn find_duplicates(
         });
 
         report(
+            &progress,
             DuplicateStage::Scanning,
             file_count.load(Ordering::Relaxed),
             0,
@@ -300,7 +518,7 @@ pub async fn find_duplicates(
         }
 
         // Filter groups with at least 2 files
-        let groups_to_process: Vec<(u64, Vec<PathBuf>)> = initial_groups
+        let groups_to_process: Vec<(u64, Vec<ScannedFile>)> = initial_groups
             .into_iter()
             .filter(|(_, files)| files.len() > 1)
             .map(|(key, files)| (key.size.unwrap_or(0), files))
@@ -309,9 +527,9 @@ pub async fn find_duplicates(
         // If not checking content, we are done
         if !options.by_content {
             let mut result_groups = Vec::new();
-            for (size, paths) in groups_to_process {
+            for (size, scanned) in groups_to_process {
                 let mut files = Vec::new();
-                for p in paths {
+                for ScannedFile { path: p, .. } in scanned {
                     if cancel_flag.load(Ordering::Relaxed) {
                         return Ok(vec![]);
                     }
@@ -341,197 +559,22 @@ pub async fn find_duplicates(
             return Ok(result_groups);
         }
 
-        // --- HASHING LOGIC (only if by_content is true) ---
-
-        let total_to_hash = groups_to_process
-            .iter()
-            .map(|(_, files)| files.len())
-            .sum::<usize>();
-        if total_to_hash == 0 {
-            return Ok(vec![]);
-        }
-
-        let mut flat_potential = Vec::with_capacity(total_to_hash);
-        for (size, files) in groups_to_process {
-            for path in files {
-                flat_potential.push((size, path));
-            }
-        }
-
-        // One file at a time per disk that pays for seeks; a solid-state disk
-        // reads several at once, bounded by the pool.
-        let vol_semaphores: Arc<DashMap<u64, Option<Arc<Mutex<()>>>>> = Arc::new(DashMap::new());
-        let disk_lock = |path: &Path| {
-            vol_semaphores
-                .entry(get_physical_disk_id(path))
-                .or_insert_with(|| (!is_ssd(path)).then(|| Arc::new(Mutex::new(()))))
-                .clone()
-        };
-        let hashed = AtomicUsize::new(0);
-        report(DuplicateStage::Hashing, 0, total_to_hash);
-        let hash_total = total_to_hash;
-        let partial_results: Vec<Option<(u64, PathBuf, blake3::Hash)>> = flat_potential
-            .into_par_iter()
-            .map(|(size, path)| {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    return None;
-                }
-                let lock = disk_lock(&path);
-                let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
-                let limit = if size > PARTIAL_HASH_SIZE as u64 {
-                    Some(PARTIAL_HASH_SIZE)
-                } else {
-                    None
-                };
-                let hash = hash_or_skip(calculate_hash(&path, limit, false, &cancel_flag))?;
-                let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
-                if count.is_multiple_of(20) {
-                    report(DuplicateStage::Hashing, count, hash_total);
-                }
-                Some((size, path, hash))
-            })
-            .collect();
-
+        let final_groups =
+            identical_files(groups_to_process, options.by_name, &progress, &cancel_flag);
         if cancel_flag.load(Ordering::Relaxed) {
             return Ok(vec![]);
-        }
-
-        let mut partial_start_groups: HashMap<(u64, blake3::Hash), Vec<PathBuf>> = HashMap::new();
-        for res in partial_results.into_iter().flatten() {
-            partial_start_groups
-                .entry((res.0, res.2))
-                .or_default()
-                .push(res.1);
-        }
-
-        // The start hash stays in the key: files that only share their end
-        // are not sent to the full hash together.
-        let mut end_check_list = Vec::new();
-        for ((size, start), files) in partial_start_groups {
-            if files.len() > 1 {
-                for path in files {
-                    end_check_list.push((size, start, path));
-                }
-            }
-        }
-
-        let total_end = end_check_list.len();
-        if total_end == 0 {
-            return Ok(vec![]);
-        }
-
-        hashed.store(0, Ordering::Relaxed);
-        let hash_total = total_end;
-        report(DuplicateStage::Hashing, 0, hash_total);
-        let partial_end_results: Vec<Option<(u64, blake3::Hash, PathBuf, blake3::Hash)>> =
-            end_check_list
-                .into_par_iter()
-                .map(|(size, start, path)| {
-                    if cancel_flag.load(Ordering::Relaxed) {
-                        return None;
-                    }
-                    let lock = disk_lock(&path);
-                    let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
-                    let limit = if size > PARTIAL_HASH_SIZE as u64 {
-                        Some(PARTIAL_HASH_SIZE)
-                    } else {
-                        None
-                    };
-                    let hash = hash_or_skip(calculate_hash(&path, limit, true, &cancel_flag))?;
-                    let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
-                    if count.is_multiple_of(20) {
-                        report(DuplicateStage::Hashing, count, hash_total);
-                    }
-                    Some((size, start, path, hash))
-                })
-                .collect();
-
-        if cancel_flag.load(Ordering::Relaxed) {
-            return Ok(vec![]);
-        }
-
-        let mut partial_end_groups: HashMap<(u64, blake3::Hash, blake3::Hash), Vec<PathBuf>> =
-            HashMap::new();
-        for (size, start, path, end) in partial_end_results.into_iter().flatten() {
-            partial_end_groups
-                .entry((size, start, end))
-                .or_default()
-                .push(path);
-        }
-
-        let mut final_check_list = Vec::new();
-        for ((size, _, _), files) in partial_end_groups {
-            if files.len() > 1 {
-                for path in files {
-                    final_check_list.push((size, path));
-                }
-            }
-        }
-
-        let total_final = final_check_list.len();
-        if total_final == 0 {
-            return Ok(vec![]);
-        }
-
-        hashed.store(0, Ordering::Relaxed);
-        let hash_total = total_final;
-        report(DuplicateStage::Hashing, 0, hash_total);
-        let full_results: Vec<Option<(u64, PathBuf, blake3::Hash)>> = final_check_list
-            .into_par_iter()
-            .map(|(size, path)| {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    return None;
-                }
-                let lock = disk_lock(&path);
-                let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
-                let hash = hash_or_skip(calculate_hash(&path, None, false, &cancel_flag))?;
-                let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
-                if count.is_multiple_of(20) {
-                    report(DuplicateStage::Hashing, count, hash_total);
-                }
-                Some((size, path, hash))
-            })
-            .collect();
-
-        if cancel_flag.load(Ordering::Relaxed) {
-            return Ok(vec![]);
-        }
-
-        let mut final_groups: HashMap<(u64, blake3::Hash, Option<String>), Vec<PathBuf>> =
-            HashMap::new();
-        for res in full_results.into_iter().flatten() {
-            let name = options.by_name.then(|| {
-                res.1
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_lowercase()
-            });
-            final_groups
-                .entry((res.0, res.2, name))
-                .or_default()
-                .push(res.1);
         }
 
         let mut result_groups = Vec::new();
-        for ((size, _, _), paths) in final_groups {
-            if paths.len() > 1 {
-                let mut files = Vec::new();
-                for p in paths {
-                    if let Ok(entry) = crate::models::file_entry::get_file_entry_from_path(&p) {
-                        files.push(entry);
-                    }
+        for (size, paths) in final_groups {
+            let mut files = Vec::new();
+            for p in paths {
+                if let Ok(entry) = crate::models::file_entry::get_file_entry_from_path(&p) {
+                    files.push(entry);
                 }
-                if files.len() > 1 {
-                    result_groups.push(DuplicateGroup {
-                        size: if options.by_size || options.by_content {
-                            size
-                        } else {
-                            files.iter().map(|file| file.size).min().unwrap_or(0)
-                        },
-                        files,
-                    });
-                }
+            }
+            if files.len() > 1 {
+                result_groups.push(DuplicateGroup { size, files });
             }
         }
 
@@ -556,6 +599,10 @@ pub fn cancel_find_duplicates(state: &DuplicateSearchState) {
 #[cfg(test)]
 #[path = "duplicates/tests/exclusions.rs"]
 mod exclusion_tests;
+
+#[cfg(test)]
+#[path = "duplicates/tests/content.rs"]
+mod content_tests;
 
 #[cfg(test)]
 #[path = "duplicates/tests/sizes.rs"]
