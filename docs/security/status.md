@@ -41,8 +41,8 @@ On Linux, the **Open and Save dialogs** option makes Oxyde the file chooser of t
 ## Where to work
 
 - Confinement/launch: `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `windows_process_launch.rs`, `crates/oxyde-archive-io-worker/`, `crates/oxyde-archive-list-worker/`, `crates/oxyde-image-worker/`, `crates/oxyde-folder-launcher/`.
-- Budgets/pressure: `crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `preview_budget.rs`.
-- Deletions: `crates/oxyde-platform-windows/src/platform/windows_shell_delete*`, `systems/file_ops/delete.rs`, `execution.rs`.
-- Archives/recovery in [`oxyde-archive`](../../crates/oxyde-archive/src/systems/): `systems/archive_io.rs`, `archive_encode.rs`, `archive_workspace/native_commit.rs`, `archive_open_cache/recovery.rs`, `utils/tar_fidelity.rs`.
+- Budgets/pressure: `crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `crates/oxyde-ui/src/preview_budget.rs`.
+- Deletions: `crates/oxyde-platform-windows/src/platform/windows_shell_delete*`, `crates/oxyde-fs/src/systems/file_ops/delete.rs`, `crates/oxyde-fs/src/systems/file_ops/execution.rs`.
+- Archives/recovery in [`oxyde-archive`](../../crates/oxyde-archive/src/): `systems/archive_io.rs`, `systems/archive_encode.rs`, `systems/archive_workspace/native_commit.rs`, `systems/archive_open_cache/recovery.rs`, `utils/tar_fidelity.rs`.
 
 Before resuming a point, pick its ID and define the expected proof. A refactor or visual check does not close a security limit. Any new validation states revision, target and scope. See also the [dependency decision](dependencies.md) and [shutdown contract](../diagnostics/shutdown.md).

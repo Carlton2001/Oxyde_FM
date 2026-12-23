@@ -13,7 +13,7 @@ Lossy conversion would map each invalid byte to `U+FFFD`, so `photo-\xe9t\xe9.jp
 
 Accepting those operations, as Nautilus does, would require keeping bytes throughout the operation engine and the Undo/Redo journal.
 
-Code: `models/file_entry.rs` (`has_invalid_name`), `models/error.rs`, `file_ops/scheduler.rs`, `ops/conflicts.rs`, `commands/io.rs`, `commands/search.rs`.
+Code: `crates/oxyde-core/src/models/file_entry.rs` (`has_invalid_name`), `crates/oxyde-core/src/models/error.rs`, `crates/oxyde-fs/src/systems/file_ops/scheduler.rs`, `crates/oxyde-fs/src/commands/ops/conflicts.rs`, `crates/oxyde-fs/src/commands/io.rs`, `crates/oxyde-search/src/commands/search.rs`.
 
 ## Windows
 
@@ -21,7 +21,7 @@ A Windows API reads its text up to the first NUL. Handed the escaped text, it wo
 
 The previews (icons, thumbnails, PDF, video), opening, Properties, the shell context menu, the clipboard and dragging out of Oxyde use the decoded path. File operations refuse such a name, as on Linux.
 
-Code: `utils/path_text.rs`, `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `crates/oxyde-platform-windows/src/platform/windows_shell_selection.rs` (`shell_wide`).
+Code: `crates/oxyde-core/src/utils/path_text.rs`, `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `crates/oxyde-platform-windows/src/platform/windows_shell_selection.rs` (`shell_wide`).
 
 ## Pitfalls
 
