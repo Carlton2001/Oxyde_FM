@@ -2,6 +2,7 @@
 //! Explorer's submenu shows them; any other application through Windows's own chooser.
 use super::windows_com::ComApartment;
 use crate::models::{ApplicationChoice, ApplicationFit, ApplicationIcon, MenuIcon};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::HWND;
@@ -175,6 +176,32 @@ fn target_size_logos(location: &str, resolved: &Path) -> Vec<PathBuf> {
     logos
 }
 
+/// Beyond any logo a package ships: 1240 pixels a side and 256 KiB for the largest.
+const MAX_LOGO_SIDE: u32 = 2048;
+const MAX_LOGO_BYTES: u64 = 1024 * 1024;
+const MAX_LOGO_ALLOC: u64 = 32 * 1024 * 1024;
+
+/// Decodes a logo within the limits above: the file is the application's, not Oxyde's.
+fn open_logo(path: &Path) -> Option<image::DynamicImage> {
+    let format = image::ImageFormat::from_path(path).ok()?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_LOGO_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MAX_LOGO_BYTES {
+        return None;
+    }
+    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_LOGO_SIDE);
+    limits.max_image_height = Some(MAX_LOGO_SIDE);
+    limits.max_alloc = Some(MAX_LOGO_ALLOC);
+    reader.limits(limits);
+    reader.decode().ok()
+}
+
 /// A packaged application names its logo as an indirect resource, resolved to a file.
 fn indirect_icon(location: &str) -> Option<image::RgbaImage> {
     let source = HSTRING::from(location);
@@ -185,8 +212,8 @@ fn indirect_icon(location: &str) -> Option<image::RgbaImage> {
     let image = target_size_logos(location, &resolved)
         .into_iter()
         .find(|logo| logo.is_file())
-        .and_then(|logo| image::open(logo).ok())
-        .or_else(|| image::open(&resolved).ok())?
+        .and_then(|logo| open_logo(&logo))
+        .or_else(|| open_logo(&resolved))?
         .into_rgba8();
     Some(image::imageops::resize(
         &image,
@@ -299,3 +326,7 @@ pub(super) fn choose(paths: &[String], owner: HWND) -> Result<(), String> {
 #[cfg(test)]
 #[path = "windows_open_with/tests/extensions.rs"]
 mod extensions_tests;
+
+#[cfg(test)]
+#[path = "windows_open_with/tests/logos.rs"]
+mod logos_tests;
