@@ -21,10 +21,5 @@ pub use windows::{
     finish_failed_worker_shutdown, finish_process_shutdown, initialize_preview_worker,
 };
 
-/// Historical name shared by the standalone archive and media codecs.
-pub fn finish_archive_worker_shutdown() -> Result<(), String> {
-    finish_process_shutdown()
-}
-
 #[cfg(test)]
 mod tests;

@@ -100,6 +100,6 @@ pub fn run_if_requested() -> bool {
         let _ = writeln!(std::io::stderr(), "Archive worker failed: {error}");
     }
     // stdout was flushed. No application cleanup or user state exists here.
-    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_process_shutdown();
     true
 }

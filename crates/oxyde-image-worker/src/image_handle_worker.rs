@@ -23,7 +23,7 @@ pub fn run_if_requested(svg: &image_preview_decode::SvgDecoder<'_>) -> bool {
         if let Err(error) = result {
             let _ = writeln!(io::stderr(), "Image session failed: {error}");
         }
-        let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
+        let _ = oxyde_worker_runtime::finish_process_shutdown();
         return true;
     }
     let is = |name: &str| flag.as_deref() == Some(std::ffi::OsStr::new(name));
@@ -78,6 +78,6 @@ pub fn run_if_requested(svg: &image_preview_decode::SvgDecoder<'_>) -> bool {
         let _ = writeln!(io::stderr(), "Image worker failed: {error}");
         let _ = oxyde_worker_runtime::finish_failed_worker_shutdown();
     }
-    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_process_shutdown();
     true
 }

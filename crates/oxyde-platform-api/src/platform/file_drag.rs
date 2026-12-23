@@ -39,7 +39,6 @@ pub struct NativeFileDrop {
 /// Outlook attachments and messages). Dropping it unused aborts the transfer.
 pub struct StreamedFiles(pub Box<dyn StreamedSource>);
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub trait StreamedSource: Send {
     /// Blocking: writes every file into the staging folder.
     fn extract(self: Box<Self>) -> Result<(Vec<String>, DropStaging), String>;
@@ -82,9 +81,7 @@ impl Drop for DropStaging {
 
 /// What a native session offers besides the paths, read in the background beforehand.
 #[derive(Clone, Default)]
-pub struct FileDragItems(
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))] pub Option<Vec<u8>>,
-);
+pub struct FileDragItems(pub Option<Vec<u8>>);
 
 pub struct FileDragFeedback {
     pub effect: FileDropEffect,

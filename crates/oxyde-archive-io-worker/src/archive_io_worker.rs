@@ -137,7 +137,7 @@ pub fn run_if_requested() -> bool {
     if let Err(error) = result {
         let _ = writeln!(io::stderr(), "Archive IO worker failed: {error}");
     }
-    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_process_shutdown();
     true
 }
 

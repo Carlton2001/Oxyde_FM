@@ -60,6 +60,6 @@ pub fn run_if_requested() -> bool {
         let _ = writeln!(io::stderr(), "Office text worker failed: {error}");
         let _ = oxyde_worker_runtime::finish_failed_worker_shutdown();
     }
-    let _ = oxyde_worker_runtime::finish_archive_worker_shutdown();
+    let _ = oxyde_worker_runtime::finish_process_shutdown();
     true
 }

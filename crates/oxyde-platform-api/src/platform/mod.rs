@@ -125,7 +125,6 @@ pub struct MountPlace {
 }
 
 impl MountPlace {
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub fn new(device: u64, mount: Option<u64>) -> Self {
         Self { device, mount }
     }
@@ -144,7 +143,20 @@ impl MountPlace {
 /// or holds back its requests for the duration of a cleanup section.
 #[doc(hidden)]
 pub struct IoCancellationGuard {
-    pub _state: Box<dyn std::any::Any>,
+    state: Box<dyn std::any::Any>,
+}
+impl IoCancellationGuard {
+    /// Holds `state` until the guard is dropped.
+    pub fn new(state: impl std::any::Any) -> Self {
+        Self {
+            state: Box::new(state),
+        }
+    }
+
+    /// The held state, for the platform that built the guard to inspect.
+    pub fn state(&self) -> &dyn std::any::Any {
+        self.state.as_ref()
+    }
 }
 
 /// The item receipt is independent of a later failure of the native operation.
@@ -762,17 +774,13 @@ pub trait Platform: Send + Sync {
         _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
         _pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> std::io::Result<IoCancellationGuard> {
-        Ok(IoCancellationGuard {
-            _state: Box::new(()),
-        })
+        Ok(IoCancellationGuard::new(()))
     }
     /// Keep cleanup I/O on this thread from being interrupted by an enclosing
     /// broker scope that is already stopping.
     #[doc(hidden)]
     fn suspend_broker_io_cancellation(&self) -> IoCancellationGuard {
-        IoCancellationGuard {
-            _state: Box::new(()),
-        }
+        IoCancellationGuard::new(())
     }
     #[doc(hidden)]
     fn retain_archive_source(

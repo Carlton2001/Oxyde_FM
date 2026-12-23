@@ -64,8 +64,8 @@ fn nested_deadline_shares_one_monitor_honors_pause_and_leaves_outer_io_usable() 
             )
             .unwrap();
             let inner = watch(Duration::from_millis(100), Default::default(), inner_pause).unwrap();
-            let outer_state = outer._state.downcast_ref::<Scope>().unwrap();
-            let inner_state = inner._state.downcast_ref::<Scope>().unwrap();
+            let outer_state = outer.state().downcast_ref::<Scope>().unwrap();
+            let inner_state = inner.state().downcast_ref::<Scope>().unwrap();
             assert!(Arc::ptr_eq(&outer_state.monitor, &inner_state.monitor));
             sender.send(None).unwrap();
             let error = input.read_exact(&mut [0]).unwrap_err();

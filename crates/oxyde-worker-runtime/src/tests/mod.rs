@@ -24,7 +24,7 @@ fn worker_lifetime() {
         if mode == "failure" {
             crate::finish_failed_worker_shutdown().unwrap();
         } else {
-            crate::finish_archive_worker_shutdown().unwrap();
+            crate::finish_process_shutdown().unwrap();
         }
         panic!("TerminateProcess returned");
     }
@@ -71,5 +71,5 @@ fn worker_lifetime() {
     assert!(child.try_wait().unwrap().is_none());
     drop(input);
     assert_eq!(child.wait().unwrap().signal(), Some(9));
-    crate::finish_archive_worker_shutdown().unwrap();
+    crate::finish_process_shutdown().unwrap();
 }

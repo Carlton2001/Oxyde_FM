@@ -30,7 +30,6 @@ impl Drop for Deferral {
 
 /// Whether the copy running on this thread may skip its own flush.
 /// Read by the Linux copy only.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn deferred() -> bool {
     DEFERRED.with(Cell::get)
 }

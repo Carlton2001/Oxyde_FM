@@ -186,9 +186,7 @@ pub(super) fn watch(
             pause,
         });
     }
-    Ok(super::IoCancellationGuard {
-        _state: Box::new(Scope { monitor, id }),
-    })
+    Ok(super::IoCancellationGuard::new(Scope { monitor, id }))
 }
 /// Lets cleanup run its own I/O while an enclosing scope is already stopping.
 /// The flag is raised under the scopes lock, so once this returns no request
@@ -212,9 +210,7 @@ pub(super) fn suspend() -> super::IoCancellationGuard {
             .unwrap_or_else(|error| error.into_inner());
         monitor.state.suspended.fetch_add(1, Ordering::AcqRel);
     }
-    super::IoCancellationGuard {
-        _state: Box::new(Suspension(monitor)),
-    }
+    super::IoCancellationGuard::new(Suspension(monitor))
 }
 #[cfg(test)]
 #[path = "windows_broker_cancellation/tests/native_io.rs"]
