@@ -171,6 +171,33 @@ fn an_archive_rewritten_under_all_its_dates_is_read_again() {
     });
 }
 
+/// The index of a large archive is validated once its folder is shown: nothing may hold the
+/// file meanwhile.
+#[cfg(target_os = "windows")]
+#[test]
+fn a_large_archive_can_be_renamed_as_soon_as_its_folder_is_shown() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = temp.path().join("large.zip");
+        let mut writer =
+            zip::ZipWriter::new(io::BufWriter::new(fs::File::create(&archive).unwrap()));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for index in 0..60_000 {
+            writer
+                .start_file(format!("folder/{index:06}.txt"), options)
+                .unwrap();
+        }
+        writer.finish().unwrap().into_inner().unwrap();
+        settle();
+        let renamed = temp.path().join("renamed.zip");
+        assert_eq!(list(&archive, "").unwrap().len(), 1);
+        fs::rename(&archive, &renamed).unwrap();
+        assert_eq!(list(&renamed, "").unwrap().len(), 1);
+    });
+}
+
 #[test]
 fn a_split_rar_keeps_its_index_until_one_of_its_volumes_changes() {
     let _slot = slot();

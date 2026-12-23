@@ -251,7 +251,7 @@ pub(crate) struct Reading {
     secret: Option<ArchiveSecret>,
     stamp: Stamp,
     /// Held during the read: on Windows, no program writes or replaces the file meanwhile.
-    _files: Vec<std::fs::File>,
+    files: Vec<std::fs::File>,
 }
 
 impl Reading {
@@ -262,13 +262,16 @@ impl Reading {
             archive: archive.to_path_buf(),
             secret: secret.cloned(),
             stamp,
-            _files: files,
+            files,
         })
     }
 
     /// Keeps the index received beside a folder; a large one is validated aside, so the
     /// folder shows at once.
-    pub(crate) fn keep_reply(self, reply: IndexReply) {
+    pub(crate) fn keep_reply(mut self, reply: IndexReply) {
+        // The folder shows from here: the user may rename the archive while its index is
+        // validated. The second stamp tells a change.
+        self.files.clear();
         let small = reply.size() <= SMALL_REPLY;
         let keep = move || {
             if let Some(entries) = reply.validate(&self.archive) {
@@ -286,7 +289,8 @@ impl Reading {
     }
 
     /// Keeps the validated `entries` read since [`Reading::begin`], unless the file changed.
-    pub(crate) fn keep(self, entries: &[FileEntry]) {
+    pub(crate) fn keep(mut self, entries: &[FileEntry]) {
+        self.files.clear();
         let Some(index) = Index::new(&self.archive, entries) else {
             return;
         };

@@ -43,7 +43,7 @@ fn keep_now(archive: &Path, secret: Option<&ArchiveSecret>, entries: &[FileEntry
         archive: archive.to_path_buf(),
         secret: secret.cloned(),
         stamp,
-        _files: files,
+        files,
     }
     .keep(entries);
 }
@@ -143,7 +143,7 @@ fn an_archive_changed_too_recently_or_during_its_reading_is_not_kept() {
         archive: archive.clone(),
         secret: None,
         stamp,
-        _files: Vec::new(),
+        files: Vec::new(),
     }
     .keep(&entries(&archive));
     assert!(store().of(&archive).is_none());
