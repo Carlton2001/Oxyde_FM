@@ -286,7 +286,9 @@ fn on_internal_bus(handle: HANDLE) -> Option<bool> {
 }
 
 /// RAID is the machine's own storage controller, as Intel RST presents its NVMe and SATA
-/// disks; a USB enclosure reports USB whatever it holds. UFS is flash soldered to the board.
+/// disks. UFS is flash soldered to the board. An enclosure reached over USB reports USB, but
+/// a Thunderbolt or USB4 one that tunnels PCI Express reports NVMe: it counts as internal,
+/// since such a disk takes several readers as well as one inside the machine.
 /// USB, 1394, SD, MMC, iSCSI, Fibre Channel, SAS shelves, storage spaces, virtual disks and
 /// unknown or future buses are not known to be internal.
 fn is_internal_bus(bus: STORAGE_BUS_TYPE) -> bool {
