@@ -139,6 +139,45 @@ fn names_alone_hide_the_same_files_as_a_listing() {
     }
 }
 
+/// The names of the entries under `root` whose metadata was read since the last call.
+#[cfg(target_os = "linux")]
+fn metadata_reads(root: &Path) -> std::collections::BTreeSet<String> {
+    let mut reads = METADATA_READS.lock().unwrap();
+    let (own, others) = std::mem::take(&mut *reads)
+        .into_iter()
+        .partition(|path| path.starts_with(root));
+    *reads = others;
+    let own: Vec<PathBuf> = own;
+    own.iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_the_files_whose_name_matches_have_their_metadata_read() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(temp.path().join("folder")).unwrap();
+    for name in ["needle", ".needle", "needle~", "other", "folder/another"] {
+        std::fs::write(temp.path().join(name), b"fixture").unwrap();
+    }
+    for advanced in [false, true] {
+        // A folder is always read, to be entered or not.
+        assert_eq!(search(temp.path(), advanced, false, false).len(), 1);
+        let reads = metadata_reads(temp.path());
+        let reads: Vec<_> = reads.iter().map(String::as_str).collect();
+        assert_eq!(reads, ["folder", "needle"], "advanced={advanced}");
+        assert_eq!(search(temp.path(), advanced, true, false).len(), 3);
+        let reads = metadata_reads(temp.path());
+        let reads: Vec<_> = reads.iter().map(String::as_str).collect();
+        assert_eq!(
+            reads,
+            [".needle", "folder", "needle", "needle~"],
+            "advanced={advanced}"
+        );
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn entries_with_unreadable_metadata_are_not_results() {

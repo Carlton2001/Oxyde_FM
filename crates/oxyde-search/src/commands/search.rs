@@ -219,6 +219,20 @@ fn advanced_search_with_indexer(
     receiver
 }
 
+/// The metadata of an entry of a walk. Outside Windows, each call is a system call.
+fn entry_metadata(entry: &walkdir::DirEntry) -> walkdir::Result<std::fs::Metadata> {
+    #[cfg(test)]
+    METADATA_READS
+        .lock()
+        .unwrap()
+        .push(entry.path().to_path_buf());
+    entry.metadata()
+}
+
+/// The entries whose metadata the walks of the tests read.
+#[cfg(test)]
+static METADATA_READS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
 pub fn quick_search(
     root: String,
     query: String,
@@ -263,7 +277,7 @@ pub fn quick_search(
                 let (hidden, system, _) = match named {
                     Some(named) => named,
                     None => {
-                        let Ok(metadata) = entry.metadata() else {
+                        let Ok(metadata) = entry_metadata(entry) else {
                             return false;
                         };
                         attributes.of(entry.path(), &metadata, &name)
@@ -291,7 +305,7 @@ pub fn quick_search(
             }
             let name = entry.file_name().to_string_lossy().into_owned();
             if pattern.matches(&name) {
-                if let Ok(metadata) = entry.metadata() {
+                if let Ok(metadata) = entry_metadata(&entry) {
                     let (hidden, system, _) =
                         attributes.borrow_mut().of(entry.path(), &metadata, &name);
                     batch.push(

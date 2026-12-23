@@ -4,8 +4,8 @@ use super::{
     content_pool::{with_content_pool, ContentPool},
     criteria::SearchParams,
     disk_turns::{Disks, MAX_READERS},
-    file_contains_content, search_archive, AdvancedSearchOptions, ContentFile, Indexer,
-    QuickSearchEvent, Stop,
+    entry_metadata, file_contains_content, search_archive, AdvancedSearchOptions, ContentFile,
+    Indexer, QuickSearchEvent, Stop,
 };
 use crate::{
     models::FileEntry,
@@ -189,7 +189,7 @@ impl Search<'_> {
         }
         // One metadata read per entry decides its visibility and describes it:
         // outside Windows, each read is a system call. A hidden folder is not entered.
-        let Ok(metadata) = entry.metadata() else {
+        let Ok(metadata) = entry_metadata(&entry) else {
             return Entry::Hidden;
         };
         let (hidden, system, _) = attributes.of(path, &metadata, &name);
