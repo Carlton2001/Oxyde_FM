@@ -27,6 +27,8 @@ mod iso;
 mod output_durability;
 #[path = "support/provenance_mutation.rs"]
 mod provenance_mutation;
+#[path = "support/rar_sets.rs"]
+mod rar_sets;
 #[path = "support/seven_crc.rs"]
 mod seven_crc;
 #[path = "support/tar_fidelity.rs"]
@@ -63,6 +65,12 @@ fn rar_archives_extract_and_open_with_or_without_password() {
 fn only_files_the_user_keeps_wait_for_their_device() {
     let _slot = slot();
     output_durability::only_files_the_user_keeps_wait_for_their_device();
+}
+
+#[test]
+fn indexing_a_split_rar_refuses_its_password_as_its_check_does() {
+    let _slot = slot();
+    rar_sets::indexing_a_split_rar_refuses_its_password_as_its_check_does();
 }
 
 fn assert_no_cache_entries(base: &Path) {

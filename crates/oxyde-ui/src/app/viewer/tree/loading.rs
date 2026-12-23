@@ -115,18 +115,22 @@ fn read_archive(
     let totals = subtree_totals(root, levels.iter());
     // The compression share describes the archive file, so only at its root.
     let whole = root == archive.to_string_lossy();
-    let packed = (whole && !oxyde_core::utils::archive_volumes::is_rar_volume_set(&archive))
+    let volumes = oxyde_core::utils::archive_volumes::is_rar_volume_set(&archive);
+    let packed = (whole && !volumes)
         .then(|| {
             std::fs::metadata(&archive)
                 .ok()
                 .map(|metadata| metadata.len())
         })
         .flatten();
-    let password =
-        oxyde_archive::commands::archive::verify_archive_password(&archive).is_err_and(|error| {
-            oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string())
-                .is_some()
-        });
+    // The check of a split RAR is this same index, which has just succeeded.
+    let password = !volumes
+        && oxyde_archive::commands::archive::verify_archive_password(&archive).is_err_and(
+            |error| {
+                oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string())
+                    .is_some()
+            },
+        );
     Ok(Indexed {
         levels,
         info: ArchiveInfo {
