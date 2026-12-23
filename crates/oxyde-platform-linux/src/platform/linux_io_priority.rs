@@ -1,5 +1,5 @@
 //! Copy and deletion priority on Linux, through the I/O scheduler of the calling thread:
-//! Background takes the lowest best-effort level, High the highest, Normal the level the
+//! LowIo takes the lowest best-effort level, High the highest, Normal the level the
 //! CPU priority gives. The CPU priority stays: an unprivileged thread cannot lower its
 //! nice value again, and pool threads move between modes. Schedulers without levels
 //! (`none`, `mq-deadline`) ignore them; BFQ, the desktop default of several
@@ -13,7 +13,7 @@ const CLASS_BEST_EFFORT: libc::c_int = 2;
 
 fn value(priority: ThreadPriority) -> libc::c_int {
     match priority {
-        ThreadPriority::Background => CLASS_BEST_EFFORT << CLASS_SHIFT | 7,
+        ThreadPriority::LowIo => CLASS_BEST_EFFORT << CLASS_SHIFT | 7,
         ThreadPriority::Normal => CLASS_NONE << CLASS_SHIFT,
         ThreadPriority::High => CLASS_BEST_EFFORT << CLASS_SHIFT,
     }

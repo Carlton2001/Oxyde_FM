@@ -51,9 +51,11 @@ A permanent deletion or a move to the trash goes on after an item the system ref
 
 ## Turbo contract
 
-The preference sets the initial mode of the six operation types; the button acts on one operation. It also drives folder size calculations, including those in progress and in Properties; operation buttons stay independent of these. Turbo drives neither navigation, search nor previews. Without Turbo, worker threads go to Windows background mode.
+The preference sets the initial mode of the six operation types; the button acts on one operation. It also drives folder size calculations, including those in progress and in Properties; operation buttons stay independent of these. Turbo drives neither navigation, search nor previews. Turbo is never slower than normal mode.
 
-All priorities go through `apply_thread_priority` / `follow_turbo_priority` (`crates/oxyde-platform-api/src/platform/thread_priority.rs`). Each transition is absolute, including the return to `THREAD_PRIORITY_NORMAL`, and an already applied state is not resent. `RestoreNormalPriority` returns reused threads to normal; an unexpected native failure is logged. Linux applies no priority: lowering a thread's is irreversible without privilege, and NVMe disks without a scheduler ignore I/O priority. On Linux, Turbo acts only through concurrency.
+Without Turbo, operations stay discreet through concurrency alone: one copy worker, one deletion worker, few folder size workers. Their processor priority stays normal, so they always progress. Windows background mode, or any priority below normal, stops a thread for as long as other programs keep every core busy: 500 files of 64 KiB then took from 6 s to more than a minute instead of about 1 s. A low Windows I/O priority alone stalled the same way in one run out of four, for no measured gain: it is not used either.
+
+All priorities go through `apply_thread_priority` / `follow_turbo_priority` (`crates/oxyde-platform-api/src/platform/thread_priority.rs`). Each transition is absolute, including the return to `THREAD_PRIORITY_NORMAL`, and an already applied state is not resent. `RestoreNormalPriority` returns reused threads to normal; an unexpected native failure is logged. `LowIo`, the state without Turbo, is `Normal` on Windows. Linux only applies an I/O priority (`linux_io_priority`): the lowest best-effort level without Turbo, the highest for `High`, followed by BFQ and ignored by schedulers without levels (`none`, `mq-deadline`). It never lowers the processor priority there: raising it again would need a privilege.
 
 | Operation | Turbo priority | Turbo concurrency | When applied |
 | --- | --- | --- | --- |
@@ -69,7 +71,7 @@ Storage type comes from `Platform::is_ssd` (seek penalty), queried once per driv
 
 Structural limits: the Shell handles the Trash sequentially, TAR has nothing to compress, a rename transfers no data and a ZIP file stays one DEFLATE stream. Current implementation limits:
 
-- Deleting a folder in Turbo: the calling thread enumerates the selected folder and opens each child; held first-level subfolders go to a bounded queue and are deleted whole by a worker. The selected folder goes last. The `Platform::remove_operation_tree` checkpoint is `Fn + Sync`: pause, cancel and priority apply in each worker, and a failure stops the others at their next checkpoint. Files directly in the selected folder stay deleted one by one (delegating each proved slower).
+- Deleting a folder in Turbo: the calling thread enumerates the selected folder and opens each child; held first-level subfolders go to a bounded queue and are deleted whole by a worker. The selected folder goes last. The `Platform::remove_operation_tree` checkpoint is `Fn + Sync`: pause, cancel and priority apply in each worker, and a failure stops the others at their next checkpoint. Files directly in the selected folder stay deleted one by one (delegating each proved slower), so a flat folder takes the same time in both modes. That work is limited by the processor: on a hybrid one, a run Windows places on efficiency cores takes up to twice as long, whatever the mode. High priority changes nothing on an idle machine but keeps Turbo deletion fast on a busy one.
 - lzma-rust2's multithreaded 7z decoding buffers whole LZMA2 segments without a bound: it stays disabled.
 - Parallel ZIP extraction would need several simultaneous streams in the worker protocol.
 

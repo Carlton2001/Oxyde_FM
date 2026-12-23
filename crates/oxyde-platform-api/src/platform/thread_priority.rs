@@ -2,7 +2,9 @@ use std::cell::Cell;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadPriority {
-    Background,
+    /// Normal processor priority; the disk serves others first where the system can do
+    /// that without ever stalling the thread (Linux). The same as `Normal` on Windows.
+    LowIo,
     Normal,
     High,
 }
@@ -29,12 +31,13 @@ pub fn current_thread_priority() -> Option<ThreadPriority> {
     APPLIED.with(Cell::get)
 }
 
-/// Normal mode runs in background mode; Turbo leaves it for `turbo_priority`.
+/// Without Turbo, discretion comes from fewer threads, never from a lower processor
+/// priority: below normal, a thread stops as soon as other programs fill every core.
 pub fn follow_turbo_priority(turbo: bool, turbo_priority: ThreadPriority) {
     apply_thread_priority(if turbo {
         turbo_priority
     } else {
-        ThreadPriority::Background
+        ThreadPriority::LowIo
     });
 }
 
@@ -43,7 +46,7 @@ pub struct RestoreNormalPriority;
 
 impl Drop for RestoreNormalPriority {
     fn drop(&mut self) {
-        // Pool threads are reused: never leave them in background or high mode.
+        // Pool threads are reused: never leave them in another mode.
         if APPLIED
             .with(Cell::get)
             .is_some_and(|priority| priority != ThreadPriority::Normal)

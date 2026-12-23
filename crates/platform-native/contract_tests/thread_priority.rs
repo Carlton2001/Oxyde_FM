@@ -14,15 +14,16 @@ fn check_priority(priority: ThreadPriority) {
         };
         match priority {
             ThreadPriority::High => assert_eq!(native, THREAD_PRIORITY_HIGHEST.0),
-            ThreadPriority::Normal => assert_eq!(native, THREAD_PRIORITY_NORMAL.0),
-            // Background mode lowers the reported priority below normal.
-            ThreadPriority::Background => assert!(native < THREAD_PRIORITY_NORMAL.0, "{native}"),
+            // Background mode would report less than normal, and stall on busy cores.
+            ThreadPriority::LowIo | ThreadPriority::Normal => {
+                assert_eq!(native, THREAD_PRIORITY_NORMAL.0)
+            }
         }
     }
     assert_eq!(applied_thread_priority(), Some(priority));
 }
 #[test]
-fn turbo_start_applies_the_requested_priority_without_a_prior_background_phase() {
+fn turbo_start_applies_the_requested_priority_without_a_prior_normal_phase() {
     std::thread::spawn(|| {
         for turbo_priority in [ThreadPriority::High, ThreadPriority::Normal] {
             std::thread::spawn(move || {
@@ -45,9 +46,9 @@ fn repeated_switches_return_to_absolute_normal_priority() {
             let _restore = RestoreNormalPriority;
             for _ in 0..3 {
                 follow_turbo_priority(false, ThreadPriority::High);
-                check_priority(ThreadPriority::Background);
+                check_priority(ThreadPriority::LowIo);
                 follow_turbo_priority(false, ThreadPriority::High);
-                check_priority(ThreadPriority::Background);
+                check_priority(ThreadPriority::LowIo);
                 follow_turbo_priority(true, ThreadPriority::High);
                 check_priority(ThreadPriority::High);
             }

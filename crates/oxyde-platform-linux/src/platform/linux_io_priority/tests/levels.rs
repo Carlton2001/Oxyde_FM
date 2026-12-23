@@ -9,7 +9,7 @@ fn current() -> libc::c_long {
 fn each_mode_sets_the_threads_level_and_normal_goes_back() {
     std::thread::spawn(|| {
         let initial = current();
-        set(ThreadPriority::Background);
+        set(ThreadPriority::LowIo);
         assert_eq!(
             current(),
             libc::c_long::from(CLASS_BEST_EFFORT << CLASS_SHIFT | 7)

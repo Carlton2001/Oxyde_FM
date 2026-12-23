@@ -35,6 +35,35 @@ fn live_turbo_transitions_preserve_totals_and_allow_reusing_the_same_lane() {
 }
 
 #[test]
+fn each_mode_applies_its_priority_and_gives_the_pool_back_at_normal() {
+    use crate::platform::current_thread_priority;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("file"), b"size").unwrap();
+    let pool = make_pool(2).unwrap();
+    for (turbo, expected) in [
+        (false, ThreadPriority::LowIo),
+        (true, ThreadPriority::Normal),
+    ] {
+        let mut seen = Vec::new();
+        scan(
+            root.path(),
+            ScanCancellation {
+                requested: Arc::new(AtomicBool::new(false)),
+                abandoned: Arc::new(AtomicBool::new(false)),
+            },
+            pool.clone(),
+            Arc::new(AtomicBool::new(turbo)),
+            || seen.push(current_thread_priority()),
+        )
+        .unwrap();
+        assert!(!seen.is_empty() && seen.iter().all(|priority| *priority == Some(expected)));
+        let after = pool.broadcast(|_| current_thread_priority());
+        assert_eq!(after, [Some(ThreadPriority::Normal); 2]);
+        assert_eq!(current_thread_priority(), Some(ThreadPriority::Normal));
+    }
+}
+
+#[test]
 #[ignore = "manual storage profile; creates 8192 files and compares normal/Turbo worker budgets"]
 fn profile_normal_and_turbo_size_scans() {
     let root = tempfile::tempdir().unwrap();
