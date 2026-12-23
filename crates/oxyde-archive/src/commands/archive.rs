@@ -288,6 +288,11 @@ fn index(
         let reading = keep
             .then(|| archive_index::Reading::begin(path, secret.as_ref()))
             .flatten();
+        crate::utils::archive_mutation_test::checkpoint(
+            crate::utils::archive_mutation_test::Stage::BeforeIndexWorker,
+            path,
+            path,
+        )?;
         let entries = if crate::utils::archive_volumes::is_rar_volume_set(path) {
             crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), checkpoint)
         } else {

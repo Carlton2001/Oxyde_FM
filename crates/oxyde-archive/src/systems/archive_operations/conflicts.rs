@@ -8,6 +8,7 @@ use crate::models::error::UnrepresentablePathFailure;
 use crate::models::file_entry::get_file_entry_from_path;
 use crate::models::{CommandError, ConflictEntry, FileEntry};
 use crate::platform::platform;
+use crate::systems::archive_index;
 use crate::systems::archive_workspace::{virtual_destination, virtual_source, ArchiveWorkspaces};
 use crate::systems::output_durability::Durability;
 use crate::utils::archive::ArchiveFormat;
@@ -15,12 +16,18 @@ use crate::utils::archive_limits::ArchiveLimits;
 use crate::utils::archive_security::relative_archive_path;
 use crate::utils::path_security::validate_path;
 use std::collections::hash_map::{Entry, HashMap};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// How long a check waits for a worker that a search or a listing uses: a view needs neither,
 /// so a longer wait would only delay the user.
 const PATIENCE: Option<Duration> = Some(Duration::from_millis(300));
+
+/// From this size, reading an index that cannot be kept costs clearly less than a view: two
+/// short workers, the index and the password, against decoding and writing every member.
+/// Measured on Windows with one member: as long at 8 MiB, a third less at 32, half at 96.
+const LARGE: u64 = 32 * 1024 * 1024;
 
 /// The conflicts `check`, the engine's comparison, finds in views of the archives.
 pub fn from_views(
@@ -69,28 +76,19 @@ struct Member {
 
 struct Contents {
     archive: PathBuf,
-    /// The format's index gives a file the date its extraction sets.
     dated: bool,
     members: HashMap<String, Member>,
 }
 
 impl Contents {
     /// None when the view would refuse the archive, or might.
-    fn read(archive: PathBuf) -> Option<Self> {
-        let format = ArchiveFormat::from_path(&archive)?;
-        // A split RAR refuses a wrong password only while it decodes.
-        if crate::utils::archive_volumes::is_rar_volume_set(&archive) {
-            return None;
-        }
-        let entries =
-            crate::commands::archive::index_and_keep(&archive, PATIENCE, &|| Ok(())).ok()?;
-        if matches!(
+    fn read(archive: &Archive) -> Option<Self> {
+        let Archive {
+            path: archive,
             format,
-            ArchiveFormat::Zip | ArchiveFormat::SevenZip | ArchiveFormat::Rar
-        ) {
-            // Names in clear say nothing of the password the transfer will need.
-            crate::commands::archive::verify_password(&archive, PATIENCE).ok()?;
-        }
+        } = archive;
+        let entries =
+            crate::commands::archive::index_and_keep(archive, PATIENCE, &|| Ok(())).ok()?;
         let limits = ArchiveLimits::WORKSPACE;
         let bytes = entries
             .iter()
@@ -101,7 +99,7 @@ impl Contents {
         let mut members = HashMap::with_capacity(entries.len());
         for entry in entries {
             let path = Path::new(&entry.path)
-                .strip_prefix(&archive)
+                .strip_prefix(archive)
                 .ok()?
                 .to_path_buf();
             for folder in path.ancestors().skip(1) {
@@ -122,8 +120,8 @@ impl Contents {
             };
         }
         Some(Self {
-            archive,
-            dated: format.is_tar() || matches!(format, ArchiveFormat::Zip | ArchiveFormat::Rar),
+            archive: archive.clone(),
+            dated: dated(*format),
             members,
         })
     }
@@ -170,16 +168,69 @@ fn folder_at(members: &mut HashMap<String, Member>, path: &Path) -> Option<bool>
     }
 }
 
-/// Each archive is read once, however many of its members are transferred.
+/// An archive of the request: read once, however many of its members are transferred.
+struct Archive {
+    path: PathBuf,
+    format: ArchiveFormat,
+}
+
+impl Archive {
+    /// None when the view would refuse the archive, or only a view tells its password: a
+    /// split RAR refuses a wrong one only while it decodes.
+    fn new(path: PathBuf) -> Option<Self> {
+        let format = ArchiveFormat::from_path(&path)?;
+        (!crate::utils::archive_volumes::is_rar_volume_set(&path)).then_some(Self { path, format })
+    }
+
+    /// Whether the index is worth asking a worker for. `merge`: a view is all but certain to
+    /// follow, and would decode a compressed TAR a second time.
+    fn worth_reading(&self, merge: bool) -> bool {
+        let secret = crate::utils::archive_password::for_archive(&self.path);
+        if archive_index::kept(&self.path, secret.as_ref()) {
+            return true;
+        }
+        // One that cannot be kept is read again by the next check and by the listings.
+        let cheaper = || {
+            has_directory(self.format)
+                && self
+                    .path
+                    .metadata()
+                    .is_ok_and(|metadata| metadata.len() >= LARGE)
+        };
+        !merge && (archive_index::keepable(&self.path) || cheaper())
+    }
+
+    /// Names in clear say nothing of the password the transfer will need.
+    fn unlocked(&self) -> bool {
+        !matches!(
+            self.format,
+            ArchiveFormat::Zip | ArchiveFormat::SevenZip | ArchiveFormat::Rar
+        ) || crate::commands::archive::verify_password(&self.path, PATIENCE).is_ok()
+    }
+}
+
+/// The format's index gives a file the date its extraction sets.
+fn dated(format: ArchiveFormat) -> bool {
+    format.is_tar() || matches!(format, ArchiveFormat::Zip | ArchiveFormat::Rar)
+}
+
+/// The members are listed apart from their content.
+fn has_directory(format: ArchiveFormat) -> bool {
+    matches!(
+        format,
+        ArchiveFormat::Zip | ArchiveFormat::SevenZip | ArchiveFormat::Rar | ArchiveFormat::Iso
+    )
+}
+
+/// The archives of the request, under a key two paths of one share, as they share a view.
 #[derive(Default)]
-struct Archives(HashMap<PathBuf, Contents>);
+struct Archives(HashMap<PathBuf, Archive>);
 
 impl Archives {
-    /// The contents' key: two paths of one archive share it, as they share a view.
-    fn read(&mut self, archive: PathBuf) -> Option<PathBuf> {
-        let key = std::fs::canonicalize(&archive).ok()?;
+    fn add(&mut self, path: PathBuf) -> Option<PathBuf> {
+        let key = std::fs::canonicalize(&path).ok()?;
         if !self.0.contains_key(&key) {
-            self.0.insert(key.clone(), Contents::read(archive)?);
+            self.0.insert(key.clone(), Archive::new(path)?);
         }
         Some(key)
     }
@@ -190,7 +241,65 @@ enum Target {
     Folder(PathBuf),
 }
 
-/// The conflicts of a transfer from or to an archive, or None when only a view tells.
+enum Item {
+    Member(PathBuf, PathBuf),
+    Real(PathBuf),
+}
+
+impl Item {
+    fn new(source: &str, target: &Target, archives: &mut Archives) -> Option<Self> {
+        if let Some((archive, internal)) = virtual_source(Path::new(source)) {
+            return Some(Self::Member(
+                archives.add(archive)?,
+                relative_archive_path(&internal).ok()?,
+            ));
+        }
+        // Two real paths are the engine's to compare.
+        if matches!(target, Target::Folder(_)) {
+            return None;
+        }
+        let path = validate_path(source).ok()?;
+        // An item of the trash is transferred under its original name.
+        platform()
+            .trash_transfer_entries(std::slice::from_ref(&path))
+            .ok()?
+            .is_empty()
+            .then_some(Self::Real(path))
+    }
+
+    fn name(&self) -> Option<&OsStr> {
+        match self {
+            Self::Member(_, path) | Self::Real(path) => path.file_name(),
+        }
+    }
+}
+
+/// Whether a view is all but certain to be needed, told by the destination alone; None when
+/// it is certain.
+fn merges(items: &[Item], target: &Target, archives: &Archives) -> Option<bool> {
+    let Target::Folder(folder) = target else {
+        return Some(false);
+    };
+    let mut merges = false;
+    for item in items {
+        let path = folder.join(item.name()?);
+        if path.symlink_metadata().is_err() {
+            continue;
+        }
+        if let Item::Member(archive, _) = item {
+            // The dialog shows the date the view would give.
+            if !dated(archives.0[archive].format) {
+                return None;
+            }
+        }
+        // A file of the same name as a folder is rare.
+        merges |= path.is_dir();
+    }
+    Some(merges)
+}
+
+/// The conflicts of a transfer from or to an archive, or None when only a view tells. What
+/// calls for a view is looked for before any worker starts.
 pub fn from_indexes(sources: &[String], target: &str) -> Option<Vec<ConflictEntry>> {
     UnrepresentablePathFailure::check(
         sources
@@ -202,87 +311,89 @@ pub fn from_indexes(sources: &[String], target: &str) -> Option<Vec<ConflictEntr
     let mut archives = Archives::default();
     let target = match virtual_destination(Path::new(target)) {
         Some((archive, internal)) => Target::Archive(
-            archives.read(archive)?,
+            archives.add(archive)?,
             relative_archive_path(&internal).ok()?,
         ),
         None => Target::Folder(validate_path(target).ok()?),
     };
-    let mut conflicts = Vec::new();
-    for source in sources {
-        let member = match virtual_source(Path::new(source)) {
-            Some((archive, internal)) => {
-                let key = archives.read(archive)?;
-                let path = relative_archive_path(&internal).ok()?;
-                // An absent member is the view's error to report.
-                archives.0[&key].find(&path)??;
-                Some((key, path))
-            }
-            None => None,
-        };
-        let real = match (&member, &target) {
-            (Some(_), _) => None,
-            // Two real paths are the engine's to compare.
-            (None, Target::Folder(_)) => return None,
-            (None, Target::Archive(..)) => {
-                let path = validate_path(source).ok()?;
-                // An item of the trash is transferred under its original name.
-                if !platform()
-                    .trash_transfer_entries(std::slice::from_ref(&path))
-                    .ok()?
-                    .is_empty()
-                {
-                    return None;
-                }
-                Some(path)
-            }
-        };
-        let named = member.as_ref().map(|(_, path)| path).or(real.as_ref())?;
-        let file_name = named.file_name()?.to_owned();
-        let name = file_name.to_string_lossy();
-        let occupant = match &target {
-            Target::Folder(folder) => {
-                let path = folder.join(&file_name);
-                if path.symlink_metadata().is_err() {
-                    continue;
-                }
-                get_file_entry_from_path(&path).ok()?
-            }
-            Target::Archive(key, folder) => {
-                let path = folder.join(&file_name);
-                if member
-                    .as_ref()
-                    .is_some_and(|(source, member)| source == key && *member == path)
-                {
-                    continue;
-                }
-                let contents = &archives.0[key];
-                match contents.find(&path)? {
-                    Some(member) => contents.shown(member, &name)?,
-                    None => continue,
-                }
-            }
-        };
-        let source = match (member, real) {
-            (Some((key, path)), _) => {
-                let contents = &archives.0[&key];
-                contents.shown(contents.find(&path)??, &name)?
-            }
-            (None, Some(path)) => {
-                let mut entry = get_file_entry_from_path(&path).ok()?;
-                // A folder is merged: its totals and children are the engine's to compare.
-                if entry.is_dir {
-                    return None;
-                }
-                entry.name = name.to_string();
-                entry
-            }
-            (None, None) => return None,
-        };
-        conflicts.push(ConflictEntry {
-            name: name.into_owned(),
-            source,
-            target: occupant,
-        });
+    let items = sources
+        .iter()
+        .map(|source| Item::new(source, &target, &mut archives))
+        .collect::<Option<Vec<_>>>()?;
+    let merges = merges(&items, &target, &archives)?;
+    if !archives
+        .0
+        .values()
+        .all(|archive| archive.worth_reading(merges))
+    {
+        return None;
     }
-    Some(conflicts)
+    let contents = archives
+        .0
+        .iter()
+        .map(|(key, archive)| Some((key.clone(), Contents::read(archive)?)))
+        .collect::<Option<HashMap<_, _>>>()?;
+    let mut conflicts = Vec::new();
+    for item in &items {
+        conflicts.extend(conflict(item, &target, &contents)?);
+    }
+    archives
+        .0
+        .values()
+        .all(Archive::unlocked)
+        .then_some(conflicts)
+}
+
+/// The conflict of one item, if any; None when only a view tells.
+fn conflict(
+    item: &Item,
+    target: &Target,
+    contents: &HashMap<PathBuf, Contents>,
+) -> Option<Option<ConflictEntry>> {
+    let member = match item {
+        // An absent member is the view's error to report.
+        Item::Member(archive, path) => Some(contents[archive].find(path)??),
+        Item::Real(_) => None,
+    };
+    let file_name = item.name()?;
+    let name = file_name.to_string_lossy();
+    let occupant = match target {
+        Target::Folder(folder) => {
+            let path = folder.join(file_name);
+            if path.symlink_metadata().is_err() {
+                return Some(None);
+            }
+            get_file_entry_from_path(&path).ok()?
+        }
+        Target::Archive(archive, folder) => {
+            let path = folder.join(file_name);
+            if matches!(item, Item::Member(source, member) if source == archive && *member == path)
+            {
+                return Some(None);
+            }
+            let contents = &contents[archive];
+            match contents.find(&path)? {
+                Some(member) => contents.shown(member, &name)?,
+                None => return Some(None),
+            }
+        }
+    };
+    let source = match (item, member) {
+        (Item::Member(archive, _), Some(member)) => contents[archive].shown(member, &name)?,
+        (Item::Real(path), _) => {
+            let mut entry = get_file_entry_from_path(path).ok()?;
+            // A folder is merged: its totals and children are the engine's to compare.
+            if entry.is_dir {
+                return None;
+            }
+            entry.name = name.to_string();
+            entry
+        }
+        (Item::Member(..), None) => return None,
+    };
+    Some(Some(ConflictEntry {
+        name: name.into_owned(),
+        source,
+        target: occupant,
+    }))
 }

@@ -222,6 +222,16 @@ fn find(archive: &Path, secret: Option<&ArchiveSecret>) -> Option<Arc<Kept>> {
     store.touch(&kept).then_some(kept)
 }
 
+/// Whether an index of `archive` can be served now, without any worker.
+pub(crate) fn kept(archive: &Path, secret: Option<&ArchiveSecret>) -> bool {
+    find(archive, secret).is_some()
+}
+
+/// Whether an index of `archive` read now would be kept, unless it is too large.
+pub(crate) fn keepable(archive: &Path) -> bool {
+    Stamp::settled(archive).is_some()
+}
+
 /// The direct children of `internal` in `archive`, as its worker lists them.
 pub(crate) fn folder(
     archive: &Path,

@@ -9,6 +9,8 @@ pub enum Stage {
     BeforeBackupRemoval,
     CacheWritten,
     BrokerBeforeSourceRead,
+    /// A whole index is about to be asked to a worker, none being kept.
+    BeforeIndexWorker,
     /// A decoded file is on its device: the first path is the file, the second its root.
     OutputDurable,
     /// A view's file was handed to its device, whose cache was not waited for.

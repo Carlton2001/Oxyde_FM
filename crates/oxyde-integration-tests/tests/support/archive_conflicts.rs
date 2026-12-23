@@ -51,16 +51,8 @@ fn conflicts(sources: &[PathBuf], target: &Path, indexed: bool) -> Vec<ConflictE
     let indexes = conflicts_from_indexes(&sources, &text(target));
     assert_eq!(indexes.is_some(), indexed, "{sources:?} {indexes:?}");
     // No archive is decoded for what its index tells.
-    let decoded = std::rc::Rc::new(std::cell::Cell::new(false));
-    let seen = decoded.clone();
-    let found = with_hook_for_tests(
-        move |stage, _, _| {
-            seen.set(seen.get() | (stage == Stage::BrokerBeforeSourceRead));
-            Ok(())
-        },
-        || check(sources, text(target)).unwrap(),
-    );
-    assert_eq!(decoded.get(), !indexed);
+    let (found, read) = reads(|| check(sources, text(target)).unwrap());
+    assert_eq!(read.view, !indexed);
     assert_eq!(found.len(), views.len(), "{found:?} {views:?}");
     for (found, view) in found.iter().zip(&views) {
         assert_eq!(found.name, view.name);
@@ -74,6 +66,38 @@ fn conflicts(sources: &[PathBuf], target: &Path, indexed: bool) -> Vec<ConflictE
         }
     }
     found
+}
+
+/// What a check read of its archives.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Reads {
+    /// An index, by a worker.
+    index: bool,
+    /// Every member, decoded into a view.
+    view: bool,
+}
+
+fn reads<T>(run: impl FnOnce() -> T) -> (T, Reads) {
+    let stages = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = stages.clone();
+    let result = with_hook_for_tests(
+        move |stage, _, _| {
+            seen.borrow_mut().push(stage);
+            Ok(())
+        },
+        run,
+    );
+    let stages = stages.borrow();
+    let read = Reads {
+        index: stages.contains(&Stage::BeforeIndexWorker),
+        view: stages.contains(&Stage::BrokerBeforeSourceRead),
+    };
+    (result, read)
+}
+
+/// Past the step of a file system's clock, before which no index is kept.
+fn settle() {
+    std::thread::sleep(Duration::from_millis(2_100));
 }
 
 /// The formats Oxyde writes, holding one file dated to the millisecond.
@@ -125,6 +149,7 @@ fn a_copy_out_of_each_format_shows_the_conflicts_of_a_view() {
             .collect();
         members.extend(written(temp.path()));
         members.push(rar(temp.path()));
+        settle();
         for (index, member) in members.iter().enumerate() {
             let archive = member
                 .ancestors()
@@ -175,6 +200,7 @@ fn a_copy_into_an_archive_shows_the_conflicts_of_a_view() {
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let members = written(temp.path());
+        settle();
         for member in &members {
             let archive = member.parent().unwrap();
             let folder = temp.path().join("from");
@@ -222,6 +248,7 @@ fn a_refused_password_is_still_asked_before_queuing() {
         std::io::Write::write_all(&mut writer, b"secret").unwrap();
         writer.finish().unwrap();
         let sets = rar_sets::rar_set(temp.path(), Some("right"), false);
+        settle();
         for (archive, name, indexed) in [
             (&archive, "note.txt", true),
             // Only decoding proves the password of a split RAR.
@@ -253,7 +280,7 @@ fn the_check_before_running_sees_the_archive_as_it_is() {
         let added = temp.path().join("new.txt");
         fs::write(&added, b"added").unwrap();
         let docs = archive.join("docs");
-        std::thread::sleep(Duration::from_millis(2_100));
+        settle();
         let sources = std::slice::from_ref(&added);
         assert!(conflicts(sources, &docs, true).is_empty());
         // Replaced while the operation waited, by an archive of the same date.
@@ -265,13 +292,14 @@ fn the_check_before_running_sees_the_archive_as_it_is() {
             .unwrap()
             .set_modified(date)
             .unwrap();
-        assert_eq!(conflicts(sources, &docs, true).len(), 1);
+        // Too recent for its index to be kept, too small to read it for this check alone.
+        assert_eq!(conflicts(sources, &docs, false).len(), 1);
         // Rewritten in place, with every date restored.
         #[cfg(target_os = "windows")]
         {
             let other = temp.path().join("other.zip");
             super::zip(&other, "docs/set.txt", b"old", false);
-            std::thread::sleep(Duration::from_millis(2_100));
+            settle();
             assert_eq!(conflicts(sources, &docs, true).len(), 1);
             super::archive_index::rewrite_under_its_dates(&archive, &fs::read(&other).unwrap());
             assert!(conflicts(sources, &docs, true).is_empty());
@@ -280,6 +308,116 @@ fn the_check_before_running_sees_the_archive_as_it_is() {
         let gone = docs.join("old.txt");
         fs::write(temp.path().join("old.txt"), b"here").unwrap();
         assert!(check(vec![text(&gone)], text(temp.path())).is_err());
+    });
+}
+
+#[test]
+fn a_check_reads_an_index_only_where_it_spares_a_view() {
+    const INDEX: Reads = Reads {
+        index: true,
+        view: false,
+    };
+    const VIEW: Reads = Reads {
+        index: false,
+        view: true,
+    };
+    let _slot = alone();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archives: Vec<_> = fixtures(temp.path())
+            .into_iter()
+            .map(|(archive, _, _)| archive)
+            .collect();
+        let archive = |extension: &str| {
+            archives
+                .iter()
+                .find(|path| text(path).ends_with(extension))
+                .unwrap()
+                .clone()
+        };
+        let target = |name: &str| {
+            let target = temp.path().join(name);
+            fs::create_dir(&target).unwrap();
+            target
+        };
+        let read = |source: PathBuf, target: &Path| {
+            let (found, read) = reads(|| check(vec![text(&source)], text(target)).unwrap());
+            (found.len(), read)
+        };
+        let (free, folder, file) = (target("free"), target("folder"), target("file"));
+        fs::create_dir(folder.join("docs")).unwrap();
+        let name = "école.txt";
+        fs::write(file.join(name), b"here").unwrap();
+
+        // Changed just now, an index could not be kept: a view costs less, unless the
+        // archive is large.
+        let docs = archive("source.zip").join("docs");
+        assert_eq!(read(docs.clone(), &free), (0, VIEW));
+        let large = temp.path().join("large.zip");
+        let mut writer = zip::ZipWriter::new(fs::File::create(&large).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        writer.start_file("large.bin", options).unwrap();
+        io::Write::write_all(&mut writer, &vec![7; 32 * 1024 * 1024]).unwrap();
+        writer.finish().unwrap();
+        assert_eq!(read(large.join("large.bin"), &free), (0, INDEX));
+
+        settle();
+        // A folder to merge, or a taken name in a format without dates, needs the view.
+        let compressed = archive("source.tar.xz").join("docs");
+        assert_eq!(read(compressed.clone(), &folder), (1, VIEW));
+        assert_eq!(
+            read(archive("source.7z").join("docs").join(name), &file),
+            (1, VIEW)
+        );
+        // Kept, it is read once for every check that follows.
+        assert_eq!(read(compressed.clone(), &free), (0, INDEX));
+        assert_eq!(read(compressed.clone(), &free), (0, Reads::default()));
+        assert_eq!(read(compressed.join(name), &file), (1, Reads::default()));
+        assert_eq!(read(compressed, &folder), (1, VIEW));
+        assert_eq!(read(docs, &free), (0, INDEX));
+    });
+}
+
+#[test]
+fn a_damaged_archive_is_reported_by_the_transfer_which_publishes_nothing() {
+    let _slot = alone();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let target = temp.path().join("target");
+        fs::create_dir(&target).unwrap();
+        let archive = temp.path().join("damaged.zip");
+        let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for name in ["good.txt", "bad.txt"] {
+            writer.start_file(name, options).unwrap();
+            io::Write::write_all(&mut writer, b"content").unwrap();
+        }
+        writer.finish().unwrap();
+        // The directory stays right, the last member's content no longer matches it.
+        let mut bytes = fs::read(&archive).unwrap();
+        let last = bytes.windows(7).rposition(|part| part == b"content");
+        bytes[last.unwrap()] = b'C';
+        fs::write(&archive, &bytes).unwrap();
+        settle();
+        for kind in [FileOpType::Copy, FileOpType::Move] {
+            let source = archive.join("good.txt");
+            assert!(check(vec![text(&source)], text(&target))
+                .unwrap()
+                .is_empty());
+            let moving = kind == FileOpType::Move;
+            FileOperationManager::perform_copy(
+                &operation(kind),
+                vec![source],
+                Some(target.clone()),
+                moving,
+                None,
+            )
+            .unwrap_err();
+            assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+            assert_eq!(fs::read(&archive).unwrap(), bytes);
+        }
     });
 }
 
@@ -331,7 +469,7 @@ fn a_check_does_not_wait_for_a_search_or_a_listing_under_way() {
         }
         let added = temp.path().join("docs");
         fs::write(&added, b"added").unwrap();
-        std::thread::sleep(Duration::from_millis(2_100));
+        settle();
         let found = || check(vec![text(&added)], text(&archive)).unwrap().len();
         // The index is not kept yet: the check reads it where a search does.
         assert!(while_held(
