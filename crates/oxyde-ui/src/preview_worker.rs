@@ -83,6 +83,8 @@ pub fn run_if_requested() -> bool {
             }
             return Ok(());
         }
+        // Production sends images to `oxyde-image-worker`. This mode stays as the reference that
+        // `oxyde-integration-tests/tests/preview_worker.rs` compares the confined worker with.
         #[cfg(target_os = "windows")]
         if mode == "image" {
             let reply = match super::image_preview::load_path_local(
