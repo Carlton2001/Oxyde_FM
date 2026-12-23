@@ -12,5 +12,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 scripts/workspace/crate_graph.py --self-test
       - run: python3 scripts/workspace/crate_graph.py --check
+      # Synthetic workspaces of path dependencies, resolved offline: no registry needed.
+      - run: python3 scripts/workspace/worker_graph.py --self-test
       - run: python3 scripts/workspace/worker_graph.py --members-only
