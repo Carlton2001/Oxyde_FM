@@ -4,8 +4,8 @@
 //! text stays searchable past its first accented letter.
 use super::ContentReader;
 use crate::utils::legacy_text::cp1252;
-use regex::{Regex, RegexBuilder};
 use regex_automata::{
+    meta::Regex,
     nfa::thompson::{WhichCaptures, NFA},
     util::syntax,
 };
@@ -19,6 +19,12 @@ mod vm;
 
 const LINE_BUFFER_LIMIT: usize = 64 * 1024;
 
+/// Largest compiled pattern, in bytes.
+const PATTERN_LIMIT: usize = 10 * 1024 * 1024;
+
+/// Memory the threads of a search may share for state sets that grow with the pattern.
+const THREADS_MEMORY: usize = 32 * 1024 * 1024;
+
 pub(super) struct ContentPattern {
     regex: Regex,
     nfa: NFA,
@@ -26,20 +32,47 @@ pub(super) struct ContentPattern {
 
 impl ContentPattern {
     pub(super) fn new(pattern: &str, case_sensitive: bool) -> Result<Self, String> {
-        let regex = RegexBuilder::new(pattern)
-            .case_insensitive(!case_sensitive)
-            .build()
-            .map_err(|error| error.to_string())?;
+        let syntax = syntax::Config::new().case_insensitive(!case_sensitive);
+        // The settings of the `regex` crate, except that the groups are not followed: only
+        // whether a line matches counts, and following them takes memory in every thread
+        // for each group times each state.
+        let regex = Regex::builder()
+            .configure(
+                Regex::config()
+                    .which_captures(WhichCaptures::Implicit)
+                    .nfa_size_limit(Some(PATTERN_LIMIT))
+                    .hybrid_cache_capacity(2 * 1024 * 1024),
+            )
+            .syntax(syntax)
+            .build(pattern)
+            .map_err(|error| match (error.syntax_error(), error.size_limit()) {
+                (Some(error), _) => error.to_string(),
+                (None, Some(limit)) => {
+                    format!("Compiled regex exceeds size limit of {limit} bytes.")
+                }
+                (None, None) => error.to_string(),
+            })?;
         let nfa = NFA::compiler()
             .configure(
                 NFA::config()
                     .which_captures(WhichCaptures::None)
-                    .nfa_size_limit(Some(10 * 1024 * 1024)),
+                    .nfa_size_limit(Some(PATTERN_LIMIT)),
             )
-            .syntax(syntax::Config::new().case_insensitive(!case_sensitive))
+            .syntax(syntax)
             .build(pattern)
             .map_err(|error| error.to_string())?;
         Ok(Self { regex, nfa })
+    }
+
+    /// Threads that may match this pattern at once within [`THREADS_MEMORY`], at least one.
+    pub(super) fn max_threads(&self) -> usize {
+        // Each thread owns its state sets, whatever the text. Per state: 20 bytes in `vm::Vm`,
+        // and in the engine 48 for two sets with the bounds of a match, up to 24 for a stack
+        // and 32 for the sets of its cached automata. [`PATTERN_LIMIT`] allows at most 437,000
+        // states of 24 bytes, so about 50 MiB for one thread. The rest does not depend on the
+        // pattern: a line buffer, and at most 4 MiB of cached transitions.
+        let thread = self.nfa.states().len().saturating_mul(128);
+        (THREADS_MEMORY / thread.max(1)).max(1)
     }
 
     pub(super) fn is_match(&self, text: &str) -> bool {

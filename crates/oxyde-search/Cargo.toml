@@ -19,7 +19,7 @@ jwalk.workspace = true
 log.workspace = true
 rayon.workspace = true
 regex.workspace = true
-regex-automata = { version = "0.4.18", default-features = false, features = ["std", "syntax", "nfa-thompson", "unicode"] }
+regex-automata = { version = "0.4.18", default-features = false, features = ["std", "syntax", "nfa-thompson", "nfa-backtrack", "hybrid", "dfa-onepass", "meta", "perf-inline", "perf-literal", "unicode"] }
 tokio = { workspace = true, features = ["fs", "sync", "time", "rt-multi-thread"] }
 unicode-normalization.workspace = true
 walkdir.workspace = true

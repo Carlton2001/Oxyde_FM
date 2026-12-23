@@ -71,7 +71,8 @@ impl Search<'_> {
         };
         let threads = std::thread::available_parallelism()
             .map_or(1, usize::from)
-            .min(MAX_READERS);
+            .min(MAX_READERS)
+            .min(pattern.max_threads());
         if threads > 1 && disks.reads_several() {
             with_content_pool(threads, &finished, &matches, |pool| {
                 self.walk(&matches, Some(pool))

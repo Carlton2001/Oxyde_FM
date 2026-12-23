@@ -383,3 +383,25 @@ fn generated_unicode_inputs_keep_boolean_equivalence_with_the_existing_regex() {
         }
     }
 }
+
+#[test]
+fn a_costly_pattern_gets_fewer_threads() {
+    let threads = |expression: &str| ContentPattern::new(expression, true).unwrap().max_threads();
+    for ordinary in ["needle", r"\w+@\w+\.com", r"(\d{4})-(\d\d)-(\d\d)"] {
+        assert!(threads(ordinary) >= 8, "{ordinary}");
+    }
+    assert!((2..8).contains(&threads("[ab]{60000}c")));
+    assert_eq!(threads("[ab]{140000}c"), 1);
+}
+
+#[test]
+fn a_refused_pattern_gives_the_reason_the_regex_crate_gives() {
+    for expression in ["(", "[z-a]", r"\p{Nothing}", r"\w{100000}"] {
+        let expected = regex::Regex::new(expression).unwrap_err().to_string();
+        assert_eq!(
+            ContentPattern::new(expression, true).err(),
+            Some(expected),
+            "{expression}"
+        );
+    }
+}
