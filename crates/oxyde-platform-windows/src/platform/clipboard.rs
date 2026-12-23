@@ -165,13 +165,17 @@ pub fn get_clipboard_files() -> Result<(Vec<String>, bool), CommandError> {
     // A source may publish paths before writing them (VMware Tools stages host
     // folders only when the shell pastes): leave those to the shell's Paste. Some
     // missing among existing ones is a stale selection, which Oxyde's paste reports.
-    if files
-        .iter()
-        .all(|path| std::fs::symlink_metadata(path).is_err())
-    {
+    if !files.iter().any(|path| readable(path)) {
         return Ok((Vec::new(), false));
     }
     Ok((files, is_cut))
+}
+
+/// Whether Oxyde can read `path` itself: on the disk, or inside an archive that is there.
+fn readable(path: &str) -> bool {
+    let path = crate::utils::path_text::decode(path);
+    std::fs::symlink_metadata(&path).is_ok()
+        || crate::utils::archive::resolve_virtual_path(&path).is_some()
 }
 
 pub fn set_clipboard_files(paths: Vec<String>, is_cut: bool) -> Result<(), CommandError> {
@@ -199,6 +203,10 @@ pub fn set_clipboard_files(paths: Vec<String>, is_cut: bool) -> Result<(), Comma
 pub fn set_clipboard_text(text: String) -> Result<(), CommandError> {
     super::windows_clipboard_write::set_text(&text)
 }
+
+#[cfg(test)]
+#[path = "clipboard/tests/readable.rs"]
+mod readable_tests;
 
 #[cfg(test)]
 mod read_tests {
