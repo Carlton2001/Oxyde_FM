@@ -1,5 +1,6 @@
 //! Worker stream adapters: seek changes a local cursor, never an object's identity.
 use super::archive_io_protocol::{invalid, Frame, Message, MAX_BLOCK};
+use super::archive_limits::PauseClock;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex};
 
@@ -7,6 +8,10 @@ pub trait Exchange {
     fn exchange(&mut self, frame: Frame) -> io::Result<Frame>;
     fn turbo(&self) -> bool {
         false
+    }
+    /// The pauses this conversation went through, for the budgets of its operation.
+    fn pauses(&self) -> PauseClock {
+        PauseClock::default()
     }
 }
 

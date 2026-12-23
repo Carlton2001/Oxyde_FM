@@ -3,6 +3,7 @@ use super::archive_security::relative_archive_path;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
 use std::cell::Cell;
 use std::io::{self, Read, Write};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
@@ -51,11 +52,45 @@ impl ArchiveLimits {
 pub struct ArchiveBudget {
     limits: ArchiveLimits,
     started: Instant,
+    pauses: PauseClock,
+    paused_before: Duration,
+    /// Time spent in checkpoints, apart from the pauses the clock already counts.
     checkpoint_time: Cell<Duration>,
     entries: Cell<usize>,
     declared: Cell<u64>,
     written: Cell<u64>,
     decoded: Cell<u64>,
+}
+
+/// The time the user kept an operation paused. A pause can hold any request, whichever thread
+/// sent it, so its budgets read it here instead of around their checkpoints.
+#[derive(Clone, Default)]
+pub struct PauseClock(Arc<Mutex<Pauses>>);
+
+#[derive(Default)]
+struct Pauses {
+    past: Duration,
+    since: Option<Instant>,
+}
+
+impl PauseClock {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Pauses> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    pub fn pause(&self) {
+        self.lock().since.get_or_insert_with(Instant::now);
+    }
+    pub fn resume(&self) {
+        let mut pauses = self.lock();
+        if let Some(since) = pauses.since.take() {
+            pauses.past += since.elapsed();
+        }
+    }
+    /// Every pause so far, the current one included.
+    pub fn elapsed(&self) -> Duration {
+        let pauses = self.lock();
+        pauses.past + pauses.since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
 }
 
 fn exceeded(kind: ArchiveLimitKind, limit: u64) -> io::Error {
@@ -69,19 +104,25 @@ impl ArchiveBudget {
     pub fn checkpoint_mut(&self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
         self.check_time()?;
         let started = Instant::now();
+        let paused = self.pauses.elapsed();
         let result = checkpoint();
-        self.checkpoint_time
-            .set(self.checkpoint_time.get().saturating_add(started.elapsed()));
+        // User pauses inside the checkpoint do not consume the extraction deadline.
+        let paused = self.pauses.elapsed().saturating_sub(paused);
+        self.exclude_wait(started.elapsed().saturating_sub(paused));
         result?;
         self.check_time()
     }
+    /// The time that counts against the deadline.
+    fn active(&self) -> Duration {
+        // Read before the clock: a pause going on must not count for a moment.
+        let elapsed = self.started.elapsed();
+        elapsed
+            .saturating_sub(self.checkpoint_time.get())
+            .saturating_sub(self.pauses.elapsed().saturating_sub(self.paused_before))
+    }
     pub fn remaining(&self) -> io::Result<Duration> {
         self.check_time()?;
-        Ok(self.limits.max_duration.saturating_sub(
-            self.started
-                .elapsed()
-                .saturating_sub(self.checkpoint_time.get()),
-        ))
+        Ok(self.limits.max_duration.saturating_sub(self.active()))
     }
     pub fn exclude_wait(&self, wait: Duration) {
         self.checkpoint_time
@@ -91,9 +132,15 @@ impl ArchiveBudget {
         self.limits
     }
     pub fn new(limits: ArchiveLimits) -> Self {
+        Self::with_pauses(limits, PauseClock::default())
+    }
+    /// A budget whose deadline leaves out the pauses of `pauses`, from now on.
+    pub fn with_pauses(limits: ArchiveLimits, pauses: PauseClock) -> Self {
         Self {
             limits,
             started: Instant::now(),
+            paused_before: pauses.elapsed(),
+            pauses,
             checkpoint_time: Cell::new(Duration::ZERO),
             entries: Cell::new(0),
             declared: Cell::new(0),
@@ -103,14 +150,12 @@ impl ArchiveBudget {
     }
 
     pub fn checkpoint(&self, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<()> {
-        self.check_time()?;
-        let start = Instant::now();
-        let result = checkpoint();
-        // User pauses inside the checkpoint do not consume the extraction deadline.
-        self.checkpoint_time
-            .set(self.checkpoint_time.get().saturating_add(start.elapsed()));
-        result?;
-        self.check_time()
+        self.checkpoint_mut(&mut || checkpoint())
+    }
+
+    /// An unused budget of the same limits, for another pass of the same operation.
+    pub fn renewed(&self) -> Self {
+        Self::with_pauses(self.limits, self.pauses.clone())
     }
 
     /// Reader consumers retry Interrupted as a transient IO failure. A stop
@@ -126,12 +171,7 @@ impl ArchiveBudget {
     }
 
     pub fn check_time(&self) -> io::Result<()> {
-        if self
-            .started
-            .elapsed()
-            .saturating_sub(self.checkpoint_time.get())
-            >= self.limits.max_duration
-        {
+        if self.active() >= self.limits.max_duration {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 ArchiveLimitFailure {
@@ -266,6 +306,10 @@ impl<R: Read> Read for BudgetReader<'_, R> {
 #[cfg(test)]
 #[path = "archive_limits/tests/decoded.rs"]
 mod decoded_tests;
+
+#[cfg(test)]
+#[path = "archive_limits/tests/pauses.rs"]
+mod pause_tests;
 
 #[cfg(test)]
 mod tests {

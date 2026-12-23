@@ -110,3 +110,76 @@ fn cancelling_between_two_blocks_stops_before_the_next_effect() {
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     assert!(cancelled.get().unwrap().elapsed() < Duration::from_secs(2));
 }
+
+/// The worker's own time limit, and a pause longer than it.
+const WORKER_LIMIT: u64 = 3;
+const LONG_PAUSE: Duration = Duration::from_millis(3500);
+
+/// Runs `operation` and pauses it for `LONG_PAUSE` right after its first `held` request.
+fn run_with_a_long_pause(
+    mut operation: Operation,
+    held: fn(&Message) -> bool,
+    handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
+) {
+    match &mut operation {
+        Operation::Decode { limits, .. } | Operation::Encode { limits, .. } => {
+            limits.seconds = WORKER_LIMIT
+        }
+    }
+    let since = std::cell::Cell::new(None::<Instant>);
+    windows_archive_io_worker::run_in(
+        &built_binary::path("oxyde-archive-io-worker"),
+        operation,
+        &|| {
+            Ok(Control {
+                paused: since.get().is_some_and(|at| at.elapsed() < LONG_PAUSE),
+                ..Control::default()
+            })
+        },
+        &mut |frame| {
+            let holds = since.get().is_none() && held(&frame.message);
+            let reply = handler(frame)?;
+            if holds {
+                since.set(Some(Instant::now()));
+            }
+            Ok(reply)
+        },
+        Duration::from_secs(30),
+    )
+    .unwrap();
+    assert!(since.get().unwrap().elapsed() >= LONG_PAUSE);
+}
+
+#[test]
+fn a_pause_longer_than_the_worker_limit_resumes_wherever_it_lands() {
+    let _slot = slot();
+    for format in [Format::Zip, Format::TarZst, Format::SevenZip] {
+        let bytes = encoded(format, Quality::Fast);
+        let mut state = ExtractionState::new(limits(), Some(NAME), true).unwrap();
+        run_with_a_long_pause(
+            decode_operation(format, bytes.len()),
+            |message| matches!(message, Message::Read { .. }),
+            &mut |frame| {
+                if let Some(reply) = read(&bytes, &frame) {
+                    return Ok(reply);
+                }
+                if !matches!(frame.message, Message::Decoded { .. }) {
+                    state.accept(&frame)?;
+                }
+                noop(frame)
+            },
+        );
+        assert!(state.finished(), "{format:?}");
+    }
+    let content = vec![7; 256 * 1024 + 13];
+    run_with_a_long_pause(
+        encode_operation(Format::Zip, Quality::Fast),
+        |message| matches!(message, Message::Read { .. }),
+        &mut |frame| match frame.message {
+            Message::Source { id: 0 } => Ok(Frame::new(Message::Entry {
+                entry: entry(content.len() as u64),
+            })),
+            _ => read(&content, &frame).map_or_else(|| noop(frame), Ok),
+        },
+    );
+}

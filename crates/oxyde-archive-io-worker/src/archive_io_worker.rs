@@ -2,6 +2,7 @@
 use oxyde_archive_protocol::utils::archive_io_failure::error_frame;
 use oxyde_archive_protocol::utils::archive_io_protocol::{invalid, Frame, Message, Wire, FLAG};
 use oxyde_archive_protocol::utils::archive_io_stream::Exchange;
+use oxyde_archive_protocol::utils::archive_limits::PauseClock;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
 
@@ -10,6 +11,7 @@ pub struct Client<R, W> {
     output: W,
     wire: Wire,
     turbo: bool,
+    pauses: PauseClock,
 }
 impl<R: Read, W: Write> Client<R, W> {
     pub fn new(input: R, output: W, session: [u8; 16]) -> Self {
@@ -18,6 +20,7 @@ impl<R: Read, W: Write> Client<R, W> {
             output,
             wire: Wire::new(session),
             turbo: false,
+            pauses: PauseClock::default(),
         }
     }
     fn perform(&mut self, frame: Frame) -> io::Result<Frame> {
@@ -26,9 +29,12 @@ impl<R: Read, W: Write> Client<R, W> {
         let reply = self.wire.read(&mut self.input)?;
         if let Message::Ack { pause: true, turbo } = reply.message {
             self.turbo = turbo;
+            // As the parent does, count the pause from its confirmation to Resume.
+            self.pauses.pause();
             self.wire
                 .write(&mut self.output, &Frame::new(Message::Paused))?;
             let resumed = self.wire.read(&mut self.input)?;
+            self.pauses.resume();
             let Message::Resume { turbo } = resumed.message else {
                 return Err(invalid());
             };
@@ -72,6 +78,9 @@ impl<R: Read, W: Write> Exchange for Client<R, W> {
     }
     fn turbo(&self) -> bool {
         self.turbo
+    }
+    fn pauses(&self) -> PauseClock {
+        self.pauses.clone()
     }
 }
 

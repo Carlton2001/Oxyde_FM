@@ -62,7 +62,8 @@ pub fn run<T: Exchange + Send + 'static>(
     let limits = match &operation {
         Operation::Decode { limits, .. } | Operation::Encode { limits, .. } => *limits,
     };
-    let budget = ArchiveBudget::new(archive_limits(limits)?);
+    let pauses = connection.lock().map_err(|_| invalid())?.pauses();
+    let budget = ArchiveBudget::with_pauses(archive_limits(limits)?, pauses.clone());
     let checkpoint = || notify(&connection, Frame::new(Message::Checkpoint));
     match operation {
         Operation::Encode {
@@ -78,7 +79,7 @@ pub fn run<T: Exchange + Send + 'static>(
             std::thread::scope(|scope| -> Result<(), CommandError> {
                 let encoder_connection = connection.clone();
                 let handle = scope.spawn(move || {
-                    let budget = ArchiveBudget::new(archive_limits(limits)?);
+                    let budget = ArchiveBudget::with_pauses(archive_limits(limits)?, pauses);
                     let checkpoint =
                         || notify(&encoder_connection, Frame::new(Message::Checkpoint));
                     encode(
@@ -627,7 +628,7 @@ fn decode_tar<T: Exchange + 'static>(
     notify(connection, Frame::new(Message::ManifestEnd))?;
     if requested.is_some() {
         let (meta, hash) = selection.ok_or_else(invalid)?;
-        let second = ArchiveBudget::new(budget.limits());
+        let second = budget.renewed();
         let check = || budget.checkpoint(checkpoint);
         let mut archive = tar::Archive::new(BudgetReader {
             reader: ReportedReader::new(tar_reader(connection, format, size)?, connection),
@@ -705,7 +706,7 @@ fn decode_stream<T: Exchange + 'static>(
         }),
     )?;
     notify(connection, Frame::new(Message::ManifestEnd))?;
-    let second = ArchiveBudget::new(budget.limits());
+    let second = budget.renewed();
     let check = || budget.checkpoint(checkpoint);
     let mut input = BudgetReader {
         reader: ReportedReader::new(

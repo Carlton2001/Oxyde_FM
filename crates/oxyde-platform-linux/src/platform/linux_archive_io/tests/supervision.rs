@@ -169,6 +169,64 @@ fn a_confirmed_pause_stops_effects_and_does_not_count_against_the_deadline() {
 }
 
 #[test]
+fn a_pause_longer_than_the_worker_limit_resumes_wherever_it_lands() {
+    const PAUSE: Duration = Duration::from_millis(3500);
+    let content = vec![7; 256 * 1024 + 13];
+    for format in [Format::Zip, Format::TarZst, Format::SevenZip] {
+        let archive = encoded(format, &content, &free).unwrap();
+        let since = Cell::new(None::<Instant>);
+        let mut restored = Vec::new();
+        run_in(
+            &worker(),
+            Operation::Decode {
+                format,
+                source_size: archive.len() as u64,
+                selected: None,
+                stream_name: None,
+                volumes: Vec::new(),
+                manifest_only: false,
+                password: None,
+                limits: Limits {
+                    seconds: 3,
+                    ..limits()
+                },
+            },
+            &|| {
+                Ok(Control {
+                    paused: since.get().is_some_and(|at| at.elapsed() < PAUSE),
+                    ..Control::default()
+                })
+            },
+            &mut |frame: Frame| {
+                if let Message::Read {
+                    source,
+                    offset,
+                    length,
+                } = frame.message
+                {
+                    // Held from the first content request on, not from a checkpoint.
+                    since.set(since.get().or(Some(Instant::now())));
+                    let start = offset as usize;
+                    return Ok(Frame::data(
+                        Message::Bytes { source, offset },
+                        archive[start..start + length as usize].to_vec(),
+                    ));
+                }
+                restored.extend_from_slice(&frame.data);
+                Ok(Frame::new(Message::Ack {
+                    pause: false,
+                    turbo: false,
+                }))
+            },
+            Duration::from_secs(30),
+        )
+        .unwrap();
+        assert!(since.get().unwrap().elapsed() >= PAUSE);
+        assert!(restored == content, "{format:?}");
+    }
+}
+
+#[test]
 fn cancellation_ends_the_session_as_interrupted() {
     let error = encoded(Format::Tar, b"contenu", &|| {
         Ok(Control {
