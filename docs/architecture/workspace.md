@@ -38,7 +38,7 @@ native crates, oxyde-ui, workers → oxyde-worker-runtime
 
 - **The implementations of a system depend on neither the interface nor an engine.** What they need from above is installed or passed by the caller.
 - **The protocols and the archive workers never reach GPUI**, build dependencies included. The image worker does on Windows only, for the SVG renderer.
-- **The parent decodes no untrusted format in process**: `oxyde-ui` and `oxyde-archive` talk to workers through the protocols ([security](../security/status.md)). The codecs reach their tests only.
+- **The parent decodes no untrusted format in process**: `oxyde-ui` and `oxyde-archive` talk to workers through the protocols ([security](../security/status.md)). One exception: to check what the worker decoded from an uncompressed TAR, `oxyde-archive` reads its headers itself (`utils/tar_fidelity.rs`). The codecs reach their tests only.
 - **`oxyde-fs` never opens an archive.** It calls the `ArchiveOperations` contract (`systems/file_ops/archives.rs`), which `oxyde-archive` implements.
 - **`oxyde-preview-protocol` handles raw pixels only.** The conversion to `image::Frame` is `crates/platform-native/preview_protocol.rs`, compiled by each native crate: with `image` in the package, Cargo would unify in every decoder the application enables.
 - **`oxyde-worker-runtime` depends on no member**, so that a worker ends without any application service.
