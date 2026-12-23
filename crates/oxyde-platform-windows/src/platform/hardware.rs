@@ -1,10 +1,11 @@
 pub use oxyde_platform_api::platform::hardware_paths::is_network_path;
 use oxyde_platform_api::platform::hardware_paths::{drive_letter, plain_path};
-use std::path::Path;
-
 use std::{
-    collections::hash_map::DefaultHasher,
+    collections::{hash_map::DefaultHasher, HashMap},
     hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -37,17 +38,29 @@ pub fn get_physical_disk_id(path: &Path) -> u64 {
     let Some(letter) = drive_letter(&path_str) else {
         return 0;
     };
-    // Callers ask once per file: the files of one folder share its answer.
-    let folder = Path::new(&*path_str)
-        .parent()
-        .unwrap_or(Path::new(&*path_str))
-        .to_path_buf();
-    if let Some(id) = DISK_IDS.get(&folder) {
-        return id;
+    volume_of(&path_str, letter).disk_id
+}
+
+/// The volume holding a path, and the number of its disk.
+#[derive(Clone)]
+struct Volume {
+    device: String,
+    disk_id: u64,
+}
+
+/// Callers ask once per file, and finding a volume takes about a millisecond: the files of
+/// one folder share its answer.
+fn volume_of(path: &str, letter: char) -> Volume {
+    static VOLUMES: Recent<Volume> = Recent::new();
+    let folder = Path::new(path).parent().unwrap_or(Path::new(path));
+    if let Some(volume) = VOLUMES.get(folder) {
+        return volume;
     }
-    let volume = folder_mounted_volume(&path_str);
-    let device = volume.clone().unwrap_or_else(|| format!(r"\\.\{letter}:"));
-    let id = with_device(&device, device_number).unwrap_or_else(|| match volume {
+    let mounted = folder_mounted_volume(path);
+    // Asked for a mount point itself, the answer is not that of the folder around it.
+    let shared = mounted.is_none() || folder_mounted_volume(&folder.to_string_lossy()) == mounted;
+    let device = mounted.clone().unwrap_or_else(|| format!(r"\\.\{letter}:"));
+    let disk_id = with_device(&device, device_number).unwrap_or_else(|| match mounted {
         // A volume mounted in a folder must not share the throttle of its host drive.
         Some(volume) => {
             let mut hasher = DefaultHasher::new();
@@ -56,8 +69,11 @@ pub fn get_physical_disk_id(path: &Path) -> u64 {
         }
         None => letter as u64 + 1000,
     });
-    DISK_IDS.insert(folder, id);
-    id
+    let volume = Volume { device, disk_id };
+    if shared {
+        VOLUMES.insert(folder, volume.clone());
+    }
+    volume
 }
 
 /// Linux answers from `linux_volumes::disks`.
@@ -83,53 +99,51 @@ pub fn is_internal_ssd(path: &Path) -> bool {
     let Some(letter) = drive_letter(&path_str) else {
         return false;
     };
-    let volume = folder_mounted_volume(&path_str).unwrap_or_else(|| format!(r"\\.\{letter}:"));
-    let disks = with_device(&volume, volume_disks).unwrap_or_default();
-    !disks.is_empty()
+    static INTERNAL: Recent<bool> = Recent::new();
+    let Volume { device, .. } = volume_of(&path_str, letter);
+    if let Some(internal) = INTERNAL.get(Path::new(&device)) {
+        return internal;
+    }
+    let disks = with_device(&device, volume_disks).unwrap_or_default();
+    let internal = !disks.is_empty()
         && disks.into_iter().all(|disk| {
             with_device(&format!(r"\\.\PhysicalDrive{disk}"), |handle| {
                 Some(on_internal_bus(handle)? && no_seek_penalty(handle)?)
             })
             .unwrap_or(false)
-        })
+        });
+    INTERNAL.insert(Path::new(&device), internal);
+    internal
 }
 
-/// Answers per folder, kept briefly: a drive can be replugged or remounted.
-struct FolderCache(
-    std::sync::LazyLock<
-        std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (u64, std::time::Instant)>>,
-    >,
-);
+/// Answers kept briefly: a drive can be replugged or remounted.
+struct Recent<T>(LazyLock<Mutex<HashMap<PathBuf, (T, Instant)>>>);
 
-static DISK_IDS: FolderCache = FolderCache(std::sync::LazyLock::new(Default::default));
-
-impl FolderCache {
-    const LIFETIME: std::time::Duration = std::time::Duration::from_secs(30);
+impl<T: Clone> Recent<T> {
+    const LIFETIME: Duration = Duration::from_secs(30);
     const CAPACITY: usize = 4096;
 
-    fn get(&self, folder: &Path) -> Option<u64> {
-        let cache = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        cache
-            .get(folder)
-            .filter(|(_, at)| at.elapsed() < Self::LIFETIME)
-            .map(|(id, _)| *id)
+    const fn new() -> Self {
+        Self(LazyLock::new(Mutex::default))
     }
 
-    fn insert(&self, folder: std::path::PathBuf, id: u64) {
-        let mut cache = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if cache.len() >= Self::CAPACITY {
-            cache.retain(|_, (_, at)| at.elapsed() < Self::LIFETIME);
-            if cache.len() >= Self::CAPACITY {
-                cache.clear();
+    fn get(&self, key: &Path) -> Option<T> {
+        let answers = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        answers
+            .get(key)
+            .filter(|(_, at)| at.elapsed() < Self::LIFETIME)
+            .map(|(answer, _)| answer.clone())
+    }
+
+    fn insert(&self, key: &Path, answer: T) {
+        let mut answers = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if answers.len() >= Self::CAPACITY {
+            answers.retain(|_, (_, at)| at.elapsed() < Self::LIFETIME);
+            if answers.len() >= Self::CAPACITY {
+                answers.clear();
             }
         }
-        cache.insert(folder, (id, std::time::Instant::now()));
+        answers.insert(key.to_path_buf(), (answer, Instant::now()));
     }
 }
 

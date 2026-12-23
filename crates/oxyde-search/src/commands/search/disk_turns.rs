@@ -1,7 +1,7 @@
 //! Paces content reads on each physical disk, for every search at once.
 use crate::utils::hardware::{get_physical_disk_id, is_internal_ssd};
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Condvar, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -195,7 +195,6 @@ pub(super) struct Disks {
     /// The number of the disk holding a path, 0 when unknown.
     number: fn(&Path) -> u64,
     internal: fn(&Path) -> bool,
-    several: Mutex<HashMap<u64, bool>>,
     /// The last folder asked for and its disk. Files come folder by folder: without it,
     /// every thread would query the system for the same new folder at the same time.
     folder: Mutex<Option<(PathBuf, Disk)>>,
@@ -212,7 +211,6 @@ impl Disks {
             real_root: std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()),
             number,
             internal,
-            several: Mutex::default(),
             folder: Mutex::default(),
         }
     }
@@ -226,11 +224,9 @@ impl Disks {
     /// The disk of a path without links, as `canonicalize` returns them.
     pub(super) fn disk_of_target(&self, target: &Path) -> Disk {
         let number = (self.number)(target);
-        let mut several = self.several.lock().unwrap_or_else(PoisonError::into_inner);
-        let several = *several
-            .entry(number)
-            // 0 stands for every unknown disk.
-            .or_insert_with(|| number != 0 && (self.internal)(target));
+        // Asked for each path: a volume on several disks has the number of one of them, which
+        // another volume may hold alone. 0 stands for every unknown disk.
+        let several = number != 0 && (self.internal)(target);
         Disk { number, several }
     }
 

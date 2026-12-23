@@ -273,3 +273,23 @@ fn files_of_one_folder_and_of_the_next_get_their_own_disk() {
     let unknown = Disks::with(root, |_| 0, |_| true);
     assert!(!unknown.reads_several());
 }
+
+#[test]
+fn volumes_sharing_a_disk_number_are_judged_apart() {
+    // A volume on the first disk alone, and one spanning it and a hard disk.
+    let root = Path::new("root");
+    let disks = Disks::with(root, |_| 7, |path| !path.starts_with("root/spanned"));
+    assert!(disks.reads_several());
+    let turn = |path: &str| {
+        let disk = disks.disk_of_file(&root.join(path));
+        (disk.number, disk.several)
+    };
+    assert_eq!(turn("a.txt"), (7, true));
+    assert_eq!(turn("spanned/b.txt"), (7, false));
+    assert_eq!(turn("c.txt"), (7, true));
+    assert!(
+        !disks
+            .disk_of_target(Path::new("root/spanned/d.txt"))
+            .several
+    );
+}
