@@ -203,6 +203,47 @@ fn a_rejected_entry_and_a_cancellation_remove_only_the_owned_root() {
     });
 }
 
+/// Several threads decode inside the confined worker, under its filter and its limits.
+#[test]
+fn turbo_decodes_zip_members_side_by_side_in_the_confined_worker() {
+    const MEMBERS: usize = 40;
+    let content = |index: usize| -> Vec<u8> {
+        (0..4_000_000 + index)
+            .map(|i| ((i * (index + 3)) ^ (i / 251)) as u8)
+            .collect()
+    };
+    let _slot = slot();
+    confined(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = temp.path().join("large.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        for index in 0..MEMBERS {
+            zip.start_file(index.to_string(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&content(index)).unwrap();
+        }
+        zip.finish().unwrap();
+        let target = temp.path().join("target");
+        let extract = || {
+            let op = operation(FileOpType::Extract);
+            op.lock().unwrap().turbo_flag.store(true, Ordering::Relaxed);
+            FileOperationManager::perform_extract(&op, vec![archive.clone()], Some(target.clone()))
+        };
+        extract().unwrap();
+        for index in 0..MEMBERS {
+            let extracted = fs::read(target.join(index.to_string())).unwrap();
+            assert!(extracted == content(index), "{index}");
+        }
+        fs::remove_dir_all(&target).unwrap();
+        let mut damaged = fs::read(&archive).unwrap();
+        let middle = damaged.len() / 2;
+        damaged[middle] ^= 0x55;
+        fs::write(&archive, damaged).unwrap();
+        extract().unwrap_err();
+        assert!(!target.exists());
+    });
+}
+
 #[test]
 fn a_link_inside_a_tar_is_never_created() {
     confined(|| {
