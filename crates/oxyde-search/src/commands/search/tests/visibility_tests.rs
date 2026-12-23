@@ -119,3 +119,47 @@ fn listing_quick_and_advanced_share_attribute_precedence_and_traversal() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn names_alone_hide_the_same_files_as_a_listing() {
+    let temp = tempfile::tempdir().unwrap();
+    for name in ["needle", ".needle", "needle~", "needle_listed", "other"] {
+        std::fs::write(temp.path().join(name), b"fixture").unwrap();
+    }
+    std::fs::write(temp.path().join(".hidden"), "needle_listed\n").unwrap();
+    for advanced in [false, true] {
+        let shown = search(temp.path(), advanced, false, false);
+        assert_eq!(shown.len(), 1, "advanced={advanced}");
+        assert_eq!(shown[0].name, "needle");
+        assert_eq!(shown[0].size, 7);
+        let all = search(temp.path(), advanced, true, false);
+        assert_eq!(all.len(), 4, "advanced={advanced}");
+        assert_eq!(all.iter().filter(|file| file.is_hidden).count(), 3);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn entries_with_unreadable_metadata_are_not_results() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("needle_readable"), b"fixture").unwrap();
+    let folder = temp.path().join("listed_only");
+    std::fs::create_dir_all(folder.join("needle_folder")).unwrap();
+    std::fs::write(folder.join("needle_file"), b"fixture").unwrap();
+    std::fs::write(folder.join("needle_folder/needle_child"), b"fixture").unwrap();
+    // Names can be listed, but nothing inside can be examined.
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o444)).unwrap();
+    let examined = std::fs::symlink_metadata(folder.join("needle_file")).is_ok();
+    let names: Vec<Vec<String>> = [false, true]
+        .into_iter()
+        .map(|advanced| {
+            let files = search(temp.path(), advanced, true, true);
+            files.into_iter().map(|file| file.name).collect()
+        })
+        .collect();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!examined, "run this test as an ordinary user, not root");
+    assert_eq!(names, [["needle_readable"], ["needle_readable"]]);
+}

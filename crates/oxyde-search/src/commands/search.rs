@@ -254,11 +254,21 @@ pub fn quick_search(
                     return true;
                 }
                 let name = entry.file_name().to_string_lossy();
-                let Ok(metadata) = entry.metadata() else {
-                    return false;
+                let mut attributes = attributes.borrow_mut();
+                // Outside Windows, reading the metadata is a system call: a file whose name
+                // decides its visibility is only read below, once it matches.
+                let named = (!entry.file_type().is_dir())
+                    .then(|| attributes.of_name(entry.path(), &name))
+                    .flatten();
+                let (hidden, system, _) = match named {
+                    Some(named) => named,
+                    None => {
+                        let Ok(metadata) = entry.metadata() else {
+                            return false;
+                        };
+                        attributes.of(entry.path(), &metadata, &name)
+                    }
                 };
-                let (hidden, system, _) =
-                    attributes.borrow_mut().of(entry.path(), &metadata, &name);
                 crate::utils::visibility::is_visible(hidden, system, show_hidden, show_system)
             });
         let mut batch = Vec::new();

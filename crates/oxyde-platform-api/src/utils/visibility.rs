@@ -13,7 +13,14 @@ impl DirectoryAttributes {
 
     /// Hidden, system and reparse point flags, as `get_file_attributes` returns them.
     pub fn of(&self, metadata: &std::fs::Metadata, name: &str) -> (bool, bool, bool) {
-        let (hidden, system, reparse) = super::get_file_attributes(metadata, name);
+        self.with_listed(super::get_file_attributes(metadata, name), name)
+    }
+
+    fn with_listed(
+        &self,
+        (hidden, system, reparse): (bool, bool, bool),
+        name: &str,
+    ) -> (bool, bool, bool) {
         (hidden || self.listed.contains(name), system, reparse)
     }
 }
@@ -57,6 +64,16 @@ impl WalkAttributes {
         metadata: &std::fs::Metadata,
         name: &str,
     ) -> (bool, bool, bool) {
+        self.directory(path).of(metadata, name)
+    }
+
+    /// The same flags without the entry's metadata, where the system needs only its name.
+    pub fn of_name(&mut self, path: &std::path::Path, name: &str) -> Option<(bool, bool, bool)> {
+        let attributes = crate::platform::platform().file_attributes_from_name(name)?;
+        Some(self.directory(path).with_listed(attributes, name))
+    }
+
+    fn directory(&mut self, path: &std::path::Path) -> &DirectoryAttributes {
         let parent = path.parent().unwrap_or(path);
         if !self.directories.contains_key(parent) {
             // A walk goes folder by folder: forgetting old ones only costs a reload.
@@ -66,6 +83,6 @@ impl WalkAttributes {
             self.directories
                 .insert(parent.to_path_buf(), DirectoryAttributes::load(parent));
         }
-        self.directories[parent].of(metadata, name)
+        &self.directories[parent]
     }
 }

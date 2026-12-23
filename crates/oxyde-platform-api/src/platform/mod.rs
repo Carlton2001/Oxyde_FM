@@ -1339,6 +1339,12 @@ pub trait Platform: Send + Sync {
     /// Returns hidden, system, and reparse point flags for a directory entry.
     fn file_attributes(&self, metadata: &std::fs::Metadata, name: &str) -> (bool, bool, bool);
 
+    /// `file_attributes` where the name alone decides them: a walk then reads the metadata
+    /// only of the entries it needs. `None` where the metadata counts.
+    fn file_attributes_from_name(&self, _name: &str) -> Option<(bool, bool, bool)> {
+        None
+    }
+
     /// Names a directory hides through its own list (`.hidden` on Linux, as GIO and Nautilus read it).
     fn listed_hidden_names(
         &self,

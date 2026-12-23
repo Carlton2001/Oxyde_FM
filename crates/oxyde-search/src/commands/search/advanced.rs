@@ -171,6 +171,17 @@ impl Search<'_> {
         }
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
+        // Where the name tells the visibility, a file whose name rules it out is not read.
+        if !entry.file_type().is_dir() {
+            if let Some((hidden, system, _)) = attributes.of_name(path, &name) {
+                let shown =
+                    visibility::is_visible(hidden, system, self.show_hidden, self.show_system);
+                let archive = self.options.archives && is_archive(path);
+                if !shown || !(archive || self.params.pattern.matches(&name)) {
+                    return Entry::Other;
+                }
+            }
+        }
         // One metadata read per entry decides its visibility and describes it:
         // outside Windows, each read is a system call. A hidden folder is not entered.
         let Ok(metadata) = entry.metadata() else {

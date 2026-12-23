@@ -14,6 +14,11 @@ pub fn archive_platform() -> &'static impl Platform {
     oxyde_platform_api::platform::installed_archive::<LinuxPlatform>()
 }
 
+/// GIO treats dot files as hidden and `~` files as backups; Nautilus hides both.
+fn name_attributes(name: &str) -> (bool, bool, bool) {
+    (name.starts_with('.') || name.ends_with('~'), false, false)
+}
+
 impl Platform for LinuxPlatform {
     fn office_text_preview(&self, path: String) -> Result<String, crate::models::CommandError> {
         super::thumbnails::get_office_text_preview(path)
@@ -934,8 +939,11 @@ impl Platform for LinuxPlatform {
     }
 
     fn file_attributes(&self, _metadata: &std::fs::Metadata, name: &str) -> (bool, bool, bool) {
-        // GIO treats dot files as hidden and `~` files as backups; Nautilus hides both.
-        (name.starts_with('.') || name.ends_with('~'), false, false)
+        name_attributes(name)
+    }
+
+    fn file_attributes_from_name(&self, name: &str) -> Option<(bool, bool, bool)> {
+        Some(name_attributes(name))
     }
 
     fn listed_hidden_names(

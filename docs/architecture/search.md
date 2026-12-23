@@ -8,7 +8,7 @@ Duplicate results use a virtualized list shared by group headers and files. Filt
 
 Folders stay first in ascending and descending order. The UI sorts names in natural order, in Unicode lowercase without stripping accents: `file2` comes before `file10`. ASCII digit runs compare with no size limit; at equal value, fewer leading zeros come first (`2`, `02`, `002`). Extensions stay lexicographic, with names as natural tiebreak for all columns and stable ties. The backend's public natural sort keeps its other consumers.
 
-Name and location use a case-insensitive, accent-sensitive substring. Prepare the query once per traversal. Hidden/system visibility must stay consistent between listing and search.
+Name and location use a case-insensitive, accent-sensitive substring. Prepare the query once per traversal. Where the name alone decides visibility (Linux), a search by name reads the metadata of folders and of matching files only; an entry whose metadata cannot be read is never a result. Hidden/system visibility must stay consistent between listing and search.
 
 Going back up to an ancestor selects and reveals the folder just left; Up from the root of a share GVfs mounted selects that share, listed by URI, in its server. A listing that replaces the previous one drops from the selection the entries it no longer has (deleted or moved by another program), as Nautilus does; a selection made ahead of its listing waits for it. Date grouping belongs to the tab and is persisted; collapsing stays temporary. The six calendar periods are shared by filters and groups. A day/timezone change invalidates caches in the background, inactive tabs included, without rereading files. Groups use the same geometry for rendering and selection.
 
