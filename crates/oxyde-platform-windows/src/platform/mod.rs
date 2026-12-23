@@ -44,6 +44,7 @@ mod windows_fixed_dialog;
 mod windows_folder_handler;
 mod windows_folder_launcher;
 mod windows_format;
+mod windows_held_names;
 mod windows_hover_window;
 mod windows_icon_bitmap;
 mod windows_icon_cache;

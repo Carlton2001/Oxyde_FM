@@ -42,18 +42,58 @@ fn stale() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "identity changed")
 }
 
+/// The guards of the folder being worked in, kept from one entry to the next: taking those
+/// of every ancestor again for each file was most of a batch's time. Only a folder whose
+/// names are frozen meanwhile keeps them (local, without a link; never on Linux), and its
+/// path is resolved again for each entry.
+#[derive(Default)]
+struct Folder(Option<Guards>);
+
+struct Guards {
+    folder: PathBuf,
+    parents: HeldParents,
+    fixed: bool,
+}
+
+impl Guards {
+    fn serve(&mut self, folder: &Path) -> bool {
+        self.fixed = self.folder == folder && (self.fixed || self.parents.names_are_fixed());
+        self.fixed && self.parents.reached_by(folder)
+    }
+}
+
+impl Folder {
+    fn of(&mut self, path: &Path) -> io::Result<&HeldParents> {
+        let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        // Released before the next ones are taken: this entry may be the folder itself.
+        let kept = self
+            .0
+            .take()
+            .and_then(|mut guards| guards.serve(folder).then_some(guards));
+        let guards = match kept {
+            Some(guards) => guards,
+            None => Guards {
+                folder: folder.to_owned(),
+                parents: HeldParents::new(path)?,
+                fixed: false,
+            },
+        };
+        Ok(&self.0.insert(guards).parents)
+    }
+}
+
 impl Change {
     pub fn paths(&self) -> (&Path, &Path) {
         (&self.from, &self.to)
     }
 
-    fn apply(&self, forward: bool) -> io::Result<()> {
+    fn apply(&self, folder: &mut Folder, forward: bool) -> io::Result<()> {
         let (from, to) = if forward {
             (&self.from, &self.to)
         } else {
             (&self.to, &self.from)
         };
-        let parents = HeldParents::new(from)?;
+        let parents = folder.of(from)?;
         let directory = parents.directory();
         let source = parents.resolved_path(from)?;
         let file = platform().open_rename_item(directory, &source)?;
@@ -71,8 +111,8 @@ impl Change {
     }
 
     /// Fails unless the entry is still the one previewed, unchanged since.
-    fn verify(&self) -> io::Result<()> {
-        let parents = HeldParents::new(&self.from)?;
+    fn verify(&self, folder: &mut Folder) -> io::Result<()> {
+        let parents = folder.of(&self.from)?;
         let source = parents.resolved_path(&self.from)?;
         let file = platform().open_rename_item(parents.directory(), &source)?;
         if let Some((length, modified)) = self.stamp {
@@ -291,6 +331,7 @@ fn run(
     progress: &Progress,
 ) -> Result<(), (Failure, Vec<Change>)> {
     let mut completed: Vec<&Change> = Vec::new();
+    let mut folder = Folder::default();
     for place in 0..changes.len() {
         let change = &changes[if forward {
             place
@@ -300,17 +341,19 @@ fn run(
         let result = if progress.cancelled() {
             Err(io::ErrorKind::Interrupted.into())
         } else {
-            change.apply(forward)
+            change.apply(&mut folder, forward)
         };
         let Err(error) = result else {
             completed.push(change);
             progress.advance();
             continue;
         };
+        // Restoring starts from fresh guards, whatever made this entry fail.
+        folder = Folder::default();
         let done = completed.len();
         let mut left = Vec::new();
         for previous in completed.into_iter().rev() {
-            if let Err(error) = previous.apply(!forward) {
+            if let Err(error) = previous.apply(&mut folder, !forward) {
                 log::warn!("Batch rename restore: {error}");
                 left.push(previous.clone());
             }
@@ -386,13 +429,14 @@ pub fn execute(
     progress.start(changes.len());
     // Reject stale previews before touching even the first item.
     let mut seen = HashSet::new();
+    let mut folder = Folder::default();
     for change in &changes {
         let result = if progress.cancelled() {
             Err(io::ErrorKind::Interrupted.into())
         } else if !seen.insert(&change.from) {
             Err(stale())
         } else {
-            change.verify()
+            change.verify(&mut folder)
         };
         result.map_err(|error| Failure {
             error,
@@ -401,6 +445,7 @@ pub fn execute(
             left: Vec::new(),
         })?;
     }
+    drop(folder);
     let (result, journal) = match run(&changes, true, progress) {
         Ok(()) => (Ok(()), changes),
         Err((failure, left)) => (Err(failure), left),
@@ -423,3 +468,7 @@ pub fn execute(
 #[cfg(test)]
 #[path = "tests/execution.rs"]
 mod tests;
+
+#[cfg(all(test, windows))]
+#[path = "tests/shared_guards.rs"]
+mod shared_guards;

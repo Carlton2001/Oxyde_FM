@@ -359,6 +359,14 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::hold_parent(path)
     }
+    fn held_names_are_fixed(
+        &self,
+        held: &[std::sync::Arc<std::fs::File>],
+        directory: &std::fs::File,
+        resolved: &std::path::Path,
+    ) -> bool {
+        super::windows_held_names::are_fixed(held, directory, resolved)
+    }
     fn ensure_operation_directory(
         &self,
         parent: &std::fs::File,

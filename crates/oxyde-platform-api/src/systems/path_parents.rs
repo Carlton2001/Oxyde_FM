@@ -63,6 +63,18 @@ impl HeldParents {
         })
     }
 
+    /// Whether every name leading to this folder is frozen until these guards are dropped.
+    pub fn names_are_fixed(&self) -> bool {
+        platform().held_names_are_fixed(&self._handles, &self.directory, &self.resolved)
+    }
+
+    /// Whether `folder` still leads to the held one: a drive letter can change meanwhile.
+    pub fn reached_by(&self, folder: &Path) -> bool {
+        platform()
+            .canonical_path(folder)
+            .is_ok_and(|resolved| resolved == self.resolved)
+    }
+
     pub fn directory(&self) -> &File {
         &self.directory
     }

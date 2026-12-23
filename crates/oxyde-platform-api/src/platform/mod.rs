@@ -868,6 +868,18 @@ pub trait Platform: Send + Sync {
         &self,
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File>;
+    /// Whether no name leading to `directory` can change while `held` stays held: `held`
+    /// holds the folders of a requested path then those of its resolved path, each from the
+    /// root down, and both are the same local folders, reached without any link. Decided
+    /// from the handles; any doubt answers no. Linux never freezes names.
+    fn held_names_are_fixed(
+        &self,
+        _held: &[std::sync::Arc<std::fs::File>],
+        _directory: &std::fs::File,
+        _resolved: &std::path::Path,
+    ) -> bool {
+        false
+    }
     /// Ensure one ordinary child relative to the held parent on Windows. The
     /// boolean reports whether this native call created it, without an exists race.
     fn ensure_operation_directory(
