@@ -6,6 +6,7 @@ fn scanned(path: &Path) -> ScannedFile {
     let metadata = std::fs::symlink_metadata(path).unwrap();
     ScannedFile {
         path: path.to_path_buf(),
+        size: metadata.len(),
         modified: metadata.modified().ok(),
     }
 }
@@ -15,7 +16,8 @@ fn identical(candidates: Vec<(u64, Vec<ScannedFile>)>) -> (Vec<Vec<PathBuf>>, Du
     let state = DuplicateSearchState::new();
     let mut groups: Vec<_> = identical_files(candidates, false, &state.1, &state.0)
         .into_iter()
-        .map(|(_, mut paths)| {
+        .map(|(_, files)| {
+            let mut paths: Vec<_> = files.into_iter().map(|file| file.path).collect();
             paths.sort();
             paths
         })
@@ -115,38 +117,136 @@ fn a_file_changed_after_the_scan_leaves_its_group() {
     }
 }
 
+/// Longer than the partial hashes: `end` is the only difference.
+fn large(end: &[u8]) -> Vec<u8> {
+    [&vec![7; 9000][..], end].concat()
+}
+
 #[test]
-fn a_small_file_that_only_became_identical_after_the_scan_is_left_out() {
+fn a_file_that_only_became_identical_after_the_scan_is_left_out() {
     let root = tempfile::tempdir().unwrap();
     let old = SystemTime::now() - std::time::Duration::from_secs(60);
     let (a, b) = (root.path().join("a"), root.path().join("b"));
-    // Same size, then another size: both would hash like `a` in the only read.
-    for before in [&b"other"[..], b"longer before"] {
-        std::fs::write(&a, b"final").unwrap();
-        std::fs::write(&b, before).unwrap();
+    // Same size, then another size: both hash like `a` once read.
+    for (content, before) in [
+        (b"final".to_vec(), b"other".to_vec()),
+        (b"final".to_vec(), b"longer before".to_vec()),
+        (large(b"final"), large(b"other")),
+        (large(b"final"), large(b"longer before")),
+    ] {
+        std::fs::write(&a, &content).unwrap();
+        std::fs::write(&b, &before).unwrap();
         set_modified(&b, old);
-        let size = before.len() as u64;
         let changed = scanned(&b);
-        std::fs::write(&b, b"final").unwrap();
-        assert!(hash_small_file(&b, size, changed.modified)
-            .unwrap()
-            .is_none());
-        let (groups, _) = identical(vec![(size, vec![scanned(&a), changed])]);
+        std::fs::write(&b, &content).unwrap();
+        let cancel = AtomicBool::new(false);
+        assert!(hash_whole_file(&changed, &cancel).unwrap().is_none());
+        let (groups, _) = identical(vec![(changed.size, vec![scanned(&a), changed])]);
         assert!(groups.is_empty());
     }
 }
 
 #[test]
-fn a_small_file_that_grew_is_left_out_even_with_its_date_restored() {
+fn a_file_that_grew_is_left_out_even_with_its_date_restored() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("a");
-    std::fs::write(&path, vec![7; 4096]).unwrap();
-    let before = scanned(&path);
-    std::fs::write(&path, vec![7; 4097]).unwrap();
-    set_modified(&path, before.modified.unwrap());
-    assert!(hash_small_file(&path, 4096, before.modified)
-        .unwrap()
-        .is_none());
+    for size in [4096, 4097] {
+        std::fs::write(&path, vec![7; size]).unwrap();
+        let before = scanned(&path);
+        std::fs::write(&path, vec![7; size + 1]).unwrap();
+        set_modified(&path, before.modified.unwrap());
+        let cancel = AtomicBool::new(false);
+        assert!(hash_whole_file(&before, &cancel).unwrap().is_none());
+    }
+}
+
+fn published(files: Vec<ScannedFile>, criteria: (bool, bool, bool)) -> Vec<Vec<String>> {
+    let options = DuplicateSearchOptions {
+        by_name: criteria.0,
+        by_size: criteria.1,
+        by_content: criteria.2,
+    };
+    publish(
+        vec![(files[0].size, files)],
+        &options,
+        &AtomicBool::new(false),
+    )
+    .into_iter()
+    .map(|group| group.files.into_iter().map(|file| file.name).collect())
+    .collect()
+}
+
+#[test]
+fn a_file_changed_after_its_last_read_is_not_published() {
+    let root = tempfile::tempdir().unwrap();
+    let old = SystemTime::now() - std::time::Duration::from_secs(60);
+    let content = (false, false, true);
+    for size in SIZES {
+        let paths = ["a", "b", "c"].map(|name| root.path().join(name));
+        for path in &paths {
+            std::fs::write(path, vec![7; size]).unwrap();
+            set_modified(path, old);
+        }
+        let files = || paths.iter().map(|path| scanned(path)).collect::<Vec<_>>();
+        assert_eq!(published(files(), content), [["a", "b", "c"]]);
+        // Same size, another date; then another size with its date restored.
+        let before = files();
+        std::fs::write(&paths[1], vec![8; size]).unwrap();
+        set_modified(&paths[1], SystemTime::now());
+        assert_eq!(published(before, content), [["a", "c"]], "{size}");
+        let before = files();
+        std::fs::write(&paths[0], vec![7; size + 1]).unwrap();
+        set_modified(&paths[0], old);
+        assert_eq!(published(before, content), [["b", "c"]], "{size}");
+        // One file left is no duplicate.
+        let before = files();
+        std::fs::remove_file(&paths[0]).unwrap();
+        std::fs::write(&paths[1], vec![9; size + 1]).unwrap();
+        assert!(published(before, content).is_empty(), "{size}");
+    }
+}
+
+#[test]
+fn files_without_a_date_are_compared_by_their_size() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = ["a", "b"].map(|name| root.path().join(name));
+    for path in &paths {
+        std::fs::write(path, b"same").unwrap();
+    }
+    let files = || {
+        paths
+            .iter()
+            .map(|path| ScannedFile {
+                modified: None,
+                ..scanned(path)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(identical(vec![(4, files())]).0.len(), 1);
+    assert_eq!(published(files(), (false, false, true)).len(), 1);
+    let before = files();
+    std::fs::write(&paths[0], b"longer").unwrap();
+    assert!(published(before, (false, false, true)).is_empty());
+}
+
+#[test]
+fn searches_without_content_check_only_what_they_compare() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = ["a", "b"].map(|name| root.path().join(name));
+    for path in &paths {
+        std::fs::write(path, b"same").unwrap();
+    }
+    let files = || paths.iter().map(|path| scanned(path)).collect::<Vec<_>>();
+    let before = files();
+    set_modified(
+        &paths[0],
+        SystemTime::now() + std::time::Duration::from_secs(60),
+    );
+    assert_eq!(published(before, (false, true, false)).len(), 1);
+    let (named, sized) = (files(), files());
+    std::fs::write(&paths[0], b"longer").unwrap();
+    assert_eq!(published(named, (true, false, false)).len(), 1);
+    assert!(published(sized, (false, true, false)).is_empty());
 }
 
 #[test]

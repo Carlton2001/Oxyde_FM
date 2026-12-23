@@ -69,7 +69,20 @@ const PARTIAL_HASH_SIZE: usize = 4096;
 #[derive(Debug)]
 struct ScannedFile {
     path: PathBuf,
+    size: u64,
+    /// `None` where the file system keeps no date: the size alone is then compared.
     modified: Option<SystemTime>,
+}
+
+impl ScannedFile {
+    /// `metadata` comes from the same query as the scan's, so that both dates do too.
+    fn is_unchanged(&self, metadata: &std::fs::Metadata) -> bool {
+        metadata.is_file()
+            && metadata.len() == self.size
+            && self
+                .modified
+                .is_none_or(|scanned| metadata.modified().is_ok_and(|date| date == scanned))
+    }
 }
 
 fn is_recycle_bin_name(name: &std::ffi::OsStr) -> bool {
@@ -134,25 +147,72 @@ fn calculate_hash<P: AsRef<Path>>(
     Ok(hasher.finalize())
 }
 
-/// Hash of a whole file no larger than the partial hashes, read once. `None` when it is no
-/// longer the file the scan found: a single read cannot notice a change by itself, so the
-/// size and date are compared once the content is read.
-fn hash_small_file(
-    path: &Path,
-    size: u64,
-    modified: Option<SystemTime>,
+/// Hash of the whole file, which decides. `None` when it is no longer the file the scan
+/// found: a read cannot notice a change by itself, so the size and date are compared after it.
+fn hash_whole_file(
+    file: &ScannedFile,
+    cancellation: &AtomicBool,
 ) -> std::io::Result<Option<blake3::Hash>> {
-    let mut content = Vec::with_capacity(PARTIAL_HASH_SIZE + 1);
-    File::open(path)?
-        .take(PARTIAL_HASH_SIZE as u64 + 1)
-        .read_to_end(&mut content)?;
-    // The same query as the scan's, so that both dates come from the same source.
-    let metadata = std::fs::symlink_metadata(path)?;
-    let unchanged = content.len() as u64 == size
-        && metadata.is_file()
-        && metadata.len() == size
-        && metadata.modified().ok() == modified;
-    Ok(unchanged.then(|| blake3::hash(&content)))
+    let hash = if file.size <= PARTIAL_HASH_SIZE as u64 {
+        let mut content = Vec::with_capacity(PARTIAL_HASH_SIZE + 1);
+        File::open(&file.path)?
+            .take(PARTIAL_HASH_SIZE as u64 + 1)
+            .read_to_end(&mut content)?;
+        (content.len() as u64 == file.size).then(|| blake3::hash(&content))
+    } else {
+        Some(calculate_hash(&file.path, None, false, cancellation)?)
+    };
+    let metadata = std::fs::symlink_metadata(&file.path)?;
+    Ok(hash.filter(|_| file.is_unchanged(&metadata)))
+}
+
+/// The groups shown, from which the user deletes files: each entry describes its file now.
+/// A file compared by content is left out unless it is still the one that was read, and a
+/// file compared by size unless it still has that size.
+fn publish(
+    groups: Vec<(u64, Vec<ScannedFile>)>,
+    options: &DuplicateSearchOptions,
+    cancel: &AtomicBool,
+) -> Vec<DuplicateGroup> {
+    let mut result_groups = Vec::new();
+    for (size, scanned) in groups {
+        let mut files = Vec::new();
+        for file in scanned {
+            if cancel.load(Ordering::Relaxed) {
+                return vec![];
+            }
+            let Ok(metadata) = std::fs::symlink_metadata(&file.path) else {
+                continue;
+            };
+            let changed = if options.by_content {
+                !file.is_unchanged(&metadata)
+            } else {
+                options.by_size && metadata.len() != file.size
+            };
+            if !changed {
+                files.push(crate::models::file_entry::file_entry_from_metadata(
+                    &file.path, &metadata,
+                ));
+            }
+        }
+        if files.len() > 1 {
+            files.sort_by(|a, b| a.path.cmp(&b.path));
+            result_groups.push(DuplicateGroup {
+                size: if options.by_size || options.by_content {
+                    size
+                } else {
+                    files.iter().map(|file| file.size).min().unwrap_or(0)
+                },
+                files,
+            });
+        }
+    }
+    result_groups.sort_by(|a, b| {
+        b.size
+            .cmp(&a.size)
+            .then_with(|| a.files[0].path.cmp(&b.files[0].path))
+    });
+    result_groups
 }
 
 fn report(
@@ -174,7 +234,7 @@ fn identical_files(
     by_name: bool,
     progress: &Mutex<DuplicatesProgress>,
     cancel: &AtomicBool,
-) -> Vec<(u64, Vec<PathBuf>)> {
+) -> Vec<(u64, Vec<ScannedFile>)> {
     // A locked or vanished file is skipped, but the window says the result is incomplete.
     let skip_unreadable = |_error: std::io::Error| {
         if !cancel.load(Ordering::Relaxed) {
@@ -309,7 +369,7 @@ fn identical_files(
 
     hashed.store(0, Ordering::Relaxed);
     report(progress, DuplicateStage::Hashing, 0, hash_total);
-    let full_results: Vec<Option<(u64, PathBuf, blake3::Hash)>> = final_check_list
+    let full_results: Vec<Option<(u64, ScannedFile, blake3::Hash)>> = final_check_list
         .into_par_iter()
         .map(|(size, file)| {
             if cancel.load(Ordering::Relaxed) {
@@ -317,13 +377,8 @@ fn identical_files(
             }
             let lock = disk_lock(&file.path);
             let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
-            // A small file that changed since the scan is dropped, without counting as unreadable.
-            let hash = if size <= PARTIAL_HASH_SIZE as u64 {
-                hash_small_file(&file.path, size, file.modified)
-            } else {
-                calculate_hash(&file.path, None, false, cancel).map(Some)
-            }
-            .unwrap_or_else(|error| {
+            // A file that changed since the scan is dropped, without counting as unreadable.
+            let hash = hash_whole_file(&file, cancel).unwrap_or_else(|error| {
                 skip_unreadable(error);
                 None
             })?;
@@ -331,7 +386,7 @@ fn identical_files(
             if count.is_multiple_of(20) {
                 report(progress, DuplicateStage::Hashing, count, hash_total);
             }
-            Some((size, file.path, hash))
+            Some((size, file, hash))
         })
         .collect();
 
@@ -339,11 +394,12 @@ fn identical_files(
         return vec![];
     }
 
-    let mut final_groups: HashMap<(u64, blake3::Hash, Option<String>), Vec<PathBuf>> =
+    let mut final_groups: HashMap<(u64, blake3::Hash, Option<String>), Vec<ScannedFile>> =
         HashMap::new();
     for res in full_results.into_iter().flatten() {
         let name = by_name.then(|| {
             res.1
+                .path
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
@@ -356,8 +412,8 @@ fn identical_files(
     }
     final_groups
         .into_iter()
-        .filter(|(_, paths)| paths.len() > 1)
-        .map(|((size, _, _), paths)| (size, paths))
+        .filter(|(_, files)| files.len() > 1)
+        .map(|((size, _, _), files)| (size, files))
         .collect()
 }
 
@@ -491,6 +547,7 @@ pub async fn find_duplicates(
                         let mut groups = initial_groups.lock().unwrap();
                         groups.entry(key).or_default().push(ScannedFile {
                             path: entry.path(),
+                            size,
                             modified: metadata.modified().ok(),
                         });
                         let count = file_count.fetch_add(1, Ordering::Relaxed) + 1;
@@ -526,67 +583,12 @@ pub async fn find_duplicates(
 
         // If not checking content, we are done
         if !options.by_content {
-            let mut result_groups = Vec::new();
-            for (size, scanned) in groups_to_process {
-                let mut files = Vec::new();
-                for ScannedFile { path: p, .. } in scanned {
-                    if cancel_flag.load(Ordering::Relaxed) {
-                        return Ok(vec![]);
-                    }
-                    if let Ok(entry) = crate::models::file_entry::get_file_entry_from_path(&p) {
-                        files.push(entry);
-                    }
-                }
-                if files.len() > 1 {
-                    result_groups.push(DuplicateGroup {
-                        size: if options.by_size || options.by_content {
-                            size
-                        } else {
-                            files.iter().map(|file| file.size).min().unwrap_or(0)
-                        },
-                        files,
-                    });
-                }
-            }
-            for group in &mut result_groups {
-                group.files.sort_by(|a, b| a.path.cmp(&b.path));
-            }
-            result_groups.sort_by(|a, b| {
-                b.size
-                    .cmp(&a.size)
-                    .then_with(|| a.files[0].path.cmp(&b.files[0].path))
-            });
-            return Ok(result_groups);
+            return Ok(publish(groups_to_process, &options, &cancel_flag));
         }
 
         let final_groups =
             identical_files(groups_to_process, options.by_name, &progress, &cancel_flag);
-        if cancel_flag.load(Ordering::Relaxed) {
-            return Ok(vec![]);
-        }
-
-        let mut result_groups = Vec::new();
-        for (size, paths) in final_groups {
-            let mut files = Vec::new();
-            for p in paths {
-                if let Ok(entry) = crate::models::file_entry::get_file_entry_from_path(&p) {
-                    files.push(entry);
-                }
-            }
-            if files.len() > 1 {
-                result_groups.push(DuplicateGroup { size, files });
-            }
-        }
-
-        for group in &mut result_groups {
-            group.files.sort_by(|a, b| a.path.cmp(&b.path));
-        }
-        result_groups.sort_by(|a, b| {
-            b.size
-                .cmp(&a.size)
-                .then_with(|| a.files[0].path.cmp(&b.files[0].path))
-        });
-        Ok(result_groups)
+        Ok(publish(final_groups, &options, &cancel_flag))
     })
     .await
     .map_err(|e| CommandError::IoError(format!("Task execution failed: {}", e)))?

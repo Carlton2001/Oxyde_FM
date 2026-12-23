@@ -50,7 +50,7 @@ Results arrive in bounded batches; Stop keeps those received. The virtual view o
 
 ### Duplicate content
 
-Files with candidates of the same size are compared by the BLAKE3 hash of their whole content, computed in the last pass. Files over 4,096 bytes first go through the hash of their first, then of their last 4,096 bytes, so that most different files are never read in full. Smaller files skip these two passes and are read once, in the last pass with the others. A single read cannot reveal a change, so a small file whose size or date is no longer the scan's once it is read leaves its group, even if its content now matches. Each pass reports its own number of files. A file that cannot be read counts once as unreadable.
+Files with candidates of the same size are compared by the BLAKE3 hash of their whole content, computed in the last pass. Files over 4,096 bytes first go through the hash of their first, then of their last 4,096 bytes, so that most different files are never read in full. Smaller files skip these two passes and are read once, in the last pass with the others. The user deletes files on the strength of this list: a file of any size leaves its group when its size or date is no longer the scan's, once after its whole content is read and again when the list is built, even if its content now matches. A group needs two remaining files. A file without a date is checked by its size. Searches by size check the size when the list is built, searches by name nothing more. Each pass reports its own number of files. A file that cannot be read counts once as unreadable.
 
 ## Content reads
 
