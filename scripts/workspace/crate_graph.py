@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Map every Rust item of the root package to its target workspace crate and
-check the references between them against the allowed dependency matrix.
+"""Check the references between the workspace crates against the dependency matrix.
 
-Usage: python scripts/workspace/crate_graph.py [--report FILE] [--check]
+Usage: python scripts/workspace/crate_graph.py [--check | --self-test]
 
+Each violation is printed on a line of its own; --check also fails on them.
 The textual analysis follows module declarations (with #[path] and cfg),
 use trees, re-exports and qualified paths. It does not expand macros or
 resolve method calls; a reference that only exists through an expression type
-is invisible here and is caught by the compiler during the extraction.
+is invisible here and is left to the compiler.
 """
 from __future__ import annotations
 
@@ -832,7 +832,6 @@ class Mapping:
         self.splits = {s["file"]: s for s in config.get("split", [])}
         self.crates = config["crates"]
         self.targets = config.get("target_split", [])
-        self.changes = config.get("change", [])
 
     def by_target(self, file: str, crate: str | None, target: str | None) -> str | None:
         """Items gated to one OS in a shared file go to that OS crate."""
@@ -844,19 +843,6 @@ class Mapping:
             ):
                 return rule.get(target, crate)
         return crate
-
-    def change_for(self, src: str, dst: str, file: str, symbol: str, kind: str = "prod") -> dict | None:
-        for change in self.changes:
-            if change["id"][0] != ("C" if kind == "prod" else "T"):
-                continue
-            if change.get("from") not in (None, src) or change.get("to") not in (None, dst):
-                continue
-            if "files" in change and not any(fnmatch.fnmatchcase(file, f) for f in change["files"]):
-                continue
-            if "symbols" in change and not any(fnmatch.fnmatchcase(symbol, x) for x in change["symbols"]):
-                continue
-            return change
-        return None
 
     def explicit(self, file: str) -> bool:
         return file in self.splits or any(r["path"] == file for r in self.rules)
@@ -893,11 +879,6 @@ def closure(crates: dict) -> dict:
     return out
 
 
-def lot_key(lot: str) -> tuple:
-    m = re.match(r"(\d+)([a-z]?)", lot)
-    return (int(m.group(1)), m.group(2))
-
-
 # ---------------------------------------------------------------- analysis
 
 
@@ -917,11 +898,8 @@ def is_example(f: str) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--report", type=Path)
-    parser.add_argument("--check", action="store_true")
-    parser.add_argument("--dump", type=Path, help="write every violating reference, one per line")
-    parser.add_argument("--items", nargs="*", help="list top-level items of files with their users and targets")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="fail on any violation")
     parser.add_argument("--self-test", action="store_true", help="check the analysis on a synthetic tree")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
@@ -975,10 +953,6 @@ def main(argv: list[str] | None = None) -> int:
 
     prod = defaultdict(list)   # (src, dst, target) -> [(file, line, symbol)]
     dev = defaultdict(list)
-    later = defaultdict(list)
-    visibility = defaultdict(list)
-    reexports = defaultdict(list)
-    third = defaultdict(lambda: defaultdict(set))
     third_violations = []
     impls = []
     extern_known = {n.replace("-", "_") for n in cargo_dependencies()} - ws.roots.keys()
@@ -1023,28 +997,6 @@ def main(argv: list[str] | None = None) -> int:
                 m = m.parent
         return mapping.crate_of(m.file, top), top in mapping.splits.get(m.file, {}).get("items", {})
 
-    def item_vis(module: Module, name: str | None) -> str:
-        if name is None:
-            return "module"
-        its = module.items.get(name)
-        if not its:
-            return "?"
-        vis = [it.vis for it in its if it.kind not in ("use", "impl")]
-        return vis[0] if vis else "?"
-
-    def module_vis_chain(module: Module) -> str:
-        """Most restrictive visibility of the module declarations on the path."""
-        m, worst = module, "pub"
-        while m.parent is not None:
-            decl = [it for it in m.parent.items.get(m.name, []) if it.kind == "mod"]
-            if decl and decl[0].vis != "pub":
-                worst = decl[0].vis or "private"
-            m = m.parent
-        return worst
-
-    inbound = defaultdict(set)
-    outbound = defaultdict(set)
-    planned = defaultdict(list)
     used_edges = set()
     for module in ws.modules:
         for item in module.body:
@@ -1055,37 +1007,18 @@ def main(argv: list[str] | None = None) -> int:
             if item.kind == "mod":
                 continue  # inline bodies are read through their own items
             if item.kind == "use":
-                if item.vis.startswith("pub"):
-                    words = [t.text for t in item.toks[1:-1]]
-                    for path, binding in parse_use(words):
-                        absolute = ws.absolute(module, path)
-                        if not absolute or absolute[0] == "extern":
-                            continue
-                        r = ws.resolve(absolute[0], absolute[1])
-                        if r and r[0] != "extern":
-                            dst = crate_for(r[0], r[0].top if r[1] is None else top_of(r[0], r[1]))
-                            if dst and dst != src:
-                                reexports[(src, dst)].append((module.file, item.line, ".".join(path)))
-                continue
+                continue  # a reference counts where the imported name is used
             item_kind = kind
             for line, target, name, stmt_test, stmt_target in references(ws, item):
                 kind = "dev" if stmt_test else item_kind
                 if target == "extern":
                     if name in extern_known:
-                        third[src][kind].add(name)
                         if kind == "prod" and name in forbidden_third.get(src, ()):
-                            change = mapping.change_for(src, "extern", module.file, "extern " + name)
-                            if change is not None:
-                                planned[change["id"]].append((module.file, line, f"{src} → {name}", "prod", src))
-                            else:
-                                third_violations.append((src, name, module.file, line))
+                            third_violations.append((src, name, module.file, line))
                     continue
                 dtop = top_of(target, name) if name else target.top
                 symbol = "::".join(target.path() + ([name] if name else []))
                 for dst in crates_for(target, dtop, stmt_target or item.target or module.target):
-                    if args.items is not None:
-                        inbound[(target.file, dtop)].add((src, kind))
-                        outbound[(module.file, item.top)].add((dst, kind, symbol))
                     if dst is None or dst == src:
                         continue
                     entry = (module.file, line, symbol)
@@ -1095,23 +1028,10 @@ def main(argv: list[str] | None = None) -> int:
                         used_edges.add((src, dst))
                         if dst not in crates[src].get("deps", []):
                             bad = prod, (src, dst, tgt)
-                        elif lot_key(crates[dst]["lot"]) > lot_key(crates[src]["lot"]):
-                            bad = later, (src, dst)
                     elif src in reach.get(dst, set()) or (dst not in crates[src].get("deps", []) and dst not in crates[src].get("dev", [])):
                         bad = dev, (src, dst, tgt)
-                    elif lot_key(crates[dst]["lot"]) > lot_key(crates[src]["lot"]) and src != "integration-tests":
-                        bad = dev, (src, dst, "lot " + crates[dst]["lot"])
                     if bad is not None:
-                        change = mapping.change_for(src, dst, module.file, symbol, kind)
-                        if change is not None:
-                            planned[change["id"]].append((module.file, line, f"{src} → {dst} : {symbol}", kind, src))
-                        else:
-                            bad[0][bad[1]].append(entry)
-                    if kind == "prod":
-                        vis = item_vis(target, name)
-                        chain = module_vis_chain(target)
-                        if vis not in ("pub", "module", "?") or chain != "pub":
-                            visibility[(src, dst)].append((module.file, line, symbol, vis if vis not in ("pub",) else "mod " + chain))
+                        bad[0][bad[1]].append(entry)
             if item.kind == "impl" and not item.test:
                 ty, trait, idents = impl_names(item.header)
                 impls.append((module, item, src, ty, trait, idents))
@@ -1150,87 +1070,30 @@ def main(argv: list[str] | None = None) -> int:
             if src not in local:
                 found = (module.file, item.line, "::".join(trait) + " for " + "::".join(ty), "::".join(ty), src, f"{rc}/{tc}")
         if found:
-            change = mapping.change_for(src, tc if tc not in ("extern", None) else None, module.file, "impl " + found[3])
-            if change is not None:
-                planned[change["id"]].append((module.file, item.line, f"impl {found[2]} {found[3]} ({src})", "prod", src))
-            else:
-                impl_violations.append(found)
+            impl_violations.append(found)
 
-    paths = []
-    for rel, text in ws.raw.items():
-        if is_example(rel) or is_test_path(rel):
-            continue
-        for n, line in enumerate(text.splitlines(), 1):
-            if re.search(r'CARGO_MANIFEST_DIR|CARGO_BIN_EXE', line):
-                paths.append((rel, n, line.strip()))
-                continue
-            for m in re.finditer(r'(?:include_(?:str|bytes)!\(\s*|#\[path\s*=\s*)"([^"]+)"', line):
-                target = PurePosixPath(*_normalize((PurePosixPath(rel).parent / m.group(1)).parts))
-                declared = [x for x in ws.modules if x.parent is not None and x.parent.file == rel
-                            and x.file.endswith(m.group(1).lstrip("./")) and x.file != rel]
-                if declared and all(is_test_path(x.file) or x.test for x in declared):
-                    continue  # test module declared by this file
-                inside = str(target).startswith(rel.partition("/src/")[0] + "/src/")
-                if inside and (is_test_path(str(target)) or str(target) in ws.files and all(
-                        m.parent is not None and m.parent.file == rel for m in ws.files[str(target)])):
-                    continue  # a module file of the including file moves with it
-                if not inside or mapping.crate_of(str(target), None) != mapping.crate_of(rel, None):
-                    paths.append((rel, n, line.strip()))
-
-    if args.items is not None:
-        for f in args.items:
-            print(f"== {f}")
-            tops = []
-            for m in ws.files.get(f, []):
-                for it in m.body:
-                    if m.top is None and it.top not in [t for t, _ in tops] and it.kind != "use":
-                        tops.append((it.top, it))
-            for top, it in tops:
-                users = sorted({c for c, k in inbound[(f, top)] if k == "prod"})
-                tusers = sorted({c for c, k in inbound[(f, top)] if k == "dev"} - set(users))
-                outs = sorted({f"{c}:{sym.split('::')[-1]}" for c, k, sym in outbound[(f, top)] if k == "prod" and c != crate_for(it.module, top)})
-                flag = "T" if it.test else " "
-                print(f"  {flag} {it.kind:6} {top:34} L{it.line:<5} users={','.join(users) or '-'}{' tests=' + ','.join(tusers) if tusers else ''}  needs={' '.join(outs[:10]) or '-'}")
-        return 0
-    stale = [c["id"] for c in mapping.changes if not planned.get(c["id"]) and not c.get("structural")]
     unused_edges = [(c, d) for c, spec in crates.items() for d in spec.get("deps", [])
-                    if (c, d) not in used_edges and d not in spec.get("pending", {})]
+                    if (c, d) not in used_edges]
     allowed_unreached = config.get("unreached", {}).get("allow", [])
     stray = [f for f in unreached if not any(fnmatch.fnmatchcase(f, x) for x in allowed_unreached)]
-    # a transformation must be done before its source crate is extracted
-    changes = {c["id"]: c for c in mapping.changes}
-    order = sorted({(cid, src, crates[src]["lot"]) for cid, entries in planned.items() for *_, src in entries
-                    if src in crates and lot_key(changes[cid]["lot"]) > lot_key(crates[src]["lot"])})
-    checks = {"stale": stale, "unused": unused_edges, "stray": stray, "order": order}
 
-    if args.dump:
-        lines = []
-        for label, table in (("prod", prod), ("later", later), ("dev", dev)):
-            for key, entries in sorted(table.items()):
-                for f, l, sym in sorted(set(entries)):
-                    lines.append(f"{label}\t{' -> '.join(key[:2])}\t{key[2] if len(key) > 2 else ''}\t{f}:{l}\t{sym}")
-        lines += [f"unassigned\t\t\t{f}\t" for f in unassigned]
-        lines += [f"split\t\t\t{f}\t{','.join(m)}" for f, m in split_unknown]
-        lines += [f"third\t{c} -> {lib}\t\t{f}:{l}\t{lib}" for c, lib, f, l in third_violations]
-        lines += [f"impl\t{r[4]} -> {r[5]}\t\t{r[0]}:{r[1]}\t{r[2]}" for r in impl_violations]
-        lines += [f"unused\t{c} -> {d}\t\t\t" for c, d in unused_edges]
-        lines += [f"stray\t\t\t{f}\t" for f in stray]
-        lines += [f"stale\t\t\t\t{c}" for c in stale]
-        lines += [f"order\t{src}\tlot {lot}\t\t{cid}" for cid, src, lot in order]
-        args.dump.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    report = render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, later, visibility,
-                    reexports, third, third_violations, impl_violations, paths, mapping, planned, used_edges, checks)
-    if args.report:
-        args.report.write_text(report, encoding="utf-8", newline="\n")
-    else:
-        sys.stdout.write(report)
-    failures = (len(unused_edges) + len(unassigned) + len(split_unknown) + len(prod) + len(later) + len(third_violations)
-                + len(impl_violations) + len(stale) + len(dev) + len(stray) + len(order))
-    print(f"violations: unused-edges={len(unused_edges)} unassigned={len(unassigned)} split={len(split_unknown)} prod={len(prod)} "
-          f"later={len(later)} gpui={len(third_violations)} impl={len(impl_violations)} dev={len(dev)} "
-          f"unreached={len(stray)} order={len(order)} "
-          f"visibility={sum(len(v) for v in visibility.values())} planned={sum(len(v) for v in planned.values())} stale={len(stale)}", file=sys.stderr)
-    return 1 if args.check and failures else 0
+    lines = []
+    for label, table in (("prod", prod), ("dev", dev)):
+        for key, entries in sorted(table.items()):
+            for f, l, sym in sorted(set(entries)):
+                lines.append(f"{label}\t{' -> '.join(key[:2])}\t{key[2]}\t{f}:{l}\t{sym}")
+    lines += [f"unassigned\t\t\t{f}\t" for f in unassigned]
+    lines += [f"split\t\t\t{f}\t{','.join(m)}" for f, m in split_unknown]
+    lines += [f"third\t{c} -> {lib}\t\t{f}:{l}\t{lib}" for c, lib, f, l in third_violations]
+    lines += [f"impl\t{r[4]} -> {r[5]}\t\t{r[0]}:{r[1]}\t{r[2]}" for r in impl_violations]
+    lines += [f"unused\t{c} -> {d}\t\t\t" for c, d in unused_edges]
+    lines += [f"stray\t\t\t{f}\t" for f in stray]
+    for line in lines:
+        print(line)
+    print(f"violations: unused-edges={len(unused_edges)} unassigned={len(unassigned)} split={len(split_unknown)} "
+          f"prod={len(prod)} third-party={len(third_violations)} impl={len(impl_violations)} dev={len(dev)} "
+          f"unreached={len(stray)}", file=sys.stderr)
+    return 1 if args.check and lines else 0
 
 
 def top_of(module: Module, name: str | None) -> str | None:
@@ -1264,169 +1127,6 @@ def cargo_dependencies() -> set[str]:
     return names | {"gpui", "std", "core", "alloc"} - {"std", "core", "alloc"}
 
 
-def fmt_entries(entries, limit=6):
-    shown = ", ".join(f"`{f}:{l}` {s}" for f, l, s, *rest in entries[:limit])
-    more = len(entries) - limit
-    return shown + (f" (+{more})" if more > 0 else "")
-
-
-def render(crates, ws, files, unreached, unassigned, split_unknown, prod, dev, later, visibility, reexports,
-           third, third_violations, impl_violations, paths, mapping, planned, used_edges, checks) -> str:
-    if GIT:
-        sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
-        dirty = subprocess.check_output(["git", "status", "--porcelain", "--", "crates"], cwd=ROOT, text=True).strip()
-    else:
-        sha, dirty = "self-test", ""
-    out = []
-    w = out.append
-    w("# Graphe des crates cibles — rapport généré")
-    w("")
-    w(f"Généré par `scripts/workspace/crate_graph.py` sur {sha}{' (sources modifiées)' if dirty else ''} avec `scripts/workspace/crate-map.toml`. Ne pas modifier à la main.")
-    w("")
-    w("| Contrôle | Résultat |")
-    w("|---|---:|")
-    w(f"| Fichiers Rust suivis sous crates | {len(files)} |")
-    w(f"| Fichiers hors de l'arbre des modules / non autorisés | {len(unreached)} / {len(checks['stray'])} |")
-    w(f"| Fichiers de production sans crate cible | {len(unassigned)} |")
-    w(f"| Fichiers découpés avec éléments non affectés | {len(split_unknown)} |")
-    w(f"| Arêtes de production hors matrice | {len(prod)} |")
-    w(f"| Arêtes autorisées vers une crate extraite plus tard | {len(later)} |")
-    w(f"| Impl contraires à la règle orpheline ou inhérentes hors crate | {len(impl_violations)} |")
-    w(f"| Usages interdits de GPUI | {len(third_violations)} |")
-    w(f"| Arêtes de tests à déplacer ou à autoriser | {len(dev)} |")
-    w(f"| Références de production vers un élément non public d'une autre crate | {sum(len(v) for v in visibility.values())} |")
-    w(f"| Transformations planifiées / références couvertes | {len(mapping.changes)} / {sum(len(v) for v in planned.values())} |")
-    stale = checks["stale"]
-    w(f"| Transformations sans référence correspondante | {len(stale)}{' : ' + ', '.join(stale) if stale else ''} |")
-    order = checks["order"]
-    w(f"| Transformations prévues après l'extraction de leur crate source | {len(order)}{' : ' + ', '.join(sorted({o[0] for o in order})) if order else ''} |")
-    w("")
-    w("## Transformations planifiées")
-    w("")
-    w("Chaque référence qui franchit une frontière interdite doit relever d'une transformation ci-dessous. Une référence sans transformation apparaît dans les sections de violations.")
-    w("")
-    w("| Id | Lot | Transformation | Références (prod/tests) | Exemples |")
-    w("|---|---|---|---:|---|")
-    for c in mapping.changes:
-        entries = planned.get(c["id"], [])
-        p = sum(1 for e in entries if e[3] == "prod")
-        examples = ", ".join(f"`{f}:{l}` {d}" for f, l, d, *_ in sorted(entries)[:4])
-        more = f" (+{len(entries) - 4})" if len(entries) > 4 else ""
-        w(f"| {c['id']} | {c['lot']} | {c['action']} | {p}/{len(entries) - p} | {examples}{more} |")
-    w("")
-
-    def section(title, rows, header, fmt):
-        w(f"## {title}")
-        w("")
-        if not rows:
-            w("Aucun.")
-            w("")
-            return
-        w(header)
-        w("|" + "---|" * header.count("|", 1))
-        for row in rows:
-            w(fmt(row))
-        w("")
-
-    if unreached:
-        section("Fichiers hors de l'arbre des modules", unreached, "| Fichier |", lambda f: f"| `{f}` |")
-    section("Fichiers de production sans crate cible", unassigned, "| Fichier |", lambda f: f"| `{f}` |")
-    section("Fichiers découpés incomplets", split_unknown, "| Fichier | Éléments sans destination |",
-            lambda r: f"| `{r[0]}` | {', '.join(r[1])} |")
-    section("Arêtes de production hors matrice", sorted(prod.items()), "| Source → destination | Cible | Références |",
-            lambda r: f"| {r[0][0]} → {r[0][1]} | {r[0][2]} | {len(r[1])} : {fmt_entries(r[1])} |")
-    section("Arêtes vers une crate extraite plus tard", sorted(later.items()), "| Source → destination | Références |",
-            lambda r: f"| {r[0][0]} → {r[0][1]} | {len(r[1])} : {fmt_entries(r[1])} |")
-    section("Impl à déplacer (règle orpheline, impl inhérentes)", impl_violations,
-            "| Emplacement | Impl | Crate de l'impl | Crates du trait/type |",
-            lambda r: f"| `{r[0]}:{r[1]}` | {r[2]} | {r[4]} | {r[5]} |")
-    section("Usages interdits de bibliothèques tierces", third_violations, "| Crate | Bibliothèque | Emplacement |",
-            lambda r: f"| {r[0]} | {r[1]} | `{r[2]}:{r[3]}` |")
-    section("Tests dépendant d'une crate consommatrice ou non déclarée", sorted(dev.items()),
-            "| Source → destination | Cible | Références |",
-            lambda r: f"| {r[0][0]} → {r[0][1]} | {r[0][2]} | {len(r[1])} : {fmt_entries(r[1])} |")
-
-    w("## Dépendances internes de production")
-    w("")
-    w("Arêtes de la matrice effectivement utilisées par le code actuel, hors transformations planifiées. Une arête autorisée mais inutilisée est à retirer de la matrice ou à justifier.")
-    w("")
-    w("| Crate | Utilisées | Introduites par une transformation | Autorisées sans usage |")
-    w("|---|---|---|---|")
-    for c, spec in crates.items():
-        used = sorted(d for d in spec.get("deps", []) if (c, d) in used_edges)
-        pending = spec.get("pending", {})
-        unused = sorted(d for d in spec.get("deps", []) if (c, d) not in used_edges and d not in pending)
-        later_edges = sorted(f"{d} ({pending[d]})" for d in pending)
-        w(f"| {c} | {', '.join(used) or '—'} | {', '.join(later_edges) or '—'} | {', '.join(unused) or '—'} |")
-    w("")
-
-    w("## Visibilités à élargir")
-    w("")
-    w("Références de production entre crates distinctes vers un élément ou un module non `pub`. Chaque ligne exige d'élargir la visibilité, de déplacer l'élément ou de passer par une API existante.")
-    w("")
-    if visibility:
-        w("| Source → destination | Éléments distincts | Exemples |")
-        w("|---|---:|---|")
-        for (s, d), entries in sorted(visibility.items()):
-            distinct = sorted({e[2] for e in entries})
-            w(f"| {s} → {d} | {len(distinct)} | {', '.join('`' + x + '`' for x in distinct[:8])}{' …' if len(distinct) > 8 else ''} |")
-    else:
-        w("Aucune.")
-    w("")
-
-    w("## Réexportations entre crates")
-    w("")
-    if reexports:
-        w("| Crate qui réexporte → crate d'origine | Réexportations |")
-        w("|---|---|")
-        for (s, d), entries in sorted(reexports.items()):
-            w(f"| {s} → {d} | {len(entries)} : {fmt_entries(entries)} |")
-    else:
-        w("Aucune.")
-    w("")
-
-    w("## Bibliothèques tierces par crate cible")
-    w("")
-    w("| Crate | Production | Tests seulement |")
-    w("|---|---|---|")
-    for c in crates:
-        p = sorted(third[c]["prod"])
-        d = sorted(third[c]["dev"] - third[c]["prod"])
-        w(f"| {c} | {', '.join(p) or '—'} | {', '.join(d) or '—'} |")
-    w("")
-
-    w("## Chemins relatifs au package dans le code de production")
-    w("")
-    w("Inclusions et `#[path]` qui sortent de `src/` ou visent un fichier d'une autre crate, et variables de Cargo propres au package. Chacune change avec le manifest de sa crate.")
-    w("")
-    w("| Emplacement | Crate cible | Code |")
-    w("|---|---|---|")
-    for rel, n, line in paths:
-        crate = mapping.crate_of(rel, None) or "?"
-        w(f"| `{rel}:{n}` | {crate} | `{line.replace('|', '\\|')[:110]}` |")
-    w("")
-
-    w("## Affectation des fichiers de production")
-    w("")
-    counts = defaultdict(lambda: [0, 0])
-    for f in files:
-        if f in ws.files and not ws.files[f][0].test and not is_test_path(f):
-            c = mapping.crate_of(f, None) or "?"
-            if f in mapping.splits:
-                c = "découpé"
-            counts[c][0] += 1
-            counts[c][1] += ws.raw.get(f, "").count("\n")
-    w("| Crate | Fichiers | Lignes |")
-    w("|---|---:|---:|")
-    for c in list(crates) + ["découpé", "?"]:
-        if c in counts:
-            w(f"| {c} | {counts[c][0]} | {counts[c][1]} |")
-    w("")
-    w("Fichiers découpés : " + ", ".join(f"`{f}`" for f in sorted(mapping.splits)) + ".")
-    w("")
-    return "\n".join(out) + "\n"
-
-
 SELF_TEST_FILES = {
     "crates/oxyde-aa/src/lib.rs": "use oxyde_zz::Thing;\npub fn sibling() -> Thing { Thing }\n",
     "crates/oxyde-ww/src/main.rs": "mod entry;\nfn main() { entry::run(); }\n",
@@ -1452,7 +1152,7 @@ SELF_TEST_FILES = {
     "crates/oxyde-mm/src/b.rs": "pub struct Thing;\npub fn make() -> Thing {\n    #[cfg(test)]\n    crate::a::hidden();\n    Thing\n}\n"
                 "pub use self::inner::*;\nmod inner { pub fn deep() {} }\nimpl crate::a::Marker for Thing {}\n"
                 "pub struct Wire {\n    #[serde(with = \"crate::a::hidden\")]\n    pub field: u8,\n}\n",
-    "crates/oxyde-mm/src/e.rs": "pub fn early() { crate::a::f(); }\nimpl crate::b::Thing {\n    pub fn extra(&self) {}\n}\n",
+    "crates/oxyde-mm/src/e.rs": "pub fn early() { crate::a::f(); crate::b::deep(); }\nimpl crate::b::Thing {\n    pub fn extra(&self) {}\n}\n",
     "crates/oxyde-mm/src/g.rs": "pub fn uses_gpui() {\n    gpui::div();\n    crate::a::f();\n    exif::read();\n}\npub fn via() { let _ = crate::Current; }\n",
     "crates/oxyde-mm/src/s.rs": "pub struct Shared;\npub fn low_fn() -> Shared { Shared }\npub fn forgotten() {}\n"
                 "#[cfg(target_os = \"windows\")]\npub fn kept() { crate::w::only(); }\n"
@@ -1473,20 +1173,15 @@ SELF_TEST_FILES = {
 
 SELF_TEST_CONFIG = """
 [crates.early]
-lot = "0"
 deps = ["high"]
 [crates.low]
-lot = "1"
 deps = []
 forbid = ["gpui", "exif"]
 [crates.high]
-lot = "2"
 deps = ["low"]
 [crates.native]
-lot = "3"
 deps = ["low", "high", "early"]
 [crates.nativel]
-lot = "3"
 deps = []
 [unreached]
 allow = ["crates/oxyde-mm/src/allowed.rs"]
@@ -1519,23 +1214,6 @@ path = "crates/oxyde-mm/src/*"
 crate = "high"
 windows = "native"
 linux = "nativel"
-[[change]]
-id = "C1"
-lot = "1"
-from = "low"
-symbols = ["a::Marker"]
-action = "planned"
-[[change]]
-id = "C2"
-lot = "1"
-symbols = ["nothing"]
-action = "stale"
-[[change]]
-id = "C3"
-lot = "3"
-from = "low"
-symbols = ["s::Shared"]
-action = "planned after the extraction of low"
 """
 
 CLEAN_FILES = {
@@ -1546,10 +1224,8 @@ CLEAN_FILES = {
 
 CLEAN_CONFIG = """
 [crates.top]
-lot = "2"
 deps = ["base"]
 [crates.base]
-lot = "1"
 deps = []
 [[rule]]
 path = "crates/oxyde-mm/src/*"
@@ -1560,8 +1236,9 @@ crate = "base"
 """
 
 
-def run_tree(base: Path, files: dict, config: str) -> tuple[int, list[list[str]], str]:
-    """Run the analysis on a synthetic tree; return exit code, dump rows and report."""
+def run_tree(base: Path, files: dict, config: str) -> tuple[int, list[list[str]]]:
+    """Run the analysis on a synthetic tree; return exit code and violation rows."""
+    import contextlib
     import io
     global ROOT, CONFIG, GIT
     for rel, text in files.items():
@@ -1573,15 +1250,13 @@ def run_tree(base: Path, files: dict, config: str) -> tuple[int, list[list[str]]
     (base / "map.toml").write_text(config, encoding="utf-8")
     saved = ROOT, CONFIG, GIT
     ROOT, CONFIG, GIT = base, base / "map.toml", False
-    dump, report_file = base / "dump.tsv", base / "r.md"
-    old_err, sys.stderr = sys.stderr, io.StringIO()
+    out = io.StringIO()
     try:
-        code = main(["--dump", str(dump), "--report", str(report_file), "--check"])
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = main(["--check"])
     finally:
-        sys.stderr = old_err
         ROOT, CONFIG, GIT = saved
-    rows = [line.split("\t") for line in dump.read_text(encoding="utf-8").splitlines() if line]
-    return code, rows, report_file.read_text(encoding="utf-8")
+    return code, [line.split("\t") for line in out.getvalue().splitlines() if line]
 
 
 def self_test() -> int:
@@ -1590,7 +1265,7 @@ def self_test() -> int:
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / "faulty"
-        code, rows, report = run_tree(base, SELF_TEST_FILES, SELF_TEST_CONFIG)
+        code, rows = run_tree(base, SELF_TEST_FILES, SELF_TEST_CONFIG)
 
         def has(label, edge=None, sym=None, at=None):
             return any(r[0] == label and (edge is None or r[1] == edge) and (sym is None or r[4] == sym)
@@ -1604,8 +1279,6 @@ def self_test() -> int:
         via = at("crates/oxyde-mm/src/g.rs", "pub fn via() { let _ = crate::Current; }")
         expectations = [
             (has("dev", "low -> high", "a::hidden"), "statement-level cfg(test) reference reported as a test cycle"),
-            (has("later", "early -> high", "a::f"), "allowed edge towards a crate extracted later"),
-            (not has("prod", sym="a::Marker"), "the planned change C1 covers low -> high a::Marker"),
             (has("prod", "low -> high", "a::f", "crates/oxyde-mm/src/g.rs:3"), "production edge outside the matrix"),
             (has("prod", "low -> high", "a::hidden", "crates/oxyde-mm/src/b.rs:11"), "path given to a serde attribute"),
             (has("prod", "high -> native", "w::Impl") and has("prod", "high -> nativel", "l::Impl"),
@@ -1635,7 +1308,6 @@ def self_test() -> int:
              "a name taken from the glob whose module defines it"),
             (has("prod", "low -> high", "second::Thing", "crates/oxyde-ww/src/entry.rs:3")
              and has("third", "low -> gpui", at="crates/oxyde-ww/src/entry.rs:2"), "program of a member package"),
-            (not has("order", sym="C1"), "a change planned in the lot of its source crate is in time"),
             (has("impl", sym="std::fmt::Display for crate::b::Thing"), "foreign trait for a type of another crate"),
             (has("impl", sym="inherent"), "inherent impl outside the crate of its type"),
             (has("third", "low -> gpui"), "forbidden third-party library"),
@@ -1644,13 +1316,10 @@ def self_test() -> int:
             (any(r[0] == "split" and r[3] == "crates/oxyde-mm/src/s.rs" and r[4] == "forgotten" for r in rows), "split file with an unassigned item"),
             (has("unused", "native -> early"), "allowed edge without use"),
             (has("stray", at="crates/oxyde-mm/src/stray.rs") and not has("stray", at="crates/oxyde-mm/src/allowed.rs"), "file outside the module tree"),
-            (has("stale", sym="C2"), "stale change"),
-            (has("order", sym="C3"), "bare sibling reference covered by a change planned after its source crate"),
-            ("| native → high | 1 | `a::hidden` |" in report, "pub(crate) item used by the windows-only module"),
-            ("`b::inner::deep`" in report, "glob re-export resolved through a private module"),
+            (has("prod", "early -> low", "b::inner::deep"), "glob re-export resolved through a private module"),
             (code == 1, "--check fails"),
         ]
-        code, rows, _ = run_tree(Path(tmp) / "clean", CLEAN_FILES, CLEAN_CONFIG)
+        code, rows = run_tree(Path(tmp) / "clean", CLEAN_FILES, CLEAN_CONFIG)
         expectations.append((code == 0 and not rows, "clean tree passes"))
         failures = [label for ok, label in expectations if not ok]
     for f in failures:

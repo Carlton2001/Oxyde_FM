@@ -39,7 +39,7 @@ python scripts/workspace/crate_graph.py --check
 python scripts/workspace/worker_graph.py
 ```
 
-`crate_graph.py --items <file>` lists who uses each item of a file and what it uses. `crate_graph.py --self-test` and `worker_graph.py --self-test` check the tools themselves.
+`crate_graph.py` prints one line per violation. `crate_graph.py --self-test` and `worker_graph.py --self-test` check the tools themselves.
 
 For native file operations, use `cargo test --offline --locked -p oxyde-fs --lib systems::file_ops:: -- --test-threads=1`. Its tests install the native platform and `WithoutArchives`. Exercise the same engine with real archives through `cargo test --offline --locked -p oxyde-archive --lib systems::archive_operations:: -- --test-threads=1`. The [worker tests](../../crates/oxyde-integration-tests/tests/README.md) cover production dispatch.
 

@@ -1,79 +1,64 @@
-# Target crate of every production item, the allowed
-# internal dependencies and the planned transformations that remove the
-# remaining forbidden references. Read by scripts/workspace/crate_graph.py.
+# The internal dependencies each workspace crate may have, and the crate of every
+# source file. Read by scripts/workspace/crate_graph.py and worker_graph.py.
 #
-# [crates.<name>]   lot of creation, allowed production dependencies (deps),
-#                   extra dependencies allowed to tests only (dev), forbidden
-#                   third-party libraries (forbid).
+# [crates.<name>]   allowed production dependencies (deps), extra dependencies
+#                   allowed to tests only (dev), forbidden libraries (forbid).
+#                   worker_graph.py also checks forbid_resolved, forbid_standalone
+#                   and native_test_only on the packages Cargo resolves.
 # [[rule]]          glob on the repository path; the last matching rule wins.
 #                   A separate test file follows the module that declares it.
 # [[split]]         a file whose top-level items go to different crates. Items
 #                   are named as declared; "impl Type" moves an impl block
 #                   away from its type.
 # [[target_split]]  items gated to one OS in a shared file go to that OS crate.
-# [[change]]        a planned transformation: references matching from/to,
-#                   files and symbols are expected until its lot, and the
-#                   check fails on any forbidden reference outside them.
 
 # ------------------------------------------------------------------ crates
 
 [crates.core]
-lot = "2b"
 deps = []
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
 
 [crates.archive-protocol]
-lot = "3"
 deps = ["core"]
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
 
 [crates.archive-codec]
-lot = "4"
 deps = ["core", "archive-protocol"]
 dev = ["platform-api", "platform-windows", "platform-linux"]
 forbid = ["gpui"]
 
 [crates.preview-protocol]
-lot = "5a"
 deps = ["core"]
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars", "lofty", "roxmltree", "usvg"]
 # Never resolve image in this package.
 forbid_resolved = ["image"]
 
 [crates.platform-api]
-lot = "6a"
 deps = ["core", "archive-protocol", "preview-protocol"]
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
-
 forbid_resolved = ["image", "lofty", "roxmltree", "usvg"]
 
 [crates.worker-runtime]
-lot = "6b"
 deps = []
 forbid = ["gpui"]
 
 [crates.platform-windows]
-lot = "6d"
 deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
 forbid = ["gpui", "zip"]
 
 [crates.platform-linux]
-lot = "6d"
 deps = ["core", "platform-api", "worker-runtime", "archive-protocol", "preview-protocol"]
 forbid = ["gpui", "zip"]
 
 [crates.preview]
-lot = "5b"
 deps = ["core", "preview-protocol"]
 forbid = ["gpui"]
 
 [crates.rename]
-lot = "7a"
 deps = ["core"]
 forbid = ["gpui"]
 
 [crates.config]
-lot = "7a"
 deps = ["core", "rename", "platform-api"]
 dev = ["platform-windows", "platform-linux"]
 forbid = ["gpui"]
@@ -83,56 +68,46 @@ forbid = ["gpui"]
 # application. The standalone engine must build without the wire contract.
 forbid_standalone = ["oxyde-archive-protocol"]
 native_test_only = ["flate2", "tar"]
-lot = "7c"
 deps = ["core", "platform-api", "rename"]
 dev = ["platform-windows", "platform-linux"]
 forbid = ["gpui", "zip", "sevenz_rust2", "tar", "flate2", "bzip2", "zstd", "lzma_rust2", "lz4_flex", "rars"]
 
 [crates.archive]
-lot = "7d"
 deps = ["core", "platform-api", "fs", "archive-protocol"]
 dev = ["platform-windows", "platform-linux", "archive-codec"]
 forbid = ["gpui"]
 
 [crates.search]
-lot = "7d"
 deps = ["core", "platform-api", "archive"]
 dev = ["platform-windows", "platform-linux", "archive-codec", "archive-protocol"]
 forbid = ["gpui"]
 
 [crates.integration-tests]
-lot = "8"
 deps = []
 dev = ["core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "search", "rename", "archive", "archive-codec", "archive-protocol", "preview", "preview-protocol"]
 
 [crates.ui]
-lot = "9"
 deps = ["core", "config", "platform-api", "worker-runtime", "fs", "archive", "archive-protocol", "preview", "preview-protocol", "search", "rename"]
 dev = ["platform-windows", "platform-linux"]
 
 [crates.archive-io-worker]
-lot = "10"
 deps = ["worker-runtime", "archive-codec", "archive-protocol"]
 forbid = ["gpui"]
 
 # The Linux list worker opens the archive itself inside its sandbox, through
-# HeldParents and Platform::open_archive_source, as today.
+# HeldParents and Platform::open_archive_source.
 [crates.archive-list-worker]
-lot = "10"
 deps = ["core", "worker-runtime", "archive-codec", "archive-protocol", "platform-api", "platform-linux"]
 forbid = ["gpui"]
 
 [crates.image-worker]
-lot = "10"
 deps = ["worker-runtime", "preview", "preview-protocol"]
 
 [crates.folder-launcher]
-lot = "10"
 deps = ["platform-windows"]
 forbid = ["gpui"]
 
 [crates.oxyde]
-lot = "11"
 deps = ["ui", "core", "config", "platform-api", "platform-windows", "platform-linux", "worker-runtime", "fs", "archive", "preview-protocol"]
 
 # Standalone adversarial programs that the tests compile with rustc; they are
@@ -265,10 +240,3 @@ items = { NativePlatform = "platform-api" }
 file = "crates/oxyde-platform-windows/src/platform/mod.rs"
 default = "platform-windows"
 items = { NativePlatform = "platform-api" }
-
-# ------------------------------------------------------------------ splits
-
-# ------------------------------------------------------------------ changes
-# C changes cover production references, T changes test references. "lot" is
-# the lot that performs the change; the reference must be gone before the
-# source crate is extracted.
