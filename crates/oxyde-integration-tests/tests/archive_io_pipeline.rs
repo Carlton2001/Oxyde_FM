@@ -37,6 +37,8 @@ mod rar_sets;
 mod seven_crc;
 #[path = "support/tar_fidelity.rs"]
 mod tar_fidelity;
+#[path = "support/tree_handles.rs"]
+mod tree_handles;
 
 fn native<T>(run: impl FnOnce() -> T) -> T {
     oxyde_platform_windows::platform::fixtures::ArchiveWorkers::from_env().run(run)

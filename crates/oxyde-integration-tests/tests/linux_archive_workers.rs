@@ -18,6 +18,8 @@ mod iso;
 mod rar_sets;
 #[path = "support/test_slots.rs"]
 mod test_slots;
+#[path = "support/tree_handles.rs"]
+mod tree_handles;
 use rar_sets::rar_set;
 use test_slots::slot;
 // The name the scenarios shared with Windows know it by.

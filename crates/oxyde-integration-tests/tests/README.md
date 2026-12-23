@@ -34,6 +34,7 @@ For a single scenario, put its name after the test target and before `--`. Check
 - Windows platform, file engine and archive tests share `support/windows_reparse.rs`. The Windows-only test adapter resolves PowerShell through Platform. Consumers need the Windows APIs only on that target.
 - `oxyde-archive-codec` and `oxyde-archive` include the same in-memory broker from `support/archive_broker.rs` under `cfg(test)`. Round trips and admission checks run in the codec. Disk-backed ISO, 7z CRC, password and large ZIP fixtures stay in `oxyde-archive` and call the public framed entry point.
 - `support/archive_index.rs`, `support/archive_conflicts.rs` and `support/rar_sets.rs` hold the kept index, conflict check and split RAR scenarios of both native harnesses. An index is only kept on a local file system with change times (NTFS and ReFS; ext4, Btrfs, XFS, F2FS, bcachefs, ZFS and tmpfs): the temporary directory must lie on one, and not on a container's overlay.
+- `support/tree_handles.rs`, for both harnesses too, decodes archives of thousands of tiny files and folders, and lowers the ceiling of the handles they keep by setting most of it aside. Its counters belong to the process: each of its tests runs alone (`test_slots::alone`).
 - `support/protected_archives.rs` exercises the installed worker protocols through both native integration harnesses. The harnesses supply the executable and operation helpers.
 
 ## Integration targets
